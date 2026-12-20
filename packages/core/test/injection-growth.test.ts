@@ -34,11 +34,36 @@ const SHAPES: [string, string, (size: number) => string, string[]][] = [
   ["marks without RTL text", "docs/e.txt", (n) => repeat(`a${String.fromCharCode(0x200f)}`, n), ["PI01"]],
 ];
 
+// The same for a file of many lines: the Git LFS pointer check reads the added lines up to the first one with text, and
+// git-lfs takes white space above a pointer, U+0085 included.
+const LINE_SHAPES: [string, string, (size: number) => string[]][] = [
+  [
+    "white space lines above a pointer",
+    "AGENTS.md",
+    (n) => [...Array.from({ length: n / 10 }, () => ` \u0085\t      `), "version https://git-lfs.github.com/spec/v1"],
+  ],
+  ["one white space line before a pointer key", "AGENTS.md", (n) => [`${repeat(" \u0085\t", n)}oid sha256:0`]],
+];
+
 describe("the prompt-injection scan reads a line in linear time", { timeout: 300_000 }, () => {
-  for (const [label, path, make, ids] of SHAPES) {
+  const shapes: [string, string, (size: number) => string[], string[]][] = [
+    ...SHAPES.map(([label, path, make, ids]): [string, string, (size: number) => string[], string[]] => [
+      label,
+      path,
+      (n) => [make(n)],
+      ids,
+    ]),
+    ...LINE_SHAPES.map(([label, path, make]): [string, string, (size: number) => string[], string[]] => [
+      label,
+      path,
+      make,
+      [],
+    ]),
+  ];
+  for (const [label, path, make, ids] of shapes) {
     it(`${label}: 400,000 characters take under 8 times as long as 100,000`, async () => {
-      const small = parseForInjection(addedFileDiff(path, [make(SMALL)]));
-      const large = parseForInjection(addedFileDiff(path, [make(LARGE)]));
+      const small = parseForInjection(addedFileDiff(path, make(SMALL)));
+      const large = parseForInjection(addedFileDiff(path, make(LARGE)));
       for (const diff of [small, large]) {
         expect(detectInjection(diff, settings).signals.map((s) => s.id)).toEqual(ids);
       }

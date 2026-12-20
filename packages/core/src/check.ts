@@ -777,7 +777,9 @@ export function check(input: CheckInput): Report {
   const injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase);
   const injection = parsedDiff === null ? null : detectInjection(parsedDiff, injectionSettings);
   const injectionMessageList =
-    injection === null ? [] : injectionMessages(injection.signals, injection.omitted, injection.cut);
+    injection === null
+      ? []
+      : injectionMessages(injection.signals, injection.omitted, injection.cut, injection.unscanned);
   // The settings a policy beat, and the policy-file severities that were lower than the computed ones (signals and
   // rules), as one message.
   const policyIgnored: IgnoredSetting[] = [

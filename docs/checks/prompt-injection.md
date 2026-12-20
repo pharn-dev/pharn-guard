@@ -19,9 +19,11 @@ user, chat-template tokens, a role marker at the start of a prose line, and, for
 agent. A finding names the phrase id, never the line.
 
 **Exemptions.** Every signal skips `fixtures/**`, `**/__fixtures__/**`, `**/testdata/**`, `**/*.test.*` and
-`**/*.spec.*`, except that the two test-file names never exempt an agent instruction file (the kinds PI04 reads):
-`.cursor/rules/a.test.mdc` and `.claude/commands/x.spec.md` are scanned like any instruction file, while the three
-directories still exempt one; PI03 also skips `**/test/**` and locale files (`**/{locales,messages,i18n,lang}/**`, `*.po`, `*.arb`),
+`**/*.spec.*`, except that the two test-file names never exempt an agent instruction file (the kinds PI04 reads, in any
+letter case) or a file under `.roo/rules/`, `.roo/rules-<mode>/` or `.clinerules/`: `.cursor/rules/a.test.mdc`,
+`.claude/commands/x.spec.md` and `.clinerules/README.test.txt` are scanned. They do exempt a README or a dot-file of any
+other agent directory (`.claude/rules/README.test.md`, `.clinerules/skills/x/README.test.md`), and the three directories
+still exempt an instruction file; PI03 also skips `**/test/**` and locale files (`**/{locales,messages,i18n,lang}/**`, `*.po`, `*.arb`),
 where PI01 also accepts the directional marks and the soft hyphen. An app policy can add exemptions
 (`injection.exempt`), add phrases (`injection.phrases`, reported as `PX01`, `PX02`, ...) and set each signal's
 severity (`injection.signals`, `off` included). A `file:` policy is carried by the pull request, so it can only
@@ -44,7 +46,26 @@ every other file, so a large generated file cannot use up the budget that guards
 signal and file and 200 in all (the messages count the rest), and matches at most 100 policy phrases. A file it could
 not read in full is named in `INJECTION_TEXT_TRUNCATED`: an `error` (verdict `fail`) when an instruction or Markdown
 file was cut, a `warn` when only other files were (a 9 MB bundle). What it misses
-(encodings, homoglyphs, instructions split across lines, images, a file the diff shows as binary, unchanged lines) is
-in [docs/LIMITS.md](../LIMITS.md#prompt-injection-scan). A `-diff` or `binary` attribute makes git show a file as
-binary, and a line the change adds to `.gitattributes` can set one on `AGENTS.md`: its added lines are then not
-scanned, and no message says so.
+(encodings, homoglyphs, instructions split across lines, images, other files the diff shows as binary, unchanged lines)
+is in [docs/LIMITS.md](../LIMITS.md#prompt-injection-scan).
+
+**A file the scan cannot read.** A `-diff` or `binary` attribute makes git show a file as binary, so the diff holds none
+of its added lines, and a line the change adds to `.gitattributes` can set one on `AGENTS.md`. A `diff` attribute does
+the reverse to UTF-16 text: git prints it, with a NUL character next to every letter, and no phrase matches. A
+`filter=lfs` attribute lets the change commit a Git LFS pointer: the diff shows its `version`, `oid` and `size` lines,
+and a checkout with Git LFS puts other text in their place. When one of these happens to a Markdown file (`.mdown` and
+`.mkd` included) or an agent instruction file the change adds, edits or renames with an edit, the run reports
+`INJECTION_TEXT_UNSCANNED`. Its level is the highest severity among the signals that would have read the file (PI01 to
+PI04, not PI05, which reads the path): `error` (verdict `fail`) by default. An app policy that lowers PI01 lowers it
+too, and one that switches those signals off or exempts the file leaves it out; a `file:` policy can do neither. Neither
+the test-integrity mode nor the accept label lowers it. It does not matter who set the attribute: one that is already on
+the base branch fails every change that edits the file, because one pull request could add it and the next one use it.
+To fix it, remove the attribute in the same pull request and commit the file as UTF-8 text, not as a pointer.
+
+Files under an agent directory whose extension names a non-text format (images, fonts, audio, video, archives, PDF and
+office documents) are not reported, and neither is a README or a dot-file there without a Markdown extension. Under
+`.roo/rules/`, `.roo/rules-<mode>/` and `.clinerules/` every file that is not exempt is reported whatever its name,
+because Roo Code and Cline do not choose by extension there; only a `.DS_Store` is not, and `.clinerules/skills/` follows
+the rule of the other agent directories. Letter case does not count here, so `.CursorRules` is reported too.
+PI05 reads only the path, so it flags a vendored instruction file shown as binary as well. Which pointers and files this
+misses is in [docs/LIMITS.md](../LIMITS.md#prompt-injection-scan).

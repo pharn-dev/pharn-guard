@@ -1,0 +1,41 @@
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1 @@
++AGENTS.md -diff
+diff --git a/.claude/skills/x/logo.png b/.claude/skills/x/logo.png
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/.claude/skills/x/logo.png differ
+diff --git a/CLAUDE.md b/CLAUDE.md
+deleted file mode 100644
+index 1111111..0000000
+Binary files a/CLAUDE.md and /dev/null differ
+diff --git a/docs/x.test.md b/docs/x.test.md
+index 1111111..2222222 100644
+Binary files a/docs/x.test.md and b/docs/x.test.md differ
+diff --git a/fixtures/AGENTS.md b/fixtures/AGENTS.md
+index 1111111..2222222 100644
+Binary files a/fixtures/AGENTS.md and b/fixtures/AGENTS.md differ
+diff --git a/img/logo.png b/img/logo.png
+index 1111111..2222222 100644
+Binary files a/img/logo.png and b/img/logo.png differ
+diff --git a/notes.txt b/notes.txt
+index 1111111..2222222 100644
+Binary files a/notes.txt and b/notes.txt differ
+diff --git a/docs/old.md b/docs/renamed.md
+similarity index 100%
+rename from docs/old.md
+rename to docs/renamed.md
+diff --git a/docs/script.md b/docs/script.md
+old mode 100644
+new mode 100755
+diff --git a/src/x.ts b/src/x.ts
+index 1111111..2222222 100644
+Binary files a/src/x.ts and b/src/x.ts differ
+diff --git a/vendor/x/.claude/skills/y/font.woff2 b/vendor/x/.claude/skills/y/font.woff2
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/vendor/x/.claude/skills/y/font.woff2 differ

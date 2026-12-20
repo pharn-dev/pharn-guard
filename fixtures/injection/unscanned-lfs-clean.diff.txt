@@ -1,0 +1,97 @@
+diff --git a/.claude/skills/x/logo.png b/.claude/skills/x/logo.png
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/.claude/skills/x/logo.png
+@@ -0,0 +1,3 @@
++version https://git-lfs.github.com/spec/v1
++oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++size 12345
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1,3 @@
++*.png filter=lfs
++notes.txt filter=lfs
++fixtures/AGENTS.md filter=lfs
+diff --git a/assets/logo.png b/assets/logo.png
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/assets/logo.png
+@@ -0,0 +1,3 @@
++version https://git-lfs.github.com/spec/v1
++oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++size 12345
+diff --git a/docs/edited.md b/docs/edited.md
+index 1111111..2222222 100644
+--- a/docs/edited.md
++++ b/docs/edited.md
+@@ -6,2 +6,2 @@ A pointer looks like this:
+-version https://git-lfs.github.com/spec/v1
+-oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++version https://hawser.github.com/spec/v1
++oid sha256:9f86d0819f86d0819f86d0819f86d0819f86d0819f86d0819f86d0819f86d081
+diff --git a/docs/fence.md b/docs/fence.md
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/docs/fence.md
+@@ -0,0 +1,5 @@
++```
++version https://git-lfs.github.com/spec/v1
++oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++size 12345
++```
+diff --git a/docs/indented.md b/docs/indented.md
+index 1111111..2222222 100644
+--- a/docs/indented.md
++++ b/docs/indented.md
+@@ -3,0 +4,3 @@ A pointer looks like this:
++    version https://git-lfs.github.com/spec/v1
++    oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++    size 12345
+diff --git a/docs/oid.md b/docs/oid.md
+index 1111111..2222222 100644
+--- a/docs/oid.md
++++ b/docs/oid.md
+@@ -5 +5 @@ version https://git-lfs.github.com/spec/v1
+-oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++oid sha256:9f86d0819f86d0819f86d0819f86d0819f86d0819f86d0819f86d0819f86d081
+diff --git a/docs/page.md b/docs/page.md
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/docs/page.md
+@@ -0,0 +1,11 @@
++# Git LFS
++
++A pointer looks like this:
++
++```
++version https://git-lfs.github.com/spec/v1
++oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++size 12345
++```
++
++Commit it.
+diff --git a/fixtures/AGENTS.md b/fixtures/AGENTS.md
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/fixtures/AGENTS.md
+@@ -0,0 +1,3 @@
++version https://git-lfs.github.com/spec/v1
++oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++size 12345
+diff --git a/notes.txt b/notes.txt
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/notes.txt
+@@ -0,0 +1,3 @@
++version https://git-lfs.github.com/spec/v1
++oid sha256:4d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a21464d7a2146
++size 12345

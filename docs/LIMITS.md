@@ -115,8 +115,8 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
   attribute at all. With a threshold, a covered source file shown so fails (`DIFF_BINARY_COVERED_FILE`). A test
   file, `package.json`, a workflow or the Pharn Guard config shown so has its own binary rule (TI01,
   `TEST_INTEGRITY_INDEX_UNAVAILABLE`, TI10, TI11 and TI14 in [output.md](output.md)). An agent instruction or Markdown
-  file shown so is not scanned for prompt injection, and no message says so
-  ([Prompt-injection scan](#prompt-injection-scan)).
+  file shown so is not scanned for prompt injection, and `INJECTION_TEXT_UNSCANNED` says so and fails the check unless
+  an app policy lowers the scan ([Prompt-injection scan](#prompt-injection-scan)).
 - **Pharn Guard needs git 2.30 or later.** It resolves the base with `git rev-parse --end-of-options`, which git 2.30
   added. With an older git the base does not resolve: the CLI exits `2` before it reads the diff, with or without
   `--base`, and the Action takes the diff from the GitHub compare API, as for a shallow checkout
@@ -2473,18 +2473,57 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   other run after the flag is flagged: longer or shorter, with a tag space, capital, punctuation or control tag, or with
   no cancel tag. A seven-character subdivision id (a three-digit region code and a four-character suffix) is flagged.
 - **Images, binaries and generated files.** Text inside an image, a PDF, an archive, a notebook's output or a file the
-  diff shows as binary is not read. That includes an agent instruction or Markdown file. A `-diff` or `binary`
-  attribute, which a line the change adds to `.gitattributes` can set (`AGENTS.md -diff`), hides its added lines from
-  the scan, and no message names it; PI05 does not flag one added inside a vendored directory either
-  ([section 1](#1-what-diff-coverage-measures)).
+  diff shows as binary is not read. For an agent instruction or Markdown file the run says so:
+  `INJECTION_TEXT_UNSCANNED` fails the check when a `-diff` or `binary` attribute (a line the change adds to
+  `.gitattributes`, such as `AGENTS.md -diff`, included; [section 1](#1-what-diff-coverage-measures)) or non-text
+  content hides its added lines, when an added line holds a NUL character, as UTF-16 text does where a `diff`
+  attribute makes git print it, and when the file is a Git LFS pointer (next entry). For any other file no message
+  says so: a change can hide text in `notes.txt`, or in a file of an agent directory named like an image
+  (`.claude/skills/x/data.png`), and point to it from a line that is scanned. A README or a dot-file without a
+  Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
+  either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
+  `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store`, the exempt directories
+  (`.roo/rules/testdata/`) and an app policy's exemptions; files under `.clinerules/skills/`, spelled exactly so, follow
+  the rule of the other agent directories. An agent file the inventory does not know (`.roomodes`,
+  `.clinerules-<mode>`, a script in the `node_modules/` of a skill) gives no message.
+- **Git LFS pointers.** A pointer is reported for the same files only (`notes.txt filter=lfs` gives no message). That
+  includes a data file of a skill (`.claude/skills/x/data.csv`): commit it as text, or exempt it in an app policy. A
+  pointer is recognized by its text, not by the attribute: the first added line with text is its `version` or `ext-` line
+  and an `oid sha256:` line follows, or it is the `oid` line itself. Below three or more unchanged lines, with no change
+  above it, it is taken for an example in a page and not reported, which misses a pointer put below three empty lines
+  that already start the file, and a new `oid` in an existing pointer with three of its own lines above it (two `ext-`
+  or empty lines besides `version`). An edit of only such an example is reported by mistake when fewer than three lines stand
+  above it, when the change also renames the page or changes lines above the example without adding text there, and, in a
+  diff from the GitHub compare API, when the edit starts in the first four lines of the file. Not reported: a file that
+  becomes a pointer with no `oid` line among the added ones, because the change only removes lines, adds only the
+  `version` line, or renames a pointer to an agent file's name with no edit of the `oid`; and the pointer of another
+  filter program, such as git-annex.
+- **A repository that marks its Markdown `-diff`.** `INJECTION_TEXT_UNSCANNED` fails every change that edits such a
+  file, also when the attribute was there before: the scan cannot tell who set it. The diff does not say what a binary
+  file's change was, so one that only deletes lines, or empties the file, is reported too. An agent file the repository
+  already keeps in Git LFS is reported when its `oid` changes, which every edit of its text does (but see the entry
+  above), and not when the change only removes the pointer's lines. Remove the attribute and commit the file as text, or exempt the file in an app policy.
+- **Letter case.** macOS and Windows open `.CursorRules` as `.cursorrules`. `INJECTION_TEXT_UNSCANNED` counts such a
+  name as an agent file, and a test-file name does not exempt one (`.Claude/commands/x.spec.md`). The signals compare
+  names exactly: PI04 does not read it, PI02 reads it only when its extension is a Markdown one, PI05 does not flag it in
+  a vendored directory, and a cut in `.CursorRules` is a warning.
+- **Text that reaches an agent file without an added line.** A rename without an edit adds no line, so text hidden in
+  `notes.txt` by one pull request and renamed to `AGENTS.md` by the next is not scanned. A `working-tree-encoding`
+  attribute makes a checkout write other bytes than the committed ones the diff shows, so characters that look harmless
+  in the diff can become others in the file an agent reads. A symlink named `AGENTS.md` shows only its target's path, and
+  the target may be a file hidden in the same change (`notes.txt -diff`), which no message names. A submodule in place of
+  an agent directory (`.claude/rules`) shows only a commit id, so none of its files is scanned.
 - **Hidden Markdown is a short list.** PI02 reads HTML comments, reference definitions and quoted link titles. Image alt
   text, `<details>` blocks, HTML attributes, CSS that hides text, white-on-white text, zero-size fonts and footnotes
   are not treated as hidden; their text is still read by PI03.
-- **Exempt paths are not read.** Test files (`*.test.*`, `*.spec.*`) that are not instruction files, `fixtures/`, `__fixtures__/` and `testdata/` are
+- **Exempt paths are not read.** Test files (`*.test.*`, `*.spec.*`) other than the agent files the next entry names, `fixtures/`, `__fixtures__/` and `testdata/` are
   never read, `test/` directories and locale files are not read for phrases, and an app policy can exempt more. A
   pull request can put content in an exempt path; an agent that reads it is not warned.
 - **Which exemptions apply to an agent instruction file.** The test-file names do not: an instruction file (the kinds
-  PI04 reads) called `.cursor/rules/a.test.mdc` or `.claude/commands/x.spec.md` is scanned. The directories do: an
+  PI04 reads, in any letter case) called `.cursor/rules/a.test.mdc` or `.claude/commands/x.spec.md` is scanned, and so is
+  every file of a rules directory that is loaded whole (`.clinerules/README.test.txt`). In any other agent directory they
+  do leave out a README or a dot-file (`.claude/rules/README.test.md`), because the inventory takes it for a placeholder,
+  although an agent may load it. The directories do: an
   instruction file under `fixtures/`, `__fixtures__/` or `testdata/` (an `AGENTS.md` there that an agent working in
   that directory reads) is not scanned, and neither is one an app policy's `injection.exempt` covers. `test/`
   directories and locale files still skip PI03 for it.
@@ -2502,8 +2541,9 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   added text. A file past a cap is named in `INJECTION_TEXT_TRUNCATED` and a finding past the cut is not seen: the
   message is an `error` (verdict `fail`) when an instruction or Markdown file was cut, and a `warn` when only other
   files were. Many large Markdown files in one change (generated docs, a long changelog past 50,000 lines) fail
-  the check for that reason; split the change. The rarer Markdown extensions (`.mdown`, `.mkd`) and plain text
-  count against the budget for other files, so a cut there only warns. At most 20 findings per signal and file and 200 in
+  the check for that reason; split the change. The rarer Markdown extensions (`.mdown`, `.mkd`), plain text, and a
+  README or dot-file of an agent directory without a Markdown extension (`.clinerules/README`) count against the budget
+  for other files, so a cut there only warns. At most 20 findings per signal and file and 200 in
   all are listed; the messages count the rest.
   At most 100 of a policy's phrases are matched. For a `file:` policy united with the copy at the base commit, the base
   copy's phrases are kept first and the pull request's own additions fill what is left, so a pull request cannot push
@@ -3285,7 +3325,8 @@ that added it. What those numbers cannot tell:
   otherwise it is one TI10 finding; a binary workflow file is one TI11 finding; a binary Pharn Guard config that the
   change modifies, renames or deletes is one TI14 finding; a binary test-runner config is judged by TI09 from its
   base and head text, as a text one is. A finding on a binary file has a fixed sentence and no line number, because
-  no file text reaches it. The accept label lowers each of them. Still missed: TI13 in a binary source file,
+  no file text reaches it. The accept label lowers each of them. An agent instruction or Markdown file hidden this way
+  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. Still missed: TI13 in a binary source file,
   TI08 in a binary `package.json` or pytest config, a modified or added binary test file in a language the index does
   not read (only JS/TS and Python are indexed), snapshot files, and a deleted or renamed binary file that is not a test
   file. Pharn Guard does not read the base branch's copies of these files and does not detect changes to

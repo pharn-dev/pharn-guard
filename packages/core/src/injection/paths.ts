@@ -11,8 +11,8 @@ import { type AgentSetupKind, classifySetupPath } from "../setup/scan.js";
 export const DEFAULT_EXEMPT_DIRS: readonly string[] = ["fixtures/**", "**/__fixtures__/**", "**/testdata/**"];
 
 /**
- * The name exemptions: test files. They never apply to an agent instruction file (`instructionKindOf` not null), so
- * `.cursor/rules/a.test.mdc` and `.claude/commands/x.spec.md`, which an agent loads, are scanned.
+ * The name exemptions: test files. They never apply to a file an agent loads (`isAgentLoaded`), so
+ * `.cursor/rules/a.test.mdc` and `.claude/commands/x.spec.md` are scanned.
  */
 export const DEFAULT_EXEMPT_NAMES: readonly string[] = ["**/*.test.*", "**/*.spec.*"];
 
@@ -71,10 +71,18 @@ const isExemptName = anyGlob(DEFAULT_EXEMPT_NAMES);
 
 /**
  * Whether a path is left out of every signal by default: under a fixture or test data directory, or named like a test
- * file and not an agent instruction file. The diff reader (`keepInjectionText`) and the scan loop both use it.
+ * file and not a file an agent loads. The diff reader (`keepInjectionText`) and the scan loop both use it.
  */
 export function isDefaultExemptPath(path: string): boolean {
-  return isExemptDir(path) || (isExemptName(path) && instructionKindOf(path) === null);
+  return isExemptDir(path) || (isExemptName(path) && !isAgentLoaded(path));
+}
+
+/**
+ * Whether an agent loads the file as instructions, whatever it is called: an agent instruction file
+ * (`instructionKindOf` not null) in any letter case, or a file of a rules directory that is loaded whole.
+ */
+function isAgentLoaded(path: string): boolean {
+  return instructionKindOf(path) !== null || instructionKindOf(foldCase(path)) !== null || isInLoadAllRulesDir(path);
 }
 
 /** The instruction kind of a path, or null: the inventory's classification, limited to the instruction kinds. */
@@ -132,6 +140,57 @@ export function isPriorityInjectionPath(path: string): boolean {
 /** Whether PI02 reads the file as Markdown: a Markdown extension, or an instruction file of any extension. */
 export function isMarkdownPath(path: string): boolean {
   return MARKDOWN_EXTENSIONS.has(extensionOf(path)) || instructionKindOf(path) !== null;
+}
+
+/**
+ * Extensions of files that hold no text an agent reads as instructions: images (SVG is text), fonts, audio and video,
+ * archives and office documents. A skill directory may ship them, and every file under one is of an instruction kind.
+ */
+const NON_TEXT_EXTENSIONS: ReadonlySet<string> = new Set(
+  (
+    "png jpg jpeg gif webp avif bmp ico tif tiff heic woff woff2 ttf otf eot mp3 m4a wav ogg flac mp4 m4v mov webm " +
+    "zip gz tgz bz2 xz zst 7z tar jar pdf docx xlsx pptx"
+  ).split(" "),
+);
+
+/** The path in one letter case. Upper case first: U+017F (long s) becomes `s`, which `toLowerCase` alone leaves. */
+function foldCase(path: string): string {
+  return path.toUpperCase().toLowerCase();
+}
+
+/**
+ * Whether the file is in a rules directory that Roo Code or Cline loads whatever the file's name or extension:
+ * `.roo/rules/`, `.roo/rules-<mode>/` or `.clinerules/`, at any depth and in any letter case. Not a `.DS_Store`, which
+ * both leave out, nor a file under `.clinerules/skills/`, which Cline reads as skills, so it may ship images. Those two
+ * names are compared exactly, as both tools do: they load `.clinerules/Skills/x.png` and `.roo/rules/.ds_store`.
+ */
+function isInLoadAllRulesDir(path: string): boolean {
+  const segments = path.split("/");
+  const last = segments.length - 1;
+  if (segments[last] === ".DS_Store") return false;
+  return segments.some((segment, i) => {
+    const folder = foldCase(segment);
+    const next = segments[i + 1] ?? "";
+    if (folder === ".clinerules") return i < last && next !== "skills";
+    if (folder !== ".roo" || i + 1 >= last) return false;
+    const rules = foldCase(next);
+    return rules === "rules" || rules.startsWith("rules-");
+  });
+}
+
+/**
+ * Whether the run must say so when the scan could not read the text a change adds to the file (the diff shows it as
+ * binary, prints NUL characters or shows a Git LFS pointer). True for every file of a rules directory that Roo Code or
+ * Cline loads whole (`isInLoadAllRulesDir`). Elsewhere never for a file whose extension names a non-text format, and
+ * otherwise for a Markdown file (every extension PI02 reads), an agent instruction file, or one inside a vendored
+ * directory, whose kind the root classification does not see. Letter case does not count, because macOS and Windows open
+ * `.CursorRules` as `.cursorrules`. The path as written is classified too: under a `Node_Modules/` the folded path alone
+ * would lose an instruction file more than `MAX_VENDORED_TAIL_SEGMENTS` deep.
+ */
+export function isUnscannedReportedPath(path: string): boolean {
+  if (isInLoadAllRulesDir(path)) return true;
+  if (NON_TEXT_EXTENSIONS.has(extensionOf(path))) return false;
+  return [path, foldCase(path)].some((name) => isMarkdownPath(name) || vendoredInstruction(name) !== null);
 }
 
 /** Whether a line-start phrase (PH22) counts in the file: Markdown, plain text and other prose, or no extension. */

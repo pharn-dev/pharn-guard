@@ -1,4 +1,4 @@
-import type { DiffFile } from "../diff/unified.js";
+import type { DiffFile, DiffLineText } from "../diff/unified.js";
 import type { InjectionSignalId } from "../policy/types.js";
 import { byCodeUnit } from "../text.js";
 import {
@@ -9,6 +9,7 @@ import {
   isMarkdownPath,
   isPriorityInjectionPath,
   isProsePath,
+  isUnscannedReportedPath,
   LOCALE_PATHS,
   vendoredInstruction,
 } from "./paths.js";
@@ -48,6 +49,12 @@ export interface OmittedInjection {
   count: number;
 }
 
+/** A file whose added text the scan could not read, and the highest severity among the signals that would have read it. */
+export interface UnscannedFile {
+  path: string;
+  severity: InjectionSeverity;
+}
+
 /** The longest base64 or hex run PI04 accepts; a longer one is a finding. */
 export const MAX_BLOB_CHARS = 200;
 /** Most findings of one signal in one file that the report lists; the rest are counted. */
@@ -57,8 +64,8 @@ export const MAX_INJECTION_FINDINGS = 200;
 
 /**
  * The files whose full added text the diff reader keeps for the scan: every file but the default exemptions
- * (`fixtures/**`, `**\/__fixtures__/**`, `**\/testdata/**`, and `**\/*.test.*`, `**\/*.spec.*` unless the path is an
- * agent instruction file), judged by the new path.
+ * (`fixtures/**`, `**\/__fixtures__/**`, `**\/testdata/**`, and `**\/*.test.*`, `**\/*.spec.*` unless an agent loads
+ * the file), judged by the new path.
  */
 export function keepInjectionText(file: { path: string; oldPath: string }): boolean {
   return !isDefaultExemptPath(file.path);
@@ -232,19 +239,66 @@ function pathRules(extraExempt: readonly string[]): PathRules {
   return { exempt, pi03Exempt: (path) => pi03Only(path) || locale(path), locale };
 }
 
+/** The signals that read the added text of a file at `path`. PI05 is not one: it reads the path only. */
+function textSignalsOf(path: string, rules: PathRules): InjectionSignalId[] {
+  const ids: InjectionSignalId[] = ["PI01"];
+  if (isMarkdownPath(path)) ids.push("PI02");
+  if (!rules.pi03Exempt(path)) ids.push("PI03");
+  if (instructionKindOf(path) !== null) ids.push("PI04");
+  return ids;
+}
+
+/**
+ * Whether the change keeps three lines or more above `line` and changes nothing above it, with `added` of the lines above
+ * being its own. Three, because a pointer may keep two above a new `oid` line: `version` and an empty or `ext-` line. An
+ * entry with no hunk header counts as changed, and so does one whose first hunk starts at line 1 of the old file: in a
+ * diff with unchanged lines around a change, that hunk may remove lines above. A renamed file counts as changed too: its
+ * kept lines were not in a file of this name before, and kept empty lines leave a pointer valid.
+ */
+function belowKeptLines(file: DiffFile, line: number, added: number): boolean {
+  const first = file.hunkHeaders?.[0];
+  if (first === undefined || file.status === "renamed" || line - 1 - added < 3) return false;
+  return first.oldStart > 1 && line < first.newStart + first.newLines;
+}
+
+/**
+ * Whether the added lines are those of a Git LFS pointer, which a checkout with Git LFS replaces with other text. The
+ * first added line with text decides. git-lfs takes a file as a pointer by its first 1,024 bytes, so blank lines may
+ * stand above a pointer and any text below it. A page that shows a pointer has a heading, a sentence or a code fence
+ * above it, so that line comes first when the page is new; an edit of only the example is told apart by the kept lines
+ * above it. The URL of the `version` line is not checked, so a pointer of a later version still counts.
+ */
+function isLfsPointer(file: DiffFile, lines: readonly DiffLineText[]): boolean {
+  let header = false;
+  for (const [index, { line, text }] of lines.entries()) {
+    // git-lfs trims before the first key only, and as Go does: U+0085 too, which trimStart keeps.
+    const key = header ? text : text.replaceAll("\u0085", " ").trimStart();
+    if (key === "") continue;
+    if (!header && belowKeptLines(file, line, index)) return false;
+    if (key.startsWith("oid sha256:")) return true;
+    if (!key.startsWith("version ") && !key.startsWith("ext-")) return false;
+    header = true;
+  }
+  return false;
+}
+
 const ALL_SCOPES = ["any", "line-start", "hidden"] as const;
 
 /**
- * Every finding of the diff, sorted by signal id, path and line, and the files whose added text was cut (sorted). One
- * finding per signal and line at most:
+ * Every finding of the diff, sorted by signal id, path and line, the files whose added text was cut (sorted), and the
+ * files whose added text the scan could not read, with the signals that would have read it. One finding per signal and
+ * line at most:
  * PI01 names the first flagged character and the count, PI02 and PI03 the lowest phrase id, PI04 the longest run.
- * PI03 is not reported on a line where PI02 already reported the phrase. A deleted or binary file, and one the
- * exemptions cover, has none.
+ * PI03 is not reported on a line where PI02 already reported the phrase. A deleted file, and one the exemptions cover,
+ * has none. A file the diff shows as binary has no added lines, so only PI05, which reads the path, can find it. A file
+ * `isUnscannedReportedPath` selects is `unread` when it is so shown; when an added line holds a NUL character: a `diff`
+ * attribute makes git print UTF-16 text, whose letters a NUL separates, so no phrase or character check matches it; and
+ * when the change makes it a Git LFS pointer (`isLfsPointer`), whose lines are still scanned.
  */
 export function scanInjection(
   diff: readonly DiffFile[],
   options: { exempt?: readonly string[]; phrases?: readonly string[]; preferredPhrases?: readonly string[] } = {},
-): { findings: InjectionFinding[]; cut: string[] } {
+): { findings: InjectionFinding[]; cut: string[]; unread: Map<string, InjectionSignalId[]> } {
   const rules = pathRules(options.exempt ?? []);
   const matchers: PhraseMatcher[] = [
     ...BUILT_IN_MATCHERS,
@@ -252,10 +306,13 @@ export function scanInjection(
   ];
   const findings: InjectionFinding[] = [];
   const cut = new Set<string>();
+  const unread = new Map<string, InjectionSignalId[]>();
   for (const file of diff) {
-    if (file.status === "deleted" || file.binary === true) continue;
+    if (file.status === "deleted") continue;
     const { path } = file;
     if (rules.exempt(path)) continue;
+    const reported = isUnscannedReportedPath(path);
+    if (file.binary === true && !reported) continue;
     const vendored = vendoredInstruction(path);
     if (
       vendored !== null &&
@@ -263,9 +320,14 @@ export function scanInjection(
     ) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored.kind} file under ${vendored.dir}/` });
     }
+    if (file.binary === true) {
+      unread.set(path, textSignalsOf(path, rules));
+      continue;
+    }
     const lines = file.addedText;
     if (lines === undefined) continue;
     if (file.addedTextCut === true) cut.add(path);
+    if (reported && isLfsPointer(file, lines)) unread.set(path, textSignalsOf(path, rules));
     const locale = rules.locale(path);
     const pi03 = !rules.pi03Exempt(path);
     const markdown = isMarkdownPath(path);
@@ -276,6 +338,7 @@ export function scanInjection(
     for (const { line, text } of lines) {
       if (line !== previous + 1) inComment = false;
       previous = line;
+      if (reported && !unread.has(path) && text.includes("\0")) unread.set(path, textSignalsOf(path, rules));
       const invisible = scanInvisible(text, { bomAllowed: line === 1, locale });
       if (invisible !== null) {
         const more = invisible.count > 1 ? ` and ${invisible.count - 1} more` : "";
@@ -322,7 +385,26 @@ export function scanInjection(
       }
     }
   }
-  return { findings: sortFindings(findings), cut: [...cut].sort(byCodeUnit) };
+  return { findings: sortFindings(findings), cut: [...cut].sort(byCodeUnit), unread };
+}
+
+const SEVERITY_ORDER: readonly InjectionSeverity[] = ["block", "warn", "info"];
+
+/**
+ * The unread files with the severity each one has in this run: the highest among the signals that would have read it,
+ * so a file only switched-off signals read is left out. Highest severity first, then by path.
+ */
+function unscannedFiles(
+  unread: ReadonlyMap<string, readonly InjectionSignalId[]>,
+  severities: InjectionSettings["severities"],
+): UnscannedFile[] {
+  const files: UnscannedFile[] = [];
+  for (const [path, ids] of unread) {
+    const severity = SEVERITY_ORDER.find((level) => ids.some((id) => severities[id] === level));
+    if (severity !== undefined) files.push({ path, severity });
+  }
+  const rank = (file: UnscannedFile): number => SEVERITY_ORDER.indexOf(file.severity);
+  return files.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.path, b.path));
 }
 
 /** Findings sorted by signal id, then path, then line (none first), in code-unit order. */
@@ -334,12 +416,13 @@ function sortFindings<T extends InjectionFinding>(findings: T[]): T[] {
  * The scan of a run with its settings applied: each finding gets its signal's severity (a signal switched off drops
  * its findings), then at most `MAX_INJECTION_FINDINGS_PER_FILE` per signal and file and `MAX_INJECTION_FINDINGS` in all
  * are kept, in id, path and line order; the rest are counted per signal and file. `cut` names the files whose added
- * text ran past the reader's bounds.
+ * text ran past the reader's bounds, `unscanned` the agent instruction and Markdown files whose added text the scan
+ * could not read.
  */
 export function detectInjection(
   diff: readonly DiffFile[],
   settings: InjectionSettings,
-): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[] } {
+): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[]; unscanned: UnscannedFile[] } {
   const scan = scanInjection(diff, {
     exempt: settings.exempt,
     phrases: settings.phrases,
@@ -366,5 +449,10 @@ export function detectInjection(
     perFile.set(key, seen + 1);
     kept.push({ ...finding, severity });
   }
-  return { signals: kept, omitted: [...omitted.values()], cut: scan.cut };
+  return {
+    signals: kept,
+    omitted: [...omitted.values()],
+    cut: scan.cut,
+    unscanned: unscannedFiles(scan.unread, settings.severities),
+  };
 }

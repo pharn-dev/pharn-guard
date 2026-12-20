@@ -345,6 +345,10 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
     kind: "none",
     hint: "Check the long added text by hand, or split the change into smaller pull requests.",
   },
+  INJECTION_TEXT_UNSCANNED: {
+    kind: "none",
+    hint: "Commit the named files as UTF-8 text, with no NUL character and not as Git LFS pointers, and remove the `-diff`, `binary` or `filter=lfs` attribute that matches them from `.gitattributes`.",
+  },
   JUNIT_NOT_FOUND: {
     kind: "none",
     hint: "Check that the test step writes JUnit XML where `junit-paths` or `--junit` points, and that the pharn-guard step runs after it with `if: always()`.",

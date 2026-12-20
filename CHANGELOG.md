@@ -183,6 +183,22 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Security
 
+- The prompt-injection scan now says so when it cannot read the text a change adds to an agent instruction or Markdown
+  file. Before, it passed over such a file and said nothing; the new message code `INJECTION_TEXT_UNSCANNED` names it,
+  at the highest severity of the signals that would have read it: an `error` (verdict `fail`) unless an app policy
+  lowers them. There are three causes: the diff shows the file as binary (`AGENTS.md -diff` in the change's own
+  `.gitattributes` does that to text), an added line holds a NUL character (UTF-16 text that `AGENTS.md diff` makes
+  git print), or the file is a Git LFS pointer (`AGENTS.md filter=lfs`), which a checkout with Git LFS replaces with
+  other text. A name in another letter case counts (`.CursorRules`), and so does a file Roo Code or Cline loads whatever
+  its name (`.roo/rules/x.png`, `.clinerules/README`). **A change that passed before can fail now:** a repository that already marks
+  its Markdown `-diff` or `binary`, or keeps it in Git LFS, fails on every change that edits such a file, until the
+  attribute is removed (the same pull request can do it) and the file is committed as text, or an app policy exempts
+  the file. PI05 now also flags an instruction file shown as binary that a change adds inside a vendored directory. A
+  `working-tree-encoding` attribute, a symlink and a rename can still put text the scan does not read in an agent file
+  (`docs/LIMITS.md`).
+- A test-file name no longer keeps two kinds of agent files out of the prompt-injection scan: an instruction file in
+  another letter case (`.Claude/commands/x.spec.md`), and a README or dot-file in a rules directory that Roo Code or
+  Cline loads whole (`.clinerules/README.test.txt`).
 - `git diff` passes `--no-textconv`, so a `textconv` program from the machine's git config no longer runs on the
   change's files and the gate no longer measures its output. A `.gitattributes` line in the change could pick such a
   driver; one that dropped the added lines made an uncovered change pass with `NO_COVERABLE_CHANGES`.
