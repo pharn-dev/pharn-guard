@@ -57921,8 +57921,9 @@ var FRAME_BYTES = 256;
 var RULE_INDENT_BYTES = 6;
 var RULE_SEPARATOR_BYTES = 2;
 var ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
+var STRAY_BACKSLASH = /\\$|\\\s[^/]*@|\\\\\s/;
 function isUsable({ opaque, unclear, pattern }) {
-  return !opaque && !unclear && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !ADDRESS.test(pattern) && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
+  return !opaque && !unclear && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !ADDRESS.test(pattern) && !STRAY_BACKSLASH.test(pattern) && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
 }
 function usableOwners(owners) {
   const seen = /* @__PURE__ */ new Set();
@@ -60935,11 +60936,12 @@ async function readSwapReport(deps, options) {
 // src/node-io.ts
 function createNodeIo(workspace2, opts = {}) {
   const timeout = opts.gitTimeoutMs ?? GIT_TIMEOUT_MS;
+  const limit = (timeoutMs = timeout) => Math.min(timeoutMs, timeout);
   return {
-    gitBatch: (args, input) => runGitBatch(workspace2, args, input, timeout),
+    gitBatch: (args, input, timeoutMs) => runGitBatch(workspace2, args, input, limit(timeoutMs)),
     gitStream: (args) => streamGit(workspace2, args, timeout),
     readFileStream,
-    git: (args) => runGit(workspace2, args, timeout),
+    git: (args, timeoutMs) => runGit(workspace2, args, limit(timeoutMs)),
     readFile,
     listDir,
     lstat: lstatPath,
@@ -61606,6 +61608,48 @@ function runMeta(context3, opts) {
 
 // src/upload.ts
 import { gzipSync } from "node:zlib";
+
+// src/upload-codeowners.ts
+var CODEOWNERS_NOT_DEFAULT_BRANCH_LINE = "pharn-guard: upload-codeowners is set, but CODEOWNERS rules are sent only from a push run of the default branch, so this run sends none; a workflow with no push trigger for that branch never sends them (docs/upload.md)";
+var CODEOWNERS_UPLOAD_NEVER_LINE = "pharn-guard: upload-codeowners is set, but upload is never, so no CODEOWNERS rules are sent";
+var CODEOWNERS_ABSENT_LINE = "pharn-guard: no CODEOWNERS file at the pushed commit, so the upload carries no rules";
+var CODEOWNERS_GIT_TIMEOUT_MS = 1e4;
+var unusableLine = (reason) => `pharn-guard: the CODEOWNERS file could not be used (${reason}), so the upload carries no rules`;
+var sentLine = ({ rules, droppedRules, droppedLines, droppedOwners }) => `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedLines} line(s) that could not be used, ${droppedRules} rule(s) above such a line or over the limit, ${droppedOwners} owner(s) that could not be used`;
+function isDefaultBranchPush({ eventName, payload }) {
+  const branch = payload.repository?.default_branch;
+  return eventName === "push" && typeof branch === "string" && branch !== "" && payload.ref === `refs/heads/${branch}`;
+}
+async function gatherUploadCodeowners(deps, commit, gitTimeoutMs) {
+  try {
+    const git = (args) => deps.git(args, gitTimeoutMs);
+    const gitBatch = (args, input) => deps.gitBatch(args, input, gitTimeoutMs);
+    const file = await readCodeownersAt({ git, gitBatch }, commit);
+    if (!("text" in file)) {
+      deps.info("absent" in file ? CODEOWNERS_ABSENT_LINE : unusableLine(file.unreadable));
+      return void 0;
+    }
+    const section = buildUploadCodeowners(file.text);
+    deps.info(sentLine(section));
+    return section;
+  } catch {
+    deps.info(unusableLine("internal"));
+    return void 0;
+  }
+}
+function codeownersUpload(deps, run2) {
+  if (run2.choice === "never") {
+    deps.info(CODEOWNERS_UPLOAD_NEVER_LINE);
+    return void 0;
+  }
+  if (run2.prNumberRun || !isDefaultBranchPush(deps.context)) {
+    deps.info(CODEOWNERS_NOT_DEFAULT_BRANCH_LINE);
+    return void 0;
+  }
+  return (gitTimeoutMs) => gatherUploadCodeowners(deps, deps.context.sha, gitTimeoutMs);
+}
+
+// src/upload.ts
 var UPLOAD_NO_TOKEN_LINE = "pharn-guard: the run is not uploaded to pharn.dev: no OIDC token is available";
 var NO_INSTALLATION_LINE = "pharn-guard: the run is not uploaded to pharn.dev: the Pharn GitHub App is not installed for this repository";
 var PULL_REQUEST_TARGET_LINE = "pharn-guard: the run is not uploaded to pharn.dev: a pull_request_target run is never uploaded";
@@ -61677,7 +61721,8 @@ async function uploadSteps(deps, input, remainingMs) {
   if (tokenResult.kind !== "token") return { outcome: { status: "skipped", reason: "no-oidc" } };
   const { token } = tokenResult;
   const commentUrl = await findCommentUrl(deps, input.findOwnComment);
-  const codeowners = await input.codeowners?.().catch(() => void 0);
+  const gitTimeoutMs = Math.max(1, Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4)));
+  const codeowners = await input.codeowners?.(gitTimeoutMs).catch(() => void 0);
   const createdAt = (deps.now?.() ?? /* @__PURE__ */ new Date()).toISOString();
   const meta = buildUploadMeta(input.report, {
     version: VERSION8,
@@ -61923,43 +61968,6 @@ async function findCommentUrl(deps, findOwnComment) {
   }
   const url = comment?.html_url;
   return typeof url === "string" && httpsUrl(url, 2048, true) !== null ? url : null;
-}
-
-// src/upload-codeowners.ts
-var CODEOWNERS_NOT_DEFAULT_BRANCH_LINE = "pharn-guard: upload-codeowners is set, but CODEOWNERS rules are sent only from a push run of the default branch, so this run sends none; a workflow with no push trigger for that branch never sends them (docs/upload.md)";
-var CODEOWNERS_UPLOAD_NEVER_LINE = "pharn-guard: upload-codeowners is set, but upload is never, so no CODEOWNERS rules are sent";
-var CODEOWNERS_ABSENT_LINE = "pharn-guard: no CODEOWNERS file at the pushed commit, so the upload carries no rules";
-var unusableLine = (reason) => `pharn-guard: the CODEOWNERS file could not be used (${reason}), so the upload carries no rules`;
-var sentLine = ({ rules, droppedRules, droppedLines, droppedOwners }) => `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedLines} line(s) that could not be used, ${droppedRules} rule(s) above such a line or over the limit, ${droppedOwners} owner(s) that could not be used`;
-function isDefaultBranchPush({ eventName, payload }) {
-  const branch = payload.repository?.default_branch;
-  return eventName === "push" && typeof branch === "string" && branch !== "" && payload.ref === `refs/heads/${branch}`;
-}
-async function gatherUploadCodeowners(deps, commit) {
-  try {
-    const file = await readCodeownersAt(deps, commit);
-    if (!("text" in file)) {
-      deps.info("absent" in file ? CODEOWNERS_ABSENT_LINE : unusableLine(file.unreadable));
-      return void 0;
-    }
-    const section = buildUploadCodeowners(file.text);
-    deps.info(sentLine(section));
-    return section;
-  } catch {
-    deps.info(unusableLine("internal"));
-    return void 0;
-  }
-}
-function codeownersUpload(deps, run2) {
-  if (run2.choice === "never") {
-    deps.info(CODEOWNERS_UPLOAD_NEVER_LINE);
-    return void 0;
-  }
-  if (run2.prNumberRun || !isDefaultBranchPush(deps.context)) {
-    deps.info(CODEOWNERS_NOT_DEFAULT_BRANCH_LINE);
-    return void 0;
-  }
-  return () => gatherUploadCodeowners(deps, deps.context.sha);
 }
 
 // src/upload-input.ts

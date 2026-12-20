@@ -53,6 +53,11 @@ export interface UploadCodeowners {
  * `*@2x.png`, is not one. A file name with no directory, such as `logo@2x.png`, cannot be told from one, so it counts.
  */
 const ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
+/**
+ * A backslash that may not escape what the pattern was cut at: one at its end (`/notes\ ` loses its space), one before
+ * white space and then an `@` (`/docs\ dev@example.com` can be a path and an owner), or an escaped one before white space.
+ */
+const STRAY_BACKSLASH = /\\$|\\\s[^/]*@|\\\\\s/;
 
 /**
  * Whether a line can be sent as written. A changed pattern would be a different rule, so a line whose pattern is too
@@ -65,6 +70,7 @@ function isUsable({ opaque, unclear, pattern }: CodeownersRule): boolean {
     !unclear &&
     codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS &&
     !ADDRESS.test(pattern) &&
+    !STRAY_BACKSLASH.test(pattern) &&
     !hasUnsafeChar(pattern) &&
     redactSecrets(pattern) === pattern
   );

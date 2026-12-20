@@ -189,7 +189,8 @@ export interface ActionDeps {
   workspace: string;
   tempDir: string;
   api: GitHubApi;
-  git(args: string[]): Promise<string>;
+  /** Runs git and resolves its stdout. `timeoutMs` kills it sooner than the runner's own limit (`GIT_TIMEOUT_MS`). */
+  git(args: string[], timeoutMs?: number): Promise<string>;
   /**
    * git's stdout as UTF-8 text chunks, without holding it whole. Iteration throws an Error whose message is git's
    * stderr (or says that git timed out) when git fails.
@@ -197,9 +198,9 @@ export interface ActionDeps {
   gitStream(args: string[]): AsyncIterable<string>;
   /**
    * Runs git with `input` on its stdin and resolves its stdout as bytes; rejects with stderr on failure. Reads the text
-   * of the test files from committed git objects (`cat-file`).
+   * of the test files from committed git objects (`cat-file`). `timeoutMs` as for `git`.
    */
-  gitBatch(args: string[], input: string): Promise<Uint8Array>;
+  gitBatch(args: string[], input: string, timeoutMs?: number): Promise<Uint8Array>;
   /**
    * Indexes `.py` test files with the Python test index (one run, base files then head files). Absent: node-io's
    * `indexPythonTests`, which runs the interpreter found on PATH. Only called when the test sources hold a `.py` test

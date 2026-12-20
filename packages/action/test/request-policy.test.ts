@@ -177,6 +177,15 @@ describe("git timeout (F-17)", () => {
     await expect(io.git(["hash-object", "--stdin"])).rejects.toThrow("git hash-object timed out after 0.1 s");
   });
 
+  it("kills git after a call's own shorter limit, and never waits longer than the runner's", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pharn-guard-git-timeout-"));
+    dirs.push(dir);
+    const io = createNodeIo(dir, { gitTimeoutMs: 200 });
+    // Waits for stdin, which stays open.
+    await expect(io.git(["hash-object", "--stdin"], 100)).rejects.toThrow("git hash-object timed out after 0.1 s");
+    await expect(io.git(["hash-object", "--stdin"], 60_000)).rejects.toThrow("git hash-object timed out after 0.2 s");
+  });
+
   it("defaults to two minutes", () => {
     expect(GIT_TIMEOUT_MS).toBe(120_000);
   });

@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { Report } from "@pharn-guard/core";
+import { GIT_TIMEOUT_MS } from "@pharn-guard/node-io";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import type { ActionContext } from "../src/run.js";
+import { UPLOAD_DEADLINE_MS } from "../src/upload.js";
 import {
   CODEOWNERS_ABSENT_LINE,
+  CODEOWNERS_GIT_TIMEOUT_MS,
   CODEOWNERS_NOT_DEFAULT_BRANCH_LINE,
   CODEOWNERS_UPLOAD_NEVER_LINE,
   gatherUploadCodeowners,
@@ -95,6 +98,10 @@ interface Options {
   owners?: string | null;
   /** Makes the `ls-tree` of the three places reject. */
   gitError?: Error;
+  /** Makes one of the two git reads of the file hang until its time limit, on a clock that then moves by that long. */
+  hang?: "ls-tree" | "cat-file";
+  /** The upload's whole deadline, in milliseconds. */
+  deadlineMs?: number;
   /** The `settings` of the app's policy answer. */
   settings?: Record<string, unknown>;
   token?: boolean;
@@ -111,16 +118,26 @@ async function ownersRun(options: Options = {}) {
   /** The commits whose CODEOWNERS was asked for. */
   const asked: string[] = [];
   const { git, gitBatch } = h.deps;
-  h.deps.git = async (args) => {
+  let time = NOW.getTime();
+  /** The time limits of the git reads that hung, in milliseconds. */
+  const limits: number[] = [];
+  const hang = (name: string, timeoutMs = GIT_TIMEOUT_MS): never => {
+    limits.push(timeoutMs);
+    time += timeoutMs;
+    throw new Error(`git ${name} timed out after ${timeoutMs / 1000} s`);
+  };
+  h.deps.git = async (args, timeoutMs) => {
     if (args[0] !== "ls-tree" || !args.includes("docs/CODEOWNERS")) return git(args);
     asked.push(args[4] as string);
     if (options.gitError) throw options.gitError;
+    if (options.hang === "ls-tree") hang("ls-tree", timeoutMs);
     return owners === null ? "" : `100644 blob ${OWNERS_OID} ${Buffer.byteLength(owners)}\t.github/CODEOWNERS\0`;
   };
-  h.deps.gitBatch = async (args, input) =>
-    input === `${OWNERS_OID}\n`
-      ? Buffer.from(`${OWNERS_OID} blob ${Buffer.byteLength(owners ?? "")}\n${owners}\n`)
-      : gitBatch(args, input);
+  h.deps.gitBatch = async (args, input, timeoutMs) => {
+    if (input !== `${OWNERS_OID}\n`) return gitBatch(args, input);
+    if (options.hang === "cat-file") hang("cat-file", timeoutMs);
+    return Buffer.from(`${OWNERS_OID} blob ${Buffer.byteLength(owners ?? "")}\n${owners}\n`);
+  };
   Object.assign(h.deps.api, {
     getPullRequest: async () => ({ baseSha: BEFORE, headSha: PR_HEAD }),
     listTree: async () => ({ paths: fixture("golden/files.txt").trim().split("\n"), truncated: false }),
@@ -133,7 +150,8 @@ async function ownersRun(options: Options = {}) {
     getIDToken: async () => TOKEN,
     setSecret: () => {},
     hasOidcEnv: options.token ?? true,
-    now: () => NOW,
+    now: () => new Date(time),
+    uploadDeadlineMs: options.deadlineMs,
     sleep: async () => {},
   });
   await run(h.deps);
@@ -142,7 +160,7 @@ async function ownersRun(options: Options = {}) {
   const puts = app.calls.filter((c) => c.method === "PUT").map((c) => gunzipSync(c.body as Uint8Array));
   const posts = app.calls.filter((c) => c.method === "POST").map((c) => String(c.body));
   const bundle = puts.map((bytes) => bytes.toString("utf8")).join("");
-  return { h, report, asked, bundle, posts, meta: puts[0] === undefined ? undefined : metaOf(puts[0]) };
+  return { h, report, asked, limits, bundle, posts, meta: puts[0] === undefined ? undefined : metaOf(puts[0]) };
 }
 
 type Run = Awaited<ReturnType<typeof ownersRun>>;
@@ -294,20 +312,43 @@ describe("the upload-codeowners input", { timeout: 120_000 }, () => {
 
   it("never sends an e-mail address or comment text that stands where a pattern does, and cuts the rules above", async () => {
     const texts = [
-      "/above/ @acme/pay\n    zanzibar@example.com\n/last/ @octocat\n",
-      "/above/ @acme/pay\n# call\rzanzibar@example.com for access\n/last/ @octocat\n",
-      "/above/ @acme/pay\n# call\rzanzibar for access\n/last/ @octocat\n",
+      "* @acme/pay\n/above/ @acme/pay\n    zanzibar@example.com\n/last/ @octocat\n",
+      "* @acme/pay\n/above/ @acme/pay\n# call\rzanzibar@example.com for access\n/last/ @octocat\n",
+      "* @acme/pay\n/above/ @acme/pay\n# call\rzanzibar for access\n/last/ @octocat\n",
     ];
     for (const owners of texts) {
       const r = await ownersRun({ inputs: { "upload-codeowners": "true" }, owners });
       const rules = [{ pattern: "/last/", owners: ["@octocat"] }];
-      expect(r.meta?.codeowners, owners).toEqual({ rules, droppedRules: 1, droppedLines: 1, droppedOwners: 0 });
+      expect(r.meta?.codeowners, owners).toEqual({ rules, droppedRules: 2, droppedLines: 1, droppedOwners: 0 });
       const all = [r.bundle, ...r.posts, ...Object.values(r.h.written), ...r.h.infos, ...r.h.warnings].join("\n");
       expect(all, owners).not.toContain(COMMENT_WORD);
       expect(ownersLines(r), owners).toEqual([
-        "pharn-guard: the upload carries 1 CODEOWNERS rule(s); left out: 1 line(s) that could not be used, 1 rule(s) above such a line or over the limit, 0 owner(s) that could not be used",
+        "pharn-guard: the upload carries 1 CODEOWNERS rule(s); left out: 1 line(s) that could not be used, 2 rule(s) above such a line or over the limit, 0 owner(s) that could not be used",
       ]);
     }
+  });
+
+  it("a git read that hangs is cut off in time for the upload, which goes on without the section", async () => {
+    const on = { "upload-codeowners": "true" };
+    const cases: [Options, number][] = [
+      [{ hang: "ls-tree" }, CODEOWNERS_GIT_TIMEOUT_MS],
+      [{ hang: "cat-file" }, CODEOWNERS_GIT_TIMEOUT_MS],
+      // With less time left, each of the two reads gets a quarter of it.
+      [{ hang: "ls-tree", deadlineMs: 8_000 }, 2_000],
+      [{ hang: "cat-file", deadlineMs: 8_000 }, 2_000],
+    ];
+    for (const [options, limit] of cases) {
+      const label = JSON.stringify(options);
+      const r = await ownersRun({ ...options, inputs: on });
+      expect(r.limits, label).toEqual([limit]);
+      expect(r.report?.meta?.upload?.status, label).toBe("ok");
+      expect(Object.hasOwn(r.meta ?? {}, "codeowners"), label).toBe(false);
+      expect(r.h.failed, label).toEqual([]);
+      expect(ownersLines(r), label).toEqual([
+        expect.stringContaining(`timed out after ${limit / 1000} s), so the upload carries no rules`),
+      ]);
+    }
+    expect(2 * CODEOWNERS_GIT_TIMEOUT_MS, "both reads leave most of the time").toBeLessThan(UPLOAD_DEADLINE_MS / 3);
   });
 
   it("sends a section with no rules for a file that has none", async () => {
@@ -356,7 +397,7 @@ describe("gatherUploadCodeowners", () => {
         infos.push(line);
       },
     };
-    expect(await gatherUploadCodeowners(deps, PUSHED)).toBeUndefined();
+    expect(await gatherUploadCodeowners(deps, PUSHED, CODEOWNERS_GIT_TIMEOUT_MS)).toBeUndefined();
     expect(infos).toEqual([
       "pharn-guard: the CODEOWNERS file could not be used (internal), so the upload carries no rules",
     ]);

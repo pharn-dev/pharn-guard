@@ -17,6 +17,13 @@ export const CODEOWNERS_UPLOAD_NEVER_LINE =
 export const CODEOWNERS_ABSENT_LINE =
   "pharn-guard: no CODEOWNERS file at the pushed commit, so the upload carries no rules";
 
+/**
+ * Each of the two git calls that read the file is killed after this long, or after a quarter of the upload's time left
+ * when that is less (upload.ts), so that a slow one, such as a partial clone that fetches from its remote, costs the
+ * upload its section and not the whole run.
+ */
+export const CODEOWNERS_GIT_TIMEOUT_MS = 10_000;
+
 const unusableLine = (reason: string) =>
   `pharn-guard: the CODEOWNERS file could not be used (${reason}), so the upload carries no rules`;
 
@@ -34,14 +41,18 @@ export function isDefaultBranchPush({ eventName, payload }: ActionContext): bool
 
 /**
  * The rules of the CODEOWNERS file at `commit`, or undefined when there is no file or it could not be used. Logs one
- * line either way and never rejects: the upload goes on without the section, and the verdict never moves.
+ * line either way and never rejects: the upload goes on without the section, and the verdict never moves. Each git call
+ * is killed after `gitTimeoutMs`.
  */
 export async function gatherUploadCodeowners(
   deps: Pick<ActionDeps, "git" | "gitBatch" | "info">,
   commit: string,
+  gitTimeoutMs: number,
 ): Promise<UploadCodeowners | undefined> {
   try {
-    const file = await readCodeownersAt(deps, commit);
+    const git = (args: string[]) => deps.git(args, gitTimeoutMs);
+    const gitBatch = (args: string[], input: string) => deps.gitBatch(args, input, gitTimeoutMs);
+    const file = await readCodeownersAt({ git, gitBatch }, commit);
     if (!("text" in file)) {
       deps.info("absent" in file ? CODEOWNERS_ABSENT_LINE : unusableLine(file.unreadable));
       return undefined;
@@ -63,7 +74,7 @@ export async function gatherUploadCodeowners(
 export function codeownersUpload(
   deps: Pick<ActionDeps, "context" | "git" | "gitBatch" | "info">,
   run: { choice: UploadChoice; prNumberRun: boolean },
-): (() => Promise<UploadCodeowners | undefined>) | undefined {
+): ((gitTimeoutMs: number) => Promise<UploadCodeowners | undefined>) | undefined {
   if (run.choice === "never") {
     deps.info(CODEOWNERS_UPLOAD_NEVER_LINE);
     return undefined;
@@ -72,5 +83,5 @@ export function codeownersUpload(
     deps.info(CODEOWNERS_NOT_DEFAULT_BRANCH_LINE);
     return undefined;
   }
-  return () => gatherUploadCodeowners(deps, deps.context.sha);
+  return (gitTimeoutMs) => gatherUploadCodeowners(deps, deps.context.sha, gitTimeoutMs);
 }

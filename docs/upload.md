@@ -104,12 +104,16 @@ GitHub, so text that is not a comment and not a rule sends its first word too.
     before any slash. `patches/react@18.2.0.patch`, `@types/node/` and `*@2x.png` are paths and are sent; `logo@2x.png`
     with no directory counts as an address, so write `**/logo@2x.png`;
   - or something GitHub may read differently: white space other than a space or a tab, a carriage return with no line
-    feed, or a `#` right after other text (`/src/C#/`, `@acme/web#note`).
-- **Limits.** At most 1,000 rules, 50 owners a rule and 192 KiB for the section. Over a limit, rules are dropped from the
-  start of the file and counted in `droppedRules`: the last matching rule wins, so the ones kept are the ones in force.
-- **The log.** One info line says how many rules were sent and left out, or why none were; it never holds a pattern or an
-  owner. A file that is missing, is a symbolic link, is over 1 MiB or cannot be read means no section; the upload
-  goes on and the verdict does not change.
+    feed, a `#` right after other text (`/src/C#/`, `@acme/web#note`), or a backslash that may escape nothing: at the end
+    of the pattern, before a space and an `@` (`/docs\ dev@example.com`), or after another one and before a space.
+- **Limits.** At most 1,000 rules and 192 KiB for the section. Over either, rules are dropped from the start of the file
+  and counted in `droppedRules`: the last matching rule wins, so the ones kept are the ones in force. A rule with more
+  than 50 owners stays, with its first 50; the others are counted in `droppedOwners`.
+- **The log.** One info line says how many rules the upload was prepared with and what was left out, or why it has none; it
+  never holds a pattern or an owner. It comes before the upload's requests, so whether the rules arrived is the outcome
+  of the upload: its own log line, and `meta.upload.status` in the report. A file that is missing, is a symbolic link, is over 1 MiB or cannot be read means no section; the upload
+  goes on and the verdict does not change. Each of the two git calls that read it is stopped after 10 seconds, or after a
+  quarter of the upload's time left when that is less.
 - **Set it in every job that uploads from the default branch**, or in none, so that the runs of one commit agree.
 - **Turn it off.** Remove the input or set it to `false`. Like `upload`, it is read only from the workflow, never from
   `.pharn/ci.yml` or an org policy.

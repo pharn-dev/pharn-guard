@@ -23,3 +23,8 @@ a rule with a lone carriage return in it: /above/ @octocat\u{d}/zanzibar/ @octoc
 a rule with a lone carriage return before its comment: /above/ @octocat\u{d}# zanzibar
 a number sign inside a pattern: /src/C#/ @octocat
 a number sign right after an owner: /above/ @octocat#zanzibar
+an escaped space at the end: /notes\u{5c}\u{20}
+a backslash at the end: /notes\u{5c}
+an escaped space before an e-mail address: /docs\ zanzibar@example.com
+an escaped space before an owner: /docs\ @acme/web
+an escaped backslash before the owner: /docs\\ @acme/web

@@ -123,7 +123,7 @@
           "minimum": 0
         },
         "droppedLines": {
-          "description": "1 when a rule line could not be sent as written, which also cuts every rule line above it (droppedRules): the pattern is too long, holds a control, invisible or bidirectional character, looks like a secret or is an e-mail address, or GitHub may read the line differently (other white space, a lone carriage return, a # right after other text). Otherwise 0.",
+          "description": "1 when a rule line could not be sent as written, which also cuts every rule line above it (droppedRules): the pattern is too long, holds a control, invisible or bidirectional character, looks like a secret or is an e-mail address, or GitHub may read the line differently (other white space, a lone carriage return, a # right after other text, a backslash that may escape nothing). Otherwise 0.",
           "type": "integer",
           "minimum": 0
         },
