@@ -189,7 +189,7 @@ export interface ActionDeps {
   workspace: string;
   tempDir: string;
   api: GitHubApi;
-  /** Runs git and resolves its stdout. `timeoutMs` kills it sooner than the runner's own limit (`GIT_TIMEOUT_MS`). */
+  /** Runs git and resolves its stdout. `timeoutMs` can only shorten the runner's own limit (`GIT_TIMEOUT_MS`). */
   git(args: string[], timeoutMs?: number): Promise<string>;
   /**
    * git's stdout as UTF-8 text chunks, without holding it whole. Iteration throws an Error whose message is git's

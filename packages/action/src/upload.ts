@@ -196,8 +196,8 @@ async function uploadSteps(deps: UploadDeps, input: UploadInput, remainingMs: ()
   const { token } = tokenResult;
 
   const commentUrl = await findCommentUrl(deps, input.findOwnComment);
-  // At least 1 ms: a timeout of 0 is no timeout.
-  const gitTimeoutMs = Math.max(1, Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4)));
+  // With no time left this is 0 or less, which `deps.git` takes as 1 ms (node-io.ts).
+  const gitTimeoutMs = Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4));
   const codeowners = await input.codeowners?.(gitTimeoutMs).catch(() => undefined);
   const createdAt = (deps.now?.() ?? new Date()).toISOString();
   const meta = buildUploadMeta(input.report, {

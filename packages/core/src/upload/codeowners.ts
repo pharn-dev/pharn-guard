@@ -54,10 +54,17 @@ export interface UploadCodeowners {
  */
 const ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
 /**
- * A backslash that may not escape what the pattern was cut at: one at its end (`/notes\ ` loses its space), one before
- * white space and then an `@` (`/docs\ dev@example.com` can be a path and an owner), or an escaped one before white space.
+ * A backslash that may not escape what the pattern was cut at: one at its end (`/notes\ ` loses its space), an escaped
+ * one before white space, or one before white space and then an `@` in the same part of the path (`/docs\ dev@example.com`
+ * can be a path and an owner). Linear: each part is looked at once.
  */
-const STRAY_BACKSLASH = /\\$|\\\s[^/]*@|\\\\\s/;
+function hasStrayBackslash(pattern: string): boolean {
+  if (pattern.endsWith("\\") || /\\\\\s/.test(pattern)) return true;
+  return pattern.split("/").some((part) => {
+    const at = part.search(/\\\s/);
+    return at !== -1 && part.includes("@", at);
+  });
+}
 
 /**
  * Whether a line can be sent as written. A changed pattern would be a different rule, so a line whose pattern is too
@@ -70,7 +77,7 @@ function isUsable({ opaque, unclear, pattern }: CodeownersRule): boolean {
     !unclear &&
     codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS &&
     !ADDRESS.test(pattern) &&
-    !STRAY_BACKSLASH.test(pattern) &&
+    !hasStrayBackslash(pattern) &&
     !hasUnsafeChar(pattern) &&
     redactSecrets(pattern) === pattern
   );

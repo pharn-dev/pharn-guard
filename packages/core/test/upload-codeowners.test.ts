@@ -114,7 +114,7 @@ describe("buildUploadCodeowners", () => {
     .map((line): [string, string] => [line.slice(0, line.indexOf(": ")), line.slice(line.indexOf(": ") + 2)]);
 
   it("has the cases of the fixture", () => {
-    expect(CASES).toHaveLength(28);
+    expect(CASES).toHaveLength(30);
   });
 
   it.each(CASES)("stops at a line it cannot send, and cuts every rule above it: %s", (_label, written) => {
@@ -152,6 +152,7 @@ describe("buildUploadCodeowners", () => {
       "/a/\\#b@c",
       "/my\\ files/",
       "/my\\ files/react@18.2.0.patch",
+      "/my\\ pkgs/@acme/ui/",
       "/notes\\ ",
     ];
     const text = ["* @octocat", ...patterns.map((pattern) => `${pattern} @acme/web`)].join("\r\n");

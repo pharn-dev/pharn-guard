@@ -28,3 +28,5 @@ a backslash at the end: /notes\u{5c}
 an escaped space before an e-mail address: /docs\ zanzibar@example.com
 an escaped space before an owner: /docs\ @acme/web
 an escaped backslash before the owner: /docs\\ @acme/web
+an escaped backslash before a word: /docs\\ zanzibar
+an escaped space before an e-mail address in a later directory: /my\ files/docs\ zanzibar@example.com

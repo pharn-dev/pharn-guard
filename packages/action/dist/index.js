@@ -57921,9 +57921,15 @@ var FRAME_BYTES = 256;
 var RULE_INDENT_BYTES = 6;
 var RULE_SEPARATOR_BYTES = 2;
 var ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
-var STRAY_BACKSLASH = /\\$|\\\s[^/]*@|\\\\\s/;
+function hasStrayBackslash(pattern) {
+  if (pattern.endsWith("\\") || /\\\\\s/.test(pattern)) return true;
+  return pattern.split("/").some((part) => {
+    const at = part.search(/\\\s/);
+    return at !== -1 && part.includes("@", at);
+  });
+}
 function isUsable({ opaque, unclear, pattern }) {
-  return !opaque && !unclear && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !ADDRESS.test(pattern) && !STRAY_BACKSLASH.test(pattern) && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
+  return !opaque && !unclear && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !ADDRESS.test(pattern) && !hasStrayBackslash(pattern) && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
 }
 function usableOwners(owners) {
   const seen = /* @__PURE__ */ new Set();
@@ -60936,7 +60942,7 @@ async function readSwapReport(deps, options) {
 // src/node-io.ts
 function createNodeIo(workspace2, opts = {}) {
   const timeout = opts.gitTimeoutMs ?? GIT_TIMEOUT_MS;
-  const limit = (timeoutMs = timeout) => Math.min(timeoutMs, timeout);
+  const limit = (timeoutMs = timeout) => Math.max(1, Math.min(timeoutMs, timeout));
   return {
     gitBatch: (args, input, timeoutMs) => runGitBatch(workspace2, args, input, limit(timeoutMs)),
     gitStream: (args) => streamGit(workspace2, args, timeout),
@@ -61721,7 +61727,7 @@ async function uploadSteps(deps, input, remainingMs) {
   if (tokenResult.kind !== "token") return { outcome: { status: "skipped", reason: "no-oidc" } };
   const { token } = tokenResult;
   const commentUrl = await findCommentUrl(deps, input.findOwnComment);
-  const gitTimeoutMs = Math.max(1, Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4)));
+  const gitTimeoutMs = Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4));
   const codeowners = await input.codeowners?.(gitTimeoutMs).catch(() => void 0);
   const createdAt = (deps.now?.() ?? /* @__PURE__ */ new Date()).toISOString();
   const meta = buildUploadMeta(input.report, {

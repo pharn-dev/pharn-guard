@@ -3514,7 +3514,8 @@ run. What it does not do:
   no owners; Pharn Guard asks GitHub nothing about owners. An owner named by e-mail address is never sent, so a path
   owned only that way has an empty owner list.
 - **A CODEOWNERS file that is a symbolic link, over 1 MiB or not UTF-8 text gives no rules**, and the next of the three
-  places is not tried. One info line says so. So does a git read that takes over 10 seconds, as on a slow partial clone.
+  places is not tried. A git read that is stopped after 10 seconds, as on a slow partial clone, gives no rules either; a
+  fetch that git started for it can run on for a while, without holding up the step. One info line names the reason.
 - **The CODEOWNERS rules are those of the run's commit.** Re-running an old push run sends the rules of that old commit
   again. When two jobs upload from the default branch and only one sets `upload-codeowners`, one upload has the rules and
   the other has none.
