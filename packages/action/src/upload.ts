@@ -10,6 +10,7 @@ import {
   UPLOAD_JUNIT_NAME,
   UPLOAD_REFUSAL_CODES,
   UPLOAD_REPORT_MAX_BYTES,
+  type UploadCodeowners,
   type UploadOutcome,
   type UploadRefusal,
   type UploadRefusalCode,
@@ -112,6 +113,12 @@ export interface UploadInput {
    * archive then also holds `junit/results.xml`, rebuilt from them (`buildJunitResultsXml`), never the files themselves.
    */
   junit?: JunitResults;
+  /**
+   * Reads the CODEOWNERS rules for `meta.json`, given only when the workflow asked for them and the run is a push of the
+   * default branch (upload-codeowners.ts). Called after the token was granted, so a run that uploads nothing reads
+   * nothing. No rules, or a rejection, mean no section.
+   */
+  codeowners?: () => Promise<UploadCodeowners | undefined>;
 }
 
 /** An outcome with the request id of the app answer that decided it, for the log line. */
@@ -187,8 +194,14 @@ async function uploadSteps(deps: UploadDeps, input: UploadInput, remainingMs: ()
   const { token } = tokenResult;
 
   const commentUrl = await findCommentUrl(deps, input.findOwnComment);
+  const codeowners = await input.codeowners?.().catch(() => undefined);
   const createdAt = (deps.now?.() ?? new Date()).toISOString();
-  const meta = buildUploadMeta(input.report, { version: VERSION, createdAt, commentUrl });
+  const meta = buildUploadMeta(input.report, {
+    version: VERSION,
+    createdAt,
+    commentUrl,
+    ...(codeowners === undefined ? {} : { codeowners }),
+  });
   if (meta === null) return { outcome: { status: "skipped", reason: "no-meta" } };
   const junit = input.junit !== undefined && input.junit.parsed > 0 ? input.junit : undefined;
   const bundleOptions = {

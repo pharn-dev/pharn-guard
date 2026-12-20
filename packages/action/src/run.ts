@@ -61,6 +61,7 @@ import { COMMIT_SHA, type PrNumberTarget, parsePrNumberInputs, resolvePrNumberTa
 import { lookupDependencies } from "./registry-lookup.js";
 import { resolveBase, runMeta } from "./run-meta.js";
 import { runUpload } from "./upload.js";
+import { codeownersUpload } from "./upload-codeowners.js";
 import { parseUploadInput } from "./upload-input.js";
 
 /** Identifies the single sticky comment Pharn Guard owns on a PR. */
@@ -163,7 +164,10 @@ export interface ActionContext {
     before?: string;
     /** Untrusted: only compared with `synchronize`. */
     action?: unknown;
-    repository?: { full_name?: string; id?: number };
+    /** Untrusted: a push's full ref, only compared with the default branch's (`upload-codeowners.ts`). */
+    ref?: unknown;
+    /** `default_branch` is untrusted: shape-checked where it is compared with `ref`. */
+    repository?: { full_name?: string; id?: number; default_branch?: unknown };
     pull_request?: {
       number: number;
       base: { sha: string };
@@ -340,6 +344,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   const policyChoice = parsePolicyInput(input("policy"));
   const appOrigin = parseAppUrl(input("app-url"));
   const uploadChoice = parseUploadInput(input("upload"));
+  // The workflow's alone (never .pharn/ci.yml or an org policy): it widens what leaves the job.
+  const uploadCodeowners = parseBool(input("upload-codeowners"), "upload-codeowners") ?? false;
   // The JUnit paths are the workflow's alone (never .pharn/ci.yml); a bad pattern fails here, before anything is read.
   const junitPatterns = splitPatternList(input("junit-paths"));
   for (const pattern of junitPatterns) parseExcludePattern(pattern, "junit-paths");
@@ -612,6 +618,9 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   const writers = prWriterLogins(agentPrFacts);
   const findOwn = (n: number) =>
     listOnce(n).then(({ comments, viewer }) => ownComments(comments, viewer, scopeLine, writers)[0]);
+  const codeowners = uploadCodeowners
+    ? codeownersUpload(deps, { choice: uploadChoice, prNumberRun: target !== undefined })
+    : undefined;
   const outcome = await runUpload(deps, {
     choice: uploadChoice,
     ...(deps.context.eventName === "pull_request_target" ? { pullRequestTarget: true } : {}),
@@ -622,6 +631,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     ...(commentNumber === undefined ? {} : { findOwnComment: () => findOwn(commentNumber) }),
     // The org can keep the JUnit results out of the upload (`settings.uploadJunit: false`); it cannot add them.
     ...(junit === undefined || junit.parsed === 0 || uploadJunit === false ? {} : { junit }),
+    ...(codeowners === undefined ? {} : { codeowners }),
   });
   report = withUploadOutcome(report, outcome);
   // Only a run that found the org has not installed the app gets the install hint: the policy request or the upload
