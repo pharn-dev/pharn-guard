@@ -1,8 +1,0 @@
-# Findings gitleaks may skip, by exact fingerprint (commit:file:rule:line). Each names one commit, so it never hides a
-# new finding. Commit 8428c559 (CORE-1245) held a fake 16-hex-digit record key in a test; the test now builds it at run
-# time, and these lines only cover that one commit, which `gitleaks git .` still scans in the branch history.
-8428c5594d26b56306c7579c9d92b74746b1c531:packages/core/test/self-comparison-ast.test.ts:generic-api-key:170
-8428c5594d26b56306c7579c9d92b74746b1c531:packages/core/test/self-comparison-ast.test.ts:generic-api-key:174
-8428c5594d26b56306c7579c9d92b74746b1c531:packages/core/test/self-comparison-ast.test.ts:generic-api-key:179
-8428c5594d26b56306c7579c9d92b74746b1c531:packages/core/test/self-comparison-ast.test.ts:generic-api-key:181
-8428c5594d26b56306c7579c9d92b74746b1c531:packages/core/test/self-comparison-ast.test.ts:generic-api-key:187
