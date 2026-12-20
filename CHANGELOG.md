@@ -183,6 +183,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Security
 
+- The `pnpm-lock.yaml` reader no longer passes over package sources (D05) and integrity hashes (D04) that are written
+  where or how pnpm never writes them. Such a lockfile is now unread, which fails the check
+  (`DEPENDENCY_CHECK_INCOMPLETE`). A package whose key holds a `file:` path is D05, and so is one whose resolution has a
+  `type`, a `url` or a `registry` that points outside the allowed registries. `docs/LIMITS.md` lists what is refused and
+  which sources are still not judged.
 - The prompt-injection scan now says so when it cannot read the text a change adds to an agent instruction or Markdown
   file. Before, it passed over such a file and said nothing; the new message code `INJECTION_TEXT_UNSCANNED` names it,
   at the highest severity of the signals that would have read it: an `error` (verdict `fail`) unless an app policy

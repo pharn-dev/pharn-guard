@@ -1,0 +1,7 @@
+as-written/pnpm-lock.yaml
+beside-package/pnpm-lock.yaml
+control/pnpm-lock.yaml
+file-package/pnpm-lock.yaml
+file-snapshot/pnpm-lock.yaml
+only-snapshot/pnpm-lock.yaml
+typed-package/pnpm-lock.yaml

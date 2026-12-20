@@ -73,6 +73,29 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
     await linear("pnpm flow", (size) => `lockfileVersion: 9\na: {${sized("k: 'v,', ", size)}}`, parsePnpmLock);
   });
 
+  it("pnpm-lock.yaml snapshots, their peer suffixes and quoted keys", async () => {
+    const lock = (body: string) => `lockfileVersion: '9.0'\n\npackages:\n\n  a@1.0.0: {}\n\nsnapshots:\n\n${body}`;
+    const many = (size: number) => lock(entries(size, (i) => `  p${i}@1.0.0(a@1.0.0)(b@${i}.0.0): {}\n\n`).join(""));
+    await linear("many snapshots", many, parsePnpmLock);
+    await linear("one long peer suffix", (size) => lock(`  a@1.0.0${sized("(b@1.0.0)", size)}: {}\n`), parsePnpmLock);
+    await linear("unbalanced suffix", (size) => lock(`  a@1.0.0${sized(")", size)}: {}\n`), parsePnpmLock);
+    await linear(
+      "quoted keys",
+      (size) => lock(entries(size, (i) => `  "\\u0070${i}@1.0.0": {}\n`).join("")),
+      parsePnpmLock,
+    );
+    await linear("one long quoted key", (size) => lock(`  "${sized("\\u0070", size)}": {}\n`), parsePnpmLock);
+    await linear("YAML-only escapes", (size) => lock(`  "${sized("\\x70", size)}": {}\n`), parsePnpmLock);
+    await linear(
+      "one long explicit key",
+      (size) => lock(`  ? p@1.0.0${sized("(b@1.0.0)", size)}\n  : {}\n`),
+      parsePnpmLock,
+    );
+    const packages = (key: string) => `lockfileVersion: '9.0'\n\npackages:\n\n  ${key}: {version: 1.0.0}\n`;
+    await linear("one long package key", (size) => packages(sized("a@file", size)), parsePnpmLock);
+    await linear("one long version", (size) => packages(`a@1.0.0-${sized("1.0.0-", size)}`), parsePnpmLock);
+  });
+
   // CORE-110: the YAML subset pnpm writes is read in one pass per line, on long hostile lines that are read to the end.
   it("pnpm-lock.yaml: long lines of blanks, list items, flow parts, nesting and plain text", async () => {
     const read = (text: string) => expect(parsePnpmLock(text)).not.toBeNull();

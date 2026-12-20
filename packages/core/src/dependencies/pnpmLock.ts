@@ -9,17 +9,56 @@ export interface YamlNode {
   children: Map<string, YamlNode> | null;
 }
 
-/** A scalar without one pair of surrounding quotes: `''` in a single-quoted one is `'`; a double-quoted one is read as JSON. */
+/** What the one-character escapes of a double-quoted YAML scalar stand for; JSON has only some of them. */
+const ESCAPES: ReadonlyMap<string, string> = new Map([
+  ["0", "\0"],
+  ["a", "\x07"],
+  ["b", "\b"],
+  ["t", "\t"],
+  ["\t", "\t"],
+  ["n", "\n"],
+  ["v", "\v"],
+  ["f", "\f"],
+  ["r", "\r"],
+  ["e", "\x1b"],
+  [" ", " "],
+  ['"', '"'],
+  ["/", "/"],
+  ["\\", "\\"],
+  ["N", "\x85"],
+  ["_", "\xa0"],
+  ["L", "\u2028"],
+  ["P", "\u2029"],
+]);
+
+/** The text between the quotes of a double-quoted scalar with its escapes decoded; null when one is not a YAML escape. */
+function decodeEscapes(text: string): string | null {
+  if (!text.includes("\\")) return text;
+  let known = true;
+  const decoded = text.replace(
+    /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|(.?))/gs,
+    (_escape, x?: string, u?: string, long?: string, letter?: string) => {
+      const hex = x ?? u ?? long;
+      const code = hex === undefined ? 0 : Number.parseInt(hex, 16);
+      const out =
+        hex === undefined ? ESCAPES.get(letter ?? "") : code > 0x10ffff ? undefined : String.fromCodePoint(code);
+      if (out === undefined) known = false;
+      return out ?? "";
+    },
+  );
+  return known ? decoded : null;
+}
+
+/**
+ * A scalar without one pair of surrounding quotes: `''` in a single-quoted one is `'`; a double-quoted one has its YAML
+ * escapes decoded, or is kept as written when it holds one YAML does not have.
+ */
 export function unquoteScalar(text: string): string {
   const value = text.trim();
   if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
   if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-    try {
-      const decoded: unknown = JSON.parse(value);
-      return typeof decoded === "string" ? decoded : value.slice(1, -1);
-    } catch {
-      return value.slice(1, -1);
-    }
+    const inner = value.slice(1, -1);
+    return decodeEscapes(inner) ?? inner;
   }
   return value;
 }
@@ -86,11 +125,34 @@ export function splitKey(content: string): { key: string; value: string } | null
  */
 const NOT_WRITTEN = new Set(["*", "&", "!", "|", ">", "%", "@", "`"]);
 
-/** Whether a key, as written, is one the reader takes as it is: not empty, no indicator, no `<<` merge key, no `?`. */
-function plainKeyAllowed(written: string, key: string): boolean {
-  if (written.startsWith("'") || written.startsWith('"')) return true;
+/**
+ * Whether a key, as written, is one the reader takes as it is: not empty, no indicator, no `?`, no escape YAML does not
+ * have. However it is quoted, not a `<<` merge key and not `__proto__`: both put fields into a mapping that its own lines
+ * do not show (pnpm 9 and 10 copy a package's fields by assignment, which sets the prototype), and pnpm writes neither.
+ */
+function keyAllowed(written: string, key: string): boolean {
+  if (key === "<<" || key === "__proto__") return false;
+  if (written.startsWith("'")) return true;
+  if (written.startsWith('"')) return decodeEscapes(written.slice(1, closingQuote(written, 0))) !== null;
   const first = key[0] as string;
-  return !NOT_WRITTEN.has(first) && first !== "?" && first !== "{" && first !== "[" && key !== "<<";
+  return !NOT_WRITTEN.has(first) && first !== "?" && first !== "{" && first !== "[";
+}
+
+/** The longest key js-yaml writes on the line of its value; a longer one it writes as `? key`. */
+const MAX_INLINE_KEY = 1024;
+
+/**
+ * The key of a `? key` line (`written` is what follows the `?`), or null. js-yaml writes that form for one scalar longer
+ * than `MAX_INLINE_KEY` and nothing else on the line. A list or a mapping can be such a key too, and js-yaml turns it
+ * into text (`? - a` is the key `a`), so anything pnpm does not write there is refused.
+ */
+function explicitKey(written: string): string | null {
+  if (written.length <= MAX_INLINE_KEY || (/^[-?]/.test(written) && isBlank(written[1]))) return null;
+  const value = blockValue(written, 0);
+  if (value === null || !value.closed || value.children !== null || written.startsWith("[")) return null;
+  const quoted = written.startsWith("'") || written.startsWith('"');
+  const end = quoted ? closingQuote(written, 0) + 1 : value.value.length;
+  return end === written.length && keyAllowed(written, value.value) ? value.value : null;
 }
 
 /** Whether `text` from `from` on is empty or a comment (a `#` after a space or a tab). */
@@ -105,8 +167,9 @@ const CLOSER: Readonly<Record<string, string>> = { "{": "}", "[": "]" };
 /**
  * The flow collection (`{…}` or `[…]`) that `text` starts with, on one line: the index after its closing bracket, with
  * the positions of its top-level commas pushed to `commas`; -1 when it is not closed on the line, its brackets do not
- * match, a quote in it is not closed, a comment cuts it, or a scalar in it starts with an anchor, alias, tag or block
- * scalar indicator. One pass.
+ * match, a quote in it is not closed, a comment cuts it, a scalar in it starts with an anchor, alias, tag or block
+ * scalar indicator, or a bracket or comma directly follows a plain scalar's `:` (it ends the scalar, so `a:{b: c}` is
+ * the key `a`, which pnpm never writes without a space). One pass.
  */
 function scanFlow(text: string, commas: number[]): number {
   const open: string[] = [];
@@ -128,8 +191,8 @@ function scanFlow(text: string, commas: number[]): number {
     const wasQuoted = quoted;
     quoted = false;
     if (ch === "{" || ch === "[") {
+      if (!scalarStart) return -1;
       open.push(CLOSER[ch] as string);
-      scalarStart = true;
     } else if (ch === "}" || ch === "]") {
       if (open.pop() !== ch) return -1;
       if (open.length === 0) return i + 1;
@@ -139,6 +202,8 @@ function scanFlow(text: string, commas: number[]): number {
       scalarStart = true;
     } else if (ch === ":" && (wasQuoted || i + 1 === text.length || isBlank(text[i + 1]))) {
       scalarStart = true;
+    } else if (ch === ":" && "{}[],".includes(text[i + 1] as string)) {
+      return -1;
     } else {
       // Skip the rest of a run of characters with no meaning here in one native step (one character class: no
       // backtracking).
@@ -173,7 +238,7 @@ function flowMap(text: string, end: number, commas: number[], line: number): Map
       return null;
     }
     const pair = splitKey(part);
-    if (pair === null || !plainKeyAllowed(part, pair.key) || children.has(pair.key)) return null;
+    if (pair === null || !keyAllowed(part, pair.key) || children.has(pair.key)) return null;
     const value = flowScalar(pair.value);
     if (value === null) return null;
     children.set(pair.key, { value, line, children: null });
@@ -218,9 +283,9 @@ function blockValue(text: string, line: number): BlockValue | null {
  * of the tree; a one-line flow mapping becomes children. Null for anything else, so it is never guessed at: an anchor,
  * alias, tag, block scalar or merge key, an explicit `?` key that is not a scalar on one line followed by its `:` line
  * (js-yaml writes one for a key over 1024 characters), a line that is no `key: value` (a value continued on the next
- * line), a flow collection across lines, a key given twice in one mapping, a tab in the indentation or a lone CR, a
- * child under a scalar, a directive, or a document marker after the first line with content. One pass, an explicit
- * stack, linear in the text.
+ * line), a flow collection across lines, a key given twice in one mapping, a `__proto__` key, a tab in the indentation or
+ * a lone CR, a child under a scalar, a directive, a double-quoted key with an escape YAML does not have, or a document
+ * marker after the first line with content. One pass, an explicit stack, linear in the text.
  */
 export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
   const root: YamlNode = { value: "", line: 0, children: new Map() };
@@ -291,10 +356,9 @@ export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
       rest = after;
     } else if (rest === "?" || rest.startsWith("? ")) {
       // An explicit key (js-yaml writes one for a key over 1024 characters): a scalar, its value on the next line.
-      const written = rest.slice(1).trim();
-      const key = written.startsWith("[") ? null : blockValue(written, i + 1);
-      if (key === null || !key.closed || key.children !== null) return null;
-      explicit = { key: key.value, indent: itemIndent, line: i + 1 };
+      const key = explicitKey(rest.slice(1).trim());
+      if (key === null) return null;
+      explicit = { key, indent: itemIndent, line: i + 1 };
       continue;
     }
     const pair = splitKey(rest);
@@ -305,7 +369,7 @@ export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
       (stack[stack.length - 1] as { closed: boolean }).closed = true;
       continue;
     }
-    if (!plainKeyAllowed(rest, pair.key)) return null;
+    if (!keyAllowed(rest, pair.key)) return null;
     const parent = parentAt(itemIndent);
     if (parent === null) return null;
     if (parent.children === null) parent.children = new Map();
@@ -335,6 +399,7 @@ function importerSpecs(node: Map<string, YamlNode>): Map<string, string> {
 }
 
 const LINK = "link:";
+const FILE = "file:";
 
 /** Whether a node that should hold a mapping holds text instead: a flow mapping inside another, which pnpm never writes. */
 const isUnread = (node: YamlNode | undefined): boolean =>
@@ -371,36 +436,104 @@ export function pnpmKeyParts(key: string): { name: string | null; version: strin
   return { name: text.slice(0, slash), version: underscore === -1 ? version : version.slice(0, underscore) };
 }
 
-function pnpmSource(resolution: Map<string, YamlNode> | null): LockSource {
-  if (resolution === null) return { kind: "registry" };
-  const tarball = resolution.get("tarball")?.value;
-  if (tarball !== undefined) return sourceOfResolved(tarball);
-  const type = resolution.get("type")?.value;
-  const repo = resolution.get("repo")?.value;
-  if (type === "git" || repo !== undefined) return { kind: "git", text: repo ?? "" };
-  const directory = resolution.get("directory")?.value;
-  if (type === "directory" || directory !== undefined) return { kind: "file", text: directory ?? "" };
-  return { kind: "registry" };
+/**
+ * A `snapshots` key without its patch hash and peers, which is the `packages` key of the same package, as pnpm cuts it
+ * (`removeSuffix`): the run of balanced parentheses the key ends with.
+ */
+function packageKeyOf(key: string): string {
+  if (!key.endsWith(")")) return key;
+  let open = 0;
+  for (let i = key.length - 1; i >= 0; i--) {
+    if (key[i] === ")") open++;
+    else if (key[i] === "(") open--;
+    else if (open === 0) return key.slice(0, i + 1);
+  }
+  return key;
 }
 
-/** The resolution keys `pnpmSource` takes a source from. */
-const SOURCE_KEYS = ["tarball", "type", "repo", "directory"] as const;
+/** The `file:` path in a package key (`name@file:path`, `file:path`), its peers and patch hash cut off, or null. */
+function filePathOf(key: string): string | null {
+  const id = packageKeyOf(key);
+  if (id.startsWith(FILE)) return id;
+  const at = id.indexOf(`@${FILE}`);
+  return at === -1 ? null : id.slice(at + 1);
+}
+
+/**
+ * Where a package comes from: what its `resolution` says, or else the `file:` path in its key. The path counts before a
+ * URL too: pnpm 11 and later take the tarball of such a key from the key, not from the resolution.
+ */
+function pnpmSource(key: string, resolution: Map<string, YamlNode> | null): LockSource {
+  const source = resolutionSource(key, resolution);
+  if (source.kind === "git" || source.kind === "file") return source;
+  const path = filePathOf(key);
+  if (path === null) return source;
+  return { kind: "file", text: source.kind === "url" ? `${path} ${source.text}` : path };
+}
+
+/**
+ * The source a `resolution` names. pnpm goes by the `type` when there is one and ignores the other fields, so a git
+ * repository or a directory is the source whatever `tarball` stands beside it, and a `binary` comes from its `url` (not
+ * judged for a tool pnpm downloads itself, `isToolKey`). Else the source is the `tarball`, or the `registry` pnpm 7 and
+ * older ask instead of the configured one.
+ */
+function resolutionSource(key: string, resolution: Map<string, YamlNode> | null): LockSource {
+  const field = (name: string) => resolution?.get(name)?.value;
+  const type = field("type");
+  const repo = field("repo");
+  if (type === "git" || repo !== undefined) return { kind: "git", text: repo ?? "" };
+  const directory = field("directory");
+  if (type === "directory" || directory !== undefined) return { kind: "file", text: directory ?? "" };
+  if (type === "binary" && !isToolKey(key)) return sourceOfResolved(field("url") ?? "");
+  const archive = field("tarball") ?? field("registry");
+  return archive === undefined ? { kind: "registry" } : sourceOfResolved(archive);
+}
+
+/** Whether a key is of a tool pnpm downloads itself, such as Node.js (`node@runtime:24.0.0`), by the scheme of its version. */
+function isToolKey(key: string): boolean {
+  return /^(?:runtime|tool|aqua|gh-release|crate):/.test(pnpmKeyParts(key).version ?? "");
+}
+
+/**
+ * Whether the reader can judge a resolution of this `type`: git, a directory or one archive; a custom one
+ * (`custom:name`), which only a fetcher in the repository's own pnpmfile installs; and any type on a tool's key. For
+ * another package pnpm writes no other type, and installs from what it names (`variations` from a list of archives, the
+ * names of pnpm 10's own fetchers from a `tarball` that says something else than it seems to).
+ */
+function typeReadable(key: string, type: string): boolean {
+  return ["git", "directory", "binary"].includes(type) || type.startsWith("custom:") || isToolKey(key);
+}
+
+/** The resolution keys that decide what is installed: `resolutionSource` and D04's hash comparison read them. */
+const RESOLUTION_KEYS = ["tarball", "type", "repo", "directory", "url", "registry", "integrity"] as const;
 
 /**
  * A package's `resolution` as the reader can judge it: its fields (null when there is none), or undefined when it is
- * something the reader cannot read: a scalar or nothing in place of a mapping, or a source key whose value is not a
- * plain string (empty, a nested collection, or a mapping under it).
+ * something the reader cannot read: a scalar or nothing in place of a mapping, a `type` it does not know
+ * (`typeReadable`), or a key of `RESOLUTION_KEYS` whose value is not a plain string (empty, a nested collection, or a
+ * mapping under it).
  */
-function readableResolution(node: YamlNode | undefined): Map<string, YamlNode> | null | undefined {
+function readableResolution(key: string, node: YamlNode | undefined): Map<string, YamlNode> | null | undefined {
   if (node === undefined) return null;
   if (node.children === null) return undefined;
-  for (const key of SOURCE_KEYS) {
-    const field = node.children.get(key);
+  for (const name of RESOLUTION_KEYS) {
+    const field = node.children.get(name);
     if (field === undefined) continue;
     if (field.children !== null || field.value === "" || field.value.startsWith("{") || field.value.startsWith("["))
       return undefined;
   }
-  return node.children;
+  const type = node.children.get("type")?.value;
+  return type === undefined || typeReadable(key, type) ? node.children : undefined;
+}
+
+/**
+ * Whether a package's `version` field contradicts a registry key of lockfile version 9 (`name@1.0.0`, `@s/name@1.0.0`).
+ * pnpm writes the field only for a key with no registry version in it (`file:`, a URL, a commit), and downloads the
+ * field's version, not the key's.
+ */
+function contradictsKey(key: string, version: string | undefined): boolean {
+  const own = /^(?:@[^/@]+\/)?[^/@]+@(\d+\.\d+\.\d+(?:[-+][^(]*)?)(?:\(|$)/.exec(key)?.[1];
+  return own !== undefined && version !== undefined && version !== own;
 }
 
 /**
@@ -424,13 +557,28 @@ function pnpmDocuments(text: string): Array<{ text: string; lineOffset: number }
   return [{ text: body, lineOffset: 0 }];
 }
 
+/** The entries of a top-level section, none when it is absent; null when it or one of its entries is no mapping. */
+function sectionOf(root: Map<string, YamlNode>, name: string): Map<string, YamlNode> | null {
+  const node = root.get(name);
+  if (node === undefined) return new Map();
+  const entries = node.children;
+  return entries === null || [...entries.values()].some((entry) => entry.children === null) ? null : entries;
+}
+
+/** The lockfile versions the reader knows, 5 to 9, as pnpm writes them (`5.4`, `'9.0'`, `5.4-inlineSpecifiers`). */
+const KNOWN_VERSION = /^[5-9](?!\d)/;
+
 /**
  * A pnpm-lock.yaml (lockfile versions 5 to 9). Importers come from `importers` (or, for a single project, the
  * top-level sections); entries from `packages`, keyed by their package key, with the integrity and the source of their
- * `resolution`. With an env document first (pnpm 10 and later), both documents' importers and entries are read. Null
- * when the lockfile document has no `lockfileVersion`, when a document is not in the YAML subset pnpm writes
- * (`parseYamlTree`), or when a package's resolution cannot be read (`readableResolution`): an unparsable lockfile is
- * reported unread, never judged on a guess.
+ * `resolution`. pnpm installs what `snapshots` lists (lockfile version 9), each with the fields of its `packages` entry
+ * laid over its own, so a snapshot with no such entry is an entry too. With an env document first (pnpm 10 and later),
+ * both documents' importers and entries are read. Null when the lockfile document has no `lockfileVersion` or a document
+ * has one the reader does not know (`KNOWN_VERSION`), when a document is not in the YAML subset pnpm writes
+ * (`parseYamlTree`), when a package's resolution cannot be read (`readableResolution`), when a snapshot has a `resolution`
+ * or a `version` (pnpm writes them in `packages` only, and would use these), when a package's `version` is not its key's
+ * (`contradictsKey`), or when a section or an entry is no mapping the reader sees: an unparsable lockfile is reported
+ * unread, never judged on a guess.
  */
 export function parsePnpmLock(text: string): ParsedLockfile | null {
   const documents: Array<Map<string, YamlNode>> = [];
@@ -455,6 +603,8 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
   };
   const entries: LockEntry[] = [];
   for (const root of documents) {
+    const version = root.get("lockfileVersion");
+    if (version !== undefined && !KNOWN_VERSION.test(version.value)) return null;
     const listed = root.get("importers")?.children;
     if (listed !== undefined && listed !== null) {
       for (const [dir, node] of listed) {
@@ -464,19 +614,30 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     } else {
       addImporter("", root);
     }
-    for (const [key, node] of root.get("packages")?.children ?? new Map<string, YamlNode>()) {
+    const packages = sectionOf(root, "packages");
+    const snapshots = sectionOf(root, "snapshots");
+    if (packages === null || snapshots === null) return null;
+    for (const [key, node] of packages) {
       const fields = node.children;
       const parts = pnpmKeyParts(key);
-      const resolution = readableResolution(fields?.get("resolution"));
-      if (resolution === undefined) return null;
+      const resolution = readableResolution(key, fields?.get("resolution"));
+      const version = fields?.get("version")?.value;
+      if (resolution === undefined || contradictsKey(key, version)) return null;
       entries.push({
         key,
         name: fields?.get("name")?.value ?? parts.name,
-        version: fields?.get("version")?.value ?? parts.version,
+        version: version ?? parts.version,
         integrity: resolution?.get("integrity")?.value ?? null,
-        source: pnpmSource(resolution),
+        source: pnpmSource(key, resolution),
         line: node.line,
       });
+    }
+    for (const [key, node] of snapshots) {
+      if (node.children?.has("resolution") || node.children?.has("version")) return null;
+      const packageKey = packageKeyOf(key);
+      if (packages.has(packageKey)) continue;
+      const source = pnpmSource(packageKey, null);
+      entries.push({ key, ...pnpmKeyParts(packageKey), integrity: null, source, line: node.line });
     }
   }
   return {
