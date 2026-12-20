@@ -110,7 +110,15 @@ interface Analysis {
   checked: number;
   signals: DependencySignal[];
   unread: Map<string, DependencyUnreadReason>;
+  /**
+   * The dependencies the pull request added, for the lookups (D01 to D03), less those of a manifest D04 blocks because
+   * the untouched lockfile beside it, which is not read, did not change (CORE-1248).
+   */
   added: Array<{ ecosystem: DependencyEcosystem; dep: ManifestDependency; path: string }>;
+  /**
+   * The names (`ecosystem:name`) a lockfile read at HEAD resolves outside the public registries, in any entry, new or
+   * unchanged: the lookups leave them out, so a private name never reaches a public registry (CORE-1248).
+   */
   offRegistry: Set<string>;
 }
 
@@ -154,9 +162,15 @@ function manifestNames(ecosystem: DependencyEcosystem, dep: ManifestDependency) 
 /**
  * The offline part of dependency safety over the manifests and lockfiles the diff touches, or null when it touches
  * none. Each touched file is read on the side(s) it exists on and parsed; a file that could not be read or parsed is
- * named in `unread` and judged no further. `allowedHosts` are the private registry hosts the run allows besides the four
- * public ones: a URL on one (https, no user name, password or port) is no D05 signal, and a lockfile entry resolved from
- * one stays in `offRegistry`, so its name is never looked up in a public registry.
+ * named in `unread` and judged no further. `allowedHosts` are the private registry hosts the run allows besides the
+ * four public ones: a URL on one (https, no user name, password or port) is no D05 signal. D05 judges only the lockfile
+ * entries the change adds or moves, but every entry of a lockfile read at HEAD that resolves outside the public
+ * registries (an allowed host included) puts its name in `offRegistry`, so the name is never looked up in a public
+ * registry, also when the entry was already there and the change only declares it directly. The lockfiles read at HEAD
+ * are the touched ones and those a touched manifest whose dependencies changed (a peer dependency or build requirement
+ * included) is read against; one read only for these names, when D04 does not judge the change, is not named in
+ * `unread` if it cannot be read, and its names are then looked up. An untouched lockfile beside a manifest is not read,
+ * so while D04 blocks the manifest for it, `added` holds none of that manifest's names.
  */
 function analyze(
   diff: readonly DiffFile[],
@@ -178,7 +192,26 @@ function analyze(
   const analysis: Analysis = { checked: 0, signals: [], unread: new Map(), added: [], offRegistry: new Set() };
   const onAllowedHost = (url: string | undefined): boolean =>
     url !== undefined && allowedHosts.length > 0 && isAllowedRegistryUrl(url, allowedHosts);
-  const read = (side: "base" | "head", path: string, kind: DependencyFileKind): Parsed | null => {
+  // Resolved outside the public registries: a git, file or URL source off the four public hosts (an allowed private
+  // host included), or, in uv.lock, a file URL off the registry's hosts and the allowed hosts. `link` never counts: a
+  // new link entry would otherwise skip the lookups with no D05.
+  const resolvedOffRegistry = (entry: LockEntry): boolean => {
+    const source = entry.source;
+    if (source.kind === "git" || source.kind === "file") return true;
+    if (source.kind === "url" && !source.allowed) return true;
+    return entry.artifacts?.some((file) => !file.allowed && !onAllowedHost(file.url)) ?? false;
+  };
+  const excludeFromLookups = (eco: DependencyEcosystem, lock: ParsedLockfile): void => {
+    for (const entry of lock.entries) {
+      if (entry.name !== null && resolvedOffRegistry(entry)) {
+        analysis.offRegistry.add(`${eco}:${eco === "pypi" ? normalizePypiName(entry.name) : entry.name}`);
+      }
+    }
+  };
+  // `named`: whether a file that cannot be read is named in `unread`. A lockfile read only for the names the lookups
+  // leave out is not: a change D04 does not judge must not fail on it, and its names are then looked up. Its reason
+  // stays cached, so a later read that names files still names it.
+  const read = (side: "base" | "head", path: string, kind: DependencyFileKind, named = true): Parsed | null => {
     let got = cache[side].get(path);
     if (got === undefined) {
       const index = sides[side];
@@ -190,7 +223,7 @@ function analyze(
       cache[side].set(path, got);
     }
     if (typeof got === "string") {
-      if (!analysis.unread.has(path)) analysis.unread.set(path, got);
+      if (named && !analysis.unread.has(path)) analysis.unread.set(path, got);
       return null;
     }
     return got;
@@ -202,6 +235,8 @@ function analyze(
     if (kind === null) continue;
     const head = read("head", file.path, kind);
     if (head === null) continue;
+    // Before the base is read, so a merge-base copy that cannot be read does not drop the HEAD exclusions.
+    if (kind.role === "lock") excludeFromLookups(kind.ecosystem, head as ParsedLockfile);
     let base: Parsed | null = null;
     if (file.status === "modified" || file.status === "renamed") {
       const baseKind = classifyDependencyFile(file.oldPath);
@@ -247,19 +282,23 @@ function analyze(
     }
 
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
+    if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
     // Peer dependencies are never installed; build requirements are installed at build time, but no lockfile records
-    // them, so neither is lockfile drift.
+    // them, so neither is lockfile drift: D04 judges the change only when another dependency changed (`judged`). The
+    // lockfiles are still read for the names the lookups leave out (CORE-1248), so a peer dependency the workspace root
+    // lockfile resolves from a private host is not looked up; such a read names no unreadable lockfile in `unread`.
     const installed = (deps: ManifestDependency[]) =>
       deps.filter((dep) => dep.section !== "peerDependencies" && dep.section !== BUILD_REQUIRES_SECTION);
     const declared = installed([...changes.added, ...changes.changed]);
-    if (declared.length === 0 && installed(changes.removed).length === 0) return;
+    const judged = declared.length > 0 || installed(changes.removed).length > 0;
     const governing: Array<{ path: string; lock: ParsedLockfile | null }> = [];
     for (const lockPath of candidateLockfiles(path, eco, kind.format, tracked)) {
       const lockKind = classifyDependencyFile(lockPath);
       if (lockKind === null) continue;
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
-      const lock = needed ? (read("head", lockPath, lockKind) as ParsedLockfile | null) : null;
-      if (governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
+      const lock = needed ? (read("head", lockPath, lockKind, judged) as ParsedLockfile | null) : null;
+      if (lock !== null) excludeFromLookups(lockKind.ecosystem, lock);
+      if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
@@ -275,6 +314,13 @@ function analyze(
           detailWithPath("dependencies changed but the lockfile ", first.path, " did not"),
         ),
       );
+      // The untouched lockfile beside the manifest was not read (node-io reads an untouched one only in an ancestor
+      // directory), so the private names it resolves are not known: none of the names this manifest adds, peer
+      // dependencies and build requirements included, is looked up (CORE-1248). The D04 above blocks the change; once
+      // the lockfile is updated it is read, and the lookups run.
+      if (governing.some((entry) => entry.lock === null)) {
+        analysis.added = analysis.added.filter((added) => added.path !== path);
+      }
       return;
     }
     // An override is judged by "the lockfile did not change" only: no lockfile records it as an importer specifier.
@@ -312,11 +358,7 @@ function analyze(
       // hosts and the allowed hosts is the package's one finding. An off-registry source is that finding already.
       const artifact =
         off === null ? entry.artifacts?.find((file) => !file.allowed && !onAllowedHost(file.url)) : undefined;
-      if (off === null && artifact === undefined) {
-        if (privateHost && entry.name !== null)
-          analysis.offRegistry.add(`${eco}:${eco === "pypi" ? normalizePypiName(entry.name) : entry.name}`);
-        continue;
-      }
+      if (off === null && artifact === undefined) continue;
       analysis.signals.push(
         artifact === undefined
           ? signal("D05", eco, path, entry.line, `resolved from ${KIND_WORDS[off ?? "url"]}`, entryNames(eco, entry))
@@ -329,8 +371,6 @@ function analyze(
               entryNames(eco, entry),
             ),
       );
-      if (entry.name !== null)
-        analysis.offRegistry.add(`${eco}:${eco === "pypi" ? normalizePypiName(entry.name) : entry.name}`);
     }
     for (const entry of changes.integrityChanged) {
       analysis.signals.push(
