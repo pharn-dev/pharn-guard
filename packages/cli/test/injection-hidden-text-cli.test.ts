@@ -145,6 +145,20 @@ const FAILS: [string, Files, Files, string, string][] = [
     "+../.cursor/commands",
   ],
   [
+    "a link to a skill that holds an earlier link to one no run read",
+    { ...BASE, "pkg/SKILL.md": "# x\n", "fixtures/s/SKILL.md": "# s\n", "pkg/extra": link("../fixtures/s") },
+    { ".opencode/skill/x": link("../../pkg") },
+    ".opencode/skill/x",
+    "+../../pkg",
+  ],
+  [
+    "a rules file that leads to an earlier link of a skill",
+    { ...BASE, README: "Read me.\n", ".claude/skills/x/notes": link("../../../README") },
+    { ".clinerules/a": link("../.claude/skills/x/notes") },
+    ".clinerules/a",
+    "+../.claude/skills/x/notes",
+  ],
+  [
     "a link to a folder of commands with text a test data directory kept unread",
     { ...BASE, ".cursor/commands/testdata/a.md": "# a\n" },
     { ".claude/rules": link("../.cursor/commands") },

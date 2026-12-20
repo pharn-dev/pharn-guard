@@ -265,6 +265,9 @@ function parseBerry(text: string, before: string): ParsedLockfile | null {
       integrity: field("checksum"),
       source,
       resolution,
+      ranges: header,
+      // yarn downloads a package for other systems only there, and may then have no checksum to write.
+      ...(fields.has("conditions") ? { hashOptional: true as const } : {}),
       ...(archive ? { locator: `${names.join()} ${resolution}` } : {}),
       ...(source.kind === "link" ? {} : { hashed: berryHashed(resolution, reference, source) }),
       line: node.line,
@@ -439,6 +442,7 @@ function parseClassic(text: string): ParsedLockfile | null {
       version,
       integrity: current.fields.get("integrity") ?? null,
       source,
+      ranges: header,
       ...(ranges ? { locator: `${names.join()} ${version} ${resolved}` } : {}),
       ...(resolved === undefined ? {} : { hashed: classicHashed(resolved, source) }),
       line: current.line,

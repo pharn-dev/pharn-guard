@@ -2512,12 +2512,15 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   the same name are not known (a Windows short name such as `AGENTS~1.MD`, a trailing dot or space).
 - **Text that reaches an agent file without an added line.** `INJECTION_TEXT_UNSCANNED` names a symbolic link, a
   submodule, a rename and a `working-tree-encoding` attribute that put text in an agent instruction or Markdown file.
-  They are judged from the diff, the tracked paths and their modes; no file is opened. What is missed:
+  They are judged from the diff, the tracked paths and their modes, and, when the change puts a link somewhere, the targets
+  of the links that were there (at most 10,000, 4,096 characters each, from local git only); no other file is opened. What
+  is missed:
   - **What is already on the base branch.** A link, a submodule, an encoding or an attribute macro that was merged
     earlier is not looked at again when a later change edits only what it leads to or only uses it, or removes the
     attribute line that kept an encoding off a file. Such a change is read by the rules of the file it edits. A link
-    merged earlier inside a skill is not judged again when a later change links to that skill, and neither is one that a
-    change moves to a path that is no agent's.
+    merged earlier is followed when a later change links to it or to a directory that holds it. Where its target was not
+    read (the compare API, past the bound), one inside a skill is then not judged again. Neither is one that a change
+    moves to a path that is no agent's.
   - **A submodule elsewhere.** One at `vendor/lib` gives no message, also when it holds an `AGENTS.md`.
   - **A skill's script or data file behind a linked directory.** `.claude/skills/x` may lead to `shared/skills/x`, a
     directory no tool loads by itself, and `.claude/skills/x/run.sh` to `scripts/run.sh`. Files without a Markdown extension are then named only when the
@@ -2536,10 +2539,11 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   - a link to a file that is not in the repository (generated, or outside it), to a file under `fixtures/`, a page
     linked to a file of another kind (`README.md` to `README.rst`), and a link to a directory of commands or rules that
     also holds files of other kinds;
-  - a link to another link of an earlier change (link to the directory itself), and links that lead back to themselves;
-  - a link to a folder of rules, commands or agents that holds a submodule or a link of an earlier change anywhere below
-    it, unless that link has a name an earlier run judged (`a.md`, outside the exempt directories); below a skill
-    directory a link without a Markdown extension passes;
+  - links that lead back to themselves, and, where the target of an earlier link was not read, a link to that link (link to
+    the directory itself);
+  - a link to a folder of rules, commands or agents that holds a submodule anywhere below it, or a link of an earlier
+    change whose target was not read, unless that link has a name an earlier run judged (`a.md`, outside the exempt
+    directories); below a skill directory a link without a Markdown extension passes;
   - as a warning only, a link to a skill whose directory has a name PI03 leaves out (`.claude/skills/test` to
     `.agents/skills/test`): the skill's `SKILL.md` was not read for phrases where it stands;
   - an encoding whose pattern does not end in a file name or extension (`win/*`; write `win/*.ps1`), or that a macro
@@ -2549,7 +2553,7 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   - a Markdown file converted from UTF-16 to UTF-8: git shows a file as binary when either side has a NUL byte. Add a
     line for it to `.gitattributes` in the same change (`docs/a.md diff`), and the scan reads the new text;
   - a link from an ordinary path to an earlier link in an exempt directory (`fixtures/x/link`), when the repository keeps
-    an agent file there: only the earlier link's mode is known, and no run judged it;
+    an agent file there and the earlier link's target was not read: no run judged it;
   - links to directories that hold more than 200,000 tracked files in all or 20,000,000 characters of their paths, and
     more than 8 new links in a row.
 - **Hidden Markdown is a short list.** PI02 reads HTML comments, reference definitions and quoted link titles. Image alt
@@ -2754,16 +2758,18 @@ A change in one of these is not checked. Review it by hand.
   `deps.in` alone says nothing, as the check cannot tell that a requirements file includes it.
 - **`pyproject.toml` tables the reader does not walk.** `[tool.pdm]` and `[tool.hatch]` sources and dependencies, a
   build backend's own settings (`[tool.setuptools]`, `[tool.hatch.metadata]`), and `[project] dynamic` dependencies a
-  backend computes. A dependency-group `include-group` entry is not followed: the group it names is read only when
+  backend computes, apart from the files `[tool.setuptools.dynamic]` takes `dependencies` and `optional-dependencies`
+  from (`{file = ["deps.in"]}`), which are read like included requirements files. The same in a `setup.cfg` is not, nor
+  in a `pyproject.toml` the change does not touch and that is no TOML 1.0 (a template), which builds nothing as it is: so not one whose keys spell a letter with TOML 1.1's `\xHH`, which no build reads today. A dependency-group `include-group` entry is not followed: the group it names is read only when
   that group's own table is in the file. A uv workspace member's `pyproject.toml` that the change does not touch is
   not read.
 - **Registry settings outside the manifests.** `.npmrc`, `.yarnrc.yml` (yarn berry's `packageExtensions` included),
   `pip.conf` and `PIP_INDEX_URL`. pnpm records no registry host for a registry package, so a private registry set only
-  in `.npmrc` is invisible to D05. Of a `.yarnrc.yml` only the name it gives yarn's lockfile counts (see below), and a
-  name given anywhere but in a tracked `.yarnrc.yml` is not seen.
-- **`pnpm-workspace.yaml`** is not opened. Its overrides and the packages its catalogs stand for are read from the
-  `pnpm-lock.yaml`, so a change of them with no lockfile change is not noticed (pnpm refuses it with
-  `--frozen-lockfile`); no other setting in it is read.
+  in `.npmrc` is invisible to D05. Of a `.yarnrc.yml` only the name it gives yarn's lockfile (see below) and its catalogs
+  count, and a name given anywhere but in a tracked `.yarnrc.yml` is not seen.
+- **`pnpm-workspace.yaml`** is read for its `packageExtensions` only, when the change touches it. Its overrides and the
+  packages its catalogs stand for are read from the `pnpm-lock.yaml`, so a change of them with no lockfile change is not
+  noticed (pnpm refuses it with `--frozen-lockfile`).
 - **`package.json` `bundleDependencies`.**
 - **A pnpm resolution of a `custom:` type**, which only a fetcher in the repository's `.pnpmfile.cjs` installs, is taken
   as the registry.
@@ -2798,10 +2804,19 @@ What the check does read, and how it judges it:
   merge base is not judged again: a git or tarball override a repository already has gets its D05 from the first pull
   request that adds or changes that override. An override is looked up (D01 to D03) only when its value is an `npm:`
   alias or a direct URL on the public registry. The dependencies `pnpm.packageExtensions` gives other packages are D05
-  in the same way, and looked up by their own name too, because they add a package. A change of them is no D04: a pnpm
-  lockfile records them by a checksum only, which stays the same when they move to `pnpm-workspace.yaml`. While no
-  lockfile beside the `package.json` changed, they are not looked up: that lockfile was not read, and may take them from
-  a private registry. pnpm 10 refuses such a change with `--frozen-lockfile`.
+  in the same way, and looked up by their own name too, because they add a package, and so are those of the
+  `packageExtensions` in a `pnpm-workspace.yaml`. A change of them is no D04: a pnpm lockfile records them by a checksum
+  only, which stays the same when they move to `pnpm-workspace.yaml`; such a move of an extension that stays the same
+  gives nothing. While no lockfile beside the file changed, they are not looked up: that lockfile was not read, and may
+  take them from a private registry. pnpm 10 refuses such a change with `--frozen-lockfile`, but not when its settings
+  name another lockfile (`lockfileDir`, `gitBranchLockfile`): the packages are then installed with no lookup.
+- **Catalogs of yarn berry.** The entries of `catalog` and `catalogs` in a `.yarnrc.yml` the change touches are D05 and
+  looked up like the dependencies of a `package.json`, whether or not a project uses them; a value with `${NAME}`, which
+  yarn fills in, is D05. A change of them is no D04, as an entry nobody uses changes no lockfile. For D04 a `catalog:`
+  dependency is compared by the range its entry holds in a `.yarnrc.yml` at or above the lockfile. A catalog that is not
+  one entry a line, or uses YAML the reader does not know (an anchor), makes the file unread; a named catalog with no
+  entry that is a spec (a plugin's `options`) is passed over. While a `yarn.lock` the file governs did not change, its
+  entries are not looked up: that lockfile was not read, and may take them from a private registry.
 - **A `yarn.lock` is read only as yarn writes it.** Berry is read as YAML and classic line by line. Text that one of the
   yarn versions would read and the check would not show makes the file unread and fails the check. In a berry file that
   is a key on a line of its own, a key or resolution with an escape JSON does not have, a lone carriage return, a value
@@ -2820,6 +2835,11 @@ What the check does read, and how it judges it:
   and 8 MiB in all. One past a cap, or in which the name cannot be read for certain, fails every change, since any file
   could be the lockfile it names. A symbolic link to another `.yarnrc.yml` is read as that file; one to anything else
   cannot be read for certain.
+- **A manifest, lockfile or `pnpm-workspace.yaml` that is a symbolic link.** What the link leads to is not read as that
+  file. A change that makes one a link, or that edits the file it leads to or a link on the way, names it unread and fails,
+  until the file itself is committed under its own name; so does one past the caps of the files read beside the change.
+  Not when the link leads to a file of the same format, which is judged by its own name, nor when it leads out of the
+  repository, where no pull request changes it. Seen only with a diff from local git.
 - **pnpm's lockfile of one branch.** With pnpm's `git-branch-lockfile` setting a branch has a lockfile of its own,
   `pnpm-lock.<branch>.yaml`. It is judged like `pnpm-lock.yaml`, and a new one only for what the `pnpm-lock.yaml` beside
   it does not have at the merge base. D04 still compares a `package.json` with `pnpm-lock.yaml` alone.
@@ -2834,7 +2854,8 @@ What the check does read, and how it judges it:
 - **Other ranges for a package a `yarn.lock` already has.** In yarn classic, and in berry for an archive URL or a `jsr:`
   package, an entry is not new when only the ranges in its header change, so a private package does not give D05 on every
   such change. Joining the headers of two entries of one package can therefore move a range to a version and URL the
-  lockfile already held, with no finding.
+  lockfile already held, with no finding, but for one the merge base took from a public registry: where that moves to an
+  entry off the registries, the entry is D05 like a new one.
 - **Spec forms.** An `npm:` alias and yarn's `patch:` are judged by the spec inside them, through at most eight; more,
   or one that cannot be read, is D05. After the registry protocols (`workspace:`, `catalog:`) and the runtimes pnpm
   downloads itself (`runtime:` or `tool:` under the name `node`, `deno` or `bun`), any npm spec that holds a `:` or a `/`
@@ -2863,15 +2884,21 @@ What the check does read, and how it judges it:
   the list, and an app policy's list replaces the input's, which is the control a pull request cannot move.
 - **D04 compares, it does not resolve.** It needs the lockfile to record the manifest's spec as written
   (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
-  manifest's workspace) or, for poetry and uv, the package name. package-lock.json
+  manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, but not
+  of one that names the project as its parent, `root>ms`, which still gives a false D04) or, for poetry and uv, the
+  package name. A lockfile entry (package-lock.json, yarn.lock, pnpm-lock.yaml) whose public registry URL names another package than the entry, or is spelled so that the package cannot be told (`..`, `%65`, `//`), is D04, except one that a URL spec asks for, which the manifest is judged for. package-lock.json
   v1 records no specifiers, so only "the lockfile did not change" is judged there. A lockfile in an ancestor directory
   counts only when it lists the manifest's directory as an importer (package-lock.json v2+, pnpm) or workspace (yarn
-  berry); a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. For Python, only a
+  berry), and then also when the change puts a new lockfile nearer to the manifest; a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. For Python, only a
   `poetry.lock` or `uv.lock` beside the `pyproject.toml` counts; requirements files have no lockfile. A lockfile-only
-  change fires D04 only when an entry keeps its key and version but its hash of the same algorithm changes (a
-  Dependabot-style refresh changes versions and passes); a direct dependency moved to a version outside its declared
-  range is not detected (no semver resolution). In a `yarn.lock` the hash is compared with every one the merge base has
-  for the same file, whatever ranges ask for it. Python lockfile hashes are not compared.
+  change fires D04 when a version the merge base had gets another hash, only one of a weaker algorithm, or none (a
+  Dependabot-style refresh changes versions and passes), and when a pnpm importer resolves a range or tag to a package of
+  another name; a direct dependency moved to a version outside its declared range is not detected (no semver resolution;
+  pnpm 10 and 11 refuse it, pnpm 9 installs it). The hash is compared with every one the merge base has for the same file, wherever the package is
+  installed and whatever asks for it. A hash of a stronger algorithm, or with another cache key of yarn berry, is not
+  compared. One that is gone is not reported where the package manager leaves it out itself: for a git or path source, for
+  a `package-lock.json` entry with no `resolved`, and in yarn berry for a package with `conditions`. Python lockfile
+  hashes are not compared.
 - **A D04 detail under a deep directory.** A D04 detail names the lockfile by its repo path. When the path would take
   the detail past the report's 300 characters (counted as code points, as the schema counts them), the detail shows
   `…/`, then the lockfile's last directories, as many as fit and each whole, and its file name; the start it drops is
@@ -2886,7 +2913,9 @@ What the check does read, and how it judges it:
   taken from its source; pip's was compared with pip's own parser. A file that declares an encoding (`# coding: …` in its
   first two lines) in which pip reads another text than UTF-8 is unread; a declared `latin-1`, `cp1252` or the like is
   read when the file is plain ASCII, and a word that names no Python codec (`# pair-coding: Ann`) is no declaration. At
-  the merge base the declaration is passed over, so a change that saves the file as UTF-8 passes. An environment variable
+  the merge base the declaration is passed over, so a change that saves the file as UTF-8 passes. A requirements file the
+  change does not touch is unread only for an encoding that can read plain ASCII as other text (UTF-7, UTF-16, EBCDIC,
+  `unicode_escape`, ISO-2022), since it can hide what the file includes. An environment variable
   in the one form pip and uv fill in (`${NAME}`, upper case) is not filled in: the added or changed line is D05, since in CI a
   pull request author picks some values (the branch name) and the value can name any package, file or index. That holds
   for a version too (`x==${VERSION}`) and for a directory below one (`${ROOT}/pkg`), where it is most often harmless:
@@ -2921,7 +2950,8 @@ What the check does read, and how it judges it:
 - **A git source is its repository and its revision.** A change of the branch, tag, revision or `subdirectory` of a git
   dependency is D05 like a new one, in requirements, in poetry's and uv's tables and in `poetry.lock`, `uv.lock` and
   `pnpm-lock.yaml`, where the resolved commit counts too: a repository on GitHub also serves the head of every pull request
-  opened on it, also from a fork. So an update of a git dependency is reported each time.
+  opened on it, also from a fork. So an update of a git dependency is reported each time, and no setting accepts one
+  commit: for a dependency the team means to keep, a maintainer reviews the new commit and merges over the check.
 - **Files a requirements file includes.** The included files are found from every requirements file at HEAD and judged
   with the path and the line they have: when the change touches one, only what is new in it; when it adds the include,
   all of it, so entries the repository already had in that file are then reported and looked up. A change that moves
@@ -2969,7 +2999,7 @@ What the check does read, and how it judges it:
   tool (`aqua:`, `gh-release:`, `crate:`), or a mirror, is D05 unless every host is on the allowed list; allowing
   `github.com` allows every repository there. In a `package.json`, a `runtime:` or `tool:` spec is no source of its own for
   these three names, and D05 for any other. The archive's content is not checked: D04 compares its hash with the one the
-  merge base had beside the same URL, so a hash that is new, or was removed, is not reported. The commands an archive
+  merge base had beside the same URL, so a hash that is new is not reported. The commands an archive
   provides (`bin`) are not judged.
 - **pnpm links.** A dependency that the lockfile links to a directory is normal when that is another project of the same
   lockfile (or a directory inside such a project that it publishes), or the very directory that the manifest, or for a
@@ -2989,7 +3019,9 @@ What the check does read, and how it judges it:
 - **Registries built into pnpm.** A package with no tarball in `pnpm-lock.yaml` is taken as from the configured registry,
   except where pnpm knows another one by itself: `npm.pkg.github.com` for a key such as `x@gh:1.0.0` (pnpm 11 and later)
   and `npm.jsr.io` for the scope `@jsr` (pnpm 10 and later). Each is judged by that host, so it is D05 until the host is
-  allowed, also when the settings send the prefix or the scope elsewhere. A prefix that only the settings define
+  allowed, also when the settings send the prefix or the scope elsewhere. A key with that scope and such a prefix makes
+  the file unread. A `gh:` range in a `package.json` is judged by the
+  same host; `gh:owner/repo` is D05 whatever host is allowed. A prefix that only the settings define
   (`x@corp:1.0.0`) is not judged: the lockfile does not record its host.
 - **Caps.** A manifest or lockfile over 32 MiB (the cap for one file, the same as the cap for one side), past 100 files
   or 32 MiB a side is not read and is named in `dependencies.unread`, never guessed; a TOML syntax error makes the whole
@@ -3014,7 +3046,7 @@ What the check does read, and how it judges it:
   private registry set in `.npmrc` or `.yarnrc.yml` is looked up like a public one, and so is a name added to a
   requirements file. A name only the merge base resolved off the registries is looked up when HEAD resolves it from a
   public registry. What the lookups miss or still send for a name with two copies, a workspace package and an alias is in
-  the items below. At most 50 packages, 4 at once, 5 s each and 60 s per run; a timeout, an error status, a
+  the items below. At most 50 packages, those a manifest declares before those only a lockfile shows, 4 at once, 5 s each and 60 s per run; a timeout, an error status, a
   redirect, a body that is not JSON or the cap leaves the package unchecked (`DEPENDENCY_LOOKUP_UNAVAILABLE`). A
   registry document over 2 MiB counts as an established package (only long histories are that large), so D02 is not
   judged for it. D02 compares the first publish with the head commit's time, which a commit can set; with no readable

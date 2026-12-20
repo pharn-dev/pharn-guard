@@ -176,6 +176,21 @@ export function publicUrlPackage(ecosystem: DependencyEcosystem, url: string): s
 }
 
 /**
+ * The package an npm lockfile's URL installs from a public registry: the one `publicUrlPackage` reads from a plain URL;
+ * `undefined` for a URL on a public registry's host that is not spelled plainly, whose package cannot be told (`..`,
+ * `%65`, `//` and the like, which a URL parser rewrites to another path); null for a URL off those hosts, or for the
+ * registry itself with no path (pnpm's `registry`), which names no package.
+ */
+export function lockUrlPackage(url: string): string | null | undefined {
+  const text = url.trim();
+  const host = urlParts(text)?.host;
+  if (host === undefined || !REGISTRY_HOSTS.npm.includes(host)) return null;
+  const path = (text.slice(text.indexOf("://") + 3).split(/[?#]/, 1)[0] as string).replace(/^[^/\\]*/, "");
+  if (/^[/\\]*$/.test(path)) return null;
+  return publicUrlPackage("npm", text) ?? undefined;
+}
+
+/**
  * The hosts an allowed registry serves its package files from, by registry host, besides the registry host itself:
  * PyPI's simple index (`pypi.org`) links every sdist and wheel to `files.pythonhosted.org`. A lockfile that records a
  * file URL for a package (uv.lock's `sdist` and `wheels`) may point it at these hosts and no other public one.

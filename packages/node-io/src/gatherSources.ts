@@ -2,6 +2,7 @@ import {
   type AgentConfigSources,
   agentConfigSecretPaths,
   agentInstructionPaths,
+  byCodeUnit,
   type CheckInput,
   consistencySeverity,
   DEPENDENCY_BESIDE_LIMITS,
@@ -10,6 +11,7 @@ import {
   type DiffFile,
   type DiffLinkMode,
   gitDiffArgs,
+  LINK_TARGET_LIMITS,
   mergeWorkflowSources,
   type PolicyFileBase,
   type PolicySettingsSources,
@@ -42,6 +44,7 @@ import {
 import { readAgentConfigSources, readPolicySettingsSources } from "./agentConfigSources.js";
 import { readConfigFileAt } from "./configFile.js";
 import { firstLine } from "./gitBlobs.js";
+import { readLockfileLinks } from "./lockfileLinks.js";
 import { readPolicyFileAt } from "./policyFile.js";
 import { defaultPythonIndexer, indexPythonSources, type PythonIndexer } from "./pythonSources.js";
 import { readRequirementIncludes } from "./requirementIncludes.js";
@@ -94,6 +97,7 @@ export interface GatherSourcesOptions {
 export interface GatheredSources {
   repoFileBytes?: Map<string, number>;
   repoLinks?: Map<string, DiffLinkMode>;
+  repoLinkTargets?: Map<string, string>;
   testSources?: TestSources;
   subjectSources?: TestSources;
   sourceCopies?: TestSources;
@@ -115,6 +119,8 @@ export interface GatheredSources {
  * that reads it can run:
  *
  * - `repoFileBytes` (empty agent setup files): `git ls-tree` of HEAD, unless HEAD is not the head (PR-number mode).
+ * - `repoLinkTargets` (the same scan): the targets of those links that the change does not touch, only when it puts a link
+ *   somewhere itself.
  * - `repoLinks` (the prompt-injection scan): the symbolic links and submodules of the same `git ls-tree`, by mode; absent
  *   when there is none.
  * - `testSources` and `pythonTestIndex` (test integrity): unless the mode is off; read at the base and at HEAD from a
@@ -153,6 +159,8 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   const links = lsTree === null ? null : parseLsTreeLinks(lsTree);
   if (lsTree !== null) out.repoFileBytes = parseLsTreeSizes(lsTree);
   if (links !== null && links.size > 0) out.repoLinks = links;
+  const repoLinkTargets = links === null ? undefined : await gatherLinkTargets(deps, options, links);
+  if (repoLinkTargets !== undefined) out.repoLinkTargets = repoLinkTargets;
 
   const testSources = await gatherTestSources(deps, options);
   if (testSources !== undefined) {
@@ -291,6 +299,32 @@ async function readHeadTree(
     warn(`pharn-guard: git ls-tree failed, so empty agent setup files are not reported: ${firstLine(err)}`);
     return null;
   }
+}
+
+/**
+ * The targets of the tracked symbolic links the change does not touch, for the prompt-injection scan, read from committed
+ * objects only when the change puts a link somewhere; undefined when it does not, or when git failed.
+ */
+async function gatherLinkTargets(
+  deps: GatherSourcesDeps,
+  options: GatherSourcesOptions,
+  links: ReadonlyMap<string, DiffLinkMode>,
+): Promise<Map<string, string> | undefined> {
+  const { diff, revisions } = options;
+  if (baseAndHeadUnread(options) !== null || revisions === undefined || !("parsed" in diff)) return undefined;
+  const isLink = (path: string) => links.get(path) === "symlink";
+  const changed = new Set(diff.parsed.filter((file) => file.status !== "deleted").map((file) => file.path));
+  if (![...changed].some(isLink)) return undefined;
+  const head = [...links.keys()].filter((path) => isLink(path) && !changed.has(path)).sort(byCodeUnit);
+  if (head.length === 0) return undefined;
+  const { head: read } = await readTestSources(deps, {
+    revisions,
+    diff: [],
+    select: () => ({ base: [], head }),
+    limits: LINK_TARGET_LIMITS,
+    decode: (bytes) => Buffer.from(bytes).toString("utf8"),
+  });
+  return "unavailable" in read ? undefined : new Map(read.files.map((file) => [file.path, file.text]));
 }
 
 /** Why the files of the change cannot be read at the base and at HEAD, or null when they can. */
@@ -507,7 +541,7 @@ async function gatherDependencySources(
 ): Promise<TestSources | undefined> {
   if (resolveDependencySettings(options.dependencySettings).mode === "never") return undefined;
   const sources = await readChangedSources(deps, options, {
-    select: (files) => selectDependencyPaths(files, options.repoFiles),
+    select: (files) => selectDependencyPaths(files, options.repoFiles, (path) => links?.get(path) === "symlink"),
     what: "the manifests and lockfiles",
     effect: "dependency safety could not compare them",
     limits: DEPENDENCY_SOURCE_LIMITS,
@@ -515,7 +549,8 @@ async function gatherDependencySources(
   });
   const { diff, revisions, repoFiles } = options;
   if (revisions === undefined || !("parsed" in diff)) return sources;
-  return readRequirementIncludes(deps, { revisions, diff: diff.parsed, repoFiles, links, sources });
+  const read = await readRequirementIncludes(deps, { revisions, diff: diff.parsed, repoFiles, links, sources });
+  return readLockfileLinks(deps, { revisions, links, sources: read });
 }
 
 /** The selected files of a local diff at the base and at HEAD; empty sources, and no git call, when none is selected. */
