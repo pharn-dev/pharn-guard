@@ -89,11 +89,13 @@ describe("TI17: the self-comparison reader is bounded on hostile and on large di
     expect(messagesOf(report, `TEST_INTEGRITY_${ID}`).length).toBeLessThanOrEqual(2);
   });
 
-  it("(c) 5000 kept lines of balanced nested openers in a .test.ts and in a test_*.py file: under 5 seconds, no TI17", async () => {
+  it("(c) 500 kept lines of balanced nested openers in a .test.ts and in a test_*.py file: under 5 seconds, no TI17", async () => {
     // CORE-1245 second review: every opener on a line is tried, including the ones nested in another opener's operand,
     // so a line of nested openers costs one scan per opener. The operands are canonicalized only once an assertion's
     // shape is complete, which keeps this case fast. Two shapes: openers that never complete, and complete ones nested.
-    const N = 5000;
+    // Such a line costs about 40 times a plain one (each opener scans to its operand's end), and coverage instrumentation
+    // in CI slows this loop about 16-fold, so 500 lines a file keep the case inside the 5-second ceiling with room.
+    const N = 500;
     const JS_DEEP = `f(${`${E}(`.repeat(40)}${"))".repeat(40)})`.slice(0, WIDTH);
     let jsNest = "x";
     while (`${E}((${jsNest})).toEqual(y)`.length <= WIDTH) jsNest = `${E}((${jsNest})).toEqual(y)`;

@@ -128,8 +128,11 @@ const MULTI_OPS_LIST = [
 const MULTI_OPS_BY_LENGTH: readonly (readonly [number, ReadonlySet<string>])[] = [4, 3, 2].map(
   (n) => [n, new Set<string>(MULTI_OPS_LIST.filter((op) => op.length === n))] as const,
 );
+/** The characters a multi-character operator can start with; brackets, commas and dots skip the lookup. */
+const MULTI_OP_FIRST: ReadonlySet<string> = new Set(MULTI_OPS_LIST.map((op) => op.charAt(0)));
 /** The longest multi-character operator at `i`, or undefined. */
 function multiOpAt(raw: string, i: number): string | undefined {
+  if (!MULTI_OP_FIRST.has(raw.charAt(i))) return undefined;
   for (const [n, ops] of MULTI_OPS_BY_LENGTH) {
     const slice = raw.slice(i, i + n);
     if (ops.has(slice)) return slice;

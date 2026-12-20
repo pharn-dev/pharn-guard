@@ -27530,7 +27530,9 @@ var MULTI_OPS_LIST = [
 var MULTI_OPS_BY_LENGTH = [4, 3, 2].map(
   (n) => [n, new Set(MULTI_OPS_LIST.filter((op) => op.length === n))]
 );
+var MULTI_OP_FIRST = new Set(MULTI_OPS_LIST.map((op) => op.charAt(0)));
 function multiOpAt(raw, i) {
+  if (!MULTI_OP_FIRST.has(raw.charAt(i))) return void 0;
   for (const [n, ops] of MULTI_OPS_BY_LENGTH) {
     const slice = raw.slice(i, i + n);
     if (ops.has(slice)) return slice;
