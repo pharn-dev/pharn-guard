@@ -9,7 +9,7 @@ import { validateReport } from "./schema.js";
 import { check } from "./text-coverage.js";
 
 // H4's schema: report.v2.json carries the optional `injection` object, the object is closed and validates the reports
-// check() makes, and report.ts names the six codes.
+// check() makes, and report.ts names the seven codes.
 // (CORE-133: the README, LIMITS, THREAT-MODEL and CHANGELOG wording checks moved out; docs-contract.test.ts checks the
 // README code rows.)
 
@@ -23,6 +23,7 @@ const INJECTION_CODES = [
   "INJECTION_PI04",
   "INJECTION_PI05",
   "INJECTION_TEXT_TRUNCATED",
+  "INJECTION_TEXT_UNSCANNED",
 ];
 
 function report(): Report {
@@ -70,7 +71,7 @@ describe("schema/report.v2.json for the prompt-injection scan", () => {
     }
   });
 
-  it("names the six codes in report.ts", () => {
+  it("names the seven codes in report.ts", () => {
     const reportTs = read("packages/core/src/report.ts");
     const union = /export type MessageCode =([\s\S]*?);/.exec(reportTs)?.[1] ?? "";
     for (const code of INJECTION_CODES) expect(union, code).toContain(`"${code}"`);

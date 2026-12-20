@@ -1,0 +1,28 @@
+diff --git a/.claude/skills/x/README b/.claude/skills/x/README
+index 1111111..2222222 100644
+Binary files a/.claude/skills/x/README and b/.claude/skills/x/README differ
+diff --git a/.clinerules/.DS_Store b/.clinerules/.DS_Store
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/.clinerules/.DS_Store differ
+diff --git a/.clinerules/skills/x/logo.png b/.clinerules/skills/x/logo.png
+index 1111111..2222222 100644
+Binary files a/.clinerules/skills/x/logo.png and b/.clinerules/skills/x/logo.png differ
+diff --git a/.cursor/rules/.notes b/.cursor/rules/.notes
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/.cursor/rules/.notes differ
+diff --git a/.roo/mcp.json b/.roo/mcp.json
+index 1111111..2222222 100644
+Binary files a/.roo/mcp.json and b/.roo/mcp.json differ
+diff --git a/.roo/rules/.DS_Store b/.roo/rules/.DS_Store
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/.roo/rules/.DS_Store differ
+diff --git a/.roo/rulesets/a.txt b/.roo/rulesets/a.txt
+index 1111111..2222222 100644
+Binary files a/.roo/rulesets/a.txt and b/.roo/rulesets/a.txt differ
+diff --git a/my.clinerules/x.txt b/my.clinerules/x.txt
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/my.clinerules/x.txt differ

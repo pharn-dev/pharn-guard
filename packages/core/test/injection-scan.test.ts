@@ -317,6 +317,14 @@ describe("instruction files named like test files (CORE-93)", () => {
     expect(scanned.map((f) => [f.id, f.path])).toEqual([["PI04", ".claude/skills/demo/SKILL.test.md"]]);
   });
 
+  it("scans a file an agent loads in another letter case, or whatever its name, although it is named like a test", () => {
+    expect(scan("test-names-loaded.diff.txt").findings.map((f) => [f.id, f.path])).toEqual([
+      ["PI03", ".Claude/commands/x.spec.md"],
+      ["PI03", ".clinerules/README.test.txt"],
+      ["PI03", ".roo/rules/.a.spec.md"],
+    ]);
+  });
+
   it("leaves an app policy's exempt globs applying to every path, instruction files included", () => {
     const scanned = scan("instruction-names.diff.txt", { exempt: [".cursor/**"] }).findings.map((f) => f.path);
     expect(scanned).toEqual([".claude/commands/x.md", ".claude/commands/x.spec.md"]);

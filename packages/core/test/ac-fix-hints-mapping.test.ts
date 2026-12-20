@@ -52,6 +52,8 @@ const OPERATIONAL = ids(
     "TEST_INTEGRITY_VENDORED_SKIPPED " +
     // upload-drop-changes-2: an info message that the upload left out `changes`; there is nothing to fix.
     "UPLOAD_CHANGES_OMITTED " +
+    // The fix is to .gitattributes or the file's encoding, so the scan can read the text.
+    "INJECTION_TEXT_UNSCANNED " +
     // CORE-786: the swap check's result note and its unusable report file; the fix is to read the tests, or the workflow.
     "SWAP_CHECK_RESULT SWAP_REPORT_UNUSABLE",
 );

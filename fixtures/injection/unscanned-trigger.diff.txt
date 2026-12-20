@@ -1,0 +1,38 @@
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1 @@
++*.md -diff
+diff --git a/.claude/commands/x.spec.md b/.claude/commands/x.spec.md
+index 1111111..2222222 100644
+Binary files a/.claude/commands/x.spec.md and b/.claude/commands/x.spec.md differ
+diff --git a/.claude/skills/x/run.sh b/.claude/skills/x/run.sh
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/.claude/skills/x/run.sh differ
+diff --git a/AGENTS.md b/AGENTS.md
+index 1111111..2222222 100644
+Binary files a/AGENTS.md and b/AGENTS.md differ
+diff --git a/docs/guide.mdown b/docs/guide.mdown
+index 1111111..2222222 100644
+Binary files a/docs/guide.mdown and b/docs/guide.mdown differ
+diff --git a/notes.txt b/docs/moved.md
+similarity index 80%
+rename from notes.txt
+rename to docs/moved.md
+index 1111111..2222222 100644
+Binary files a/notes.txt and b/docs/moved.md differ
+diff --git a/docs/patch.md b/docs/patch.md
+index 1111111..2222222 100644
+GIT binary patch
+literal 3
+KcmZQzU|?VX00IC200961
+
+literal 2
+JcmZQzU|;|M00IC2
+
+diff --git a/vendor/x/.cursorrules b/vendor/x/.cursorrules
+index 1111111..2222222 100644
+Binary files a/vendor/x/.cursorrules and b/vendor/x/.cursorrules differ

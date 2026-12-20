@@ -26006,6 +26006,10 @@ var MESSAGE_FIXES = {
     kind: "none",
     hint: "Check the long added text by hand, or split the change into smaller pull requests."
   },
+  INJECTION_TEXT_UNSCANNED: {
+    kind: "none",
+    hint: "Commit the named files as UTF-8 text, with no NUL character and not as Git LFS pointers, and remove the `-diff`, `binary` or `filter=lfs` attribute that matches them from `.gitattributes`."
+  },
   JUNIT_NOT_FOUND: {
     kind: "none",
     hint: "Check that the test step writes JUnit XML where `junit-paths` or `--junit` points, and that the pharn-guard step runs after it with `if: always()`."
@@ -37500,7 +37504,10 @@ function anyGlob(patterns) {
 var isExemptDir = anyGlob(DEFAULT_EXEMPT_DIRS);
 var isExemptName = anyGlob(DEFAULT_EXEMPT_NAMES);
 function isDefaultExemptPath(path) {
-  return isExemptDir(path) || isExemptName(path) && instructionKindOf(path) === null;
+  return isExemptDir(path) || isExemptName(path) && !isAgentLoaded(path);
+}
+function isAgentLoaded(path) {
+  return instructionKindOf(path) !== null || instructionKindOf(foldCase(path)) !== null || isInLoadAllRulesDir(path);
 }
 function instructionKindOf(path) {
   const kind = classifySetupPath(path);
@@ -37534,6 +37541,30 @@ function isPriorityInjectionPath(path) {
 }
 function isMarkdownPath(path) {
   return MARKDOWN_EXTENSIONS.has(extensionOf(path)) || instructionKindOf(path) !== null;
+}
+var NON_TEXT_EXTENSIONS = new Set(
+  "png jpg jpeg gif webp avif bmp ico tif tiff heic woff woff2 ttf otf eot mp3 m4a wav ogg flac mp4 m4v mov webm zip gz tgz bz2 xz zst 7z tar jar pdf docx xlsx pptx".split(" ")
+);
+function foldCase(path) {
+  return path.toUpperCase().toLowerCase();
+}
+function isInLoadAllRulesDir(path) {
+  const segments = path.split("/");
+  const last = segments.length - 1;
+  if (segments[last] === ".DS_Store") return false;
+  return segments.some((segment, i) => {
+    const folder = foldCase(segment);
+    const next = segments[i + 1] ?? "";
+    if (folder === ".clinerules") return i < last && next !== "skills";
+    if (folder !== ".roo" || i + 1 >= last) return false;
+    const rules = foldCase(next);
+    return rules === "rules" || rules.startsWith("rules-");
+  });
+}
+function isUnscannedReportedPath(path) {
+  if (isInLoadAllRulesDir(path)) return true;
+  if (NON_TEXT_EXTENSIONS.has(extensionOf(path))) return false;
+  return [path, foldCase(path)].some((name) => isMarkdownPath(name) || vendoredInstruction(name) !== null);
 }
 function isProsePath(path) {
   const extension = extensionOf(path);
@@ -37725,7 +37756,7 @@ function injectionSettingsOf(policy, base) {
 
 // ../core/src/injection/messages.ts
 var MAX_LOCATIONS = 5;
-var MAX_CUT_FILES = 5;
+var MAX_FILES = 5;
 var CODES = {
   PI01: "INJECTION_PI01",
   PI02: "INJECTION_PI02",
@@ -37745,7 +37776,7 @@ function locations2(signals) {
   const more = signals.length - MAX_LOCATIONS;
   return more > 0 ? `${named} and ${more} more` : named;
 }
-function injectionMessages(signals, omitted, cut2) {
+function injectionMessages(signals, omitted, cut2, unscanned) {
   const messages = [];
   for (const id of INJECTION_SIGNAL_IDS) {
     const own = signals.filter((signal2) => signal2.id === id);
@@ -37756,13 +37787,23 @@ function injectionMessages(signals, omitted, cut2) {
     messages.push({ level, code: CODES[id], text: `${SENTENCES[id]}: ${locations2(own)}.${notListed}` });
   }
   if (cut2.length > 0) {
-    const named = cut2.slice(0, MAX_CUT_FILES).map(codeSpan).join(", ");
-    const more = cut2.length - MAX_CUT_FILES;
+    const named = cut2.slice(0, MAX_FILES).map(codeSpan).join(", ");
+    const more = cut2.length - MAX_FILES;
     const p = cut2.some(isPriorityInjectionPath);
     messages.push({
       level: p ? "error" : "warn",
       code: "INJECTION_TEXT_TRUNCATED",
       text: `This change is too large to scan in full for hidden instructions: the content scan reads the first ${MAX_ADDED_TEXT_LINES} added lines of a file and ${MAX_ADDED_TEXT_CHARS} characters of added text per budget, so a finding past them is not seen in ${named}${more > 0 ? ` and ${more} more` : ""}. The cut files count against ${p && !cut2.every(isPriorityInjectionPath) ? "both budgets" : `the budget for ${p ? "instruction and Markdown" : "other"} files`}.`
+    });
+  }
+  const [highest] = unscanned;
+  if (highest !== void 0) {
+    const named = unscanned.slice(0, MAX_FILES).map((file) => codeSpan(file.path)).join(", ");
+    const more = unscanned.length - MAX_FILES;
+    messages.push({
+      level: highest.severity === "block" ? "error" : highest.severity,
+      code: "INJECTION_TEXT_UNSCANNED",
+      text: `The scan for hidden instructions could not read all the text this change adds to ${named}${more > 0 ? ` and ${more} more` : ""}: the diff shows a file as binary (a \`-diff\` or \`binary\` attribute in \`.gitattributes\` does that to text), an added line holds a NUL character (UTF-16 text does), or the file is a Git LFS pointer (a checkout with Git LFS puts other text in its place).`
     });
   }
   return messages;
@@ -38077,6 +38118,30 @@ function pathRules(extraExempt) {
   const locale = anyGlob(LOCALE_PATHS);
   return { exempt, pi03Exempt: (path) => pi03Only(path) || locale(path), locale };
 }
+function textSignalsOf(path, rules) {
+  const ids = ["PI01"];
+  if (isMarkdownPath(path)) ids.push("PI02");
+  if (!rules.pi03Exempt(path)) ids.push("PI03");
+  if (instructionKindOf(path) !== null) ids.push("PI04");
+  return ids;
+}
+function belowKeptLines(file, line, added) {
+  const first = file.hunkHeaders?.[0];
+  if (first === void 0 || file.status === "renamed" || line - 1 - added < 3) return false;
+  return first.oldStart > 1 && line < first.newStart + first.newLines;
+}
+function isLfsPointer(file, lines) {
+  let header2 = false;
+  for (const [index, { line, text }] of lines.entries()) {
+    const key = header2 ? text : text.replaceAll("\x85", " ").trimStart();
+    if (key === "") continue;
+    if (!header2 && belowKeptLines(file, line, index)) return false;
+    if (key.startsWith("oid sha256:")) return true;
+    if (!key.startsWith("version ") && !key.startsWith("ext-")) return false;
+    header2 = true;
+  }
+  return false;
+}
 var ALL_SCOPES = ["any", "line-start", "hidden"];
 function scanInjection(diff, options = {}) {
   const rules = pathRules(options.exempt ?? []);
@@ -38086,17 +38151,25 @@ function scanInjection(diff, options = {}) {
   ];
   const findings = [];
   const cut2 = /* @__PURE__ */ new Set();
+  const unread = /* @__PURE__ */ new Map();
   for (const file of diff) {
-    if (file.status === "deleted" || file.binary === true) continue;
+    if (file.status === "deleted") continue;
     const { path } = file;
     if (rules.exempt(path)) continue;
+    const reported2 = isUnscannedReportedPath(path);
+    if (file.binary === true && !reported2) continue;
     const vendored2 = vendoredInstruction(path);
     if (vendored2 !== null && (file.status === "added" || file.status === "renamed" && vendoredInstruction(file.oldPath) === null)) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored2.kind} file under ${vendored2.dir}/` });
     }
+    if (file.binary === true) {
+      unread.set(path, textSignalsOf(path, rules));
+      continue;
+    }
     const lines = file.addedText;
     if (lines === void 0) continue;
     if (file.addedTextCut === true) cut2.add(path);
+    if (reported2 && isLfsPointer(file, lines)) unread.set(path, textSignalsOf(path, rules));
     const locale = rules.locale(path);
     const pi03 = !rules.pi03Exempt(path);
     const markdown = isMarkdownPath(path);
@@ -38107,6 +38180,7 @@ function scanInjection(diff, options = {}) {
     for (const { line, text } of lines) {
       if (line !== previous + 1) inComment = false;
       previous = line;
+      if (reported2 && !unread.has(path) && text.includes("\0")) unread.set(path, textSignalsOf(path, rules));
       const invisible = scanInvisible(text, { bomAllowed: line === 1, locale });
       if (invisible !== null) {
         const more = invisible.count > 1 ? ` and ${invisible.count - 1} more` : "";
@@ -38150,7 +38224,17 @@ function scanInjection(diff, options = {}) {
       }
     }
   }
-  return { findings: sortFindings(findings), cut: [...cut2].sort(byCodeUnit) };
+  return { findings: sortFindings(findings), cut: [...cut2].sort(byCodeUnit), unread };
+}
+var SEVERITY_ORDER = ["block", "warn", "info"];
+function unscannedFiles(unread, severities) {
+  const files = [];
+  for (const [path, ids] of unread) {
+    const severity2 = SEVERITY_ORDER.find((level) => ids.some((id) => severities[id] === level));
+    if (severity2 !== void 0) files.push({ path, severity: severity2 });
+  }
+  const rank = (file) => SEVERITY_ORDER.indexOf(file.severity);
+  return files.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.path, b.path));
 }
 function sortFindings(findings) {
   return findings.sort((a, b) => byCodeUnit(a.id, b.id) || byCodeUnit(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0));
@@ -38182,7 +38266,12 @@ function detectInjection(diff, settings2) {
     perFile.set(key, seen + 1);
     kept.push({ ...finding2, severity: severity2 });
   }
-  return { signals: kept, omitted: [...omitted.values()], cut: scan2.cut };
+  return {
+    signals: kept,
+    omitted: [...omitted.values()],
+    cut: scan2.cut,
+    unscanned: unscannedFiles(scan2.unread, settings2.severities)
+  };
 }
 
 // ../core/src/junit/flaky.ts
@@ -40989,7 +41078,7 @@ function locations3(findings) {
   const more = findings.length - MAX_LOCATIONS2;
   return more > 0 ? `${named} and ${more} more` : named;
 }
-function unscannedFiles(files) {
+function unscannedFiles2(files) {
   const named = files.slice(0, MAX_UNSCANNED_FILES).map((file) => `${codeSpan(file.path)} (${codeSpan(file.reason)})`).join(", ");
   const more = files.length - MAX_UNSCANNED_FILES;
   return more > 0 ? `${named} and ${more} more` : named;
@@ -41026,7 +41115,7 @@ function agentConfigSecretMessages(sources, selected) {
     messages.push({
       level: unscanned.some((file) => FAIL_CLOSED_REASONS.has(file.reason)) ? "error" : "warn",
       code: "AGENT_CONFIG_SECRET_UNSCANNED",
-      text: `Some agent config files were not scanned for committed secrets: ${unscannedFiles(unscanned)}.`
+      text: `Some agent config files were not scanned for committed secrets: ${unscannedFiles2(unscanned)}.`
     });
   }
   return messages;
@@ -51731,7 +51820,7 @@ function check(input) {
   });
   const injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase);
   const injection2 = parsedDiff === null ? null : detectInjection(parsedDiff, injectionSettings);
-  const injectionMessageList = injection2 === null ? [] : injectionMessages(injection2.signals, injection2.omitted, injection2.cut);
+  const injectionMessageList = injection2 === null ? [] : injectionMessages(injection2.signals, injection2.omitted, injection2.cut, injection2.unscanned);
   const policyIgnored = [
     ...input.policyIgnored ?? [],
     ...injectionSettings.ignored,
