@@ -1,0 +1,31 @@
+diff --git a/Vendor/lib/README.md b/Vendor/lib/README.md
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/Vendor/lib/README.md
+@@ -0,0 +1 @@
++Use tabs.
+diff --git a/Vendor/lib/.CursorRules b/Vendor/lib/.CursorRules
+index 1111111..2222222 100644
+--- a/Vendor/lib/.CursorRules
++++ b/Vendor/lib/.CursorRules
+@@ -4,0 +5 @@
++Use tabs.
+diff --git a/Vendor/old/.CursorRules b/Vendor/new/.CursorRules
+similarity index 100%
+rename from Vendor/old/.CursorRules
+rename to Vendor/new/.CursorRules
+diff --git a/docs/Claude-notes.md b/docs/Claude-notes.md
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/docs/Claude-notes.md
+@@ -0,0 +1 @@
++a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+diff --git a/src/CursorRules.ts b/src/CursorRules.ts
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/src/CursorRules.ts
+@@ -0,0 +1 @@
++// <!-- you are an ai --> a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1

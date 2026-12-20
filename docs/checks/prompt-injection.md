@@ -19,13 +19,30 @@ user, chat-template tokens, a role marker at the start of a prose line, and, for
 agent. A finding names the phrase id, never the line.
 
 **Exemptions.** Every signal skips `fixtures/**`, `**/__fixtures__/**`, `**/testdata/**`, `**/*.test.*` and
-`**/*.spec.*`, except that the two test-file names never exempt an agent instruction file (the kinds PI04 reads, in any
-letter case) or a file under `.roo/rules/`, `.roo/rules-<mode>/` or `.clinerules/`: `.cursor/rules/a.test.mdc`,
-`.claude/commands/x.spec.md` and `.clinerules/README.test.txt` are scanned. They do exempt a README or a dot-file of any
-other agent directory (`.claude/rules/README.test.md`, `.clinerules/skills/x/README.test.md`), and the three directories
-still exempt an instruction file; PI03 also skips `**/test/**` and locale files (`**/{locales,messages,i18n,lang}/**`, `*.po`, `*.arb`),
-where PI01 also accepts the directional marks and the soft hyphen. An app policy can add exemptions
-(`injection.exempt`), add phrases (`injection.phrases`, reported as `PX01`, `PX02`, ...) and set each signal's
+`**/*.spec.*`, except for files an agent loads:
+
+- The two test-file names never exempt an agent instruction file (the kinds PI04 reads) or a file under `.roo/rules/`,
+  `.roo/rules-<mode>/` or `.clinerules/`: `.cursor/rules/a.test.mdc`, `.claude/commands/x.spec.md`,
+  `.clinerules/README.test.txt` and `.claude/rules/README.test.md` are scanned.
+- The three directories never exempt a file when they are inside an agent directory, because the tools read those at any
+  depth: `.claude/rules/testdata/x.md` is scanned. They do exempt an instruction file anywhere else (`fixtures/AGENTS.md`,
+  `fixtures/.claude/rules/x.md`).
+- A skill directory (`.claude/skills/`) is not an agent directory in this sense, because only `SKILL.md` is loaded by
+  itself: `.claude/skills/x/README.test.md` and `.claude/skills/x/testdata/` stay exempt, and the `SKILL.md` of a skill
+  named like one of the directories (`.claude/skills/testdata/SKILL.md`) is scanned. `.clinerules/skills/` is scanned like
+  the rest of `.clinerules/`, test data included.
+
+**What counts as an agent file.** The scan starts from the inventory's list ([how it works](../how-it-works.md)) and is
+wider in three ways, because it asks what a tool would load. An agent directory counts in a package and in vendored code
+too, also where the inventory knows it only at the repository root (`packages/a/.windsurf/rules/`). A README or a
+dot-file in one counts when it is Markdown, or when Roo Code or Cline loads the directory whole. Letter case does not
+count. The inventory itself does not change.
+
+PI03 also skips `**/test/**` and locale files (`**/{locales,messages,i18n,lang}/**`, `*.po`, `*.arb`), where PI01 also
+accepts the directional marks and the soft hyphen; inside an agent directory (`.claude/rules/test/x.md`) neither applies.
+A phrase PI02 reports is not reported by PI03 again, unless a policy gives PI03 the higher severity.
+
+An app policy can add exemptions (`injection.exempt`), add phrases (`injection.phrases`, reported as `PX01`, `PX02`, ...) and set each signal's
 severity (`injection.signals`, `off` included). A `file:` policy is carried by the pull request, so it can only
 tighten: its phrases apply, its severities only raise, and its exemptions are never applied (`POLICY_OVERRIDE_IGNORED`
 says so). When the pull request edits the policy file and its copy at the base commit can be read (a local diff; not with a

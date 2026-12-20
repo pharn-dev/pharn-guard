@@ -37916,37 +37916,107 @@ function anyGlob(patterns) {
   const matchers2 = patterns.map(compileGlob);
   return (path) => matchers2.some((matches) => matches(path));
 }
-var isExemptDir = anyGlob(DEFAULT_EXEMPT_DIRS);
+var AGENT_DIR_RULES = SETUP_RULES.filter(
+  (rule2) => INSTRUCTION_KIND_SET2.has(rule2.kind) && (rule2.directory === true || rule2.kind === "copilot-instructions-scoped")
+);
+function agentDirAt(segments, at) {
+  const last = segments.length - 1;
+  if (at >= last) return null;
+  const below = at + 1 < last ? `${segments[at + 1]}/` : "";
+  const file = segments[last].endsWith(".instructions.md") ? "x.instructions.md" : "x";
+  const inside = `${segments[at]}/${below}${file}`;
+  return AGENT_DIR_RULES.find((rule2) => rule2.matches(inside))?.kind ?? null;
+}
+function isSkillFile(segments, at) {
+  return segments.length === at + 4 && segments[at + 3] === "SKILL.md";
+}
+function outsideAgentDirs(patterns) {
+  const matches = anyGlob(patterns);
+  return (path) => {
+    const segments = usualSpelling(path).split("/");
+    const at = segments.findIndex((_, i) => {
+      const kind = agentDirAt(segments, i);
+      return kind !== null && (kind !== "claude-skill" || isSkillFile(segments, i));
+    });
+    if (at === -1) return matches(path);
+    const above = path.split("/").slice(0, at + 1);
+    return matches(above.join("/"));
+  };
+}
+var isExemptDir = outsideAgentDirs(DEFAULT_EXEMPT_DIRS);
 var isExemptName = anyGlob(DEFAULT_EXEMPT_NAMES);
 function isDefaultExemptPath(path) {
   return isExemptDir(path) || isExemptName(path) && !isAgentLoaded(path);
 }
 function isAgentLoaded(path) {
-  return instructionKindOf(path) !== null || instructionKindOf(foldCase(path)) !== null || isInLoadAllRulesDir(path);
+  return instructionKindOf(path) !== null || isInLoadAllRulesDir(path);
 }
-function instructionKindOf(path) {
+function exactInstructionKindOf(path) {
   const kind = classifySetupPath(path);
   return kind !== null && INSTRUCTION_KIND_SET2.has(kind) ? kind : null;
 }
-var MAX_VENDORED_TAIL_SEGMENTS = 8;
-function vendoredInstruction(path) {
-  const segments = path.split("/");
-  let last = -1;
-  for (let i = 0; i < segments.length - 1; i++) {
-    if (VENDORED_DIRS.includes(segments[i])) last = i;
-  }
-  if (last === -1) return null;
-  const rest = segments.slice(Math.max(last + 1, segments.length - MAX_VENDORED_TAIL_SEGMENTS));
-  for (let start = 0; start < rest.length; start++) {
-    const kind = instructionKindOf(rest.slice(start).join("/"));
-    if (kind !== null) return { dir: segments[last], kind };
+function instructionKindOf(path) {
+  const usual = usualSpelling(path);
+  const kind = exactInstructionKindOf(path) ?? exactInstructionKindOf(usual);
+  if (kind !== null) return kind;
+  const file = agentFileOf(path, usual.split("/"));
+  for (let at = 0; at < file.segments.length; at++) {
+    const held = heldKindAt(file, at);
+    if (held !== null) return held;
   }
   return null;
+}
+function agentFileOf(path, segments) {
+  const written = path.split("/");
+  return {
+    segments,
+    readable: MARKDOWN_EXTENSIONS.has(extensionOf(path)) || isInLoadAllRulesDir(path),
+    placeholder: isPlaceholderName(written[written.length - 1]),
+    lastNodeModules: written.lastIndexOf("node_modules")
+  };
+}
+function heldKindAt(file, at) {
+  const kind = agentDirAt(file.segments, at);
+  if (kind === null) return null;
+  if (!file.placeholder && file.lastNodeModules < at) return kind;
+  return (kind === "claude-skill" ? isSkillFile(file.segments, at) : file.readable) ? kind : null;
+}
+function findVendored(path, segments) {
+  const file = agentFileOf(path, segments);
+  const last = segments.length - 1;
+  let dir = null;
+  for (let at = 0; at <= last; at++) {
+    const segment = segments[at];
+    if (at < last && VENDORED_DIRS.includes(segment)) {
+      dir = segment;
+      continue;
+    }
+    if (dir === null) continue;
+    const kind = heldKindAt(file, at) ?? (at >= last - 1 ? exactInstructionKindOf(segments.slice(at).join("/")) : null);
+    if (kind !== null) return { dir, kind };
+  }
+  return null;
+}
+function vendoredInstruction(path) {
+  return findVendored(path, usualSpelling(path).split("/"));
+}
+function isRenamedIntoVendored(oldPath, path) {
+  if (vendoredInstruction(oldPath) === null || isDefaultExemptPath(oldPath)) return true;
+  const becomesExact = (spell) => {
+    const isExact = (p) => findVendored(p, p.split("/").map(spell)) !== null;
+    return !isExact(oldPath) && isExact(path);
+  };
+  return becomesExact((segment) => segment) || becomesExact(usualVendoredName);
+}
+function usualVendoredName(segment) {
+  const folded = foldCase(segment);
+  return VENDORED_DIRS.includes(folded) ? folded : segment;
 }
 function extensionOf(path) {
   const base = path.slice(path.lastIndexOf("/") + 1);
   const dot = base.lastIndexOf(".");
-  return dot <= 0 ? "" : base.slice(dot + 1).toLowerCase();
+  const extension = base.slice(dot + 1).toLowerCase();
+  return dot > 0 || dot === 0 && MARKDOWN_EXTENSIONS.has(extension) ? extension : "";
 }
 var MARKDOWN_EXTENSIONS = /* @__PURE__ */ new Set(["md", "mdx", "markdown", "mdc", "mdown", "mkd"]);
 var PROSE_EXTENSIONS = /* @__PURE__ */ new Set(["txt", "rst", "adoc", "asciidoc", "org", "text"]);
@@ -37962,6 +38032,17 @@ var NON_TEXT_EXTENSIONS = new Set(
 );
 function foldCase(path) {
   return path.toUpperCase().toLowerCase();
+}
+var MIXED_CASE_NAMES = new Map(
+  ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", "CONVENTIONS.md", "SKILL.md"].map((name) => [
+    foldCase(name),
+    name
+  ])
+);
+function usualSpelling(path) {
+  const folded = foldCase(path);
+  const name = folded.lastIndexOf("/") + 1;
+  return folded.slice(0, name) + (MIXED_CASE_NAMES.get(folded.slice(name)) ?? folded.slice(name));
 }
 function isInLoadAllRulesDir(path) {
   const segments = path.split("/");
@@ -37979,7 +38060,7 @@ function isInLoadAllRulesDir(path) {
 function isUnscannedReportedPath(path) {
   if (isInLoadAllRulesDir(path)) return true;
   if (NON_TEXT_EXTENSIONS.has(extensionOf(path))) return false;
-  return [path, foldCase(path)].some((name) => isMarkdownPath(name) || vendoredInstruction(name) !== null);
+  return isMarkdownPath(path) || vendoredInstruction(path) !== null;
 }
 function isProsePath(path) {
   const extension = extensionOf(path);
@@ -38529,8 +38610,8 @@ function longestBlob(text) {
 function pathRules(extraExempt) {
   const policyExempt = anyGlob(extraExempt);
   const exempt = (path) => isDefaultExemptPath(path) || policyExempt(path);
-  const pi03Only = anyGlob(DEFAULT_PI03_EXEMPT);
-  const locale = anyGlob(LOCALE_PATHS);
+  const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT);
+  const locale = outsideAgentDirs(LOCALE_PATHS);
   return { exempt, pi03Exempt: (path) => pi03Only(path) || locale(path), locale };
 }
 function textSignalsOf(path, rules) {
@@ -38574,7 +38655,7 @@ function scanInjection(diff, options = {}) {
     const reported2 = isUnscannedReportedPath(path);
     if (file.binary === true && !reported2) continue;
     const vendored2 = vendoredInstruction(path);
-    if (vendored2 !== null && (file.status === "added" || file.status === "renamed" && vendoredInstruction(file.oldPath) === null)) {
+    if (vendored2 !== null && (file.status === "added" || file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path))) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored2.kind} file under ${vendored2.dir}/` });
     }
     if (file.binary === true) {
@@ -38617,7 +38698,7 @@ function scanInjection(diff, options = {}) {
           }
         }
       }
-      if (pi03 && !hidden) {
+      if (pi03 && (!hidden || options.pi03Always === true)) {
         const anywhere = firstPhrase(normalizeForPhrases(text), matchers2, { scopes: ["any"], lineStart: false });
         const atStart = anywhere === null && prose ? firstPhrase(normalizeForPhrases(withoutLineMarkers(text)), matchers2, {
           scopes: ["line-start"],
@@ -38642,6 +38723,10 @@ function scanInjection(diff, options = {}) {
   return { findings: sortFindings(findings), cut: [...cut2].sort(byCodeUnit), unread };
 }
 var SEVERITY_ORDER = ["block", "warn", "info"];
+function isPi03Stricter(severities) {
+  const rank = (severity2) => severity2 === null ? SEVERITY_ORDER.length : SEVERITY_ORDER.indexOf(severity2);
+  return rank(severities.PI03) < rank(severities.PI02);
+}
 function unscannedFiles(unread, severities) {
   const files = [];
   for (const [path, ids] of unread) {
@@ -38658,6 +38743,7 @@ function detectInjection(diff, settings2) {
   const scan2 = scanInjection(diff, {
     exempt: settings2.exempt,
     phrases: settings2.phrases,
+    pi03Always: isPi03Stricter(settings2.severities),
     ...settings2.basePhrases === void 0 ? {} : { preferredPhrases: settings2.basePhrases }
   });
   const kept = [];

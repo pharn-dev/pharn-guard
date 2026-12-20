@@ -9,8 +9,10 @@ import {
   isMarkdownPath,
   isPriorityInjectionPath,
   isProsePath,
+  isRenamedIntoVendored,
   isUnscannedReportedPath,
   LOCALE_PATHS,
+  outsideAgentDirs,
   vendoredInstruction,
 } from "./paths.js";
 import {
@@ -64,8 +66,8 @@ export const MAX_INJECTION_FINDINGS = 200;
 
 /**
  * The files whose full added text the diff reader keeps for the scan: every file but the default exemptions
- * (`fixtures/**`, `**\/__fixtures__/**`, `**\/testdata/**`, and `**\/*.test.*`, `**\/*.spec.*` unless an agent loads
- * the file), judged by the new path.
+ * (`fixtures/**`, `**\/__fixtures__/**`, `**\/testdata/**`, `**\/*.test.*` and `**\/*.spec.*`, each unless an agent
+ * loads the file: `isDefaultExemptPath`), judged by the new path.
  */
 export function keepInjectionText(file: { path: string; oldPath: string }): boolean {
   return !isDefaultExemptPath(file.path);
@@ -234,8 +236,8 @@ interface PathRules {
 function pathRules(extraExempt: readonly string[]): PathRules {
   const policyExempt = anyGlob(extraExempt);
   const exempt = (path: string): boolean => isDefaultExemptPath(path) || policyExempt(path);
-  const pi03Only = anyGlob(DEFAULT_PI03_EXEMPT);
-  const locale = anyGlob(LOCALE_PATHS);
+  const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT);
+  const locale = outsideAgentDirs(LOCALE_PATHS);
   return { exempt, pi03Exempt: (path) => pi03Only(path) || locale(path), locale };
 }
 
@@ -289,15 +291,20 @@ const ALL_SCOPES = ["any", "line-start", "hidden"] as const;
  * files whose added text the scan could not read, with the signals that would have read it. One finding per signal and
  * line at most:
  * PI01 names the first flagged character and the count, PI02 and PI03 the lowest phrase id, PI04 the longest run.
- * PI03 is not reported on a line where PI02 already reported the phrase. A deleted file, and one the exemptions cover,
- * has none. A file the diff shows as binary has no added lines, so only PI05, which reads the path, can find it. A file
+ * PI03 is not reported on a line where PI02 already reported the phrase, unless `pi03Always` asks for it. A deleted file,
+ * and one the exemptions cover, has none. A file the diff shows as binary has no added lines, so only PI05, which reads the path, can find it. A file
  * `isUnscannedReportedPath` selects is `unread` when it is so shown; when an added line holds a NUL character: a `diff`
  * attribute makes git print UTF-16 text, whose letters a NUL separates, so no phrase or character check matches it; and
  * when the change makes it a Git LFS pointer (`isLfsPointer`), whose lines are still scanned.
  */
 export function scanInjection(
   diff: readonly DiffFile[],
-  options: { exempt?: readonly string[]; phrases?: readonly string[]; preferredPhrases?: readonly string[] } = {},
+  options: {
+    exempt?: readonly string[];
+    phrases?: readonly string[];
+    preferredPhrases?: readonly string[];
+    pi03Always?: boolean;
+  } = {},
 ): { findings: InjectionFinding[]; cut: string[]; unread: Map<string, InjectionSignalId[]> } {
   const rules = pathRules(options.exempt ?? []);
   const matchers: PhraseMatcher[] = [
@@ -316,7 +323,7 @@ export function scanInjection(
     const vendored = vendoredInstruction(path);
     if (
       vendored !== null &&
-      (file.status === "added" || (file.status === "renamed" && vendoredInstruction(file.oldPath) === null))
+      (file.status === "added" || (file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path)))
     ) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored.kind} file under ${vendored.dir}/` });
     }
@@ -360,7 +367,7 @@ export function scanInjection(
           }
         }
       }
-      if (pi03 && !hidden) {
+      if (pi03 && (!hidden || options.pi03Always === true)) {
         const anywhere = firstPhrase(normalizeForPhrases(text), matchers, { scopes: ["any"], lineStart: false });
         const atStart =
           anywhere === null && prose
@@ -389,6 +396,13 @@ export function scanInjection(
 }
 
 const SEVERITY_ORDER: readonly InjectionSeverity[] = ["block", "warn", "info"];
+
+/** Whether a run takes PI03 more seriously than PI02, so a phrase in hidden Markdown must count as PI03 too. */
+function isPi03Stricter(severities: InjectionSettings["severities"]): boolean {
+  const rank = (severity: InjectionSeverity | null): number =>
+    severity === null ? SEVERITY_ORDER.length : SEVERITY_ORDER.indexOf(severity);
+  return rank(severities.PI03) < rank(severities.PI02);
+}
 
 /**
  * The unread files with the severity each one has in this run: the highest among the signals that would have read it,
@@ -426,6 +440,7 @@ export function detectInjection(
   const scan = scanInjection(diff, {
     exempt: settings.exempt,
     phrases: settings.phrases,
+    pi03Always: isPi03Stricter(settings.severities),
     ...(settings.basePhrases === undefined ? {} : { preferredPhrases: settings.basePhrases }),
   });
   const kept: InjectionSignal[] = [];

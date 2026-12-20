@@ -100,7 +100,7 @@ function hasNodeModulesSegment(path: string): boolean {
 }
 
 /** True for a placeholder file name: a dot-file (`.gitkeep`, `.DS_Store`), or a README with or without an extension. */
-function isPlaceholderName(name: string): boolean {
+export function isPlaceholderName(name: string): boolean {
   if (name.startsWith(".")) return true;
   const lower = name.toLowerCase();
   return lower === "readme" || lower.startsWith("readme.");
