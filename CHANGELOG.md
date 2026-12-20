@@ -46,6 +46,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `assert.strictEqual(sub(3, 2), sub(3, 2))` is left to `pharn-guard test --swap-check` (`docs/LIMITS.md`).
   `docs/checks/test-integrity.md` and `docs/LIMITS.md` record the decision not to report arbitrary literal-to-expression
   replacements as TI07.
+- Registry lookups no longer send a package's own name when a `package.json` dependency moves onto yarn berry's `catalog:`
+  unless a governing lockfile newly shows an explicit public registry URL for it (CORE-1364).
+- D04 no longer reports a direct dependency a pnpm override replaces when the selector names the root project as parent
+  (`root>name`, `.>name`; CORE-1364).
 
 ### Security
 

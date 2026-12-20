@@ -2824,7 +2824,9 @@ What the check does read, and how it judges it:
   dependency is compared by the range its entry holds in a `.yarnrc.yml` at or above the lockfile. A catalog that is not
   one entry a line, or uses YAML the reader does not know (an anchor), makes the file unread; a named catalog with no
   entry that is a spec (a plugin's `options`) is passed over. While a `yarn.lock` the file governs did not change, its
-  entries are not looked up: that lockfile was not read, and may take them from a private registry.
+  entries are not looked up: that lockfile was not read, and may take them from a private registry. When a
+  `package.json` dependency moves from a range to `catalog:` and the `yarn.lock` is updated in the same pull request, its
+  own name is not looked up unless a governing lockfile newly shows an explicit public registry URL for it.
 - **A `yarn.lock` is read only as yarn writes it.** Berry is read as YAML and classic line by line. Text that one of the
   yarn versions would read and the check would not show makes the file unread and fails the check. In a berry file that
   is a key on a line of its own, a key or resolution with an escape JSON does not have, a lone carriage return, a value
@@ -2892,12 +2894,14 @@ What the check does read, and how it judges it:
   the list, and an app policy's list replaces the input's, which is the control a pull request cannot move.
 - **D04 compares, it does not resolve.** It needs the lockfile to record the manifest's spec as written
   (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
-  manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, but not
-  of one that names the project as its parent, `root>ms`, which still gives a false D04) or, for poetry and uv, the
-  package name. A lockfile entry (package-lock.json, yarn.lock, pnpm-lock.yaml) whose public registry URL names another package than the entry, or is spelled so that the package cannot be told (`..`, `%65`, `//`), is D04, except one that a URL spec asks for, which the manifest is judged for. package-lock.json
+  manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, including
+  `root>name` and `.>name`, which name the root project as parent) or, for poetry and uv, the package name. A lockfile entry (package-lock.json, yarn.lock, pnpm-lock.yaml) whose public registry URL names another package than the entry, or is spelled so that the package cannot be told (`..`, `%65`, `//`), is D04, except one that a URL spec asks for, which the manifest is judged for. package-lock.json
   v1 records no specifiers, so only "the lockfile did not change" is judged there. A lockfile in an ancestor directory
   counts only when it lists the manifest's directory as an importer (package-lock.json v2+, pnpm) or workspace (yarn
-  berry), and then also when the change puts a new lockfile nearer to the manifest; a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. For Python, only a
+  berry), and then also when the change puts a new lockfile nearer to the manifest; a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. A
+  `package-lock.json` put beside a workspace member while the root `pnpm-lock.yaml` is updated in the same pull request may
+  leave out one D04 the root lockfile would have given; npm and pnpm install from the root lockfile there, so this blind
+  spot does not change what gets installed. For Python, only a
   `poetry.lock` or `uv.lock` beside the `pyproject.toml` counts; requirements files have no lockfile. A lockfile-only
   change fires D04 when a version the merge base had gets another hash, only one of a weaker algorithm, or none (a
   Dependabot-style refresh changes versions and passes), and when a pnpm importer resolves a range or tag to a package of

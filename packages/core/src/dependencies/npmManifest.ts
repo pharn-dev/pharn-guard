@@ -93,6 +93,21 @@ export function pnpmTarget(key: string): string {
 }
 
 /**
+ * Whether a pnpm override selector can replace a direct dependency of the root importer (`recordsDependency`). `foo` and
+ * `foo@1` always; `root>foo` and `.>foo` name the project as parent; `other>foo` replaces foo under another package only.
+ */
+export function pnpmDirectOverride(selector: string, name: string): boolean {
+  if (selector === name || selector.startsWith(`${name}@`)) return true;
+  for (let i = selector.length - 1; i > 0; i--) {
+    if (selector[i] !== ">" || selector[i - 1] === "@" || selector[i - 1] === ">") continue;
+    const parent = selector.slice(0, i);
+    const target = withoutVersion(selector.slice(i + 1));
+    return target === name && (parent === "root" || parent === ".");
+  }
+  return false;
+}
+
+/**
  * A yarn resolution pattern cut before the package it replaces: `a@npm:1.0.0/@s/b` is `a@npm:1.0.0` and `@s/b`. The parent
  * is `""` when there is none, and the name the whole pattern when it starts with a slash, which yarn refuses.
  */

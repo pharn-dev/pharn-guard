@@ -256,6 +256,24 @@ describe("what the second review found in the settings files", () => {
     expect(names(change(base, moved))).toEqual([]);
   });
 
+  it("does not look up a package that moves onto yarn's catalog when the lock still shows a public range entry", () => {
+    const lockBase = berry([
+      "corp-ui@npm:^1.0.0",
+      "corp-ui@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fc.tgz",
+    ]);
+    const lockHeadText = berry(
+      ["corp-ui@catalog:", "corp-ui@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fc.tgz"],
+      ["corp-ui@npm:^1.0.0", "corp-ui@npm:1.0.0"],
+    );
+    const base = { "package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" } }), "yarn.lock": lockBase };
+    const moved = {
+      "package.json": manifest({ dependencies: { "corp-ui": "catalog:" } }),
+      [RC]: "catalog:\n  corp-ui: ^1.0.0\n",
+      "yarn.lock": lockHeadText,
+    };
+    expect(names(change(base, moved))).toEqual([]);
+  });
+
   it("passes over the options of a catalog plugin, which no catalog of yarn holds", () => {
     const read = (text: string) => parseYarnCatalogs(text)?.deps.map((dep) => dep.key) ?? null;
     expect(read("catalogs:\n  options:\n    default: [stable]\n  stable:\n    foo: ^1\n")).toEqual(["stable\u0000foo"]);

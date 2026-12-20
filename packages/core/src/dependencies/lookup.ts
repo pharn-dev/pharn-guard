@@ -3,6 +3,7 @@ import type { TestSourceSide } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { isReportableNpmName, isReportablePypiName, isScopedNpmName, normalizePypiName } from "./names.js";
 import { isOverrideSection } from "./npmManifest.js";
+import { isCatalogSpec } from "./pnpmCatalogs.js";
 import { isRuntimeSpec } from "./pnpmTools.js";
 import {
   isVersionLike,
@@ -161,10 +162,22 @@ export function newLookupNames({ ecosystem, dep, locks = [], changed }: AddedDep
         !specNames(ecosystem, was, [lock]).some((old) => same(old, found)),
     );
   const held = was.kind === "registry" && !isWorkspaceSpec(was.spec) ? [] : wrappedPackages(was.spec);
-  const maySend = ({ name, from }: LookupName) =>
-    from === "url" ||
-    (name !== nameOf(dep.name) && !held.includes(name)) ||
-    changed.onRegistry.some((installed) => installed.has(name));
+  const movedToYarnCatalog =
+    ecosystem === "npm" &&
+    isCatalogSpec(dep.spec) &&
+    was.kind === "registry" &&
+    !isWorkspaceSpec(was.spec) &&
+    !isCatalogSpec(was.spec);
+  const maySend = ({ name, from }: LookupName) => {
+    if (movedToYarnCatalog && from === "own" && name === nameOf(dep.name)) {
+      return changed.onRegistry.some((installed) => installed.has(name));
+    }
+    return (
+      from === "url" ||
+      (name !== nameOf(dep.name) && !held.includes(name)) ||
+      changed.onRegistry.some((installed) => installed.has(name))
+    );
+  };
   return names.filter((found) => maySend(found) && isNew(found));
 }
 

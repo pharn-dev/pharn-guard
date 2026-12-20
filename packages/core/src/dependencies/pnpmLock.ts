@@ -1,5 +1,5 @@
 import { INSTALLED_SECTIONS } from "./npmLock.js";
-import { pnpmTarget } from "./npmManifest.js";
+import { pnpmDirectOverride, pnpmTarget } from "./npmManifest.js";
 import { appliedOverride, catalogTarget, isCatalogSpec } from "./pnpmCatalogs.js";
 import { CRATES_URL, isToolKey, toolArchive } from "./pnpmTools.js";
 import { GITHUB_REGISTRY_URL, isWorkspacePath, JSR_REGISTRY_URL, npmAliasTarget, sourceOfResolved } from "./specs.js";
@@ -973,8 +973,8 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     for (const [selector, { value, line }] of applied?.children ?? []) {
       const name = pnpmTarget(selector);
       overridden.set(selector, appliedOverride(name, value, line, selector));
-      // `parent>name` replaces it for another package.
-      if (selector === name || selector.startsWith(`${name}@`)) {
+      // `root>name` and `.>name` replace a direct dependency; `other>name` does not.
+      if (pnpmDirectOverride(selector, name)) {
         overrideSpecs.set(name, (overrideSpecs.get(name) ?? new Set()).add(value.trim()));
       }
     }

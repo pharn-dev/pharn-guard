@@ -73,26 +73,33 @@ function lock(importers: Importers, { overrides = {}, packages = "" }: { overrid
 const NOT_RECORDED = "the lockfile pnpm-lock.yaml does not record this dependency as declared";
 
 describe("an override on a direct dependency", () => {
-  const adding = (recorded: Record<string, [string, string]>, overrides: Files) =>
+  const adding = (name: string, recorded: Record<string, [string, string]>, overrides: Files) =>
     findings(
       change(
         { "package.json": manifest({}), "pnpm-lock.yaml": lock({ ".": {} }) },
-        { "package.json": manifest({ foo: "^1.0.0" }), "pnpm-lock.yaml": lock({ ".": recorded }, { overrides }) },
+        {
+          "package.json": manifest({ [name]: "^1.0.0" }),
+          "pnpm-lock.yaml": lock({ ".": recorded }, { overrides }),
+        },
       ),
     );
 
   it("must not trigger: the importer records the override's value, or nothing for one that removes it", () => {
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.0" })).toEqual([]);
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { foo: "3.0.0", "foo@^1": "2.0.0" })).toEqual([]);
-    expect(adding({}, { foo: "'-'" })).toEqual([]);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.0" })).toEqual([]);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { foo: "3.0.0", "foo@^1": "2.0.0" })).toEqual([]);
+    expect(adding("foo", {}, { foo: "'-'" })).toEqual([]);
+    expect(adding("ms", { ms: ["2.0.0", "2.0.0"] }, { "root>ms": "2.0.0" })).toEqual([]);
+    expect(adding("ms", { ms: ["2.0.0", "2.0.0"] }, { ".>ms": "2.0.0" })).toEqual([]);
   });
 
   it("must trigger: a value no override of the dependency has", () => {
     const drift = [["D04", "package.json", "foo", NOT_RECORDED]];
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, {})).toEqual(drift);
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.1" })).toEqual(drift);
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { bar: "2.0.0", "other>foo": "2.0.0", foobar: "2.0.0" })).toEqual(drift);
-    expect(adding({}, { foo: "2.0.0" })).toEqual(drift);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, {})).toEqual(drift);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.1" })).toEqual(drift);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { bar: "2.0.0", "other>foo": "2.0.0", foobar: "2.0.0" })).toEqual(
+      drift,
+    );
+    expect(adding("foo", {}, { foo: "2.0.0" })).toEqual(drift);
   });
 });
 

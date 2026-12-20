@@ -34695,6 +34695,16 @@ function pnpmTarget(key) {
   }
   return withoutVersion(key);
 }
+function pnpmDirectOverride(selector, name) {
+  if (selector === name || selector.startsWith(`${name}@`)) return true;
+  for (let i = selector.length - 1; i > 0; i--) {
+    if (selector[i] !== ">" || selector[i - 1] === "@" || selector[i - 1] === ">") continue;
+    const parent = selector.slice(0, i);
+    const target = withoutVersion(selector.slice(i + 1));
+    return target === name && (parent === "root" || parent === ".");
+  }
+  return false;
+}
 function resolutionParts(key) {
   const slash = key.lastIndexOf("/");
   const before = slash <= 0 ? -1 : key.lastIndexOf("/", slash - 1);
@@ -34750,6 +34760,62 @@ function parseNpmManifest(text) {
   return { ecosystem: "npm", deps, indexes: [] };
 }
 
+// ../core/src/dependencies/pnpmCatalogs.ts
+var isCatalogSpec = (spec) => spec.trim().toLowerCase().startsWith("catalog:");
+function appliedOverride(name, spec, line, selector) {
+  return npmDependency(name, spec.replace(/^npmjs:/, "npm:"), "pnpm.overrides", line, selector);
+}
+var VERSION7 = "\\d+\\.\\d+\\.\\d+(?:[-+][\\dA-Za-z.+-]*)?";
+var PLAIN_VERSION = new RegExp(`^${VERSION7}$`);
+var PACKAGE_VERSION = new RegExp(`^/?((?:@[^/@]+/)?[^/@]+)@(?:([A-Za-z][\\w.-]*):)?(${VERSION7})$`);
+var PACKAGE_LOCATION = /^((?:@[^/@]+\/)?[^/@:]+)@[a-z][a-z\d+.-]*:/i;
+var LOCATION = /^[a-z][a-z\d+.-]*:/i;
+function catalogTarget(name, version2, line) {
+  if (version2 === null) return "unread";
+  const paren = version2.indexOf("(");
+  const id = paren === -1 ? version2 : version2.slice(0, paren);
+  if (PLAIN_VERSION.test(id)) return null;
+  const [, other, registry, number] = PACKAGE_VERSION.exec(id) ?? [];
+  if (other !== void 0) {
+    if (!isReportableNpmName(other)) return "unread";
+    if (other === name || registry !== void 0 && registry !== "npmjs") return null;
+    return npmDependency(name, `npm:${other}@${number}`, "dependencies", line);
+  }
+  if (PACKAGE_LOCATION.test(id)) return npmDependency(name, `npm:${id}`, "dependencies", line);
+  if (!LOCATION.test(id)) return "unread";
+  return /^link:/i.test(id) ? null : npmDependency(name, id, "dependencies", line);
+}
+function shownFor(dep, lock, dir) {
+  if (dep.key === void 0) return lock?.catalogued?.get(dir)?.get(dep.name) ?? [];
+  const applied = lock?.overrides?.get(dep.key);
+  return applied === void 0 ? [] : [applied];
+}
+function asShown(dep, { spec, kind, url, allowedUrl }) {
+  return {
+    ...dep,
+    spec,
+    kind,
+    ...url === void 0 ? {} : { url },
+    ...allowedUrl === void 0 ? {} : { allowedUrl }
+  };
+}
+var samePackage = (before, dep) => before.find((was) => npmAliasTarget(was.spec) === npmAliasTarget(dep.spec));
+function shownChanges(base, head) {
+  const places = [];
+  for (const [selector, dep] of head.overrides ?? []) {
+    const was = base?.overrides?.get(selector);
+    places.push({ before: was === void 0 ? [] : [was], after: [dep] });
+  }
+  for (const [dir, names] of head.catalogued ?? []) {
+    for (const [name, after] of names) places.push({ before: base?.catalogued?.get(dir)?.get(name) ?? [], after });
+  }
+  return places.flatMap(({ before, after }) => {
+    const known2 = new Map(before.map((was) => [npmAliasTarget(was.spec), was]));
+    const specs = new Set(before.map((was) => was.spec));
+    return after.filter((dep) => !specs.has(dep.spec)).map((dep) => ({ dep, was: known2.get(npmAliasTarget(dep.spec)) ?? before[0] ?? null }));
+  });
+}
+
 // ../core/src/dependencies/lookup.ts
 var MAX_LOOKUPS = 50;
 var mayBeYarnClassic = (locks) => locks.length === 0 || locks.some((format) => format === null || format === "yarn");
@@ -34790,7 +34856,13 @@ function newLookupNames({ ecosystem, dep, locks = [], changed }) {
     (lock) => lookupNames(ecosystem, dep, [lock]).some(({ name }) => name === found2.name) && !specNames(ecosystem, was, [lock]).some((old) => same(old, found2))
   );
   const held = was.kind === "registry" && !isWorkspaceSpec(was.spec) ? [] : wrappedPackages(was.spec);
-  const maySend = ({ name, from }) => from === "url" || name !== nameOf2(dep.name) && !held.includes(name) || changed.onRegistry.some((installed) => installed.has(name));
+  const movedToYarnCatalog = ecosystem === "npm" && isCatalogSpec(dep.spec) && was.kind === "registry" && !isWorkspaceSpec(was.spec) && !isCatalogSpec(was.spec);
+  const maySend = ({ name, from }) => {
+    if (movedToYarnCatalog && from === "own" && name === nameOf2(dep.name)) {
+      return changed.onRegistry.some((installed) => installed.has(name));
+    }
+    return from === "url" || name !== nameOf2(dep.name) && !held.includes(name) || changed.onRegistry.some((installed) => installed.has(name));
+  };
   return names.filter((found2) => maySend(found2) && isNew(found2));
 }
 function dependenciesByLookup(added, offRegistry) {
@@ -35180,62 +35252,6 @@ function parseNpmLock(text) {
   }
   entries.sort((a, b) => a.line - b.line);
   return { ecosystem: "npm", format: "package-lock", entries, importers: null, specs: null, names: null };
-}
-
-// ../core/src/dependencies/pnpmCatalogs.ts
-var isCatalogSpec = (spec) => spec.trim().toLowerCase().startsWith("catalog:");
-function appliedOverride(name, spec, line, selector) {
-  return npmDependency(name, spec.replace(/^npmjs:/, "npm:"), "pnpm.overrides", line, selector);
-}
-var VERSION7 = "\\d+\\.\\d+\\.\\d+(?:[-+][\\dA-Za-z.+-]*)?";
-var PLAIN_VERSION = new RegExp(`^${VERSION7}$`);
-var PACKAGE_VERSION = new RegExp(`^/?((?:@[^/@]+/)?[^/@]+)@(?:([A-Za-z][\\w.-]*):)?(${VERSION7})$`);
-var PACKAGE_LOCATION = /^((?:@[^/@]+\/)?[^/@:]+)@[a-z][a-z\d+.-]*:/i;
-var LOCATION = /^[a-z][a-z\d+.-]*:/i;
-function catalogTarget(name, version2, line) {
-  if (version2 === null) return "unread";
-  const paren = version2.indexOf("(");
-  const id = paren === -1 ? version2 : version2.slice(0, paren);
-  if (PLAIN_VERSION.test(id)) return null;
-  const [, other, registry, number] = PACKAGE_VERSION.exec(id) ?? [];
-  if (other !== void 0) {
-    if (!isReportableNpmName(other)) return "unread";
-    if (other === name || registry !== void 0 && registry !== "npmjs") return null;
-    return npmDependency(name, `npm:${other}@${number}`, "dependencies", line);
-  }
-  if (PACKAGE_LOCATION.test(id)) return npmDependency(name, `npm:${id}`, "dependencies", line);
-  if (!LOCATION.test(id)) return "unread";
-  return /^link:/i.test(id) ? null : npmDependency(name, id, "dependencies", line);
-}
-function shownFor(dep, lock, dir) {
-  if (dep.key === void 0) return lock?.catalogued?.get(dir)?.get(dep.name) ?? [];
-  const applied = lock?.overrides?.get(dep.key);
-  return applied === void 0 ? [] : [applied];
-}
-function asShown(dep, { spec, kind, url, allowedUrl }) {
-  return {
-    ...dep,
-    spec,
-    kind,
-    ...url === void 0 ? {} : { url },
-    ...allowedUrl === void 0 ? {} : { allowedUrl }
-  };
-}
-var samePackage = (before, dep) => before.find((was) => npmAliasTarget(was.spec) === npmAliasTarget(dep.spec));
-function shownChanges(base, head) {
-  const places = [];
-  for (const [selector, dep] of head.overrides ?? []) {
-    const was = base?.overrides?.get(selector);
-    places.push({ before: was === void 0 ? [] : [was], after: [dep] });
-  }
-  for (const [dir, names] of head.catalogued ?? []) {
-    for (const [name, after] of names) places.push({ before: base?.catalogued?.get(dir)?.get(name) ?? [], after });
-  }
-  return places.flatMap(({ before, after }) => {
-    const known2 = new Map(before.map((was) => [npmAliasTarget(was.spec), was]));
-    const specs = new Set(before.map((was) => was.spec));
-    return after.filter((dep) => !specs.has(dep.spec)).map((dep) => ({ dep, was: known2.get(npmAliasTarget(dep.spec)) ?? before[0] ?? null }));
-  });
 }
 
 // ../core/src/dependencies/pnpmLock.ts
@@ -35881,7 +35897,7 @@ function parsePnpmLock(text) {
     for (const [selector, { value, line }] of applied?.children ?? []) {
       const name = pnpmTarget(selector);
       overridden.set(selector, appliedOverride(name, value, line, selector));
-      if (selector === name || selector.startsWith(`${name}@`)) {
+      if (pnpmDirectOverride(selector, name)) {
         overrideSpecs.set(name, (overrideSpecs.get(name) ?? /* @__PURE__ */ new Set()).add(value.trim()));
       }
     }
