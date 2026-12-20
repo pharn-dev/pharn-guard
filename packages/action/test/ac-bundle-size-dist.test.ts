@@ -19,11 +19,12 @@ import { describe, expect, it } from "vitest";
 // "The parser left index.js" is checked directly: each marker below is an internal of the parser implementation (the
 // parser's per-file worker and the scanner's factory) that index.js never references, so it must be in typescript.js
 // and absent from index.js. The size cap is headroom on top of that, not the proof: it was 2,000,000 bytes until main's
-// index.js reached 1,998,359 and the next feature (CORE-95) would have crossed it with the parser still out.
+// index.js reached 1,998,359 and the next feature (CORE-95) would have crossed it with the parser still out, and
+// 2,500,000 until it reached 2,490,304 and the next two fixes (#432, #436) would have crossed that one.
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const ACTION = join(ROOT, "packages/action");
-const MAX_INDEX_BYTES = 2_500_000;
+const MAX_INDEX_BYTES = 2_750_000;
 const TYPESCRIPT_5_9_3_SHA256 = "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675";
 const PARSER_MARKERS = ["parseSourceFileWorker", "function createScanner("];
 
@@ -49,7 +50,7 @@ function installedTypeScript(): { path: string; version: unknown } {
 }
 
 describe("action-bundle-size: the Action's dist ships the TypeScript parser as its own vendored file", () => {
-  it("AC-1: the committed packages/action/dist/index.js is under 2,500,000 bytes and holds none of the parser's code, and the committed packages/action/dist/typescript.js has the sha256 of typescript@5.9.3's lib/typescript.js, which is the pin in vendored-typescript-pin.ts and the installed copy's", async () => {
+  it("AC-1: the committed packages/action/dist/index.js is under 2,750,000 bytes and holds none of the parser's code, and the committed packages/action/dist/typescript.js has the sha256 of typescript@5.9.3's lib/typescript.js, which is the pin in vendored-typescript-pin.ts and the installed copy's", async () => {
     const installed = installedTypeScript();
     expect(installed.version, "the installed typescript5 is 5.9.3").toBe("5.9.3");
     expect(sha256(readFileSync(installed.path)), "the installed lib/typescript.js is the npm 5.9.3 file").toBe(
@@ -72,7 +73,7 @@ describe("action-bundle-size: the Action's dist ships the TypeScript parser as i
     expectParserOutOfIndex(index, vendored, "the committed");
   }, 60_000);
 
-  it("AC-1: a fresh `node scripts/bundle.mjs src/index.ts <out>/index.js` (cwd packages/action) writes an index.js under 2,500,000 bytes that holds none of the parser's code and a typescript.js beside it with the sha256 of typescript@5.9.3's lib/typescript.js", () => {
+  it("AC-1: a fresh `node scripts/bundle.mjs src/index.ts <out>/index.js` (cwd packages/action) writes an index.js under 2,750,000 bytes that holds none of the parser's code and a typescript.js beside it with the sha256 of typescript@5.9.3's lib/typescript.js", () => {
     const out = mkdtempSync(join(tmpdir(), "pharn-guard-ac-bundle-size-dist-"));
     try {
       const outfile = join(out, "index.js");
