@@ -2850,7 +2850,8 @@ What the check does read, and how it judges it:
   after its colon, an explicit `?` key of 1024 characters or less, a `__proto__` key, a key given twice in one mapping,
   a tab in the indentation, a document marker past pnpm 10's env document, a double-quoted key with an escape YAML does
   not have, a `packages` or `snapshots` section or entry that is not a mapping of its own lines, an importer or a list of
-  dependencies inside a one-line mapping, a `resolution` or a
+  dependencies inside a one-line mapping, a YAML list in place of a mapping, a `registry` beside a key whose registry is
+  built into pnpm (below), a `resolution` or a
   `version` under `snapshots`, a `version` that differs from the one in a registry package's key, a `resolution` whose
   `tarball`, `type`, `repo`, `directory`, `url`, `registry` or `integrity` is not a plain string or whose `type` pnpm
   does not write for that package, or a `lockfileVersion` other than 5 to 9 makes the file unread (`unparsable`), even
@@ -2871,13 +2872,24 @@ What the check does read, and how it judges it:
   provides (`bin`) are not judged.
 - **pnpm links.** A dependency that the lockfile links to a directory is normal when that is another project of the same
   lockfile (or a directory inside such a project that it publishes), or the very directory that the manifest, or for a
-  package's own dependency an `overrides` entry of the lockfile, asks for (`link:`, `file:` or a relative path). Any other
-  link is D05 (`a local file`), also under `workspace:*`. A workspace with a lockfile for each project
-  (`shared-workspace-lockfile: false`) lists only one project in each, so there a `workspace:` link may lead anywhere, and
-  one under a plain version range is D05: ask for `workspace:` in the manifest. A directory that only
+  package's own dependency an `overrides` entry of the lockfile, asks for (`link:`, `file:` or a relative path). A package
+  may also link what a project links itself under the same name, as pnpm does for a peer dependency. Any other
+  link is D05 (`a local file`), also under `workspace:*`, and under a `workspace:` path (`workspace:./ui`), which pnpm
+  links whether or not the workspace lists the directory. A workspace with a lockfile for each project
+  (`shared-workspace-lockfile: false`) lists only one project in each, so there a link under `workspace:*` or a
+  `workspace:` range may lead anywhere, and one under a `workspace:` path or a plain version range is D05: ask for
+  `workspace:*` in the manifest. Where no `pnpm-lock.yaml` that governs a `package.json` changed with it, a `workspace:`
+  path in it is D05 there, unless a pnpm or yarn berry lockfile above it lists the directory as a project. So a new
+  package that uses another new one by its path is D05 until the pull request updates the lockfile. A directory that only
   `packageExtensions` asks for is D05 too. **A pull request that adds the directory as a project of the lockfile is not
   told from one that adds a workspace package**, whatever `pnpm-workspace.yaml` says, so review a new project like any new
-  code.
+  code. That holds for every list of projects the pull request writes: one in the lockfile of another tool, and one that
+  names a project the repository does not have, whose own links then count as a project's.
+- **Registries built into pnpm.** A package with no tarball in `pnpm-lock.yaml` is taken as from the configured registry,
+  except where pnpm knows another one by itself: `npm.pkg.github.com` for a key such as `x@gh:1.0.0` (pnpm 11 and later)
+  and `npm.jsr.io` for the scope `@jsr` (pnpm 10 and later). Each is judged by that host, so it is D05 until the host is
+  allowed, also when the settings send the prefix or the scope elsewhere. A prefix that only the settings define
+  (`x@corp:1.0.0`) is not judged: the lockfile does not record its host.
 - **Caps.** A manifest or lockfile over 32 MiB (the cap for one file, the same as the cap for one side), past 100 files
   or 32 MiB a side is not read and is named in `dependencies.unread`, never guessed; a TOML syntax error makes the whole
   file unread. `DEPENDENCY_CHECK_INCOMPLETE` is an error (verdict `fail`) when any unread file's reason is one the pull

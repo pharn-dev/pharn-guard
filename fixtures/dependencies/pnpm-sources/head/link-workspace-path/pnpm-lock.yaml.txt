@@ -1,0 +1,27 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      corp-ui:
+        specifier: workspace:./vendor/ui
+        version: link:vendor/ui
+      left-pad:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+  packages/ui: {}
+
+packages:
+
+  left-pad@1.0.0:
+    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+
+snapshots:
+
+  left-pad@1.0.0: {}

@@ -29,8 +29,8 @@ import { parsePnpmLock } from "./pnpmLock.js";
 import { parsePythonLock } from "./pythonLock.js";
 import { BUILD_REQUIRES_SECTION, parsePyproject, parseRequirements } from "./pythonManifest.js";
 import type { ResolvedDependencySettings } from "./settings.js";
-import { inPlainRange, manifestIdentity, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
-import { isOffRegistry, npmBareSelector } from "./specs.js";
+import { inPlainRange, manifestIdentity, siblingDirectory, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
+import { isOffRegistry, npmBareSelector, workspacePath } from "./specs.js";
 import type {
   DependencyEcosystem,
   DependencySignal,
@@ -352,12 +352,14 @@ function analyze(
     const declared = installed([...changes.added, ...changes.changed]);
     const judged = declared.length > 0 || installed(changes.removed).length > 0;
     const governing: Array<{ path: string; lock: ParsedLockfile | null }> = [];
+    const above: Array<{ path: string; lock: ParsedLockfile }> = [];
     for (const lockPath of candidateLockfiles(path, eco, kind.format, tracked)) {
       const lockKind = classifyDependencyFile(lockPath);
       if (lockKind === null) continue;
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
       const lock = needed ? (read("head", lockPath, lockKind, judged) as ParsedLockfile | null) : null;
       const proven = lock === null ? null : excludeFromLookups(lockKind.ecosystem, lock);
+      if (lock !== null) above.push({ path: lockPath, lock });
       if (mayGovern(lockPath, lock, path)) {
         if (proven !== null) onRegistry.push(proven);
         if (eco === "npm") locks.push(...lockReadings(lockPath, lockKind, lock));
@@ -365,6 +367,7 @@ function analyze(
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
+    if (eco === "npm") workspacePaths(path, declared, governing, above);
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
     if (updated.length === 0) {
@@ -406,6 +409,35 @@ function analyze(
           ),
         );
       }
+    }
+  }
+
+  /**
+   * D05 for each `workspace:` path a manifest declares that leads to no project a lockfile lists: pnpm links the directory
+   * whether or not it is one. A changed pnpm-lock.yaml that governs the manifest is judged itself, and where no governing
+   * lockfile changed, D04 blocks. Yarn berry refuses a directory that is no project, so its lockfile counts as a list too,
+   * but not beside a pnpm-lock.yaml: that one says what is installed.
+   */
+  function workspacePaths(
+    path: string,
+    declared: readonly ManifestDependency[],
+    governing: ReadonlyArray<{ path: string; lock: ParsedLockfile | null }>,
+    above: ReadonlyArray<{ path: string; lock: ParsedLockfile }>,
+  ): void {
+    const changed = governing.filter((entry) => touched.has(entry.path));
+    if (governing.length > 0 && changed.length === 0) return;
+    if (changed.some(({ lock }) => lock === null || lock.format === "pnpm")) return;
+    const pnpm = governing.some((entry) => classifyDependencyFile(entry.path)?.format === "pnpm");
+    const lists = above.filter(({ lock }) => lock.format === "pnpm" || (lock.format === "yarn-berry" && !pnpm));
+    for (const dep of declared) {
+      const target = workspacePath(dep.spec);
+      if (target === null) continue;
+      const directory = siblingDirectory(dirOf(path), target);
+      if (directory !== null && lists.some((entry) => links(entry.path, entry.lock)?.members.has(directory))) continue;
+      const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+      analysis.signals.push(
+        signal("D05", "npm", path, dep.line, `declared from ${KIND_WORDS.file}${field}`, manifestNames("npm", dep)),
+      );
     }
   }
 

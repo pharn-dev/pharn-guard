@@ -2,7 +2,8 @@ import type { LockSource, SourceKind } from "./types.js";
 import { isAllowedRegistryUrl, isPlainRegistryUrl } from "./urls.js";
 
 const GIT_PREFIXES = ["git+", "git:", "git@", "github:", "gitlab:", "bitbucket:", "gist:"];
-const FILE_PREFIXES = ["file:", "link:", "portal:", "./", "../", "/", "~/", "exec:"];
+/** A dot alone starts a path too (`..`, `.hidden`), as npm and pnpm read it: no range and no tag starts with one. */
+const FILE_PREFIXES = ["file:", "link:", "portal:", ".", "/", "~/", "exec:"];
 
 /** The registry `jsr:` specs install from (npm, pnpm and yarn fetch them as `@jsr/…` packages there). */
 export const JSR_REGISTRY_URL = "https://npm.jsr.io/";
@@ -85,6 +86,19 @@ export function npmPatchTarget(spec: string, name: string): string | null {
   if (!text.toLowerCase().startsWith("patch:")) return null;
   const inner = innermostSpec(text);
   return inner === "unread" || inner.name === name ? null : inner.name;
+}
+
+/**
+ * Whether a spec is pnpm's `workspace:` with a path (`workspace:./ui`, `workspace:../ui`): pnpm links that directory, also
+ * when the workspace does not list it. Never a range: none starts with a dot, a slash or a drive letter and a colon.
+ */
+export function isWorkspacePath(spec: string): boolean {
+  return /^workspace:(?:[./\\]|~[/\\]|[a-z]:)/i.test(spec.trim());
+}
+
+/** The path of such a spec, with `/` between its parts; null for any other spec. */
+export function workspacePath(spec: string): string | null {
+  return isWorkspacePath(spec) ? spec.trim().slice("workspace:".length).replaceAll("\\", "/") : null;
 }
 
 /** Whether a spec installs a package of the repository's own workspace: `workspace:…`, also inside an alias or a patch. */

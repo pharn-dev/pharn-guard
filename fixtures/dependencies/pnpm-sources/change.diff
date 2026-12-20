@@ -189,6 +189,47 @@ index 0b22f90..41016f7 100644
 +  left-pad@1.0.0:
 +    dependencies:
 +      inner: link:vendor/inner
+diff --git a/link-list/pnpm-lock.yaml b/link-list/pnpm-lock.yaml
+index 0b22f90..b6ad074 100644
+--- a/link-list/pnpm-lock.yaml
++++ b/link-list/pnpm-lock.yaml
+@@ -19,4 +19,6 @@ packages:
+ 
+ snapshots:
+ 
+-  left-pad@1.0.0: {}
++  left-pad@1.0.0:
++    dependencies:
++      - link:vendor/ui
+diff --git a/link-peer-control/pnpm-lock.yaml b/link-peer-control/pnpm-lock.yaml
+index f6ce9d7..6d11a79 100644
+--- a/link-peer-control/pnpm-lock.yaml
++++ b/link-peer-control/pnpm-lock.yaml
+@@ -14,12 +14,24 @@ importers:
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
++      plugin:
++        specifier: 1.0.0
++        version: 1.0.0(kit@vendor+kit)
+ 
+ packages:
+ 
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
++  plugin@1.0.0:
++    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
++    peerDependencies:
++      kit: '*'
++
+ snapshots:
+ 
+   left-pad@1.0.0: {}
++
++  plugin@1.0.0(kit@vendor+kit):
++    dependencies:
++      kit: link:vendor/kit
 diff --git a/link-redirected/pnpm-lock.yaml b/link-redirected/pnpm-lock.yaml
 index 27e01a2..08448f1 100644
 --- a/link-redirected/pnpm-lock.yaml
@@ -238,6 +279,130 @@ index 0022ae2..06973a8 100644
        left-pad:
          specifier: ^1.0.0
          version: 1.0.0
+diff --git a/link-workspace-path/pnpm-lock.yaml b/link-workspace-path/pnpm-lock.yaml
+index 0b22f90..792071e 100644
+--- a/link-workspace-path/pnpm-lock.yaml
++++ b/link-workspace-path/pnpm-lock.yaml
+@@ -8,10 +8,15 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-ui:
++        specifier: workspace:./vendor/ui
++        version: link:vendor/ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+diff --git a/link-workspace-path-control/pnpm-lock.yaml b/link-workspace-path-control/pnpm-lock.yaml
+index 0b22f90..a99b462 100644
+--- a/link-workspace-path-control/pnpm-lock.yaml
++++ b/link-workspace-path-control/pnpm-lock.yaml
+@@ -8,10 +8,15 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-ui:
++        specifier: workspace:./packages/ui
++        version: link:packages/ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+diff --git a/registry-github/pnpm-lock.yaml b/registry-github/pnpm-lock.yaml
+index 0b22f90..71e6f50 100644
+--- a/registry-github/pnpm-lock.yaml
++++ b/registry-github/pnpm-lock.yaml
+@@ -8,15 +8,23 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-kit:
++        specifier: gh:1.0.0
++        version: gh:1.0.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  corp-kit@gh:1.0.0:
++    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  corp-kit@gh:1.0.0: {}
++
+   left-pad@1.0.0: {}
+diff --git a/registry-jsr/pnpm-lock.yaml b/registry-jsr/pnpm-lock.yaml
+index 0b22f90..5e410b0 100644
+--- a/registry-jsr/pnpm-lock.yaml
++++ b/registry-jsr/pnpm-lock.yaml
+@@ -8,15 +8,23 @@ importers:
+ 
+   .:
+     dependencies:
++      '@jsr/std__path':
++        specifier: 1.0.0
++        version: 1.0.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  '@jsr/std__path@1.0.0':
++    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  '@jsr/std__path@1.0.0': {}
++
+   left-pad@1.0.0: {}
+diff --git a/registry-npmjs-control/pnpm-lock.yaml b/registry-npmjs-control/pnpm-lock.yaml
+index 0b22f90..a4c6f72 100644
+--- a/registry-npmjs-control/pnpm-lock.yaml
++++ b/registry-npmjs-control/pnpm-lock.yaml
+@@ -8,15 +8,23 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-kit:
++        specifier: npmjs:1.0.0
++        version: npmjs:1.0.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  corp-kit@npmjs:1.0.0:
++    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  corp-kit@npmjs:1.0.0: {}
++
+   left-pad@1.0.0: {}
 diff --git a/runtime-control/pnpm-lock.yaml b/runtime-control/pnpm-lock.yaml
 index 0b22f90..27537e5 100644
 --- a/runtime-control/pnpm-lock.yaml

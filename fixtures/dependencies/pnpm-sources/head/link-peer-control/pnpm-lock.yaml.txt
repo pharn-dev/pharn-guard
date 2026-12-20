@@ -1,0 +1,37 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      kit:
+        specifier: link:./vendor/kit
+        version: link:vendor/kit
+      left-pad:
+        specifier: ^1.0.0
+        version: 1.0.0
+      plugin:
+        specifier: 1.0.0
+        version: 1.0.0(kit@vendor+kit)
+
+packages:
+
+  left-pad@1.0.0:
+    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+
+  plugin@1.0.0:
+    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+    peerDependencies:
+      kit: '*'
+
+snapshots:
+
+  left-pad@1.0.0: {}
+
+  plugin@1.0.0(kit@vendor+kit):
+    dependencies:
+      kit: link:vendor/kit

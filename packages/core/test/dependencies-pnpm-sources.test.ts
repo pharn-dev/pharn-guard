@@ -54,10 +54,15 @@ describe("pnpm-lock.yaml sources (fixtures/dependencies/pnpm-sources)", () => {
       ["D05", "link-redirected/pnpm-lock.yaml", "corp-ui", FILE_OUT],
       ["D05", "link-two-sections/pnpm-lock.yaml", "corp-ui", FILE_OUT],
       ["D05", "link-workspace-folder/pnpm-lock.yaml", "corp-ui", FILE_OUT],
+      ["D05", "link-workspace-path/pnpm-lock.yaml", "corp-ui", FILE_OUT],
+      ["D05", "registry-github/pnpm-lock.yaml", "corp-kit", URL_OUT],
+      ["D05", "registry-jsr/pnpm-lock.yaml", "@jsr/std__path", URL_OUT],
       ["D05", "runtime-name/pnpm-lock.yaml", "evil-pkg", ARCHIVE_OUT],
       ["D05", "runtime-url/pnpm-lock.yaml", "node", ARCHIVE_OUT],
     ]);
-    expect(report.dependencies?.unread).toEqual([{ path: "link-flow/pnpm-lock.yaml", reason: "unparsable" }]);
+    expect(report.dependencies?.unread).toEqual(
+      ["link-flow", "link-list"].map((name) => ({ path: `${name}/pnpm-lock.yaml`, reason: "unparsable" })),
+    );
     expect(report.verdict).toBe("fail");
     // Each points at its own line: the package, the link, or the one archive that is off.
     const text = (path: string) => {
@@ -73,6 +78,9 @@ describe("pnpm-lock.yaml sources (fixtures/dependencies/pnpm-sources)", () => {
       "corp-ui:",
       "corp-ui:",
       "corp-ui:",
+      "corp-ui:",
+      "corp-kit@gh:1.0.0:",
+      "'@jsr/std__path@1.0.0':",
       "url: https://nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64.tar.gz",
       `url: ${OUT}`,
     ]);
@@ -195,13 +203,13 @@ describe("a link in pnpm-lock.yaml", () => {
     expect(judged(lock(importer("apps/web", dep("^1.0.0", "../../packages/ui/dist")) + published))).toEqual([]);
   });
 
-  it("is normal to the directory the manifest asks for, which D05 judges there, and to no other", () => {
+  it("is normal to the directory that `link:`, `file:` or a path in the manifest names, which is D05 there, and to no other", () => {
     for (const specifier of [
       "link:vendor/ui",
       "link:./vendor//ui/",
       "file:vendor/ui",
       "./vendor/ui",
-      "workspace:./vendor/ui",
+      "./apps/.././vendor/ui",
       "'link:vendor\\ui'",
       "link:apps/../vendor/ui",
     ]) {
@@ -211,11 +219,46 @@ describe("a link in pnpm-lock.yaml", () => {
         expect(judged(at(other)), `${specifier} ${other}`).toEqual([FILE_OUT]);
       }
     }
+    // A path that is one part only.
+    expect(judged(lock(importer("apps/web", dep("..", ".."))))).toEqual([]);
+    expect(judged(lock(importer("apps/web", dep("..", "../evil"))))).toEqual([FILE_OUT]);
+    expect(judged(lock(importer(".", dep(".hidden", ".hidden"))))).toEqual([]);
+    expect(judged(lock(importer(".", dep(".hidden", "vendor/ui"))))).toEqual([FILE_OUT]);
     // The path is read from the project's own directory.
     expect(judged(lock(importer("apps/web", dep("link:../ui", "../ui"))))).toEqual([]);
     expect(judged(lock(importer("apps/web", dep("link:../ui", "ui"))))).toEqual([FILE_OUT]);
     expect(judged(lock(importer(".", dep("link:/opt/ui", "/opt/ui"))))).toEqual([]);
     expect(judged(lock(importer(".", dep("link:/opt/ui", "opt/ui"))))).toEqual([FILE_OUT]);
+  });
+
+  it("is D05 where the manifest asks for a path in the workspace and the folder is no project", () => {
+    // pnpm links the folder whether or not the workspace lists it, and the manifest has no finding for `workspace:`.
+    const ui = "  packages/ui: {}\n";
+    for (const [specifier, path] of [
+      ["workspace:./packages/ui", "packages/ui"],
+      ["workspace:packages/../packages/ui", "packages/ui"],
+      ["'workspace:.\\packages\\ui'", "packages/ui"],
+    ] as const) {
+      expect(judged(lock(importer(".", dep(specifier, path)) + ui)), specifier).toEqual([]);
+    }
+    expect(
+      judged(lock(`${importer("apps/web", dep("workspace:../../packages/ui", "../../packages/ui"))}${ui}`)),
+    ).toEqual([]);
+    for (const [specifier, path] of [
+      ["workspace:./vendor/ui", "vendor/ui"],
+      ["workspace:../ui", "../ui"],
+      ["workspace:.hidden/ui", ".hidden/ui"],
+      ["workspace:/opt/ui", "/opt/ui"],
+      ["workspace:~/ui", "vendor/ui"],
+      ["'workspace:.\\vendor\\ui'", "vendor/ui"],
+      ["workspace:C:/ui", "vendor/ui"],
+    ] as const) {
+      expect(judged(lock(importer(".", dep(specifier, path)) + ui)), specifier).toEqual([FILE_OUT]);
+      // Also where the lockfile lists one project only.
+      expect(judged(lock(importer(".", dep(specifier, path)))), specifier).toEqual([FILE_OUT]);
+    }
+    const tilde = lock(importer(".", dep("workspace:~", "../ui")));
+    expect(judged(tilde)).toEqual([]); // A range.
   });
 
   it("is D05 where the manifest asks for a project of the workspace and the folder is none", () => {
@@ -271,9 +314,38 @@ describe("a link in pnpm-lock.yaml", () => {
       `lockfileVersion: 5.4\n\nspecifiers:\n  deprecated: 1.0.0\n\ndependencies:\n  deprecated: |-\n    link:vendor/ui\n`,
       snapshot("\n    dependencies:\n      deprecated: |-\n        link:vendor/ui"),
       snapshot("\n    deprecated: |-\n      link:vendor/ui"),
+      // A list in place of a mapping: pnpm takes the positions for the names, and links `node_modules/0`.
+      ...["dependencies", "optionalDependencies"].flatMap((section) => [
+        snapshot(`\n    ${section}:\n      - link:vendor/ui`),
+        snapshot(`\n    ${section}:\n    - link:vendor/ui`),
+        snapshot(`\n    ${section}: [link:vendor/ui]`),
+        snapshot(`\n    ${section}:\n      -\n        link: vendor/ui`),
+        lock(`  .:\n    ${section}:\n      - specifier: 1.0.0\n        version: link:vendor/ui\n`),
+        lock(`  .:\n    ${section}:\n      corp-ui:\n        - link:vendor/ui\n`),
+        lock(`  .:\n    ${section}:\n      corp-ui:\n        version:\n          - link:vendor/ui\n`),
+        `lockfileVersion: 5.4\n\n${section}:\n  - link:vendor/ui\n`,
+      ]),
+      `lockfileVersion: 5.4\n\nspecifiers:\n  - 1.0.0\n\ndependencies:\n  corp-ui: link:vendor/ui\n`,
+      lock(`  - dependencies:\n      corp-ui:\n        specifier: 1.0.0\n        version: link:vendor/ui\n`),
+      lock(`  .:\n    - dependencies:\n        corp-ui: link:vendor/ui\n`),
+      ...["packages", "snapshots"].flatMap((section) => [
+        `lockfileVersion: '9.0'\n\n${section}:\n  - dependencies:\n      a: link:vendor/ui\n`,
+        `lockfileVersion: '9.0'\n\n${section}:\n  a@1.0.0:\n    - dependencies:\n        a: link:vendor/ui\n`,
+      ]),
+      "lockfileVersion: '9.0'\n\noverrides:\n  - link:vendor/ui\n",
+      `lockfileVersion: '9.0'\n\npackages:\n\n  a@1.0.0:\n    resolution:\n      - tarball: ${OUT}\n`,
+      `lockfileVersion: '9.0'\n\npackages:\n\n  a@1.0.0:\n    resolution: {integrity: ${INT}}\n    name:\n      - b\n`,
+      // A list and keys under one key, in either order.
+      lock("  .:\n    dependencies:\n      - a\n      corp-ui: link:vendor/ui\n"),
+      lock("  .:\n    dependencies:\n      corp-ui: 1.0.0\n      - a\n"),
     ]) {
       expect(judged(text), text).toBe("unread");
     }
+    // Lists in other fields are read, also at the indentation of their key.
+    const listed = `    resolution: {integrity: ${INT}}\n    cpu: [x64]\n    os:\n    - linux\n    - darwin\n    transitivePeerDependencies:\n      - react\n`;
+    expect(
+      judged(`lockfileVersion: '9.0'\n\nignoredOptionalDependencies:\n  - x\n\npackages:\n\n  a@1.0.0:\n${listed}`),
+    ).toEqual([]);
     // The same on one line where the reader does see it.
     expect(judged(lock(importer(".", "      corp-ui: {specifier: 1.0.0, version: 'link:vendor/ui'}\n")))).toEqual([
       FILE_OUT,
@@ -344,6 +416,103 @@ describe("a link in pnpm-lock.yaml", () => {
   });
 });
 
+describe("a link of a package to what a project links", () => {
+  const lock = (importers: string, snapshot: string) =>
+    `lockfileVersion: '9.0'\n\nimporters:\n\n${importers}\npackages:\n\n  plugin@1.0.0:\n    resolution: {integrity: ${INT}}\n\nsnapshots:\n\n  plugin@1.0.0(kit@x):\n    dependencies:\n${snapshot}`;
+  const importer = (dir: string, specifier: string, link: string) =>
+    `  ${dir}:\n    dependencies:\n      kit:\n        specifier: ${specifier}\n        version: link:${link}\n\n`;
+  const kit = (path: string, name = "kit") => `      ${name}: link:${path}\n`;
+
+  it("is normal: pnpm gives a peer the copy that the project beside the package links", () => {
+    expect(judged(lock(importer(".", "link:./vendor/kit", "vendor/kit"), kit("vendor/kit")))).toEqual([]);
+    // A project's link is relative to the project, a package's to the lockfile.
+    expect(judged(lock(importer("apps/web", "link:../../vendor/kit", "../../vendor/kit"), kit("vendor/kit")))).toEqual(
+      [],
+    );
+    expect(judged(lock(importer(".", "workspace:*", "../kit"), kit("../kit")))).toEqual([]);
+  });
+
+  it("is D05 to another folder, under another name, or where the project's own link is D05", () => {
+    const declared = importer(".", "link:./vendor/kit", "vendor/kit");
+    expect(judged(lock(declared, kit("vendor/evil")))).toEqual([FILE_OUT]);
+    expect(judged(lock(declared, kit("vendor/kit", "react")))).toEqual([FILE_OUT]);
+    expect(
+      judged(lock(importer("apps/web", "link:../../vendor/kit", "../../vendor/kit"), kit("../../vendor/kit"))),
+    ).toEqual([FILE_OUT]);
+    // Both link the same folder from the same place: one finding.
+    expect(judged(lock(importer(".", "1.0.0", "vendor/kit"), kit("vendor/kit")))).toEqual([FILE_OUT]);
+    expect(judged(lock(importer(".", "workspace:./vendor/kit", "vendor/kit"), kit("vendor/kit")))).toEqual([FILE_OUT]);
+    expect(judged(lock(importer("apps/web", "1.0.0", "../../vendor/kit"), kit("vendor/kit")))).toEqual([
+      FILE_OUT,
+      FILE_OUT,
+    ]);
+  });
+});
+
+describe("a registry built into pnpm", () => {
+  const lock = (key: string, resolution = `{integrity: ${INT}}`, more = "") =>
+    `lockfileVersion: '9.0'\n\npackages:\n\n  '${key.split("(", 1)[0]}':\n    resolution: ${resolution}\n${more}\nsnapshots:\n\n  '${key}': {}\n`;
+  const on = (host: string): DependencySettingsLayers => ({ allowedHosts: [host] });
+
+  it("is judged as its host when the key names it and nothing else says where the package is from", () => {
+    for (const [key, host] of [
+      ["x@gh:1.0.0", "npm.pkg.github.com"],
+      ["@s/x@gh:1.0.0-rc.1", "npm.pkg.github.com"],
+      ["x@gh:1.0.0(react@17.0.2)", "npm.pkg.github.com"],
+      ["@jsr/std__path@1.0.0", "npm.jsr.io"],
+      ["@jsr/std__path@1.0.0(react@17.0.2)", "npm.jsr.io"],
+      // A name that looks like a version.
+      ["@o/1.2.3@gh:1.0.0", "npm.pkg.github.com"],
+      ["@o/1.2.3_x@gh:1.0.0", "npm.pkg.github.com"],
+      ["1.2.3@gh:1.0.0", "npm.pkg.github.com"],
+      ["o/1.2.3_x@gh:1.0.0", "npm.pkg.github.com"],
+      ["@jsr/1.2.3@1.0.0", "npm.jsr.io"],
+      ["@jsr/1.2.3_x@1.0.0", "npm.jsr.io"],
+    ] as const) {
+      expect(judged(lock(key)), key).toEqual([URL_OUT]);
+      expect(judged(lock(key), on(host)), key).toEqual([]);
+      expect(judged(lock(key), HOST), key).toEqual([URL_OUT]);
+      // A tarball beside it is what pnpm downloads.
+      expect(judged(lock(key, `{integrity: ${INT}, tarball: ${OUT}}`), on(host)), key).toEqual([URL_OUT]);
+    }
+    // A package that only `snapshots` lists.
+    expect(judged("lockfileVersion: '9.0'\n\nsnapshots:\n\n  x@gh:1.0.0: {}\n")).toEqual([URL_OUT]);
+  });
+
+  it("is unread beside a `registry`, which only an older pnpm asks, so the two disagree", () => {
+    for (const key of ["x@gh:1.0.0", "x@npmjs:1.0.0", "@jsr/std__path@1.0.0"]) {
+      const resolution = `{integrity: ${INT}, registry: 'https://registry.npmjs.org/'}`;
+      expect(judged(lock(key, resolution)), key).toBe("unread");
+    }
+    expect(judged(lock("x@1.0.0", `{integrity: ${INT}, registry: 'https://registry.npmjs.org/'}`))).toEqual([]);
+  });
+
+  it("is no finding on the public registry, or where the name or the version only looks like one", () => {
+    for (const key of [
+      "x@npmjs:1.0.0",
+      "@s/x@1.0.0",
+      "@jsrx/std__path@1.0.0",
+      "jsr@1.0.0",
+      "gh@1.0.0",
+      "x@1.0.0(gh@gh:1.0.0)",
+      "@o/1.2.3_x@1.0.0",
+      "@o/gh@1.0.0",
+    ]) {
+      expect(judged(lock(key)), key).toEqual([]);
+    }
+  });
+
+  it("keeps the version of the key, and its package out of the public lookups", () => {
+    for (const registry of ["gh", "npmjs"]) {
+      const key = `x@${registry}:1.0.0`;
+      expect(judged(lock(key, undefined, "    version: 2.0.0\n")), key).toBe("unread");
+      expect(judged(lock(key, undefined, "    version: 1.0.0\n"), on("npm.pkg.github.com")), key).toEqual([]);
+    }
+    const source = (key: string) => parsePnpmLock(lock(key))?.entries.map((e) => [e.name, e.source]);
+    expect(source("x@gh:1.0.0")).toEqual([["x", { kind: "url", allowed: false, text: "https://npm.pkg.github.com/" }]]);
+  });
+});
+
 describe("a tool's hash", () => {
   const url = (os: string) => `https://nodejs.org/download/release/v24.6.0/node-v24.6.0-${os}-x64.tar.gz`;
   const lock = (variants: Array<[string, string | null]>, version = "24.6.0") =>
@@ -410,6 +579,81 @@ describe("a tool's hash", () => {
         ]),
       ),
     ).toEqual([0, 0]);
+  });
+});
+
+describe("a workspace path in package.json", () => {
+  const FILE_DECLARED = "declared from a local file";
+  const EMPTY: Record<string, string> = {
+    "pnpm-lock.yaml": "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n",
+    "yarn.lock": "__metadata:\n  version: 8\n",
+    "package-lock.json": '{"lockfileVersion":3,"packages":{"":{}}}',
+  };
+  const change = (spec: string, files: Record<string, string> = {}, path = "package.json"): CheckInput => {
+    const manifest = (deps: Record<string, string>) => JSON.stringify({ name: "demo", dependencies: deps }, null, 2);
+    const side = (deps: Record<string, string>, locks: Record<string, string>) => ({
+      files: [{ path, text: manifest(deps) }, ...Object.entries(locks).map(([p, text]) => ({ path: p, text }))],
+      dropped: [],
+    });
+    const before = Object.fromEntries(Object.keys(files).map((p) => [p, EMPTY[p] as string]));
+    const paths = [path, ...Object.keys(files)];
+    return {
+      ...dependencyCase("pnpm-sources"),
+      diff: {
+        text: paths.map((p) => `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`).join(""),
+      },
+      repoFiles: paths,
+      dependencySources: { base: side({}, before), head: side({ "corp-ui": spec }, files) },
+    };
+  };
+  const found = (input: CheckInput) => (run(input).dependencies?.signals ?? []).map((s) => [s.id, s.path, s.detail]);
+
+  it("is D05 there when no lockfile says whether the folder is a project", () => {
+    for (const spec of ["workspace:./vendor/ui", "workspace:../ui", "workspace:.hidden", "workspace:/opt/ui"]) {
+      expect(found(change(spec)), spec).toEqual([["D05", "package.json", FILE_DECLARED]]);
+    }
+    const pnpm = { "pnpm-lock.yaml": EMPTY["pnpm-lock.yaml"] as string };
+    expect(found(change("workspace:./evil", pnpm, "tools/x/package.json"))).toEqual([
+      ["D05", "tools/x/package.json", FILE_DECLARED],
+    ]);
+    for (const spec of ["workspace:*", "workspace:^1.0.0", "workspace:~", "workspace:~1.0.0", "workspace:ui@*"]) {
+      expect(found(change(spec)), spec).toEqual([]);
+    }
+  });
+
+  it("is quiet when a lockfile above lists the folder as a project, also one that does not list the new package yet", () => {
+    const root = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/a: {}\n";
+    const at = (spec: string) => found(change(spec, { "pnpm-lock.yaml": root }, "packages/b/package.json"));
+    for (const spec of ["workspace:../a", "workspace:../a/", "workspace:..\\a", "workspace:../../packages/a"]) {
+      expect(at(spec), spec).toEqual([]);
+    }
+    for (const spec of ["workspace:../evil", "workspace:../a/src", "workspace:./a", "workspace:../../../a"]) {
+      expect(at(spec), spec).toEqual([["D05", "packages/b/package.json", FILE_DECLARED]]);
+    }
+  });
+
+  it("is D05 beside the lockfile of a tool that does not list the folder", () => {
+    const spec = "workspace:./evil";
+    const D05 = ["D05", "package.json", FILE_DECLARED];
+    const npm = '{"lockfileVersion":3,"packages":{"":{"dependencies":{"corp-ui":"workspace:./evil"}}}}';
+    expect(found(change(spec, { "package-lock.json": npm }))).toEqual([D05]);
+    const classic = '# yarn lockfile v1\n\n\n"corp-ui@workspace:./evil":\n  version "1.0.0"\n';
+    expect(found(change(spec, { "yarn.lock": classic }))).toContainEqual(D05);
+    const berry = `${EMPTY["yarn.lock"]}\n"x@npm:1.0.0":\n  version: 1.0.0\n  resolution: "x@npm:1.0.0"\n  linkType: hard\n`;
+    expect(found(change(spec, { "yarn.lock": berry }))).toContainEqual(D05);
+  });
+
+  it("is judged by the lockfile when one governs the manifest", () => {
+    const lock = (specifier: string, path: string, more = "") => ({
+      "pnpm-lock.yaml": `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      corp-ui:\n        specifier: ${specifier}\n        version: link:${path}\n${more}`,
+    });
+    const spec = "workspace:./packages/ui";
+    expect(found(change(spec, lock(spec, "packages/ui", "\n  packages/ui: {}\n")))).toEqual([]);
+    expect(found(change(spec, lock(spec, "packages/ui")))).toEqual([["D05", "pnpm-lock.yaml", FILE_OUT]]);
+    // Yarn refuses a folder that is no project.
+    const berry =
+      '__metadata:\n  version: 8\n\n"corp-ui@workspace:./packages/ui":\n  version: 0.0.0-use.local\n  resolution: "corp-ui@workspace:packages/ui"\n  linkType: soft\n';
+    expect(found(change(spec, { "yarn.lock": berry }))).toEqual([]);
   });
 });
 
@@ -503,6 +747,14 @@ describe("pnpmKeyParts", () => {
       ["/@s/foo@1.0.0", "@s/foo", "1.0.0"],
       ["foo@1.0.0", "foo", "1.0.0"],
       ["@s/foo@1.0.0(@x/y@2.0.0)", "@s/foo", "1.0.0"],
+      ["/foo/1.10.200_react@17.0.2", "foo", "1.10.200"],
+      ["/foo/1.0.0-0", "foo", "1.0.0-0"],
+      ["/foo/1.0.12beta3_x", "foo", "1.0.12beta3"],
+      ["/1.0.0/2.0.0", "1.0.0", "2.0.0"],
+      ["@o/1.2.3@1.0.0", "@o/1.2.3", "1.0.0"],
+      ["@o/1.2.3_x@1.0.0", "@o/1.2.3_x", "1.0.0"],
+      ["@o/1.2.3@gh:1.0.0", "@o/1.2.3", "gh:1.0.0"],
+      ["/@o/1.2.3@1.0.0", "@o/1.2.3", "1.0.0"],
       ["foo@https://x.example/1.2.3/foo.tgz", "foo", "https://x.example/1.2.3/foo.tgz"],
       ["foo@file:vendor/1.2.3", "foo", "file:vendor/1.2.3"],
       ["github.com/a/b/0123abc", "github.com/a/b", "0123abc"],
