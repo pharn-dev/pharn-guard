@@ -234,13 +234,16 @@ describe("the git runners give git the environment without those variables", () 
         for await (const _ of streamGit(dir, ["rev-parse", "HEAD"])) {
           // drained
         }
-        await runGitWorktree(dir, ["prune"]);
+        const tree = join(dir, "tree");
+        await runGitWorktree(dir, ["add", tree, "HEAD"]);
+        await runGitWorktree(dir, ["remove", tree]);
         return runGitBatch(dir, ["ls-files", "-z", "--full-name", "--", ":/"], "");
       });
       expect(out.toString("utf8").split("\0").filter(Boolean)).toEqual(["a.ts", "b.ts"]);
       expect(children.map((c) => (c.args[0] === "-c" ? c.args[2] : c.args[0]))).toEqual([
         "rev-parse",
         "rev-parse",
+        "worktree",
         "worktree",
         "ls-files",
       ]);
@@ -253,7 +256,7 @@ describe("the git runners give git the environment without those variables", () 
         expect(env?.PHARN_GUARD_GIT_ENV_KEPT, `child ${i} keeps the rest`).toBe("kept");
         expect(env?.GIT_CONFIG_NOSYSTEM, `child ${i} keeps the rest`).toBe("1");
       }
-      expect(children.map((c) => c.env?.GIT_NO_LAZY_FETCH)).toEqual([undefined, undefined, "1", "1"]);
+      expect(children.map((c) => c.env?.GIT_NO_LAZY_FETCH)).toEqual([undefined, undefined, "1", "1", "1"]);
     },
     TIMEOUT_MS,
   );
