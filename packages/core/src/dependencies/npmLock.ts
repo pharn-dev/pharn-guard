@@ -1,6 +1,6 @@
 import { type JsonMember, parseSettingsJson } from "../policy/settings/json.js";
 import { membersOf } from "./npmManifest.js";
-import { sourceOfResolved } from "./specs.js";
+import { npmAliasTarget, sourceOfResolved } from "./specs.js";
 import type { LockEntry, LockSource, ParsedLockfile } from "./types.js";
 
 /** The sections whose specifiers a lockfile importer records; `peerDependencies` is declared, not installed. */
@@ -27,7 +27,7 @@ function specsOf(members: Map<string, JsonMember>): Map<string, string> {
 }
 
 function sourceOf(resolved: string | null, link: boolean): LockSource {
-  if (link) return { kind: "link" };
+  if (link) return { kind: "link", ...(resolved === null ? {} : { target: resolved }) };
   return resolved === null ? { kind: "registry" } : sourceOfResolved(resolved);
 }
 
@@ -35,7 +35,7 @@ function sourceOf(resolved: string | null, link: boolean): LockSource {
  * A package-lock.json or npm-shrinkwrap.json. Version 2 and 3: every `packages` member under a `node_modules/` path is
  * an entry, keyed by that path; every other member (`""` and the workspace directories) is an importer with the
  * specifiers of its installed sections. Version 1: the nested `dependencies` tree, walked with an explicit stack, keyed
- * by the install path; it records no specifiers, so `importers` is null. Null when the text is not a JSON object.
+ * by the install path, an alias named by its target; it records no specifiers, so `importers` is null. Null when the text is not a JSON object.
  */
 export function parseNpmLock(text: string): ParsedLockfile | null {
   const parsed = parseSettingsJson(text, { jsonc: false });
@@ -80,9 +80,12 @@ export function parseNpmLock(text: string): ParsedLockfile | null {
       const resolved =
         stringOf(fields, "resolved") ??
         (version !== null && /^[a-z+]+:/i.test(version) && !version.startsWith("npm:") ? version : null);
+      // An alias: npm writes `"foo": {"version": "npm:bar@1.0.0"}`, which installs `bar`.
+      const target = version === null ? null : npmAliasTarget(version);
       entries.push({
         key,
-        name,
+        name: target ?? name,
+        ...(target === null || target === name ? {} : { aliases: [name] }),
         version,
         integrity: stringOf(fields, "integrity"),
         source: sourceOf(resolved, false),

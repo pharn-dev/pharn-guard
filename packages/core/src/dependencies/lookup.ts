@@ -1,6 +1,8 @@
 import type { PolicyRegistry } from "../policy/types.js";
+import type { TestSourceSide } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { isReportableNpmName, isReportablePypiName, isScopedNpmName, normalizePypiName } from "./names.js";
+import { npmAliasTarget } from "./specs.js";
 import type { DependencyEcosystem, ManifestDependency } from "./types.js";
 
 /** The most packages one run looks up (each npm package is one or two requests, a PyPI package one). */
@@ -27,6 +29,11 @@ export interface DependencyLookupResult {
 export interface DependencyLookups {
   headTime: number | null;
   results: readonly DependencyLookupResult[];
+  /**
+   * The `siblingManifests` the plan asked for, as the merge base has them, so the report judges the same packages the
+   * plan did. Absent when the plan asked for none.
+   */
+  siblings?: TestSourceSide | undefined;
 }
 
 /**
@@ -37,23 +44,18 @@ export interface DependencyLookups {
 export function lookupName(ecosystem: DependencyEcosystem, dep: ManifestDependency): string | null {
   if (!dep.named || dep.kind !== "registry") return null;
   if (ecosystem === "pypi") return isReportablePypiName(dep.name) ? normalizePypiName(dep.name) : null;
-  const spec = dep.spec.trim();
-  if (spec.toLowerCase().startsWith("workspace:")) return null;
-  let name = dep.name;
-  if (spec.toLowerCase().startsWith("npm:")) {
-    const target = spec.slice(4);
-    const at = target.indexOf("@", 1);
-    name = at === -1 ? target : target.slice(0, at);
-  }
+  if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return null;
+  const name = npmAliasTarget(dep.spec) ?? dep.name;
   return isReportableNpmName(name) && !isScopedNpmName(name) ? name : null;
 }
 
 /**
  * The packages to look up, once each, in ecosystem then name order, and how many more there were than `MAX_LOOKUPS`.
  * `added` are the dependencies the pull request added (a version change of a package already there is not looked up: the
- * package was there before); `offRegistry` names (`ecosystem:name`) a lockfile read at HEAD resolves outside the public
- * registries, in a new entry or an unchanged one, are left out (a private package name must not reach a public registry;
- * D05 judges the new and moved ones); so are ecosystems the org policy's `dependencies.registries` leaves out.
+ * package was there before) and that no lockfile links to a workspace package of the repository; `offRegistry` names
+ * (`ecosystem:name`) a lockfile read at HEAD resolves outside the public registries and not also, by an explicit URL, on
+ * one, are left out (a private package name must not reach a public registry; D05 judges the new and moved entries); so
+ * are ecosystems the org policy's `dependencies.registries` leaves out.
  */
 export function planLookups(
   added: readonly { ecosystem: DependencyEcosystem; dep: ManifestDependency }[],

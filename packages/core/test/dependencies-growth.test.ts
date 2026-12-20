@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { check } from "../src/check.js";
+import { planDependencyLookups } from "../src/dependencies/check.js";
 import { parseNpmLock } from "../src/dependencies/npmLock.js";
 import { parseNpmManifest } from "../src/dependencies/npmManifest.js";
 import { parsePnpmLock } from "../src/dependencies/pnpmLock.js";
 import { parsePythonLock } from "../src/dependencies/pythonLock.js";
 import { parseRequirements } from "../src/dependencies/pythonManifest.js";
 import { parseIsoTime } from "../src/dependencies/registry.js";
+import { resolveDependencySettings } from "../src/dependencies/settings.js";
 import { parseYarnLock } from "../src/dependencies/yarnLock.js";
+import { parseUnifiedDiff } from "../src/diff/unified.js";
 import { measureGrowth, threadCpuMs } from "./growth.js";
 
 // A13 (dependency safety): the manifest and lockfile readers take time linear in their input, on realistic shapes and on
@@ -205,5 +208,43 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
 
   it("refuses a long time string before matching it", () => {
     expect(parseIsoTime(`2024-01-01T00:00:00.${"1".repeat(100_000)}Z`)).toBeNull();
+  });
+
+  it("the lookup plan over many members, links and added dependencies", async () => {
+    // One member adds every other as a range: each is a link to prove, and none may cost a scan of the lockfile.
+    const settings = resolveDependencySettings({ input: "lookup" });
+    const make = (size: number) => String(Math.ceil(size / 250));
+    const cases = new Map<string, () => unknown>();
+    const read = (text: string) => {
+      let plan = cases.get(text);
+      if (plan === undefined) {
+        const ids = Array.from({ length: Number(text) }, (_, i) => i);
+        const manifest = (deps: string) => `{"name":"app","dependencies":{${deps}}}`;
+        const deps = ids.map((i) => `"p${i}":"^1.0.0"`).join(",");
+        const lock = `{"lockfileVersion":3,"packages":{"app":{"dependencies":{${deps}}},${ids
+          .map((i) => `"m/p${i}":{"version":"1.0.0"},"node_modules/p${i}":{"resolved":"m/p${i}","link":true}`)
+          .join(",")}}}`;
+        const diff = parseUnifiedDiff(
+          ["app/package.json", "package-lock.json"]
+            .map((path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`)
+            .join(""),
+        );
+        const files = (deps: string) => [
+          { path: "app/package.json", text: manifest(deps) },
+          { path: "package-lock.json", text: lock },
+        ];
+        const sources = { base: { files: files(""), dropped: [] }, head: { files: files(deps), dropped: [] } };
+        const siblings = {
+          files: ids.map((i) => ({ path: `m/p${i}/package.json`, text: `{"name":"p${i}","version":"1.0.0"}` })),
+          dropped: [],
+        };
+        const tracked = ["app/package.json", "package-lock.json", ...siblings.files.map((file) => file.path)];
+        plan = () => planDependencyLookups(diff, sources, tracked, settings, siblings);
+        cases.set(text, plan);
+        expect(plan()).toEqual({ planned: [], overCap: 0 });
+      }
+      return plan();
+    };
+    await linear("sibling plan", make, read);
   });
 });

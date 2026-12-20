@@ -22,8 +22,9 @@ function uvSource(entries: Map<string, TomlValue>): LockSource {
   if (url !== null) return sourceOfResolved(url);
   const path = stringIn(entries, "path") ?? stringIn(entries, "directory");
   if (path !== null) return { kind: "file", text: path };
-  // `editable` and `virtual`: the project itself or a workspace member.
-  return { kind: "link" };
+  // `editable` and `virtual`: the project itself or a workspace member, by its directory.
+  const target = stringIn(entries, "editable") ?? stringIn(entries, "virtual");
+  return { kind: "link", ...(target === null ? {} : { target }) };
 }
 
 /**

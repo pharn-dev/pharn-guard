@@ -1,3 +1,5 @@
+import type { DependencyEcosystem } from "./types.js";
+
 /**
  * The registry hosts a resolved or declared URL may point to without a D05 finding: the public npm and PyPI registries.
  * A URL counts as on a registry only when it is https, names one of these hosts exactly, and carries no user name,
@@ -40,6 +42,41 @@ export function isAllowedRegistryUrl(url: string, hosts: readonly string[] = ALL
   const parts = urlParts(url.trim());
   if (parts === null) return false;
   return parts.scheme === "https" && !parts.userinfo && !parts.port && hosts.includes(parts.host);
+}
+
+/** The public registries an ecosystem's package manager asks for a package by name. */
+const PACKAGE_REGISTRY_HOSTS: Readonly<Record<DependencyEcosystem, readonly string[]>> = {
+  npm: ["registry.npmjs.org", "registry.yarnpkg.com"],
+  pypi: ["pypi.org"],
+};
+
+/** The path segments of a URL, decoded once, without empty and `.` ones and with `..` resolved; null when undecodable. */
+function pathSegments(url: string): string[] | null {
+  const path = url.slice(url.indexOf("://") + 3).split(/[?#]/, 1)[0] as string;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  const segments: string[] = [];
+  for (const part of decoded.split(/[/\\]/).slice(1)) {
+    if (part === "..") segments.pop();
+    else if (part !== "" && part !== ".") segments.push(part);
+  }
+  return segments;
+}
+
+/**
+ * Whether a lockfile's URL shows that installing the unscoped package `name` already asks the ecosystem's public registry
+ * for it: for npm, a URL on the npm or yarn registry whose path starts with that name; for PyPI, the index
+ * `https://pypi.org/simple`, which is asked for every package resolved from it. Only then may a name that the same
+ * lockfile also resolves privately be looked up. A URL of another package, or one that cannot be decoded, shows nothing.
+ */
+export function isPublicPackageUrl(ecosystem: DependencyEcosystem, url: string, name: string): boolean {
+  const text = url.trim();
+  if (!isAllowedRegistryUrl(text, PACKAGE_REGISTRY_HOSTS[ecosystem])) return false;
+  return pathSegments(text)?.[0] === (ecosystem === "npm" ? name : "simple");
 }
 
 /**

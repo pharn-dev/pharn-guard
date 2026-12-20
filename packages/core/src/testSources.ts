@@ -78,6 +78,16 @@ export const DEPENDENCY_SOURCE_LIMITS: TestSourceReadLimits = {
   totalBytes: 33_554_432,
 };
 
+/**
+ * The caps of the workspace package manifests the dependency lookups ask for (`siblingManifests`): a package.json or
+ * pyproject.toml is small, and one that is not read only means its package is looked up.
+ */
+export const SIBLING_MANIFEST_LIMITS: TestSourceReadLimits = {
+  files: 100,
+  fileBytes: 1_048_576,
+  totalBytes: 8_388_608,
+};
+
 const TEST_CONFIG_PREFIXES: readonly string[] = [
   "vitest.config.",
   "vite.config.",

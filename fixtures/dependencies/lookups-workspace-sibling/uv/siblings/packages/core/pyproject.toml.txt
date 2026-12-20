@@ -1,0 +1,4 @@
+[project]
+name = "Corp_Core"
+version = "0.3.0"
+requires-python = ">=3.11"

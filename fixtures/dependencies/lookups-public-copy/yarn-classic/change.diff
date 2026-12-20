@@ -1,0 +1,27 @@
+diff --git a/package.json b/package.json
+index 65ba7be..c78cd77 100644
+--- a/package.json
++++ b/package.json
+@@ -2,6 +2,8 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "@corp/sdk": "^1.4.0"
++    "@corp/sdk": "^1.4.0",
++    "corp-utils": "^2.0.0",
++    "fresh-pkg": "^1.0.0"
+   }
+ }
+diff --git a/yarn.lock b/yarn.lock
+index 75bc926..77bbe5a 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -19,3 +19,8 @@ fresh-pkg@^0.9.0:
+   version "0.9.0"
+   resolved "https://npm.corp.example/api/npm/npm/fresh-pkg/-/fresh-pkg-0.9.0.tgz#0123456789012345678901234567890123456789"
+   integrity sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE==
++
++fresh-pkg@^1.0.0:
++  version "1.0.0"
++  resolved "https://registry.yarnpkg.com/fresh-pkg/-/fresh-pkg-1.0.0.tgz#0123456789012345678901234567890123456789"
++  integrity sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG==

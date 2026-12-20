@@ -20,7 +20,8 @@ export function dirOf(path: string): string {
   return slash === -1 ? "" : path.slice(0, slash);
 }
 
-const joinPath = (dir: string, name: string) => (dir === "" ? name : `${dir}/${name}`);
+/** A repo-relative path of a file in a directory (`""` for the root). */
+export const joinPath = (dir: string, name: string) => (dir === "" ? name : `${dir}/${name}`);
 
 /**
  * The kind of a manifest or lockfile, by basename at any depth, case-sensitive; never under a `node_modules` directory.
@@ -80,6 +81,22 @@ export function candidateLockfiles(
     dir = dir === "" ? null : dirOf(dir);
   }
   return [];
+}
+
+/** Every tracked lockfile of an ecosystem in a manifest's directory or above it, nearest first. */
+export function lockfilesAbove(
+  manifest: string,
+  ecosystem: DependencyEcosystem,
+  tracked: ReadonlySet<string>,
+): string[] {
+  const names = ecosystem === "npm" ? NPM_LOCKFILES : PYTHON_LOCKFILES;
+  const found: string[] = [];
+  let dir: string | null = dirOf(manifest);
+  while (dir !== null) {
+    for (const name of names) if (tracked.has(joinPath(dir, name))) found.push(joinPath(dir, name));
+    dir = dir === "" ? null : dirOf(dir);
+  }
+  return found;
 }
 
 /** Every path a diff touches, as a new or an old path. */

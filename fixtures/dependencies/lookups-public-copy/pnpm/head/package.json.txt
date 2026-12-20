@@ -1,0 +1,10 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "@corp/sdk": "^1.4.0",
+    "corp-utils": "^2.0.0",
+    "fresh-pkg": "^1.0.0",
+    "hostless-pkg": "^1.0.0"
+  }
+}

@@ -1,0 +1,67 @@
+diff --git a/package-lock.json b/package-lock.json
+index 7af62ab..2df7b4f 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -8,7 +8,10 @@
+       "name": "demo",
+       "version": "1.0.0",
+       "dependencies": {
+-        "@corp/sdk": "^1.4.0"
++        "@corp/sdk": "^1.4.0",
++        "corp-utils": "^2.0.0",
++        "fresh-pkg": "^1.0.0",
++        "hostless-pkg": "^1.0.0"
+       }
+     },
+     "node_modules/@corp/sdk": {
+@@ -21,20 +24,29 @@
+         "hostless-pkg": "^0.9.0"
+       }
+     },
++    "node_modules/@corp/sdk/node_modules/fresh-pkg": {
++      "version": "0.9.0",
++      "resolved": "https://npm.corp.example/api/npm/npm/fresh-pkg/-/fresh-pkg-0.9.0.tgz",
++      "integrity": "sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE=="
++    },
++    "node_modules/@corp/sdk/node_modules/hostless-pkg": {
++      "version": "0.9.0",
++      "resolved": "https://npm.corp.example/api/npm/npm/hostless-pkg/-/hostless-pkg-0.9.0.tgz",
++      "integrity": "sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF=="
++    },
+     "node_modules/corp-utils": {
+       "version": "2.0.0",
+       "resolved": "https://npm.corp.example/api/npm/npm/corp-utils/-/corp-utils-2.0.0.tgz",
+       "integrity": "sha512-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD=="
+     },
+     "node_modules/fresh-pkg": {
+-      "version": "0.9.0",
+-      "resolved": "https://npm.corp.example/api/npm/npm/fresh-pkg/-/fresh-pkg-0.9.0.tgz",
+-      "integrity": "sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE=="
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/fresh-pkg/-/fresh-pkg-1.0.0.tgz",
++      "integrity": "sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG=="
+     },
+     "node_modules/hostless-pkg": {
+-      "version": "0.9.0",
+-      "resolved": "https://npm.corp.example/api/npm/npm/hostless-pkg/-/hostless-pkg-0.9.0.tgz",
+-      "integrity": "sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF=="
++      "version": "1.0.0",
++      "integrity": "sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH=="
+     }
+   }
+ }
+diff --git a/package.json b/package.json
+index 65ba7be..5d89d30 100644
+--- a/package.json
++++ b/package.json
+@@ -2,6 +2,9 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "@corp/sdk": "^1.4.0"
++    "@corp/sdk": "^1.4.0",
++    "corp-utils": "^2.0.0",
++    "fresh-pkg": "^1.0.0",
++    "hostless-pkg": "^1.0.0"
+   }
+ }

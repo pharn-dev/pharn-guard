@@ -17,6 +17,15 @@ export interface NpmSpecClass {
   registry?: "jsr";
 }
 
+/** The package an `npm:` alias names (`npm:bar@^1` is `bar`, `npm:@s/bar` is `@s/bar`); null for any other spec. */
+export function npmAliasTarget(spec: string): string | null {
+  const text = spec.trim();
+  if (!text.toLowerCase().startsWith("npm:")) return null;
+  const target = text.slice(4);
+  const at = target.indexOf("@", 1);
+  return at === -1 ? target : target.slice(0, at);
+}
+
 const isAsciiLetter = (c: number) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 
 /**

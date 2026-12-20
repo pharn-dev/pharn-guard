@@ -196,6 +196,14 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   moved sources. While D04 blocks a manifest because the untouched lockfile beside it, which is not read, did not
   change, none of the names that manifest adds is looked up. `docs/checks/dependencies.md`, `docs/LIMITS.md`,
   `SECURITY.md` and `docs/THREAT-MODEL.md` (row D8, residual 43) say so and name the names still looked up.
+- Three gaps in the `dependencies: lookup` exclusions are closed. An unscoped package of the repository's own workspace
+  that a member declares with a version range is no longer looked up when the lockfile links it and the merge base
+  already had it as a member (npm, pnpm, yarn berry and uv), so its name stays in the job and gives no false D01; the
+  Action reads that package's manifest at the merge base to prove it. The target of an alias in a yarn classic or
+  version 1 `package-lock.json` (`foo@npm:bar@^1`) is recognised as private when its entry is. And a name with both a
+  private and a public copy is looked up when the same lockfile gives the public copy an explicit registry URL, so an
+  allowed-host entry beside it no longer hides it from D01 to D03. A D05 or integrity (D04) finding on an alias entry of
+  those lockfiles now names the package it installs, not the alias. `docs/LIMITS.md` lists what is still looked up.
 - `pharn-guard@0.16.0` on npm carries a provenance attestation: the release workflow's `Release npm publish`
   published it on 2026-12-16 through the Trusted Publisher of `pharn-guard` (`pharn-dev/pharn-guard`, `release.yml`,
   environment `npm-publish`), the first release version it published. `docs/RELEASING.md`, `SECURITY.md` and

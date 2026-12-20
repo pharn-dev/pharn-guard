@@ -8,12 +8,21 @@ import { checkIncompleteMessage, dependencySignalMessages, lookupUnavailableMess
 import { isReportableName, isReportableVersion, normalizePypiName } from "./names.js";
 import { parseNpmLock } from "./npmLock.js";
 import { isOverrideSection, parseNpmManifest } from "./npmManifest.js";
-import { candidateLockfiles, classifyDependencyFile, type DependencyFileKind, touchedPaths } from "./paths.js";
+import {
+  candidateLockfiles,
+  classifyDependencyFile,
+  type DependencyFileKind,
+  dirOf,
+  joinPath,
+  lockfilesAbove,
+  touchedPaths,
+} from "./paths.js";
 import { parsePnpmLock } from "./pnpmLock.js";
 import { parsePythonLock } from "./pythonLock.js";
 import { BUILD_REQUIRES_SECTION, parsePyproject, parseRequirements } from "./pythonManifest.js";
 import type { ResolvedDependencySettings } from "./settings.js";
-import { isOffRegistry } from "./specs.js";
+import { inPlainRange, manifestIdentity, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
+import { isOffRegistry, npmAliasTarget } from "./specs.js";
 import type {
   DependencyEcosystem,
   DependencySignal,
@@ -25,7 +34,7 @@ import type {
   ParsedManifest,
   SourceKind,
 } from "./types.js";
-import { isAllowedRegistryUrl } from "./urls.js";
+import { isAllowedRegistryUrl, isPublicPackageUrl } from "./urls.js";
 import { parseYarnLock } from "./yarnLock.js";
 
 /** The most signals `dependencies.signals` holds; `truncated` counts the rest. */
@@ -112,14 +121,18 @@ interface Analysis {
   unread: Map<string, DependencyUnreadReason>;
   /**
    * The dependencies the pull request added, for the lookups (D01 to D03), less those of a manifest D04 blocks because
-   * the untouched lockfile beside it, which is not read, did not change (CORE-1248).
+   * the untouched lockfile beside it, which is not read, did not change (CORE-1248), and less those a lockfile links to
+   * a workspace package of the repository (see `provenSibling`).
    */
   added: Array<{ ecosystem: DependencyEcosystem; dep: ManifestDependency; path: string }>;
   /**
    * The names (`ecosystem:name`) a lockfile read at HEAD resolves outside the public registries, in any entry, new or
-   * unchanged: the lookups leave them out, so a private name never reaches a public registry (CORE-1248).
+   * unchanged, and not also on one by an explicit URL: the lookups leave them out, so a private name never reaches a
+   * public registry (CORE-1248).
    */
   offRegistry: Set<string>;
+  /** The untouched manifests of linked workspace packages `provenSibling` needs and was not given. */
+  siblingManifests: Set<string>;
 }
 
 /** The report fields of a package name and version: each present only when it passes the allow-list. */
@@ -165,18 +178,22 @@ function manifestNames(ecosystem: DependencyEcosystem, dep: ManifestDependency) 
  * named in `unread` and judged no further. `allowedHosts` are the private registry hosts the run allows besides the
  * four public ones: a URL on one (https, no user name, password or port) is no D05 signal. D05 judges only the lockfile
  * entries the change adds or moves, but every entry of a lockfile read at HEAD that resolves outside the public
- * registries (an allowed host included) puts its name in `offRegistry`, so the name is never looked up in a public
- * registry, also when the entry was already there and the change only declares it directly. The lockfiles read at HEAD
+ * registries (an allowed host included) puts its name in `offRegistry`, so the name is not looked up in a public
+ * registry, also when the entry was already there and the change only declares it directly. The exception is a name the
+ * same lockfile also installs from an explicit public registry URL: that copy is judged, and the install already asks the
+ * registry for the name. An entry that names no host is no such proof. The lockfiles read at HEAD
  * are the touched ones and those a touched manifest whose dependencies changed (a peer dependency or build requirement
  * included) is read against; one read only for these names, when D04 does not judge the change, is not named in
  * `unread` if it cannot be read, and its names are then looked up. An untouched lockfile beside a manifest is not read,
- * so while D04 blocks the manifest for it, `added` holds none of that manifest's names.
+ * so while D04 blocks the manifest for it, `added` holds none of that manifest's names. `siblings` are the manifests of
+ * an earlier result's `siblingManifests`, at the merge base.
  */
 function analyze(
   diff: readonly DiffFile[],
   sources: TestSources,
   repoFiles: readonly string[],
   allowedHosts: readonly string[],
+  siblings?: TestSourceSide,
 ): Analysis | null {
   const files = diff.filter(
     (file) => classifyDependencyFile(file.path) !== null || classifyDependencyFile(file.oldPath) !== null,
@@ -189,24 +206,39 @@ function analyze(
     base: new Map<string, Parsed | DependencyUnreadReason>(),
     head: new Map<string, Parsed | DependencyUnreadReason>(),
   };
-  const analysis: Analysis = { checked: 0, signals: [], unread: new Map(), added: [], offRegistry: new Set() };
+  const analysis: Analysis = {
+    checked: 0,
+    signals: [],
+    unread: new Map(),
+    added: [],
+    offRegistry: new Set(),
+    siblingManifests: new Set(),
+  };
   const onAllowedHost = (url: string | undefined): boolean =>
     url !== undefined && allowedHosts.length > 0 && isAllowedRegistryUrl(url, allowedHosts);
   // Resolved outside the public registries: a git, file or URL source off the four public hosts (an allowed private
   // host included), or, in uv.lock, a file URL off the registry's hosts and the allowed hosts. `link` never counts: a
-  // new link entry would otherwise skip the lookups with no D05.
+  // new link entry would otherwise skip the lookups with no D05 (`provenSibling` judges links).
   const resolvedOffRegistry = (entry: LockEntry): boolean => {
     const source = entry.source;
     if (source.kind === "git" || source.kind === "file") return true;
     if (source.kind === "url" && !source.allowed) return true;
     return entry.artifacts?.some((file) => !file.allowed && !onAllowedHost(file.url)) ?? false;
   };
+  const excluded = new Set<ParsedLockfile>();
   const excludeFromLookups = (eco: DependencyEcosystem, lock: ParsedLockfile): void => {
+    if (excluded.has(lock)) return;
+    excluded.add(lock);
+    const off = new Set<string>();
+    const proven = new Set<string>();
     for (const entry of lock.entries) {
-      if (entry.name !== null && resolvedOffRegistry(entry)) {
-        analysis.offRegistry.add(`${eco}:${eco === "pypi" ? normalizePypiName(entry.name) : entry.name}`);
-      }
+      if (entry.name === null) continue;
+      const name = eco === "pypi" ? normalizePypiName(entry.name) : entry.name;
+      if (resolvedOffRegistry(entry)) for (const each of [name, ...(entry.aliases ?? [])]) off.add(each);
+      else if (entry.source.kind === "url" && isPublicPackageUrl(eco, entry.source.text, name)) proven.add(name);
     }
+    // Per lockfile: a public copy in one lockfile never releases a name another resolves privately.
+    for (const name of off) if (!proven.has(name)) analysis.offRegistry.add(`${eco}:${name}`);
   };
   // `named`: whether a file that cannot be read is named in `unread`. A lockfile read only for the names the lookups
   // leave out is not: a change D04 does not judge must not fail on it, and its names are then looked up. Its reason
@@ -228,6 +260,12 @@ function analyze(
     }
     return got;
   };
+
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const supplied = siblings === undefined || "unavailable" in siblings ? [] : siblings.files;
+  const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
+  const linksOf = new Map<ParsedLockfile, WorkspaceLinks>();
+  const identities = new Map<string, ReturnType<typeof siblingAt>>();
 
   for (const file of files) {
     if (file.status === "deleted") continue;
@@ -300,6 +338,7 @@ function analyze(
       if (lock !== null) excludeFromLookups(lockKind.ecosystem, lock);
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
+    leaveOutSiblings(path, kind.format, eco);
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
     if (updated.length === 0) {
@@ -342,6 +381,106 @@ function analyze(
         );
       }
     }
+  }
+
+  /**
+   * Drops from `added` the dependencies of one manifest that are packages of its own workspace: an unscoped package a
+   * member declares with a version range is linked, not fetched, and its name is often private. The pull request writes
+   * the lockfile, so a link alone proves nothing; `provenSibling` asks the merge base too. Everything it cannot prove
+   * stays, and is looked up.
+   */
+  function leaveOutSiblings(path: string, format: "package-json" | "pyproject", eco: DependencyEcosystem): void {
+    const locks: Array<{ head: WorkspaceLinks; base: WorkspaceLinks | null }> = [];
+    for (const lockPath of lockfilesAbove(path, eco, tracked)) {
+      const lockKind = classifyDependencyFile(lockPath);
+      if (lockKind === null) return;
+      const head = read("head", lockPath, lockKind, false) as ParsedLockfile | null;
+      // A lockfile that was not read may install a copy from a registry.
+      if (head === null) return;
+      const change = byPath.get(lockPath);
+      const base =
+        change === undefined
+          ? head
+          : change.status === "modified"
+            ? (read("base", lockPath, lockKind, false) as ParsedLockfile | null)
+            : null;
+      locks.push({ head: links(lockPath, head), base: base === null ? null : links(lockPath, base) });
+    }
+    if (locks.length === 0) return;
+    analysis.added = analysis.added.filter(
+      (added) => added.path !== path || !provenSibling(path, format, added, locks),
+    );
+  }
+
+  function links(lockPath: string, lock: ParsedLockfile): WorkspaceLinks {
+    let found = linksOf.get(lock);
+    if (found === undefined) {
+      found = workspaceLinks(lockPath, lock);
+      linksOf.set(lock, found);
+    }
+    return found;
+  }
+
+  /**
+   * Whether an added dependency is certainly a package of the same workspace, so no install from the lockfile asks a
+   * registry for it: every lockfile at or above the manifest was read and none holds another copy of the name; one links
+   * it to a directory; that lockfile listed both the manifest's directory and the link's at the merge base; the
+   * directory's manifest has that name at the merge base and at HEAD; and, for npm, its version is in the declared range,
+   * or the package manager would fetch the name instead. A package the pull request adds, or renames to the name, is
+   * never proven: a planted directory would otherwise skip D01 for any package.
+   */
+  function provenSibling(
+    path: string,
+    format: "package-json" | "pyproject",
+    { ecosystem, dep }: { ecosystem: DependencyEcosystem; dep: ManifestDependency },
+    locks: ReadonlyArray<{ head: WorkspaceLinks; base: WorkspaceLinks | null }>,
+  ): boolean {
+    const name = lookupName(ecosystem, dep);
+    // An alias asks a registry by name, and no lockfile records a build requirement.
+    if (name === null || dep.section === BUILD_REQUIRES_SECTION) return false;
+    if (ecosystem === "npm" && npmAliasTarget(dep.spec) !== null) return false;
+    const targets = new Set<string>();
+    for (const { head, base } of locks) {
+      if (head.copies.has(name)) return false;
+      for (const target of head.links.get(name) ?? []) {
+        if (base === null || !base.members.has(dirOf(path)) || !base.members.has(target)) return false;
+        targets.add(target);
+      }
+    }
+    if (targets.size !== 1) return false;
+    const manifestPath = joinPath(
+      [...targets][0] as string,
+      format === "package-json" ? "package.json" : "pyproject.toml",
+    );
+    let sibling = identities.get(manifestPath);
+    if (sibling === undefined) {
+      sibling = siblingAt(manifestPath, format);
+      identities.set(manifestPath, sibling);
+    }
+    if (sibling === null || sibling.base !== name || sibling.head !== name) return false;
+    return ecosystem === "pypi" || (sibling.version !== null && inPlainRange(sibling.version, dep.spec));
+  }
+
+  /** The name of a manifest's package at the merge base and at HEAD, and its version at HEAD; null when not both known. */
+  function siblingAt(
+    path: string,
+    format: "package-json" | "pyproject",
+  ): { base: string; head: string; version: string | null } | null {
+    if (!tracked.has(path)) return null;
+    const change = byPath.get(path);
+    if (change === undefined) {
+      const text = siblingTexts.get(path);
+      if (text === undefined) {
+        analysis.siblingManifests.add(path);
+        return null;
+      }
+      const same = manifestIdentity(format, text);
+      return same === null ? null : { base: same.name, head: same.name, version: same.version };
+    }
+    if (change.status !== "modified" || "unavailable" in sides.base || "unavailable" in sides.head) return null;
+    const before = manifestIdentity(format, sides.base.files.get(path) ?? "");
+    const after = manifestIdentity(format, sides.head.files.get(path) ?? "");
+    return before === null || after === null ? null : { base: before.name, head: after.name, version: after.version };
   }
 
   function lockfile(path: string, eco: DependencyEcosystem, base: ParsedLockfile | null, head: ParsedLockfile): void {
@@ -393,18 +532,25 @@ function entryNames(ecosystem: DependencyEcosystem, entry: LockEntry) {
 
 /**
  * The packages the Action looks up for a change (see `planLookups`), or null when the diff touches no manifest or
- * lockfile. Pure: the Action makes the requests and passes the results to `check()` as `dependencyLookups`.
+ * lockfile. `siblingManifests`, present only when there is one, are untouched manifests of packages a lockfile links: the
+ * caller reads them at the merge base and plans again with them as `siblings`; a package whose manifest it does not give
+ * stays planned. Pure: the Action makes the requests and passes the results to `check()` as `dependencyLookups`.
  */
 export function planDependencyLookups(
   diff: readonly DiffFile[],
   sources: TestSources,
   repoFiles: readonly string[],
   settings: ResolvedDependencySettings,
-): { planned: PlannedLookup[]; overCap: number } | null {
+  siblings?: TestSourceSide,
+): { planned: PlannedLookup[]; overCap: number; siblingManifests?: string[] } | null {
   if (settings.mode !== "lookup") return { planned: [], overCap: 0 };
-  const analysis = analyze(diff, sources, repoFiles, settings.allowedHosts ?? []);
+  const analysis = analyze(diff, sources, repoFiles, settings.allowedHosts ?? [], siblings);
   if (analysis === null) return null;
-  return planLookups(analysis.added, analysis.offRegistry, settings.registries);
+  const siblingManifests = [...analysis.siblingManifests].sort(byCodeUnit);
+  return {
+    ...planLookups(analysis.added, analysis.offRegistry, settings.registries),
+    ...(siblingManifests.length === 0 ? {} : { siblingManifests }),
+  };
 }
 
 function sortSignals(signals: DependencySignal[]): DependencySignal[] {
@@ -431,7 +577,13 @@ export function checkDependencies(input: {
   lookups?: DependencyLookups;
 }): { report: ReportDependencies; messages: Message[] } | undefined {
   const { settings } = input;
-  const analysis = analyze(input.diff, input.sources, input.repoFiles, settings.allowedHosts ?? []);
+  const analysis = analyze(
+    input.diff,
+    input.sources,
+    input.repoFiles,
+    settings.allowedHosts ?? [],
+    input.lookups?.siblings,
+  );
   if (analysis === null) return undefined;
   const signals = [...analysis.signals];
   let lookups: ReportDependencies["lookups"] = "off";

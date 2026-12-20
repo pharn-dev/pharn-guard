@@ -1,5 +1,5 @@
 import { splitKey, unquoteScalar } from "./pnpmLock.js";
-import { sourceOfResolved } from "./specs.js";
+import { npmAliasTarget, sourceOfResolved } from "./specs.js";
 import type { LockEntry, LockSource, ParsedLockfile } from "./types.js";
 
 /**
@@ -35,8 +35,28 @@ function berrySource(resolution: string): LockSource {
   }
   const lower = rest.toLowerCase();
   if (lower.startsWith("npm:") || lower.startsWith("patch:")) return { kind: "registry" };
-  if (lower.startsWith("workspace:")) return { kind: "link" };
+  if (lower.startsWith("workspace:")) return { kind: "link", target: rest.slice("workspace:".length) };
   return sourceOfResolved(rest);
+}
+
+/**
+ * The package an entry installs and the other names its header gives it. Berry's `resolution` names the package; classic
+ * has only the header, where an alias is `foo@npm:bar@^1`. (Berry writes every registry range as `npm:…`, so there a
+ * header alone cannot tell an alias from a range.)
+ */
+function entryNames(specs: readonly string[], resolution: string | null): { name: string | null; aliases?: string[] } {
+  const header = specs.map((spec) => ({ name: nameOfSpec(spec), spec }));
+  const names = header.flatMap(({ name }) => (name === null ? [] : [name]));
+  const first = header[0];
+  const target =
+    resolution !== null
+      ? nameOfSpec(resolution)
+      : first === undefined || first.name === null
+        ? null
+        : npmAliasTarget(first.spec.slice(first.name.length + 1));
+  const name = target ?? first?.name ?? null;
+  const aliases = [...new Set(names)].filter((other) => other !== name);
+  return { name, ...(aliases.length === 0 ? {} : { aliases }) };
 }
 
 /**
@@ -54,23 +74,18 @@ export function parseYarnLock(text: string): ParsedLockfile | null {
   const finish = () => {
     if (current === null || current.key === "__metadata") return;
     const fields = current.fields;
-    const firstSpec = headerSpecs(current.key)[0] ?? "";
     let source: LockSource;
     if (berry) {
       const resolution = fields.get("resolution");
-      source =
-        fields.get("linkType") === "soft"
-          ? { kind: "link" }
-          : resolution === undefined
-            ? { kind: "registry" }
-            : berrySource(resolution);
+      source = resolution === undefined ? { kind: "registry" } : berrySource(resolution);
+      if (fields.get("linkType") === "soft" && source.kind !== "link") source = { kind: "link" };
     } else {
       const resolved = fields.get("resolved");
       source = resolved === undefined ? { kind: "registry" } : sourceOfResolved(resolved);
     }
     entries.push({
       key: current.key,
-      name: nameOfSpec(firstSpec),
+      ...entryNames(headerSpecs(current.key), berry ? (fields.get("resolution") ?? null) : null),
       version: fields.get("version") ?? null,
       integrity: fields.get(berry ? "checksum" : "integrity") ?? null,
       source,

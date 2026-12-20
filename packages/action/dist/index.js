@@ -10739,13 +10739,13 @@ var require_mock_utils = __commonJS({
       if (typeof path !== "string") {
         return path;
       }
-      const pathSegments = path.split("?");
-      if (pathSegments.length !== 2) {
+      const pathSegments2 = path.split("?");
+      if (pathSegments2.length !== 2) {
         return path;
       }
-      const qp = new URLSearchParams(pathSegments.pop());
+      const qp = new URLSearchParams(pathSegments2.pop());
       qp.sort();
-      return [...pathSegments, qp.toString()].join("?");
+      return [...pathSegments2, qp.toString()].join("?");
     }
     function matchKey(mockDispatch2, { path, method, body, headers }) {
       const pathMatch = matchValue(mockDispatch2.path, path);
@@ -33547,6 +33547,16 @@ function candidateLockfiles(manifest, ecosystem, format, tracked) {
   }
   return [];
 }
+function lockfilesAbove(manifest, ecosystem, tracked) {
+  const names = ecosystem === "npm" ? NPM_LOCKFILES : PYTHON_LOCKFILES;
+  const found2 = [];
+  let dir = dirOf(manifest);
+  while (dir !== null) {
+    for (const name of names) if (tracked.has(joinPath(dir, name))) found2.push(joinPath(dir, name));
+    dir = dir === "" ? null : dirOf(dir);
+  }
+  return found2;
+}
 function touchedPaths(diff) {
   const touched = /* @__PURE__ */ new Set();
   for (const file of diff) {
@@ -33664,19 +33674,139 @@ function recordsDependency(lock, rel, dep) {
   return null;
 }
 
+// ../core/src/dependencies/urls.ts
+var ALLOWED_RESOLVE_HOSTS = [
+  "registry.npmjs.org",
+  "registry.yarnpkg.com",
+  "pypi.org",
+  "files.pythonhosted.org"
+];
+function urlParts(url) {
+  const sep3 = url.indexOf("://");
+  if (sep3 <= 0) return null;
+  const scheme = url.slice(0, sep3).toLowerCase();
+  for (let i = 0; i < scheme.length; i++) {
+    const c = scheme.charCodeAt(i);
+    const ok = c >= 97 && c <= 122 || c >= 48 && c <= 57 || c === 43 || c === 45 || c === 46;
+    if (!ok) return null;
+  }
+  let end = url.length;
+  for (const stop of ["/", "?", "#"]) {
+    const at2 = url.indexOf(stop, sep3 + 3);
+    if (at2 !== -1 && at2 < end) end = at2;
+  }
+  let authority = url.slice(sep3 + 3, end);
+  const at = authority.lastIndexOf("@");
+  const userinfo = at !== -1;
+  if (userinfo) authority = authority.slice(at + 1);
+  const colon = authority.indexOf(":");
+  const port = colon !== -1;
+  const host = (port ? authority.slice(0, colon) : authority).toLowerCase();
+  return { scheme, host, userinfo, port };
+}
+function isAllowedRegistryUrl(url, hosts = ALLOWED_RESOLVE_HOSTS) {
+  const parts = urlParts(url.trim());
+  if (parts === null) return false;
+  return parts.scheme === "https" && !parts.userinfo && !parts.port && hosts.includes(parts.host);
+}
+var PACKAGE_REGISTRY_HOSTS = {
+  npm: ["registry.npmjs.org", "registry.yarnpkg.com"],
+  pypi: ["pypi.org"]
+};
+function pathSegments(url) {
+  const path = url.slice(url.indexOf("://") + 3).split(/[?#]/, 1)[0];
+  let decoded;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  const segments = [];
+  for (const part of decoded.split(/[/\\]/).slice(1)) {
+    if (part === "..") segments.pop();
+    else if (part !== "" && part !== ".") segments.push(part);
+  }
+  return segments;
+}
+function isPublicPackageUrl(ecosystem, url, name) {
+  const text = url.trim();
+  if (!isAllowedRegistryUrl(text, PACKAGE_REGISTRY_HOSTS[ecosystem])) return false;
+  return pathSegments(text)?.[0] === (ecosystem === "npm" ? name : "simple");
+}
+var REGISTRY_FILE_HOSTS = /* @__PURE__ */ new Map([
+  ["pypi.org", ["files.pythonhosted.org"]]
+]);
+function artifactHosts(registryUrl) {
+  const host = urlParts(registryUrl.trim())?.host ?? "";
+  if (host === "") return [];
+  return [host, ...REGISTRY_FILE_HOSTS.get(host) ?? []];
+}
+
+// ../core/src/dependencies/specs.ts
+var GIT_PREFIXES = ["git+", "git:", "git@", "github:", "gitlab:", "bitbucket:", "gist:"];
+var FILE_PREFIXES = ["file:", "link:", "portal:", "./", "../", "/", "~/", "exec:"];
+var JSR_REGISTRY_URL = "https://npm.jsr.io/";
+function npmAliasTarget(spec) {
+  const text = spec.trim();
+  if (!text.toLowerCase().startsWith("npm:")) return null;
+  const target = text.slice(4);
+  const at = target.indexOf("@", 1);
+  return at === -1 ? target : target.slice(0, at);
+}
+var isAsciiLetter2 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
+function classifyNpmSpec(spec) {
+  const text = spec.trim();
+  const lower = text.toLowerCase();
+  if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
+  if (lower.startsWith("http://") || lower.startsWith("https://")) {
+    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
+  }
+  if (FILE_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "file" };
+  if (lower.startsWith("npm:") || lower.startsWith("workspace:") || lower.startsWith("catalog:")) {
+    return { kind: "registry" };
+  }
+  if (lower.startsWith("patch:")) return { kind: "registry" };
+  if (lower.startsWith("jsr:")) return { kind: "url", allowedUrl: false, url: JSR_REGISTRY_URL, registry: "jsr" };
+  const hash = text.indexOf("#");
+  const colon = (hash === -1 ? text : text.slice(0, hash)).indexOf(":");
+  if (colon !== -1) {
+    if (colon === 1 && isAsciiLetter2(text.charCodeAt(0)) && (text[2] === "\\" || text[2] === "/")) {
+      return { kind: "file" };
+    }
+    if (lower.startsWith("ssh:") || text.slice(0, colon).includes("@")) return { kind: "git" };
+    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
+  }
+  if (text.includes("/")) {
+    return { kind: text.startsWith("@") ? "file" : "git" };
+  }
+  if (text.includes(":")) return { kind: "url", allowedUrl: false };
+  if (lower.endsWith(".tgz") || lower.endsWith(".tar.gz")) return { kind: "file" };
+  return { kind: "registry" };
+}
+function sourceOfResolved(text) {
+  const trimmed = text.trim();
+  const lower = trimmed.toLowerCase();
+  if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix)) || lower.startsWith("ssh://")) {
+    return { kind: "git", text: trimmed };
+  }
+  if (lower.startsWith("http://") || lower.startsWith("https://")) {
+    return { kind: "url", allowed: isAllowedRegistryUrl(trimmed), text: trimmed };
+  }
+  return { kind: "file", text: trimmed };
+}
+function isOffRegistry(kind, allowedUrl) {
+  if (kind === "registry") return false;
+  if (kind === "url") return allowedUrl !== true;
+  return true;
+}
+
 // ../core/src/dependencies/lookup.ts
 var MAX_LOOKUPS = 50;
 function lookupName(ecosystem, dep) {
   if (!dep.named || dep.kind !== "registry") return null;
   if (ecosystem === "pypi") return isReportablePypiName(dep.name) ? normalizePypiName(dep.name) : null;
-  const spec = dep.spec.trim();
-  if (spec.toLowerCase().startsWith("workspace:")) return null;
-  let name = dep.name;
-  if (spec.toLowerCase().startsWith("npm:")) {
-    const target = spec.slice(4);
-    const at = target.indexOf("@", 1);
-    name = at === -1 ? target : target.slice(0, at);
-  }
+  if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return null;
+  const name = npmAliasTarget(dep.spec) ?? dep.name;
   return isReportableNpmName(name) && !isScopedNpmName(name) ? name : null;
 }
 function planLookups(added, offRegistry, registries) {
@@ -33747,6 +33877,11 @@ var DEPENDENCY_SOURCE_LIMITS = {
   files: 100,
   fileBytes: 33554432,
   totalBytes: 33554432
+};
+var SIBLING_MANIFEST_LIMITS = {
+  files: 100,
+  fileBytes: 1048576,
+  totalBytes: 8388608
 };
 var TEST_CONFIG_PREFIXES = [
   "vitest.config.",
@@ -34114,101 +34249,6 @@ function parseSettingsJson(text, options) {
   return { ok: true, value: root, duplicates };
 }
 
-// ../core/src/dependencies/urls.ts
-var ALLOWED_RESOLVE_HOSTS = [
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-  "pypi.org",
-  "files.pythonhosted.org"
-];
-function urlParts(url) {
-  const sep3 = url.indexOf("://");
-  if (sep3 <= 0) return null;
-  const scheme = url.slice(0, sep3).toLowerCase();
-  for (let i = 0; i < scheme.length; i++) {
-    const c = scheme.charCodeAt(i);
-    const ok = c >= 97 && c <= 122 || c >= 48 && c <= 57 || c === 43 || c === 45 || c === 46;
-    if (!ok) return null;
-  }
-  let end = url.length;
-  for (const stop of ["/", "?", "#"]) {
-    const at2 = url.indexOf(stop, sep3 + 3);
-    if (at2 !== -1 && at2 < end) end = at2;
-  }
-  let authority = url.slice(sep3 + 3, end);
-  const at = authority.lastIndexOf("@");
-  const userinfo = at !== -1;
-  if (userinfo) authority = authority.slice(at + 1);
-  const colon = authority.indexOf(":");
-  const port = colon !== -1;
-  const host = (port ? authority.slice(0, colon) : authority).toLowerCase();
-  return { scheme, host, userinfo, port };
-}
-function isAllowedRegistryUrl(url, hosts = ALLOWED_RESOLVE_HOSTS) {
-  const parts = urlParts(url.trim());
-  if (parts === null) return false;
-  return parts.scheme === "https" && !parts.userinfo && !parts.port && hosts.includes(parts.host);
-}
-var REGISTRY_FILE_HOSTS = /* @__PURE__ */ new Map([
-  ["pypi.org", ["files.pythonhosted.org"]]
-]);
-function artifactHosts(registryUrl) {
-  const host = urlParts(registryUrl.trim())?.host ?? "";
-  if (host === "") return [];
-  return [host, ...REGISTRY_FILE_HOSTS.get(host) ?? []];
-}
-
-// ../core/src/dependencies/specs.ts
-var GIT_PREFIXES = ["git+", "git:", "git@", "github:", "gitlab:", "bitbucket:", "gist:"];
-var FILE_PREFIXES = ["file:", "link:", "portal:", "./", "../", "/", "~/", "exec:"];
-var JSR_REGISTRY_URL = "https://npm.jsr.io/";
-var isAsciiLetter2 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
-function classifyNpmSpec(spec) {
-  const text = spec.trim();
-  const lower = text.toLowerCase();
-  if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
-  if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
-  }
-  if (FILE_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "file" };
-  if (lower.startsWith("npm:") || lower.startsWith("workspace:") || lower.startsWith("catalog:")) {
-    return { kind: "registry" };
-  }
-  if (lower.startsWith("patch:")) return { kind: "registry" };
-  if (lower.startsWith("jsr:")) return { kind: "url", allowedUrl: false, url: JSR_REGISTRY_URL, registry: "jsr" };
-  const hash = text.indexOf("#");
-  const colon = (hash === -1 ? text : text.slice(0, hash)).indexOf(":");
-  if (colon !== -1) {
-    if (colon === 1 && isAsciiLetter2(text.charCodeAt(0)) && (text[2] === "\\" || text[2] === "/")) {
-      return { kind: "file" };
-    }
-    if (lower.startsWith("ssh:") || text.slice(0, colon).includes("@")) return { kind: "git" };
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
-  }
-  if (text.includes("/")) {
-    return { kind: text.startsWith("@") ? "file" : "git" };
-  }
-  if (text.includes(":")) return { kind: "url", allowedUrl: false };
-  if (lower.endsWith(".tgz") || lower.endsWith(".tar.gz")) return { kind: "file" };
-  return { kind: "registry" };
-}
-function sourceOfResolved(text) {
-  const trimmed = text.trim();
-  const lower = trimmed.toLowerCase();
-  if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix)) || lower.startsWith("ssh://")) {
-    return { kind: "git", text: trimmed };
-  }
-  if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowed: isAllowedRegistryUrl(trimmed), text: trimmed };
-  }
-  return { kind: "file", text: trimmed };
-}
-function isOffRegistry(kind, allowedUrl) {
-  if (kind === "registry") return false;
-  if (kind === "url") return allowedUrl !== true;
-  return true;
-}
-
 // ../core/src/dependencies/npmManifest.ts
 var NPM_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 var NPM_OVERRIDE_SECTIONS = ["overrides", "resolutions", "pnpm.overrides"];
@@ -34313,7 +34353,7 @@ function specsOf(members) {
   return specs;
 }
 function sourceOf(resolved, link2) {
-  if (link2) return { kind: "link" };
+  if (link2) return { kind: "link", ...resolved === null ? {} : { target: resolved } };
   return resolved === null ? { kind: "registry" } : sourceOfResolved(resolved);
 }
 function parseNpmLock(text) {
@@ -34355,9 +34395,11 @@ function parseNpmLock(text) {
       const key = `${prefix}${NODE_MODULES}${name}`;
       const version2 = stringOf(fields, "version");
       const resolved = stringOf(fields, "resolved") ?? (version2 !== null && /^[a-z+]+:/i.test(version2) && !version2.startsWith("npm:") ? version2 : null);
+      const target = version2 === null ? null : npmAliasTarget(version2);
       entries.push({
         key,
-        name,
+        name: target ?? name,
+        ...target === null || target === name ? {} : { aliases: [name] },
         version: version2,
         integrity: stringOf(fields, "integrity"),
         source: sourceOf(resolved, false),
@@ -34625,6 +34667,17 @@ function importerSpecs(node) {
   }
   return specs;
 }
+var LINK = "link:";
+function importerLinks(node) {
+  const links = /* @__PURE__ */ new Map();
+  for (const section of INSTALLED_SECTIONS) {
+    for (const [name, dep] of node.get(section)?.children ?? []) {
+      const version2 = dep.children === null ? dep.value : dep.children.get("version")?.value;
+      if (version2?.startsWith(LINK)) links.set(name, version2.slice(LINK.length));
+    }
+  }
+  return links;
+}
 function pnpmKeyParts(key) {
   let text = key.startsWith("/") ? key.slice(1) : key;
   const paren = text.indexOf("(");
@@ -34685,7 +34738,11 @@ function parsePnpmLock(text) {
   }
   if (!documents[documents.length - 1].has("lockfileVersion")) return null;
   const importers = /* @__PURE__ */ new Map();
-  const addImporter = (dir, specs) => {
+  const links = /* @__PURE__ */ new Map();
+  const addImporter = (dir, node) => {
+    const linked = importerLinks(node);
+    if (linked.size > 0) links.set(dir, new Map([...linked, ...links.get(dir) ?? []]));
+    const specs = importerSpecs(node);
     const known2 = importers.get(dir);
     if (known2 === void 0) importers.set(dir, specs);
     else for (const [name, spec] of specs) if (!known2.has(name)) known2.set(name, spec);
@@ -34694,9 +34751,9 @@ function parsePnpmLock(text) {
   for (const root of documents) {
     const listed2 = root.get("importers")?.children;
     if (listed2 !== void 0 && listed2 !== null) {
-      for (const [dir, node] of listed2) addImporter(dir === "." ? "" : dir, importerSpecs(node.children ?? /* @__PURE__ */ new Map()));
+      for (const [dir, node] of listed2) addImporter(dir === "." ? "" : dir, node.children ?? /* @__PURE__ */ new Map());
     } else {
-      addImporter("", importerSpecs(root));
+      addImporter("", root);
     }
     for (const [key, node] of root.get("packages")?.children ?? /* @__PURE__ */ new Map()) {
       const fields = node.children;
@@ -34713,7 +34770,7 @@ function parsePnpmLock(text) {
       });
     }
   }
-  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null };
+  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null, links };
 }
 
 // ../core/src/dependencies/toml.ts
@@ -35091,7 +35148,8 @@ function uvSource(entries) {
   if (url !== null) return sourceOfResolved(url);
   const path = stringIn(entries, "path") ?? stringIn(entries, "directory");
   if (path !== null) return { kind: "file", text: path };
-  return { kind: "link" };
+  const target = stringIn(entries, "editable") ?? stringIn(entries, "virtual");
+  return { kind: "link", ...target === null ? {} : { target } };
 }
 function uvArtifacts(entries, hosts) {
   const artifacts = [];
@@ -35504,6 +35562,103 @@ function parsePyproject(text) {
   return { ecosystem: "pypi", deps, indexes };
 }
 
+// ../core/src/dependencies/siblings.ts
+function siblingDirectory(from, link2) {
+  if (link2 === "" || link2.startsWith("/") || link2.includes("\\") || link2.includes(":")) return null;
+  const parts = from === "" ? [] : from.split("/");
+  for (const part of link2.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part !== "..") parts.push(part);
+    else if (parts.pop() === void 0) return null;
+  }
+  return parts.join("/");
+}
+var NODE_MODULES2 = "node_modules/";
+var WORKSPACE = "@workspace:";
+function workspaceLinks(lockPath, lock) {
+  const lockDir = dirOf(lockPath);
+  const members = /* @__PURE__ */ new Set([lockDir]);
+  const links = /* @__PURE__ */ new Map();
+  const copies = /* @__PURE__ */ new Set();
+  const nameOf2 = (name) => lock.ecosystem === "pypi" ? normalizePypiName(name) : name;
+  const member = (link2) => {
+    const dir = siblingDirectory(lockDir, link2);
+    if (dir !== null) members.add(dir);
+  };
+  const addLink = (name, from, link2) => {
+    const dir = link2 === void 0 ? null : siblingDirectory(from, link2);
+    if (dir === null) {
+      copies.add(name);
+      return;
+    }
+    const known2 = links.get(name);
+    if (known2 === void 0) links.set(name, /* @__PURE__ */ new Set([dir]));
+    else known2.add(dir);
+  };
+  for (const dir of lock.importers?.keys() ?? []) member(dir);
+  for (const spec of lock.specs ?? []) {
+    const at = spec.indexOf(WORKSPACE);
+    if (at > 0) member(spec.slice(at + WORKSPACE.length));
+  }
+  for (const entry of lock.entries) {
+    if (entry.source.kind === "link") {
+      if (entry.name !== null) addLink(nameOf2(entry.name), lockDir, entry.source.target);
+      if (lock.format === "uv" && entry.source.target !== void 0) member(entry.source.target);
+      continue;
+    }
+    for (const name of [entry.name, ...entry.aliases ?? []]) if (name !== null) copies.add(nameOf2(name));
+    const at = lock.format === "package-lock" ? entry.key.lastIndexOf(NODE_MODULES2) : -1;
+    if (at !== -1) copies.add(entry.key.slice(at + NODE_MODULES2.length));
+  }
+  for (const [importer, names] of lock.links ?? []) {
+    const from = importer === "" ? lockDir : siblingDirectory(lockDir, importer);
+    for (const [name, link2] of names) addLink(name, from ?? lockDir, from === null ? void 0 : link2);
+  }
+  return { members, links, copies };
+}
+function manifestIdentity(format, text) {
+  if (format === "package-json") {
+    const parsed = parseSettingsJson(text, { jsonc: false });
+    const root = parsed.ok ? membersOf(parsed.value) : null;
+    const name2 = root?.get("name")?.value;
+    const version2 = root?.get("version")?.value;
+    if (name2?.type !== "string") return null;
+    return { name: name2.value, version: version2?.type === "string" ? version2.value : null };
+  }
+  const document2 = parseTomlDocument(text);
+  if (document2 === null) return null;
+  const name = valueAt(document2.root, ["project", "name"]) ?? valueAt(document2.root, ["tool", "poetry", "name"]);
+  return name?.type === "string" ? { name: normalizePypiName(name.value), version: null } : null;
+}
+function plainVersion(text) {
+  const parts = text.split(".");
+  if (parts.length !== 3) return null;
+  const numbers = parts.map((part) => {
+    if (part === "" || part.length > 15 || part.length > 1 && part.startsWith("0")) return -1;
+    for (let i = 0; i < part.length; i++) if (part.charCodeAt(i) < 48 || part.charCodeAt(i) > 57) return -1;
+    return Number(part);
+  });
+  return numbers.includes(-1) ? null : numbers;
+}
+function inPlainRange(version2, spec) {
+  if (version2 === "") return false;
+  const range = spec.trim();
+  const operator = [">=", "^", "~"].find((prefix) => range.startsWith(prefix)) ?? "";
+  const bound = range.slice(operator.length).trim();
+  if (bound === version2) return true;
+  const have = plainVersion(version2);
+  if (have === null) return false;
+  if (range === "" || range === "*") return true;
+  const low = plainVersion(bound);
+  if (low === null || operator === "") return false;
+  const first = have.findIndex((part, i) => part !== low[i]);
+  if (first === -1) return true;
+  if (have[first] < low[first]) return false;
+  if (operator === ">=") return true;
+  const fixed = operator === "~" ? 1 : low[0] > 0 ? 0 : low[1] > 0 ? 1 : 2;
+  return first > fixed;
+}
+
 // ../core/src/dependencies/yarnLock.ts
 function headerSpecs(header2) {
   return header2.split(",").map((part) => {
@@ -35526,8 +35681,17 @@ function berrySource(resolution) {
   }
   const lower = rest.toLowerCase();
   if (lower.startsWith("npm:") || lower.startsWith("patch:")) return { kind: "registry" };
-  if (lower.startsWith("workspace:")) return { kind: "link" };
+  if (lower.startsWith("workspace:")) return { kind: "link", target: rest.slice("workspace:".length) };
   return sourceOfResolved(rest);
+}
+function entryNames(specs, resolution) {
+  const header2 = specs.map((spec) => ({ name: nameOfSpec(spec), spec }));
+  const names = header2.flatMap(({ name: name2 }) => name2 === null ? [] : [name2]);
+  const first = header2[0];
+  const target = resolution !== null ? nameOfSpec(resolution) : first === void 0 || first.name === null ? null : npmAliasTarget(first.spec.slice(first.name.length + 1));
+  const name = target ?? first?.name ?? null;
+  const aliases = [...new Set(names)].filter((other) => other !== name);
+  return { name, ...aliases.length === 0 ? {} : { aliases } };
 }
 function parseYarnLock(text) {
   const lines = text.split("\n");
@@ -35538,18 +35702,18 @@ function parseYarnLock(text) {
   const finish3 = () => {
     if (current === null || current.key === "__metadata") return;
     const fields = current.fields;
-    const firstSpec = headerSpecs(current.key)[0] ?? "";
     let source;
     if (berry) {
       const resolution = fields.get("resolution");
-      source = fields.get("linkType") === "soft" ? { kind: "link" } : resolution === void 0 ? { kind: "registry" } : berrySource(resolution);
+      source = resolution === void 0 ? { kind: "registry" } : berrySource(resolution);
+      if (fields.get("linkType") === "soft" && source.kind !== "link") source = { kind: "link" };
     } else {
       const resolved = fields.get("resolved");
       source = resolved === void 0 ? { kind: "registry" } : sourceOfResolved(resolved);
     }
     entries.push({
       key: current.key,
-      name: nameOfSpec(firstSpec),
+      ...entryNames(headerSpecs(current.key), berry ? fields.get("resolution") ?? null : null),
       version: fields.get("version") ?? null,
       integrity: fields.get(berry ? "checksum" : "integrity") ?? null,
       source,
@@ -35650,7 +35814,7 @@ function signal(id, ecosystem, path, line, detail, names = {}) {
 function manifestNames(ecosystem, dep) {
   return nameFields(ecosystem, dep.named ? dep.name : null, dep.spec);
 }
-function analyze(diff, sources, repoFiles, allowedHosts) {
+function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
   const files = diff.filter(
     (file) => classifyDependencyFile(file.path) !== null || classifyDependencyFile(file.oldPath) !== null
   );
@@ -35662,7 +35826,14 @@ function analyze(diff, sources, repoFiles, allowedHosts) {
     base: /* @__PURE__ */ new Map(),
     head: /* @__PURE__ */ new Map()
   };
-  const analysis = { checked: 0, signals: [], unread: /* @__PURE__ */ new Map(), added: [], offRegistry: /* @__PURE__ */ new Set() };
+  const analysis = {
+    checked: 0,
+    signals: [],
+    unread: /* @__PURE__ */ new Map(),
+    added: [],
+    offRegistry: /* @__PURE__ */ new Set(),
+    siblingManifests: /* @__PURE__ */ new Set()
+  };
   const onAllowedHost = (url) => url !== void 0 && allowedHosts.length > 0 && isAllowedRegistryUrl(url, allowedHosts);
   const resolvedOffRegistry = (entry) => {
     const source = entry.source;
@@ -35670,12 +35841,19 @@ function analyze(diff, sources, repoFiles, allowedHosts) {
     if (source.kind === "url" && !source.allowed) return true;
     return entry.artifacts?.some((file) => !file.allowed && !onAllowedHost(file.url)) ?? false;
   };
+  const excluded = /* @__PURE__ */ new Set();
   const excludeFromLookups = (eco, lock) => {
+    if (excluded.has(lock)) return;
+    excluded.add(lock);
+    const off = /* @__PURE__ */ new Set();
+    const proven = /* @__PURE__ */ new Set();
     for (const entry of lock.entries) {
-      if (entry.name !== null && resolvedOffRegistry(entry)) {
-        analysis.offRegistry.add(`${eco}:${eco === "pypi" ? normalizePypiName(entry.name) : entry.name}`);
-      }
+      if (entry.name === null) continue;
+      const name = eco === "pypi" ? normalizePypiName(entry.name) : entry.name;
+      if (resolvedOffRegistry(entry)) for (const each of [name, ...entry.aliases ?? []]) off.add(each);
+      else if (entry.source.kind === "url" && isPublicPackageUrl(eco, entry.source.text, name)) proven.add(name);
     }
+    for (const name of off) if (!proven.has(name)) analysis.offRegistry.add(`${eco}:${name}`);
   };
   const read2 = (side, path, kind, named = true) => {
     let got = cache[side].get(path);
@@ -35694,6 +35872,11 @@ function analyze(diff, sources, repoFiles, allowedHosts) {
     }
     return got;
   };
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const supplied = siblings === void 0 || "unavailable" in siblings ? [] : siblings.files;
+  const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
+  const linksOf = /* @__PURE__ */ new Map();
+  const identities = /* @__PURE__ */ new Map();
   for (const file of files) {
     if (file.status === "deleted") continue;
     const kind = classifyDependencyFile(file.path);
@@ -35756,6 +35939,7 @@ function analyze(diff, sources, repoFiles, allowedHosts) {
       if (lock !== null) excludeFromLookups(lockKind.ecosystem, lock);
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
+    leaveOutSiblings(path, kind.format, eco);
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
     if (updated.length === 0) {
@@ -35794,6 +35978,72 @@ function analyze(diff, sources, repoFiles, allowedHosts) {
       }
     }
   }
+  function leaveOutSiblings(path, format, eco) {
+    const locks = [];
+    for (const lockPath of lockfilesAbove(path, eco, tracked)) {
+      const lockKind = classifyDependencyFile(lockPath);
+      if (lockKind === null) return;
+      const head = read2("head", lockPath, lockKind, false);
+      if (head === null) return;
+      const change = byPath.get(lockPath);
+      const base = change === void 0 ? head : change.status === "modified" ? read2("base", lockPath, lockKind, false) : null;
+      locks.push({ head: links(lockPath, head), base: base === null ? null : links(lockPath, base) });
+    }
+    if (locks.length === 0) return;
+    analysis.added = analysis.added.filter(
+      (added) => added.path !== path || !provenSibling(path, format, added, locks)
+    );
+  }
+  function links(lockPath, lock) {
+    let found2 = linksOf.get(lock);
+    if (found2 === void 0) {
+      found2 = workspaceLinks(lockPath, lock);
+      linksOf.set(lock, found2);
+    }
+    return found2;
+  }
+  function provenSibling(path, format, { ecosystem, dep }, locks) {
+    const name = lookupName(ecosystem, dep);
+    if (name === null || dep.section === BUILD_REQUIRES_SECTION) return false;
+    if (ecosystem === "npm" && npmAliasTarget(dep.spec) !== null) return false;
+    const targets = /* @__PURE__ */ new Set();
+    for (const { head, base } of locks) {
+      if (head.copies.has(name)) return false;
+      for (const target of head.links.get(name) ?? []) {
+        if (base === null || !base.members.has(dirOf(path)) || !base.members.has(target)) return false;
+        targets.add(target);
+      }
+    }
+    if (targets.size !== 1) return false;
+    const manifestPath = joinPath(
+      [...targets][0],
+      format === "package-json" ? "package.json" : "pyproject.toml"
+    );
+    let sibling = identities.get(manifestPath);
+    if (sibling === void 0) {
+      sibling = siblingAt(manifestPath, format);
+      identities.set(manifestPath, sibling);
+    }
+    if (sibling === null || sibling.base !== name || sibling.head !== name) return false;
+    return ecosystem === "pypi" || sibling.version !== null && inPlainRange(sibling.version, dep.spec);
+  }
+  function siblingAt(path, format) {
+    if (!tracked.has(path)) return null;
+    const change = byPath.get(path);
+    if (change === void 0) {
+      const text = siblingTexts.get(path);
+      if (text === void 0) {
+        analysis.siblingManifests.add(path);
+        return null;
+      }
+      const same = manifestIdentity(format, text);
+      return same === null ? null : { base: same.name, head: same.name, version: same.version };
+    }
+    if (change.status !== "modified" || "unavailable" in sides.base || "unavailable" in sides.head) return null;
+    const before = manifestIdentity(format, sides.base.files.get(path) ?? "");
+    const after = manifestIdentity(format, sides.head.files.get(path) ?? "");
+    return before === null || after === null ? null : { base: before.name, head: after.name, version: after.version };
+  }
   function lockfile(path, eco, base, head) {
     const changes = lockChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
@@ -35804,13 +36054,13 @@ function analyze(diff, sources, repoFiles, allowedHosts) {
       const artifact = off === null ? entry.artifacts?.find((file) => !file.allowed && !onAllowedHost(file.url)) : void 0;
       if (off === null && artifact === void 0) continue;
       analysis.signals.push(
-        artifact === void 0 ? signal("D05", eco, path, entry.line, `resolved from ${KIND_WORDS[off ?? "url"]}`, entryNames(eco, entry)) : signal(
+        artifact === void 0 ? signal("D05", eco, path, entry.line, `resolved from ${KIND_WORDS[off ?? "url"]}`, entryNames2(eco, entry)) : signal(
           "D05",
           eco,
           path,
           artifact.line,
           `resolved from ${ARTIFACT_WORDS[artifact.kind]}`,
-          entryNames(eco, entry)
+          entryNames2(eco, entry)
         )
       );
     }
@@ -35822,20 +36072,24 @@ function analyze(diff, sources, repoFiles, allowedHosts) {
           path,
           entry.line,
           "the same version has a different integrity hash than at the merge base",
-          entryNames(eco, entry)
+          entryNames2(eco, entry)
         )
       );
     }
   }
 }
-function entryNames(ecosystem, entry) {
+function entryNames2(ecosystem, entry) {
   return nameFields(ecosystem, entry.name, entry.version);
 }
-function planDependencyLookups(diff, sources, repoFiles, settings2) {
+function planDependencyLookups(diff, sources, repoFiles, settings2, siblings) {
   if (settings2.mode !== "lookup") return { planned: [], overCap: 0 };
-  const analysis = analyze(diff, sources, repoFiles, settings2.allowedHosts ?? []);
+  const analysis = analyze(diff, sources, repoFiles, settings2.allowedHosts ?? [], siblings);
   if (analysis === null) return null;
-  return planLookups(analysis.added, analysis.offRegistry, settings2.registries);
+  const siblingManifests = [...analysis.siblingManifests].sort(byCodeUnit);
+  return {
+    ...planLookups(analysis.added, analysis.offRegistry, settings2.registries),
+    ...siblingManifests.length === 0 ? {} : { siblingManifests }
+  };
 }
 function sortSignals(signals) {
   return signals.sort(
@@ -35844,7 +36098,13 @@ function sortSignals(signals) {
 }
 function checkDependencies(input) {
   const { settings: settings2 } = input;
-  const analysis = analyze(input.diff, input.sources, input.repoFiles, settings2.allowedHosts ?? []);
+  const analysis = analyze(
+    input.diff,
+    input.sources,
+    input.repoFiles,
+    settings2.allowedHosts ?? [],
+    input.lookups?.siblings
+  );
   if (analysis === null) return void 0;
   const signals = [...analysis.signals];
   let lookups = "off";
@@ -57681,6 +57941,17 @@ async function matchJunitFiles(deps, options) {
   return { paths, walkLimit: false };
 }
 
+// ../node-io/src/siblingManifests.ts
+async function readSiblingManifests(deps, options) {
+  const sources = await readTestSources(deps, {
+    revisions: options.revisions,
+    diff: [],
+    select: () => ({ base: [...options.paths], head: [] }),
+    limits: SIBLING_MANIFEST_LIMITS
+  });
+  return sources.base;
+}
+
 // ../node-io/src/swapReport.ts
 import { dirname as dirname2, isAbsolute, join as join2, relative, sep as sep2 } from "node:path";
 async function swapReportParentsReal(lstat3, baseDir, absolute) {
@@ -58881,7 +59152,8 @@ async function runUnsafe(deps) {
     diff: diff.parsed,
     sources: gathered.dependencySources,
     repoFiles,
-    dependencySettings
+    dependencySettings,
+    revisions
   });
   const agentPrFacts = await gatherAgentPrFacts(deps, target);
   const defaultDetection = detectAgentPr(agentPrFacts);
@@ -59062,8 +59334,18 @@ async function gatherJunit(deps, patterns) {
 async function gatherDependencyLookups(deps, from) {
   const settings2 = resolveDependencySettings(from.dependencySettings);
   if (settings2.mode !== "lookup") return void 0;
-  const plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings2);
+  let plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings2);
   if (plan === null) return void 0;
+  let siblings;
+  if (plan.siblingManifests !== void 0 && from.revisions !== void 0) {
+    siblings = await readSiblingManifests(deps, { revisions: from.revisions, paths: plan.siblingManifests });
+    if ("unavailable" in siblings) {
+      deps.info(
+        `pharn-guard: could not read the workspace package manifests from git, so the dependency lookups do not leave those packages out: ${siblings.unavailable}`
+      );
+    }
+    plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings2, siblings) ?? plan;
+  }
   let headTime = null;
   try {
     const seconds = Number((await deps.git(["log", "-1", "--format=%ct", "HEAD"])).trim());
@@ -59081,7 +59363,7 @@ async function gatherDependencyLookups(deps, from) {
     plan.planned,
     settings2.minWeeklyDownloads
   );
-  return { headTime, results };
+  return { headTime, results, ...siblings === void 0 ? {} : { siblings } };
 }
 async function getDiff(baseRefInput, deps, target, configInput = "") {
   if (baseRefInput.startsWith("-")) throw new Error(`base-ref "${baseRefInput}" must not start with "-"`);

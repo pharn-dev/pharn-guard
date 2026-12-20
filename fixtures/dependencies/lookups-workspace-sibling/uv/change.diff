@@ -1,0 +1,39 @@
+diff --git a/packages/app/pyproject.toml b/packages/app/pyproject.toml
+index 3c30297..51ed2c8 100644
+--- a/packages/app/pyproject.toml
++++ b/packages/app/pyproject.toml
+@@ -4,4 +4,9 @@ version = "0.1.0"
+ requires-python = ">=3.11"
+ dependencies = [
+     "click>=8",
++    "corp-core",
++    "idna>=3",
+ ]
++
++[tool.uv.sources]
++corp-core = { workspace = true }
+diff --git a/uv.lock b/uv.lock
+index ba4e072..0f5632c 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -15,6 +15,8 @@ version = "0.1.0"
+ source = { editable = "packages/app" }
+ dependencies = [
+     { name = "click" },
++    { name = "corp-core" },
++    { name = "idna" },
+ ]
+ 
+ [[package]]
+@@ -34,3 +36,11 @@ source = { registry = "https://pypi.org/simple" }
+ wheels = [
+     { url = "https://files.pythonhosted.org/packages/aa/bb/cc/click-8.1.7-py3-none-any.whl", hash = "sha256:5555555555555555555555555555555555555555555555555555555555555555", size = 2048 },
+ ]
++
++[[package]]
++name = "idna"
++version = "3.7"
++source = { registry = "https://pypi.org/simple" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/aa/bb/cc/idna-3.7-py3-none-any.whl", hash = "sha256:6666666666666666666666666666666666666666666666666666666666666666", size = 2048 },
++]
