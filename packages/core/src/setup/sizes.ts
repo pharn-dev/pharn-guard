@@ -6,6 +6,11 @@ const LINK_MODES: ReadonlyMap<string, DiffLinkMode> = new Map([
   ["160000", "submodule"],
 ]);
 
+/** The kind of a tree entry by its mode (`120000`, `160000`); undefined for a regular file and a directory. */
+export function linkModeOf(mode: string | undefined): DiffLinkMode | undefined {
+  return mode === undefined ? undefined : LINK_MODES.get(mode);
+}
+
 /**
  * The tracked symbolic links and submodules of `git ls-tree -r -l -z --full-tree HEAD` output, by path. Records are
  * parsed as `parseLsTreeSizes` parses them (four space-separated meta fields, the path verbatim after the first TAB); an
@@ -14,7 +19,7 @@ const LINK_MODES: ReadonlyMap<string, DiffLinkMode> = new Map([
 export function parseLsTreeLinks(text: string): Map<string, DiffLinkMode> {
   const links = new Map<string, DiffLinkMode>();
   for (const record of text.split("\0")) {
-    const mode = LINK_MODES.get(record.slice(0, 6));
+    const mode = linkModeOf(record.slice(0, 6));
     const tab = record.indexOf("\t");
     if (mode === undefined || tab === -1 || tab === record.length - 1) continue;
     const meta = record.slice(0, tab).split(" ");

@@ -114,6 +114,25 @@ describe("createGitHubApi", () => {
     expect(await api.listTree("c".repeat(40))).toEqual({ paths: [], truncated: true });
   });
 
+  it("names the symbolic links and submodules of a tree by their modes", async () => {
+    const { opts, octokit } = options("t0ken");
+    const tree = [
+      { path: ".claude", type: "tree", mode: "040000" },
+      { path: "AGENTS.md", type: "blob", mode: "100644" },
+      { path: "CLAUDE.md", type: "blob", mode: "120000" },
+      { path: "shared/skills", type: "commit", mode: "160000" },
+    ];
+    octokit.rest.git.getTree.mockResolvedValueOnce({ data: { truncated: false, tree } });
+    expect(await createGitHubApi(opts).listTree("c".repeat(40))).toEqual({
+      paths: ["AGENTS.md", "CLAUDE.md"],
+      truncated: false,
+      links: new Map([
+        ["CLAUDE.md", "symlink"],
+        ["shared/skills", "submodule"],
+      ]),
+    });
+  });
+
   it("reads a pull request's author and labels for the accept label", async () => {
     const { opts, octokit } = options("tok");
     const author = { login: "Author-1", type: "User" };

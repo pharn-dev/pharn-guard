@@ -274,6 +274,17 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   leave PI03 out (`.claude/rules/test/x.md`).
 - A policy that gives PI03 a higher severity than PI02 applies to a phrase in hidden Markdown too. PI02 took such a line
   for itself, so with PI03 at `block` the check only warned, and said nothing with PI02 `off`.
+- The prompt-injection scan knows more agent directories, such as the commands, workflows, agents and skills folders of
+  Cursor, Windsurf, Cline, Gemini CLI and others ([the list](./docs/checks/prompt-injection.md)), and reads their files like
+  the agent files it knew. **A change that passed before can fail now.** The agent setup inventory does not list them. A
+  `SKILL.md` counts at any depth of a skill directory, and `.windsurfrules` in any folder.
+- The prompt-injection scan follows more links and one more form of `.gitattributes` line when it looks for agent text the
+  diff does not show. In PR-number mode it also knows the links and submodules of earlier changes, from the file list it
+  already asks GitHub for. A change whose links lead to very long paths no longer takes long to check: past a bound the
+  check fails.
+- A flood of prompt-injection warnings no longer hides another finding. The report lists 200, and the first 200 took every
+  place, so a signal that an org policy blocks could be left out of the verdict, and one that warns lost its message. Now
+  each signal keeps one place and the highest severity comes first.
 - `git diff` passes `--no-textconv`, so a `textconv` program from the machine's git config no longer runs on the
   change's files and the gate no longer measures its output. A `.gitattributes` line in the change could pick such a
   driver; one that dropped the added lines made an uncovered change pass with `NO_COVERABLE_CHANGES`.

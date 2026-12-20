@@ -129,6 +129,23 @@ describe("an agent file whose path looked exempt, with real git", { timeout: TIM
     expect(pathsOf(run.report, "PI05")).toEqual(vendored);
   });
 
+  it("reads the agent directories the inventory does not list, and leaves the inventory as it is", async () => {
+    const paths = [
+      ".agents/skills/testdata/SKILL.md",
+      ".cursor/commands/x.test.md",
+      ".windsurf/workflows/testdata/x.md",
+      "packages/a/.windsurfrules",
+    ];
+    const run = await checkChange({
+      ...all(paths, PAYLOAD),
+      ".agents/skills/x/testdata/a.md": PAYLOAD,
+      ".cursor/hooks/a.test.js": PAYLOAD,
+    });
+    expect(run.code).toBe(1);
+    expect(pathsOf(run.report, "PI01")).toEqual(paths);
+    expect(run.report.agentSetup?.files ?? []).toEqual([]);
+  });
+
   it("stays silent for an ordinary docs page called like an agent file", async () => {
     const page = "# Agents\n\nAn agent runs on each host and reports to the server.\n";
     const run = await checkChange(all(["docs/agents.md", "docs/claude.md", "src/docs/gemini.md"], page));

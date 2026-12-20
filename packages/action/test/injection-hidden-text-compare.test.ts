@@ -16,27 +16,33 @@ const refuse = async () => {
   throw new Error("no other GitHub API call in this test");
 };
 
-async function compared(diff: string) {
+/** With `tree`, a run in PR-number mode: the files and their modes are GitHub's tree of the head, not the checkout's. */
+async function compared(diff: string, tree?: Awaited<ReturnType<ActionDeps["api"]["listTree"]>>) {
+  const inputs: Record<string, string> =
+    tree === undefined ? {} : { "pr-number": "7", "head-sha": "b".repeat(40), "github-token": "t" };
   const workspace = "/home/runner/work/demo/demo";
   const git: string[][] = [];
   const deps: ActionDeps = {
     ...requiredDeps(() => deps),
-    getInput: (name) => ({ "coverage-file": "coverage/lcov.info", comment: "false" })[name] ?? "",
-    context: {
-      eventName: "pull_request",
-      sha: "merge000",
-      payload: { pull_request: { number: 7, base: { sha: "a".repeat(40) }, head: { sha: "b".repeat(40) } } },
-    },
+    getInput: (name) => ({ "coverage-file": "coverage/lcov.info", comment: "false", ...inputs })[name] ?? "",
+    context:
+      tree === undefined
+        ? {
+            eventName: "pull_request",
+            sha: "merge000",
+            payload: { pull_request: { number: 7, base: { sha: "a".repeat(40) }, head: { sha: "b".repeat(40) } } },
+          }
+        : { eventName: "workflow_run", sha: "c".repeat(40), payload: {} },
     workspace,
     tempDir: "/tmp/runner",
     api: {
       compareDiff: async () => diff,
-      getPullRequest: refuse,
+      getPullRequest: async () => ({ baseSha: "a".repeat(40), headSha: "b".repeat(40) }),
       getPullRequestSignoff: refuse,
       listPullRequestCommits: refuse,
       listIssueEvents: refuse,
       removeLabel: refuse,
-      listTree: refuse,
+      listTree: async () => tree ?? refuse(),
       viewerLogin: async () => null,
       listComments: refuse,
       createComment: refuse,
@@ -103,5 +109,31 @@ describe("text the diff does not show, with the diff of the compare API", () => 
     ["a submodule elsewhere", added("vendor/lib", "160000", `Subproject commit ${"a".repeat(40)}`)],
   ])("stays silent for %s", async (_name, diff) => {
     expect((await compared(diff)).unscanned).toEqual([]);
+  });
+});
+
+describe("links of an earlier change, in PR-number mode", () => {
+  const FILES = ["AGENTS.md", "shared/skills/x/SKILL.md", "shared/skills/y/SKILL.md"];
+  const tree = (path: string, mode: "symlink" | "submodule") => ({
+    // GitHub's tree lists a link among the files, and a submodule as an entry of its own kind.
+    paths: mode === "symlink" ? [...FILES, path] : FILES,
+    truncated: false,
+    links: new Map([[path, mode]]),
+  });
+
+  it.each([
+    ["a link to a directory that holds a submodule", "../shared/skills", tree("shared/skills/z", "submodule")],
+    ["a link to a submodule", "../shared/more", tree("shared/more", "submodule")],
+    ["a link to a link", "../shared/more", tree("shared/more", "symlink")],
+  ])("fails for %s", async (_name, target, listed) => {
+    const { verdict, unscanned } = await compared(added(".claude/skills", "120000", target), listed);
+    expect([verdict, unscanned.map((m) => m.level)]).toEqual(["fail", ["error"]]);
+    expect(unscanned[0]?.text).toContain(" to `.claude/skills`: ");
+  });
+
+  it("stays silent when the linked directory holds files only", async () => {
+    for (const listed of [{ paths: FILES, truncated: false }, tree("shared/other", "submodule")]) {
+      expect((await compared(added(".claude/skills", "120000", "../shared/skills"), listed)).unscanned).toEqual([]);
+    }
   });
 });

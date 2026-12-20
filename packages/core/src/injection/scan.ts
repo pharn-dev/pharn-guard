@@ -23,7 +23,6 @@ import {
 import type { InjectionSettings, InjectionSeverity } from "./policy.js";
 import {
   isAgentDirectory,
-  isDefaultExemptTree,
   isUnnamedAgentFile,
   missingSignals,
   pathRules,
@@ -101,15 +100,15 @@ export const MAX_INJECTION_FINDINGS = 200;
 /**
  * The files whose full added text the diff reader keeps for the scan: every file but the default exemptions
  * (`fixtures/**`, `**\/__fixtures__/**`, `**\/testdata/**`, `**\/*.test.*` and `**\/*.spec.*`, each unless an agent
- * loads the file: `isDefaultExemptPath`), judged by the new path. The target of a link is kept whatever the link's own
- * name is: the files below a linked directory called `x.test.d` have names of their own.
+ * loads the file: `isDefaultExemptPath`), judged by the new path. The target of a link is kept wherever the link is: one
+ * in an exempt directory is not judged by itself, and another link may lead to it.
  */
 export function keepInjectionText(file: {
   path: string;
   oldPath: string;
   linkMode?: DiffLinkMode | undefined;
 }): boolean {
-  return file.linkMode === undefined ? !isDefaultExemptPath(file.path) : !isDefaultExemptTree(file.path);
+  return file.linkMode !== undefined || !isDefaultExemptPath(file.path);
 }
 
 /**
@@ -386,8 +385,10 @@ export function scanInjection(
   const shown = (file: DiffFile): DiffFile =>
     file.oldPath === file.path ? file : (renamedText.get(file.path) ?? file);
   const changed = diff.filter((file) => file.status !== "deleted");
-  // The list of tracked files may be another commit's or cut short (a compare-API diff), so the changed paths count too.
-  const files = [...new Set([...(options.repoFiles ?? []), ...changed.map((file) => file.path)])];
+  // The list of tracked files may be another commit's or cut short (a compare-API diff), so the changed paths count too;
+  // and it may leave out submodules (GitHub's tree API), which `repoLinks` names.
+  const links = options.repoLinks?.keys() ?? [];
+  const files = [...new Set([...(options.repoFiles ?? []), ...links, ...changed.map((file) => file.path)])];
   let hidden: { files: ReadonlySet<string>; encoded: (path: string) => boolean } | undefined;
   const judgeLink = createLinkJudge(
     {
@@ -405,6 +406,8 @@ export function scanInjection(
     rules,
   );
   const setsEncoding = createEncodingJudge(files, rules);
+  /** What PI05 knew of vendored files when a rename's old path stood there, for a new path it flagged before too. */
+  const vendoredBefore = (path: string) => (vendoredInstruction(path, "before") === null ? rules : rules.before);
   const findBlob = (path: string, { line, text }: DiffLineText): void => {
     const blob = longestBlob(text);
     if (blob === null) return;
@@ -441,7 +444,8 @@ export function scanInjection(
     const vendored = vendoredInstruction(path);
     if (
       vendored !== null &&
-      (file.status === "added" || (file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path)))
+      (file.status === "added" ||
+        (file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path, vendoredBefore(path))))
     ) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored.kind} file under ${vendored.dir}/` });
     }
@@ -463,7 +467,10 @@ export function scanInjection(
     const instruction = instructionKindOf(path) !== null;
     // A page that becomes an instruction file: PI04 never read the lines it had.
     const becomes =
-      instruction && entered.length === 0 && linkMode === undefined && instructionKindOf(file.oldPath) === null;
+      instruction &&
+      entered.length === 0 &&
+      linkMode === undefined &&
+      instructionKindOf(file.oldPath, instructionKindOf(path, "before") === null ? "now" : "before") === null;
     const oldLines = becomes && whole !== undefined ? linesOf(file, whole) : undefined;
     for (const line of oldLines ?? []) findBlob(path, line);
     if (becomes && whole?.addedTextCut === true) markUnread(path, "cut", ["PI04"]);
@@ -550,11 +557,35 @@ function sortFindings<T extends InjectionFinding>(findings: T[]): T[] {
 }
 
 /**
+ * The findings with their severities, without the signals switched off, in the order they take the places under the cap:
+ * the first finding of each signal, so that no signal loses its message and with it its say in the verdict, then the
+ * rest from the highest severity down. A pull request chooses how many findings it makes, so a flood of warnings must
+ * not push a blocking finding out.
+ */
+function byPriority(
+  findings: readonly InjectionFinding[],
+  severities: InjectionSettings["severities"],
+): InjectionSignal[] {
+  const first: InjectionSignal[] = [];
+  const rest: InjectionSignal[] = [];
+  const seen = new Set<InjectionSignalId>();
+  for (const finding of findings) {
+    const severity = severities[finding.id];
+    if (severity === null) continue;
+    (seen.has(finding.id) ? rest : first).push({ ...finding, severity });
+    seen.add(finding.id);
+  }
+  rest.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+  return [...first, ...rest];
+}
+
+/**
  * The scan of a run with its settings applied: each finding gets its signal's severity (a signal switched off drops
  * its findings), then at most `MAX_INJECTION_FINDINGS_PER_FILE` per signal and file and `MAX_INJECTION_FINDINGS` in all
- * are kept, in id, path and line order; the rest are counted per signal and file. `cut` names the files whose added
- * text ran past the reader's bounds, `unscanned` the files in which an agent may read text the scan could not.
- * `sources` holds the tracked paths, which of them are links or submodules, and the whole text of the renamed files.
+ * are kept (`byPriority` says which) and listed in id, path and line order; the rest are counted per signal and file.
+ * `cut` names the files whose added text ran past the reader's bounds, `unscanned` the files in which an agent may read
+ * text the scan could not. `sources` holds the tracked paths, which of them are links or submodules, and the whole text
+ * of the renamed files.
  */
 export function detectInjection(
   diff: readonly DiffFile[],
@@ -581,9 +612,7 @@ export function detectInjection(
     if (entry === undefined) omitted.set(key, { id: finding.id, path: finding.path, count: 1 });
     else entry.count++;
   };
-  for (const finding of scan.findings) {
-    const severity = settings.severities[finding.id];
-    if (severity === null) continue;
+  for (const finding of byPriority(scan.findings, settings.severities)) {
     const key = `${finding.id}\u0000${finding.path}`;
     const seen = perFile.get(key) ?? 0;
     if (seen >= MAX_INJECTION_FINDINGS_PER_FILE || kept.length >= MAX_INJECTION_FINDINGS) {
@@ -591,10 +620,10 @@ export function detectInjection(
       continue;
     }
     perFile.set(key, seen + 1);
-    kept.push({ ...finding, severity });
+    kept.push(finding);
   }
   return {
-    signals: kept,
+    signals: sortFindings(kept),
     omitted: [...omitted.values()],
     cut: scan.cut,
     unscanned: unscannedFiles(scan.unread, settings.severities),

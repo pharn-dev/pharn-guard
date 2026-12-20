@@ -57,8 +57,8 @@ function encodes(word: string): boolean {
 }
 
 /**
- * The pattern of a line that sets an encoding; null when it counts as matching every path: a macro (`[attr]`), whatever
- * it is called, because a later line gives it to a file, and a pattern with an escape. Undefined for a line that sets
+ * The pattern of a line that sets an encoding; null when it counts as matching every path: a macro (`[attr]`, also in
+ * quotes), whatever it is called, because a later line gives it to a file, and a pattern with an escape. Undefined for a line that sets
  * none: a comment, an empty line, one with other attributes.
  */
 function encodedPattern(line: string): string | null | undefined {
@@ -74,12 +74,17 @@ function encodedPattern(line: string): string | null | undefined {
     }
     const close = line.indexOf('"', from + 1);
     if (close !== -1) {
-      return wordsOf(line.slice(close + 1)).some(encodes) ? line.slice(from + 1, close) : undefined;
+      return wordsOf(line.slice(close + 1)).some(encodes) ? unlessMacro(line.slice(from + 1, close)) : undefined;
     }
   }
   const [pattern = "", ...attributes] = wordsOf(line.slice(from));
   if (!attributes.some(encodes)) return undefined;
-  return pattern.startsWith("[attr]") || pattern.includes("\\") ? null : pattern;
+  return pattern.includes("\\") ? null : unlessMacro(pattern);
+}
+
+/** The pattern, or null when it names a macro: git takes `[attr]` at its start for one, in quotes too. */
+function unlessMacro(pattern: string): string | null {
+  return pattern.startsWith("[attr]") ? null : pattern;
 }
 
 /** The literal end of a pattern in one letter case: what follows the last wildcard of its last segment. */

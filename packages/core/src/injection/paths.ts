@@ -1,6 +1,7 @@
 import { compileGlob } from "../glob.js";
 import { INSTRUCTION_KINDS } from "../setup/instructions.js";
 import { type AgentSetupKind, classifySetupPath, isPlaceholderName, SETUP_RULES } from "../setup/scan.js";
+import { scanOnlyDir } from "./agentDirs.js";
 
 /**
  * Where each prompt-injection signal applies, by path only. Every check is a string or glob operation on the
@@ -80,38 +81,64 @@ const AGENT_DIR_RULES = SETUP_RULES.filter(
 );
 
 /**
- * The kind of the agent directory that starts at segment `at` and holds the file, or null. An agent directory is one or
- * two segments long, so each rule is asked about those and a stand-in for the rest: a walk over a path stays linear.
+ * Which agent files a path rule knows: all of them, or only those the scan knew before it had a list of its own
+ * (`agentDirs.ts`), so what an earlier run read. A link or a rename that brings older text to a file is judged by the
+ * second: text in a directory of the list may never have been read there.
+ */
+export type Knowledge = "now" | "before";
+
+/** An agent directory above a file: the kind it gives, and whether it holds skills. */
+interface AgentDir {
+  kind: string;
+  skills: boolean;
+}
+
+/**
+ * The agent directory that starts at segment `at` and holds the file, or null: one of the inventory's, else one only the
+ * scan knows (`agentDirs.ts`), whose label stands for a kind. An agent directory is one or two segments long, so each
+ * rule is asked about those and a stand-in for the rest: a walk over a path stays linear.
  * Asking at every segment finds a directory the inventory knows only at the repository root in a package or in vendored
  * code too, where a tool opened on that directory loads it, and one inside another (`.claude/rules/.claude/hooks/x.md`
  * is a hook to the inventory, and Claude Code loads it as a rule).
  */
-function agentDirAt(segments: readonly string[], at: number): AgentSetupKind | null {
+function agentDirAt(segments: readonly string[], at: number, known: Knowledge): AgentDir | null {
   const last = segments.length - 1;
-  if (at >= last) return null;
-  const below = at + 1 < last ? `${segments[at + 1]}/` : "";
+  // Every agent directory's name starts with a dot, so most segments need no more than this look.
+  if (at >= last || !(segments[at] as string).startsWith(".")) return null;
+  const dir = at + 1 < last ? `${segments[at]}/${segments[at + 1]}` : (segments[at] as string);
   const file = (segments[last] as string).endsWith(".instructions.md") ? "x.instructions.md" : "x";
-  const inside = `${segments[at]}/${below}${file}`;
-  return AGENT_DIR_RULES.find((rule) => rule.matches(inside))?.kind ?? null;
+  const kind = AGENT_DIR_RULES.find((rule) => rule.matches(`${dir}/${file}`))?.kind;
+  if (kind !== undefined) return { kind, skills: kind === "claude-skill" };
+  if (known === "before") return null;
+  // Of a tool's directory itself (`.agents/`), only the Markdown files directly in it or in a folder of it are loaded.
+  const own = at + 2 >= last && MARKDOWN_EXTENSIONS.has(extensionOf(segments[last] as string));
+  const listed = (at + 1 < last ? scanOnlyDir(dir) : null) ?? (own ? scanOnlyDir(segments[at] as string) : null);
+  return listed === null ? null : { kind: listed.label, skills: listed.skills };
 }
 
-/** Whether the file is the `SKILL.md` of a skill of the skill directory at `at`: the one file loaded by itself there. */
-function isSkillFile(segments: readonly string[], at: number): boolean {
-  return segments.length === at + 4 && segments[at + 3] === "SKILL.md";
+/**
+ * Whether a tool loads the file of the skill directory at `at` by itself: a `SKILL.md` at any depth, because Cursor,
+ * Continue and OpenCode look for skills in subfolders too, or a Markdown file directly in the directory, which OpenCode
+ * takes for a skill. Before, the scan knew only the `SKILL.md` of a directory's own skills.
+ */
+function isSkillFile(segments: readonly string[], at: number, known: Knowledge): boolean {
+  const name = segments[segments.length - 1] as string;
+  if (known === "before") return segments.length === at + 4 && name === "SKILL.md";
+  return name === "SKILL.md" || (segments.length === at + 3 && MARKDOWN_EXTENSIONS.has(extensionOf(name)));
 }
 
 /**
  * A predicate that is true when any of the globs matches the path, read only down to the outermost agent directory that
  * holds the file: `testdata/` and `test/` mean nothing inside `.claude/rules/`, whose files are loaded at any depth. The
- * files of a skill are loaded only when `SKILL.md` names them, so there only `SKILL.md` itself counts as held.
+ * files of a skill are loaded only when `SKILL.md` names them, so there only the skill's own file counts as held.
  */
-export function outsideAgentDirs(patterns: readonly string[]): (path: string) => boolean {
+export function outsideAgentDirs(patterns: readonly string[], known: Knowledge = "now"): (path: string) => boolean {
   const matches = anyGlob(patterns);
   return (path) => {
     const segments = usualSpelling(path).split("/");
     const at = segments.findIndex((_, i) => {
-      const kind = agentDirAt(segments, i);
-      return kind !== null && (kind !== "claude-skill" || isSkillFile(segments, i));
+      const dir = agentDirAt(segments, i, known);
+      return dir !== null && (!dir.skills || isSkillFile(segments, i, known));
     });
     if (at === -1) return matches(path);
     const above = path.split("/").slice(0, at + 1);
@@ -120,22 +147,24 @@ export function outsideAgentDirs(patterns: readonly string[]): (path: string) =>
 }
 
 const isExemptDir = outsideAgentDirs(DEFAULT_EXEMPT_DIRS);
+const wasExemptDir = outsideAgentDirs(DEFAULT_EXEMPT_DIRS, "before");
 const isExemptName = anyGlob(DEFAULT_EXEMPT_NAMES);
 
 /**
  * Whether a path is left out of every signal by default: under a fixture or test data directory, or named like a test
  * file, and in both cases not a file an agent loads. The diff reader (`keepInjectionText`) and the scan loop both use it.
  */
-export function isDefaultExemptPath(path: string): boolean {
-  return isExemptDir(path) || (isExemptName(path) && !isAgentLoaded(path));
+export function isDefaultExemptPath(path: string, known: Knowledge = "now"): boolean {
+  if (known === "before" ? wasExemptDir(path) : isExemptDir(path)) return true;
+  return isExemptName(path) && !isAgentLoaded(path, known);
 }
 
 /**
  * Whether an agent loads the file as instructions, whatever it is called: an agent instruction file
  * (`instructionKindOf` not null) or a file of a rules directory that is loaded whole.
  */
-function isAgentLoaded(path: string): boolean {
-  return instructionKindOf(path) !== null || isInLoadAllRulesDir(path);
+function isAgentLoaded(path: string, known: Knowledge = "now"): boolean {
+  return instructionKindOf(path, known) !== null || isInLoadAllRulesDir(path);
 }
 
 /** The instruction kind of a path spelled exactly as the inventory knows it, or null. */
@@ -145,16 +174,28 @@ function exactInstructionKindOf(path: string): AgentSetupKind | null {
 }
 
 /**
- * The instruction kind of a path, or null: the inventory's classification, limited to the instruction kinds, then the
- * agent directory that holds the file (`heldKindAt`). Letter case does not count, because macOS and Windows open
- * `.CursorRules` as `.cursorrules`. The path as written goes first: under a `Node_Modules/` the usual spelling alone
- * would lose the kind.
+ * The single files the inventory knows at the repository root only and a tool also loads from any folder below it. Devin
+ * reads `.windsurfrules` there (https://docs.devin.ai/cli/extensibility/rules). The others (`.cursorrules`, `.roorules`,
+ * `.rules` and so on) are read from the root of the opened project only.
  */
-export function instructionKindOf(path: string): AgentSetupKind | null {
+const NESTED_FILES: ReadonlyMap<string, AgentSetupKind> = new Map([[".windsurfrules", "windsurf-rules"]]);
+
+/**
+ * The instruction kind of a path, or null: the inventory's classification, limited to the instruction kinds, then the
+ * agent directory that holds the file (`heldKindAt`), whose label stands for a kind when only the scan knows it. Letter
+ * case does not count, because macOS and Windows open `.CursorRules` as `.cursorrules`. The path as written goes first:
+ * under a `Node_Modules/` the usual spelling alone would lose the kind.
+ */
+export function instructionKindOf(path: string, known: Knowledge = "now"): string | null {
   const usual = usualSpelling(path);
-  const kind = exactInstructionKindOf(path) ?? exactInstructionKindOf(usual);
+  const segments = usual.split("/");
+  const kind =
+    exactInstructionKindOf(path) ??
+    exactInstructionKindOf(usual) ??
+    (known === "before" ? null : NESTED_FILES.get(segments[segments.length - 1] as string)) ??
+    null;
   if (kind !== null) return kind;
-  const file = agentFileOf(path, usual.split("/"));
+  const file = agentFileOf(path, segments, known);
   for (let at = 0; at < file.segments.length; at++) {
     const held = heldKindAt(file, at);
     if (held !== null) return held;
@@ -165,6 +206,7 @@ export function instructionKindOf(path: string): AgentSetupKind | null {
 /** A path split for a walk, with what does not depend on the place in it. */
 interface AgentFile {
   segments: readonly string[];
+  known: Knowledge;
   /** Whether a tool reads the file whatever its name: Markdown, or in a directory that is loaded whole. */
   readable: boolean;
   /** Whether the inventory takes the name for a placeholder: a README or a dot-file. */
@@ -174,10 +216,11 @@ interface AgentFile {
 }
 
 /** `segments` is the path in the spelling the walk compares. */
-function agentFileOf(path: string, segments: readonly string[]): AgentFile {
+function agentFileOf(path: string, segments: readonly string[], known: Knowledge): AgentFile {
   const written = path.split("/");
   return {
     segments,
+    known,
     readable: MARKDOWN_EXTENSIONS.has(extensionOf(path)) || isInLoadAllRulesDir(path),
     placeholder: isPlaceholderName(written[written.length - 1] as string),
     lastNodeModules: written.lastIndexOf("node_modules"),
@@ -187,13 +230,13 @@ function agentFileOf(path: string, segments: readonly string[]): AgentFile {
 /**
  * The kind the agent directory at segment `at` gives the file, or null. The inventory gives none to a placeholder and to
  * a file below a `node_modules`; the tools load such a file all the same when it is Markdown, and every file of a
- * directory they load whole. In a skill directory only `SKILL.md` is loaded by itself.
+ * directory they load whole. In a skill directory only the skill's own file is loaded by itself (`isSkillFile`).
  */
-function heldKindAt(file: AgentFile, at: number): AgentSetupKind | null {
-  const kind = agentDirAt(file.segments, at);
-  if (kind === null) return null;
-  if (!file.placeholder && file.lastNodeModules < at) return kind;
-  return (kind === "claude-skill" ? isSkillFile(file.segments, at) : file.readable) ? kind : null;
+function heldKindAt(file: AgentFile, at: number): string | null {
+  const dir = agentDirAt(file.segments, at, file.known);
+  if (dir === null) return null;
+  if (!file.placeholder && file.lastNodeModules < at) return dir.kind;
+  return (dir.skills ? isSkillFile(file.segments, at, file.known) : file.readable) ? dir.kind : null;
 }
 
 /**
@@ -203,8 +246,12 @@ function heldKindAt(file: AgentFile, at: number): AgentSetupKind | null {
  * only a folder of it (`vendor/x/.cursor/rules/dist/a.mdc`). One pass: a file outside an agent directory is known by its
  * name and at most its parent directory.
  */
-function findVendored(path: string, segments: readonly string[]): { dir: string; kind: AgentSetupKind } | null {
-  const file = agentFileOf(path, segments);
+function findVendored(
+  path: string,
+  segments: readonly string[],
+  known: Knowledge,
+): { dir: string; kind: string } | null {
+  const file = agentFileOf(path, segments, known);
   const last = segments.length - 1;
   let dir: string | null = null;
   for (let at = 0; at <= last; at++) {
@@ -224,20 +271,25 @@ function findVendored(path: string, segments: readonly string[]): { dir: string;
  * The vendored directory and instruction kind of a path that is an instruction file inside vendored code, or null, in
  * any letter case (the directory is given as `VENDORED_DIRS` spells it).
  */
-export function vendoredInstruction(path: string): { dir: string; kind: AgentSetupKind } | null {
-  return findVendored(path, usualSpelling(path).split("/"));
+export function vendoredInstruction(path: string, known: Knowledge = "now"): { dir: string; kind: string } | null {
+  return findVendored(path, usualSpelling(path).split("/"), known);
 }
 
 /**
  * Whether a rename makes the file at `path`, a vendored instruction file, one. Not when the old path already was one,
- * except where nothing reported it, on an exempt path, and where only the new path is spelled exactly: Linux does not
- * open the old one. The agent file's own spelling is compared apart from the vendored directory's, because either can
+ * except where nothing reported it, on a path `earlier` exempts (an app policy's exemptions included) or does not know
+ * (`KnownRules`), and where only the new path is spelled exactly: Linux does not open the old one. The agent file's own spelling is compared apart from the vendored directory's, because either can
  * become exact while the other stays in another letter case.
  */
-export function isRenamedIntoVendored(oldPath: string, path: string): boolean {
-  if (vendoredInstruction(oldPath) === null || isDefaultExemptPath(oldPath)) return true;
+export function isRenamedIntoVendored(
+  oldPath: string,
+  path: string,
+  earlier: { known: Knowledge; exempt: (path: string) => boolean },
+): boolean {
+  const { known, exempt } = earlier;
+  if (vendoredInstruction(oldPath, known) === null || exempt(oldPath)) return true;
   const becomesExact = (spell: (segment: string) => string): boolean => {
-    const isExact = (p: string): boolean => findVendored(p, p.split("/").map(spell)) !== null;
+    const isExact = (p: string): boolean => findVendored(p, p.split("/").map(spell), known) !== null;
     return !isExact(oldPath) && isExact(path);
   };
   return becomesExact((segment) => segment) || becomesExact(usualVendoredName);
@@ -276,8 +328,8 @@ export function isPriorityInjectionPath(path: string): boolean {
 }
 
 /** Whether PI02 reads the file as Markdown: a Markdown extension, or an instruction file of any extension. */
-export function isMarkdownPath(path: string): boolean {
-  return MARKDOWN_EXTENSIONS.has(extensionOf(path)) || instructionKindOf(path) !== null;
+export function isMarkdownPath(path: string, known: Knowledge = "now"): boolean {
+  return MARKDOWN_EXTENSIONS.has(extensionOf(path)) || instructionKindOf(path, known) !== null;
 }
 
 /**
@@ -338,16 +390,26 @@ function isInLoadAllRulesDir(path: string): boolean {
  * otherwise for a Markdown file (every extension PI02 reads), an agent instruction file, or one inside a vendored
  * directory, whose kind the root classification does not see. Letter case does not count.
  */
-export function isUnscannedReportedPath(path: string): boolean {
+export function isUnscannedReportedPath(path: string, known: Knowledge = "now"): boolean {
   if (isInLoadAllRulesDir(path)) return true;
   if (NON_TEXT_EXTENSIONS.has(extensionOf(path))) return false;
-  return isMarkdownPath(path) || vendoredInstruction(path) !== null;
+  return isMarkdownPath(path, known) || vendoredInstruction(path, known) !== null;
 }
 
 /** Whether a line-start phrase (PH22) counts in the file: Markdown, plain text and other prose, or no extension. */
 export function isProsePath(path: string): boolean {
   const extension = extensionOf(path);
   return extension === "" || PROSE_EXTENSIONS.has(extension) || isMarkdownPath(path);
+}
+
+/** Whether the outermost agent directory above the file holds skills. */
+export function isInSkillDir(path: string): boolean {
+  const segments = usualSpelling(path).split("/");
+  for (let at = 0; at < segments.length; at++) {
+    const dir = agentDirAt(segments, at, "now");
+    if (dir !== null) return dir.skills;
+  }
+  return false;
 }
 
 /** Whether the file name has a Markdown extension, in any letter case. */

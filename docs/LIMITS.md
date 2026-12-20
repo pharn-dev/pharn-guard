@@ -2484,7 +2484,7 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
   `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's
   exemptions; files under `.clinerules/skills/`, spelled exactly so, follow
-  the rule of the other agent directories. An agent file the inventory does not know (`.roomodes`,
+  the rule of the other agent directories. An agent file neither the inventory nor the scan knows (`.roomodes`,
   `.clinerules-<mode>`, a script in the `node_modules/` of a skill) gives no message.
 - **Git LFS pointers.** A pointer is reported for the same files only (`notes.txt filter=lfs` gives no message). That
   includes a data file of a skill (`.claude/skills/x/data.csv`): commit it as text, or exempt it in an app policy. A
@@ -2508,8 +2508,8 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   `docs/claude.md` for an `AGENTS.md` or a `CLAUDE.md`: PI04 warns about a long base64 or hex run in it, and PI05 when
   the change adds one under a vendored directory (documentation built into `dist/` included). The exempt directories,
   `test/`, the locale directories and an app policy's globs are compared exactly, so `Fixtures/` is scanned. The setup
-  inventory and the other checks of agent files compare names exactly too. Other spellings a file system may take for the same name are not known (a Windows short name such as
-  `AGENTS~1.MD`, a trailing dot or space).
+  inventory and the other checks of agent files compare names exactly too. Other spellings a file system may take for
+  the same name are not known (a Windows short name such as `AGENTS~1.MD`, a trailing dot or space).
 - **Text that reaches an agent file without an added line.** `INJECTION_TEXT_UNSCANNED` names a symbolic link, a
   submodule, a rename and a `working-tree-encoding` attribute that put text in an agent instruction or Markdown file.
   They are judged from the diff, the tracked paths and their modes; no file is opened. What is missed:
@@ -2519,8 +2519,8 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
     merged earlier inside a skill is not judged again when a later change links to that skill, and neither is one that a
     change moves to a path that is no agent's.
   - **A submodule elsewhere.** One at `vendor/lib` gives no message, also when it holds an `AGENTS.md`.
-  - **A skill's script or data file behind a linked directory.** `.claude/skills/x` may lead to `.agents/skills/x`,
-    and `.claude/skills/x/run.sh` to `scripts/run.sh`. Files without a Markdown extension are then named only when the
+  - **A skill's script or data file behind a linked directory.** `.claude/skills/x` may lead to `shared/skills/x`, a
+    directory no tool loads by itself, and `.claude/skills/x/run.sh` to `scripts/run.sh`. Files without a Markdown extension are then named only when the
     same change hides them or when they are under an exempt directory (`fixtures/`). A test file there is not scanned,
     because its name exempts it where it stands. An agent opens such a file only when scanned text tells it to.
   - **PI04.** A page linked to an instruction file's name is not read again for long encoded runs. A page renamed to one
@@ -2537,6 +2537,9 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
     linked to a file of another kind (`README.md` to `README.rst`), and a link to a directory of commands or rules that
     also holds files of other kinds;
   - a link to another link of an earlier change (link to the directory itself), and links that lead back to themselves;
+  - a link to a folder of rules, commands or agents that holds a submodule or a link of an earlier change anywhere below
+    it, unless that link has a name an earlier run judged (`a.md`, outside the exempt directories); below a skill
+    directory a link without a Markdown extension passes;
   - as a warning only, a link to a skill whose directory has a name PI03 leaves out (`.claude/skills/test` to
     `.agents/skills/test`): the skill's `SKILL.md` was not read for phrases where it stands;
   - an encoding whose pattern does not end in a file name or extension (`win/*`; write `win/*.ps1`), or that a macro
@@ -2545,7 +2548,10 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
     Shift-JIS, that starts with a CJK character;
   - a Markdown file converted from UTF-16 to UTF-8: git shows a file as binary when either side has a NUL byte. Add a
     line for it to `.gitattributes` in the same change (`docs/a.md diff`), and the scan reads the new text;
-  - links to directories that hold more than 200,000 tracked files in all, and more than 8 new links in a row.
+  - a link from an ordinary path to an earlier link in an exempt directory (`fixtures/x/link`), when the repository keeps
+    an agent file there: only the earlier link's mode is known, and no run judged it;
+  - links to directories that hold more than 200,000 tracked files in all or 20,000,000 characters of their paths, and
+    more than 8 new links in a row.
 - **Hidden Markdown is a short list.** PI02 reads HTML comments, reference definitions and quoted link titles. Image alt
   text, `<details>` blocks, HTML attributes, CSS that hides text, white-on-white text, zero-size fonts and footnotes
   are not treated as hidden; their text is still read by PI03.
@@ -2562,11 +2568,23 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   (`.claude/rules/testdata/x.md`, `.claude/rules/test/x.md`). They do anywhere else: an instruction file under
   `fixtures/`, `__fixtures__/` or `testdata/` (an `AGENTS.md` there that an agent working in that directory reads) is not
   scanned, one under `test/` is not read for phrases, and neither is the test data of a skill scanned
-  (`.claude/skills/x/testdata/`), apart from the `SKILL.md` of a skill that has such a name itself
+  (`.claude/skills/x/testdata/`), apart from a `SKILL.md`, which counts at any depth
   (`.claude/skills/testdata/SKILL.md`). An app policy's `injection.exempt` applies to every file.
 - **A skill's other files.** A README or a dot-file of a skill (`.claude/skills/x/README.md`) has no kind, so PI04 does
   not read it and PI05 does not flag it in a vendored directory; a script in the `node_modules/` of a skill has none either.
-- **Vendored directories by name.** PI05 knows six directory names and the inventory's instruction kinds; an
+- **Agent files nobody listed.** The scan knows the inventory's files and the directories of
+  [its own list](checks/prompt-injection.md), each named by the tool's documentation or source in December 2026. The list
+  is not complete: the folders of other tools are not in it. Such a folder, one a tool starts to load later, and one set
+  in a tool's configuration is like any other: PI01 and PI03 read its
+  files, and PI02 the Markdown ones, unless a test-file name or a test data directory exempts them. Single files with a
+  name of their own (`.junie/playbook.md`, `.augment/SYSTEM.md`, `.windsurf/global_rules.md`, `AGENT.md`) are read as
+  Markdown, so PI04 does not read them and PI05 does not flag them, and scripts (`.claude/workflows/`, hooks) as code.
+- **Single files below the root.** `.cursorrules`, `.clinerules` as a file, `.roorules`, `.rules`, `.continuerules`,
+  `.augment-guidelines`, `.junie/guidelines.md` and `.github/copilot-instructions.md` count as agent files at the
+  repository root and in vendored code only, because their tools read them from the root of the opened project. Someone
+  who opens `packages/a` as a project of its own loads `packages/a/.cursorrules`: PI01 and PI03 read it, PI02 and PI04 do
+  not, and no message says when its text cannot be read. `.windsurfrules` counts in any folder, as Devin loads it.
+- **Vendored directories by name.** PI05 knows six directory names and the agent files PI04 reads; an
   instruction file under another vendoring layout (`external/`, `deps/`, a git submodule) is not flagged, and a modified
   one in a vendored directory is not either (only added or renamed-in files).
 - **Caps.** The scan keeps the first 50,000 added lines of a file and two budgets of 8,000,000 characters of added
@@ -2580,7 +2598,8 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   the check for that reason; split the change. The rarer Markdown extensions (`.mdown`, `.mkd`), plain text, and a
   README or dot-file without a Markdown extension in an agent directory that is not loaded whole
   (`.claude/rules/README.txt`) count against the budget for other files, so a cut there only warns. At most 20 findings
-  per signal and file and 200 in all are listed; the messages count the rest.
+  per signal and file and 200 in all are listed, one of each signal first and then the highest severity; the messages
+  count the rest.
   At most 100 of a policy's phrases are matched. For a `file:` policy united with the copy at the base commit, the base
   copy's phrases are kept first and the pull request's own additions fill what is left, so a pull request cannot push
   the base's phrases out by adding phrases that sort earlier; only a base copy with more than 100 phrases loses some.
