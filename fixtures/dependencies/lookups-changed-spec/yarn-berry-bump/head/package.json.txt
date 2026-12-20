@@ -1,0 +1,17 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "corp-ui": "^1.0.0",
+    "corp-utils": "^1.1.0",
+    "debug": "~4.4.0",
+    "kleur": "npm:picocolors@^1.1.0",
+    "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"
+  },
+  "resolutions": {
+    "ms": "npm:ms@^2.1.0"
+  }
+}

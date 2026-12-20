@@ -179,3 +179,37 @@ describe("action: the lookups ask for the package an added spec installs", { tim
     }
   });
 });
+
+// An existing dependency pointed at another package. The retargeted fixtures hold private names beside the public ones, and
+// the `-bump` ones change versions only (`workspace:*` to a range included), so they must cause no request at all.
+describe("action: the lookups ask for the other package a changed spec installs", { timeout: 120_000 }, () => {
+  const named = ["fresh-alias", "fresh-override", "fresh-own", "fresh-url"].map(npm);
+  const hostless = ["fresh-alias", "fresh-override", "fresh-url"].map(npm);
+  const managers: Array<[string, string[]]> = [
+    ["npm", named],
+    ["yarn-classic", named],
+    ["pnpm", hostless],
+    ["yarn-berry", hostless],
+  ];
+  for (const [manager, expected] of managers) {
+    it(`${manager}: requests each such package once, no private name, and nothing for a version change`, async () => {
+      const retargeted = repository(`lookups-changed-spec/${manager}`);
+      for (const inputs of [{}, { "dependency-allowed-hosts": HOST }]) {
+        const { report, calls } = await actionRun(retargeted, inputs);
+        expect(calls).toEqual(expected);
+        expect(report.verdict).toBe("fail");
+        expect(report.dependencies?.lookups).toBe("done");
+        expect(report.dependencies?.signals.filter((s) => s.id === "D01")).toHaveLength(expected.length);
+      }
+      const off = await actionRun(retargeted, { dependencies: "auto" });
+      expect(off.calls).toEqual([]);
+      const bump = await actionRun(repository(`lookups-changed-spec/${manager}-bump`), {
+        "dependency-allowed-hosts": HOST,
+      });
+      expect(bump.calls).toEqual([]);
+      expect(bump.report.dependencies?.lookups).toBe("done");
+      expect(bump.report.dependencies?.signals).toEqual([]);
+      expect(bump.reads.some((input) => input.includes(UI))).toBe(false);
+    });
+  }
+});

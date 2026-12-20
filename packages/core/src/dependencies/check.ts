@@ -4,10 +4,11 @@ import type { TestSourceDropReason, TestSourceSide, TestSources } from "../testS
 import { byCodeUnit, cutCodePoints, detailWithPath, MAX_DETAIL_CHARS } from "../text.js";
 import { governs, lockChanges, manifestChanges, recordsDependency, relativeDir } from "./compare.js";
 import {
+  type AddedDependency,
   type DependencyLookups,
   dependenciesByLookup,
   type GoverningLock,
-  lookupNames,
+  newLookupNames,
   type PlannedLookup,
   planLookups,
 } from "./lookup.js";
@@ -128,12 +129,13 @@ interface Analysis {
   signals: DependencySignal[];
   unread: Map<string, DependencyUnreadReason>;
   /**
-   * The dependencies the pull request added, for the lookups (D01 to D03), less those of a manifest D04 blocks because
-   * the untouched lockfile beside it, which is not read, did not change (CORE-1248), and less those a lockfile links to
-   * a workspace package of the repository (see `provenSibling`). `locks` say how the manifest's package manager reads an
-   * `npm:` spec with no package name.
+   * The dependencies the pull request added, and those whose spec it changed, for the lookups (D01 to D03;
+   * `newLookupNames` says which names of a changed one count), less those of a manifest D04 blocks because the untouched
+   * lockfile beside it, which is not read, did not change (CORE-1248), and less those a lockfile links to a workspace
+   * package of the repository (see `provenSibling`). `locks` say how the manifest's package manager reads an `npm:` spec
+   * with no package name.
    */
-  added: Array<{ ecosystem: DependencyEcosystem; dep: ManifestDependency; path: string; locks: GoverningLock[] }>;
+  added: Array<AddedDependency & { path: string }>;
   /**
    * The names (`ecosystem:name`) a lockfile read at HEAD resolves outside the public registries, in any entry, new or
    * unchanged, and not also on one by an explicit URL: the lookups leave them out, so a private name never reaches a
@@ -234,12 +236,14 @@ function analyze(
     if (source.kind === "url" && !source.allowed) return true;
     return entry.artifacts?.some((file) => !file.allowed && !onAllowedHost(file.url)) ?? false;
   };
-  const excluded = new Set<ParsedLockfile>();
-  const excludeFromLookups = (eco: DependencyEcosystem, lock: ParsedLockfile): void => {
-    if (excluded.has(lock)) return;
-    excluded.add(lock);
+  // Returns the names the lockfile installs from an explicit public registry URL.
+  const excluded = new Map<ParsedLockfile, ReadonlySet<string>>();
+  const excludeFromLookups = (eco: DependencyEcosystem, lock: ParsedLockfile): ReadonlySet<string> => {
+    const known = excluded.get(lock);
+    if (known !== undefined) return known;
     const off = new Set<string>();
     const proven = new Set<string>();
+    excluded.set(lock, proven);
     for (const entry of lock.entries) {
       const name = entry.name === null || eco === "npm" ? entry.name : normalizePypiName(entry.name);
       if (resolvedOffRegistry(entry)) {
@@ -252,6 +256,7 @@ function analyze(
     }
     // Per lockfile: a public copy in one lockfile never releases a name another resolves privately.
     for (const name of off) if (!proven.has(name)) analysis.offRegistry.add(`${eco}:${name}`);
+    return proven;
   };
   // `named`: whether a file that cannot be read is named in `unread`. A lockfile read only for the names the lookups
   // leave out is not: a change D04 does not judge must not fail on it, and its names are then looked up. Its reason
@@ -330,7 +335,11 @@ function analyze(
     }
     // Filled below, once the lockfiles that govern the manifest are read.
     const locks: GoverningLock[] = [];
+    const onRegistry: Array<ReadonlySet<string>> = [];
     for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
+    for (const [dep, was] of changes.was) {
+      analysis.added.push({ ecosystem: eco, dep, path, locks, changed: { was, onRegistry } });
+    }
 
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
     if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
@@ -348,8 +357,11 @@ function analyze(
       if (lockKind === null) continue;
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
       const lock = needed ? (read("head", lockPath, lockKind, judged) as ParsedLockfile | null) : null;
-      if (lock !== null) excludeFromLookups(lockKind.ecosystem, lock);
-      if (eco === "npm" && mayGovern(lockPath, lock, path)) locks.push(...lockReadings(lockPath, lockKind, lock));
+      const proven = lock === null ? null : excludeFromLookups(lockKind.ecosystem, lock);
+      if (mayGovern(lockPath, lock, path)) {
+        if (proven !== null) onRegistry.push(proven);
+        if (eco === "npm") locks.push(...lockReadings(lockPath, lockKind, lock));
+      }
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
@@ -469,10 +481,11 @@ function analyze(
   function provenSibling(
     path: string,
     format: "package-json" | "pyproject",
-    { ecosystem, dep, locks: governing }: Analysis["added"][number],
+    added: Analysis["added"][number],
     locks: ReadonlyArray<{ head: WorkspaceLinks; base: WorkspaceLinks }>,
   ): boolean {
-    const asked = lookupNames(ecosystem, dep, governing);
+    const { ecosystem, dep } = added;
+    const asked = newLookupNames(added);
     // An alias and a URL ask a registry by name, and no lockfile records a build requirement.
     if (asked.length !== 1 || asked[0]?.from !== "own" || dep.section === BUILD_REQUIRES_SECTION) return false;
     const name = asked[0].name;

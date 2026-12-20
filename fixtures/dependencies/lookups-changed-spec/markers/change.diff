@@ -1,0 +1,12 @@
+diff --git a/requirements.txt b/requirements.txt
+index 8e17f5e..72b7f4a 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1,5 +1,5 @@
+ key @ https://files.pythonhosted.org/packages/aa/bb/cc/key-1.0.tar.gz ; python_version < "3.9"
+ key==2.0 ; python_version >= "3.9"
+-foo @ https://files.pythonhosted.org/packages/aa/bb/cc/foo-1.0.tar.gz ; python_version < "3.9"
++foo @ https://files.pythonhosted.org/packages/aa/bb/cc/evil-1.0.tar.gz ; python_version < "3.9"
+ foo==2.0 ; python_version >= "3.9"
+-idna==3.9
++idna==3.10

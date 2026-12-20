@@ -1,0 +1,104 @@
+diff --git a/package.json b/package.json
+index e78d691..6b30b3f 100644
+--- a/package.json
++++ b/package.json
+@@ -5,13 +5,13 @@
+     "packages/*"
+   ],
+   "dependencies": {
+-    "corp-ui": "workspace:*",
+-    "corp-utils": "^1.0.0",
+-    "debug": "^4.3.0",
+-    "kleur": "npm:picocolors@^1.0.0",
+-    "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz"
++    "corp-ui": "^1.0.0",
++    "corp-utils": "^1.1.0",
++    "debug": "~4.4.0",
++    "kleur": "npm:picocolors@^1.1.0",
++    "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"
+   },
+   "resolutions": {
+-    "ms": "^2.0.0"
++    "ms": "npm:ms@^2.1.0"
+   }
+ }
+diff --git a/yarn.lock b/yarn.lock
+index 68ecd8d..319b4ae 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -5,22 +5,22 @@ __metadata:
+   version: 8
+   cacheKey: 10c0
+ 
+-"corp-ui@workspace:*, corp-ui@workspace:packages/ui":
++"corp-ui@npm:^1.0.0, corp-ui@workspace:packages/ui":
+   version: 0.0.0-use.local
+   resolution: "corp-ui@workspace:packages/ui"
+   languageName: unknown
+   linkType: soft
+ 
+-"corp-utils@npm:^1.0.0":
+-  version: 1.0.0
+-  resolution: "corp-utils@npm:1.0.0"
++"corp-utils@npm:^1.1.0":
++  version: 1.1.0
++  resolution: "corp-utils@npm:1.1.0"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+ 
+-"debug@npm:^4.3.0":
+-  version: 4.3.4
+-  resolution: "debug@npm:4.3.4"
++"debug@npm:~4.4.0":
++  version: 4.4.0
++  resolution: "debug@npm:4.4.0"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+@@ -29,31 +29,31 @@ __metadata:
+   version: 0.0.0-use.local
+   resolution: "demo@workspace:."
+   dependencies:
+-    corp-ui: "workspace:*"
+-    corp-utils: "npm:^1.0.0"
+-    debug: "npm:^4.3.0"
+-    kleur: "npm:picocolors@^1.0.0"
+-    left-pad: "https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz"
++    corp-ui: "npm:^1.0.0"
++    corp-utils: "npm:^1.1.0"
++    debug: "npm:~4.4.0"
++    kleur: "npm:picocolors@^1.1.0"
++    left-pad: "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"
+   languageName: unknown
+   linkType: soft
+ 
+-"kleur@npm:picocolors@^1.0.0":
+-  version: 1.0.0
+-  resolution: "picocolors@npm:1.0.0"
++"kleur@npm:picocolors@^1.1.0":
++  version: 1.1.0
++  resolution: "picocolors@npm:1.1.0"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+ 
+-"left-pad@https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz":
+-  version: 1.2.0
+-  resolution: "left-pad@https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz"
++"left-pad@https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz":
++  version: 1.3.0
++  resolution: "left-pad@https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+ 
+-"ms@npm:^2.0.0":
+-  version: 2.0.0
+-  resolution: "ms@npm:2.0.0"
++"ms@npm:ms@^2.1.0":
++  version: 2.1.0
++  resolution: "ms@npm:2.1.0"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
