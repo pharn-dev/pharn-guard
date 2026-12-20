@@ -9,6 +9,20 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+### Changed
+
+### Security
+
+## [0.17.0] - 2026-12-20
+
+This release adds, all optional: the swap check (`pharn-guard test --swap-check`, the `swap-report` input and `--swap-report`, the report's
+`swapCheck`), org policy rule P15, the incidents a pull request fixes (`meta.fixes`), and `schema/fix-task.v1.json`. It adds four message
+codes (`SWAP_CHECK_RESULT`, `SWAP_REPORT_UNUSABLE`, `POLICY_P15`, `INJECTION_TEXT_UNSCANNED`). Without the new flags, input and policy key
+the report has none of the new fields, and the reports of the golden fixtures are byte-identical to 0.16.0's apart from `tool.version`.
+The review fixes below change what a check finds: several make a change that passed before fail, and each says so.
+
+### Added
+
 - `schema/fix-task.v1.json` defines the fix task once, for a production incident (written by pharn-app) and for a
   finding of a report (written by pharn-loop's converter); pharn-loop reads both. `source` decides which closed
   variant applies, every string has a grammar or a length cap, free text appears only in a nonce-fenced `untrusted`
@@ -35,7 +49,16 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `swap-report` input read the file into the report's new optional `swapCheck`, with the new codes
   `SWAP_CHECK_RESULT` (info) and `SWAP_REPORT_UNUSABLE` (warn). A `proof` is evidence for a reviewer, never a pass:
   the verdict does not change with it (`docs/output.md` Swap check, `docs/cli.md`, `docs/action.md`, `docs/LIMITS.md`
-  Swap check, `docs/THREAT-MODEL.md` A13, C13 and residual 53). Without the flags and the input every report is
+  Swap check, `docs/THREAT-MODEL.md` A13, C13 and residual 53). The check removes its base tree without `git worktree prune`, which acts on the whole repository and would drop the
+  record and the index of any other worktree whose directory is missing at that moment, one of your own that was moved
+  away or sits on a disk that is not mounted. It removes git's record of its own base tree only (and of any worktree
+  added inside the directory made for it), by the path exactly as git recorded it, so the record also goes when its
+  directory is already gone or `$RUNNER_TEMP` runs through a symbolic link. It deletes the tree's directory itself, at the
+  real path it had when it was made, and never asks git to remove the tree by another spelling: with `$RUNNER_TEMP` through
+  a link (or the macOS temp directory), git followed a link the base run left at the tree's path and deleted a user's
+  worktree. A relative `$RUNNER_TEMP` is resolved from the current directory before the tree is made. pharn-loop
+  (CORE-685), which sets `$RUNNER_TEMP` and cleans its own worktrees without pruning, needs this (`docs/cli.md`,
+  `docs/THREAT-MODEL.md` C13). Without the flags and the input every report is
   byte-identical.
 - Org policy rule P15, a fix pull request must change a test that exercises what it changes (CORE-470; a named
   exception to the feature freeze, DECISIONS 2026-12-16). Off by default: `policy.rules.P15` (`block`, `warn`, `info`
@@ -144,18 +167,6 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   on P08 named no rule and gave no hint, and with 20 blocking P08 findings a P09 warning past them was only counted and
   `POLICY_P09` was hidden. A rule's message is now left out only while the Policy section lists at least one finding
   of that rule. `report.json`, the verdict and the message codes are unchanged (`docs/policy.md`).
-- The swap check (`pharn-guard test --swap-check`, unreleased, CORE-786) no longer runs `git worktree prune` when it
-  removes its base tree. A prune acts on the whole repository: it dropped the record and the index, with whatever was
-  staged in it, of every worktree whose directory was missing at that moment, such as one of your own worktrees moved
-  away or on a disk that is not mounted. The check now removes git's record of its own base tree only (and of any
-  worktree added inside the directory made for it), by the path exactly as git recorded it, matched with the symbolic
-  links above it resolved, so the record also goes when its directory is already gone or `$RUNNER_TEMP` runs through a
-  link. The check removes the tree's directory itself, at the real path it had when it was made, and never asks git to
-  remove the tree by another spelling: with `$RUNNER_TEMP` through a link (or the macOS temp directory), git found a
-  link the base run left at the tree's path by its target and deleted that worktree, a user's included. A relative
-  `$RUNNER_TEMP` is resolved from the current directory before the tree is made, as `mkdtemp` reads it; git read it
-  from the repository root. pharn-loop (CORE-685), which sets `$RUNNER_TEMP` and cleans its own worktrees without
-  pruning, needs this (`docs/cli.md`, `docs/THREAT-MODEL.md` C13).
 
 - A D04 lockfile-drift finding whose lockfile sits under a long directory path no longer writes a `detail` over the 300
   characters `schema/report.v2.json` allows, which made the report fail validation at
