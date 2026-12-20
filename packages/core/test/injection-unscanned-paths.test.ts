@@ -16,7 +16,7 @@ const REPORTED = [
   ".Claude/skills/x/run.sh",
   ".ClineRules/x",
   "Vendor/x/.CursorRules",
-  // Only the path as written is an instruction file here: below a `node_modules` the last 8 segments are classified.
+  // A skill's script below a `node_modules`, in another letter case: an instruction file of vendored code.
   "Node_Modules/x/.claude/skills/a/b/c/d/e/f/run.sh",
   ".roo/rules/README",
   ".roo/rules/.hidden",
@@ -31,6 +31,10 @@ const REPORTED = [
   ".clinerules/Skills/x.png",
   ".clinerules/SKILLS/a/README",
   ".roo/rules/.ds_store",
+  // A README, a file called only `.md` and a root-only directory in a package: the tools load them too.
+  ".claude/rules/README.md",
+  ".claude/rules/.md",
+  "packages/a/.windsurf/rules/notes",
 ];
 
 const NOT_REPORTED = [
@@ -66,14 +70,13 @@ describe("isDefaultExemptPath", () => {
     ".clinerules/README.test.txt",
     ".roo/rules/.a.spec.md",
     ".roo/rules-code/README.test.png",
+    // Roo Code loads the files below its rules directory too, so a `testdata/` there does not leave one out.
+    ".roo/rules/testdata/a.md",
   ])("is false for %s", (path) => {
     expect(isDefaultExemptPath(path)).toBe(false);
   });
 
-  it.each(["src/a.test.ts", "docs/x.test.md", "fixtures/.clinerules/a", ".roo/rules/testdata/a.md"])(
-    "is true for %s",
-    (path) => {
-      expect(isDefaultExemptPath(path)).toBe(true);
-    },
-  );
+  it.each(["src/a.test.ts", "docs/x.test.md", "fixtures/.clinerules/a"])("is true for %s", (path) => {
+    expect(isDefaultExemptPath(path)).toBe(true);
+  });
 });

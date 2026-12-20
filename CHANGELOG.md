@@ -215,6 +215,20 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - A test-file name no longer keeps two kinds of agent files out of the prompt-injection scan: an instruction file in
   another letter case (`.Claude/commands/x.spec.md`), and a README or dot-file in a rules directory that Roo Code or
   Cline loads whole (`.clinerules/README.test.txt`).
+- The prompt-injection scan reads several kinds of agent files it passed over without a message. **A change that passed
+  before can fail now.** A Markdown README or dot-file of an agent directory that is named like a test file
+  (`.claude/rules/README.test.md`) was exempt, although Claude Code loads every `.md` file there. So was every file of a
+  `testdata/` or `__fixtures__/` directory inside an agent directory (`.claude/rules/testdata/x.md`) and the `SKILL.md` of
+  a skill with such a name; `fixtures/AGENTS.md` and the test data of a skill in `.claude/skills/` stay exempt. And PI02,
+  PI04 and PI05 now know an agent file in any letter case (`.CursorRules`, `Vendor/x/.cursorrules`), as macOS and Windows
+  open it, and a cut in one is an `error`, not a warning. A page named `docs/agents.md` counts as an `AGENTS.md` for PI04
+  and PI05.
+- The prompt-injection scan finds an agent directory in a package and in vendored code too, where it knew some only at the
+  repository root, and PI05 no longer stops at 8 folders below a vendored directory. PI04 and PI05 also count a README of
+  an agent directory (`.claude/rules/README.md`), and `test/` and locale directories inside an agent directory no longer
+  leave PI03 out (`.claude/rules/test/x.md`).
+- A policy that gives PI03 a higher severity than PI02 applies to a phrase in hidden Markdown too. PI02 took such a line
+  for itself, so with PI03 at `block` the check only warned, and said nothing with PI02 `off`.
 - `git diff` passes `--no-textconv`, so a `textconv` program from the machine's git config no longer runs on the
   change's files and the gate no longer measures its output. A `.gitattributes` line in the change could pick such a
   driver; one that dropped the added lines made an uncovered change pass with `NO_COVERABLE_CHANGES`.

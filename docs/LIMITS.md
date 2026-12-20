@@ -2482,8 +2482,8 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   (`.claude/skills/x/data.png`), and point to it from a line that is scanned. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
-  `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store`, the exempt directories
-  (`.roo/rules/testdata/`) and an app policy's exemptions; files under `.clinerules/skills/`, spelled exactly so, follow
+  `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's
+  exemptions; files under `.clinerules/skills/`, spelled exactly so, follow
   the rule of the other agent directories. An agent file the inventory does not know (`.roomodes`,
   `.clinerules-<mode>`, a script in the `node_modules/` of a skill) gives no message.
 - **Git LFS pointers.** A pointer is reported for the same files only (`notes.txt filter=lfs` gives no message). That
@@ -2503,10 +2503,13 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   file's change was, so one that only deletes lines, or empties the file, is reported too. An agent file the repository
   already keeps in Git LFS is reported when its `oid` changes, which every edit of its text does (but see the entry
   above), and not when the change only removes the pointer's lines. Remove the attribute and commit the file as text, or exempt the file in an app policy.
-- **Letter case.** macOS and Windows open `.CursorRules` as `.cursorrules`. `INJECTION_TEXT_UNSCANNED` counts such a
-  name as an agent file, and a test-file name does not exempt one (`.Claude/commands/x.spec.md`). The signals compare
-  names exactly: PI04 does not read it, PI02 reads it only when its extension is a Markdown one, PI05 does not flag it in
-  a vendored directory, and a cut in `.CursorRules` is a warning.
+- **Letter case.** macOS and Windows open `.CursorRules` as `.cursorrules`, so the scan takes an agent file's name and
+  directory, and PI05's vendored directories, in any letter case. That also takes a page such as `docs/agents.md` or
+  `docs/claude.md` for an `AGENTS.md` or a `CLAUDE.md`: PI04 warns about a long base64 or hex run in it, and PI05 when
+  the change adds one under a vendored directory (documentation built into `dist/` included). The exempt directories,
+  `test/`, the locale directories and an app policy's globs are compared exactly, so `Fixtures/` is scanned. The setup
+  inventory and the other checks of agent files compare names exactly too. Other spellings a file system may take for the same name are not known (a Windows short name such as
+  `AGENTS~1.MD`, a trailing dot or space).
 - **Text that reaches an agent file without an added line.** A rename without an edit adds no line, so text hidden in
   `notes.txt` by one pull request and renamed to `AGENTS.md` by the next is not scanned. A `working-tree-encoding`
   attribute makes a checkout write other bytes than the committed ones the diff shows, so characters that look harmless
@@ -2516,24 +2519,26 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
 - **Hidden Markdown is a short list.** PI02 reads HTML comments, reference definitions and quoted link titles. Image alt
   text, `<details>` blocks, HTML attributes, CSS that hides text, white-on-white text, zero-size fonts and footnotes
   are not treated as hidden; their text is still read by PI03.
-- **Exempt paths are not read.** Test files (`*.test.*`, `*.spec.*`) other than the agent files the next entry names, `fixtures/`, `__fixtures__/` and `testdata/` are
-  never read, `test/` directories and locale files are not read for phrases, and an app policy can exempt more. A
-  pull request can put content in an exempt path; an agent that reads it is not warned.
+- **Exempt paths are not read.** Test files (`*.test.*`, `*.spec.*`), `fixtures/`, `__fixtures__/` and `testdata/` are
+  never read, apart from the agent files the next entry names. `test/` directories and locale files are not read for
+  phrases, and an app policy can exempt more. A pull request can put content in an exempt path; an agent that reads it is not warned.
 - **Which exemptions apply to an agent instruction file.** The test-file names do not: an instruction file (the kinds
-  PI04 reads, in any letter case) called `.cursor/rules/a.test.mdc` or `.claude/commands/x.spec.md` is scanned, and so is
-  every file of a rules directory that is loaded whole (`.clinerules/README.test.txt`). In any other agent directory they
-  do leave out a README or a dot-file (`.claude/rules/README.test.md`), because the inventory takes it for a placeholder,
-  although an agent may load it. The directories do: an
-  instruction file under `fixtures/`, `__fixtures__/` or `testdata/` (an `AGENTS.md` there that an agent working in
-  that directory reads) is not scanned, and neither is one an app policy's `injection.exempt` covers. `test/`
-  directories and locale files still skip PI03 for it.
+  PI04 reads) called `.cursor/rules/a.test.mdc` or `.claude/commands/x.spec.md` is scanned, and so are every file of a
+  rules directory that is loaded whole (`.clinerules/README.test.txt`) and every Markdown file of the other agent
+  directories, a README or a dot-file included (`.claude/rules/README.test.md`), in a package and in vendored code too.
+  They do leave out a README or a dot-file there without a Markdown extension (`.claude/rules/README.test.txt`), and a
+  README of a skill (`.claude/skills/x/README.test.md`), which an agent reads only when something points to it. The
+  directories, `test/` and the locale directories do not when they are inside an agent directory
+  (`.claude/rules/testdata/x.md`, `.claude/rules/test/x.md`). They do anywhere else: an instruction file under
+  `fixtures/`, `__fixtures__/` or `testdata/` (an `AGENTS.md` there that an agent working in that directory reads) is not
+  scanned, one under `test/` is not read for phrases, and neither is the test data of a skill scanned
+  (`.claude/skills/x/testdata/`), apart from the `SKILL.md` of a skill that has such a name itself
+  (`.claude/skills/testdata/SKILL.md`). An app policy's `injection.exempt` applies to every file.
+- **A skill's other files.** A README or a dot-file of a skill (`.claude/skills/x/README.md`) has no kind, so PI04 does
+  not read it and PI05 does not flag it in a vendored directory; a script in the `node_modules/` of a skill has none either.
 - **Vendored directories by name.** PI05 knows six directory names and the inventory's instruction kinds; an
   instruction file under another vendoring layout (`external/`, `deps/`, a git submodule) is not flagged, and a modified
   one in a vendored directory is not either (only added or renamed-in files).
-- **Only the last 8 segments below a vendored directory.** PI05 classifies at most the last 8 path segments under the
-  last vendored directory, so a path of thousands of segments is read in linear time. An instruction file whose kind
-  needs more of the path is missed: `node_modules/x/.cursor/rules/a/b/c/d/e/f/r.mdc` (9 segments from `.cursor`) is
-  not flagged, while `node_modules/x/CLAUDE.md` at any depth is.
 - **Caps.** The scan keeps the first 50,000 added lines of a file and two budgets of 8,000,000 characters of added
   text across the diff, each in diff order: one for agent instruction files and Markdown files (`.md`, `.mdx`,
   `.markdown`, `.mdc`, in any case), one for every other file. A file counts only against its own budget, so a large
@@ -2542,9 +2547,9 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   message is an `error` (verdict `fail`) when an instruction or Markdown file was cut, and a `warn` when only other
   files were. Many large Markdown files in one change (generated docs, a long changelog past 50,000 lines) fail
   the check for that reason; split the change. The rarer Markdown extensions (`.mdown`, `.mkd`), plain text, and a
-  README or dot-file of an agent directory without a Markdown extension (`.clinerules/README`) count against the budget
-  for other files, so a cut there only warns. At most 20 findings per signal and file and 200 in
-  all are listed; the messages count the rest.
+  README or dot-file without a Markdown extension in an agent directory that is not loaded whole
+  (`.claude/rules/README.txt`) count against the budget for other files, so a cut there only warns. At most 20 findings
+  per signal and file and 200 in all are listed; the messages count the rest.
   At most 100 of a policy's phrases are matched. For a `file:` policy united with the copy at the base commit, the base
   copy's phrases are kept first and the pull request's own additions fill what is left, so a pull request cannot push
   the base's phrases out by adding phrases that sort earlier; only a base copy with more than 100 phrases loses some.

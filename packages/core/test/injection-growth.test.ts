@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { vendoredInstruction } from "../src/injection/paths.js";
+import { instructionKindOf, isDefaultExemptPath, vendoredInstruction } from "../src/injection/paths.js";
 import { injectionSettingsOf } from "../src/injection/policy.js";
 import { detectInjection } from "../src/injection/scan.js";
 import { measureGrowth, threadCpuMs } from "./growth.js";
@@ -79,8 +79,9 @@ describe("the prompt-injection scan reads a line in linear time", { timeout: 300
     });
   }
 
-  // PI05 classifies at most the last 8 segments below the vendored directory (CORE-43), so a path of many segments is
-  // read in linear time: 20,000 segments must take under 8 times as long as 5,000.
+  // PI05 tries each segment below a vendored directory as the start of an agent file's path and looks at two of them at
+  // a time (CORE-43), so a path of many segments is read in linear time: 20,000 segments must take under 8 times as
+  // long as 5,000.
   it("a vendored path of 20,000 segments takes under 8 times as long as one of 5,000 (PI05)", async () => {
     const path = (segments: number) => `node_modules/${"d/".repeat(segments - 2)}CLAUDE.md`;
     const small = path(5_000);
@@ -98,4 +99,35 @@ describe("the prompt-injection scan reads a line in linear time", { timeout: 300
     expect(slowest, "PI05: the slowest call finishes within 15 s of CPU time").toBeLessThan(15_000);
     expect(growth.ratio, `PI05: ${growth.detail}`).toBeLessThan(8);
   });
+
+  // The other path rules walk the segments the same way. Each shape is a hostile path: directories that almost are an
+  // agent's, and one name as long as the rest of the path, which must not be read again for every segment.
+  const PATHS: [string, (segments: number) => string][] = [
+    ["agent directories with no file an agent loads", (n) => `${".claude/hooks/".repeat(n / 2)}a.test.ts`],
+    [
+      "a long name below scoped instructions",
+      (n) => `${".github/x/".repeat(n / 2)}${"a".repeat(n * 5)}.instructions.md`,
+    ],
+    ["vendored and skill directories", (n) => `${"vendor/.claude/skills/".repeat(n / 4)}README`],
+  ];
+  for (const [label, path] of PATHS) {
+    it(`a path of 20,000 segments takes under 8 times as long as one of 5,000: ${label}`, async () => {
+      const small = path(5_000);
+      const large = path(20_000);
+      for (const p of [small, large]) {
+        expect([instructionKindOf(p), vendoredInstruction(p)], p.slice(0, 40)).toEqual([null, null]);
+      }
+      let slowest = 0;
+      const timed = (p: string) => () => {
+        const start = threadCpuMs();
+        isDefaultExemptPath(p);
+        instructionKindOf(p);
+        vendoredInstruction(p);
+        slowest = Math.max(slowest, threadCpuMs() - start);
+      };
+      const growth = await measureGrowth(timed(small), timed(large));
+      expect(slowest, `${label}: the slowest call finishes within 15 s of CPU time`).toBeLessThan(15_000);
+      expect(growth.ratio, `${label}: ${growth.detail}`).toBeLessThan(8);
+    });
+  }
 });
