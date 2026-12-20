@@ -48,8 +48,8 @@ changed, peer dependencies included) resolves anywhere but the public registries
 off the four public hosts (an allowed private host included) or, in `uv.lock`, a file URL off its registry's hosts and
 the allowed hosts. That holds for an entry the pull request did not touch.
 
-A name with both a private and a public copy is looked up only when another entry of the **same lockfile** has an
-explicit public registry URL that names it: `https://registry.npmjs.org/<name>/…` or
+A name with both a private and a public copy is looked up only when an entry of the **same lockfile**, under any name,
+has an explicit public registry URL that names it: `https://registry.npmjs.org/<name>/…` or
 `https://registry.yarnpkg.com/<name>/…`, or, in `uv.lock` and `poetry.lock`, the source `https://pypi.org/simple`. The
 install already asks that registry for the name, and D01 to D03 then judge the public copy. An entry that names no host
 (pnpm, yarn berry's `npm:`, a `package-lock.json` entry with no `resolved`, a `poetry.lock` package with no source)
@@ -58,13 +58,14 @@ how a yarn classic lockfile and a version 1 `package-lock.json` are read.
 
 An unscoped package of the repository's own workspace that a member declares with a version range (`"ui": "^1.0.0"`) is
 not looked up when the check can prove the install links it. The pull request writes the lockfile, so a link is not
-enough. All of these must hold: every lockfile in the manifest's directory and above it was read, and none holds another
-copy of the name; one links the name to a directory (npm, pnpm, yarn berry, uv); that lockfile already listed both the
-member and the directory at the merge base; the directory's tracked `package.json` or `pyproject.toml` has that name at
-the merge base and at HEAD; and, for npm packages, its version is in the declared range (the exact version, `*`, or
-`^`, `~` or `>=` with a plain `a.b.c`). Otherwise the name is looked up. A workspace package or a member the pull request
-itself adds is therefore looked up: a planted directory must not hide a package from D01. For npm packages, the
-`workspace:` protocol or a scope keeps such a name in the job.
+enough. All of these must hold: every lockfile in the manifest's directory and above it was read at the merge base and
+at HEAD, is spelled as its package manager writes it, and holds no other copy of the name; one links the name to a
+directory (npm, pnpm, yarn berry, uv); that lockfile already listed both the member and the directory at the merge base;
+the directory's tracked `package.json` or `pyproject.toml` has that name at the merge base and at HEAD; and, for npm
+packages, its version is a full `a.b.c` in the declared range (the exact version, `*`, or `^`, `~` or `>=` with a plain
+`a.b.c`). Otherwise the name is looked up. A workspace package or a member the pull request itself adds is therefore
+looked up: a planted directory must not hide a package from D01. For npm packages, the `workspace:` protocol or a scope
+keeps such a name in the job.
 
 An untouched lockfile beside the manifest is not read, so while D04 blocks the manifest because that
 lockfile did not change, none of the names the manifest adds is looked up; the lookups run once the lockfile is updated. A

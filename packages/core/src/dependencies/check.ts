@@ -34,7 +34,7 @@ import type {
   ParsedManifest,
   SourceKind,
 } from "./types.js";
-import { isAllowedRegistryUrl, isPublicPackageUrl } from "./urls.js";
+import { isAllowedRegistryUrl, publicPackageOf } from "./urls.js";
 import { parseYarnLock } from "./yarnLock.js";
 
 /** The most signals `dependencies.signals` holds; `truncated` counts the rest. */
@@ -180,13 +180,13 @@ function manifestNames(ecosystem: DependencyEcosystem, dep: ManifestDependency) 
  * entries the change adds or moves, but every entry of a lockfile read at HEAD that resolves outside the public
  * registries (an allowed host included) puts its name in `offRegistry`, so the name is not looked up in a public
  * registry, also when the entry was already there and the change only declares it directly. The exception is a name the
- * same lockfile also installs from an explicit public registry URL: that copy is judged, and the install already asks the
- * registry for the name. An entry that names no host is no such proof. The lockfiles read at HEAD
- * are the touched ones and those a touched manifest whose dependencies changed (a peer dependency or build requirement
- * included) is read against; one read only for these names, when D04 does not judge the change, is not named in
- * `unread` if it cannot be read, and its names are then looked up. An untouched lockfile beside a manifest is not read,
- * so while D04 blocks the manifest for it, `added` holds none of that manifest's names. `siblings` are the manifests of
- * an earlier result's `siblingManifests`, at the merge base.
+ * same lockfile also installs from an explicit public registry URL, whatever that entry is called: that copy is judged,
+ * and the install already asks the registry for the name. An entry that names no host is no such proof. The lockfiles
+ * read at HEAD are the touched ones and those a touched manifest whose dependencies changed (a peer dependency or build
+ * requirement included) is read against; one read only for these names, when D04 does not judge the change, is not
+ * named in `unread` if it cannot be read, and its names are then looked up. An untouched lockfile beside a manifest is
+ * not read, so while D04 blocks the manifest for it, `added` holds none of that manifest's names. `siblings` are the
+ * manifests of an earlier result's `siblingManifests`, at the merge base.
  */
 function analyze(
   diff: readonly DiffFile[],
@@ -232,10 +232,14 @@ function analyze(
     const off = new Set<string>();
     const proven = new Set<string>();
     for (const entry of lock.entries) {
-      if (entry.name === null) continue;
-      const name = eco === "pypi" ? normalizePypiName(entry.name) : entry.name;
-      if (resolvedOffRegistry(entry)) for (const each of [name, ...(entry.aliases ?? [])]) off.add(each);
-      else if (entry.source.kind === "url" && isPublicPackageUrl(eco, entry.source.text, name)) proven.add(name);
+      const name = entry.name === null || eco === "npm" ? entry.name : normalizePypiName(entry.name);
+      if (resolvedOffRegistry(entry)) {
+        if (name !== null) for (const each of [name, ...(entry.aliases ?? [])]) off.add(each);
+      } else if (entry.source.kind === "url") {
+        // The URL says what the install asks for, so an entry under another name, or none, is proof too.
+        const asked = publicPackageOf(eco, entry.source.text, name);
+        if (asked !== null) proven.add(asked);
+      }
     }
     // Per lockfile: a public copy in one lockfile never releases a name another resolves privately.
     for (const name of off) if (!proven.has(name)) analysis.offRegistry.add(`${eco}:${name}`);
@@ -264,7 +268,7 @@ function analyze(
   const byPath = new Map(files.map((file) => [file.path, file]));
   const supplied = siblings === undefined || "unavailable" in siblings ? [] : siblings.files;
   const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
-  const linksOf = new Map<ParsedLockfile, WorkspaceLinks>();
+  const linksOf = new Map<ParsedLockfile, WorkspaceLinks | null>();
   const identities = new Map<string, ReturnType<typeof siblingAt>>();
 
   for (const file of files) {
@@ -386,11 +390,12 @@ function analyze(
   /**
    * Drops from `added` the dependencies of one manifest that are packages of its own workspace: an unscoped package a
    * member declares with a version range is linked, not fetched, and its name is often private. The pull request writes
-   * the lockfile, so a link alone proves nothing; `provenSibling` asks the merge base too. Everything it cannot prove
-   * stays, and is looked up.
+   * the lockfile, so a link alone proves nothing; `provenSibling` asks the merge base too. Nothing is dropped when a
+   * lockfile at or above the manifest was not read at HEAD, has no readable copy at the merge base (the change added or
+   * renamed it) or is spelled so that it proves no link (`workspaceLinks`). Everything not proven stays, and is looked up.
    */
   function leaveOutSiblings(path: string, format: "package-json" | "pyproject", eco: DependencyEcosystem): void {
-    const locks: Array<{ head: WorkspaceLinks; base: WorkspaceLinks | null }> = [];
+    const locks: Array<{ head: WorkspaceLinks; base: WorkspaceLinks }> = [];
     for (const lockPath of lockfilesAbove(path, eco, tracked)) {
       const lockKind = classifyDependencyFile(lockPath);
       if (lockKind === null) return;
@@ -398,13 +403,15 @@ function analyze(
       // A lockfile that was not read may install a copy from a registry.
       if (head === null) return;
       const change = byPath.get(lockPath);
-      const base =
-        change === undefined
-          ? head
-          : change.status === "modified"
-            ? (read("base", lockPath, lockKind, false) as ParsedLockfile | null)
-            : null;
-      locks.push({ head: links(lockPath, head), base: base === null ? null : links(lockPath, base) });
+      let base: ParsedLockfile | null = head;
+      if (change !== undefined) {
+        if (change.status !== "modified") return;
+        base = read("base", lockPath, lockKind, false) as ParsedLockfile | null;
+      }
+      if (base === null) return;
+      const at = { head: links(lockPath, head), base: links(lockPath, base) };
+      if (at.head === null || at.base === null) return;
+      locks.push({ head: at.head, base: at.base });
     }
     if (locks.length === 0) return;
     analysis.added = analysis.added.filter(
@@ -412,7 +419,7 @@ function analyze(
     );
   }
 
-  function links(lockPath: string, lock: ParsedLockfile): WorkspaceLinks {
+  function links(lockPath: string, lock: ParsedLockfile): WorkspaceLinks | null {
     let found = linksOf.get(lock);
     if (found === undefined) {
       found = workspaceLinks(lockPath, lock);
@@ -423,17 +430,17 @@ function analyze(
 
   /**
    * Whether an added dependency is certainly a package of the same workspace, so no install from the lockfile asks a
-   * registry for it: every lockfile at or above the manifest was read and none holds another copy of the name; one links
-   * it to a directory; that lockfile listed both the manifest's directory and the link's at the merge base; the
-   * directory's manifest has that name at the merge base and at HEAD; and, for npm, its version is in the declared range,
-   * or the package manager would fetch the name instead. A package the pull request adds, or renames to the name, is
-   * never proven: a planted directory would otherwise skip D01 for any package.
+   * registry for it: no lockfile at or above the manifest, each read at the merge base and at HEAD, holds another copy of
+   * the name at HEAD; one links it to a directory; that lockfile listed both the manifest's directory and the link's at
+   * the merge base; the directory's manifest has that name at the merge base and at HEAD; and, for npm, its version is a
+   * full one in the declared range, or the package manager would fetch the name instead. A package the pull request adds,
+   * or renames to the name, is never proven: a planted directory would otherwise skip D01 for any package.
    */
   function provenSibling(
     path: string,
     format: "package-json" | "pyproject",
     { ecosystem, dep }: { ecosystem: DependencyEcosystem; dep: ManifestDependency },
-    locks: ReadonlyArray<{ head: WorkspaceLinks; base: WorkspaceLinks | null }>,
+    locks: ReadonlyArray<{ head: WorkspaceLinks; base: WorkspaceLinks }>,
   ): boolean {
     const name = lookupName(ecosystem, dep);
     // An alias asks a registry by name, and no lockfile records a build requirement.
@@ -443,7 +450,7 @@ function analyze(
     for (const { head, base } of locks) {
       if (head.copies.has(name)) return false;
       for (const target of head.links.get(name) ?? []) {
-        if (base === null || !base.members.has(dirOf(path)) || !base.members.has(target)) return false;
+        if (!base.members.has(dirOf(path)) || !base.members.has(target)) return false;
         targets.add(target);
       }
     }

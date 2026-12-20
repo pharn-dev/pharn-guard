@@ -2786,27 +2786,31 @@ What the check does read, and how it judges it:
   download count yet (a 404 from the downloads API) is not judged. A malicious version of an established, popular
   package passes D01 to D03. The CLI never looks up.
 - **A name with a private and a public copy.** It is looked up only when an entry of the same lockfile has an explicit
-  public registry URL that names it. D01 to D03 do not judge the public copy when it names no host (pnpm, yarn berry's
-  `npm:`, a `package-lock.json` entry with no `resolved`, a `poetry.lock` package with no source), when its URL names
-  another package or cannot be decoded, when a uv package on PyPI downloads a file from a private host, or when only
-  another lockfile holds it: nothing there shows that the name is public, and sending it could leak it. So a pull
-  request that plants an allowed-host copy beside such a hostless one still skips the lookups. The URL is proof of what
-  the lockfile says, not of where npm goes: npm reads `registry.npmjs.org` in `resolved` as "the configured registry"
+  public registry URL that names it, whatever that entry is called. D01 to D03 do not judge the public copy when it
+  names no host (pnpm, yarn berry's `npm:`, a `package-lock.json` entry with no `resolved`, a `poetry.lock` package with
+  no source), when its URL names another package or cannot be decoded, when a uv package on PyPI downloads a file from a
+  private host that is not on the allowed list, or when only another lockfile holds it: nothing there shows that the
+  name is public, and sending it could leak it. So a pull request that plants an allowed-host copy beside such a
+  hostless one, or in another lockfile it adds or changes, still skips the lookups. The URL is proof of what the
+  lockfile says, not of where npm goes: npm reads `registry.npmjs.org` in `resolved` as "the configured registry"
   (`replace-registry-host`), so in a `package-lock.json` someone rewrote by hand to give one copy of a private package a
   `registry.npmjs.org` URL and left another on the private host, the name is looked up. A private name whose every entry
   carries that host, or none, is looked up too, as any public package is.
 - **Unscoped workspace packages.** One declared with a version range is left out of the lookups only when the lockfile
   and the merge base prove it ([Dependency safety](checks/dependencies.md)). Its name is still sent, and a 404 is then a
   false D01, when: yarn classic is used (its lockfile records no workspace package); the pull request itself adds the
-  workspace package or the member, or renames it; the range is not a plain one (`1.x`, `||`, a tag, `catalog:`) or the
+  workspace package or the member, or renames it; the package has no version (`{"name": "x", "private": true}`, often
+  declared with `"*"`) or one that is not semver; the range is not a plain one (`1.x`, `||`, a tag, `catalog:`) or the
   version is a prerelease other than the declared one; a lockfile above the manifest was not read (an untouched
-  `uv.lock` above a member's `pyproject.toml`, a second lockfile beside the root one) or was added by the change; the
-  lockfile also installs the name from a registry; the package's manifest could not be read (past 100 files, 1 MiB a
-  file or 8 MiB); it is a Python build requirement; or the manifest is outside the workspace. For npm packages, the
-  `workspace:` protocol or a scope keeps the name in the job. In the other direction, the committed lockfile is trusted
-  to say what is installed: for a package that is already a member, a change can write the link by hand where the
-  package manager would fetch it (pnpm with `link-workspace-packages` off, yarn berry with `enableTransparentWorkspaces:
-  false`, `pip install` of a uv member), and D01 to D03 then do not judge that name.
+  `uv.lock` above a member's `pyproject.toml`, a second lockfile beside the root one), was added or renamed by the
+  change, or is spelled in a way the package manager does not write (a yarn berry `?` header key, which yarn writes only
+  for a very long one, counts as such); the lockfile also installs the name from anywhere but that link; the package's
+  manifest could not be read (past 100 files, 1 MiB a file or 8 MiB); it is a Python build requirement; or the manifest
+  is outside the workspace. For npm packages, the `workspace:` protocol or a scope keeps the name in the job. In the
+  other direction, the committed lockfile is trusted to say what is installed: for a package that is already a member, a
+  change can write the link by hand where the package manager would fetch it (pnpm with `link-workspace-packages` off,
+  yarn berry with `enableTransparentWorkspaces: false`, `pip install` of a uv member), and D01 to D03 then do not judge
+  that name.
 - **Aliases.** An `npm:` alias is judged by its target. yarn berry records the target with no registry host
   (`bar@npm:1.0.0`), so a private target there is looked up like any other berry package.
 - **No per-signal severities.** D01, D04 and D05 always block and D02 and D03 always warn; the org policy cannot change

@@ -3,10 +3,14 @@ import type { CheckInput } from "../src/check.js";
 import { planDependencyLookups } from "../src/dependencies/check.js";
 import type { DependencyLookupResult } from "../src/dependencies/lookup.js";
 import { parseNpmLock } from "../src/dependencies/npmLock.js";
+import { lockfilesAbove } from "../src/dependencies/paths.js";
 import { parsePnpmLock } from "../src/dependencies/pnpmLock.js";
+import { parsePythonLock } from "../src/dependencies/pythonLock.js";
 import { type DependencySettingsLayers, resolveDependencySettings } from "../src/dependencies/settings.js";
 import { inPlainRange, siblingDirectory, workspaceLinks } from "../src/dependencies/siblings.js";
-import { isPublicPackageUrl } from "../src/dependencies/urls.js";
+import { npmAliasTarget } from "../src/dependencies/specs.js";
+import type { DependencyEcosystem } from "../src/dependencies/types.js";
+import { publicPackageOf } from "../src/dependencies/urls.js";
 import { parseYarnLock } from "../src/dependencies/yarnLock.js";
 import { parseUnifiedDiff } from "../src/diff/unified.js";
 import type { TestSourceFile, TestSourceSide, TestSources } from "../src/testSources.js";
@@ -134,6 +138,34 @@ describe("a name with a private copy and a public one", () => {
     }
   });
 
+  it("is looked up when the entry with the public URL goes by another name, or by none", () => {
+    // Each entry installs `fresh-pkg`, whatever the lockfile calls it. `corp-utils` stays withheld in every case.
+    const npm = (from: string, to: string) =>
+      load("lookups-public-copy/npm", swap("package-lock.json", from, to, "head"));
+    const yarn = (header: string) =>
+      load("lookups-public-copy/yarn-classic", swap("yarn.lock", "\nfresh-pkg@^1.0.0:", `\n${header}`, "head"));
+    const entry = '"node_modules/fresh-pkg": {';
+    const v1 =
+      `{"lockfileVersion":1,"dependencies":{"corp-utils":{"version":"2.0.0","resolved":"https://${HOST}/corp-utils-2.0.0.tgz"},` +
+      `"sdk":{"version":"1.0.0","dependencies":{"fresh-pkg":{"version":"0.9.0","resolved":"https://${HOST}/fresh-pkg-0.9.0.tgz"},` +
+      `"hostless-pkg":{"version":"0.9.0","resolved":"https://${HOST}/hostless-pkg-0.9.0.tgz"}}},` +
+      `"fresh-pkg":{"version":"npm:decoy@1.0.0","resolved":"${PUBLIC}"}}}`;
+    const cases: Array<[string, ReturnType<typeof load>]> = [
+      ["name", npm(entry, `${entry} "name": "zz",`)],
+      [
+        "version 1 alias",
+        load("lookups-public-copy/npm", (side, path, text) =>
+          side === "head" && path === "package-lock.json" ? v1 : text,
+        ),
+      ],
+      ["tab in the URL", npm(PUBLIC, PUBLIC.replace("/fresh-pkg/", "/fresh\\t-pkg/"))],
+      ["yarn alias first", yarn('"zz@npm:zz@^1", fresh-pkg@^1.0.0:')],
+      ["yarn other name first", yarn("decoy@^1.0.0, fresh-pkg@^1.0.0:")],
+      ["yarn no name first", yarn("zz, fresh-pkg@^1.0.0:")],
+    ];
+    for (const [label, at] of cases) expect(names(plan(at.input)), label).toEqual(["fresh-pkg"]);
+  });
+
   it("is withheld when the public URL names another package, a scoped one, another ecosystem or cannot be decoded", () => {
     for (const url of [
       "https://registry.npmjs.org/left-pad/-/fresh-pkg-1.0.0.tgz",
@@ -180,7 +212,9 @@ describe("a name with a private copy and a public one", () => {
   });
 });
 
-describe("isPublicPackageUrl", () => {
+describe("publicPackageOf", () => {
+  const isPublicPackageUrl = (e: DependencyEcosystem, u: string, n: string) => publicPackageOf(e, u, n) === n;
+
   it("accepts only a URL on the ecosystem's registry that names the package", () => {
     expect(isPublicPackageUrl("npm", "https://registry.yarnpkg.com/a/-/a-1.tgz#0123", "a")).toBe(true);
     expect(isPublicPackageUrl("npm", "http://registry.npmjs.org/a/-/a-1.tgz", "a")).toBe(false);
@@ -193,6 +227,28 @@ describe("isPublicPackageUrl", () => {
     expect(isPublicPackageUrl("pypi", "https://pypi.org/other", "a")).toBe(false);
     expect(isPublicPackageUrl("pypi", "https://files.pythonhosted.org/packages/a-1.tar.gz", "a")).toBe(false);
     expect(isPublicPackageUrl("pypi", "https://registry.npmjs.org/simple", "a")).toBe(false);
+  });
+
+  it("gives the package the URL names, whatever the entry is called", () => {
+    const npm = "https://registry.npmjs.org";
+    const rows: Array<[DependencyEcosystem, string, string | null, string | null]> = [
+      ["npm", `${npm}/a/-/a-1.tgz`, "b", "a"],
+      ["npm", `${npm}/a/-/a-1.tgz`, null, "a"],
+      ["npm", ` ${npm}/%61/-/a-1.tgz `, null, "a"],
+      ["npm", `${npm}/x/../e\tv\r\nil/-/evil-1.tgz`, "a", "evil"],
+      ["npm", `${npm}/@s/a/-/a-1.tgz`, "@s/a", null],
+      ["npm", `${npm}/%40s%2fa/-/a-1.tgz`, "a", null],
+      ["npm", `${npm}/a%/-/a-1.tgz`, "a", null],
+      ["npm", npm, "a", null],
+      ["npm", "https://npm.corp.example/a/-/a-1.tgz", "a", null],
+      ["pypi", "https://pypi.org/simple", "b", "b"],
+      ["pypi", "https://pypi.org/sim\tple/", "b", "b"],
+      ["pypi", "https://pypi.org/simple", null, null],
+      ["pypi", "https://pypi.org/b", "b", null],
+    ];
+    for (const [ecosystem, url, name, expected] of rows) {
+      expect(publicPackageOf(ecosystem, url, name), `${url} ${name}`).toBe(expected);
+    }
   });
 });
 
@@ -393,6 +449,181 @@ describe("an unscoped workspace sibling declared with a version range", () => {
     expect(plannedWithSiblings(berry)).toEqual(["corp-ui", "left-pad"]);
   });
 
+  it("is looked up when a pnpm importer resolves the name to anything but a link", () => {
+    // pnpm installs `evil@1.0.0` as `corp-ui` for such an importer; another importer still links the sibling.
+    const linked = "      corp-ui:\n        specifier: ^1.0.0\n        version: link:../ui\n";
+    const other = (entry: string) => `  packages/zz:\n    dependencies:\n${entry}\n  packages/ui: {}\n`;
+    const pnpm = (edit: (text: string) => string) =>
+      plannedWithSiblings(
+        load(`${SIBLING}/pnpm`, (side, path, text) =>
+          side === "head" && path === "pnpm-lock.yaml" ? edit(text) : text,
+        ),
+      );
+    const withOther = (text: string) => text.replace("  packages/ui: {}\n", other(linked));
+    expect(pnpm(withOther)).toEqual(["left-pad"]);
+    for (const form of [
+      "      corp-ui:\n        specifier: ^1.0.0\n        version: evil@1.0.0\n",
+      "      corp-ui:\n        specifier: ^1.0.0\n",
+      "      corp-ui: {specifier: ^1.0.0, version: evil@1.0.0}\n",
+      "      corp-ui: evil@1.0.0\n",
+      "      corp-ui: 1.0.0\n",
+      "      corp-ui:\n",
+    ]) {
+      expect(
+        pnpm((text) => withOther(text.replace(linked, form))),
+        form,
+      ).toEqual(["corp-ui", "left-pad"]);
+      // The same beside the member's own link: in another importer, in another section, in the env document.
+      expect(
+        pnpm((text) => text.replace("  packages/ui: {}\n", other(form))),
+        form,
+      ).toEqual(["corp-ui", "left-pad"]);
+      expect(
+        pnpm((text) => text.replace("  packages/ui: {}\n", `    optionalDependencies:\n${form}\n  packages/ui: {}\n`)),
+        form,
+      ).toEqual(["corp-ui", "left-pad"]);
+      const env = `---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n${form}\n---\n`;
+      expect(
+        pnpm((text) => env + text),
+        form,
+      ).toEqual(["corp-ui", "left-pad"]);
+    }
+    // An importer or a section nested in a flow mapping is not read, so it proves nothing.
+    const nested = "{dependencies: {corp-ui: {specifier: ^1.0.0, version: evil@1.0.0}}}";
+    expect(pnpm((text) => text.replace("  packages/ui: {}", `  packages/zz: ${nested}\n\n  packages/ui: {}`))).toEqual([
+      "corp-ui",
+      "left-pad",
+    ]);
+    expect(
+      pnpm((text) => `---\nlockfileVersion: '9.0'\n\nimporters: {packages/app: ${nested}}\n\n---\n${text}`),
+    ).toEqual(["corp-ui", "left-pad"]);
+  });
+
+  it("is looked up when the sibling's version is a tag, also when the declared range is the same tag", () => {
+    const at = load(`${SIBLING}/npm`, (_side, path, text) =>
+      path === UI ? text.replace('"1.2.3"', '"latest"') : text.replace('"corp-ui": "^1.0.0"', '"corp-ui": "latest"'),
+    );
+    expect(plannedWithSiblings(at)).toEqual(["corp-ui", "left-pad"]);
+  });
+
+  it("is looked up when a lockfile above the manifest has no readable merge-base copy", () => {
+    const at = load(`${SIBLING}/npm`);
+    const yarn = "# yarn lockfile v1\n\n\n";
+    const v1 = '{\n  "lockfileVersion": 1\n}\n';
+    const nearer = "packages/app/package-lock.json";
+    // Control: the same second lockfile, already there at the merge base, changes nothing.
+    expect(plannedWithSiblings(withManifest(at, { path: nearer, base: v1, head: v1 }))).toEqual(["left-pad"]);
+    const renamed = withManifest(at, { path: "yarn.lock", base: yarn, head: yarn });
+    const text = (renamed.input.diff as { text: string }).text.replace(
+      "diff --git a/yarn.lock b/yarn.lock\n--- a/yarn.lock\n",
+      "diff --git a/old/yarn.lock b/yarn.lock\nsimilarity index 90%\nrename from old/yarn.lock\nrename to yarn.lock\n--- a/old/yarn.lock\n",
+    );
+    expect(text).toContain("rename from");
+    for (const [label, change] of [
+      ["added at the root", withManifest(at, { path: "yarn.lock", base: null, head: yarn })],
+      ["added in the member", withManifest(at, { path: nearer, base: null, head: v1 })],
+      ["unparsable at the merge base", withManifest(at, { path: nearer, base: "not json\n", head: v1 })],
+      ["renamed", { ...renamed, input: { ...renamed.input, diff: { text } } }],
+    ] as const) {
+      expect(plannedWithSiblings(change), label).toEqual(["corp-ui", "left-pad"]);
+    }
+  });
+
+  it("is looked up when a package-lock.json key is spelled as npm does not write it, at HEAD or the merge base", () => {
+    // npm resolves each of these keys to another path than the one it shows: the first two install `evil` as `corp-ui`.
+    const add = (key: string, at: Side) =>
+      load(`${SIBLING}/npm`, (side, path, text) =>
+        side === at && path === "package-lock.json"
+          ? text.replace('"node_modules/chalk": {', `"${key}": { "name": "evil", "version": "1.0.0" },\n$&`)
+          : text,
+      );
+    for (const key of [
+      "packages/app/node_modules/corp-ui/",
+      "packages/app//node_modules/corp-ui/",
+      "packages/app/node_modules//corp-ui",
+      "packages/app/node_modules/./corp-ui",
+      "packages/app/./node_modules/x",
+      "packages/app/node_modules/x/../corp-ui",
+      "../x/../y",
+      "packages\\\\app",
+      "/packages/zz",
+      "./packages/zz",
+      ".",
+    ]) {
+      for (const side of ["head", "base"] as const) {
+        expect(plannedWithSiblings(add(key, side)), `${side} ${key}`).toEqual(["corp-ui", "left-pad"]);
+      }
+    }
+    // npm writes a leading `..` for a link outside the lockfile's directory.
+    expect(plannedWithSiblings(add("../tools/kit", "head"))).toEqual(["left-pad"]);
+    expect(plannedWithSiblings(add("../../kit", "base"))).toEqual(["left-pad"]);
+  });
+
+  it("is looked up when a yarn berry header is spelled so that it names no package, at HEAD or the merge base", () => {
+    const add = (header: string, at: Side) =>
+      load(`${SIBLING}/yarn-berry`, (side, path, text) =>
+        side === at && path === "yarn.lock"
+          ? `${text}\n${header}\n  version: 1.0.0\n  resolution: "evil@npm:1.0.0"\n  linkType: hard\n`
+          : text,
+      );
+    for (const header of [
+      "'corp-ui@npm:^1.0.0':",
+      '? "corp-ui@npm:^1.0.0"\n:',
+      '"corp-ui\\u0040npm:^1.0.0":',
+      '"corp\\x2dui@npm:^1.0.0":',
+      '"corp-ui":',
+    ]) {
+      for (const side of ["head", "base"] as const) {
+        expect(plannedWithSiblings(add(header, side)), `${side} ${header}`).toEqual(["corp-ui", "left-pad"]);
+      }
+    }
+    expect(plannedWithSiblings(add('"evil@npm:^1.0.0, @s/evil@npm:^1.0.0":', "head"))).toEqual(["left-pad"]);
+  });
+
+  it("is looked up when a yarn berry line hides an entry or a resolution from a line reader", () => {
+    // YAML ends a line, and a comment, at a lone CR, takes a `?` key and decodes `\x75`: each installs `evil`.
+    const link = '  resolution: "corp-ui@workspace:packages/ui"\n';
+    const add = (from: string, to: string) => load(`${SIBLING}/yarn-berry`, swap("yarn.lock", from, to, "head"));
+    for (const [label, at] of [
+      ["comment", add(`__metadata:`, `# x\r"corp-ui@npm:^1.0.0":\r  resolution: "evil@npm:1.0.0"\n__metadata:`)],
+      ["field", add(link, `${link}  checksum: 1\r"corp-ui@npm:^1.0.0":\r  resolution: "evil@npm:1.0.0"\n`)],
+      ["explicit key", add(link, `${link}  ? resolution\n  : "evil@npm:1.0.0"\n`)],
+      ["escaped key", add(link, `${link}  "resol\\x75tion": "evil@npm:1.0.0"\n`)],
+      ["one space", add(link, `${link} resolution: "evil@npm:1.0.0"\n`)],
+    ] as const) {
+      expect(plannedWithSiblings(at), label).toEqual(["corp-ui", "left-pad"]);
+    }
+    // Control: CRLF line ends and a comment, which YAML reads as the line reader does.
+    const crlf = load(`${SIBLING}/yarn-berry`, (_side, path, text) =>
+      path === "yarn.lock" ? `# yarn\n${text}`.replaceAll("\n", "\r\n") : text,
+    );
+    expect(plannedWithSiblings(crlf)).toEqual(["left-pad"]);
+  });
+
+  it("is looked up when a link entry goes by more than one name", () => {
+    const berry = load(`${SIBLING}/yarn-berry`, (side, path, text) =>
+      side === "head" && path === "yarn.lock"
+        ? `${text}\n"corp-ui@npm:^1.0.0":\n  version: 1.0.0\n  resolution: "evil@npm:1.0.0"\n  linkType: soft\n`
+        : text,
+    );
+    expect(plannedWithSiblings(berry)).toEqual(["corp-ui", "left-pad"]);
+    const npm = load(
+      `${SIBLING}/npm`,
+      swap("package-lock.json", '"node_modules/corp-ui": {', '"node_modules/corp-ui": { "name": "evil",', "head"),
+    );
+    expect(plannedWithSiblings(npm)).toEqual(["corp-ui", "left-pad"]);
+    const nested = load(
+      `${SIBLING}/npm`,
+      swap(
+        "package-lock.json",
+        '"node_modules/chalk": {',
+        '"packages/app/node_modules/corp-ui": { "name": "evil", "resolved": "packages/app", "link": true },\n"node_modules/chalk": {',
+        "head",
+      ),
+    );
+    expect(plannedWithSiblings(nested)).toEqual(["corp-ui", "left-pad"]);
+  });
+
   it("is looked up when another lockfile beside the root one is not read, or a nearer one was planted", () => {
     const at = load(`${SIBLING}/npm`);
     const input = { ...at.input, repoFiles: [...at.input.repoFiles, "yarn.lock"] };
@@ -436,7 +667,9 @@ describe("an unscoped workspace sibling declared with a version range", () => {
 describe("workspaceLinks", () => {
   const read = (lockPath: string, lock: ReturnType<typeof parseYarnLock>) => {
     if (lock === null) throw new Error("the lockfile did not parse");
-    const { members, links, copies } = workspaceLinks(lockPath, lock);
+    const found = workspaceLinks(lockPath, lock);
+    if (found === null) throw new Error("the lockfile proves no link");
+    const { members, links, copies } = found;
     return { members: [...members], links: [...links].map(([name, dirs]) => [name, [...dirs]]), copies: [...copies] };
   };
 
@@ -470,6 +703,25 @@ describe("workspaceLinks", () => {
       '{"lockfileVersion":3,"packages":{"node_modules/up":{"resolved":"../up","link":true},"node_modules/no":{"link":true}}}';
     expect(read("package-lock.json", parseNpmLock(npm)).copies).toEqual(["up", "no"]);
   });
+
+  it("counts every name of a link entry that has more than one as a copy, and keeps the directory of a uv member", () => {
+    const berry =
+      '__metadata:\n  version: 8\n\n"ui@workspace:packages/ui, kit@workspace:packages/ui":\n  resolution: "ui@workspace:packages/ui"\n  linkType: soft\n';
+    expect(read("yarn.lock", parseYarnLock(berry))).toEqual({
+      members: ["", "packages/ui"],
+      links: [],
+      copies: ["ui", "kit"],
+    });
+    const npm =
+      '{"lockfileVersion":3,"packages":{"node_modules/ui":{"name":"kit","resolved":"packages/ui","link":true}}}';
+    expect(read("package-lock.json", parseNpmLock(npm))).toEqual({ members: [""], links: [], copies: ["kit", "ui"] });
+    const uv = '[[package]]\nname = "Corp_Core"\nversion = "1"\nsource = { editable = "packages/core" }\n';
+    expect(read("uv.lock", parsePythonLock(uv, "uv"))).toEqual({
+      members: ["", "packages/core"],
+      links: [["corp-core", ["packages/core"]]],
+      copies: [],
+    });
+  });
 });
 
 describe("inPlainRange and siblingDirectory", () => {
@@ -486,6 +738,7 @@ describe("inPlainRange and siblingDirectory", () => {
       ["1.2.3", ""],
       ["1.0.0-beta.1", "1.0.0-beta.1"],
       ["1.0.0-beta.1", "^1.0.0-beta.1"],
+      ["1.2.3+b.1", "1.2.3+b.1"],
     ];
     const no = [
       ["2.0.0", "^1.0.0"],
@@ -503,6 +756,15 @@ describe("inPlainRange and siblingDirectory", () => {
       ["", ""],
       ["01.2.3", "*"],
       ["99999999999999999999.0.0", "*"],
+      // Not a version: the same text may be a tag, which a registry resolves.
+      ["latest", "latest"],
+      ["1.2", "1.2"],
+      ["01.2.3", "01.2.3"],
+      ["1.0.0-", "1.0.0-"],
+      ["1.0.0-a..b", "1.0.0-a..b"],
+      ["1.0.0-a_b", "1.0.0-a_b"],
+      ["1.0.0+", "1.0.0+"],
+      [`1.0.0-${"a".repeat(251)}`, `1.0.0-${"a".repeat(251)}`],
     ];
     for (const [version, spec] of yes)
       expect(inPlainRange(version as string, spec as string), `${version} ${spec}`).toBe(true);
@@ -515,9 +777,76 @@ describe("inPlainRange and siblingDirectory", () => {
     expect(siblingDirectory("packages/app", "../ui/")).toBe("packages/ui");
     expect(siblingDirectory("web", "./packages/./ui")).toBe("web/packages/ui");
     expect(siblingDirectory("web", ".")).toBe("web");
+    expect(siblingDirectory("a/b/c", "x/../../../d/./e/")).toBe("a/d/e");
+    expect(siblingDirectory("a/b", "../..")).toBe("");
+    expect(siblingDirectory("a".repeat(4096), "../ui")).toBe("ui");
+    expect(siblingDirectory("a".repeat(4097), "../ui")).toBeNull();
+    expect(siblingDirectory("a/b", "../../..")).toBeNull();
     for (const bad of ["../../x", "/abs", "C:\\x", "a\\b", "", "file:../x"]) {
       expect(siblingDirectory("web", bad), bad).toBeNull();
     }
+  });
+});
+
+describe("lockfilesAbove", () => {
+  const tracked = new Set([
+    "yarn.lock",
+    "package-lock.json",
+    "uv.lock",
+    "web/pnpm-lock.yaml",
+    "web/app/npm-shrinkwrap.json",
+    "web/app/uv.lock",
+    "web/app/poetry.lock",
+    "web/other/yarn.lock",
+  ]);
+
+  it("gives every tracked lockfile of the ecosystem, nearest directory first", () => {
+    expect(lockfilesAbove("web/app/package.json", "npm", tracked)).toEqual([
+      "web/app/npm-shrinkwrap.json",
+      "web/pnpm-lock.yaml",
+      "package-lock.json",
+      "yarn.lock",
+    ]);
+    expect(lockfilesAbove("web/app/pyproject.toml", "pypi", tracked)).toEqual([
+      "web/app/poetry.lock",
+      "web/app/uv.lock",
+      "uv.lock",
+    ]);
+  });
+
+  it("reads only the root for a root manifest, and gives none when none is tracked", () => {
+    expect(lockfilesAbove("package.json", "npm", tracked)).toEqual(["package-lock.json", "yarn.lock"]);
+    expect(lockfilesAbove("web/app/package.json", "npm", new Set(["web/app/package.json"]))).toEqual([]);
+  });
+});
+
+describe("npmAliasTarget", () => {
+  it("gives the package an alias names, and null for every other spec", () => {
+    for (const [spec, target] of [
+      ["npm:bar@^1.0.0", "bar"],
+      ["NPM:Bar@1", "Bar"],
+      [" npm:@s/bar@^1 ", "@s/bar"],
+      ["npm:@s/bar", "@s/bar"],
+      ["npm:bar", "bar"],
+      ["^1", null],
+      ["workspace:npm:bar", null],
+      ["", null],
+    ] as const) {
+      expect(npmAliasTarget(spec), spec).toBe(target);
+    }
+  });
+});
+
+describe("the link target of a uv package", () => {
+  it("is the directory of an editable or virtual source, and absent when neither is there", () => {
+    const uv = ['editable = "packages/core"', 'virtual = "."', 'other = "x"']
+      .map((source, i) => `[[package]]\nname = "p${i}"\nversion = "1"\nsource = { ${source} }\n`)
+      .join("\n");
+    expect(parsePythonLock(uv, "uv")?.entries.map((entry) => entry.source)).toEqual([
+      { kind: "link", target: "packages/core" },
+      { kind: "link", target: "." },
+      { kind: "link" },
+    ]);
   });
 });
 

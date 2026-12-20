@@ -50,9 +50,13 @@ const PACKAGE_REGISTRY_HOSTS: Readonly<Record<DependencyEcosystem, readonly stri
   pypi: ["pypi.org"],
 };
 
-/** The path segments of a URL, decoded once, without empty and `.` ones and with `..` resolved; null when undecodable. */
+/**
+ * The path segments of a URL, decoded once, without empty and `.` ones and with `..` resolved; null when undecodable. Tab,
+ * CR and LF characters are dropped first, as URL parsers drop them.
+ */
 function pathSegments(url: string): string[] | null {
-  const path = url.slice(url.indexOf("://") + 3).split(/[?#]/, 1)[0] as string;
+  const written = url.slice(url.indexOf("://") + 3).split(/[?#]/, 1)[0] as string;
+  const path = written.replace(/[\t\r\n]/g, "");
   let decoded: string;
   try {
     decoded = decodeURIComponent(path);
@@ -68,15 +72,18 @@ function pathSegments(url: string): string[] | null {
 }
 
 /**
- * Whether a lockfile's URL shows that installing the unscoped package `name` already asks the ecosystem's public registry
- * for it: for npm, a URL on the npm or yarn registry whose path starts with that name; for PyPI, the index
- * `https://pypi.org/simple`, which is asked for every package resolved from it. Only then may a name that the same
- * lockfile also resolves privately be looked up. A URL of another package, or one that cannot be decoded, shows nothing.
+ * The unscoped package a lockfile's URL shows the install already asks the ecosystem's public registry for, or null. For
+ * npm, the name a URL on the npm or yarn registry starts its path with, whatever the lockfile entry is called; for PyPI,
+ * the entry's own `name` when the URL is the index `https://pypi.org/simple`, which is asked for every package resolved
+ * from it. Only then may a name that the same lockfile also resolves privately be looked up. A scoped package's URL, or
+ * one that cannot be decoded, shows nothing.
  */
-export function isPublicPackageUrl(ecosystem: DependencyEcosystem, url: string, name: string): boolean {
+export function publicPackageOf(ecosystem: DependencyEcosystem, url: string, name: string | null): string | null {
   const text = url.trim();
-  if (!isAllowedRegistryUrl(text, PACKAGE_REGISTRY_HOSTS[ecosystem])) return false;
-  return pathSegments(text)?.[0] === (ecosystem === "npm" ? name : "simple");
+  if (!isAllowedRegistryUrl(text, PACKAGE_REGISTRY_HOSTS[ecosystem])) return null;
+  const first = pathSegments(text)?.[0];
+  if (ecosystem === "pypi") return first === "simple" ? name : null;
+  return first === undefined || first.startsWith("@") ? null : first;
 }
 
 /**

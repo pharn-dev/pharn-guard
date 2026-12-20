@@ -8,6 +8,7 @@ import { parsePythonLock } from "../src/dependencies/pythonLock.js";
 import { parseRequirements } from "../src/dependencies/pythonManifest.js";
 import { parseIsoTime } from "../src/dependencies/registry.js";
 import { resolveDependencySettings } from "../src/dependencies/settings.js";
+import { workspaceLinks } from "../src/dependencies/siblings.js";
 import { parseYarnLock } from "../src/dependencies/yarnLock.js";
 import { parseUnifiedDiff } from "../src/diff/unified.js";
 import { measureGrowth, threadCpuMs } from "./growth.js";
@@ -208,6 +209,25 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
 
   it("refuses a long time string before matching it", () => {
     expect(parseIsoTime(`2024-01-01T00:00:00.${"1".repeat(100_000)}Z`)).toBeNull();
+  });
+
+  it("the workspace links of a pnpm lockfile with a long importer key, or one long link", async () => {
+    const lockfile = (key: string, links: string[]) =>
+      `lockfileVersion: '9.0'\n\nimporters:\n\n  ${key}:\n    dependencies:\n${links.join("")}`;
+    const manyLinks = (size: number) => entries(size, (i) => `      p${i}: link:../x${i}\n`);
+    const read = (text: string) => {
+      const lock = parsePnpmLock(text);
+      if (lock === null) throw new Error("the lockfile did not parse");
+      return workspaceLinks("pnpm-lock.yaml", lock);
+    };
+    const half = (size: number) => lockfile(sized("a/", size / 2), manyLinks(size / 2));
+    await linear("half the file one key", half, read);
+    const longKey = (size: number) => lockfile(`${"a/".repeat(1_999)}ab`, manyLinks(size));
+    expect(read(longKey(SMALL))?.links.get("p0")).toEqual(new Set([`${"a/".repeat(1_999)}x0`]));
+    await linear("a 4,000-character key", longKey, read);
+    const longLink = (size: number) =>
+      lockfile("app", [`      p: link:${"x/".repeat(size / 4)}${"a/../".repeat(size / 10)}\n`]);
+    await linear("one long link", longLink, read);
   });
 
   it("the lookup plan over many members, links and added dependencies", async () => {

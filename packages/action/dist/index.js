@@ -33714,7 +33714,8 @@ var PACKAGE_REGISTRY_HOSTS = {
   pypi: ["pypi.org"]
 };
 function pathSegments(url) {
-  const path = url.slice(url.indexOf("://") + 3).split(/[?#]/, 1)[0];
+  const written = url.slice(url.indexOf("://") + 3).split(/[?#]/, 1)[0];
+  const path = written.replace(/[\t\r\n]/g, "");
   let decoded;
   try {
     decoded = decodeURIComponent(path);
@@ -33728,10 +33729,12 @@ function pathSegments(url) {
   }
   return segments;
 }
-function isPublicPackageUrl(ecosystem, url, name) {
+function publicPackageOf(ecosystem, url, name) {
   const text = url.trim();
-  if (!isAllowedRegistryUrl(text, PACKAGE_REGISTRY_HOSTS[ecosystem])) return false;
-  return pathSegments(text)?.[0] === (ecosystem === "npm" ? name : "simple");
+  if (!isAllowedRegistryUrl(text, PACKAGE_REGISTRY_HOSTS[ecosystem])) return null;
+  const first = pathSegments(text)?.[0];
+  if (ecosystem === "pypi") return first === "simple" ? name : null;
+  return first === void 0 || first.startsWith("@") ? null : first;
 }
 var REGISTRY_FILE_HOSTS = /* @__PURE__ */ new Map([
   ["pypi.org", ["files.pythonhosted.org"]]
@@ -34668,12 +34671,15 @@ function importerSpecs(node) {
   return specs;
 }
 var LINK = "link:";
-function importerLinks(node) {
+var isUnread = (node) => node !== void 0 && node.children === null && node.value !== "";
+function importerLinks(node, unlinked) {
   const links = /* @__PURE__ */ new Map();
   for (const section of INSTALLED_SECTIONS) {
+    if (isUnread(node.get(section))) return null;
     for (const [name, dep] of node.get(section)?.children ?? []) {
       const version2 = dep.children === null ? dep.value : dep.children.get("version")?.value;
       if (version2?.startsWith(LINK)) links.set(name, version2.slice(LINK.length));
+      else unlinked.add(name);
     }
   }
   return links;
@@ -34739,9 +34745,12 @@ function parsePnpmLock(text) {
   if (!documents[documents.length - 1].has("lockfileVersion")) return null;
   const importers = /* @__PURE__ */ new Map();
   const links = /* @__PURE__ */ new Map();
+  const unlinked = /* @__PURE__ */ new Set();
+  let followed = true;
   const addImporter = (dir, node) => {
-    const linked = importerLinks(node);
-    if (linked.size > 0) links.set(dir, new Map([...linked, ...links.get(dir) ?? []]));
+    const linked = importerLinks(node, unlinked);
+    if (linked === null) followed = false;
+    else if (linked.size > 0) links.set(dir, new Map([...linked, ...links.get(dir) ?? []]));
     const specs = importerSpecs(node);
     const known2 = importers.get(dir);
     if (known2 === void 0) importers.set(dir, specs);
@@ -34751,7 +34760,10 @@ function parsePnpmLock(text) {
   for (const root of documents) {
     const listed2 = root.get("importers")?.children;
     if (listed2 !== void 0 && listed2 !== null) {
-      for (const [dir, node] of listed2) addImporter(dir === "." ? "" : dir, node.children ?? /* @__PURE__ */ new Map());
+      for (const [dir, node] of listed2) {
+        if (isUnread(node)) followed = false;
+        addImporter(dir === "." ? "" : dir, node.children ?? /* @__PURE__ */ new Map());
+      }
     } else {
       addImporter("", root);
     }
@@ -34770,7 +34782,17 @@ function parsePnpmLock(text) {
       });
     }
   }
-  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null, links };
+  return {
+    ecosystem: "npm",
+    format: "pnpm",
+    entries,
+    importers,
+    specs: null,
+    names: null,
+    links,
+    unlinked,
+    ...followed ? {} : { unfollowed: true }
+  };
 }
 
 // ../core/src/dependencies/toml.ts
@@ -35562,103 +35584,6 @@ function parsePyproject(text) {
   return { ecosystem: "pypi", deps, indexes };
 }
 
-// ../core/src/dependencies/siblings.ts
-function siblingDirectory(from, link2) {
-  if (link2 === "" || link2.startsWith("/") || link2.includes("\\") || link2.includes(":")) return null;
-  const parts = from === "" ? [] : from.split("/");
-  for (const part of link2.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part !== "..") parts.push(part);
-    else if (parts.pop() === void 0) return null;
-  }
-  return parts.join("/");
-}
-var NODE_MODULES2 = "node_modules/";
-var WORKSPACE = "@workspace:";
-function workspaceLinks(lockPath, lock) {
-  const lockDir = dirOf(lockPath);
-  const members = /* @__PURE__ */ new Set([lockDir]);
-  const links = /* @__PURE__ */ new Map();
-  const copies = /* @__PURE__ */ new Set();
-  const nameOf2 = (name) => lock.ecosystem === "pypi" ? normalizePypiName(name) : name;
-  const member = (link2) => {
-    const dir = siblingDirectory(lockDir, link2);
-    if (dir !== null) members.add(dir);
-  };
-  const addLink = (name, from, link2) => {
-    const dir = link2 === void 0 ? null : siblingDirectory(from, link2);
-    if (dir === null) {
-      copies.add(name);
-      return;
-    }
-    const known2 = links.get(name);
-    if (known2 === void 0) links.set(name, /* @__PURE__ */ new Set([dir]));
-    else known2.add(dir);
-  };
-  for (const dir of lock.importers?.keys() ?? []) member(dir);
-  for (const spec of lock.specs ?? []) {
-    const at = spec.indexOf(WORKSPACE);
-    if (at > 0) member(spec.slice(at + WORKSPACE.length));
-  }
-  for (const entry of lock.entries) {
-    if (entry.source.kind === "link") {
-      if (entry.name !== null) addLink(nameOf2(entry.name), lockDir, entry.source.target);
-      if (lock.format === "uv" && entry.source.target !== void 0) member(entry.source.target);
-      continue;
-    }
-    for (const name of [entry.name, ...entry.aliases ?? []]) if (name !== null) copies.add(nameOf2(name));
-    const at = lock.format === "package-lock" ? entry.key.lastIndexOf(NODE_MODULES2) : -1;
-    if (at !== -1) copies.add(entry.key.slice(at + NODE_MODULES2.length));
-  }
-  for (const [importer, names] of lock.links ?? []) {
-    const from = importer === "" ? lockDir : siblingDirectory(lockDir, importer);
-    for (const [name, link2] of names) addLink(name, from ?? lockDir, from === null ? void 0 : link2);
-  }
-  return { members, links, copies };
-}
-function manifestIdentity(format, text) {
-  if (format === "package-json") {
-    const parsed = parseSettingsJson(text, { jsonc: false });
-    const root = parsed.ok ? membersOf(parsed.value) : null;
-    const name2 = root?.get("name")?.value;
-    const version2 = root?.get("version")?.value;
-    if (name2?.type !== "string") return null;
-    return { name: name2.value, version: version2?.type === "string" ? version2.value : null };
-  }
-  const document2 = parseTomlDocument(text);
-  if (document2 === null) return null;
-  const name = valueAt(document2.root, ["project", "name"]) ?? valueAt(document2.root, ["tool", "poetry", "name"]);
-  return name?.type === "string" ? { name: normalizePypiName(name.value), version: null } : null;
-}
-function plainVersion(text) {
-  const parts = text.split(".");
-  if (parts.length !== 3) return null;
-  const numbers = parts.map((part) => {
-    if (part === "" || part.length > 15 || part.length > 1 && part.startsWith("0")) return -1;
-    for (let i = 0; i < part.length; i++) if (part.charCodeAt(i) < 48 || part.charCodeAt(i) > 57) return -1;
-    return Number(part);
-  });
-  return numbers.includes(-1) ? null : numbers;
-}
-function inPlainRange(version2, spec) {
-  if (version2 === "") return false;
-  const range = spec.trim();
-  const operator = [">=", "^", "~"].find((prefix) => range.startsWith(prefix)) ?? "";
-  const bound = range.slice(operator.length).trim();
-  if (bound === version2) return true;
-  const have = plainVersion(version2);
-  if (have === null) return false;
-  if (range === "" || range === "*") return true;
-  const low = plainVersion(bound);
-  if (low === null || operator === "") return false;
-  const first = have.findIndex((part, i) => part !== low[i]);
-  if (first === -1) return true;
-  if (have[first] < low[first]) return false;
-  if (operator === ">=") return true;
-  const fixed = operator === "~" ? 1 : low[0] > 0 ? 0 : low[1] > 0 ? 1 : 2;
-  return first > fixed;
-}
-
 // ../core/src/dependencies/yarnLock.ts
 function headerSpecs(header2) {
   return header2.split(",").map((part) => {
@@ -35693,11 +35618,20 @@ function entryNames(specs, resolution) {
   const aliases = [...new Set(names)].filter((other) => other !== name);
   return { name, ...aliases.length === 0 ? {} : { aliases } };
 }
+function isPlainField(content) {
+  for (let i = 0; i < content.length; i++) {
+    const c = content.charCodeAt(i);
+    if (c === 58) return i > 0;
+    if (!(c >= 65 && c <= 90 || c >= 97 && c <= 122)) return false;
+  }
+  return false;
+}
 function parseYarnLock(text) {
   const lines = text.split("\n");
   const berry = lines.some((line) => line.startsWith("__metadata:"));
   const entries = [];
   const specs = /* @__PURE__ */ new Set();
+  let followed = true;
   let current = null;
   const finish3 = () => {
     if (current === null || current.key === "__metadata") return;
@@ -35723,6 +35657,7 @@ function parseYarnLock(text) {
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (berry && line.includes("\r")) followed = false;
     if (line.trim() === "" || line.startsWith("#")) continue;
     if (!line.startsWith(" ")) {
       finish3();
@@ -35731,9 +35666,11 @@ function parseYarnLock(text) {
       for (const spec of headerSpecs(header2)) specs.add(spec);
       continue;
     }
+    if (berry && !line.startsWith("  ")) followed = false;
     if (current === null || !line.startsWith("  ") || line.startsWith("   ")) continue;
     const content = line.slice(2).trimEnd();
     if (berry) {
+      if (!isPlainField(content)) followed = false;
       const pair = splitKey(content);
       if (pair !== null && pair.value !== "") current.fields.set(pair.key, unquoteScalar(pair.value));
     } else {
@@ -35744,7 +35681,161 @@ function parseYarnLock(text) {
   }
   finish3();
   if (entries.length === 0 && text.trim() !== "" && !berry && !text.includes("yarn lockfile")) return null;
-  return { ecosystem: "npm", format: berry ? "yarn-berry" : "yarn", entries, importers: null, specs, names: null };
+  return {
+    ecosystem: "npm",
+    format: berry ? "yarn-berry" : "yarn",
+    entries,
+    importers: null,
+    specs,
+    names: null,
+    ...followed ? {} : { unfollowed: true }
+  };
+}
+
+// ../core/src/dependencies/siblings.ts
+var MAX_DIRECTORY = 4096;
+function siblingDirectory(from, link2) {
+  if (link2 === "" || link2.startsWith("/") || link2.includes("\\") || link2.includes(":")) return null;
+  if (from.length > MAX_DIRECTORY) return null;
+  let ups = 0;
+  const parts = [];
+  for (const part of link2.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part !== "..") parts.push(part);
+    else if (parts.pop() === void 0) ups++;
+  }
+  let dir = from;
+  for (; ups > 0; ups--) {
+    if (dir === "") return null;
+    dir = dirOf(dir);
+  }
+  return parts.length === 0 ? dir : joinPath(dir, parts.join("/"));
+}
+var NODE_MODULES2 = "node_modules/";
+var WORKSPACE = "@workspace:";
+function isWrittenKey(key) {
+  if (key === "") return true;
+  if (key.includes("\\")) return false;
+  let down = false;
+  for (const part of key.split("/")) {
+    if (part === "" || part === "." || part === ".." && down) return false;
+    if (part !== "..") down = true;
+  }
+  return true;
+}
+function isWrittenSpec(spec) {
+  if (spec === "__metadata") return true;
+  const name = nameOfSpec(spec);
+  return name !== null && isReportableNpmName(name);
+}
+function isReadAsWritten(lock) {
+  if (lock.unfollowed === true) return false;
+  if (lock.format === "package-lock") {
+    return lock.entries.every((entry) => isWrittenKey(entry.key)) && [...lock.importers?.keys() ?? []].every(isWrittenKey);
+  }
+  return lock.format !== "yarn-berry" || [...lock.specs ?? []].every(isWrittenSpec);
+}
+function workspaceLinks(lockPath, lock) {
+  if (!isReadAsWritten(lock)) return null;
+  const lockDir = dirOf(lockPath);
+  const members = /* @__PURE__ */ new Set([lockDir]);
+  const links = /* @__PURE__ */ new Map();
+  const copies = new Set(lock.unlinked);
+  const nameOf2 = (name) => lock.ecosystem === "pypi" ? normalizePypiName(name) : name;
+  const member = (link2) => {
+    const dir = siblingDirectory(lockDir, link2);
+    if (dir !== null) members.add(dir);
+  };
+  const addLink = (name, from, link2) => {
+    const dir = link2 === void 0 ? null : siblingDirectory(from, link2);
+    if (dir === null) {
+      copies.add(name);
+      return;
+    }
+    const known2 = links.get(name);
+    if (known2 === void 0) links.set(name, /* @__PURE__ */ new Set([dir]));
+    else known2.add(dir);
+  };
+  for (const dir of lock.importers?.keys() ?? []) member(dir);
+  for (const spec of lock.specs ?? []) {
+    const at = spec.indexOf(WORKSPACE);
+    if (at > 0) member(spec.slice(at + WORKSPACE.length));
+  }
+  for (const entry of lock.entries) {
+    const names = /* @__PURE__ */ new Set();
+    for (const name of [entry.name, ...entry.aliases ?? []]) if (name !== null) names.add(nameOf2(name));
+    const at = lock.format === "package-lock" ? entry.key.lastIndexOf(NODE_MODULES2) : -1;
+    if (at !== -1) names.add(entry.key.slice(at + NODE_MODULES2.length));
+    const link2 = entry.source.kind === "link" ? entry.source : null;
+    if (lock.format === "uv" && link2?.target !== void 0) member(link2.target);
+    if (link2 !== null && names.size === 1) for (const name of names) addLink(name, lockDir, link2.target);
+    else for (const name of names) copies.add(name);
+  }
+  for (const [importer, names] of lock.links ?? []) {
+    const from = importer === "" ? lockDir : siblingDirectory(lockDir, importer);
+    for (const [name, link2] of names) addLink(name, from ?? lockDir, from === null ? void 0 : link2);
+  }
+  return { members, links, copies };
+}
+function manifestIdentity(format, text) {
+  if (format === "package-json") {
+    const parsed = parseSettingsJson(text, { jsonc: false });
+    const root = parsed.ok ? membersOf(parsed.value) : null;
+    const name2 = root?.get("name")?.value;
+    const version2 = root?.get("version")?.value;
+    if (name2?.type !== "string") return null;
+    return { name: name2.value, version: version2?.type === "string" ? version2.value : null };
+  }
+  const document2 = parseTomlDocument(text);
+  if (document2 === null) return null;
+  const name = valueAt(document2.root, ["project", "name"]) ?? valueAt(document2.root, ["tool", "poetry", "name"]);
+  return name?.type === "string" ? { name: normalizePypiName(name.value), version: null } : null;
+}
+function plainVersion(text) {
+  const parts = text.split(".");
+  if (parts.length !== 3) return null;
+  const numbers = parts.map((part) => {
+    if (part === "" || part.length > 15 || part.length > 1 && part.startsWith("0")) return -1;
+    for (let i = 0; i < part.length; i++) if (part.charCodeAt(i) < 48 || part.charCodeAt(i) > 57) return -1;
+    return Number(part);
+  });
+  return numbers.includes(-1) ? null : numbers;
+}
+var MAX_VERSION = 256;
+function isVersionPart(part) {
+  for (let i = 0; i < part.length; i++) {
+    const c = part.charCodeAt(i);
+    const ok = c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c === 45;
+    if (!ok) return false;
+  }
+  return part !== "";
+}
+function isVersion(text) {
+  if (text.length > MAX_VERSION) return false;
+  const plus = text.indexOf("+");
+  const main = plus === -1 ? text : text.slice(0, plus);
+  const dash = main.indexOf("-");
+  const core = dash === -1 ? main : main.slice(0, dash);
+  const tails = [...plus === -1 ? [] : [text.slice(plus + 1)], ...dash === -1 ? [] : [main.slice(dash + 1)]];
+  return plainVersion(core) !== null && tails.every((tail) => tail.split(".").every(isVersionPart));
+}
+function inPlainRange(version2, spec) {
+  if (!isVersion(version2)) return false;
+  const range = spec.trim();
+  const operator = [">=", "^", "~"].find((prefix) => range.startsWith(prefix)) ?? "";
+  const bound = range.slice(operator.length).trim();
+  if (bound === version2) return true;
+  const have = plainVersion(version2);
+  if (have === null) return false;
+  if (range === "" || range === "*") return true;
+  const low = plainVersion(bound);
+  if (low === null || operator === "") return false;
+  const first = have.findIndex((part, i) => part !== low[i]);
+  if (first === -1) return true;
+  if (have[first] < low[first]) return false;
+  if (operator === ">=") return true;
+  const fixed = operator === "~" ? 1 : low[0] > 0 ? 0 : low[1] > 0 ? 1 : 2;
+  return first > fixed;
 }
 
 // ../core/src/dependencies/check.ts
@@ -35848,10 +35939,13 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const off = /* @__PURE__ */ new Set();
     const proven = /* @__PURE__ */ new Set();
     for (const entry of lock.entries) {
-      if (entry.name === null) continue;
-      const name = eco === "pypi" ? normalizePypiName(entry.name) : entry.name;
-      if (resolvedOffRegistry(entry)) for (const each of [name, ...entry.aliases ?? []]) off.add(each);
-      else if (entry.source.kind === "url" && isPublicPackageUrl(eco, entry.source.text, name)) proven.add(name);
+      const name = entry.name === null || eco === "npm" ? entry.name : normalizePypiName(entry.name);
+      if (resolvedOffRegistry(entry)) {
+        if (name !== null) for (const each of [name, ...entry.aliases ?? []]) off.add(each);
+      } else if (entry.source.kind === "url") {
+        const asked = publicPackageOf(eco, entry.source.text, name);
+        if (asked !== null) proven.add(asked);
+      }
     }
     for (const name of off) if (!proven.has(name)) analysis.offRegistry.add(`${eco}:${name}`);
   };
@@ -35986,8 +36080,15 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       const head = read2("head", lockPath, lockKind, false);
       if (head === null) return;
       const change = byPath.get(lockPath);
-      const base = change === void 0 ? head : change.status === "modified" ? read2("base", lockPath, lockKind, false) : null;
-      locks.push({ head: links(lockPath, head), base: base === null ? null : links(lockPath, base) });
+      let base = head;
+      if (change !== void 0) {
+        if (change.status !== "modified") return;
+        base = read2("base", lockPath, lockKind, false);
+      }
+      if (base === null) return;
+      const at = { head: links(lockPath, head), base: links(lockPath, base) };
+      if (at.head === null || at.base === null) return;
+      locks.push({ head: at.head, base: at.base });
     }
     if (locks.length === 0) return;
     analysis.added = analysis.added.filter(
@@ -36010,7 +36111,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     for (const { head, base } of locks) {
       if (head.copies.has(name)) return false;
       for (const target of head.links.get(name) ?? []) {
-        if (base === null || !base.members.has(dirOf(path)) || !base.members.has(target)) return false;
+        if (!base.members.has(dirOf(path)) || !base.members.has(target)) return false;
         targets.add(target);
       }
     }
@@ -41303,7 +41404,7 @@ function commandsIn(text, line, out) {
     for (const command of scriptCommandsOf(words, at)) out.push({ manager: command.manager, name: command.name, line });
   }
 }
-function isVersion(token) {
+function isVersion2(token) {
   let i = token.startsWith("v") ? 1 : 0;
   if (i >= token.length || !isDigit4(token.charCodeAt(i))) return false;
   let dots = 0;
@@ -41324,7 +41425,7 @@ function classifyPath(raw, kind, requireShape, line) {
   if (token.length === 0 || token.length > MAX_PATH_TOKEN) return null;
   if (!allChars(token, false)) return null;
   if (token.startsWith("/") || token.startsWith("-") || token.includes("//")) return null;
-  if (isVersion(token)) return null;
+  if (isVersion2(token)) return null;
   const relative2 = token.startsWith("./") || token.startsWith("../");
   while (token.startsWith("./")) token = token.slice(2);
   if (token === "" || token === "." || token === "..") return null;

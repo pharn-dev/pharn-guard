@@ -1,9 +1,10 @@
 import { parseSettingsJson } from "../policy/settings/json.js";
-import { normalizePypiName } from "./names.js";
+import { isReportableNpmName, normalizePypiName } from "./names.js";
 import { membersOf } from "./npmManifest.js";
-import { dirOf } from "./paths.js";
+import { dirOf, joinPath } from "./paths.js";
 import { parseTomlDocument, valueAt } from "./toml.js";
 import type { ParsedLockfile } from "./types.js";
+import { nameOfSpec } from "./yarnLock.js";
 
 /** What one lockfile says about workspace links, with every directory relative to the repository root. */
 export interface WorkspaceLinks {
@@ -11,34 +12,86 @@ export interface WorkspaceLinks {
   members: ReadonlySet<string>;
   /** Package name → the directories its links point at. */
   links: ReadonlyMap<string, ReadonlySet<string>>;
-  /** The names the lockfile installs from anywhere but a link it can place, a link with no readable target included. */
+  /**
+   * The names the lockfile installs from anywhere but a link it can place: a link with no readable target, and every name
+   * of a link entry that goes by more than one, included.
+   */
   copies: ReadonlySet<string>;
 }
 
+/** The longest directory a link is resolved from, in characters: no real path is longer, and each link costs its length. */
+const MAX_DIRECTORY = 4096;
+
 /**
  * The directory a lockfile link names, relative to `from`, as a repo-relative path (`""` for the root). Null when it
- * leaves the repository or is not a plain relative path: such a link proves nothing.
+ * leaves the repository, is not a plain relative path or starts from a directory over `MAX_DIRECTORY`: such a link
+ * proves nothing.
  */
 export function siblingDirectory(from: string, link: string): string | null {
   if (link === "" || link.startsWith("/") || link.includes("\\") || link.includes(":")) return null;
-  const parts = from === "" ? [] : from.split("/");
+  if (from.length > MAX_DIRECTORY) return null;
+  let ups = 0;
+  const parts: string[] = [];
   for (const part of link.split("/")) {
     if (part === "" || part === ".") continue;
     if (part !== "..") parts.push(part);
-    else if (parts.pop() === undefined) return null;
+    else if (parts.pop() === undefined) ups++;
   }
-  return parts.join("/");
+  let dir = from;
+  for (; ups > 0; ups--) {
+    if (dir === "") return null;
+    dir = dirOf(dir);
+  }
+  return parts.length === 0 ? dir : joinPath(dir, parts.join("/"));
 }
 
 const NODE_MODULES = "node_modules/";
 const WORKSPACE = "@workspace:";
 
-/** The workspace links of a lockfile at `lockPath`, read once so a lookup by name costs the same for any lockfile. */
-export function workspaceLinks(lockPath: string, lock: ParsedLockfile): WorkspaceLinks {
+/**
+ * Whether npm writes a `packages` key this way: no backslash, no empty or `.` segment, and `..` only at the start (a link
+ * outside the lockfile's directory). npm resolves every other spelling to a path the reader does not see.
+ */
+function isWrittenKey(key: string): boolean {
+  if (key === "") return true;
+  if (key.includes("\\")) return false;
+  let down = false;
+  for (const part of key.split("/")) {
+    if (part === "" || part === "." || (part === ".." && down)) return false;
+    if (part !== "..") down = true;
+  }
+  return true;
+}
+
+/** Whether a yarn berry header spec names its package as `name@range`; `__metadata` is the file's own header. */
+function isWrittenSpec(spec: string): boolean {
+  if (spec === "__metadata") return true;
+  const name = nameOfSpec(spec);
+  return name !== null && isReportableNpmName(name);
+}
+
+/** Whether every key that says what the lockfile installs was read for what its package manager takes it for. */
+function isReadAsWritten(lock: ParsedLockfile): boolean {
+  if (lock.unfollowed === true) return false;
+  if (lock.format === "package-lock") {
+    return (
+      lock.entries.every((entry) => isWrittenKey(entry.key)) && [...(lock.importers?.keys() ?? [])].every(isWrittenKey)
+    );
+  }
+  return lock.format !== "yarn-berry" || [...(lock.specs ?? [])].every(isWrittenSpec);
+}
+
+/**
+ * The workspace links of a lockfile at `lockPath`, read once so a lookup by name costs the same for any lockfile. Null
+ * when a package-lock.json key, a yarn berry header or field, or a pnpm importer is spelled in a way the reader does not
+ * follow: the package manager may then install something the links do not show, so the lockfile proves no link.
+ */
+export function workspaceLinks(lockPath: string, lock: ParsedLockfile): WorkspaceLinks | null {
+  if (!isReadAsWritten(lock)) return null;
   const lockDir = dirOf(lockPath);
   const members = new Set([lockDir]);
   const links = new Map<string, Set<string>>();
-  const copies = new Set<string>();
+  const copies = new Set<string>(lock.unlinked);
   const nameOf = (name: string) => (lock.ecosystem === "pypi" ? normalizePypiName(name) : name);
   const member = (link: string) => {
     const dir = siblingDirectory(lockDir, link);
@@ -60,16 +113,17 @@ export function workspaceLinks(lockPath: string, lock: ParsedLockfile): Workspac
     if (at > 0) member(spec.slice(at + WORKSPACE.length));
   }
   for (const entry of lock.entries) {
-    if (entry.source.kind === "link") {
-      if (entry.name !== null) addLink(nameOf(entry.name), lockDir, entry.source.target);
-      // uv lists its members only as packages whose source is their directory.
-      if (lock.format === "uv" && entry.source.target !== undefined) member(entry.source.target);
-      continue;
-    }
-    for (const name of [entry.name, ...(entry.aliases ?? [])]) if (name !== null) copies.add(nameOf(name));
+    const names = new Set<string>();
+    for (const name of [entry.name, ...(entry.aliases ?? [])]) if (name !== null) names.add(nameOf(name));
     // A package-lock.json entry may carry another `name` than the one its path is required by.
     const at = lock.format === "package-lock" ? entry.key.lastIndexOf(NODE_MODULES) : -1;
-    if (at !== -1) copies.add(entry.key.slice(at + NODE_MODULES.length));
+    if (at !== -1) names.add(entry.key.slice(at + NODE_MODULES.length));
+    const link = entry.source.kind === "link" ? entry.source : null;
+    // uv lists its members only as packages whose source is their directory.
+    if (lock.format === "uv" && link?.target !== undefined) member(link.target);
+    // A link that goes by two names does not show which package it installs, so it proves nothing for either.
+    if (link !== null && names.size === 1) for (const name of names) addLink(name, lockDir, link.target);
+    else for (const name of names) copies.add(name);
   }
   for (const [importer, names] of lock.links ?? []) {
     const from = importer === "" ? lockDir : siblingDirectory(lockDir, importer);
@@ -109,13 +163,38 @@ function plainVersion(text: string): [number, number, number] | null {
   return numbers.includes(-1) ? null : (numbers as [number, number, number]);
 }
 
+/** The longest version npm reads. */
+const MAX_VERSION = 256;
+
+/** One dot part of a prerelease or of build metadata: letters, digits and `-`, not empty. */
+function isVersionPart(part: string): boolean {
+  for (let i = 0; i < part.length; i++) {
+    const c = part.charCodeAt(i);
+    const ok = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c === 0x2d;
+    if (!ok) return false;
+  }
+  return part !== "";
+}
+
+/** Whether `text` is a full version: `a.b.c`, then an optional `-` prerelease and an optional `+` build metadata. */
+function isVersion(text: string): boolean {
+  if (text.length > MAX_VERSION) return false;
+  const plus = text.indexOf("+");
+  const main = plus === -1 ? text : text.slice(0, plus);
+  const dash = main.indexOf("-");
+  const core = dash === -1 ? main : main.slice(0, dash);
+  const tails = [...(plus === -1 ? [] : [text.slice(plus + 1)]), ...(dash === -1 ? [] : [main.slice(dash + 1)])];
+  return plainVersion(core) !== null && tails.every((tail) => tail.split(".").every(isVersionPart));
+}
+
 /**
  * Whether an npm version is certainly in a range: the exact version after an optional `^`, `~` or `>=`, or an `a.b.c`
  * version against `*`, no range, `a.b.c`, `^a.b.c`, `~a.b.c` or `>=a.b.c`. False for every other range, which may still
- * hold it: the caller then treats the package as one the registry could supply.
+ * hold it, and for a version that is not a full one (`latest`, `1.2`), which as a range may be a tag: the caller then
+ * treats the package as one the registry could supply.
  */
 export function inPlainRange(version: string, spec: string): boolean {
-  if (version === "") return false;
+  if (!isVersion(version)) return false;
   const range = spec.trim();
   const operator = [">=", "^", "~"].find((prefix) => range.startsWith(prefix)) ?? "";
   const bound = range.slice(operator.length).trim();

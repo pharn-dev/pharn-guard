@@ -131,7 +131,10 @@ export interface LockEntry {
  * directory, `""` for the same directory) to the specifier of each declared name; null when the format records no
  * specifiers (package-lock.json v1). `specs` holds every `name@spec` a yarn.lock header names; `names` every package
  * name a Python lockfile resolves (normalized). `links` (pnpm only, which has no entry for them) maps an importer's
- * directory to the `link:` path, relative to that directory, of each package it links.
+ * directory to the `link:` path, relative to that directory, of each package it links. `unlinked` (pnpm only) holds every
+ * name an importer resolves to anything but a `link:` path, a missing version included. `unfollowed` (pnpm and yarn berry)
+ * is set when a line or an importer is written in a form the reader does not follow, so the package manager may install
+ * something the other fields do not show.
  */
 export interface ParsedLockfile {
   ecosystem: DependencyEcosystem;
@@ -141,4 +144,6 @@ export interface ParsedLockfile {
   specs: Set<string> | null;
   names: Set<string> | null;
   links?: Map<string, Map<string, string>>;
+  unlinked?: Set<string>;
+  unfollowed?: true;
 }

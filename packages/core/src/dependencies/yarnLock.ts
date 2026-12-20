@@ -59,17 +59,29 @@ function entryNames(specs: readonly string[], resolution: string | null): { name
   return { name, ...(aliases.length === 0 ? {} : { aliases }) };
 }
 
+/** Whether a berry field's key is written as yarn writes it: ASCII letters only, up to its colon, with no quotes. */
+function isPlainField(content: string): boolean {
+  for (let i = 0; i < content.length; i++) {
+    const c = content.charCodeAt(i);
+    if (c === 0x3a) return i > 0;
+    if (!((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a))) return false;
+  }
+  return false;
+}
+
 /**
  * A yarn.lock, classic (v1) or berry (`__metadata`). Each header line at column 0 starts an entry keyed by the header;
  * its two-space fields give the version, the integrity (v1) or checksum (berry) and the source (`resolved` in v1,
- * `resolution` in berry; `linkType: soft` is a workspace link). `specs` holds every `name@spec` a header names. Null when
- * no entry was found in a non-empty file.
+ * `resolution` in berry; `linkType: soft` is a workspace link). `specs` holds every `name@spec` a header names. A berry
+ * line YAML reads otherwise (a lone CR, which ends a line and a comment there, a line indented by one space, or a field
+ * whose key is not plain) sets `unfollowed`. Null when no entry was found in a non-empty file.
  */
 export function parseYarnLock(text: string): ParsedLockfile | null {
   const lines = text.split("\n");
   const berry = lines.some((line) => line.startsWith("__metadata:"));
   const entries: LockEntry[] = [];
   const specs = new Set<string>();
+  let followed = true;
   let current: { key: string; line: number; fields: Map<string, string> } | null = null;
   const finish = () => {
     if (current === null || current.key === "__metadata") return;
@@ -95,6 +107,7 @@ export function parseYarnLock(text: string): ParsedLockfile | null {
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i] as string;
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (berry && line.includes("\r")) followed = false;
     if (line.trim() === "" || line.startsWith("#")) continue;
     if (!line.startsWith(" ")) {
       finish();
@@ -103,9 +116,11 @@ export function parseYarnLock(text: string): ParsedLockfile | null {
       for (const spec of headerSpecs(header)) specs.add(spec);
       continue;
     }
+    if (berry && !line.startsWith("  ")) followed = false;
     if (current === null || !line.startsWith("  ") || line.startsWith("   ")) continue;
     const content = line.slice(2).trimEnd();
     if (berry) {
+      if (!isPlainField(content)) followed = false;
       const pair = splitKey(content);
       if (pair !== null && pair.value !== "") current.fields.set(pair.key, unquoteScalar(pair.value));
     } else {
@@ -116,5 +131,13 @@ export function parseYarnLock(text: string): ParsedLockfile | null {
   }
   finish();
   if (entries.length === 0 && text.trim() !== "" && !berry && !text.includes("yarn lockfile")) return null;
-  return { ecosystem: "npm", format: berry ? "yarn-berry" : "yarn", entries, importers: null, specs, names: null };
+  return {
+    ecosystem: "npm",
+    format: berry ? "yarn-berry" : "yarn",
+    entries,
+    importers: null,
+    specs,
+    names: null,
+    ...(followed ? {} : { unfollowed: true as const }),
+  };
 }
