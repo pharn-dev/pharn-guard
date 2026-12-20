@@ -1,0 +1,67 @@
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 43a8819..6bd9512 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -7,11 +7,11 @@ settings:
+ catalogs:
+   default:
+     chalk:
+-      specifier: ^5.3.0
+-      version: 5.3.0
++      specifier: ^5.6.0
++      version: 5.6.2
+     kleur:
+-      specifier: npm:picocolors@^1.0.0
+-      version: 1.0.0
++      specifier: npm:picocolors@^1.1.0
++      version: 1.1.1
+ 
+ importers:
+ 
+@@ -19,27 +19,27 @@ importers:
+     dependencies:
+       chalk:
+         specifier: 'catalog:'
+-        version: 5.3.0
++        version: 5.6.2
+       kleur:
+         specifier: 'catalog:'
+-        version: picocolors@1.0.0
++        version: picocolors@1.1.1
+ 
+   packages/lib:
+     dependencies:
+       chalk:
+         specifier: 'catalog:'
+-        version: 5.3.0
++        version: 5.6.2
+ 
+ packages:
+ 
+-  chalk@5.3.0:
++  chalk@5.6.2:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+-  picocolors@1.0.0:
++  picocolors@1.1.1:
+     resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
+ 
+ snapshots:
+ 
+-  chalk@5.3.0: {}
++  chalk@5.6.2: {}
+ 
+-  picocolors@1.0.0: {}
++  picocolors@1.1.1: {}
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index 5d78911..355952c 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -1,5 +1,5 @@
+ packages:
+   - packages/*
+ catalog:
+-  chalk: ^5.3.0
+-  kleur: npm:picocolors@^1.0.0
++  chalk: ^5.6.0
++  kleur: npm:picocolors@^1.1.0

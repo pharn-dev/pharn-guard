@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+catalog:
+  chalk: ^1.0.0
+  evil: ^1.0.0

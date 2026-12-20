@@ -17,6 +17,38 @@ export function isOverrideSection(section: string): boolean {
   return (NPM_OVERRIDE_SECTIONS as readonly string[]).includes(section);
 }
 
+/** The package.json field that gives packages of the tree more dependencies: pnpm installs each like a declared one. */
+export const PACKAGE_EXTENSIONS = "pnpm.packageExtensions";
+
+/** Whether a dependency is declared for packages of the tree, so no lockfile lists it under the manifest that says so. */
+export function isTreeSection(section: string): boolean {
+  return isOverrideSection(section) || section === PACKAGE_EXTENSIONS;
+}
+
+/** One dependency of a package.json (or of what a lockfile shows of one), with where its spec points. */
+export function npmDependency(
+  name: string,
+  spec: string,
+  section: string,
+  line: number,
+  key?: string,
+): ManifestDependency {
+  // A runtime pnpm downloads itself: the lockfile says from where, and D05 judges it there.
+  const kind: NpmSpecClass = isRuntimeSpec(name, spec) ? { kind: "registry" } : classifyNpmSpec(spec);
+  return {
+    name,
+    named: name !== "",
+    spec,
+    section,
+    line,
+    ...(key === undefined ? {} : { key }),
+    kind: kind.kind,
+    ...(kind.allowedUrl === undefined ? {} : { allowedUrl: kind.allowedUrl }),
+    ...(kind.kind === "url" ? { url: kind.url ?? spec.trim() } : {}),
+    ...(kind.registry === undefined ? {} : { registry: kind.registry }),
+  };
+}
+
 /** The members of a JSON object value, or null when the value is not an object. */
 export function membersOf(value: JsonValue | undefined): Map<string, JsonMember> | null {
   return value !== undefined && value.type === "object" ? value.members : null;
@@ -77,7 +109,8 @@ function yarnTarget(key: string): string {
  * The dependencies of a package.json: each string member of `dependencies`, `devDependencies`, `optionalDependencies`
  * and `peerDependencies`, then each string leaf of `overrides` (walked through nested objects, `.` naming the parent),
  * `resolutions` and `pnpm.overrides`, with the line of its key and where its spec points. An override's name is the
- * package it replaces and its `key` the selector as written. Null when the text is not a JSON object.
+ * package it replaces and its `key` the selector as written. Last, the dependencies `pnpm.packageExtensions` gives other
+ * packages, by their own name. Null when the text is not a JSON object.
  */
 export function parseNpmManifest(text: string): ParsedManifest | null {
   const parsed = parseSettingsJson(text, { jsonc: false });
@@ -86,22 +119,8 @@ export function parseNpmManifest(text: string): ParsedManifest | null {
   if (root === null) return null;
   const deps: ManifestDependency[] = [];
   const add = (name: string, member: JsonMember, section: string, key?: string) => {
-    if (member.value.type !== "string") return;
-    const spec = member.value.value;
-    // A runtime pnpm downloads itself: the lockfile says from where, and D05 judges it there.
-    const kind: NpmSpecClass = isRuntimeSpec(name, spec) ? { kind: "registry" } : classifyNpmSpec(spec);
-    deps.push({
-      name,
-      named: name !== "",
-      spec,
-      section,
-      line: member.keyLine,
-      ...(key === undefined ? {} : { key }),
-      kind: kind.kind,
-      ...(kind.allowedUrl === undefined ? {} : { allowedUrl: kind.allowedUrl }),
-      ...(kind.kind === "url" ? { url: kind.url ?? spec.trim() } : {}),
-      ...(kind.registry === undefined ? {} : { registry: kind.registry }),
-    });
+    if (member.value.type === "string")
+      deps.push(npmDependency(name, member.value.value, section, member.keyLine, key));
   };
   for (const section of NPM_SECTIONS) {
     const members = membersOf(root.get(section)?.value);
@@ -127,6 +146,14 @@ export function parseNpmManifest(text: string): ParsedManifest | null {
   const pnpm = membersOf(root.get("pnpm")?.value);
   for (const [key, member] of membersOf(pnpm?.get("overrides")?.value) ?? []) {
     add(pnpmTarget(key), member, "pnpm.overrides", key);
+  }
+  for (const [selector, member] of membersOf(pnpm?.get("packageExtensions")?.value) ?? []) {
+    const extended = pathDigest(selector);
+    for (const section of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+      for (const [name, dep] of membersOf(membersOf(member.value)?.get(section)?.value) ?? []) {
+        add(name, dep, PACKAGE_EXTENSIONS, `${extended}>${section}>${name}`);
+      }
+    }
   }
   return { ecosystem: "npm", deps, indexes: [] };
 }

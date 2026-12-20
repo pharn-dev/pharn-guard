@@ -310,6 +310,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   private after a change from an alias, `workspace:`, git, a path or a private URL to a plain range, so it is sent only
   when the lockfile has an explicit public registry URL for it. `docs/checks/dependencies.md` has the table of cases,
   and `docs/LIMITS.md` lists what is still not looked up.
+- With `dependencies: lookup`, the lookups follow what pnpm installs where a `package.json` does not say it. The package
+  behind a `catalog:` dependency and the overrides in `pnpm-workspace.yaml` are read from the `pnpm-lock.yaml`, also
+  when no `package.json` changed; the dependency's own name is still looked up as before. The dependencies in
+  `pnpm.packageExtensions` are checked like the other dependencies of a `package.json` (D01 to D03 and D05).
 - A URL on a public registry that a `package.json`, requirements file or `pyproject.toml` declares must be spelled plainly,
   or it is D05 (a block, also without lookups). `name @ https://files.pythonhosted.org;@host/x.whl` in `pyproject.toml`
   passed as a PyPI URL, while pip downloads it from `host`; a `%00`, a backslash, `//../` or an unusual space could name

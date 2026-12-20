@@ -1,0 +1,30 @@
+diff --git a/package.json b/package.json
+index 4a8e14b..dc5e675 100644
+--- a/package.json
++++ b/package.json
+@@ -3,14 +3,5 @@
+   "version": "1.0.0",
+   "dependencies": {
+     "debug": "4.3.4"
+-  },
+-  "pnpm": {
+-    "packageExtensions": {
+-      "debug@4": {
+-        "dependencies": {
+-          "isarray": "^2.0.0"
+-        }
+-      }
+-    }
+   }
+ }
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index 924b55f..ced8df4 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -1,2 +1,6 @@
+ packages:
+   - packages/*
++packageExtensions:
++  debug@4:
++    dependencies:
++      isarray: ^2.0.0

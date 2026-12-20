@@ -1,0 +1,82 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+catalogs:
+  default:
+    chalk:
+      specifier: npm:fresh-alias@^1.0.0
+      version: 1.0.0
+    corp-local:
+      specifier: npm:fresh-local@^1.0.0
+      version: 1.0.0
+    corp-scoped:
+      specifier: npm:@corp/ui@^1.0.0
+      version: 1.0.0
+
+overrides:
+  ms: npm:fresh-override@^2.0.0
+
+packageExtensionsChecksum: sha256-JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ=
+
+importers:
+
+  .:
+    dependencies:
+      chalk:
+        specifier: 'catalog:'
+        version: fresh-alias@1.0.0
+      corp-local:
+        specifier: 'catalog:'
+        version: fresh-local@1.0.0
+      corp-scoped:
+        specifier: 'catalog:'
+        version: '@corp/ui@1.0.0'
+      debug:
+        specifier: 4.3.4
+        version: 4.3.4
+
+packages:
+
+  '@corp/ui@1.0.0':
+    resolution: {integrity: sha512-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD==}
+
+  debug@4.3.4:
+    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
+
+  fresh-alias@1.0.0:
+    resolution: {integrity: sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE==}
+
+  fresh-extension@1.0.0:
+    resolution: {integrity: sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF==}
+
+  fresh-local@1.0.0:
+    resolution: {integrity: sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG==}
+
+  fresh-override@2.0.0:
+    resolution: {integrity: sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH==}
+
+  fresh-own@1.0.0:
+    resolution: {integrity: sha512-IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII==}
+
+snapshots:
+
+  '@corp/ui@1.0.0': {}
+
+  debug@4.3.4:
+    dependencies:
+      corp-hidden: fresh-extension@1.0.0
+      fresh-own: 1.0.0
+      ms: fresh-override@2.0.0
+
+  fresh-alias@1.0.0: {}
+
+  fresh-extension@1.0.0: {}
+
+  fresh-local@1.0.0: {}
+
+  fresh-override@2.0.0: {}
+
+  fresh-own@1.0.0: {}

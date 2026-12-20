@@ -1,0 +1,21 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "chalk": "catalog:",
+    "kleur": "catalog:",
+    "debug": "4.3.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "ms": "catalog:"
+    },
+    "packageExtensions": {
+      "debug@4": {
+        "dependencies": {
+          "isarray": "^2.0.0"
+        }
+      }
+    }
+  }
+}

@@ -2738,7 +2738,10 @@ A change in one of these is not checked. Review it by hand.
   `pip.conf` and `PIP_INDEX_URL`. pnpm records no registry host for a registry package, so a private registry set only
   in `.npmrc` is invisible to D05. Of a `.yarnrc.yml` only the name it gives yarn's lockfile counts (see below), and a
   name given anywhere but in a tracked `.yarnrc.yml` is not seen.
-- **`pnpm-workspace.yaml` overrides** (pnpm 10) and **`package.json` `bundleDependencies`.**
+- **`pnpm-workspace.yaml`** is not opened. Its overrides and the packages its catalogs stand for are read from the
+  `pnpm-lock.yaml`, so a change of them with no lockfile change is not noticed (pnpm refuses it with
+  `--frozen-lockfile`); no other setting in it is read.
+- **`package.json` `bundleDependencies`.**
 - **A pnpm resolution of a `custom:` type**, which only a fetcher in the repository's `.pnpmfile.cjs` installs, is taken
   as the registry.
 
@@ -2768,10 +2771,14 @@ What the check does read, and how it judges it:
   path or `jsr:` value is D05 (the detail names the field), and an added, changed or removed override with no change to
   the governing lockfile is D04. Whether the lockfile records the override is not compared (no lockfile lists it as an
   importer specifier), so an override with a lockfile change passes D04. An npm `$name` value points at a direct
-  dependency, which is judged in its own section, so it is not a source. Like any dependency, an
-  override already at the merge base is not judged again: a git or tarball override a repository already has gets its
-  D05 from the first pull request that adds or changes that override. An override is looked up (D01 to D03) only when its
-  value is an `npm:` alias or a direct URL on the public registry.
+  dependency, which is judged in its own section, so it is not a source. Like any dependency, an override already at the
+  merge base is not judged again: a git or tarball override a repository already has gets its D05 from the first pull
+  request that adds or changes that override. An override is looked up (D01 to D03) only when its value is an `npm:`
+  alias or a direct URL on the public registry. The dependencies `pnpm.packageExtensions` gives other packages are D05
+  in the same way, and looked up by their own name too, because they add a package. A change of them is no D04: a pnpm
+  lockfile records them by a checksum only, which stays the same when they move to `pnpm-workspace.yaml`. While no
+  lockfile beside the `package.json` changed, they are not looked up: that lockfile was not read, and may take them from
+  a private registry. pnpm 10 refuses such a change with `--frozen-lockfile`.
 - **A `yarn.lock` is read only as yarn writes it.** Berry is read as YAML and classic line by line. Text that one of the
   yarn versions would read and the check would not show makes the file unread and fails the check. In a berry file that
   is a key on a line of its own, a key or resolution with an escape JSON does not have, a lone carriage return, a value
@@ -2994,8 +3001,12 @@ What the check does read, and how it judges it:
   `patch:` by the package it patches; a patch of the dependency's own package is judged as that package. Yarn berry and
   yarn classic both install nested aliases, and classic takes the package after the last `:`, whatever stands before it.
   So an `npm:` alias that holds another `:` is D05 in a `package.json`, unless every lockfile that governs it is of
-  another package manager. What the patch file changes is not read. yarn berry records the target with no registry host
-  (`bar@npm:1.0.0`), so a private target there is looked up like any other berry package.
+  another package manager. What the patch file changes is not read. A pnpm override whose entry is an alias is judged by
+  its target too. So is a `catalog:` dependency, but beside its own name: the lockfile shows the target, and cannot show
+  that pnpm reads that lockfile (`lockfileDir` and `gitBranchLockfile` choose another). So when one is added, the key of
+  an alias behind `catalog:` is sent although it may be private, and a 404 for it is a false D01. Declare such an alias
+  in the `package.json` (`npm:bar@^1`) to keep its key in the job. yarn berry and pnpm record the target with no
+  registry host (`bar@npm:1.0.0`, `bar@1.0.0`), so a private target there is looked up like any other package of theirs.
 - **`npm:` with no version** (`npm:1.0.0`, `npm:latest`, `npm:bar`). Yarn berry reads a version or tag of the dependency,
   npm and yarn classic a package of that name, pnpm one or the other by its own version; the lockfile that governs the manifest
   decides ([Dependency safety](checks/dependencies.md)). With no lockfile, or a `yarn.lock` that was not read, a word is
@@ -3030,9 +3041,12 @@ What the check does read, and how it judges it:
     requirements file have none, and the pull request writes the lockfile, so it can leave the URL out. So in a pnpm or
     yarn berry repository, a change of `"ui": "workspace:*"` to `"ui": "^9.0.0"` that installs a public `ui` someone
     else published gets no D01 to D03. Review such a change by hand.
-  - **A change the manifest does not show.** The specs are compared, not what the lockfile installs for them: an unchanged
-    spec, or a new version of the same name, whose lockfile entry now comes from another registry is not looked up (D05
-    judges a source off the public registries), except in a `pyproject.toml` whose lockfile names PyPI (the next item).
+  - **A change the manifest does not show.** But for pnpm's `catalog:` dependencies and overrides, the specs are compared,
+    not what the lockfile installs for them: an unchanged spec, or a new version of the same name, whose lockfile entry
+    now comes from another registry is not looked up (D05 judges a source off the public registries), except in a
+    `pyproject.toml` whose lockfile names PyPI (the next item). A catalog entry that goes back from an alias to the
+    dependency's own name, with no change in the `package.json`, is not looked up either: the key of an alias may be
+    private.
   - **A package manager that changes in the same pull request.** Both specs are read as the package managers of the HEAD
     lockfiles read them. A `npm:` spec with no version (`npm:beta`) is a tag in yarn berry and a package in yarn classic,
     so when a change turns a berry `yarn.lock` into a classic one, a package of that name counts as one that was there.

@@ -1,0 +1,28 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+catalogs:
+  default:
+    chalk:
+      specifier: ^1.0.0
+      version: 1.0.0
+
+importers:
+
+  packages/app:
+    dependencies:
+      chalk:
+        specifier: 'catalog:'
+        version: 1.0.0
+
+packages:
+
+  chalk@1.0.0:
+    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+
+snapshots:
+
+  chalk@1.0.0: {}

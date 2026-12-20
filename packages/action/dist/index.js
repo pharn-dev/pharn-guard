@@ -34248,6 +34248,25 @@ var NPM_OVERRIDE_SECTIONS = ["overrides", "resolutions", "pnpm.overrides"];
 function isOverrideSection(section) {
   return NPM_OVERRIDE_SECTIONS.includes(section);
 }
+var PACKAGE_EXTENSIONS = "pnpm.packageExtensions";
+function isTreeSection(section) {
+  return isOverrideSection(section) || section === PACKAGE_EXTENSIONS;
+}
+function npmDependency(name, spec, section, line, key) {
+  const kind = isRuntimeSpec(name, spec) ? { kind: "registry" } : classifyNpmSpec(spec);
+  return {
+    name,
+    named: name !== "",
+    spec,
+    section,
+    line,
+    ...key === void 0 ? {} : { key },
+    kind: kind.kind,
+    ...kind.allowedUrl === void 0 ? {} : { allowedUrl: kind.allowedUrl },
+    ...kind.kind === "url" ? { url: kind.url ?? spec.trim() } : {},
+    ...kind.registry === void 0 ? {} : { registry: kind.registry }
+  };
+}
 function membersOf(value) {
   return value !== void 0 && value.type === "object" ? value.members : null;
 }
@@ -34292,21 +34311,8 @@ function parseNpmManifest(text) {
   if (root === null) return null;
   const deps = [];
   const add = (name, member, section, key) => {
-    if (member.value.type !== "string") return;
-    const spec = member.value.value;
-    const kind = isRuntimeSpec(name, spec) ? { kind: "registry" } : classifyNpmSpec(spec);
-    deps.push({
-      name,
-      named: name !== "",
-      spec,
-      section,
-      line: member.keyLine,
-      ...key === void 0 ? {} : { key },
-      kind: kind.kind,
-      ...kind.allowedUrl === void 0 ? {} : { allowedUrl: kind.allowedUrl },
-      ...kind.kind === "url" ? { url: kind.url ?? spec.trim() } : {},
-      ...kind.registry === void 0 ? {} : { registry: kind.registry }
-    });
+    if (member.value.type === "string")
+      deps.push(npmDependency(name, member.value.value, section, member.keyLine, key));
   };
   for (const section of NPM_SECTIONS) {
     const members = membersOf(root.get(section)?.value);
@@ -34329,6 +34335,14 @@ function parseNpmManifest(text) {
   const pnpm = membersOf(root.get("pnpm")?.value);
   for (const [key, member] of membersOf(pnpm?.get("overrides")?.value) ?? []) {
     add(pnpmTarget(key), member, "pnpm.overrides", key);
+  }
+  for (const [selector, member] of membersOf(pnpm?.get("packageExtensions")?.value) ?? []) {
+    const extended = pathDigest(selector);
+    for (const section of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+      for (const [name, dep] of membersOf(membersOf(member.value)?.get(section)?.value) ?? []) {
+        add(name, dep, PACKAGE_EXTENSIONS, `${extended}>${section}>${name}`);
+      }
+    }
   }
   return { ecosystem: "npm", deps, indexes: [] };
 }
@@ -34723,6 +34737,62 @@ function parseNpmLock(text) {
   }
   entries.sort((a, b) => a.line - b.line);
   return { ecosystem: "npm", format: "package-lock", entries, importers: null, specs: null, names: null };
+}
+
+// ../core/src/dependencies/pnpmCatalogs.ts
+var isCatalogSpec = (spec) => spec.trim().toLowerCase().startsWith("catalog:");
+function appliedOverride(name, spec, line, selector) {
+  return npmDependency(name, spec.replace(/^npmjs:/, "npm:"), "pnpm.overrides", line, selector);
+}
+var VERSION7 = "\\d+\\.\\d+\\.\\d+(?:[-+][\\dA-Za-z.+-]*)?";
+var PLAIN_VERSION = new RegExp(`^${VERSION7}$`);
+var PACKAGE_VERSION = new RegExp(`^/?((?:@[^/@]+/)?[^/@]+)@(?:([A-Za-z][\\w.-]*):)?(${VERSION7})$`);
+var PACKAGE_LOCATION = /^((?:@[^/@]+\/)?[^/@:]+)@[a-z][a-z\d+.-]*:/i;
+var LOCATION = /^[a-z][a-z\d+.-]*:/i;
+function catalogTarget(name, version2, line) {
+  if (version2 === null) return "unread";
+  const paren = version2.indexOf("(");
+  const id = paren === -1 ? version2 : version2.slice(0, paren);
+  if (PLAIN_VERSION.test(id)) return null;
+  const [, other, registry, number] = PACKAGE_VERSION.exec(id) ?? [];
+  if (other !== void 0) {
+    if (!isReportableNpmName(other)) return "unread";
+    if (other === name || registry !== void 0 && registry !== "npmjs") return null;
+    return npmDependency(name, `npm:${other}@${number}`, "dependencies", line);
+  }
+  if (PACKAGE_LOCATION.test(id)) return npmDependency(name, `npm:${id}`, "dependencies", line);
+  if (!LOCATION.test(id)) return "unread";
+  return /^link:/i.test(id) ? null : npmDependency(name, id, "dependencies", line);
+}
+function shownFor(dep, lock, dir) {
+  if (dep.key === void 0) return lock?.catalogued?.get(dir)?.get(dep.name) ?? [];
+  const applied = lock?.overrides?.get(dep.key);
+  return applied === void 0 ? [] : [applied];
+}
+function asShown(dep, { spec, kind, url, allowedUrl }) {
+  return {
+    ...dep,
+    spec,
+    kind,
+    ...url === void 0 ? {} : { url },
+    ...allowedUrl === void 0 ? {} : { allowedUrl }
+  };
+}
+var samePackage = (before, dep) => before.find((was) => npmAliasTarget(was.spec) === npmAliasTarget(dep.spec));
+function shownChanges(base, head) {
+  const places = [];
+  for (const [selector, dep] of head.overrides ?? []) {
+    const was = base?.overrides?.get(selector);
+    places.push({ before: was === void 0 ? [] : [was], after: [dep] });
+  }
+  for (const [dir, names] of head.catalogued ?? []) {
+    for (const [name, after] of names) places.push({ before: base?.catalogued?.get(dir)?.get(name) ?? [], after });
+  }
+  return places.flatMap(({ before, after }) => {
+    const known2 = new Map(before.map((was) => [npmAliasTarget(was.spec), was]));
+    const specs = new Set(before.map((was) => was.spec));
+    return after.filter((dep) => !specs.has(dep.spec)).map((dep) => ({ dep, was: known2.get(npmAliasTarget(dep.spec)) ?? before[0] ?? null }));
+  });
 }
 
 // ../core/src/dependencies/pnpmLock.ts
@@ -35280,6 +35350,8 @@ function parsePnpmLock(text) {
   const importers = /* @__PURE__ */ new Map();
   const links = /* @__PURE__ */ new Map();
   const unlinked = /* @__PURE__ */ new Set();
+  const catalogued = /* @__PURE__ */ new Map();
+  const overridden = /* @__PURE__ */ new Map();
   const projects = /* @__PURE__ */ new Set();
   const linked = { projects: [], packages: [] };
   const addImporter = (dir, node) => {
@@ -35287,8 +35359,14 @@ function parsePnpmLock(text) {
     if (listed2 === null) return false;
     const specs = /* @__PURE__ */ new Map();
     const found2 = /* @__PURE__ */ new Map();
+    const targets = catalogued.get(dir) ?? /* @__PURE__ */ new Map();
     for (const { name, version: version2, specifier, line } of listed2) {
       if (specifier !== null) specs.set(name, specifier);
+      if (specifier !== null && isCatalogSpec(specifier)) {
+        const target = catalogTarget(name, version2, line);
+        if (target === "unread") return false;
+        if (target !== null) targets.set(name, [...targets.get(name) ?? [], target]);
+      }
       if (version2 === null || !version2.startsWith(LINK)) {
         unlinked.add(name);
         continue;
@@ -35299,6 +35377,7 @@ function parsePnpmLock(text) {
       const asked = askedBy(dir, specifier === null ? [] : [specifier]);
       linked.projects.push({ from: dir, path, name, asked, line });
     }
+    if (targets.size > 0) catalogued.set(dir, targets);
     if (found2.size > 0) links.set(dir, new Map([...found2, ...links.get(dir) ?? []]));
     const known2 = importers.get(dir);
     if (known2 === void 0) importers.set(dir, specs);
@@ -35320,14 +35399,19 @@ function parsePnpmLock(text) {
     if (isUnread(listed2)) return null;
     if (listed2 !== void 0 && listed2.children !== null) {
       for (const [dir, node] of listed2.children) {
-        if (isUnread(node) || !addImporter(dir === "." ? "" : dir, node.children ?? /* @__PURE__ */ new Map())) return null;
+        if (dir === "" || isUnread(node)) return null;
+        if (!addImporter(dir === "." ? "" : dir, node.children ?? /* @__PURE__ */ new Map())) return null;
       }
     } else if (!addImporter("", root)) return null;
     const packages = sectionOf(root, "packages");
     const snapshots = sectionOf(root, "snapshots");
     if (packages === null || snapshots === null) return null;
-    if (isUnread(root.get("overrides"))) return null;
-    const overrides = askedByOverrides(root.get("overrides")?.children ?? /* @__PURE__ */ new Map());
+    const applied = root.get("overrides");
+    if (isUnread(applied)) return null;
+    const overrides = askedByOverrides(applied?.children ?? /* @__PURE__ */ new Map());
+    for (const [selector, { value, line }] of applied?.children ?? []) {
+      overridden.set(selector, appliedOverride(pnpmTarget(selector), value, line, selector));
+    }
     const addLinks = (node) => {
       const dependencies2 = listedDependencies(node.children, PACKAGE_SECTIONS);
       for (const { name, version: version3, line } of dependencies2 ?? []) {
@@ -35370,7 +35454,18 @@ function parsePnpmLock(text) {
     }
   }
   entries.push(...strayLinks(linked, projects, importers.size === 1));
-  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null, links, unlinked };
+  return {
+    ecosystem: "npm",
+    format: "pnpm",
+    entries,
+    importers,
+    specs: null,
+    names: null,
+    links,
+    unlinked,
+    catalogued,
+    overrides: overridden
+  };
 }
 
 // ../core/src/dependencies/toml.ts
@@ -37192,6 +37287,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
   const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
   const linksOf = /* @__PURE__ */ new Map();
   const identities = /* @__PURE__ */ new Map();
+  const pnpmLocks = [];
+  const declaredToo = /* @__PURE__ */ new Set();
   for (const file of files) {
     if (file.status === "deleted") continue;
     const kind = classifyDependencyFile(file.path);
@@ -37214,8 +37311,12 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       manifest(file.path, kind, base, head);
     } else {
       lockfile(file, kind.ecosystem, base, head);
+      if (kind.format === "pnpm") {
+        pnpmLocks.push({ path: file.path, base, head });
+      }
     }
   }
+  shownInLockfiles();
   return analysis;
   function manifest(path, kind, base, head) {
     const eco = kind.ecosystem;
@@ -37234,7 +37335,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         );
       } else if (dep.kind !== "registry" && isOffRegistry(dep.kind, onRegistry2 || onRunsHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
-        const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+        const field = isTreeSection(dep.section) ? ` in ${dep.section}` : "";
         analysis.signals.push(
           signal("D05", eco, path, dep.line, `declared from ${from}${field}`, manifestNames(eco, dep))
         );
@@ -37265,7 +37366,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     }
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
     if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
-    const installed = (deps) => deps.filter((dep) => dep.section !== "peerDependencies" && dep.section !== BUILD_REQUIRES_SECTION);
+    const installed = (deps) => deps.filter((dep) => !["peerDependencies", BUILD_REQUIRES_SECTION, PACKAGE_EXTENSIONS].includes(dep.section));
     const declared = installed([...changes.added, ...changes.changed]);
     const judged = declared.length > 0 || installed(changes.removed).length > 0;
     if (judged && eco === "npm") {
@@ -37285,6 +37386,15 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         if (eco === "npm") locks.push(...lockReadings(lockPath, lockKind, lock));
       }
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
+    }
+    if (eco === "npm") {
+      addCatalogTargets(path);
+      const beside = candidateLockfiles(path, eco, kind.format, tracked).filter(
+        (lock) => relativeDir(lock, path) === ""
+      );
+      if (beside.length > 0 && !beside.some((lock) => touched.has(lock))) {
+        analysis.added = analysis.added.filter((a) => a.path !== path || a.dep.section !== PACKAGE_EXTENSIONS);
+      }
     }
     leaveOutSiblings(path, kind.format, eco);
     for (const dep of mayBeYarnClassic(locks) ? nested2 : []) {
@@ -37311,7 +37421,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       }
       return;
     }
-    for (const dep of declared.filter((d) => !isOverrideSection(d.section))) {
+    for (const dep of declared.filter((d) => !isTreeSection(d.section))) {
       const verdicts = updated.map(
         (entry) => entry.lock === null ? null : recordsDependency(entry.lock, relativeDir(entry.path, path) ?? "", dep)
       );
@@ -37341,7 +37451,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       if (target === null) continue;
       const directory = siblingDirectory(dirOf(path), target);
       if (directory !== null && lists.some((entry) => links(entry.path, entry.lock)?.members.has(directory))) continue;
-      const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+      const field = isTreeSection(dep.section) ? ` in ${dep.section}` : "";
       analysis.signals.push(
         signal("D05", "npm", path, dep.line, `declared from ${KIND_WORDS.file}${field}`, manifestNames("npm", dep))
       );
@@ -37380,6 +37490,57 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       sources2.set(name, at);
     }
     return sources2;
+  }
+  function addCatalogTargets(path) {
+    const targets = [];
+    for (const lockPath of lockfilesAbove(path, "npm", tracked)) {
+      const kind = classifyDependencyFile(lockPath);
+      if (kind?.format !== "pnpm") continue;
+      const head = read2("head", lockPath, kind, false);
+      const change = byPath.get(lockPath);
+      const base = change === void 0 ? head : change.status === "modified" ? read2("base", lockPath, kind, false) : null;
+      const dir = relativeDir(lockPath, path) ?? "";
+      for (const added of analysis.added) {
+        if (added.path !== path) continue;
+        const { dep, changed } = added;
+        const isCatalog = isCatalogSpec(dep.spec);
+        for (const shown2 of shownFor(dep, head, dir)) {
+          if (!isCatalog && shown2.spec !== dep.spec) continue;
+          declaredToo.add(shown2);
+          if (!isCatalog) continue;
+          const before = changed && isCatalogSpec(changed.was.spec) ? shownFor(changed.was, base, dir) : [];
+          const was = changed && { ...changed, was: samePackage(before, shown2) ?? changed.was };
+          targets.push({ ...added, dep: asShown(dep, shown2), ...was === void 0 ? {} : { changed: was } });
+        }
+      }
+    }
+    analysis.added = analysis.added.concat(targets);
+  }
+  function shownInLockfiles() {
+    if (pnpmLocks.length === 0) return;
+    const keys = (added) => [...dependenciesByLookup([added], analysis.offRegistry).keys()];
+    const asked = new Set(analysis.added.flatMap(keys));
+    for (const { path, base, head } of pnpmLocks) {
+      const onRegistry = [excludeFromLookups("npm", head)];
+      for (const { dep, was } of shownChanges(base, head)) {
+        if (dep.kind === "url" && dep.allowedUrl !== true && isAllowedRegistryUrl(dep.url ?? "")) {
+          const detail = `declared from ${KIND_WORDS.url}${isTreeSection(dep.section) ? ` in ${dep.section}` : ""}`;
+          analysis.signals.push(signal("D05", "npm", path, dep.line, detail, manifestNames("npm", dep)));
+        }
+        if (declaredToo.has(dep)) continue;
+        const added = {
+          ecosystem: "npm",
+          dep,
+          path,
+          locks: ["pnpm"],
+          ...was === null ? {} : { changed: { was, onRegistry } }
+        };
+        const names = keys(added).filter((name) => !asked.has(name));
+        if (names.length === 0) continue;
+        for (const name of names) asked.add(name);
+        analysis.added.push(added);
+      }
+    }
   }
   function mayGovern(lockPath, lock, path) {
     return governs(lockPath, lock, path) !== false || lock?.importers === null && lock.format !== "yarn-berry";
@@ -37564,6 +37725,7 @@ function checkDependencies(input) {
     const byLookup = dependenciesByLookup(analysis.added, analysis.offRegistry);
     const headTime = input.lookups.headTime;
     let unanswered = 0;
+    const emitted = /* @__PURE__ */ new Set();
     for (const planned1 of planned) {
       const result = results.get(`${planned1.ecosystem}:${planned1.name}`);
       if (result === void 0 || result.outcome === "unavailable") {
@@ -37574,9 +37736,11 @@ function checkDependencies(input) {
       const emit = (id, detail) => {
         for (const { added, name } of at) {
           if (id === "D01" && name.tentative) continue;
-          signals.push(
-            signal(id, added.ecosystem, added.path, added.dep.line, detail, manifestNames(added.ecosystem, added.dep))
-          );
+          const { ecosystem, dep, path } = added;
+          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, detail]);
+          if (emitted.has(key)) continue;
+          emitted.add(key);
+          signals.push(signal(id, ecosystem, path, dep.line, detail, manifestNames(ecosystem, dep)));
         }
       };
       if (result.outcome === "not-found") {
@@ -57449,7 +57613,7 @@ function buildUploadTar(entries) {
 }
 
 // ../core/src/version.ts
-var VERSION7 = "0.16.0";
+var VERSION8 = "0.16.0";
 
 // ../core/src/workflowSources.ts
 function selectWorkflowSourcePaths(diff) {
@@ -60362,7 +60526,7 @@ async function attempt(deps, request2) {
         Accept: "application/json",
         Authorization: `Bearer ${request2.token}`,
         ...post ? { "Content-Type": "application/json" } : {},
-        "User-Agent": `pharn-guard/${VERSION7}`
+        "User-Agent": `pharn-guard/${VERSION8}`
       },
       ...post && request2.body !== void 0 ? { body: request2.body } : {},
       redirect: "error",
@@ -60763,7 +60927,7 @@ async function uploadSteps(deps, input, remainingMs) {
   const { token } = tokenResult;
   const commentUrl = await findCommentUrl(deps, input.findOwnComment);
   const createdAt = (deps.now?.() ?? /* @__PURE__ */ new Date()).toISOString();
-  const meta = buildUploadMeta(input.report, { version: VERSION7, createdAt, commentUrl });
+  const meta = buildUploadMeta(input.report, { version: VERSION8, createdAt, commentUrl });
   if (meta === null) return { outcome: { status: "skipped", reason: "no-meta" } };
   const junit = input.junit !== void 0 && input.junit.parsed > 0 ? input.junit : void 0;
   const bundleOptions = {
@@ -60978,7 +61142,7 @@ async function putBundle(deps, url, bytes, remainingMs) {
   try {
     response = await deps.fetch(url, {
       method: "PUT",
-      headers: { "Content-Type": "application/gzip", "User-Agent": `pharn-guard/${VERSION7}` },
+      headers: { "Content-Type": "application/gzip", "User-Agent": `pharn-guard/${VERSION8}` },
       body: bytes,
       redirect: "error",
       signal: signal2
@@ -61202,7 +61366,7 @@ async function runUnsafe(deps) {
     );
   }
   const checkInput = {
-    version: VERSION7,
+    version: VERSION8,
     coverage: coverage2,
     diff,
     repoRoot: deps.workspace,

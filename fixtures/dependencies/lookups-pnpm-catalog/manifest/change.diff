@@ -1,0 +1,136 @@
+diff --git a/package.json b/package.json
+index 4070496..8ab56f7 100644
+--- a/package.json
++++ b/package.json
+@@ -2,12 +2,22 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "chalk": "^5.3.0",
++    "chalk": "catalog:",
++    "corp-local": "catalog:",
++    "corp-scoped": "catalog:",
+     "debug": "4.3.4"
+   },
+   "pnpm": {
+     "overrides": {
+-      "ms": "^2.0.0"
++      "ms": "catalog:"
++    },
++    "packageExtensions": {
++      "debug@4": {
++        "dependencies": {
++          "corp-hidden": "npm:fresh-extension@^1.0.0",
++          "fresh-own": "^1.0.0"
++        }
++      }
+     }
+   }
+ }
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index dd196a9..f99d0b3 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -4,37 +4,79 @@ settings:
+   autoInstallPeers: true
+   excludeLinksFromLockfile: false
+ 
++catalogs:
++  default:
++    chalk:
++      specifier: npm:fresh-alias@^1.0.0
++      version: 1.0.0
++    corp-local:
++      specifier: npm:fresh-local@^1.0.0
++      version: 1.0.0
++    corp-scoped:
++      specifier: npm:@corp/ui@^1.0.0
++      version: 1.0.0
++
+ overrides:
+-  ms: ^2.0.0
++  ms: npm:fresh-override@^2.0.0
++
++packageExtensionsChecksum: sha256-JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ=
+ 
+ importers:
+ 
+   .:
+     dependencies:
+       chalk:
+-        specifier: ^5.3.0
+-        version: 5.3.0
++        specifier: 'catalog:'
++        version: fresh-alias@1.0.0
++      corp-local:
++        specifier: 'catalog:'
++        version: fresh-local@1.0.0
++      corp-scoped:
++        specifier: 'catalog:'
++        version: '@corp/ui@1.0.0'
+       debug:
+         specifier: 4.3.4
+         version: 4.3.4
+ 
+ packages:
+ 
+-  chalk@5.3.0:
+-    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
++  '@corp/ui@1.0.0':
++    resolution: {integrity: sha512-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD==}
+ 
+   debug@4.3.4:
+     resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
+ 
+-  ms@2.1.2:
+-    resolution: {integrity: sha512-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC==}
++  fresh-alias@1.0.0:
++    resolution: {integrity: sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE==}
++
++  fresh-extension@1.0.0:
++    resolution: {integrity: sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF==}
++
++  fresh-local@1.0.0:
++    resolution: {integrity: sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG==}
++
++  fresh-override@2.0.0:
++    resolution: {integrity: sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH==}
++
++  fresh-own@1.0.0:
++    resolution: {integrity: sha512-IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII==}
+ 
+ snapshots:
+ 
+-  chalk@5.3.0: {}
++  '@corp/ui@1.0.0': {}
+ 
+   debug@4.3.4:
+     dependencies:
+-      ms: 2.1.2
++      corp-hidden: fresh-extension@1.0.0
++      fresh-own: 1.0.0
++      ms: fresh-override@2.0.0
++
++  fresh-alias@1.0.0: {}
++
++  fresh-extension@1.0.0: {}
++
++  fresh-local@1.0.0: {}
++
++  fresh-override@2.0.0: {}
+ 
+-  ms@2.1.2: {}
++  fresh-own@1.0.0: {}
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index ee93f3c..a7563bc 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -1,4 +1,7 @@
+ packages:
+   - packages/*
+ catalog:
+-  chalk: ^5.3.0
++  chalk: npm:fresh-alias@^1.0.0
++  corp-local: npm:fresh-local@^1.0.0
++  corp-scoped: npm:@corp/ui@^1.0.0
++  ms: npm:fresh-override@^2.0.0
