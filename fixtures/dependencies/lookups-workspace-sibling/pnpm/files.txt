@@ -1,0 +1,5 @@
+package.json
+packages/app/package.json
+packages/ui/package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml

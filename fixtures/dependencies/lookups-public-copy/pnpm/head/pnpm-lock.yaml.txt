@@ -1,0 +1,42 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@corp/sdk':
+        specifier: ^1.4.0
+        version: 1.4.0
+      corp-utils:
+        specifier: ^2.0.0
+        version: 2.0.0
+      fresh-pkg:
+        specifier: ^1.0.0
+        version: 1.0.0
+      hostless-pkg:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  '@corp/sdk@1.4.0':
+    resolution: {integrity: sha512-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC==, tarball: https://npm.corp.example/api/npm/npm/@corp/sdk/-/sdk-1.4.0.tgz}
+
+  corp-utils@2.0.0:
+    resolution: {integrity: sha512-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD==, tarball: https://npm.corp.example/api/npm/npm/corp-utils/-/corp-utils-2.0.0.tgz}
+
+  fresh-pkg@0.9.0:
+    resolution: {integrity: sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE==, tarball: https://npm.corp.example/api/npm/npm/fresh-pkg/-/fresh-pkg-0.9.0.tgz}
+
+  fresh-pkg@1.0.0:
+    resolution: {integrity: sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG==, tarball: https://registry.npmjs.org/fresh-pkg/-/fresh-pkg-1.0.0.tgz}
+
+  hostless-pkg@0.9.0:
+    resolution: {integrity: sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF==, tarball: https://npm.corp.example/api/npm/npm/hostless-pkg/-/hostless-pkg-0.9.0.tgz}
+
+  hostless-pkg@1.0.0:
+    resolution: {integrity: sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH==}

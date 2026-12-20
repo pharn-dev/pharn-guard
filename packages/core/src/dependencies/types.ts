@@ -82,13 +82,16 @@ export interface ParsedManifest {
   indexes: IndexOption[];
 }
 
-/** The source of one lockfile entry. `link` (a workspace link) and `local` (the project itself) are never flagged. */
+/**
+ * The source of one lockfile entry. `link` (a workspace link or the project itself) is never flagged; its `target` is the
+ * directory as written, relative to the lockfile's, absent when the entry names none.
+ */
 export type LockSource =
   | { kind: "registry" }
   | { kind: "url"; allowed: boolean; text: string }
   | { kind: "git"; text: string }
   | { kind: "file"; text: string }
-  | { kind: "link" };
+  | { kind: "link"; target?: string };
 
 /**
  * A file URL a lockfile records for a package, which the package manager downloads it from (uv.lock's `sdist` and
@@ -107,7 +110,10 @@ export interface LockArtifact {
 export interface LockEntry {
   /** The entry's key: its path (package-lock.json), package key (pnpm), header (yarn) or name@version (Python). */
   key: string;
+  /** The package it installs: for an alias (`foo@npm:bar@^1`), the target (`bar`), the name a registry knows it by. */
   name: string | null;
+  /** The other names it is installed under: the aliases of a yarn.lock or package-lock.json v1 entry. Absent when none. */
+  aliases?: string[];
   version: string | null;
   /** The integrity or checksum as written, or null. */
   integrity: string | null;
@@ -124,7 +130,11 @@ export interface LockEntry {
  * What a lockfile pins for the manifests it governs. `importers` maps a manifest directory (relative to the lockfile's
  * directory, `""` for the same directory) to the specifier of each declared name; null when the format records no
  * specifiers (package-lock.json v1). `specs` holds every `name@spec` a yarn.lock header names; `names` every package
- * name a Python lockfile resolves (normalized).
+ * name a Python lockfile resolves (normalized). `links` (pnpm only, which has no entry for them) maps an importer's
+ * directory to the `link:` path, relative to that directory, of each package it links. `unlinked` (pnpm only) holds every
+ * name an importer resolves to anything but a `link:` path, a missing version included. `unfollowed` (pnpm and yarn berry)
+ * is set when a line or an importer is written in a form the reader does not follow, so the package manager may install
+ * something the other fields do not show.
  */
 export interface ParsedLockfile {
   ecosystem: DependencyEcosystem;
@@ -133,4 +143,7 @@ export interface ParsedLockfile {
   importers: Map<string, Map<string, string>> | null;
   specs: Set<string> | null;
   names: Set<string> | null;
+  links?: Map<string, Map<string, string>>;
+  unlinked?: Set<string>;
+  unfollowed?: true;
 }

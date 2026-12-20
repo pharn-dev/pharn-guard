@@ -103,6 +103,7 @@ export {
   DEPENDENCY_SOURCE_LIMITS,
   isUnsafeTestSourcePath,
   planTestSourceReads,
+  SIBLING_MANIFEST_LIMITS,
   selectTestSourcePaths,
   type TestSourceDrop,
   type TestSourceFile,

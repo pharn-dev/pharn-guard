@@ -1,0 +1,148 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { Report } from "@pharn-guard/core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sideFiles } from "../../core/test/dependencies-helpers.js";
+import { expectValidReport } from "../../core/test/schema.js";
+import { runGit, runGitBatch } from "../../node-io/src/io.js";
+import { harness, PR_CONTEXT } from "./harness.js";
+
+// The three lookup gaps left by CORE-1248, in the Action: each fixture case is committed to a real temporary repository
+// as a base and a head commit, and the registry is a fake that records every request and answers 404 to all of them. A
+// private name must get no request; the public names beside it must get exactly one each.
+
+const FIXTURES = new URL("../../../fixtures/dependencies/", import.meta.url).pathname;
+const HOST = "npm.corp.example";
+const UI = "packages/ui/package.json";
+const ENV = {
+  ...process.env,
+  GIT_AUTHOR_DATE: "2026-11-08T00:00:00Z",
+  GIT_COMMITTER_DATE: "2026-11-08T00:00:00Z",
+};
+
+let root: string;
+beforeAll(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-lookup-gaps-")));
+});
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+/** A repository with the case's base and head commits; the sibling manifests are in both unless `addSiblings`. */
+function repository(name: string, addSiblings = false) {
+  const dir = mkdtempSync(join(root, "repo-"));
+  const sh = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: ENV }).trim();
+  const commit = (...sides: string[]) => {
+    for (const side of sides) {
+      for (const file of sideFiles(`${FIXTURES}${name}/${side}`)) {
+        mkdirSync(dirname(join(dir, file.path)), { recursive: true });
+        writeFileSync(join(dir, file.path), file.text);
+      }
+    }
+    sh("add", "-A");
+    sh("commit", "-q", "-m", sides.join(" "));
+    return sh("rev-parse", "HEAD");
+  };
+  sh("init", "-q", "-b", "main");
+  sh("config", "user.email", "test@example.com");
+  sh("config", "user.name", "test");
+  sh("config", "commit.gpgsign", "false");
+  const base = addSiblings ? commit("base") : commit("base", "siblings");
+  return { dir, base, head: commit("head", "siblings") };
+}
+
+async function actionRun(
+  repo: { dir: string; base: string; head: string },
+  inputs: Record<string, string> = {},
+  failRead: (input: string) => boolean = () => false,
+) {
+  const { run } = await import("../src/run.js");
+  const h = harness({
+    context: {
+      ...PR_CONTEXT,
+      sha: repo.head,
+      payload: { pull_request: { number: 7, base: { sha: repo.base }, head: { sha: repo.head } } },
+    } as never,
+    inputs: { policy: "never", upload: "never", comment: "false", dependencies: "lookup", ...inputs },
+  });
+  const calls: string[] = [];
+  const reads: string[] = [];
+  Object.assign(h.deps, {
+    git: (args: string[]) => runGit(repo.dir, args),
+    gitBatch: async (args: string[], input: string) => {
+      reads.push(input);
+      if (failRead(input)) throw new Error("git failed");
+      return runGitBatch(repo.dir, args, input);
+    },
+    fetch: async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+    },
+  });
+  await run(h.deps);
+  const text = h.written[h.outputs["report-path"] ?? ""];
+  if (text === undefined) throw new Error(`no report was written; failed: ${JSON.stringify(h.failed)}`);
+  const report = JSON.parse(text) as Report;
+  expectValidReport(report);
+  return { h, report, calls: calls.sort(), reads, text };
+}
+
+const npm = (name: string) => `https://registry.npmjs.org/${name}`;
+
+describe("action: the dependency lookups send no private name", { timeout: 120_000 }, () => {
+  const cases: Array<[string, string[]]> = [
+    ["lookups-public-copy/npm", [npm("fresh-pkg")]],
+    ["lookups-public-copy/pnpm", [npm("fresh-pkg")]],
+    ["lookups-public-copy/yarn-classic", [npm("fresh-pkg")]],
+    ["lookups-public-copy/uv", ["https://pypi.org/pypi/fresh-py/json"]],
+    ["lookups-workspace-sibling/npm", [npm("left-pad")]],
+    ["lookups-workspace-sibling/pnpm", [npm("left-pad")]],
+    ["lookups-workspace-sibling/yarn-berry", [npm("left-pad")]],
+    ["lookups-workspace-sibling/uv", ["https://pypi.org/pypi/idna/json"]],
+    ["lookups-yarn-alias/classic", [npm("left-pad")]],
+    ["lookups-yarn-alias/npm-v1", [npm("left-pad")]],
+    ["lookups-yarn-alias/berry", [npm("left-pad")]],
+  ];
+  for (const [name, expected] of cases) {
+    it(`${name}: asks only for the public package, with and without the private host allowed`, async () => {
+      const repo = repository(name);
+      for (const inputs of [{}, { "dependency-allowed-hosts": HOST }]) {
+        const { report, calls, text } = await actionRun(repo, inputs);
+        expect(calls).toEqual(expected);
+        expect(calls.some((url) => url.includes("corp") || url.includes("hostless"))).toBe(false);
+        expect(report.dependencies?.lookups).toBe("done");
+        expect(report.dependencies?.signals.filter((s) => s.id === "D01")).toHaveLength(1);
+        expect(report.dependencies?.unread).toBeUndefined();
+        expect(text).not.toContain(HOST);
+      }
+    });
+  }
+
+  it("still asks for a sibling the pull request itself adds", async () => {
+    const { calls, report } = await actionRun(repository("lookups-workspace-sibling/npm", true));
+    expect(calls).toEqual([npm("corp-ui"), npm("left-pad")]);
+    expect(report.dependencies?.signals.filter((s) => s.id === "D01").map((s) => s.name)).toEqual([
+      "corp-ui",
+      "left-pad",
+    ]);
+  });
+
+  it("asks for the sibling, as before, and fails nothing more when its manifest cannot be read", async () => {
+    const repo = repository("lookups-workspace-sibling/npm");
+    const { h, calls, report } = await actionRun(repo, {}, (input) => input.includes(UI));
+    expect(calls).toEqual([npm("corp-ui"), npm("left-pad")]);
+    expect(report.dependencies?.unread).toBeUndefined();
+    expect(report.messages.filter((m) => m.code === "DEPENDENCY_CHECK_INCOMPLETE")).toEqual([]);
+    expect(h.infos.some((line) => line.includes("workspace package manifests"))).toBe(true);
+  });
+
+  it("reads no sibling manifest without lookups, nor when no added package is linked", async () => {
+    const off = await actionRun(repository("lookups-workspace-sibling/npm"), { dependencies: "auto" });
+    expect(off.calls).toEqual([]);
+    expect(off.reads.some((input) => input.includes(UI))).toBe(false);
+    const none = await actionRun(repository("lookups-public-copy/npm"));
+    expect(none.h.infos.some((line) => line.includes("workspace package manifests"))).toBe(false);
+  });
+});

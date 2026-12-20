@@ -1,0 +1,47 @@
+diff --git a/package.json b/package.json
+index 65ba7be..5d89d30 100644
+--- a/package.json
++++ b/package.json
+@@ -2,6 +2,9 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "@corp/sdk": "^1.4.0"
++    "@corp/sdk": "^1.4.0",
++    "corp-utils": "^2.0.0",
++    "fresh-pkg": "^1.0.0",
++    "hostless-pkg": "^1.0.0"
+   }
+ }
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 301b147..1898513 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -11,6 +11,15 @@ importers:
+       '@corp/sdk':
+         specifier: ^1.4.0
+         version: 1.4.0
++      corp-utils:
++        specifier: ^2.0.0
++        version: 2.0.0
++      fresh-pkg:
++        specifier: ^1.0.0
++        version: 1.0.0
++      hostless-pkg:
++        specifier: ^1.0.0
++        version: 1.0.0
+ 
+ packages:
+ 
+@@ -23,5 +32,11 @@ packages:
+   fresh-pkg@0.9.0:
+     resolution: {integrity: sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE==, tarball: https://npm.corp.example/api/npm/npm/fresh-pkg/-/fresh-pkg-0.9.0.tgz}
+ 
++  fresh-pkg@1.0.0:
++    resolution: {integrity: sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG==, tarball: https://registry.npmjs.org/fresh-pkg/-/fresh-pkg-1.0.0.tgz}
++
+   hostless-pkg@0.9.0:
+     resolution: {integrity: sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF==, tarball: https://npm.corp.example/api/npm/npm/hostless-pkg/-/hostless-pkg-0.9.0.tgz}
++
++  hostless-pkg@1.0.0:
++    resolution: {integrity: sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH==}

@@ -334,6 +334,29 @@ function importerSpecs(node: Map<string, YamlNode>): Map<string, string> {
   return specs;
 }
 
+const LINK = "link:";
+
+/** Whether a node that should hold a mapping holds text instead: a flow mapping inside another, which pnpm never writes. */
+const isUnread = (node: YamlNode | undefined): boolean =>
+  node !== undefined && node.children === null && node.value !== "";
+
+/**
+ * name → `link:` path of the packages an importer links (v6 and later: `name: {version: link:…}`; v5: `name: link:…`).
+ * The name of every other package it installs goes into `unlinked`. Null when a section cannot be read.
+ */
+function importerLinks(node: Map<string, YamlNode>, unlinked: Set<string>): Map<string, string> | null {
+  const links = new Map<string, string>();
+  for (const section of INSTALLED_SECTIONS) {
+    if (isUnread(node.get(section))) return null;
+    for (const [name, dep] of node.get(section)?.children ?? []) {
+      const version = dep.children === null ? dep.value : dep.children.get("version")?.value;
+      if (version?.startsWith(LINK)) links.set(name, version.slice(LINK.length));
+      else unlinked.add(name);
+    }
+  }
+  return links;
+}
+
 /** The name and version of a pnpm package key: `/name@1.0.0(peer)` (v6), `name@1.0.0` (v9) or `/name/1.0.0_peer` (v5). */
 export function pnpmKeyParts(key: string): { name: string | null; version: string | null } {
   let text = key.startsWith("/") ? key.slice(1) : key;
@@ -418,7 +441,14 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
   }
   if (!(documents[documents.length - 1] as Map<string, YamlNode>).has("lockfileVersion")) return null;
   const importers = new Map<string, Map<string, string>>();
-  const addImporter = (dir: string, specs: Map<string, string>) => {
+  const links = new Map<string, Map<string, string>>();
+  const unlinked = new Set<string>();
+  let followed = true;
+  const addImporter = (dir: string, node: Map<string, YamlNode>) => {
+    const linked = importerLinks(node, unlinked);
+    if (linked === null) followed = false;
+    else if (linked.size > 0) links.set(dir, new Map([...linked, ...(links.get(dir) ?? [])]));
+    const specs = importerSpecs(node);
     const known = importers.get(dir);
     if (known === undefined) importers.set(dir, specs);
     else for (const [name, spec] of specs) if (!known.has(name)) known.set(name, spec);
@@ -427,9 +457,12 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
   for (const root of documents) {
     const listed = root.get("importers")?.children;
     if (listed !== undefined && listed !== null) {
-      for (const [dir, node] of listed) addImporter(dir === "." ? "" : dir, importerSpecs(node.children ?? new Map()));
+      for (const [dir, node] of listed) {
+        if (isUnread(node)) followed = false;
+        addImporter(dir === "." ? "" : dir, node.children ?? new Map());
+      }
     } else {
-      addImporter("", importerSpecs(root));
+      addImporter("", root);
     }
     for (const [key, node] of root.get("packages")?.children ?? new Map<string, YamlNode>()) {
       const fields = node.children;
@@ -446,5 +479,15 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
       });
     }
   }
-  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null };
+  return {
+    ecosystem: "npm",
+    format: "pnpm",
+    entries,
+    importers,
+    specs: null,
+    names: null,
+    links,
+    unlinked,
+    ...(followed ? {} : { unfollowed: true as const }),
+  };
 }

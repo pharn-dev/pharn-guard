@@ -27,6 +27,7 @@ import {
   renderMarkdown,
   resolveDependencySettings,
   resolveInputs,
+  type TestSourceSide,
   type TestSources,
   VERSION,
   validateAcceptLabel,
@@ -46,6 +47,7 @@ import {
   readCoverageFiles,
   readDiscoveredCoverage,
   readJunitFiles,
+  readSiblingManifests,
   readSwapReport,
   runRevisions,
 } from "@pharn-guard/node-io";
@@ -480,6 +482,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
           sources: gathered.dependencySources,
           repoFiles,
           dependencySettings,
+          revisions,
         });
 
   // The agent PR facts are gathered on every run, before check(): with them check() detects an agent PR once and uses it
@@ -736,7 +739,9 @@ async function gatherJunit(deps: ActionDeps, patterns: readonly string[]): Promi
 /**
  * The registry lookups of dependency safety (D01 to D03), only in mode `lookup` and only for the packages
  * `planDependencyLookups` names (added, unscoped, on a registry): see registry-lookup.ts for what is sent. The HEAD commit
- * time comes from git (`%ct`), never the clock; a failed read leaves it null and D02 is not judged. Undefined when the
+ * time comes from git (`%ct`), never the clock; a failed read leaves it null and D02 is not judged. When the plan names
+ * manifests of linked workspace packages, they are read at the merge base and the lookups planned again, so a package of
+ * the repository's own workspace is not asked for; a manifest that cannot be read leaves its package in. Undefined when the
  * mode is not `lookup` or the diff touches no manifest or lockfile.
  */
 async function gatherDependencyLookups(
@@ -746,12 +751,23 @@ async function gatherDependencyLookups(
     sources: TestSources;
     repoFiles: readonly string[];
     dependencySettings: DependencySettingsLayers | undefined;
+    revisions: RunRevisions | undefined;
   },
 ): Promise<DependencyLookups | undefined> {
   const settings = resolveDependencySettings(from.dependencySettings);
   if (settings.mode !== "lookup") return undefined;
-  const plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings);
+  let plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings);
   if (plan === null) return undefined;
+  let siblings: TestSourceSide | undefined;
+  if (plan.siblingManifests !== undefined && from.revisions !== undefined) {
+    siblings = await readSiblingManifests(deps, { revisions: from.revisions, paths: plan.siblingManifests });
+    if ("unavailable" in siblings) {
+      deps.info(
+        `pharn-guard: could not read the workspace package manifests from git, so the dependency lookups do not leave those packages out: ${siblings.unavailable}`,
+      );
+    }
+    plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings, siblings) ?? plan;
+  }
   let headTime: number | null = null;
   try {
     const seconds = Number((await deps.git(["log", "-1", "--format=%ct", "HEAD"])).trim());
@@ -769,7 +785,7 @@ async function gatherDependencyLookups(
     plan.planned,
     settings.minWeeklyDownloads,
   );
-  return { headTime, results };
+  return { headTime, results, ...(siblings === undefined ? {} : { siblings }) };
 }
 
 /**

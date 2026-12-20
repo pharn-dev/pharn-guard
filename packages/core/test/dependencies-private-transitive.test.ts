@@ -224,7 +224,7 @@ describe("a private transitive package that becomes a direct dependency (CORE-12
     expect(report.dependencies?.unread).toEqual([{ path: "package-lock.json", reason: "unparsable" }]);
   });
 
-  it("leaves out a name the lockfile resolves from the private host anywhere, even when another entry is public", () => {
+  it("leaves out a name the lockfile resolves from the private host anywhere, unless another entry has a public URL", () => {
     const nested = `    "node_modules/@corp/sdk/node_modules/left-pad": {
       "version": "1.2.0",
       "resolved": "https://npm.corp.example/api/npm/npm/left-pad/-/left-pad-1.2.0.tgz"
@@ -232,7 +232,15 @@ describe("a private transitive package that becomes a direct dependency (CORE-12
     "node_modules/chalk": {`;
     const both = (_side: Side, path: string, text: string) =>
       path === "package-lock.json" ? text.replace(`    "node_modules/chalk": {`, nested) : text;
-    expect(planned(caseInput({}, both), WITH_HOST)).toEqual({
+    // The public copy carries its registry URL: the install asks that registry for the name already, so it is judged.
+    expect(planned(caseInput({}, both), WITH_HOST)).toEqual(PUBLIC_ONLY);
+    // Without the URL nothing shows that the name is public, so it stays out.
+    const hostless = (side: Side, path: string, text: string) =>
+      both(side, path, text).replace(
+        `      "resolved": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz",\n`,
+        "",
+      );
+    expect(planned(caseInput({}, hostless), WITH_HOST)).toEqual({
       planned: [{ ecosystem: "pypi", name: "idna" }],
       overCap: 0,
     });

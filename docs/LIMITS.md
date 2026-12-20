@@ -2678,7 +2678,8 @@ What the check does read, and how it judges it:
   `--dependency-allowed-host` flag or an app policy's `dependencies.allowed_hosts` ([Dependency
   safety](checks/dependencies.md)). The list is host names only, so a registry that is allowed is trusted as a whole: D05 does not look
   at a path, a port or a token, and a package on an allowed host is not looked up (whether the pull request added that
-  lockfile entry or not), so D01 to D03 never judge it.
+  lockfile entry or not), so D01 to D03 do not judge it unless the same lockfile also has a copy with an explicit public
+  registry URL.
 - **Override fields.** In `package.json`, npm's `overrides` (walked through nested objects to every string leaf, a `.`
   key naming its parent), yarn's `resolutions` and `pnpm.overrides` are read like the dependency sections: a git, URL,
   path or `jsr:` value is D05 (the detail names the field), and an added, changed or removed override with no change to
@@ -2775,18 +2776,43 @@ What the check does read, and how it judges it:
   not fail that change); when a directory holds two lockfiles and only one is updated, a name only the other resolves is
   still looked up too. pnpm-lock.yaml and yarn berry record no registry host for a registry package, so a package from a
   private registry set in `.npmrc` or `.yarnrc.yml` is looked up like a public one, and so is a name added to a
-  requirements file. A name a lockfile resolves both from a public registry and from elsewhere is not looked up, so D01
-  to D03 do not judge the public copy; a name only the merge base resolved off the registries is looked up when HEAD
-  resolves it from a public registry. Two private names are still looked up although a lockfile shows they are private:
-  an unscoped workspace package a member declares with a version range (npm, yarn berry and uv record it as a link,
-  which is never counted; a 404 is then a false D01), and the target of a yarn alias (`foo@npm:bar@^1` is read as `foo`,
-  and `bar` is looked up). At most 50 packages, 4 at once, 5 s each and 60 s per run; a timeout, an error status, a
+  requirements file. A name only the merge base resolved off the registries is looked up when HEAD resolves it from a
+  public registry. What the lookups miss or still send for a name with two copies, a workspace package and an alias is in
+  the three items below. At most 50 packages, 4 at once, 5 s each and 60 s per run; a timeout, an error status, a
   redirect, a body that is not JSON or the cap leaves the package unchecked (`DEPENDENCY_LOOKUP_UNAVAILABLE`). A
   registry document over 2 MiB counts as an established package (only long histories are that large), so D02 is not
   judged for it. D02 compares the first publish with the head commit's time, which a commit can set; with no readable
   commit time D02 is not judged. D03 is npm only (PyPI has no first-party download count), and a package with no
   download count yet (a 404 from the downloads API) is not judged. A malicious version of an established, popular
   package passes D01 to D03. The CLI never looks up.
+- **A name with a private and a public copy.** It is looked up only when an entry of the same lockfile has an explicit
+  public registry URL that names it, whatever that entry is called. D01 to D03 do not judge the public copy when it
+  names no host (pnpm, yarn berry's `npm:`, a `package-lock.json` entry with no `resolved`, a `poetry.lock` package with
+  no source), when its URL names another package or cannot be decoded, when a uv package on PyPI downloads a file from a
+  private host that is not on the allowed list, or when only another lockfile holds it: nothing there shows that the
+  name is public, and sending it could leak it. So a pull request that plants an allowed-host copy beside such a
+  hostless one, or in another lockfile it adds or changes, still skips the lookups. The URL is proof of what the
+  lockfile says, not of where npm goes: npm reads `registry.npmjs.org` in `resolved` as "the configured registry"
+  (`replace-registry-host`), so in a `package-lock.json` someone rewrote by hand to give one copy of a private package a
+  `registry.npmjs.org` URL and left another on the private host, the name is looked up. A private name whose every entry
+  carries that host, or none, is looked up too, as any public package is.
+- **Unscoped workspace packages.** One declared with a version range is left out of the lookups only when the lockfile
+  and the merge base prove it ([Dependency safety](checks/dependencies.md)). Its name is still sent, and a 404 is then a
+  false D01, when: yarn classic is used (its lockfile records no workspace package); the pull request itself adds the
+  workspace package or the member, or renames it; the package has no version (`{"name": "x", "private": true}`, often
+  declared with `"*"`) or one that is not semver; the range is not a plain one (`1.x`, `||`, a tag, `catalog:`) or the
+  version is a prerelease other than the declared one; a lockfile above the manifest was not read (an untouched
+  `uv.lock` above a member's `pyproject.toml`, a second lockfile beside the root one), was added or renamed by the
+  change, or is spelled in a way the package manager does not write (a yarn berry `?` header key, which yarn writes only
+  for a very long one, counts as such); the lockfile also installs the name from anywhere but that link; the package's
+  manifest could not be read (past 100 files, 1 MiB a file or 8 MiB); it is a Python build requirement; or the manifest
+  is outside the workspace. For npm packages, the `workspace:` protocol or a scope keeps the name in the job. In the
+  other direction, the committed lockfile is trusted to say what is installed: for a package that is already a member, a
+  change can write the link by hand where the package manager would fetch it (pnpm with `link-workspace-packages` off,
+  yarn berry with `enableTransparentWorkspaces: false`, `pip install` of a uv member), and D01 to D03 then do not judge
+  that name.
+- **Aliases.** An `npm:` alias is judged by its target. yarn berry records the target with no registry host
+  (`bar@npm:1.0.0`), so a private target there is looked up like any other berry package.
 - **No per-signal severities.** D01, D04 and D05 always block and D02 and D03 always warn; the org policy cannot change
   a dependency signal's severity yet (it can turn the whole check on, and raise the minimums).
 

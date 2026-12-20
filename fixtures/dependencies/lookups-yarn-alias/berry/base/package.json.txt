@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "ui-kit": "https://npm.corp.example/api/npm/npm/corp-bar/-/corp-bar-1.0.0.tgz"
+  }
+}
