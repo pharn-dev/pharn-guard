@@ -41,7 +41,10 @@ async function expectLinear(
   expect(growth.ratio, growth.detail).toBeLessThan(LIMIT);
 }
 
-describe("TI12's Python lookup grows linearly", () => {
+// The default 5000 ms test timeout is a hang ceiling here, not a measure: the growth clock is this thread's CPU time, so a
+// loaded host waits longer in wall time for the same CPU time (the Release verify run 50665231363 timed out a sibling
+// file with all test files running). The other growth tests set the same ceiling.
+describe("TI12's Python lookup grows linearly", { timeout: 300_000 }, () => {
   it("with the number of distinct mocks of one changed file", async () => {
     await expectLinear(
       (n) => {
