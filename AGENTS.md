@@ -52,7 +52,9 @@ policy from pharn.dev and uploads the redacted report there (rule 5).
    and nothing else, never a file, a diff, a coverage file or a log. `policy: never` and `policy: file:<path>` make no
    call. With `upload: auto` and the same token, the action also sends `POST /api/v1/runs/upload-url`, a `PUT` of the
    redacted `report.json` and `meta.json` to the signed URL the app returns, and `POST /api/v1/runs` (SECURITY.md, Data
-   handling); `upload: never` makes none of them. With the `dependencies` mode `lookup` (the input, `.pharn/ci.yml`
+   handling); `upload: never` makes none of them. Only with `upload-codeowners: true`, and only from a push run of the
+   default branch, `meta.json` also holds the path patterns and owners of CODEOWNERS, never its other text (THREAT-MODEL
+   row D10). With the `dependencies` mode `lookup` (the input, `.pharn/ci.yml`
    `dependencies.lookup: true`, or an org policy), the action also sends one `GET` per added unscoped package to
    `registry.npmjs.org/<name>`, `api.npmjs.org/downloads/point/last-week/<name>` or `pypi.org/pypi/<name>/json`: the
    package name in the path and nothing else (no token, no repository name); `auto` and `never` make none (SECURITY.md,

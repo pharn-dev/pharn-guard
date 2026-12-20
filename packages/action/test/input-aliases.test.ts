@@ -55,6 +55,8 @@ const SHIPPED_INPUTS = [
   "dependency-allowed-hosts",
   // Added by L3.5 (the swap check's report file, CORE-786).
   "swap-report",
+  // Added by CORE-1163 (the CODEOWNERS rules in the upload).
+  "upload-codeowners",
 ];
 // "run-url" was added by E3 item 21 (the run upload).
 const SHIPPED_OUTPUTS = ["report-path", "verdict", "diff-coverage", "run-url"];

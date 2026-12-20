@@ -82,6 +82,58 @@
       "maxItems": 10,
       "uniqueItems": true
     },
+    "codeowners": {
+      "description": "The rules of the repository's CODEOWNERS file: path patterns and owners, never its comments, or an e-mail address as either. Opt-in: present only when the workflow sets the input upload-codeowners to true, and only from a push run of the default branch, read from the commit headSha (the first of .github/CODEOWNERS, CODEOWNERS and docs/CODEOWNERS that is there, as GitHub does). Absent in every other run, and when the file is missing or could not be read. The bundle does not prove the branch: a workflow on another branch can send a section of its own, so a consumer takes the branch from the verified OIDC token and ignores the section when it is not the default one. The patterns are untrusted text. rules, droppedLines and droppedRules together count every rule line of the file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rules", "droppedRules", "droppedLines", "droppedOwners"],
+      "properties": {
+        "rules": {
+          "description": "The rules in file order: as on GitHub, the last one whose pattern matches a path decides its owners. At most 1000 rules, and at most 196608 bytes for this section.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pattern", "owners"],
+            "properties": {
+              "pattern": {
+                "description": "The path pattern as the file writes it, escapes included: the first word of the line, whatever it is. Untrusted text.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+              },
+              "owners": {
+                "description": "The owners as the file writes them, @user or @org/team, each once; compare them without letter case. An empty list means that no owner is known for the paths of this rule (the file names none, or none that can be sent, such as an e-mail address): it does not mean that an earlier rule applies.",
+                "type": "array",
+                "maxItems": 50,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^@(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_-]{1,100})?|(?=[A-Za-z0-9_-]{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})$"
+                }
+              }
+            }
+          }
+        },
+        "droppedRules": {
+          "description": "Rule lines cut from the start of the file: every one above the line droppedLines counts, or over a limit of the section. The last match wins, so a path whose rule was cut has no owner here, never the owner of a rule that a later line overrules.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "droppedLines": {
+          "description": "1 when a rule line could not be sent as written, which also cuts every rule line above it (droppedRules): the pattern is too long, holds a control, invisible or bidirectional character, looks like a secret or is an e-mail address, or GitHub may read the line differently (other white space, a lone carriage return, a # right after other text, a backslash that may escape nothing). Otherwise 0.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "droppedOwners": {
+          "description": "Owners left out of the rules above: an e-mail address, any other text that is not @user or @org/team, one that looks like a secret, or one past the 50th of its rule. A repeated owner is not counted.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "commentUrl": {
       "description": "The link to the pull request comment of this run, or null when the run has none.",
       "type": ["string", "null"]

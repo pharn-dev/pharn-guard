@@ -11,6 +11,7 @@ export {
 export { type AgentPrFacts, detectAgentPr, LOGIN_PATTERN } from "./agents.js";
 export { type CheckInput, type CoverageFileInput, check } from "./check.js";
 export { readCoverageChunks, readDiffChunks, readWholeTextChunks } from "./chunkInputs.js";
+export { CODEOWNERS_PATHS } from "./codeowners.js";
 export { ConfigError, type PharnConfig, parseConfig, parseExcludePattern } from "./config.js";
 export { coverageChoiceLine } from "./coverage/detect.js";
 export { COVERAGE_FORMAT_SELECTIONS, type CoverageFormatSelection } from "./coverage/types.js";
@@ -121,6 +122,7 @@ export {
 export { decodeRequirementsText, decodeTestSourceText } from "./testSourceText.js";
 export { byCodeUnit, escapeLogLine, escapeLogText, utf8ByteLength } from "./text.js";
 export { buildUploadBundle } from "./upload/bundle.js";
+export { buildUploadCodeowners, type UploadCodeowners } from "./upload/codeowners.js";
 export { buildJunitResultsXml, UPLOAD_JUNIT_MAX_BYTES, UPLOAD_JUNIT_NAME } from "./upload/junit.js";
 export { buildUploadMeta } from "./upload/meta.js";
 export {

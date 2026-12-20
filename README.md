@@ -197,7 +197,9 @@ the paths of the changed files and the positions of their added lines, as number
 mode `lookup` (the input, `dependencies.lookup: true` in `.pharn/ci.yml`, or an org policy), one `GET` per added
 unscoped package to `registry.npmjs.org/<name>`, `api.npmjs.org/downloads/point/last-week/<name>` or
 `pypi.org/pypi/<name>/json`, which sends the package name in the path and nothing else: no token, no repository name.
-No other host is called. Never file contents, the text of a diff, coverage files or logs. What a changed line's
+No other host is called. Never file contents, the text of a diff, coverage files or logs, except, with
+`upload-codeowners: true` (off by default), the path patterns and owners of the default branch's
+[CODEOWNERS](docs/upload.md#codeowners-rules). What a changed line's
 number can and cannot be tied to is in [Changed lines](docs/LIMITS.md#changed-lines).
 
 Without `id-token: write` nothing is sent to pharn.dev. What Pharn Guard reads, sends and stores is listed in

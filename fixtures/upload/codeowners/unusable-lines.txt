@@ -1,0 +1,32 @@
+# Read by upload-codeowners.test.ts: one case a line, as <label>: <CODEOWNERS text>. It expands \u{...} escapes and the
+# <SECRET> and <LONG> placeholders, so no token and no invisible character is committed. No case can be sent as written.
+a no-break space: /no-break\u{a0}space/ @octocat
+a no-break space after the owner: /above/ @octocat\u{a0}
+a comment with a line separator: # a comment with a line separator\u{2028}/hidden/ @octocat
+a next-line character: /next-line/ @octocat\u{85}
+a pattern over the limit: /<LONG> @octocat
+a control character: /control\u{7}/ @octocat
+a bidirectional character: /bidi\u{202e}/ @octocat
+an invisible character: /zero\u{200b}width/ @octocat
+a secret: /<SECRET>/ @octocat
+an e-mail owner wrapped onto its own line:     zanzibar@example.com
+an e-mail address with an owner after it: zanzibar@example.com @octocat
+an e-mail address in angle brackets: <zanzibar@example.com>
+an e-mail address after a star: *zanzibar@example.com
+an e-mail address with mailto: mailto:zanzibar@example.com
+an address with no dot in its host: zanzibar@localhost
+two addresses with a slash between them: zanzibar@example.com/zanzibar2@example.com
+a comment with a lone carriage return: # call\u{d}zanzibar@example.com for access
+a comment with a lone carriage return before a word: # call\u{d}zanzibar for access
+a comment with a lone carriage return before a rule: # old:\u{d}/above/ @zanzibar
+a rule with a lone carriage return in it: /above/ @octocat\u{d}/zanzibar/ @octocat
+a rule with a lone carriage return before its comment: /above/ @octocat\u{d}# zanzibar
+a number sign inside a pattern: /src/C#/ @octocat
+a number sign right after an owner: /above/ @octocat#zanzibar
+an escaped space at the end: /notes\u{5c}\u{20}
+a backslash at the end: /notes\u{5c}
+an escaped space before an e-mail address: /docs\ zanzibar@example.com
+an escaped space before an owner: /docs\ @acme/web
+an escaped backslash before the owner: /docs\\ @acme/web
+an escaped backslash before a word: /docs\\ zanzibar
+an escaped space before an e-mail address in a later directory: /my\ files/docs\ zanzibar@example.com

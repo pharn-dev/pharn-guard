@@ -1,0 +1,190 @@
+{
+  "rules": [
+    {
+      "pattern": "*",
+      "owners": [
+        "@acme/platform"
+      ]
+    },
+    {
+      "pattern": "*.md",
+      "owners": [
+        "@acme/docs"
+      ]
+    },
+    {
+      "pattern": "*.ts",
+      "owners": [
+        "@Octo-Cat",
+        "@acme/web"
+      ]
+    },
+    {
+      "pattern": "*.tsx",
+      "owners": [
+        "@octo-cat"
+      ]
+    },
+    {
+      "pattern": "*.py",
+      "owners": [
+        "@hubot"
+      ]
+    },
+    {
+      "pattern": "/.github/",
+      "owners": [
+        "@acme/platform",
+        "@acme/security"
+      ]
+    },
+    {
+      "pattern": "/.github/workflows/",
+      "owners": [
+        "@acme/security"
+      ]
+    },
+    {
+      "pattern": "/apps/",
+      "owners": [
+        "@octocat"
+      ]
+    },
+    {
+      "pattern": "/apps/api/",
+      "owners": [
+        "@acme/api"
+      ]
+    },
+    {
+      "pattern": "/apps/api/billing/",
+      "owners": [
+        "@acme/payments",
+        "@monalisa"
+      ]
+    },
+    {
+      "pattern": "/apps/web/",
+      "owners": [
+        "@acme/web"
+      ]
+    },
+    {
+      "pattern": "/apps/web/public/",
+      "owners": []
+    },
+    {
+      "pattern": "/build/logs/",
+      "owners": [
+        "@doctocat"
+      ]
+    },
+    {
+      "pattern": "/config/",
+      "owners": [
+        "@acme/platform"
+      ]
+    },
+    {
+      "pattern": "/db/",
+      "owners": [
+        "@acme/data"
+      ]
+    },
+    {
+      "pattern": "/db/migrations/",
+      "owners": [
+        "@acme/data",
+        "@mona_acme"
+      ]
+    },
+    {
+      "pattern": "/docs/",
+      "owners": [
+        "@acme/docs"
+      ]
+    },
+    {
+      "pattern": "docs/*",
+      "owners": [
+        "@acme/docs",
+        "@hubot"
+      ]
+    },
+    {
+      "pattern": "/infra/",
+      "owners": [
+        "@acme/platform"
+      ]
+    },
+    {
+      "pattern": "/infra/terraform/**/*.tf",
+      "owners": [
+        "@acme/platform",
+        "@acme/security"
+      ]
+    },
+    {
+      "pattern": "/my\\ files/",
+      "owners": [
+        "@octocat"
+      ]
+    },
+    {
+      "pattern": "/notes/\\#drafts/",
+      "owners": [
+        "@hubot"
+      ]
+    },
+    {
+      "pattern": "/packages/core/",
+      "owners": [
+        "@Octo-Cat"
+      ]
+    },
+    {
+      "pattern": "/packages/ui/",
+      "owners": [
+        "@acme/design_system"
+      ]
+    },
+    {
+      "pattern": "/scripts/",
+      "owners": [
+        "@acme/platform"
+      ]
+    },
+    {
+      "pattern": "/tests/",
+      "owners": [
+        "@acme/qa-team"
+      ]
+    },
+    {
+      "pattern": "**/fixtures/",
+      "owners": [
+        "@acme/qa-team"
+      ]
+    },
+    {
+      "pattern": "/vendor/",
+      "owners": []
+    },
+    {
+      "pattern": "package.json",
+      "owners": [
+        "@acme/platform"
+      ]
+    },
+    {
+      "pattern": "pnpm-lock.yaml",
+      "owners": [
+        "@acme/platform",
+        "@octocat"
+      ]
+    }
+  ],
+  "droppedRules": 0,
+  "droppedLines": 0,
+  "droppedOwners": 0
+}
