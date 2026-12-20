@@ -79,6 +79,17 @@ export const DEPENDENCY_SOURCE_LIMITS: TestSourceReadLimits = {
 };
 
 /**
+ * The caps of the files the dependency check reads beside the touched ones, whatever the change touches (`.yarnrc.yml`
+ * files, and the package.json beside a yarn.lock): small files, apart so that they take no room from the touched ones. A
+ * `.yarnrc.yml` past one is named in `dependencies.unread`, an error.
+ */
+export const DEPENDENCY_BESIDE_LIMITS: TestSourceReadLimits = {
+  files: 1000,
+  fileBytes: 1_048_576,
+  totalBytes: 8_388_608,
+};
+
+/**
  * The caps of the workspace package manifests the dependency lookups ask for (`siblingManifests`): a package.json or
  * pyproject.toml is small, and one that is not read only means its package is looked up.
  */

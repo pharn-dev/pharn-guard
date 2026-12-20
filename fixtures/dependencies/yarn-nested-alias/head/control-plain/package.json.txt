@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "dependencies": {
+    "left-pad": "^1.3.0",
+    "x": "npm:evil@^1.0.0"
+  }
+}

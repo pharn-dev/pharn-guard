@@ -1,6 +1,13 @@
 import { normalizePypiName } from "./names.js";
 import { dirOf } from "./paths.js";
-import type { LockEntry, LockSource, ManifestDependency, ParsedLockfile, ParsedManifest } from "./types.js";
+import type {
+  LockEntry,
+  LockSource,
+  ManifestDependency,
+  ParsedLockfile,
+  ParsedManifest,
+  UnlistedDependency,
+} from "./types.js";
 
 /** The key a manifest dependency is compared by: its section and name (for an override, its whole selector). */
 const depKey = (dep: ManifestDependency) => `${dep.section}\u0000${dep.key ?? dep.name}`;
@@ -63,8 +70,8 @@ export interface LockChanges {
   /** Entries whose source or uv artifact URLs changed (a subset of `changed`) or that are new: the ones D05 judges. */
   sourceNew: LockEntry[];
   /**
-   * Entries with the same key and version and an integrity of the same algorithm that differs, or with a file URL whose
-   * integrity does (an archive of a tool pnpm downloads itself): D04.
+   * Entries with the same key and version, or the same file (`hashed`), and an integrity of the same algorithm that
+   * differs, or with a file URL whose integrity does (an archive of a tool pnpm downloads itself): D04.
    */
   integrityChanged: LockEntry[];
 }
@@ -96,23 +103,42 @@ function artifactMoved(old: LockEntry, entry: LockEntry): boolean {
   return entry.artifacts.some((artifact) => integrityMoved(before.get(artifact.url), artifact.integrity));
 }
 
+/** The integrity values the merge base has for one file, and their algorithms. */
+interface KnownHashes {
+  values: Set<string>;
+  algorithms: Set<string>;
+}
+
 /**
  * The changes from the base lockfile (null for an added file) to the head one. An entry is compared with the base entry
- * of its key, or else of its `locator`: a yarn berry package whose header gained or lost a range was there already.
+ * of its key, or else of its `locator`: a yarn package whose header gained or lost a range was there already. Its
+ * integrity is also compared with every one the base has for the same file, so a changed header does not hide it.
  */
 export function lockChanges(base: ParsedLockfile | null, head: ParsedLockfile): LockChanges {
   const before = new Map<string, LockEntry>();
   const located = new Map<string, LockEntry>();
+  const hashes = new Map<string, KnownHashes>();
   for (const entry of base?.entries ?? []) {
     if (!before.has(entry.key)) before.set(entry.key, entry);
     if (entry.locator !== undefined) located.set(entry.locator, entry);
+    if (entry.hashed === undefined || entry.integrity === null) continue;
+    const known = hashes.get(entry.hashed) ?? { values: new Set(), algorithms: new Set() };
+    known.values.add(entry.integrity);
+    known.algorithms.add(algorithms(entry.integrity));
+    hashes.set(entry.hashed, known);
   }
+  const otherHash = (entry: LockEntry): boolean => {
+    const known = entry.hashed === undefined || entry.integrity === null ? undefined : hashes.get(entry.hashed);
+    const integrity = entry.integrity ?? "";
+    return known !== undefined && !known.values.has(integrity) && known.algorithms.has(algorithms(integrity));
+  };
   const out: LockChanges = { added: [], changed: [], sourceNew: [], integrityChanged: [] };
   for (const entry of head.entries) {
     const old = before.get(entry.key) ?? (entry.locator === undefined ? undefined : located.get(entry.locator));
     if (old === undefined) {
       out.added.push(entry);
       out.sourceNew.push(entry);
+      if (otherHash(entry)) out.integrityChanged.push(entry);
       continue;
     }
     const sourceMoved = sourceText(old) !== sourceText(entry);
@@ -120,15 +146,41 @@ export function lockChanges(base: ParsedLockfile | null, head: ParsedLockfile): 
     const same = old.key === entry.key && old.version === entry.version && old.integrity === entry.integrity;
     if (!same || sourceMoved || archiveMoved) out.changed.push(entry);
     if (sourceMoved) out.sourceNew.push(entry);
-    if (
-      old.version !== null &&
-      old.version === entry.version &&
-      (archiveMoved || integrityMoved(old.integrity, entry.integrity))
-    ) {
+    const sameVersion = old.version !== null && old.version === entry.version;
+    if ((sameVersion && (archiveMoved || integrityMoved(old.integrity, entry.integrity))) || otherHash(entry)) {
       out.integrityChanged.push(entry);
     }
   }
   return out;
+}
+
+/** For an entry of a lockfile, whether the `resolutions` beside that lockfile replace a dependency the entry names. */
+export type IsReplaced = (entry: LockEntry) => (dep: UnlistedDependency) => boolean;
+
+/**
+ * The dependencies only an entry names (`unlisted`) that yarn installs at HEAD and did not at the merge base, where the
+ * same package named none like it or `resolutions` replaced it. A package is the same under another header or version.
+ */
+export function newUnlisted(
+  base: { lock: ParsedLockfile | null; isReplaced: IsReplaced },
+  head: { lock: ParsedLockfile; isReplaced: IsReplaced },
+): UnlistedDependency[] {
+  // An entry's name can be as long as the file, so it is looked up once for all its dependencies.
+  const id = (dep: UnlistedDependency) => `${dep.name}@${dep.spec}`;
+  const had = new Map<string | null, Set<string>>();
+  for (const entry of base.lock?.entries ?? []) {
+    if (entry.unlisted === undefined) continue;
+    const isReplaced = base.isReplaced(entry);
+    const known = had.get(entry.name) ?? new Set();
+    for (const dep of entry.unlisted) if (!isReplaced(dep)) known.add(id(dep));
+    had.set(entry.name, known);
+  }
+  return head.lock.entries.flatMap((entry) => {
+    if (entry.unlisted === undefined) return [];
+    const isReplaced = head.isReplaced(entry);
+    const known = had.get(entry.name);
+    return entry.unlisted.filter((dep) => !isReplaced(dep) && known?.has(id(dep)) !== true);
+  });
 }
 
 /** A manifest's directory relative to a lockfile's directory (`""` for the same one); null when it is not below it. */
@@ -163,8 +215,8 @@ const runtimeSpelled = (spec: string | undefined): string | undefined => spec?.t
 
 /**
  * Whether the head lockfile records a manifest dependency as declared: the importer's specifier equals the spec
- * (package-lock.json v2+, pnpm), a header names `name@spec` (yarn; berry also `name@npm:spec`), or the normalized name
- * is resolved (poetry, uv). Null when the format cannot tell (package-lock.json v1, a missing importer).
+ * (package-lock.json v2+, pnpm), a header names `name@spec` (yarn; berry also `name@npm:spec`, and a relative path bound
+ * to this manifest's own workspace), or the normalized name is resolved (poetry, uv). Null when the format cannot tell (package-lock.json v1, a missing importer).
  */
 export function recordsDependency(lock: ParsedLockfile, rel: string, dep: ManifestDependency): boolean | null {
   if (lock.ecosystem === "pypi") return lock.names === null ? null : lock.names.has(normalizePypiName(dep.name));
@@ -176,7 +228,12 @@ export function recordsDependency(lock: ParsedLockfile, rel: string, dep: Manife
   if (lock.specs !== null) {
     const spec = dep.spec.trim();
     if (lock.specs.has(`${dep.name}@${spec}`)) return true;
-    return lock.format === "yarn-berry" && lock.specs.has(`${dep.name}@npm:${spec}`);
+    if (lock.format !== "yarn-berry") return false;
+    if (lock.specs.has(`${dep.name}@npm:${spec}`)) return true;
+    if (dep.kind !== "file" && !spec.toLowerCase().startsWith("patch:")) return false;
+    const workspace = `@workspace:${rel === "" ? "." : rel}`;
+    for (const locator of lock.bound?.get(`${dep.name}@${spec}`) ?? []) if (locator.endsWith(workspace)) return true;
+    return false;
   }
   return null;
 }

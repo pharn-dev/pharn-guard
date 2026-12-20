@@ -26492,10 +26492,10 @@ var EXTENSION_LANGUAGE = new Map([
   ["py", "py"]
 ]);
 function sourceLanguage(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  const dot = basename.lastIndexOf(".");
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  const dot = basename2.lastIndexOf(".");
   if (dot === -1) return null;
-  return EXTENSION_LANGUAGE.get(basename.slice(dot + 1)) ?? null;
+  return EXTENSION_LANGUAGE.get(basename2.slice(dot + 1)) ?? null;
 }
 
 // ../core/src/testFiles.ts
@@ -26513,8 +26513,8 @@ function isTestFile(path) {
   return segments.slice(0, -1).some((segment) => TEST_DIRECTORIES.has(segment));
 }
 function hasTestBasename(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  return TEST_BASENAME.some((pattern) => pattern.test(basename));
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  return TEST_BASENAME.some((pattern) => pattern.test(basename2));
 }
 function isRenamedAwayTest(file) {
   if (file.status !== "renamed") return false;
@@ -26522,16 +26522,16 @@ function isRenamedAwayTest(file) {
   return hasTestBasename(file.oldPath) && !hasTestBasename(file.path);
 }
 function isSnapFile(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  return basename.length > ".snap".length && basename.endsWith(".snap");
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  return basename2.length > ".snap".length && basename2.endsWith(".snap");
 }
 function keepTestFileText(file) {
   return isTestFile(file.path) || isTestFile(file.oldPath);
 }
 function testStem(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  const dot = basename.lastIndexOf(".");
-  let stem = dot > 0 ? basename.slice(0, dot) : basename;
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  const dot = basename2.lastIndexOf(".");
+  let stem = dot > 0 ? basename2.slice(0, dot) : basename2;
   stem = stem.replace(/\.(?:test|spec|e2e|pw)$/, "");
   if (stem.startsWith("test_") && stem.length > "test_".length) stem = stem.slice("test_".length);
   if (stem.endsWith("_test") && stem.length > "_test".length) stem = stem.slice(0, -"_test".length);
@@ -27212,8 +27212,8 @@ function isPytestConfigFile(path) {
 }
 function isSnapshotFile(path) {
   const segments = path.split("/");
-  const basename = segments[segments.length - 1] ?? "";
-  if (basename.endsWith(".snap") || basename.endsWith(".ambr")) return true;
+  const basename2 = segments[segments.length - 1] ?? "";
+  if (basename2.endsWith(".snap") || basename2.endsWith(".ambr")) return true;
   return segments.slice(0, -1).includes("__snapshots__");
 }
 function isPackageJsonFile(path) {
@@ -27790,11 +27790,11 @@ var TI03_EXIT_TAIL_TRIGGERS = [
 var SETUP_BASENAME_PREFIXES = ["vitest.setup.", "jest.setup."];
 var SETUP_TESTS_STEM = "setupTests.";
 function isTestRunSetupFile(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  if (basename === "conftest.py") return true;
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  if (basename2 === "conftest.py") return true;
   const extensions = JS_TS_EXTENSIONS;
   for (const prefix of [...SETUP_BASENAME_PREFIXES, SETUP_TESTS_STEM]) {
-    if (basename.startsWith(prefix) && extensions.includes(basename.slice(prefix.length))) return true;
+    if (basename2.startsWith(prefix) && extensions.includes(basename2.slice(prefix.length))) return true;
   }
   return false;
 }
@@ -33515,6 +33515,8 @@ function isReportableName(ecosystem, name) {
 // ../core/src/dependencies/paths.ts
 var NPM_LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"];
 var PYTHON_LOCKFILES = ["poetry.lock", "uv.lock"];
+var PNPM_LOCKFILE = "pnpm-lock.yaml";
+var isPnpmBranchLockfile = (base) => /^pnpm-lock\..+\.yaml$/s.test(base);
 function dirOf(path) {
   const slash = path.lastIndexOf("/");
   return slash === -1 ? "" : path.slice(0, slash);
@@ -33543,6 +33545,7 @@ function classifyDependencyFile(path) {
     default:
       break;
   }
+  if (isPnpmBranchLockfile(base)) return { ecosystem: "npm", role: "lock", format: "pnpm" };
   const parent = segments.length >= 2 ? segments[segments.length - 2] : void 0;
   if (base.endsWith(".txt") && (base.startsWith("requirements") || parent === "requirements")) {
     return { ecosystem: "pypi", role: "manifest", format: "requirements" };
@@ -33572,6 +33575,11 @@ function lockfilesAbove(manifest, ecosystem, tracked) {
   }
   return found2;
 }
+function isYarnRc(path) {
+  const segments = path.split("/");
+  return segments[segments.length - 1] === ".yarnrc.yml" && !segments.includes("node_modules");
+}
+var isWithin = (dir, above) => above === "" || dir === above || dir.startsWith(`${above}/`);
 function touchedPaths(diff) {
   const touched = /* @__PURE__ */ new Set();
   for (const file of diff) {
@@ -33583,8 +33591,10 @@ function touchedPaths(diff) {
 function selectDependencyPaths(diff, repoFiles) {
   const base = /* @__PURE__ */ new Set();
   const head = /* @__PURE__ */ new Set();
+  const beside = new Set(diff.length === 0 ? [] : repoFiles.filter(isYarnRc));
   const tracked = new Set(repoFiles);
   for (const file of diff) {
+    if (file.status !== "deleted" && isYarnRc(file.path)) beside.add(file.path);
     if ((file.status === "modified" || file.status === "deleted" || file.status === "renamed") && classifyDependencyFile(file.oldPath) !== null) {
       base.add(file.oldPath);
     }
@@ -33592,6 +33602,12 @@ function selectDependencyPaths(diff, repoFiles) {
       const kind = classifyDependencyFile(file.path);
       if (kind === null) continue;
       head.add(file.path);
+      const manifest = joinPath(dirOf(file.path), "package.json");
+      if (kind.format === "yarn" && tracked.has(manifest)) beside.add(manifest);
+      if (kind.format === "pnpm" && file.status === "added") {
+        const main = joinPath(dirOf(file.path), PNPM_LOCKFILE);
+        if (main !== file.path && tracked.has(main)) base.add(main);
+      }
       if (kind.role === "manifest" && kind.ecosystem === "npm") {
         for (const lock of candidateLockfiles(file.path, "npm", kind.format, tracked)) {
           if (dirOf(lock) !== dirOf(file.path)) head.add(lock);
@@ -33599,7 +33615,12 @@ function selectDependencyPaths(diff, repoFiles) {
       }
     }
   }
-  return { base: [...base].sort(byCodeUnit), head: [...head].sort(byCodeUnit) };
+  const more = [...beside].filter((path) => !head.has(path)).sort(byCodeUnit);
+  return {
+    base: [...base].sort(byCodeUnit),
+    head: [...head].sort(byCodeUnit),
+    ...more.length === 0 ? {} : { beside: more }
+  };
 }
 
 // ../core/src/dependencies/compare.ts
@@ -33652,16 +33673,28 @@ function artifactMoved(old, entry) {
 function lockChanges(base, head) {
   const before = /* @__PURE__ */ new Map();
   const located = /* @__PURE__ */ new Map();
+  const hashes = /* @__PURE__ */ new Map();
   for (const entry of base?.entries ?? []) {
     if (!before.has(entry.key)) before.set(entry.key, entry);
     if (entry.locator !== void 0) located.set(entry.locator, entry);
+    if (entry.hashed === void 0 || entry.integrity === null) continue;
+    const known2 = hashes.get(entry.hashed) ?? { values: /* @__PURE__ */ new Set(), algorithms: /* @__PURE__ */ new Set() };
+    known2.values.add(entry.integrity);
+    known2.algorithms.add(algorithms(entry.integrity));
+    hashes.set(entry.hashed, known2);
   }
+  const otherHash = (entry) => {
+    const known2 = entry.hashed === void 0 || entry.integrity === null ? void 0 : hashes.get(entry.hashed);
+    const integrity = entry.integrity ?? "";
+    return known2 !== void 0 && !known2.values.has(integrity) && known2.algorithms.has(algorithms(integrity));
+  };
   const out = { added: [], changed: [], sourceNew: [], integrityChanged: [] };
   for (const entry of head.entries) {
     const old = before.get(entry.key) ?? (entry.locator === void 0 ? void 0 : located.get(entry.locator));
     if (old === void 0) {
       out.added.push(entry);
       out.sourceNew.push(entry);
+      if (otherHash(entry)) out.integrityChanged.push(entry);
       continue;
     }
     const sourceMoved = sourceText(old) !== sourceText(entry);
@@ -33669,11 +33702,29 @@ function lockChanges(base, head) {
     const same = old.key === entry.key && old.version === entry.version && old.integrity === entry.integrity;
     if (!same || sourceMoved || archiveMoved) out.changed.push(entry);
     if (sourceMoved) out.sourceNew.push(entry);
-    if (old.version !== null && old.version === entry.version && (archiveMoved || integrityMoved(old.integrity, entry.integrity))) {
+    const sameVersion = old.version !== null && old.version === entry.version;
+    if (sameVersion && (archiveMoved || integrityMoved(old.integrity, entry.integrity)) || otherHash(entry)) {
       out.integrityChanged.push(entry);
     }
   }
   return out;
+}
+function newUnlisted(base, head) {
+  const id = (dep) => `${dep.name}@${dep.spec}`;
+  const had = /* @__PURE__ */ new Map();
+  for (const entry of base.lock?.entries ?? []) {
+    if (entry.unlisted === void 0) continue;
+    const isReplaced = base.isReplaced(entry);
+    const known2 = had.get(entry.name) ?? /* @__PURE__ */ new Set();
+    for (const dep of entry.unlisted) if (!isReplaced(dep)) known2.add(id(dep));
+    had.set(entry.name, known2);
+  }
+  return head.lock.entries.flatMap((entry) => {
+    if (entry.unlisted === void 0) return [];
+    const isReplaced = head.isReplaced(entry);
+    const known2 = had.get(entry.name);
+    return entry.unlisted.filter((dep) => !isReplaced(dep) && known2?.has(id(dep)) !== true);
+  });
 }
 function relativeDir(lockPath, manifestPath) {
   const lockDir = dirOf(lockPath);
@@ -33704,7 +33755,12 @@ function recordsDependency(lock, rel, dep) {
   if (lock.specs !== null) {
     const spec = dep.spec.trim();
     if (lock.specs.has(`${dep.name}@${spec}`)) return true;
-    return lock.format === "yarn-berry" && lock.specs.has(`${dep.name}@npm:${spec}`);
+    if (lock.format !== "yarn-berry") return false;
+    if (lock.specs.has(`${dep.name}@npm:${spec}`)) return true;
+    if (dep.kind !== "file" && !spec.toLowerCase().startsWith("patch:")) return false;
+    const workspace2 = `@workspace:${rel === "" ? "." : rel}`;
+    for (const locator of lock.bound?.get(`${dep.name}@${spec}`) ?? []) if (locator.endsWith(workspace2)) return true;
+    return false;
   }
   return null;
 }
@@ -34105,6 +34161,10 @@ function isWorkspacePath(spec) {
 function workspacePath(spec) {
   return isWorkspacePath(spec) ? spec.trim().slice("workspace:".length).replaceAll("\\", "/") : null;
 }
+function isNestedAlias(spec) {
+  const text = spec.trim();
+  return text.slice(0, 4).toLowerCase() === "npm:" && text.includes(":", 4);
+}
 function isWorkspaceSpec(spec) {
   const inner = innermostSpec(spec);
   return inner !== "unread" && inner.spec.trim().toLowerCase().startsWith("workspace:");
@@ -34213,6 +34273,12 @@ function pnpmTarget(key) {
   }
   return withoutVersion(key);
 }
+function resolutionParts(key) {
+  const slash = key.lastIndexOf("/");
+  const before = slash <= 0 ? -1 : key.lastIndexOf("/", slash - 1);
+  const cut2 = key[before + 1] === "@" ? before : slash;
+  return cut2 <= 0 ? { parent: "", name: key } : { parent: key.slice(0, cut2), name: key.slice(cut2 + 1) };
+}
 function yarnTarget(key) {
   const parts = key.split("/");
   const last = parts[parts.length - 1];
@@ -34269,6 +34335,7 @@ function parseNpmManifest(text) {
 
 // ../core/src/dependencies/lookup.ts
 var MAX_LOOKUPS = 50;
+var mayBeYarnClassic = (locks) => locks.length === 0 || locks.some((format) => format === null || format === "yarn");
 function bareSelectorNames(dep, selector, locks) {
   if (!isReportableNpmName(selector) || selector.includes("~")) return [{ name: dep.name, from: "own" }];
   const version2 = isVersionLike(selector);
@@ -34397,6 +34464,11 @@ var DEPENDENCY_SOURCE_LIMITS = {
   fileBytes: 33554432,
   totalBytes: 33554432
 };
+var DEPENDENCY_BESIDE_LIMITS = {
+  files: 1e3,
+  fileBytes: 1048576,
+  totalBytes: 8388608
+};
 var SIBLING_MANIFEST_LIMITS = {
   files: 100,
   fileBytes: 1048576,
@@ -34419,10 +34491,10 @@ var TEST_CONFIG_NAMES = /* @__PURE__ */ new Set([
   ".coveragerc"
 ]);
 function isTestConfigFile(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  if (TEST_CONFIG_NAMES.has(basename)) return true;
-  if (basename.startsWith(".mocharc")) return true;
-  return TEST_CONFIG_PREFIXES.some((prefix) => basename.length > prefix.length && basename.startsWith(prefix));
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  if (TEST_CONFIG_NAMES.has(basename2)) return true;
+  if (basename2.startsWith(".mocharc")) return true;
+  return TEST_CONFIG_PREFIXES.some((prefix) => basename2.length > prefix.length && basename2.startsWith(prefix));
 }
 var isTestSource = (path) => !isSnapFile(path) && (isTestFile(path) || isTestConfigFile(path));
 function selectTestSourcePaths(diff, repoFiles) {
@@ -34548,26 +34620,29 @@ function lookupUnavailableMessage(counts2) {
   };
 }
 var mib = (bytes) => `${bytes / 1048576} MiB`;
-function capWords(reason) {
+function capWords(path, reason) {
+  const settings2 = isYarnRc(path);
+  const limits = settings2 ? DEPENDENCY_BESIDE_LIMITS : DEPENDENCY_SOURCE_LIMITS;
+  const of = settings2 ? "settings files" : "one side";
   switch (reason) {
     case "too-large":
-      return `: over the ${mib(DEPENDENCY_SOURCE_LIMITS.fileBytes)} cap for one file`;
+      return `: over the ${mib(limits.fileBytes)} cap for one ${settings2 ? "settings file" : "file"}`;
     case "over-total-cap":
-      return `: past the ${mib(DEPENDENCY_SOURCE_LIMITS.totalBytes)} cap for one side`;
+      return `: past the ${mib(limits.totalBytes)} cap for ${of}`;
     case "over-file-cap":
-      return `: past the ${DEPENDENCY_SOURCE_LIMITS.files}-file cap for one side`;
+      return `: past the ${limits.files}-file cap for ${of}`;
     default:
       return "";
   }
 }
 function checkIncompleteMessage(unread) {
   const n = unread.length;
-  const named = unread.slice(0, NAMED).map((file) => `${codeSpan(file.path)} (${file.reason}${capWords(file.reason)})`).join(", ");
+  const named = unread.slice(0, NAMED).map((file) => `${codeSpan(file.path)} (${file.reason}${capWords(file.path, file.reason)})`).join(", ");
   const more = n - NAMED;
   return {
     level: unread.every((file) => file.reason === "unavailable") ? "warn" : "error",
     code: "DEPENDENCY_CHECK_INCOMPLETE",
-    text: `${n} manifest or lockfile ${plural(n, "file", "files")} could not be read, so dependency safety did not check ${plural(n, "it", "them")}: ${named}${more > 0 ? `, +${more} more` : ""}.`
+    text: `${n} manifest or lockfile ${plural(n, "file", "files")} could not be read, so dependency safety did not check ${plural(n, "it", "them")}: ${named}${more > 0 ? `, +${more} more` : ""}.${unread.some((file) => isYarnRc(file.path)) ? " A `.yarnrc.yml` named here gives yarn's lockfile another name, or may: keep the lockfile in `yarn.lock`, the only name the check reads." : ""}`
   };
 }
 
@@ -36410,17 +36485,18 @@ function decodeBinding(text) {
     return null;
   }
 }
-function npmSource(reference) {
-  const at = reference.indexOf("::");
-  if (at === -1) return { kind: "registry" };
-  const urls = [];
-  for (const binding of reference.slice(at + 2).split("&")) {
+function bindingsOf(text) {
+  const at = text.indexOf("::");
+  if (at === -1) return [];
+  return text.slice(at + 2).split("&").map((binding) => {
     const equals = binding.indexOf("=");
-    const key = equals === -1 ? binding : binding.slice(0, equals);
-    if (decodeBinding(key) === "__archiveUrl") urls.push(equals === -1 ? "" : decodeBinding(binding.slice(equals + 1)));
-  }
+    return equals === -1 ? { name: decodeBinding(binding), value: "" } : { name: decodeBinding(binding.slice(0, equals)), value: decodeBinding(binding.slice(equals + 1)) };
+  });
+}
+function npmSource(reference) {
+  const urls = bindingsOf(reference).filter(({ name }) => name === "__archiveUrl");
   if (urls.length === 0) return { kind: "registry" };
-  const url = urls.length === 1 ? urls[0] : null;
+  const url = urls.length === 1 ? urls[0]?.value ?? null : null;
   return url === null ? { kind: "url", allowed: false, text: reference } : { kind: "url", allowed: isAllowedRegistryUrl(url), text: url };
 }
 function berrySource(resolution, soft) {
@@ -36432,6 +36508,10 @@ function berrySource(resolution, soft) {
   }
   const lower = rest.toLowerCase();
   if (lower.startsWith("npm:")) return npmSource(rest);
+  if (lower.startsWith("jsr:")) {
+    const source = npmSource(rest);
+    return source.kind === "registry" ? { kind: "url", allowed: false, text: JSR_REGISTRY_URL } : source;
+  }
   if (lower.startsWith("patch:")) return { kind: "registry" };
   if (lower.startsWith("workspace:")) return { kind: "link", target: rest.slice("workspace:".length) };
   if (soft && (lower.startsWith("link:") || lower.startsWith("portal:"))) return { kind: "link" };
@@ -36446,11 +36526,61 @@ function entryNames(specs, resolution) {
   const aliases = [...new Set(names)].filter((other) => other !== name);
   return { name, ...aliases.length === 0 ? {} : { aliases } };
 }
+var DEPENDENCY_BLOCKS = /* @__PURE__ */ new Set(["dependencies", "optionalDependencies"]);
+function offRegistryDependency(name, spec, line) {
+  const { kind, allowedUrl, url = spec.trim() } = classifyNpmSpec(spec);
+  const onRegistry = allowedUrl === true && isPlainRegistryUrl(url, REGISTRY_HOSTS.npm);
+  if (kind === "registry" || !isOffRegistry(kind, onRegistry)) return null;
+  return { name, spec, kind, ...kind === "url" ? { url } : {}, line };
+}
+function addUnlisted(named, listedFor) {
+  for (const [entry, deps] of named) {
+    if (deps.length === 0) continue;
+    const isListed = listedFor(entry);
+    const unlisted = deps.filter((dep) => !isListed(dep));
+    if (unlisted.length > 0) entry.unlisted = unlisted;
+  }
+}
+var VERSION_PART = "(?:0|[1-9]\\d*|\\d*[A-Za-z-][\\dA-Za-z-]*)";
+var FULL_VERSION = new RegExp(
+  `^(?:0|[1-9]\\d{0,14})(?:\\.(?:0|[1-9]\\d{0,14})){2}(?:-${VERSION_PART}(?:\\.${VERSION_PART})*)?(?:\\+[\\dA-Za-z-]+(?:\\.[\\dA-Za-z-]+)*)?$`
+);
+var MAX_VERSION = 256;
+function versionOf(reference) {
+  const version2 = /^(?:npm|jsr):([^:]*)(?:::|$)/.exec(reference)?.[1] ?? "";
+  return version2.length <= MAX_VERSION && FULL_VERSION.test(version2) ? version2 : null;
+}
+var FETCHED_URL = /^https?:(?:[^?]*\.(?:tgz|tar\.gz)(?:\?.*)?|[^#]+\.git(?:#.*)?|\/\/github\.com\/[\w.-]+\/[\w.-]+(?:#.*)?)$/s;
+function isKept(reference, source) {
+  if (/^(?:npm|jsr):/i.test(reference)) return versionOf(reference) !== null;
+  if (source.kind === "url") return FETCHED_URL.test(reference);
+  return source.kind === "git" || source.kind === "file";
+}
+function headerSpecs(key) {
+  const parts = key.split(",");
+  const specs = parts.map((part, i) => {
+    let start = 0;
+    let end = part.length;
+    if (i > 0) while (part[start] === " ") start++;
+    if (i < parts.length - 1) while (end > start && part[end - 1] === " ") end--;
+    return part.slice(start, end);
+  });
+  return specs.filter((spec) => spec !== "");
+}
+var UNICODE_BLANK = /[\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
+var LOCATOR = "::locator=";
+function encodedLocator(resolution) {
+  try {
+    return encodeURIComponent(resolution);
+  } catch {
+    return null;
+  }
+}
 var METADATA = "__metadata";
 var MAX_INLINE_HEADER = 1024;
 var JSON_ESCAPE = /\\(?:["\\/bfnrt]|u[\dA-Fa-f]{4})/g;
 function parseBerry(text, before) {
-  if (/#\s+yarn\s+lockfile\s+v1/i.test(before)) return null;
+  if (/#\s+yarn\s+lockfile\s+v1/i.test(before) || UNICODE_BLANK.test(text)) return null;
   const root = parseYamlTree(text)?.children ?? null;
   const first = root === null ? void 0 : [...root.keys()][0];
   if (root === null || first !== METADATA || !root.get(METADATA)?.children) return null;
@@ -36459,9 +36589,23 @@ function parseBerry(text, before) {
   const hasOtherEscape = (node) => lineOf3(node).replace(JSON_ESCAPE, "").includes("\\");
   const entries = [];
   const specs = /* @__PURE__ */ new Set();
+  const bound = /* @__PURE__ */ new Map();
+  const named = /* @__PURE__ */ new Map();
+  const dropped = /* @__PURE__ */ new Set();
+  const paths = /* @__PURE__ */ new Map();
   for (const [key, node] of root) {
-    const header2 = key.split(",").map((spec) => spec.trim()).filter((spec) => spec !== "");
-    for (const spec of header2) specs.add(spec);
+    const header2 = headerSpecs(key);
+    for (const spec of header2) {
+      specs.add(spec);
+      const locators = bindingsOf(spec).flatMap(
+        ({ name, value }) => name === "locator" && value !== null ? [value] : []
+      );
+      if (locators.length === 0) continue;
+      const range = spec.slice(0, spec.indexOf("::"));
+      const known2 = bound.get(range) ?? /* @__PURE__ */ new Set();
+      for (const locator of locators) known2.add(locator);
+      bound.set(range, known2);
+    }
     if (key === METADATA) continue;
     const fields = node.children ?? /* @__PURE__ */ new Map();
     const field = (name) => fields.get(name)?.value || null;
@@ -36472,19 +36616,63 @@ function parseBerry(text, before) {
     if (resolution === "" || resolution.includes("\\")) return null;
     for (const name of fields.keys()) if (!/^[A-Za-z]+$/.test(name)) return null;
     const source = berrySource(resolution, field("linkType") === "soft");
-    const archive = source.kind === "url" && resolution.startsWith(`${nameOfSpec(resolution)}@npm:`);
+    const reference = resolution.slice((nameOfSpec(resolution) ?? "").length + 1);
+    const kept = isKept(reference, source);
+    for (const spec of header2) {
+      if (!kept) dropped.add(spec);
+      const at = spec.lastIndexOf(LOCATOR);
+      if (at === -1) continue;
+      const range = spec.slice(0, at);
+      const locators = paths.get(range) ?? /* @__PURE__ */ new Map();
+      const locator = spec.slice(at + LOCATOR.length);
+      paths.set(range, locators.set(locator, kept && locators.get(locator) !== false));
+    }
     const names = [...new Set(header2.map(nameOfSpec))].sort();
-    entries.push({
+    const sameRegistry = !reference.startsWith("jsr:") || header2.every((spec) => splitSpec(spec)?.spec.startsWith("jsr:"));
+    const archive = source.kind === "url" && versionOf(reference) !== null && sameRegistry;
+    const entry = {
       key,
       ...entryNames(header2, resolution),
       version: field("version"),
       integrity: field("checksum"),
       source,
+      resolution,
       ...archive ? { locator: `${names.join()} ${resolution}` } : {},
+      ...source.kind === "link" ? {} : { hashed: berryHashed(resolution, reference, source) },
       line: node.line
-    });
+    };
+    entries.push(entry);
+    if (source.kind === "link") continue;
+    const deps = [];
+    for (const block of DEPENDENCY_BLOCKS) {
+      const listed2 = fields.get(block);
+      if (listed2 !== void 0 && listed2.children === null && listed2.value !== "") return null;
+      let line = 0;
+      for (const [name, dep] of listed2?.children ?? []) {
+        if (dep.line !== line && hasOtherEscape(dep)) return null;
+        line = dep.line;
+        if (dep.children !== null || `${name}${dep.value}`.includes("\\")) return null;
+        const off = offRegistryDependency(name, dep.value, dep.line);
+        if (off !== null) deps.push(off);
+      }
+    }
+    named.set(entry, deps);
   }
-  return { ecosystem: "npm", format: "yarn-berry", entries, importers: null, specs, names: null };
+  addUnlisted(named, ({ resolution }) => {
+    const locator = encodedLocator(resolution ?? "");
+    return (dep) => {
+      const spec = `${dep.name}@${dep.spec}`;
+      if (dep.kind !== "file") return specs.has(spec) && !dropped.has(spec);
+      const kept = locator === null ? void 0 : paths.get(spec)?.get(locator);
+      return kept === true || kept === false && /^(?:link|portal):/.test(dep.spec);
+    };
+  });
+  return { ecosystem: "npm", format: "yarn-berry", entries, importers: null, specs, names: null, bound };
+}
+function berryHashed(resolution, reference, source) {
+  const version2 = versionOf(reference);
+  const isPublic = source.kind === "registry" || source.kind === "url" && source.allowed;
+  return isPublic && version2 !== null ? `${nameOfSpec(resolution)}@${version2}` : resolution;
 }
 var CLASSIC_PLAIN = /(?!true|false)[A-Za-z][^\s:",\\[\]]*/y;
 function classicToken(text, from) {
@@ -36518,29 +36706,62 @@ function classicHeader(text) {
     from = next + 1;
   }
 }
-function classicValue(text) {
+function classicPair(text) {
   const key = classicToken(text, 0);
   if (key === null || text[key.end] !== " ") return null;
   const value = classicToken(text, skipSpaces(text, key.end));
-  return value?.end === text.length ? value.value : null;
+  return value?.end === text.length ? { key: key.value, value: value.value } : null;
+}
+function classicDependency(text, line) {
+  const at = text.indexOf("@", 1);
+  return at === -1 ? null : offRegistryDependency(text.slice(0, at), text.slice(at + 1), line);
+}
+function classicSource(specs, resolved) {
+  const source = resolved === void 0 ? { kind: "registry" } : sourceOfResolved(resolved);
+  const off = specs.flatMap((spec) => classicDependency(spec, 0) ?? []);
+  const [first] = resolved === void 0 ? off : off.filter((dep) => dep.kind === "file");
+  if (first === void 0 || source.kind === "file") return source;
+  if (off.some((dep) => dep.spec !== first.spec)) return null;
+  const isLink = first.spec.startsWith("link:");
+  if (resolved !== void 0 && (isLink || off.length < specs.length)) return null;
+  if (isLink) return { kind: "link" };
+  return first.kind === "url" ? { kind: "url", allowed: false, text: first.url ?? first.spec } : { kind: first.kind, text: first.spec };
+}
+function classicHashed(resolved, source) {
+  const file = resolved.trim().split("#", 1)[0];
+  if (source.kind !== "url" || !source.allowed) return file;
+  return file.slice(file.indexOf("://") + 3).split("?", 1)[0].replace(/^[^/]*/, "");
 }
 var CLASSIC_BLOCKS = /* @__PURE__ */ new Set(["dependencies", "optionalDependencies", "permissions", "prebuiltVariants"]);
 function parseClassic(text) {
   const entries = [];
   const specs = /* @__PURE__ */ new Set();
+  const named = /* @__PURE__ */ new Map();
   let current = null;
+  let block = "";
   let open3 = null;
   const finish3 = () => {
-    if (current === null) return;
+    if (current === null) return true;
+    const header2 = current.specs;
     const resolved = current.fields.get("resolved");
-    entries.push({
+    const source = classicSource(header2, resolved);
+    if (source === null) return false;
+    const version2 = current.fields.get("version") ?? null;
+    const ranges = resolved !== void 0 && header2.every((spec) => classicDependency(spec, 0) === null);
+    const names = [...new Set(header2.map(nameOfSpec))].sort();
+    const entry = {
       key: current.key,
-      ...entryNames(current.specs, null),
-      version: current.fields.get("version") ?? null,
+      ...entryNames(header2, null),
+      version: version2,
       integrity: current.fields.get("integrity") ?? null,
-      source: resolved === void 0 ? { kind: "registry" } : sourceOfResolved(resolved),
+      source,
+      ...ranges ? { locator: `${names.join()} ${version2} ${resolved}` } : {},
+      ...resolved === void 0 ? {} : { hashed: classicHashed(resolved, source) },
       line: current.line
-    });
+    };
+    entries.push(entry);
+    named.set(entry, current.deps);
+    return true;
   };
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -36556,28 +36777,36 @@ function parseClassic(text) {
     const indent = skipSpaces(line, 0);
     const content = line.slice(indent);
     if (indent === 0) {
-      finish3();
+      if (!finish3()) return null;
       const header2 = content.endsWith(":") ? classicHeader(content.slice(0, -1)) : null;
       if (header2 === null || header2.includes(METADATA)) return null;
       for (const spec of header2) specs.add(spec);
-      current = { key: content.slice(0, -1), specs: header2, line: i + 1, fields: /* @__PURE__ */ new Map() };
+      current = { key: content.slice(0, -1), specs: header2, line: i + 1, fields: /* @__PURE__ */ new Map(), deps: [] };
       open3 = "fields";
       continue;
     }
     if (indent === 4 && open3 === "block") {
-      if (classicValue(content) === null) return null;
+      const pair = classicPair(content);
+      if (pair === null) return null;
+      const off = DEPENDENCY_BLOCKS.has(block) ? classicDependency(`${pair.key}@${pair.value}`, i + 1) : null;
+      if (off !== null) current?.deps.push(off);
       continue;
     }
     const name = /^[A-Za-z]+/.exec(content)?.[0];
     if (current === null || open3 === null || indent !== 2 || name === void 0) return null;
     if (name === "resolution" || current.fields.has(name)) return null;
-    const block = CLASSIC_BLOCKS.has(name) && content === `${name}:`;
-    const value = block ? "" : content[name.length] === " " ? classicValue(content) : null;
+    const opens = CLASSIC_BLOCKS.has(name) && content === `${name}:`;
+    const value = opens ? "" : content[name.length] === " " ? classicPair(content)?.value ?? null : null;
     if (value === null) return null;
     current.fields.set(name, value);
-    open3 = block ? "block" : "fields";
+    open3 = opens ? "block" : "fields";
+    block = name;
   }
-  finish3();
+  if (!finish3()) return null;
+  addUnlisted(
+    named,
+    () => ({ name, spec }) => specs.has(`${name}@${spec}`)
+  );
   if (entries.length === 0 && text.trim() !== "" && !text.includes("yarn lockfile")) return null;
   return { ecosystem: "npm", format: "yarn", entries, importers: null, specs, names: null };
 }
@@ -36697,7 +36926,7 @@ function plainVersion(text) {
   });
   return numbers.includes(-1) ? null : numbers;
 }
-var MAX_VERSION = 256;
+var MAX_VERSION2 = 256;
 function isVersionPart(part) {
   for (let i = 0; i < part.length; i++) {
     const c = part.charCodeAt(i);
@@ -36707,7 +36936,7 @@ function isVersionPart(part) {
   return part !== "";
 }
 function isVersion(text) {
-  if (text.length > MAX_VERSION) return false;
+  if (text.length > MAX_VERSION2) return false;
   const plus = text.indexOf("+");
   const main = plus === -1 ? text : text.slice(0, plus);
   const dash = main.indexOf("-");
@@ -36733,6 +36962,94 @@ function inPlainRange(version2, spec) {
   const fixed = operator === "~" ? 1 : low[0] > 0 ? 0 : low[1] > 0 ? 1 : 2;
   return first > fixed;
 }
+
+// ../core/src/dependencies/yarnRc.ts
+var SETTING = "lockfileFilename";
+var LOCKFILE = "yarn.lock";
+var basename = (path) => path.split(/[/\\]/).pop().toLowerCase();
+var SPELLS_LETTERS = /\\[xuU\r\n]/;
+var EMPTY = /* @__PURE__ */ new Set(["", "---", "{}", "---\n{}", "--- {}", "null", "~"]);
+function yarnLockfileName(text) {
+  const body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+  if (!body.includes(SETTING) && !SPELLS_LETTERS.test(body)) {
+    if (body.includes(":")) return null;
+    const lines = body.split(/[\r\n]/).map((line) => line.trim());
+    return EMPTY.has(lines.filter((line) => line !== "" && !line.startsWith("#")).join("\n")) ? null : "unknown";
+  }
+  if (UNICODE_BLANK.test(body) || /#\s+yarn\s+lockfile\s+v1/i.test(body)) return "unknown";
+  const root = parseYamlTree(body);
+  const keys = [...root?.children?.keys() ?? []];
+  if (root === null || keys.some((key) => key.includes("\\") || key === "__proto__")) return "unknown";
+  const node = root.children?.get(SETTING);
+  if (node === void 0) return null;
+  const { value } = node;
+  if (node.children === null && value === LOCKFILE) return null;
+  const name = basename(value);
+  return node.children !== null || value.includes("$") || ["", ".", ".."].includes(name) ? "unknown" : { name };
+}
+var MAX_LINK = 4096;
+function trackedEntries(paths) {
+  const files = new Set(paths);
+  const dirs = /* @__PURE__ */ new Set();
+  for (const path of files) for (let dir = dirOf(path); dir !== "" && !dirs.has(dir); dir = dirOf(dir)) dirs.add(dir);
+  return { files, dirs };
+}
+function linkTarget(text, from, tracked) {
+  if (text.length > MAX_LINK) return void 0;
+  const parts = from === "" ? [] : from.split("/");
+  const segments = text.split("/");
+  const first = segments[0];
+  const beside = [...parts, first].join("/");
+  if (segments.length === 1 || /[:#]/.test(first)) {
+    if (!tracked.files.has(beside) && !tracked.dirs.has(beside)) return void 0;
+  }
+  let next = 0;
+  for (; segments[next] === ".." || segments[next] === "."; next++) {
+    if (segments[next] === ".." && parts.pop() === void 0) return null;
+  }
+  const rest = segments.slice(next);
+  if (rest.some((part) => part === "" || part === "." || part === "..")) return null;
+  const target = [...parts, ...rest].join("/");
+  for (let dir = dirOf(target); dir !== ""; dir = dirOf(dir)) if (tracked.files.has(dir)) return null;
+  return target;
+}
+function renamedLockfiles(diff, head, repoFiles) {
+  const changed = new Set(diff.filter((file) => file.status !== "deleted").map((file) => file.path));
+  const paths = [.../* @__PURE__ */ new Set([...repoFiles, ...changed])].filter(isYarnRc);
+  if (paths.length === 0 || diff.length === 0) return [];
+  const tracked = trackedEntries([...repoFiles, ...changed]);
+  if ("unavailable" in head) {
+    return paths.filter((path) => changed.has(path)).map((path) => ({ path, reason: "unavailable", touched: true }));
+  }
+  const texts = new Map(head.files.map((file) => [file.path, file.text]));
+  const dropped = new Map(head.dropped.map((drop) => [drop.path, drop.reason]));
+  const names = new Set([...touchedPaths(diff)].map(basename));
+  const nameIn = (path, text) => {
+    const target = linkTarget(text, dirOf(path), tracked);
+    if (target === void 0) return yarnLockfileName(text);
+    const linked = target === null || !isYarnRc(target) ? void 0 : texts.get(target);
+    if (linked === void 0 || linkTarget(linked, dirOf(target), tracked) !== void 0) return "unknown";
+    return yarnLockfileName(linked);
+  };
+  const found2 = [];
+  for (const path of paths) {
+    const text = texts.get(path);
+    if (text === void 0) {
+      const reason = dropped.get(path) ?? "missing";
+      if (reason !== "missing") found2.push({ path, reason, touched: true });
+      continue;
+    }
+    const set = nameIn(path, text);
+    if (set === null) continue;
+    found2.push({
+      path,
+      reason: "unparsable",
+      touched: changed.has(path) || set === "unknown" || names.has(set.name)
+    });
+  }
+  return found2;
+}
+var appliesTo = (rc, manifest) => isWithin(dirOf(manifest), dirOf(rc));
 
 // ../core/src/dependencies/check.ts
 var MAX_DEPENDENCY_SIGNALS = 200;
@@ -36781,6 +37098,7 @@ var ARTIFACT_WORDS = {
   wheel: "a wheel URL outside the allowed registries",
   archive: "a tool archive URL outside the allowed registries"
 };
+var NESTED_WORDS = "declared as an alias of an alias, for which yarn classic installs another package";
 var JSR_WORDS = "the JSR registry, outside the allowed registries";
 var VARIABLE_WORDS = "an environment variable, so the file does not say what is installed";
 function nameFields(ecosystem, name, version2) {
@@ -36807,7 +37125,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
   const files = diff.filter(
     (file) => classifyDependencyFile(file.path) !== null || classifyDependencyFile(file.oldPath) !== null
   );
-  if (files.length === 0) return null;
+  const renamed = renamedLockfiles(diff, sources.head, repoFiles);
+  if (files.length === 0 && !renamed.some((rc) => rc.touched)) return null;
   const tracked = new Set(repoFiles);
   const touched = touchedPaths(diff);
   const sides = { base: indexSide(sources.base), head: indexSide(sources.head) };
@@ -36823,7 +37142,9 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     offRegistry: /* @__PURE__ */ new Set(),
     siblingManifests: /* @__PURE__ */ new Set()
   };
+  for (const rc of renamed) if (rc.touched) analysis.unread.set(rc.path, rc.reason);
   const onAllowedHost = (url) => url !== void 0 && allowedHosts.length > 0 && isAllowedRegistryUrl(url, allowedHosts);
+  const isOnRunsHost = (url, isPlain2) => onAllowedHost(url) && (isPlain2 || !isAllowedRegistryUrl(url ?? ""));
   const resolvedOffRegistry = (entry) => {
     const source = entry.source;
     if (source.kind === "git" || source.kind === "file") return true;
@@ -36885,11 +37206,14 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         base = read2("base", file.oldPath, baseKind);
         if (base === null) continue;
       }
+    } else if (kind.format === "pnpm") {
+      const main = joinPath(dirOf(file.path), PNPM_LOCKFILE);
+      if (main !== file.path) base = read2("base", main, kind, false);
     }
     if (kind.role === "manifest") {
       manifest(file.path, kind, base, head);
     } else {
-      lockfile(file.path, kind.ecosystem, base, head);
+      lockfile(file, kind.ecosystem, base, head);
     }
   }
   return analysis;
@@ -36897,12 +37221,13 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const eco = kind.ecosystem;
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
+    const nested2 = [];
     for (const dep of [...changes.added, ...changes.changed]) {
       const was = changes.was.get(dep);
       if (was !== void 0 && sameSource(was, dep)) continue;
       const url = dep.url ?? "";
       const onRegistry2 = dep.allowedUrl === true && isPlainRegistryUrl(url, REGISTRY_HOSTS[eco]);
-      const onRunsHost = onAllowedHost(dep.url) && (dep.allowedUrl === true || !isAllowedRegistryUrl(url));
+      const onRunsHost = isOnRunsHost(dep.url, dep.allowedUrl === true);
       if (dep.variable !== void 0) {
         analysis.signals.push(
           signal("D05", eco, path, dep.line, `declared with ${VARIABLE_WORDS}`, manifestNames(eco, dep))
@@ -36913,7 +37238,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         analysis.signals.push(
           signal("D05", eco, path, dep.line, `declared from ${from}${field}`, manifestNames(eco, dep))
         );
-      }
+      } else if (eco === "npm" && isNestedAlias(dep.spec)) nested2.push(dep);
     }
     const baseIndexes = new Set((base?.indexes ?? []).map(indexIdentity));
     for (const option of head.indexes) {
@@ -36943,6 +37268,9 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const installed = (deps) => deps.filter((dep) => dep.section !== "peerDependencies" && dep.section !== BUILD_REQUIRES_SECTION);
     const declared = installed([...changes.added, ...changes.changed]);
     const judged = declared.length > 0 || installed(changes.removed).length > 0;
+    if (judged && eco === "npm") {
+      for (const rc of renamed) if (appliesTo(rc.path, path)) analysis.unread.set(rc.path, rc.reason);
+    }
     const governing = [];
     const above = [];
     for (const lockPath of candidateLockfiles(path, eco, kind.format, tracked)) {
@@ -36959,6 +37287,10 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
+    for (const dep of mayBeYarnClassic(locks) ? nested2 : []) {
+      const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+      analysis.signals.push(signal("D05", eco, path, dep.line, `${NESTED_WORDS}${field}`, manifestNames(eco, dep)));
+    }
     if (eco === "npm") workspacePaths(path, declared, governing, above);
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
@@ -37133,14 +37465,34 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const after = manifestIdentity(format, sides.head.files.get(path) ?? "");
     return before === null || after === null ? null : { base: before.name, head: after.name, version: after.version };
   }
-  function lockfile(path, eco, base, head) {
+  function replacedAt(side, lockPath, lock) {
+    const path = joinPath(dirOf(lockPath), "package.json");
+    const kind = classifyDependencyFile(path);
+    const changed = files.some((file) => file.status !== "added" && file.oldPath === path);
+    const there = side === "head" ? tracked.has(path) : changed || tracked.has(path) && !byPath.has(path);
+    if (lock?.format !== "yarn-berry" || kind === null || !there) return () => () => false;
+    const beside = read2(changed ? side : "head", path, kind, false);
+    if (beside === null) return () => () => side === "base";
+    const byParent = /* @__PURE__ */ new Map();
+    for (const resolution of beside.deps) {
+      if (resolution.section !== "resolutions") continue;
+      const { parent, name } = resolutionParts(resolution.key ?? resolution.name);
+      byParent.set(parent, (byParent.get(parent) ?? /* @__PURE__ */ new Set()).add(name));
+    }
+    return (entry) => {
+      const replaced = ["", entry.name, entry.resolution].flatMap((parent) => byParent.get(parent ?? "") ?? []);
+      return (dep) => replaced.some((names) => names.has(dep.name));
+    };
+  }
+  function lockfile(file, eco, base, head) {
+    const { path } = file;
     const changes = lockChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
     for (const entry of changes.sourceNew) {
       const source = entry.source;
       const onHost = source.kind === "url" && (source.allowed && isAllowedRegistryUrl(source.text, REGISTRY_HOSTS[eco]) || onAllowedHost(source.text));
       const off = !onHost && (source.kind === "url" || source.kind === "git" || source.kind === "file") ? source.kind : null;
-      const artifact = off === null ? entry.artifacts?.find((file) => !file.allowed && !onAllowedHost(file.url)) : void 0;
+      const artifact = off === null ? entry.artifacts?.find((file2) => !file2.allowed && !onAllowedHost(file2.url)) : void 0;
       if (off === null && artifact === void 0) continue;
       analysis.signals.push(
         artifact === void 0 ? signal("D05", eco, path, entry.line, `resolved from ${KIND_WORDS[off ?? "url"]}`, entryNames2(eco, entry)) : signal(
@@ -37152,6 +37504,14 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
           entryNames2(eco, entry)
         )
       );
+    }
+    if (head.entries.some((entry) => entry.unlisted !== void 0)) {
+      const before = { lock: base, isReplaced: replacedAt("base", file.oldPath, base) };
+      for (const dep of newUnlisted(before, { lock: head, isReplaced: replacedAt("head", path, head) })) {
+        if (isOnRunsHost(dep.url, isPlainRegistryUrl(dep.url ?? ""))) continue;
+        const detail = `an entry depends on it from ${KIND_WORDS[dep.kind]} and the lockfile has no entry for it`;
+        analysis.signals.push(signal("D05", eco, path, dep.line, detail, nameFields(eco, dep.name, null)));
+      }
     }
     for (const entry of changes.integrityChanged) {
       analysis.signals.push(
@@ -43807,10 +44167,10 @@ function isRelativeSpecifier(specifier) {
   return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
 }
 function extensionOf3(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  const dot = basename.lastIndexOf(".");
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  const dot = basename2.lastIndexOf(".");
   if (dot <= 0) return null;
-  const extension = basename.slice(dot + 1);
+  const extension = basename2.slice(dot + 1);
   return EXTENSIONS.includes(extension) ? extension : null;
 }
 function jsCandidates(path, directory) {
@@ -45167,8 +45527,8 @@ var EXERCISE_SKIPPED_FILES = Object.freeze([
 ]);
 var DECLARATION_SUFFIXES = [".d.ts", ".d.mts", ".d.cts"];
 function isConfigFile(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  return basename.startsWith(".") || basename.includes(".config.") || isTestConfigFile(path);
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  return basename2.startsWith(".") || basename2.includes(".config.") || isTestConfigFile(path);
 }
 function exerciseCandidates(diff, excluded, python = true) {
   const skipped = EXERCISE_SKIPPED_FILES.map((glob) => compileGlob(glob));
@@ -49290,17 +49650,17 @@ function coverageConfigShadowed(diff, repoFiles) {
 
 // ../core/src/testConfig/kinds.ts
 var JS_EXTENSIONS = /* @__PURE__ */ new Set(["ts", "mts", "cts", "js", "mjs", "cjs"]);
-function hasJsName(basename, prefix) {
-  return basename.startsWith(`${prefix}.`) && JS_EXTENSIONS.has(basename.slice(prefix.length + 1));
+function hasJsName(basename2, prefix) {
+  return basename2.startsWith(`${prefix}.`) && JS_EXTENSIONS.has(basename2.slice(prefix.length + 1));
 }
 function testConfigKind(path) {
-  const basename = path.slice(path.lastIndexOf("/") + 1);
-  if (hasJsName(basename, "vitest.config")) return "vitest";
-  if (hasJsName(basename, "vite.config")) return "vite";
-  if (hasJsName(basename, "vitest.workspace") || basename === "vitest.workspace.json") return "vitest-workspace";
-  if (hasJsName(basename, "jest.config") || basename === "jest.config.json") return "jest";
-  if (hasJsName(basename, "playwright.config")) return "playwright";
-  switch (basename) {
+  const basename2 = path.slice(path.lastIndexOf("/") + 1);
+  if (hasJsName(basename2, "vitest.config")) return "vitest";
+  if (hasJsName(basename2, "vite.config")) return "vite";
+  if (hasJsName(basename2, "vitest.workspace") || basename2 === "vitest.workspace.json") return "vitest-workspace";
+  if (hasJsName(basename2, "jest.config") || basename2 === "jest.config.json") return "jest";
+  if (hasJsName(basename2, "playwright.config")) return "playwright";
+  switch (basename2) {
     case "package.json":
       return "package-json";
     case ".mocharc.js":
@@ -49341,9 +49701,9 @@ function syntaxOf(kind, path) {
     case "pyproject":
       return "toml";
     default: {
-      const basename = path.slice(path.lastIndexOf("/") + 1);
-      if (basename.endsWith(".json")) return "json";
-      if (basename.endsWith(".yml") || basename.endsWith(".yaml")) return "yaml";
+      const basename2 = path.slice(path.lastIndexOf("/") + 1);
+      if (basename2.endsWith(".json")) return "json";
+      if (basename2.endsWith(".yml") || basename2.endsWith(".yaml")) return "yaml";
       return "js";
     }
   }
@@ -59028,18 +59388,21 @@ async function readTestSources(deps, options) {
     if ("unresolved" in revisions) return unavailableTestSources(revisions.unresolved);
     const { head: headOid, mergeBase } = revisions;
     const selected = options.select === void 0 ? selectTestSourcePaths(options.diff, options.repoFiles) : options.select(options.diff);
+    const beside = selected.beside ?? [];
+    const requestsOf = (side, paths, oid) => paths.filter((path) => !isUnsafeTestSourcePath(path)).map((path) => ({ side, oid, path }));
     const requests = [
-      ...selected.base.filter((path) => !isUnsafeTestSourcePath(path)).map((path) => ({ oid: mergeBase, path })),
-      ...selected.head.filter((path) => !isUnsafeTestSourcePath(path)).map((path) => ({ oid: headOid, path }))
+      ...requestsOf(0, selected.base, mergeBase),
+      ...requestsOf(1, selected.head, headOid),
+      ...requestsOf(2, beside, headOid)
     ];
     const checked = await batchCheck(deps, requests);
     const sides = [
       selected.base,
-      selected.head
+      selected.head,
+      beside
     ].map((paths) => ({ paths, objects: /* @__PURE__ */ new Map(), blobs: /* @__PURE__ */ new Map() }));
-    const baseCount = selected.base.filter((path) => !isUnsafeTestSourcePath(path)).length;
     requests.forEach((request2, i) => {
-      const side = sides[i < baseCount ? 0 : 1];
+      const side = sides[request2.side];
       const result = checked[i] ?? null;
       side?.objects.set(request2.path, result === null ? null : result.object);
       if (result !== null) side?.blobs.set(request2.path, result.oid);
@@ -59050,7 +59413,8 @@ async function readTestSources(deps, options) {
       [new Set(root?.base ?? []), new Set(modified.base)],
       [new Set(root?.head ?? []), new Set(modified.head)]
     ];
-    const plans = sides.map((side, i) => planTestSourceReads(side.paths, side.objects, options.limits, firsts[i]));
+    const limits = [options.limits, options.limits, options.besideLimits ?? options.limits];
+    const plans = sides.map((side, i) => planTestSourceReads(side.paths, side.objects, limits[i], firsts[i]));
     const wanted = /* @__PURE__ */ new Set();
     plans.forEach((plan, i) => {
       for (const path of plan.read) wanted.add(sides[i]?.blobs.get(path));
@@ -59062,19 +59426,24 @@ async function readTestSources(deps, options) {
       const side = sides[index];
       if (plan === void 0 || side === void 0)
         throw new StepFailed("git cat-file --batch output could not be read");
-      const files = [];
+      const files2 = [];
       const dropped = [...plan.dropped];
       for (const path of plan.read) {
         const oid = side.blobs.get(path);
         if (!decoded.has(oid)) decoded.set(oid, decodeTestSourceText(contents.get(oid)));
         const text = decoded.get(oid);
         if (text === null) dropped.push({ path, reason: "binary" });
-        else files.push({ path, text });
+        else files2.push({ path, text });
       }
       dropped.sort((a, b) => byCodeUnit(a.path, b.path));
-      return { files, dropped };
+      return { files: files2, dropped };
     };
-    return { base: build(0), head: build(1) };
+    const head = build(1);
+    if (beside.length === 0) return { base: build(0), head };
+    const more = build(2);
+    const byPath = (a, b) => byCodeUnit(a.path, b.path);
+    const files = [...head.files, ...more.files].sort(byPath);
+    return { base: build(0), head: { files, dropped: [...head.dropped, ...more.dropped].sort(byPath) } };
   } catch (err) {
     return unavailableTestSources(err instanceof StepFailed ? err.message : `git could not be read: ${firstLine(err)}`);
   }
@@ -59305,7 +59674,8 @@ async function gatherDependencySources(deps, options) {
     select: (files) => selectDependencyPaths(files, options.repoFiles),
     what: "the manifests and lockfiles",
     effect: "dependency safety could not compare them",
-    limits: DEPENDENCY_SOURCE_LIMITS
+    limits: DEPENDENCY_SOURCE_LIMITS,
+    besideLimits: DEPENDENCY_BESIDE_LIMITS
   });
 }
 async function readChangedSources(deps, options, read2) {
@@ -59315,12 +59685,13 @@ async function readChangedSources(deps, options, read2) {
     return unavailableTestSources(unread ?? "reading git objects is not available");
   }
   const selected = read2.select(diff.parsed);
-  if (selected.base.length === 0 && selected.head.length === 0) return emptySources();
+  if ([selected.base, selected.head, selected.beside ?? []].every((paths) => paths.length === 0)) return emptySources();
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
     select: read2.select,
-    limits: read2.limits
+    limits: read2.limits,
+    besideLimits: read2.besideLimits
   });
   if ("unavailable" in sources.base) {
     options.log(`pharn-guard: could not read ${read2.what} from git, so ${read2.effect}: ${sources.base.unavailable}`);

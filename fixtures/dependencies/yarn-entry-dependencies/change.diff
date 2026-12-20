@@ -1,0 +1,133 @@
+diff --git a/berry-optional/yarn.lock b/berry-optional/yarn.lock
+index 5f7d60a..b452167 100644
+--- a/berry-optional/yarn.lock
++++ b/berry-optional/yarn.lock
+@@ -14,6 +14,8 @@ __metadata:
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
++  optionalDependencies:
++    evil: "someone/evil"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/berry/yarn.lock b/berry/yarn.lock
+index 5f7d60a..adc9853 100644
+--- a/berry/yarn.lock
++++ b/berry/yarn.lock
+@@ -14,6 +14,8 @@ __metadata:
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
++  dependencies:
++    evil: "https://files.example/x.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/classic-header/yarn.lock b/classic-header/yarn.lock
+index aa26385..6c907c9 100644
+--- a/classic-header/yarn.lock
++++ b/classic-header/yarn.lock
+@@ -2,7 +2,12 @@
+ # yarn lockfile v1
+ 
+ 
++"evil@https://files.example/x.tgz":
++  version "1.3.0"
++
+ left-pad@^1.3.0:
+   version "1.3.0"
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#01"
+   integrity sha512-AA==
++  dependencies:
++    evil "https://files.example/x.tgz"
+diff --git a/classic/yarn.lock b/classic/yarn.lock
+index aa26385..7b63bc5 100644
+--- a/classic/yarn.lock
++++ b/classic/yarn.lock
+@@ -6,3 +6,5 @@ left-pad@^1.3.0:
+   version "1.3.0"
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#01"
+   integrity sha512-AA==
++  dependencies:
++    evil "https://files.example/x.tgz"
+diff --git a/control-berry-overridden/yarn.lock b/control-berry-overridden/yarn.lock
+index 5f7d60a..a8f4889 100644
+--- a/control-berry-overridden/yarn.lock
++++ b/control-berry-overridden/yarn.lock
+@@ -11,9 +11,18 @@ __metadata:
+   languageName: unknown
+   linkType: soft
+ 
++"evil@npm:1.3.0":
++  version: 1.3.0
++  resolution: "evil@npm:1.3.0"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
++  dependencies:
++    evil: "https://files.example/x.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/control-berry-registry/yarn.lock b/control-berry-registry/yarn.lock
+index 5f7d60a..74dde39 100644
+--- a/control-berry-registry/yarn.lock
++++ b/control-berry-registry/yarn.lock
+@@ -8,12 +8,18 @@ __metadata:
+ "demo@workspace:.":
+   version: 0.0.0-use.local
+   resolution: "demo@workspace:."
++  dependencies:
++    kit: "link:./vendor/kit"
+   languageName: unknown
+   linkType: soft
+ 
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
++  dependencies:
++    ms: "npm:^2.1.3"
++  optionalDependencies:
++    al: "npm:ms@^2.0.0"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/control-classic-overridden/yarn.lock b/control-classic-overridden/yarn.lock
+index aa26385..a7dc3d3 100644
+--- a/control-classic-overridden/yarn.lock
++++ b/control-classic-overridden/yarn.lock
+@@ -2,7 +2,14 @@
+ # yarn lockfile v1
+ 
+ 
++evil@1.3.0, "evil@https://files.example/x.tgz":
++  version "1.3.0"
++  resolved "https://registry.yarnpkg.com/evil/-/evil-1.3.0.tgz#01"
++  integrity sha512-AA==
++
+ left-pad@^1.3.0:
+   version "1.3.0"
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#01"
+   integrity sha512-AA==
++  dependencies:
++    evil "https://files.example/x.tgz"
+diff --git a/control-unchanged/yarn.lock b/control-unchanged/yarn.lock
+index adc9853..117989f 100644
+--- a/control-unchanged/yarn.lock
++++ b/control-unchanged/yarn.lock
+@@ -19,3 +19,10 @@ __metadata:
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
++
++"ms@npm:^2.1.3":
++  version: 1.3.0
++  resolution: "ms@npm:2.1.3"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard

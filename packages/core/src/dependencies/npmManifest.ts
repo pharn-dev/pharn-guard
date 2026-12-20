@@ -54,6 +54,17 @@ export function pnpmTarget(key: string): string {
   return withoutVersion(key);
 }
 
+/**
+ * A yarn resolution pattern cut before the package it replaces: `a@npm:1.0.0/@s/b` is `a@npm:1.0.0` and `@s/b`. The parent
+ * is `""` when there is none, and the name the whole pattern when it starts with a slash, which yarn refuses.
+ */
+export function resolutionParts(key: string): { parent: string; name: string } {
+  const slash = key.lastIndexOf("/");
+  const before = slash <= 0 ? -1 : key.lastIndexOf("/", slash - 1);
+  const cut = key[before + 1] === "@" ? before : slash;
+  return cut <= 0 ? { parent: "", name: key } : { parent: key.slice(0, cut), name: key.slice(cut + 1) };
+}
+
 /** The package a yarn resolution pattern replaces: its last `/` part, with a scope (`**\/@s/b` is `@s/b`). */
 function yarnTarget(key: string): string {
   const parts = key.split("/");

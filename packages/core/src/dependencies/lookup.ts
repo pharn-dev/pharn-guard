@@ -64,6 +64,10 @@ export interface LookupName {
  */
 export type GoverningLock = ParsedLockfile["format"] | null;
 
+/** Whether yarn classic, or a package manager no lockfile names, may install a manifest's dependencies. */
+export const mayBeYarnClassic = (locks: readonly GoverningLock[]): boolean =>
+  locks.length === 0 || locks.some((format) => format === null || format === "yarn");
+
 /**
  * The readings of `npm:<selector>` with no package name and version. Yarn berry reads a range, a version or a tag of the
  * dependency itself. npm, yarn classic and pnpm read a package called `<selector>` (`1.0.0` and `latest` are packages on

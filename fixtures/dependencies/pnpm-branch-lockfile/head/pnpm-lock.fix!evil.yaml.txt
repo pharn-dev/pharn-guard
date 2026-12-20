@@ -1,0 +1,24 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      left-pad:
+        specifier: ^1.3.0
+        version: 1.3.0
+
+packages:
+
+  left-pad@1.3.0:
+    resolution: {integrity: sha512-aa11==}
+
+  '@corp/kit@1.0.0':
+    resolution: {integrity: sha512-cc33==, tarball: https://npm.corp.example/kit-1.0.0.tgz}
+
+  evil@1.0.0:
+    resolution: {integrity: sha512-bb22==, tarball: https://files.example/evil.tgz}

@@ -101,6 +101,7 @@ export {
 export type { TestIndexResult } from "./testIndex/types.js";
 export { resolveTestIntegrityMode, type TestIntegrityModeSettings } from "./testIntegrityMode.js";
 export {
+  DEPENDENCY_BESIDE_LIMITS,
   DEPENDENCY_SOURCE_LIMITS,
   isUnsafeTestSourcePath,
   planTestSourceReads,

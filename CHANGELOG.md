@@ -72,6 +72,12 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   spec starts with `runtime:` (`tool:` in pnpm 12), and the lockfile's archive URLs are judged instead. The same spec
   under any other name is still D05.
 - `pnpm-lock.yaml`: a package with a peer dependency that a project links from a directory itself is no longer D05.
+- D04 no longer says that a berry `yarn.lock` does not record a dependency with a relative path, such as a patch at
+  `./fix.patch`: yarn writes the header with the manifest's own workspace added, which now counts (`docs/LIMITS.md`).
+- With `npm.jsr.io` in `dependency-allowed-hosts`, a `jsr:` package no longer gives D05 in a berry `yarn.lock`. Its entry
+  is judged by the archive URL it records.
+- D05 no longer reports a package in a yarn classic lockfile, from a private registry for example, when only the ranges
+  that ask for it change. A new version, URL or name is still D05.
 - The tests-exercise check (`TESTS_NOT_EXERCISING_CHANGES`, and P15, which reads it) resolves the bare `.` and `..`:
   a test that imports its directory's `index.ts` with `from '.'` or `from '..'` now counts as exercising it. A
   specifier whose last segment is `.`, `..` or empty names a directory, as Node and TypeScript read it, so only its
@@ -220,6 +226,18 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   it, and D01 to D03 look up the package inside it, the last one when aliases are nested. A patch of the dependency's own
   package gives no finding it did not give before. A `workspace:` package inside one is never looked up
   (`docs/checks/dependencies.md`).
+- The dependency check notices a `.yarnrc.yml` that gives yarn's lockfile another name. It reads only `yarn.lock`, so it
+  passed over a lockfile of another name without a word; now it names the settings file in `dependencies.unread` with
+  `DEPENDENCY_CHECK_INCOMPLETE`, an `error`, when a change touches that file, the lockfile it names or the dependencies it
+  governs. **A repository that uses the setting fails on such a change** until the lockfile is called `yarn.lock`. One
+  whose setting cannot be read for certain fails every change (`docs/LIMITS.md`, `docs/THREAT-MODEL.md` C9).
+- D05 judges a dependency that only an entry of a `yarn.lock` (berry or classic) names, from a git repository, a URL or a
+  path, when the lockfile has no entry for it that yarn installs, and a classic entry with no `resolved`, or for a path,
+  by its header (`docs/LIMITS.md`).
+- D04 compares the hash of a `yarn.lock` entry with the merge base also when the ranges that ask for it change.
+- The dependency check reads the lockfile pnpm keeps for one branch, `pnpm-lock.<branch>.yaml`.
+- An `npm:` alias of another alias in a `package.json` is D05 where yarn classic may install it, because yarn classic
+  takes another package from it than the one the check looks up.
 - The prompt-injection scan now says so when it cannot read the text a change adds to an agent instruction or Markdown
   file. Before, it passed over such a file and said nothing; the new message code `INJECTION_TEXT_UNSCANNED` names it,
   at the highest severity of the signals that would have read it: an `error` (verdict `fail`) unless an app policy

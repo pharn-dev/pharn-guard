@@ -4,6 +4,7 @@ import {
   agentInstructionPaths,
   type CheckInput,
   consistencySeverity,
+  DEPENDENCY_BESIDE_LIMITS,
   DEPENDENCY_SOURCE_LIMITS,
   type DependencySettingsLayers,
   type DiffFile,
@@ -509,6 +510,7 @@ async function gatherDependencySources(
     what: "the manifests and lockfiles",
     effect: "dependency safety could not compare them",
     limits: DEPENDENCY_SOURCE_LIMITS,
+    besideLimits: DEPENDENCY_BESIDE_LIMITS,
   });
 }
 
@@ -517,10 +519,11 @@ async function readChangedSources(
   deps: GatherSourcesDeps,
   options: GatherSourcesOptions,
   read: {
-    select: (files: readonly DiffFile[]) => { base: string[]; head: string[] };
+    select: (files: readonly DiffFile[]) => { base: string[]; head: string[]; beside?: string[] };
     what: string;
     effect: string;
     limits?: typeof DEPENDENCY_SOURCE_LIMITS;
+    besideLimits?: typeof DEPENDENCY_BESIDE_LIMITS;
   },
 ): Promise<TestSources> {
   const { diff, revisions } = options;
@@ -529,12 +532,13 @@ async function readChangedSources(
     return unavailableTestSources(unread ?? "reading git objects is not available");
   }
   const selected = read.select(diff.parsed);
-  if (selected.base.length === 0 && selected.head.length === 0) return emptySources();
+  if ([selected.base, selected.head, selected.beside ?? []].every((paths) => paths.length === 0)) return emptySources();
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
     select: read.select,
     limits: read.limits,
+    besideLimits: read.besideLimits,
   });
   if ("unavailable" in sources.base) {
     options.log(`pharn-guard: could not read ${read.what} from git, so ${read.effect}: ${sources.base.unavailable}`);
