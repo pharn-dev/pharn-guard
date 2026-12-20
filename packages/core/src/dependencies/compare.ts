@@ -71,10 +71,14 @@ export interface LockChanges {
   /** Entries whose source or uv artifact URLs changed (a subset of `changed`) or that are new: the ones D05 judges. */
   sourceNew: LockEntry[];
   /**
-   * Entries with the same key and version, or the same file (`hashed`), and an integrity of the same algorithm that
-   * differs, or with a file URL whose integrity does (an archive of a tool pnpm downloads itself): D04.
+   * Entries with the same key and version, or the same file (`hashed`), and an integrity that differs from the one at the
+   * merge base (`comparedHash`), or with a file URL whose integrity does (an archive of a tool pnpm downloads itself): D04.
    */
   integrityChanged: LockEntry[];
+  /** The same entries when they have no integrity any more, where the lockfile's format writes one: D04. */
+  integrityLost: LockEntry[];
+  /** The same entries when their integrity has only weaker algorithms than the merge base's: D04. */
+  integrityWeaker: LockEntry[];
 }
 
 /** The hash algorithms of an integrity value: SRI prefixes (`sha512-`), a berry cache key (`10c0/`), or none. */
@@ -93,64 +97,156 @@ function algorithms(integrity: string): string {
     .join(" ");
 }
 
-/** Whether two integrity values of the same algorithms differ; false when one is missing. */
-const integrityMoved = (old: string | null | undefined, now: string | null | undefined): boolean =>
-  typeof old === "string" && typeof now === "string" && old !== now && algorithms(old) === algorithms(now);
+/** The algorithms of an SRI value, weakest first. A package manager checks a file by the strongest one it knows. */
+const SRI_ALGORITHMS = ["md5", "sha1", "sha256", "sha384", "sha512"];
 
-/** Whether a file URL both entries record has another integrity. */
-function artifactMoved(old: LockEntry, entry: LockEntry): boolean {
-  if (old.artifacts === undefined || entry.artifacts === undefined) return false;
-  const before = new Map(old.artifacts.map((artifact) => [artifact.url, artifact.integrity]));
-  return entry.artifacts.some((artifact) => integrityMoved(before.get(artifact.url), artifact.integrity));
+/** The strongest hashes of an SRI value and how strong they are: 0, and none, when it holds no algorithm of the list. */
+function strongest(integrity: string): { strength: number; hashes: string[] } {
+  let strength = 0;
+  let hashes: string[] = [];
+  for (const part of integrity.trim().split(/\s+/)) {
+    const own = SRI_ALGORITHMS.indexOf(part.slice(0, part.indexOf("-")).toLowerCase()) + 1;
+    if (own === 0 || own < strength) continue;
+    if (own > strength) hashes = [];
+    strength = own;
+    hashes.push(part);
+  }
+  return { strength, hashes };
 }
 
-/** The integrity values the merge base has for one file, and their algorithms. */
+/** The integrity values the merge base has for one file. */
 interface KnownHashes {
   values: Set<string>;
   algorithms: Set<string>;
+  /** The strength of the strongest value (`strongest`), and every hash that is the strongest of its value. */
+  strength: number;
+  hashes: Set<string>;
+  /** Whether an entry of the file has no integrity. */
+  isBare: boolean;
 }
+
+const noHashes = (): KnownHashes => ({
+  values: new Set(),
+  algorithms: new Set(),
+  strength: 0,
+  hashes: new Set(),
+  isBare: false,
+});
+
+function addHash(known: KnownHashes, integrity: string | null): KnownHashes {
+  if (integrity === null) {
+    known.isBare = true;
+    return known;
+  }
+  known.values.add(integrity);
+  known.algorithms.add(algorithms(integrity));
+  const { strength, hashes } = strongest(integrity);
+  known.strength = Math.max(known.strength, strength);
+  for (const hash of hashes) known.hashes.add(hash);
+  return known;
+}
+
+/**
+ * What an integrity value is beside the known ones of a file. `other`: another value of the same algorithms, or another
+ * hash of the strongest one beside weaker ones. `weaker`: only algorithms weaker than the known ones, or that no package
+ * manager knows, so the old hash is not checked any more. Null for a known value and for a stronger algorithm.
+ */
+function comparedHash(known: KnownHashes, integrity: string): "other" | "weaker" | null {
+  if (known.values.has(integrity)) return null;
+  if (known.algorithms.has(algorithms(integrity))) return "other";
+  if (known.strength === 0) return null;
+  const { strength, hashes } = strongest(integrity);
+  if (strength < known.strength) return "weaker";
+  return strength === known.strength && hashes.some((hash) => !known.hashes.has(hash)) ? "other" : null;
+}
+
+/** What became of the hash of an entry the merge base had one for. */
+type HashChange = "other" | "weaker" | "lost" | null;
+
+/** What became of the integrity of a file URL both entries record. */
+function archiveHash(old: LockEntry, entry: LockEntry): HashChange {
+  if (old.artifacts === undefined || entry.artifacts === undefined) return null;
+  const before = new Map(old.artifacts.map((artifact) => [artifact.url, artifact.integrity]));
+  let found: HashChange = null;
+  for (const { url, integrity } of entry.artifacts) {
+    const was = before.get(url);
+    if (was === undefined) continue;
+    const change = integrity === undefined ? "lost" : comparedHash(addHash(noHashes(), was), integrity);
+    if (change === "other") return change;
+    found ??= change;
+  }
+  return found;
+}
+
+/** Whether the format writes an integrity for such an entry, so that one without it lost it. */
+const needsHash = ({ source, hashOptional }: LockEntry): boolean =>
+  hashOptional !== true && (source.kind === "registry" || source.kind === "url");
+
+const isPublic = ({ source }: LockEntry): boolean =>
+  source.kind === "registry" || (source.kind === "url" && source.allowed);
 
 /**
  * The changes from the base lockfile (null for an added file) to the head one. An entry is compared with the base entry
  * of its key, or else of its `locator`: a yarn package whose header gained or lost a range was there already. Its
- * integrity is also compared with every one the base has for the same file, so a changed header does not hide it.
+ * integrity is also compared with every one the base has for the same file, so a changed header, install path or peer
+ * does not hide it. A range the base took from a public registry and that moved to an entry off it makes that entry new.
  */
 export function lockChanges(base: ParsedLockfile | null, head: ParsedLockfile): LockChanges {
   const before = new Map<string, LockEntry>();
   const located = new Map<string, LockEntry>();
   const hashes = new Map<string, KnownHashes>();
+  const publicRanges = new Set<string>();
   for (const entry of base?.entries ?? []) {
     if (!before.has(entry.key)) before.set(entry.key, entry);
     if (entry.locator !== undefined) located.set(entry.locator, entry);
-    if (entry.hashed === undefined || entry.integrity === null) continue;
-    const known = hashes.get(entry.hashed) ?? { values: new Set(), algorithms: new Set() };
-    known.values.add(entry.integrity);
-    known.algorithms.add(algorithms(entry.integrity));
-    hashes.set(entry.hashed, known);
+    if (isPublic(entry)) for (const range of entry.ranges ?? []) publicRanges.add(range);
+    if (entry.hashed === undefined) continue;
+    hashes.set(entry.hashed, addHash(hashes.get(entry.hashed) ?? noHashes(), entry.integrity));
   }
-  const otherHash = (entry: LockEntry): boolean => {
-    const known = entry.hashed === undefined || entry.integrity === null ? undefined : hashes.get(entry.hashed);
-    const integrity = entry.integrity ?? "";
-    return known !== undefined && !known.values.has(integrity) && known.algorithms.has(algorithms(integrity));
+  const ofFile = (entry: LockEntry) => (entry.hashed === undefined ? undefined : hashes.get(entry.hashed));
+  const out: LockChanges = {
+    added: [],
+    changed: [],
+    sourceNew: [],
+    integrityChanged: [],
+    integrityLost: [],
+    integrityWeaker: [],
   };
-  const out: LockChanges = { added: [], changed: [], sourceNew: [], integrityChanged: [] };
+  const hashChange = (entry: LockEntry, old: LockEntry | undefined): HashChange => {
+    const sameVersion = old !== undefined && old.version !== null && old.version === entry.version;
+    const known = ofFile(entry);
+    const { integrity } = entry;
+    const archive = sameVersion ? archiveHash(old, entry) : null;
+    if (integrity !== null) {
+      const own =
+        sameVersion && old.integrity !== null ? comparedHash(addHash(noHashes(), old.integrity), integrity) : null;
+      const ofKnown = known === undefined ? null : comparedHash(known, integrity);
+      return own === "other" || ofKnown === "other" ? "other" : (own ?? ofKnown ?? archive);
+    }
+    if (!needsHash(entry)) return archive;
+    // Where the source moved too, D05 judges the new one: only a hash of the same file is lost.
+    const isSameFile = sameVersion && (sourceText(old) === sourceText(entry) || old.hashed === entry.hashed);
+    const had = isSameFile ? old.integrity !== null : known !== undefined && known.values.size > 0 && !known.isBare;
+    return had ? "lost" : archive;
+  };
   for (const entry of head.entries) {
-    const old = before.get(entry.key) ?? (entry.locator === undefined ? undefined : located.get(entry.locator));
+    const byKey = before.get(entry.key);
+    const old = byKey ?? (entry.locator === undefined ? undefined : located.get(entry.locator));
+    const hash = hashChange(entry, old);
+    if (hash === "other") out.integrityChanged.push(entry);
+    if (hash === "lost") out.integrityLost.push(entry);
+    if (hash === "weaker") out.integrityWeaker.push(entry);
     if (old === undefined) {
       out.added.push(entry);
       out.sourceNew.push(entry);
-      if (otherHash(entry)) out.integrityChanged.push(entry);
       continue;
     }
     const sourceMoved = sourceText(old) !== sourceText(entry);
-    const archiveMoved = artifactMoved(old, entry);
     const same = old.key === entry.key && old.version === entry.version && old.integrity === entry.integrity;
-    if (!same || sourceMoved || archiveMoved) out.changed.push(entry);
-    if (sourceMoved) out.sourceNew.push(entry);
-    const sameVersion = old.version !== null && old.version === entry.version;
-    if ((sameVersion && (archiveMoved || integrityMoved(old.integrity, entry.integrity))) || otherHash(entry)) {
-      out.integrityChanged.push(entry);
-    }
+    if (!same || sourceMoved || hash !== null) out.changed.push(entry);
+    const leftPublic =
+      byKey === undefined && !isPublic(entry) && entry.ranges?.some((range) => publicRanges.has(range)) === true;
+    if (sourceMoved || leftPublic) out.sourceNew.push(entry);
   }
   return out;
 }

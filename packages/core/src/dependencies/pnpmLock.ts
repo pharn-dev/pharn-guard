@@ -573,6 +573,22 @@ function pnpmSource(key: string, resolution: Map<string, YamlNode> | null): Lock
   return { kind: "file", text: source.kind === "url" ? `${path} ${source.text}` : path };
 }
 
+/**
+ * What a package's integrity is the hash of, whatever peers its key names and whichever lockfile version wrote the key:
+ * the package and version for one from a public registry, else where it comes from. Nothing for a tool, whose archives
+ * have hashes of their own, and for a version 5 key that names a registry host (`host/name/1.0.0`).
+ */
+function fileOf(
+  key: string,
+  { name, version }: { name: string | null; version: string | null },
+  source: LockSource,
+): Pick<LockEntry, "hashed" | "hashOptional"> {
+  if (isToolKey(key)) return { hashOptional: true };
+  if (source.kind === "url" && !source.allowed) return { hashed: source.text };
+  if (source.kind !== "registry" && source.kind !== "url") return {};
+  return /^[^/@]+\//.test(key) ? {} : { hashed: `${name}@${version}` };
+}
+
 /** The registries pnpm asks for a package by the name before its version (`x@gh:1.0.0`) without a setting that names them. */
 const NAMED_REGISTRIES: Readonly<Record<string, string>> = {
   gh: "https://npm.pkg.github.com/",
@@ -947,12 +963,14 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
       if (isCollection(fields?.get("name")) || isCollection(fields?.get("version"))) return null;
       const artifacts = toolArchives(key, resolution);
       if (artifacts === null) return null;
+      const source = pnpmSource(key, resolution);
+      const named = { name: fields?.get("name")?.value ?? parts.name, version: version ?? parts.version };
       entries.push({
         key,
-        name: fields?.get("name")?.value ?? parts.name,
-        version: version ?? parts.version,
+        ...named,
         integrity: resolution?.get("integrity")?.value ?? null,
-        source: pnpmSource(key, resolution),
+        source,
+        ...fileOf(key, named, source),
         ...(artifacts.length === 0 ? {} : { artifacts }),
         line: node.line,
       });
@@ -962,7 +980,9 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
       const packageKey = packageKeyOf(key);
       if (packages.has(packageKey)) continue;
       const source = pnpmSource(packageKey, null);
-      entries.push({ key, ...pnpmKeyParts(packageKey), integrity: null, source, line: node.line });
+      const named = pnpmKeyParts(packageKey);
+      const file = fileOf(packageKey, named, source);
+      entries.push({ key, ...named, integrity: null, source, ...file, line: node.line });
     }
   }
   entries.push(...strayLinks(linked, projects, importers.size === 1));

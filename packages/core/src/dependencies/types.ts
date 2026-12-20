@@ -163,8 +163,15 @@ export interface LockEntry {
    * the key and nothing it installs.
    */
   locator?: string;
-  /** yarn.lock only: what `integrity` is the hash of, whatever header the entry has. Absent for a link and for none. */
+  /** yarn.lock only: every `name@spec` its header names. */
+  ranges?: string[];
+  /**
+   * npm's formats: what `integrity` is the hash of, whatever key the entry has (a yarn header, an install path, a pnpm key
+   * with peers). Absent for a link and where the entry does not say.
+   */
   hashed?: string;
+  /** Whether the package manager itself may leave the integrity of such an entry out. */
+  hashOptional?: true;
   /**
    * yarn.lock only: the dependencies the entry names by a source off every registry and the lockfile has no entry for, in
    * file order. yarn installs such a dependency from there. Absent when none.

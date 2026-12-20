@@ -934,6 +934,15 @@ function analyze(
         ),
       );
     }
+    const notChecked: Array<[LockEntry[], string]> = [
+      [changes.integrityLost, "the same version had an integrity hash at the merge base and has none now"],
+      [changes.integrityWeaker, "the same version has an integrity hash of a weaker algorithm than at the merge base"],
+    ];
+    for (const [entries, detail] of notChecked) {
+      for (const entry of entries) {
+        analysis.signals.push(signal("D04", eco, path, entry.line, detail, entryNames(eco, entry)));
+      }
+    }
   }
 }
 

@@ -32,6 +32,23 @@ function sourceOf(resolved: string | null, link: boolean): LockSource {
 }
 
 /**
+ * What an entry's integrity is the hash of, whatever path it is installed at: the package and version for one from a
+ * public registry, else the URL without its query and fragment. npm itself writes some entries with neither `resolved`
+ * nor `integrity`, so one without both lost nothing.
+ */
+function fileOf(
+  name: string,
+  version: string | null,
+  resolved: string | null,
+  source: LockSource,
+): Pick<LockEntry, "hashed" | "hashOptional"> {
+  if (source.kind === "link") return {};
+  const isPublic = source.kind === "registry" || (source.kind === "url" && source.allowed);
+  const hashed = isPublic ? `${name}@${version}` : (resolved ?? "").trim().split(/[?#]/, 1)[0];
+  return { ...(hashed === undefined ? {} : { hashed }), ...(resolved === null ? { hashOptional: true as const } : {}) };
+}
+
+/**
  * A package-lock.json or npm-shrinkwrap.json. Version 2 and 3: every `packages` member under a `node_modules/` path is
  * an entry, keyed by that path; every other member (`""` and the workspace directories) is an importer with the
  * specifiers of its installed sections. Version 1: the nested `dependencies` tree, walked with an explicit stack, keyed
@@ -55,12 +72,17 @@ export function parseNpmLock(text: string): ParsedLockfile | null {
         continue;
       }
       const linkValue = fields.get("link")?.value;
+      const name = stringOf(fields, "name") ?? key.slice(at + NODE_MODULES.length);
+      const version = stringOf(fields, "version");
+      const resolved = stringOf(fields, "resolved");
+      const source = sourceOf(resolved, linkValue?.type === "boolean" && linkValue.value);
       entries.push({
         key,
-        name: stringOf(fields, "name") ?? key.slice(at + NODE_MODULES.length),
-        version: stringOf(fields, "version"),
+        name,
+        version,
         integrity: stringOf(fields, "integrity"),
-        source: sourceOf(stringOf(fields, "resolved"), linkValue?.type === "boolean" && linkValue.value),
+        source,
+        ...fileOf(name, version, resolved, source),
         line: member.keyLine,
       });
     }
@@ -82,13 +104,15 @@ export function parseNpmLock(text: string): ParsedLockfile | null {
         (version !== null && /^[a-z+]+:/i.test(version) && !version.startsWith("npm:") ? version : null);
       // An alias: npm writes `"foo": {"version": "npm:bar@1.0.0"}`, which installs `bar`.
       const target = version === null ? null : npmAliasTarget(version);
+      const source = sourceOf(resolved, false);
       entries.push({
         key,
         name: target ?? name,
         ...(target === null || target === name ? {} : { aliases: [name] }),
         version,
         integrity: stringOf(fields, "integrity"),
-        source: sourceOf(resolved, false),
+        source,
+        ...fileOf(target ?? name, version, resolved, source),
         line: member.keyLine,
       });
       const nested = membersOf(fields.get("dependencies")?.value);
