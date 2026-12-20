@@ -57,7 +57,10 @@ const klass = (endLine: number, rebound: string[]): PythonSourceDefinition => ({
   rebound,
 });
 
-describe("TI12's Python lookup keeps linear growth with the round-2 walks", () => {
+// The test's own timeout is a hang ceiling, not a measure: the growth clock is this thread's CPU time, so on a loaded
+// host a test waits longer in wall time for the same CPU time (the Release verify run 50665231363 hit the default 5000
+// ms with all 1475 test files running, the same test passes in 0.4 s alone). The other growth tests set the same ceiling.
+describe("TI12's Python lookup keeps linear growth with the round-2 walks", { timeout: 300_000 }, () => {
   it("with many followed bindings against many deep changed directories (S1)", async () => {
     await expectLinear(
       (n) => {
