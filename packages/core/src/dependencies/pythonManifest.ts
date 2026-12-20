@@ -1,7 +1,7 @@
 import { normalizePypiName } from "./names.js";
 import { parseTomlDocument, type TomlTableValue, type TomlValue, valueAt } from "./toml.js";
 import type { IndexOption, ManifestDependency, ParsedManifest, SourceKind } from "./types.js";
-import { isAllowedRegistryUrl } from "./urls.js";
+import { isAllowedRegistryUrl, isPlainRegistryUrl, requirementUrl } from "./urls.js";
 
 const VCS_PREFIXES = ["git+", "hg+", "svn+", "bzr+"];
 const ARCHIVE_SUFFIXES = [".whl", ".tar.gz", ".tgz", ".zip", ".tar.bz2"];
@@ -9,12 +9,12 @@ const ARCHIVE_SUFFIXES = [".whl", ".tar.gz", ".tgz", ".zip", ".tar.bz2"];
 const isNameChar = (c: string) =>
   (c >= "A" && c <= "Z") || (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c === "." || c === "_" || c === "-";
 
-/** Where a Python direct reference points: a VCS location, an http(s) URL (allowed on a registry host) or a local file. */
+/** Where a Python direct reference points: a VCS location, an http(s) URL (allowed when plain and on a registry host) or a local file. */
 function urlKind(url: string): { kind: SourceKind; allowedUrl?: boolean } {
   const lower = url.toLowerCase();
   if (VCS_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
   if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(url) };
+    return { kind: "url", allowedUrl: isPlainRegistryUrl(url) };
   }
   return { kind: "file" };
 }
@@ -45,7 +45,8 @@ export function parseRequirement(text: string, line: number, section: string): M
             .slice(egg + 5)
             .split("&")[0]
             ?.trim() ?? "");
-    const kind = startsWithUrl ? urlKind(t) : { kind: "file" as const };
+    const url = requirementUrl(t);
+    const kind = startsWithUrl ? urlKind(url) : { kind: "file" as const };
     return {
       name: name === "" ? t : name,
       named: name !== "",
@@ -53,7 +54,7 @@ export function parseRequirement(text: string, line: number, section: string): M
       section,
       line,
       kind: kind.kind,
-      ...(kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url: t } : {}),
+      ...(kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url } : {}),
     };
   }
   let at = 0;
@@ -67,13 +68,15 @@ export function parseRequirement(text: string, line: number, section: string): M
   }
   const semicolon = rest.indexOf(";");
   const body = (semicolon === -1 ? rest : rest.slice(0, semicolon)).trim();
-  if (body.startsWith("@")) {
-    const url = body.slice(1).trim();
+  if (rest.startsWith("@")) {
+    const reference = rest.slice(1).trim();
+    const url = requirementUrl(reference);
     const kind = urlKind(url);
     return {
       name,
       named: true,
-      spec: url,
+      // Without a marker set off by a space or tab, where PEP 508 ends the URL.
+      spec: reference.split(/[ \t]/, 1)[0] as string,
       section,
       line,
       kind: kind.kind,

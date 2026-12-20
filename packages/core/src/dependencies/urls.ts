@@ -86,6 +86,86 @@ export function publicPackageOf(ecosystem: DependencyEcosystem, url: string, nam
   return first === undefined || first.startsWith("@") ? null : first;
 }
 
+/** The longest declared URL that is read, in characters: no registry file's URL comes near it. */
+const MAX_PLAIN_URL = 8192;
+
+/**
+ * The decoded path segments of a declared URL that is on one of `ALLOWED_RESOLVE_HOSTS` and spelled plainly, or null. Plain
+ * is: at most `MAX_PLAIN_URL` characters; https, the host and a `/`; path segments of letters, digits and `. _ ~ ! * ' ( ) @ + -` (`!`, `+`, `@` and a scope's
+ * `/` also as `%21`, `%2B`, `%40` and `%2F`), none empty, `.` or `..`; then an optional query or fragment of printable
+ * ASCII. Clients and registries read any other spelling in different ways (a `%00`, a backslash, `//..`, a no-break space
+ * before an `@`), so it cannot be said which host or package it names: the caller treats it as off the registries.
+ */
+function plainRegistryPath(url: string): { host: string; segments: string[] } | null {
+  if (url.length > MAX_PLAIN_URL) return null;
+  const match = /^https:\/\/([a-z.]+)\/([^?#]*)(?:[?#][!-~]*)?$/i.exec(url);
+  const host = match?.[1]?.toLowerCase() ?? "";
+  if (match === null || !ALLOWED_RESOLVE_HOSTS.includes(host)) return null;
+  const path = match[2] as string;
+  if (!/^(?:[\w.~!*'()@+/-]|%(?:21|2b|2f|40))+$/i.test(path)) return null;
+  const segments = decodeURIComponent(path).split("/");
+  return segments.some((part) => part === "" || part === "." || part === "..") ? null : { host, segments };
+}
+
+/** Whether a manifest's URL is on a public registry, spelled plainly (see `plainRegistryPath`): the only URL D05 accepts there. */
+export function isPlainRegistryUrl(url: string): boolean {
+  return plainRegistryPath(url) !== null;
+}
+
+/**
+ * The URL of a Python requirement without its environment marker, when it is plain (see `isPlainRegistryUrl`) and every
+ * tool ends it in the same place; else the text as written. PEP 508 and uv end a URL at a space or tab; pip, in a
+ * requirements file, at the first `;` after `name @`, else at `; `.
+ */
+export function requirementUrl(text: string): string {
+  // What follows a `;` with no space after it is in the URL for some of them, so it may not change the path.
+  const match = /^([^;\s]+)[ \t]*(?:;[^/\\%]*)?$/.exec(text.split("; ", 1)[0] as string);
+  return match !== null && isPlainRegistryUrl(match[1] as string) ? (match[1] as string) : text;
+}
+
+/** The archive file names pip and uv install from a URL, besides a wheel. */
+const SDIST_SUFFIXES = /\.(?:tar(?:\.(?:gz|bz2|xz|lzma|lz|zst))?|tgz|tbz|txz|tlz|zip)$/i;
+
+/**
+ * The project a Python distribution's file name is of: for a wheel the part before the first `-` (a wheel writes the `-`
+ * of a name as `_`), for an sdist the part before the last `-` that a version (a digit, or `v` and a digit) follows, or
+ * before the last `-`. Never a shorter name that also fits: `requests-2-1.0.tar.gz` is of `requests-2`. Null for any
+ * other file name.
+ */
+function projectOfFile(file: string): string | null {
+  if (file.toLowerCase().endsWith(".whl")) return file.slice(0, Math.max(0, file.indexOf("-"))) || null;
+  const stem = file.replace(SDIST_SUFFIXES, "");
+  if (stem === file) return null;
+  let at = stem.lastIndexOf("-");
+  for (let i = at; i > 0; i = stem.lastIndexOf("-", i - 1)) {
+    const next = stem.charCodeAt(/v/i.test(stem[i + 1] ?? "") ? i + 2 : i + 1);
+    if (next >= 0x30 && next <= 0x39) {
+      at = i;
+      break;
+    }
+  }
+  return at <= 0 ? null : stem.slice(0, at);
+}
+
+/**
+ * The package whose file a manifest's direct URL names on the ecosystem's public registry, or null when the URL is not on
+ * it, is not plain (D05 then reports it) or names none. Installing the URL asks that registry for this package, whatever
+ * the dependency is called: for npm the start of the path (`/evil/-/evil-1.0.0.tgz`, `/@s/x/-/…`), for PyPI
+ * (`files.pythonhosted.org`, and `pypi.org`, which redirects to it) the project of the file name, which PyPI gives every
+ * upload.
+ */
+export function publicUrlPackage(ecosystem: DependencyEcosystem, url: string): string | null {
+  const plain = plainRegistryPath(url.trim());
+  if (plain === null) return null;
+  const { host, segments } = plain;
+  if (ecosystem === "pypi") {
+    return PACKAGE_REGISTRY_HOSTS.npm.includes(host) ? null : projectOfFile(segments.at(-1) as string);
+  }
+  if (!PACKAGE_REGISTRY_HOSTS.npm.includes(host)) return null;
+  const first = segments[0] as string;
+  return first.startsWith("@") ? `${first}/${segments[1] ?? ""}` : first;
+}
+
 /**
  * The hosts an allowed registry serves its package files from, by registry host, besides the registry host itself:
  * PyPI's simple index (`pypi.org`) links every sdist and wheel to `files.pythonhosted.org`. A lockfile that records a

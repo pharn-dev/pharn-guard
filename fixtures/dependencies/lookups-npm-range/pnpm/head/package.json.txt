@@ -1,0 +1,10 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "fresh-alias": "npm:1.0.0",
+    "fresh-range": "npm:^1.0.0",
+    "fresh-version": "npm:2.0.0"
+  }
+}

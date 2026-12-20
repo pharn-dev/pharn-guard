@@ -1,0 +1,4 @@
+click==8.1.7
+corp-tools @ https://pypi.corp.example/files/corp_tools-1.0.0-py3-none-any.whl
+Fresh_Py[extra] @ https://files.pythonhosted.org/packages/aa/bb/cc/fresh_py-1.0.0-py3-none-any.whl
+https://files.pythonhosted.org/packages/aa/bb/cc/fresh-target-2.0.0.tar.gz ; python_version >= "3.11"

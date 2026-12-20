@@ -220,6 +220,18 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   private and a public copy is looked up when the same lockfile gives the public copy an explicit registry URL, so an
   allowed-host entry beside it no longer hides it from D01 to D03. A D05 or integrity (D04) finding on an alias entry of
   those lockfiles now names the package it installs, not the alias. `docs/LIMITS.md` lists what is still looked up.
+- With `dependencies: lookup`, two spellings no longer keep an added public package from D01 to D03. A direct URL on the
+  public registry (`"x": "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz"`, or a `files.pythonhosted.org` file in a
+  requirements file, `pyproject.toml` or `[tool.uv.sources]`) is looked up by the package the URL names, not by the
+  dependency key. An `npm:` spec with no package name is read as the package manager of the governing lockfile reads it:
+  in yarn berry `npm:^1.0.0`, `npm:1.0.0` and `npm:latest` are a range, a version and a tag of the dependency itself. So
+  `npm:^1.0.0` is no longer skipped, and in a project with only a berry lockfile a `resolutions` entry such as
+  `"lodash": "npm:4.17.21"` no longer gives a false D01 for a package called `4.17.21`. `docs/checks/dependencies.md`
+  has the table.
+- A URL on a public registry that a `package.json`, requirements file or `pyproject.toml` declares must be spelled plainly,
+  or it is D05 (a block, also without lookups). `name @ https://files.pythonhosted.org;@host/x.whl` in `pyproject.toml`
+  passed as a PyPI URL, while pip downloads it from `host`; a `%00`, a backslash, `//../` or an unusual space could name
+  another package than the check read. URLs as the registries write them, with or without a hash, are not affected.
 - `pharn-guard@0.16.0` on npm carries a provenance attestation: the release workflow's `Release npm publish`
   published it on 2026-12-16 through the Trusted Publisher of `pharn-guard` (`pharn-dev/pharn-guard`, `release.yml`,
   environment `npm-publish`), the first release version it published. `docs/RELEASING.md`, `SECURITY.md` and

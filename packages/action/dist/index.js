@@ -33678,6 +33678,203 @@ function recordsDependency(lock, rel, dep) {
   return null;
 }
 
+// ../core/src/policy/settings/json.ts
+var MAX_DEPTH = 64;
+var NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
+var HEX = /^[0-9a-fA-F]{4}$/;
+function parseSettingsJson(text, options) {
+  const jsonc = options.jsonc;
+  const src = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+  const end = src.length;
+  const notJson = () => ({ ok: false, reason: "not-json" });
+  const duplicates = [];
+  const stack = [];
+  let pos = 0;
+  let line = 1;
+  let root;
+  const skip = () => {
+    while (pos < end) {
+      const c = src.charCodeAt(pos);
+      if (c === 32 || c === 9) pos += 1;
+      else if (c === 10) {
+        line += 1;
+        pos += 1;
+      } else if (c === 13) {
+        if (src.charCodeAt(pos + 1) !== 10) line += 1;
+        pos += 1;
+      } else if (jsonc && c === 47) {
+        const next = src.charCodeAt(pos + 1);
+        if (next === 47) {
+          pos += 2;
+          while (pos < end && src.charCodeAt(pos) !== 10 && src.charCodeAt(pos) !== 13) pos += 1;
+        } else if (next === 42) {
+          pos += 2;
+          let closed = false;
+          while (pos < end) {
+            const d = src.charCodeAt(pos);
+            if (d === 42 && src.charCodeAt(pos + 1) === 47) {
+              pos += 2;
+              closed = true;
+              break;
+            }
+            if (d === 10) line += 1;
+            else if (d === 13 && src.charCodeAt(pos + 1) !== 10) line += 1;
+            pos += 1;
+          }
+          if (!closed) return false;
+        } else return true;
+      } else return true;
+    }
+    return true;
+  };
+  const readString2 = () => {
+    pos += 1;
+    let start = pos;
+    let out = "";
+    while (pos < end) {
+      const c = src.charCodeAt(pos);
+      if (c === 34) {
+        out += src.slice(start, pos);
+        pos += 1;
+        return out;
+      }
+      if (c < 32) return null;
+      if (c === 92) {
+        out += src.slice(start, pos);
+        const e = src[pos + 1];
+        pos += 2;
+        if (e === '"' || e === "\\" || e === "/") out += e;
+        else if (e === "b") out += "\b";
+        else if (e === "f") out += "\f";
+        else if (e === "n") out += "\n";
+        else if (e === "r") out += "\r";
+        else if (e === "t") out += "	";
+        else if (e === "u") {
+          const hex = src.slice(pos, pos + 4);
+          if (!HEX.test(hex)) return null;
+          out += String.fromCharCode(Number.parseInt(hex, 16));
+          pos += 4;
+        } else return null;
+        start = pos;
+      } else pos += 1;
+    }
+    return null;
+  };
+  const complete = (value) => {
+    const top = stack[stack.length - 1];
+    if (top === void 0) root = value;
+    else if (top.kind === "array") top.items.push(value);
+    else {
+      if (top.members.has(top.key)) duplicates.push({ reason: "duplicate-key", line: top.keyLine });
+      top.members.set(top.key, { keyLine: top.keyLine, value });
+    }
+  };
+  let mode = "value";
+  while (root === void 0) {
+    if (!skip()) return notJson();
+    if (pos >= end) return notJson();
+    const ch = src[pos];
+    if (mode === "objectFirst") {
+      if (ch === "}") {
+        const frame = stack.pop();
+        pos += 1;
+        complete({ type: "object", members: frame.members, line: frame.line });
+        mode = "after";
+        continue;
+      }
+      mode = "key";
+    }
+    if (mode === "arrayFirst") {
+      if (ch === "]") {
+        const frame = stack.pop();
+        pos += 1;
+        complete({ type: "array", items: frame.items, line: frame.line });
+        mode = "after";
+        continue;
+      }
+      mode = "value";
+    }
+    if (mode === "key") {
+      if (ch !== '"') return notJson();
+      const keyLine = line;
+      const key = readString2();
+      if (key === null) return notJson();
+      if (!skip() || src[pos] !== ":") return notJson();
+      pos += 1;
+      const top = stack[stack.length - 1];
+      top.key = key;
+      top.keyLine = keyLine;
+      mode = "value";
+      continue;
+    }
+    if (mode === "after") {
+      const top = stack[stack.length - 1];
+      if (top === void 0) return notJson();
+      const closer = top.kind === "array" ? "]" : "}";
+      if (ch === closer) {
+        stack.pop();
+        pos += 1;
+        complete(
+          top.kind === "array" ? { type: "array", items: top.items, line: top.line } : { type: "object", members: top.members, line: top.line }
+        );
+        continue;
+      }
+      if (ch !== ",") return notJson();
+      pos += 1;
+      if (jsonc) {
+        if (!skip()) return notJson();
+        if (src[pos] === closer) {
+          stack.pop();
+          pos += 1;
+          complete(
+            top.kind === "array" ? { type: "array", items: top.items, line: top.line } : { type: "object", members: top.members, line: top.line }
+          );
+          continue;
+        }
+      }
+      mode = top.kind === "array" ? "value" : "key";
+      continue;
+    }
+    const at = line;
+    if (ch === "{" || ch === "[") {
+      if (stack.length >= MAX_DEPTH) return { ok: false, reason: "too-deep" };
+      pos += 1;
+      if (ch === "[") {
+        stack.push({ kind: "array", items: [], line: at });
+        mode = "arrayFirst";
+      } else {
+        stack.push({ kind: "object", members: /* @__PURE__ */ new Map(), line: at, key: "", keyLine: at });
+        mode = "objectFirst";
+      }
+      continue;
+    }
+    if (ch === '"') {
+      const value = readString2();
+      if (value === null) return notJson();
+      complete({ type: "string", value, line: at });
+    } else if (ch === "-" || ch >= "0" && ch <= "9") {
+      NUMBER.lastIndex = pos;
+      const match = NUMBER.exec(src);
+      if (match === null) return notJson();
+      pos += match[0].length;
+      complete({ type: "number", value: Number(match[0]), line: at });
+    } else if (src.startsWith("true", pos)) {
+      pos += 4;
+      complete({ type: "boolean", value: true, line: at });
+    } else if (src.startsWith("false", pos)) {
+      pos += 5;
+      complete({ type: "boolean", value: false, line: at });
+    } else if (src.startsWith("null", pos)) {
+      pos += 4;
+      complete({ type: "null", line: at });
+    } else return notJson();
+    mode = "after";
+  }
+  if (!skip()) return notJson();
+  if (pos < end) return notJson();
+  return { ok: true, value: root, duplicates };
+}
+
 // ../core/src/dependencies/urls.ts
 var ALLOWED_RESOLVE_HOSTS = [
   "registry.npmjs.org",
@@ -33740,6 +33937,50 @@ function publicPackageOf(ecosystem, url, name) {
   if (ecosystem === "pypi") return first === "simple" ? name : null;
   return first === void 0 || first.startsWith("@") ? null : first;
 }
+var MAX_PLAIN_URL = 8192;
+function plainRegistryPath(url) {
+  if (url.length > MAX_PLAIN_URL) return null;
+  const match = /^https:\/\/([a-z.]+)\/([^?#]*)(?:[?#][!-~]*)?$/i.exec(url);
+  const host = match?.[1]?.toLowerCase() ?? "";
+  if (match === null || !ALLOWED_RESOLVE_HOSTS.includes(host)) return null;
+  const path = match[2];
+  if (!/^(?:[\w.~!*'()@+/-]|%(?:21|2b|2f|40))+$/i.test(path)) return null;
+  const segments = decodeURIComponent(path).split("/");
+  return segments.some((part) => part === "" || part === "." || part === "..") ? null : { host, segments };
+}
+function isPlainRegistryUrl(url) {
+  return plainRegistryPath(url) !== null;
+}
+function requirementUrl(text) {
+  const match = /^([^;\s]+)[ \t]*(?:;[^/\\%]*)?$/.exec(text.split("; ", 1)[0]);
+  return match !== null && isPlainRegistryUrl(match[1]) ? match[1] : text;
+}
+var SDIST_SUFFIXES = /\.(?:tar(?:\.(?:gz|bz2|xz|lzma|lz|zst))?|tgz|tbz|txz|tlz|zip)$/i;
+function projectOfFile(file) {
+  if (file.toLowerCase().endsWith(".whl")) return file.slice(0, Math.max(0, file.indexOf("-"))) || null;
+  const stem = file.replace(SDIST_SUFFIXES, "");
+  if (stem === file) return null;
+  let at = stem.lastIndexOf("-");
+  for (let i = at; i > 0; i = stem.lastIndexOf("-", i - 1)) {
+    const next = stem.charCodeAt(/v/i.test(stem[i + 1] ?? "") ? i + 2 : i + 1);
+    if (next >= 48 && next <= 57) {
+      at = i;
+      break;
+    }
+  }
+  return at <= 0 ? null : stem.slice(0, at);
+}
+function publicUrlPackage(ecosystem, url) {
+  const plain2 = plainRegistryPath(url.trim());
+  if (plain2 === null) return null;
+  const { host, segments } = plain2;
+  if (ecosystem === "pypi") {
+    return PACKAGE_REGISTRY_HOSTS.npm.includes(host) ? null : projectOfFile(segments.at(-1));
+  }
+  if (!PACKAGE_REGISTRY_HOSTS.npm.includes(host)) return null;
+  const first = segments[0];
+  return first.startsWith("@") ? `${first}/${segments[1] ?? ""}` : first;
+}
 var REGISTRY_FILE_HOSTS = /* @__PURE__ */ new Map([
   ["pypi.org", ["files.pythonhosted.org"]]
 ]);
@@ -33760,13 +34001,22 @@ function npmAliasTarget(spec) {
   const at = target.indexOf("@", 1);
   return at === -1 ? target : target.slice(0, at);
 }
+function npmBareSelector(spec) {
+  const text = spec.trim();
+  if (!text.toLowerCase().startsWith("npm:")) return null;
+  const selector = text.slice(4).trim();
+  return selector.includes("@") ? null : selector;
+}
+function isVersionLike(text) {
+  return /^v?(?:\d+|x)(?:\.(?:\d+|x)(?:\.(?:\d+|x)(?:-[\da-z.-]+)?)?)?$/i.test(text);
+}
 var isAsciiLetter2 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
 function classifyNpmSpec(spec) {
   const text = spec.trim();
   const lower = text.toLowerCase();
   if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
   if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
+    return { kind: "url", allowedUrl: isPlainRegistryUrl(text) };
   }
   if (FILE_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "file" };
   if (lower.startsWith("npm:") || lower.startsWith("workspace:") || lower.startsWith("catalog:")) {
@@ -33781,7 +34031,7 @@ function classifyNpmSpec(spec) {
       return { kind: "file" };
     }
     if (lower.startsWith("ssh:") || text.slice(0, colon).includes("@")) return { kind: "git" };
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
+    return { kind: "url", allowedUrl: false };
   }
   if (text.includes("/")) {
     return { kind: text.startsWith("@") ? "file" : "git" };
@@ -33807,26 +34057,150 @@ function isOffRegistry(kind, allowedUrl) {
   return true;
 }
 
+// ../core/src/dependencies/npmManifest.ts
+var NPM_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+var NPM_OVERRIDE_SECTIONS = ["overrides", "resolutions", "pnpm.overrides"];
+function isOverrideSection(section) {
+  return NPM_OVERRIDE_SECTIONS.includes(section);
+}
+function membersOf(value) {
+  return value !== void 0 && value.type === "object" ? value.members : null;
+}
+function withoutVersion(selector) {
+  const at = selector.indexOf("@", 1);
+  return at === -1 ? selector : selector.slice(0, at);
+}
+function pathDigest(text) {
+  let h1 = 3735928559;
+  let h2 = 1103547991;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  return `#${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
+}
+function pnpmTarget(key) {
+  for (let i = key.length - 1; i > 0; i--) {
+    if (key[i] === ">" && key[i - 1] !== "@" && key[i - 1] !== ">") return withoutVersion(key.slice(i + 1));
+  }
+  return withoutVersion(key);
+}
+function yarnTarget(key) {
+  const parts = key.split("/");
+  const last = parts[parts.length - 1];
+  const scope = parts.length > 1 ? parts[parts.length - 2] : "";
+  return withoutVersion(scope.startsWith("@") ? `${scope}/${last}` : last);
+}
+function parseNpmManifest(text) {
+  const parsed = parseSettingsJson(text, { jsonc: false });
+  if (!parsed.ok) return null;
+  const root = membersOf(parsed.value);
+  if (root === null) return null;
+  const deps = [];
+  const add = (name, member, section, key) => {
+    if (member.value.type !== "string") return;
+    const spec = member.value.value;
+    const kind = classifyNpmSpec(spec);
+    deps.push({
+      name,
+      named: name !== "",
+      spec,
+      section,
+      line: member.keyLine,
+      ...key === void 0 ? {} : { key },
+      kind: kind.kind,
+      ...kind.allowedUrl === void 0 ? {} : { allowedUrl: kind.allowedUrl },
+      ...kind.kind === "url" ? { url: kind.url ?? spec.trim() } : {},
+      ...kind.registry === void 0 ? {} : { registry: kind.registry }
+    });
+  };
+  for (const section of NPM_SECTIONS) {
+    const members = membersOf(root.get(section)?.value);
+    if (members === null) continue;
+    for (const [name, member] of members) add(name, member, section);
+  }
+  const walk = (members, parentId, parentName) => {
+    for (const [key, member] of members) {
+      const name = key === "." ? parentName : withoutVersion(key);
+      const nested2 = membersOf(member.value);
+      if (nested2 === null) add(name, member, "overrides", parentId === "" ? key : `${parentId}>${key}`);
+      else walk(nested2, pathDigest(`${parentId}\0${key}`), name);
+    }
+  };
+  const overrides = membersOf(root.get("overrides")?.value);
+  if (overrides !== null) walk(overrides, "", "");
+  for (const [key, member] of membersOf(root.get("resolutions")?.value) ?? []) {
+    add(yarnTarget(key), member, "resolutions", key);
+  }
+  const pnpm = membersOf(root.get("pnpm")?.value);
+  for (const [key, member] of membersOf(pnpm?.get("overrides")?.value) ?? []) {
+    add(pnpmTarget(key), member, "pnpm.overrides", key);
+  }
+  return { ecosystem: "npm", deps, indexes: [] };
+}
+
 // ../core/src/dependencies/lookup.ts
 var MAX_LOOKUPS = 50;
-function lookupName(ecosystem, dep) {
-  if (!dep.named || dep.kind !== "registry") return null;
-  if (ecosystem === "pypi") return isReportablePypiName(dep.name) ? normalizePypiName(dep.name) : null;
-  if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return null;
-  const name = npmAliasTarget(dep.spec) ?? dep.name;
-  return isReportableNpmName(name) && !isScopedNpmName(name) ? name : null;
+function bareSelectorNames(dep, selector, locks) {
+  if (!isReportableNpmName(selector) || selector.includes("~")) return [{ name: dep.name, from: "own" }];
+  const version2 = isVersionLike(selector);
+  let own = false;
+  let target = null;
+  for (const format of locks.length === 0 ? [null] : locks) {
+    if (format === "yarn-berry") own = true;
+    else if (version2 && (format === null || format === "pnpm")) {
+      own = true;
+      target ??= "tentative";
+    } else target = "certain";
+  }
+  return [
+    ...own ? [{ name: dep.name, from: "own" }] : [],
+    ...target === null ? [] : [{ name: selector, from: "alias", ...target === "tentative" ? { tentative: true } : {} }]
+  ];
+}
+function lookupNames(ecosystem, dep, locks = []) {
+  const asked = specNames(ecosystem, dep, locks).flatMap((found2) => {
+    if (found2.from === "own" && (!dep.named || isOverrideSection(dep.section))) return [];
+    if (ecosystem === "pypi") {
+      return isReportablePypiName(found2.name) ? [{ ...found2, name: normalizePypiName(found2.name) }] : [];
+    }
+    return isReportableNpmName(found2.name) && !isScopedNpmName(found2.name) ? [found2] : [];
+  });
+  return asked.filter((found2, i) => asked.findIndex(({ name }) => name === found2.name) === i);
+}
+function dependenciesByLookup(added, offRegistry) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const each of added) {
+    for (const name of lookupNames(each.ecosystem, each.dep, each.locks)) {
+      const key = `${each.ecosystem}:${name.name}`;
+      if (name.from !== "url" && offRegistry.has(key)) continue;
+      const known2 = byKey.get(key);
+      if (known2 === void 0) byKey.set(key, [{ added: each, name }]);
+      else known2.push({ added: each, name });
+    }
+  }
+  return byKey;
+}
+function specNames(ecosystem, dep, locks) {
+  if (dep.kind === "url") {
+    const name = dep.url === void 0 ? null : publicUrlPackage(ecosystem, dep.url);
+    return name === null ? [] : [{ name, from: "url" }];
+  }
+  if (dep.kind !== "registry") return [];
+  if (ecosystem === "npm") {
+    if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return [];
+    const selector = npmBareSelector(dep.spec);
+    if (selector !== null) return bareSelectorNames(dep, selector, locks);
+    const target = npmAliasTarget(dep.spec);
+    if (target !== null) return [{ name: target, from: "alias" }];
+  }
+  return [{ name: dep.name, from: "own" }];
 }
 function planLookups(added, offRegistry, registries) {
-  const keys = /* @__PURE__ */ new Map();
-  for (const { ecosystem, dep } of added) {
-    if (!registries.includes(ecosystem)) continue;
-    const name = lookupName(ecosystem, dep);
-    if (name === null) continue;
-    const key = `${ecosystem}:${name}`;
-    if (offRegistry.has(key) || keys.has(key)) continue;
-    keys.set(key, { ecosystem, name });
-  }
-  const all = [...keys.values()].sort((a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name));
+  const all = [...dependenciesByLookup(added, offRegistry).values()].map((found2) => found2[0]).map(({ added: { ecosystem }, name: { name } }) => ({ ecosystem, name })).filter(({ ecosystem }) => registries.includes(ecosystem)).sort((a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name));
   return { planned: all.slice(0, MAX_LOOKUPS), overCap: Math.max(0, all.length - MAX_LOOKUPS) };
 }
 
@@ -34057,288 +34431,6 @@ function checkIncompleteMessage(unread) {
     code: "DEPENDENCY_CHECK_INCOMPLETE",
     text: `${n} manifest or lockfile ${plural(n, "file", "files")} could not be read, so dependency safety did not check ${plural(n, "it", "them")}: ${named}${more > 0 ? `, +${more} more` : ""}.`
   };
-}
-
-// ../core/src/policy/settings/json.ts
-var MAX_DEPTH = 64;
-var NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
-var HEX = /^[0-9a-fA-F]{4}$/;
-function parseSettingsJson(text, options) {
-  const jsonc = options.jsonc;
-  const src = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-  const end = src.length;
-  const notJson = () => ({ ok: false, reason: "not-json" });
-  const duplicates = [];
-  const stack = [];
-  let pos = 0;
-  let line = 1;
-  let root;
-  const skip = () => {
-    while (pos < end) {
-      const c = src.charCodeAt(pos);
-      if (c === 32 || c === 9) pos += 1;
-      else if (c === 10) {
-        line += 1;
-        pos += 1;
-      } else if (c === 13) {
-        if (src.charCodeAt(pos + 1) !== 10) line += 1;
-        pos += 1;
-      } else if (jsonc && c === 47) {
-        const next = src.charCodeAt(pos + 1);
-        if (next === 47) {
-          pos += 2;
-          while (pos < end && src.charCodeAt(pos) !== 10 && src.charCodeAt(pos) !== 13) pos += 1;
-        } else if (next === 42) {
-          pos += 2;
-          let closed = false;
-          while (pos < end) {
-            const d = src.charCodeAt(pos);
-            if (d === 42 && src.charCodeAt(pos + 1) === 47) {
-              pos += 2;
-              closed = true;
-              break;
-            }
-            if (d === 10) line += 1;
-            else if (d === 13 && src.charCodeAt(pos + 1) !== 10) line += 1;
-            pos += 1;
-          }
-          if (!closed) return false;
-        } else return true;
-      } else return true;
-    }
-    return true;
-  };
-  const readString2 = () => {
-    pos += 1;
-    let start = pos;
-    let out = "";
-    while (pos < end) {
-      const c = src.charCodeAt(pos);
-      if (c === 34) {
-        out += src.slice(start, pos);
-        pos += 1;
-        return out;
-      }
-      if (c < 32) return null;
-      if (c === 92) {
-        out += src.slice(start, pos);
-        const e = src[pos + 1];
-        pos += 2;
-        if (e === '"' || e === "\\" || e === "/") out += e;
-        else if (e === "b") out += "\b";
-        else if (e === "f") out += "\f";
-        else if (e === "n") out += "\n";
-        else if (e === "r") out += "\r";
-        else if (e === "t") out += "	";
-        else if (e === "u") {
-          const hex = src.slice(pos, pos + 4);
-          if (!HEX.test(hex)) return null;
-          out += String.fromCharCode(Number.parseInt(hex, 16));
-          pos += 4;
-        } else return null;
-        start = pos;
-      } else pos += 1;
-    }
-    return null;
-  };
-  const complete = (value) => {
-    const top = stack[stack.length - 1];
-    if (top === void 0) root = value;
-    else if (top.kind === "array") top.items.push(value);
-    else {
-      if (top.members.has(top.key)) duplicates.push({ reason: "duplicate-key", line: top.keyLine });
-      top.members.set(top.key, { keyLine: top.keyLine, value });
-    }
-  };
-  let mode = "value";
-  while (root === void 0) {
-    if (!skip()) return notJson();
-    if (pos >= end) return notJson();
-    const ch = src[pos];
-    if (mode === "objectFirst") {
-      if (ch === "}") {
-        const frame = stack.pop();
-        pos += 1;
-        complete({ type: "object", members: frame.members, line: frame.line });
-        mode = "after";
-        continue;
-      }
-      mode = "key";
-    }
-    if (mode === "arrayFirst") {
-      if (ch === "]") {
-        const frame = stack.pop();
-        pos += 1;
-        complete({ type: "array", items: frame.items, line: frame.line });
-        mode = "after";
-        continue;
-      }
-      mode = "value";
-    }
-    if (mode === "key") {
-      if (ch !== '"') return notJson();
-      const keyLine = line;
-      const key = readString2();
-      if (key === null) return notJson();
-      if (!skip() || src[pos] !== ":") return notJson();
-      pos += 1;
-      const top = stack[stack.length - 1];
-      top.key = key;
-      top.keyLine = keyLine;
-      mode = "value";
-      continue;
-    }
-    if (mode === "after") {
-      const top = stack[stack.length - 1];
-      if (top === void 0) return notJson();
-      const closer = top.kind === "array" ? "]" : "}";
-      if (ch === closer) {
-        stack.pop();
-        pos += 1;
-        complete(
-          top.kind === "array" ? { type: "array", items: top.items, line: top.line } : { type: "object", members: top.members, line: top.line }
-        );
-        continue;
-      }
-      if (ch !== ",") return notJson();
-      pos += 1;
-      if (jsonc) {
-        if (!skip()) return notJson();
-        if (src[pos] === closer) {
-          stack.pop();
-          pos += 1;
-          complete(
-            top.kind === "array" ? { type: "array", items: top.items, line: top.line } : { type: "object", members: top.members, line: top.line }
-          );
-          continue;
-        }
-      }
-      mode = top.kind === "array" ? "value" : "key";
-      continue;
-    }
-    const at = line;
-    if (ch === "{" || ch === "[") {
-      if (stack.length >= MAX_DEPTH) return { ok: false, reason: "too-deep" };
-      pos += 1;
-      if (ch === "[") {
-        stack.push({ kind: "array", items: [], line: at });
-        mode = "arrayFirst";
-      } else {
-        stack.push({ kind: "object", members: /* @__PURE__ */ new Map(), line: at, key: "", keyLine: at });
-        mode = "objectFirst";
-      }
-      continue;
-    }
-    if (ch === '"') {
-      const value = readString2();
-      if (value === null) return notJson();
-      complete({ type: "string", value, line: at });
-    } else if (ch === "-" || ch >= "0" && ch <= "9") {
-      NUMBER.lastIndex = pos;
-      const match = NUMBER.exec(src);
-      if (match === null) return notJson();
-      pos += match[0].length;
-      complete({ type: "number", value: Number(match[0]), line: at });
-    } else if (src.startsWith("true", pos)) {
-      pos += 4;
-      complete({ type: "boolean", value: true, line: at });
-    } else if (src.startsWith("false", pos)) {
-      pos += 5;
-      complete({ type: "boolean", value: false, line: at });
-    } else if (src.startsWith("null", pos)) {
-      pos += 4;
-      complete({ type: "null", line: at });
-    } else return notJson();
-    mode = "after";
-  }
-  if (!skip()) return notJson();
-  if (pos < end) return notJson();
-  return { ok: true, value: root, duplicates };
-}
-
-// ../core/src/dependencies/npmManifest.ts
-var NPM_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
-var NPM_OVERRIDE_SECTIONS = ["overrides", "resolutions", "pnpm.overrides"];
-function isOverrideSection(section) {
-  return NPM_OVERRIDE_SECTIONS.includes(section);
-}
-function membersOf(value) {
-  return value !== void 0 && value.type === "object" ? value.members : null;
-}
-function withoutVersion(selector) {
-  const at = selector.indexOf("@", 1);
-  return at === -1 ? selector : selector.slice(0, at);
-}
-function pathDigest(text) {
-  let h1 = 3735928559;
-  let h2 = 1103547991;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 2654435761);
-    h2 = Math.imul(h2 ^ c, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
-  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
-  return `#${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
-}
-function pnpmTarget(key) {
-  for (let i = key.length - 1; i > 0; i--) {
-    if (key[i] === ">" && key[i - 1] !== "@" && key[i - 1] !== ">") return withoutVersion(key.slice(i + 1));
-  }
-  return withoutVersion(key);
-}
-function yarnTarget(key) {
-  const parts = key.split("/");
-  const last = parts[parts.length - 1];
-  const scope = parts.length > 1 ? parts[parts.length - 2] : "";
-  return withoutVersion(scope.startsWith("@") ? `${scope}/${last}` : last);
-}
-function parseNpmManifest(text) {
-  const parsed = parseSettingsJson(text, { jsonc: false });
-  if (!parsed.ok) return null;
-  const root = membersOf(parsed.value);
-  if (root === null) return null;
-  const deps = [];
-  const add = (name, member, section, key) => {
-    if (member.value.type !== "string") return;
-    const spec = member.value.value;
-    const kind = classifyNpmSpec(spec);
-    deps.push({
-      name,
-      named: name !== "",
-      spec,
-      section,
-      line: member.keyLine,
-      ...key === void 0 ? {} : { key },
-      kind: kind.kind,
-      ...kind.allowedUrl === void 0 ? {} : { allowedUrl: kind.allowedUrl },
-      ...kind.kind === "url" ? { url: kind.url ?? spec.trim() } : {},
-      ...kind.registry === void 0 ? {} : { registry: kind.registry }
-    });
-  };
-  for (const section of NPM_SECTIONS) {
-    const members = membersOf(root.get(section)?.value);
-    if (members === null) continue;
-    for (const [name, member] of members) add(name, member, section);
-  }
-  const walk = (members, parentId, parentName) => {
-    for (const [key, member] of members) {
-      const name = key === "." ? parentName : withoutVersion(key);
-      const nested2 = membersOf(member.value);
-      if (nested2 === null) add(name, member, "overrides", parentId === "" ? key : `${parentId}>${key}`);
-      else walk(nested2, pathDigest(`${parentId}\0${key}`), name);
-    }
-  };
-  const overrides = membersOf(root.get("overrides")?.value);
-  if (overrides !== null) walk(overrides, "", "");
-  for (const [key, member] of membersOf(root.get("resolutions")?.value) ?? []) {
-    add(yarnTarget(key), member, "resolutions", key);
-  }
-  const pnpm = membersOf(root.get("pnpm")?.value);
-  for (const [key, member] of membersOf(pnpm?.get("overrides")?.value) ?? []) {
-    add(pnpmTarget(key), member, "pnpm.overrides", key);
-  }
-  return { ecosystem: "npm", deps, indexes: [] };
 }
 
 // ../core/src/dependencies/npmLock.ts
@@ -35248,7 +35340,7 @@ function urlKind(url) {
   const lower = url.toLowerCase();
   if (VCS_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
   if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(url) };
+    return { kind: "url", allowedUrl: isPlainRegistryUrl(url) };
   }
   return { kind: "file" };
 }
@@ -35262,7 +35354,8 @@ function parseRequirement(text, line, section) {
     if (!startsWithUrl && !isArchive(t)) return null;
     const egg = t.indexOf("#egg=");
     const name2 = egg === -1 ? "" : t.slice(egg + 5).split("&")[0]?.trim() ?? "";
-    const kind = startsWithUrl ? urlKind(t) : { kind: "file" };
+    const url = requirementUrl(t);
+    const kind = startsWithUrl ? urlKind(url) : { kind: "file" };
     return {
       name: name2 === "" ? t : name2,
       named: name2 !== "",
@@ -35270,7 +35363,7 @@ function parseRequirement(text, line, section) {
       section,
       line,
       kind: kind.kind,
-      ...kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url: t } : {}
+      ...kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url } : {}
     };
   }
   let at = 0;
@@ -35284,13 +35377,15 @@ function parseRequirement(text, line, section) {
   }
   const semicolon = rest.indexOf(";");
   const body = (semicolon === -1 ? rest : rest.slice(0, semicolon)).trim();
-  if (body.startsWith("@")) {
-    const url = body.slice(1).trim();
+  if (rest.startsWith("@")) {
+    const reference = rest.slice(1).trim();
+    const url = requirementUrl(reference);
     const kind = urlKind(url);
     return {
       name,
       named: true,
-      spec: url,
+      // Without a marker set off by a space or tab, where PEP 508 ends the URL.
+      spec: reference.split(/[ \t]/, 1)[0],
       section,
       line,
       kind: kind.kind,
@@ -36002,7 +36097,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
     for (const dep of [...changes.added, ...changes.changed]) {
-      if (dep.kind !== "registry" && isOffRegistry(dep.kind, dep.allowedUrl === true || onAllowedHost(dep.url))) {
+      const onPrivateHost = onAllowedHost(dep.url) && !isAllowedRegistryUrl(dep.url ?? "");
+      if (dep.kind !== "registry" && isOffRegistry(dep.kind, dep.allowedUrl === true || onPrivateHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
         const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
         analysis.signals.push(
@@ -36019,10 +36115,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         );
       }
     }
-    for (const dep of changes.added) {
-      if (isOverrideSection(dep.section) && !dep.spec.trim().toLowerCase().startsWith("npm:")) continue;
-      analysis.added.push({ ecosystem: eco, dep, path });
-    }
+    const locks = [];
+    for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
     if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
     const installed = (deps) => deps.filter((dep) => dep.section !== "peerDependencies" && dep.section !== BUILD_REQUIRES_SECTION);
@@ -36035,6 +36129,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
       const lock = needed ? read2("head", lockPath, lockKind, judged) : null;
       if (lock !== null) excludeFromLookups(lockKind.ecosystem, lock);
+      if (eco === "npm" && mayGovern(lockPath, lock, path)) locks.push(...lockReadings(lockPath, lockKind, lock));
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
@@ -36076,6 +36171,16 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       }
     }
   }
+  function mayGovern(lockPath, lock, path) {
+    return governs(lockPath, lock, path) !== false || lock?.importers === null && lock.format !== "yarn-berry";
+  }
+  function lockReadings(lockPath, kind, lock) {
+    const format = lock?.format ?? (kind.format === "package-lock" ? kind.format : null);
+    const change = byPath.get(lockPath);
+    if (format !== "yarn-berry" || change === void 0) return [format];
+    const base = change.status === "modified" ? read2("base", lockPath, kind, false)?.format : void 0;
+    return base === format ? [format] : [format, null];
+  }
   function leaveOutSiblings(path, format, eco) {
     const locks = [];
     for (const lockPath of lockfilesAbove(path, eco, tracked)) {
@@ -36107,10 +36212,10 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     }
     return found2;
   }
-  function provenSibling(path, format, { ecosystem, dep }, locks) {
-    const name = lookupName(ecosystem, dep);
-    if (name === null || dep.section === BUILD_REQUIRES_SECTION) return false;
-    if (ecosystem === "npm" && npmAliasTarget(dep.spec) !== null) return false;
+  function provenSibling(path, format, { ecosystem, dep, locks: governing }, locks) {
+    const asked = lookupNames(ecosystem, dep, governing);
+    if (asked.length !== 1 || asked[0]?.from !== "own" || dep.section === BUILD_REQUIRES_SECTION) return false;
+    const name = asked[0].name;
     const targets = /* @__PURE__ */ new Set();
     for (const { head, base } of locks) {
       if (head.copies.has(name)) return false;
@@ -36130,7 +36235,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       identities.set(manifestPath, sibling);
     }
     if (sibling === null || sibling.base !== name || sibling.head !== name) return false;
-    return ecosystem === "pypi" || sibling.version !== null && inPlainRange(sibling.version, dep.spec);
+    return ecosystem === "pypi" || sibling.version !== null && inPlainRange(sibling.version, npmBareSelector(dep.spec) ?? dep.spec);
   }
   function siblingAt(path, format) {
     if (!tracked.has(path)) return null;
@@ -36217,6 +36322,7 @@ function checkDependencies(input) {
   if (settings2.mode === "lookup" && input.lookups !== void 0) {
     const { planned, overCap } = planLookups(analysis.added, analysis.offRegistry, settings2.registries);
     const results = new Map(input.lookups.results.map((result) => [`${result.ecosystem}:${result.name}`, result]));
+    const byLookup = dependenciesByLookup(analysis.added, analysis.offRegistry);
     const headTime = input.lookups.headTime;
     let unanswered = 0;
     for (const planned1 of planned) {
@@ -36225,11 +36331,10 @@ function checkDependencies(input) {
         unanswered++;
         continue;
       }
-      const at = analysis.added.filter(
-        (added) => added.ecosystem === planned1.ecosystem && lookupName(added.ecosystem, added.dep) === planned1.name
-      );
+      const at = byLookup.get(`${planned1.ecosystem}:${planned1.name}`) ?? [];
       const emit = (id, detail) => {
-        for (const added of at) {
+        for (const { added, name } of at) {
+          if (id === "D01" && name.tentative) continue;
           signals.push(
             signal(id, added.ecosystem, added.path, added.dep.line, detail, manifestNames(added.ecosystem, added.dep))
           );

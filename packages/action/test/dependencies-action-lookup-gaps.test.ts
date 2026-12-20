@@ -146,3 +146,36 @@ describe("action: the dependency lookups send no private name", { timeout: 120_0
     expect(none.h.infos.some((line) => line.includes("workspace package manifests"))).toBe(false);
   });
 });
+
+// The spellings that kept an added public package out of the lookups: a direct URL on the public registry and an `npm:`
+// spec with no package name. The fake registry knows nothing, so each request the Action makes is also one D01.
+describe("action: the lookups ask for the package an added spec installs", { timeout: 120_000 }, () => {
+  const pypi = (name: string) => `https://pypi.org/pypi/${name}/json`;
+  const cases: Array<[string, string[]]> = [
+    ["lookups-registry-url/npm", [npm("fresh-pkg"), npm("fresh-target")]],
+    ["lookups-registry-url/uv", [pypi("fresh-py"), pypi("fresh-source")]],
+    ["lookups-registry-url/pip", [pypi("fresh-py"), pypi("fresh-target")]],
+    ["lookups-npm-range/yarn-berry", [npm("fresh-range"), npm("fresh-tag"), npm("fresh-version")]],
+    ["lookups-npm-range/npm", [npm("1.0.0"), npm("latest")]],
+    ["lookups-npm-range/pnpm", ["1.0.0", "2.0.0", "fresh-alias", "fresh-range", "fresh-version"].map(npm)],
+  ];
+  for (const [name, expected] of cases) {
+    it(`${name}: requests each public package once and no private name`, async () => {
+      const { report, calls, text } = await actionRun(repository(name));
+      expect(calls).toEqual(expected);
+      expect(calls.some((url) => url.includes("corp"))).toBe(false);
+      expect(report.verdict).toBe("fail");
+      expect(report.dependencies?.lookups).toBe("done");
+      expect(report.dependencies?.unread).toBeUndefined();
+      expect(report.dependencies?.signals.some((s) => s.id === "D01")).toBe(true);
+      expect(text).not.toContain("corp.example");
+    });
+  }
+
+  it("makes no request for them without lookups", async () => {
+    for (const mode of ["auto", "never"]) {
+      const { calls } = await actionRun(repository("lookups-registry-url/npm"), { dependencies: mode });
+      expect(calls).toEqual([]);
+    }
+  });
+});

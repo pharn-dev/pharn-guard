@@ -1,0 +1,13 @@
+[project]
+name = "demo"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "click>=8",
+    "corp-tools @ https://pypi.corp.example/files/corp_tools-1.0.0-py3-none-any.whl",
+    "fresh-py @ https://files.pythonhosted.org/packages/aa/bb/cc/fresh_py-1.0.0-py3-none-any.whl",
+    "fresh-source",
+]
+
+[tool.uv.sources]
+fresh-source = { url = "https://files.pythonhosted.org/packages/aa/bb/cc/fresh_source-2.0.0-py3-none-any.whl" }
