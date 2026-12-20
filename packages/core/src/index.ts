@@ -10,7 +10,7 @@ export {
 } from "./acceptLabel.js";
 export { type AgentPrFacts, detectAgentPr, LOGIN_PATTERN } from "./agents.js";
 export { type CheckInput, type CoverageFileInput, check } from "./check.js";
-export { readCoverageChunks, readDiffChunks } from "./chunkInputs.js";
+export { readCoverageChunks, readDiffChunks, readWholeTextChunks } from "./chunkInputs.js";
 export { ConfigError, type PharnConfig, parseConfig, parseExcludePattern } from "./config.js";
 export { coverageChoiceLine } from "./coverage/detect.js";
 export { COVERAGE_FORMAT_SELECTIONS, type CoverageFormatSelection } from "./coverage/types.js";
@@ -42,10 +42,11 @@ export {
   weeklyDownloads,
 } from "./dependencies/registry.js";
 export { type DependencySettingsLayers, resolveDependencySettings } from "./dependencies/settings.js";
-export { type DiffFile, parseUnifiedDiff } from "./diff/unified.js";
+export { type DiffFile, type DiffLinkMode, parseUnifiedDiff } from "./diff/unified.js";
 export { incidentIdsOf, withFixesMeta } from "./fixes.js";
 export { type ConfigSource, configDiffState, configRepoPath } from "./gateInputs.js";
 export { type DirEntry, type WalkBudget, WalkLimitError, walkGlob } from "./globWalk.js";
+export { selectRenamedTextPaths } from "./injection/scan.js";
 export { gitDiffArgs, type InputErrorText, type RawInputs, resolveInputs } from "./inputs.js";
 export { failuresAllQuarantined, junitReport, tallyJunit } from "./junit/flaky.js";
 export type { JunitCase } from "./junit/parse.js";
@@ -71,7 +72,7 @@ export type { Report, ReportMeta, ReportMetaEvent } from "./report.js";
 export { type AgentConfigSources, agentConfigSecretPaths } from "./secrets/scan.js";
 export { agentInstructionPaths } from "./setup/instructions.js";
 export { scanAgentSetup } from "./setup/scan.js";
-export { parseLsTreeSizes, parseLsTreeSymlinks } from "./setup/sizes.js";
+export { parseLsTreeLinks, parseLsTreeSizes, parseLsTreeSymlinks } from "./setup/sizes.js";
 export { type StaleInstructionSources, staleInstructionPaths, staleSettingsPaths } from "./setup/stale.js";
 export { selectPythonSourcePaths } from "./signals/pythonSourceFiles.js";
 export { modifiedTestSourcePaths, pythonNotFoundStopsComparison } from "./signals/testPairs.js";

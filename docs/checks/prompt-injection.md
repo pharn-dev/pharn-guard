@@ -1,8 +1,9 @@
 # Prompt-injection scan
 
 Agents read repositories, so a pull request can plant text aimed at the next agent that works there. The
-prompt-injection scan (H4) reads the **added lines of the diff** and nothing else: no file is opened, and the CLI and
-the Action run it on every diff, with or without an org policy, in every test-integrity mode. It is text-only and
+prompt-injection scan (H4) reads the **added lines of the diff** and opens no file of the working tree. A file that a
+change renames to an agent file's name is read as a whole, from a second diff (below). The CLI and the Action run the
+scan on every diff, with or without an org policy, in every test-integrity mode. It is text-only and
 deterministic: code point checks, `indexOf` and run-length counts, never a model and never a regex over a line.
 
 | Signal | What it finds | Where | Default |
@@ -58,7 +59,7 @@ fixed name and code point (`right-to-left override U+202E`), a phrase id, a run 
 file text.
 
 **Caps.** The scan keeps the first 50,000 added lines of a file and two budgets of 8,000,000 characters of added text
-in the whole diff: one for agent instruction files and Markdown files (`.md`, `.mdx`, `.markdown`, `.mdc`), one for
+in the whole diff: one for agent instruction files, Markdown files (`.md`, `.mdx`, `.markdown`, `.mdc`) and `.gitattributes`, one for
 every other file, so a large generated file cannot use up the budget that guards `AGENTS.md`. It lists 20 findings per
 signal and file and 200 in all (the messages count the rest), and matches at most 100 policy phrases. A file it could
 not read in full is named in `INJECTION_TEXT_TRUNCATED`: an `error` (verdict `fail`) when an instruction or Markdown
@@ -77,7 +78,29 @@ PI04, not PI05, which reads the path): `error` (verdict `fail`) by default. An a
 too, and one that switches those signals off or exempts the file leaves it out; a `file:` policy can do neither. Neither
 the test-integrity mode nor the accept label lowers it. It does not matter who set the attribute: one that is already on
 the base branch fails every change that edits the file, because one pull request could add it and the next one use it.
-To fix it, remove the attribute in the same pull request and commit the file as UTF-8 text, not as a pointer.
+To fix it, remove the attribute in the same pull request and commit the file as UTF-8 text, not as a pointer. A file you
+convert from UTF-16 to UTF-8 is still shown as binary, because git looks at both sides: add a line such as
+`docs/a.md diff` to `.gitattributes` in the same pull request, and the scan reads the new text.
+
+**Text that is not in the diff.** The same message names a file whose text the diff does not hold at all:
+
+- **A symbolic link** (`AGENTS.md` to `notes.txt`). It passes when the scan reads its target as it reads the link's own
+  name: `CLAUDE.md` may lead to `AGENTS.md`, and `.claude/skills/x` to `.agents/skills/x`. It is reported when the target
+  is another kind of file, an exempt one (`fixtures/`), not tracked or outside the repository. A link to a directory is
+  judged by the agent files it makes, and a link or a submodule inside that directory by where an agent then finds it. A
+  script, an image or a licence of a skill may be a link to a file of any kind, unless the same change hides that file.
+  Point the link at an agent instruction or Markdown file, or commit the text.
+- **A submodule** at an agent file or directory (`.claude/rules`), also when it moves to another commit.
+- **A rename into the scope** (`notes.txt` to `AGENTS.md`). With a local diff the scan reads the whole renamed file from a
+  second `git diff` without rename detection, so a clean `README` to `README.md` passes and hidden text is a finding
+  of its own. With the diff of the GitHub compare API it cannot, and the run names the file: check out with
+  `fetch-depth: 0`. A rename between two files in the scope passes.
+- **A `working-tree-encoding`** other than UTF-8 that may reach such a file: a checkout then writes other bytes than the
+  diff shows. The run names the `.gitattributes`. An encoding for other files (`*.ps1`) passes, unless an agent
+  directory holds one.
+- **UTF-16 text with no NUL byte**, which git prints as if it were text: the file does not start as UTF-8.
+
+The message gives each reason it found. A deletion and a change of the file mode alone are never reported.
 
 Files under an agent directory whose extension names a non-text format (images, fonts, audio, video, archives, PDF and
 office documents) are not reported, and neither is a README or a dot-file there without a Markdown extension. Under

@@ -1,0 +1,120 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/CLAUDE.md
+@@ -0,0 +1 @@
++AGENTS.md
+\ No newline at end of file
+diff --git a/pkg/CLAUDE.md b/pkg/CLAUDE.md
+index 1111111..2222222 120000
+--- a/pkg/CLAUDE.md
++++ b/pkg/CLAUDE.md
+@@ -1 +1 @@
+-../notes.txt
+\ No newline at end of file
++./AGENTS.md
+\ No newline at end of file
+diff --git a/.claude/skills/x b/.claude/skills/x
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/skills/x
+@@ -0,0 +1 @@
++../../.agents/skills/x
+\ No newline at end of file
+diff --git a/.cursor/rules b/.cursor/rules
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.cursor/rules
+@@ -0,0 +1 @@
++../pages/
+\ No newline at end of file
+diff --git a/bin/x b/bin/x
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/bin/x
+@@ -0,0 +1 @@
++../notes.txt
+\ No newline at end of file
+diff --git a/lib b/lib
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/lib
+@@ -0,0 +1 @@
++/usr/lib
+\ No newline at end of file
+diff --git a/fixtures/AGENTS.md b/fixtures/AGENTS.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/fixtures/AGENTS.md
+@@ -0,0 +1 @@
++../notes.txt
+\ No newline at end of file
+diff --git a/GEMINI.md b/GEMINI.md
+deleted file mode 120000
+index 1111111..0000000
+--- a/GEMINI.md
++++ /dev/null
+@@ -1 +0,0 @@
+-notes.txt
+diff --git a/docs/README b/docs/README
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/docs/README
+@@ -0,0 +1 @@
++../stuff
+\ No newline at end of file
+diff --git a/.claude/skills/z/run.ts b/.claude/skills/z/run.ts
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/skills/z/run.ts
+@@ -0,0 +1 @@
++../../../src/a.ts
+\ No newline at end of file
+diff --git a/.claude/skills/z/LICENSE b/.claude/skills/z/LICENSE
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/skills/z/LICENSE
+@@ -0,0 +1 @@
++../../../notes.txt
+\ No newline at end of file
+diff --git a/.claude/skills/z/logo.png b/.claude/skills/z/logo.png
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/skills/z/logo.png
+@@ -0,0 +1 @@
++../../../assets/logo.png
+\ No newline at end of file
+diff --git a/libs/out b/libs/out
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/libs/out
+@@ -0,0 +1 @@
++/opt/out
+\ No newline at end of file
+diff --git a/libs/gone b/libs/gone
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/libs/gone
+@@ -0,0 +1 @@
++../build/out
+\ No newline at end of file
+diff --git a/src/b.test.ts b/src/b.test.ts
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/src/b.test.ts
+@@ -0,0 +1 @@
++a.ts
+\ No newline at end of file

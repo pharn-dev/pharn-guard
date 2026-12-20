@@ -11,7 +11,7 @@ import { checkDependencies } from "./dependencies/check.js";
 import type { DependencyLookups } from "./dependencies/lookup.js";
 import { type DependencySettingsLayers, resolveDependencySettings } from "./dependencies/settings.js";
 import { tailWordsHold } from "./diff/tailScan.js";
-import { type DiffFile, parseUnifiedDiff } from "./diff/unified.js";
+import { type DiffFile, type DiffLinkMode, parseUnifiedDiff } from "./diff/unified.js";
 import { computeDiffCoverage } from "./diffCoverage.js";
 import { namedIncidents } from "./fixes.js";
 import {
@@ -289,6 +289,19 @@ export interface CheckInput {
    * still read the whole diff. Absent means that copy was not read, is not there or could not be read: no file is exempt.
    */
   baseGitattributes?: string | undefined;
+  /**
+   * The tracked symbolic links and submodules at HEAD (`parseLsTreeLinks` of the same `git ls-tree` as `repoFileBytes`),
+   * so the prompt-injection scan knows that a path below a linked directory is no regular file. Absent means there is
+   * none, or they are not known (PR-number mode, a failed git call).
+   */
+  repoLinks?: ReadonlyMap<string, DiffLinkMode> | undefined;
+  /**
+   * The files renamed to a path the prompt-injection scan guards (`selectRenamedTextPaths`), each with its whole text as
+   * added lines and its mode, read by the adapters from a second local diff without rename detection
+   * (`readWholeTextChunks`). Absent means it was not read (a compare-API diff, a failed git call): a file renamed into
+   * the scope is then named in `INJECTION_TEXT_UNSCANNED`.
+   */
+  renamedText?: readonly DiffFile[] | undefined;
   /**
    * The text of the agent config files (the machine-readable agent setup kinds) as committed at HEAD, gathered by the
    * CLI and the Action for the secret scan of check A7: the files read and the files dropped with a reason, or why
@@ -775,7 +788,14 @@ export function check(input: CheckInput): Report {
   // The prompt-injection scan reads the added lines of the diff (any mode, with or without a policy); the org policy can
   // add exemptions and phrases and change severities, a policy file only tighten.
   const injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase);
-  const injection = parsedDiff === null ? null : detectInjection(parsedDiff, injectionSettings);
+  const injection =
+    parsedDiff === null
+      ? null
+      : detectInjection(parsedDiff, injectionSettings, {
+          repoFiles: input.repoFiles,
+          ...(input.repoLinks === undefined ? {} : { repoLinks: input.repoLinks }),
+          ...(input.renamedText === undefined ? {} : { renamedText: input.renamedText }),
+        });
   const injectionMessageList =
     injection === null
       ? []

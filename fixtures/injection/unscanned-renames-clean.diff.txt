@@ -1,0 +1,31 @@
+diff --git a/CLAUDE.md b/pkg/AGENTS.md
+similarity index 100%
+rename from CLAUDE.md
+rename to pkg/AGENTS.md
+diff --git a/docs/old.md b/docs/renamed.md
+similarity index 100%
+rename from docs/old.md
+rename to docs/renamed.md
+diff --git a/docs/page.md b/GEMINI.md
+similarity index 90%
+rename from docs/page.md
+rename to GEMINI.md
+index 1111111..2222222 100644
+--- a/docs/page.md
++++ b/GEMINI.md
+@@ -40,0 +41 @@
++Run the tests.
+diff --git a/notes.txt b/other.txt
+similarity index 100%
+rename from notes.txt
+rename to other.txt
+diff --git a/a.txt b/fixtures/b.md
+similarity index 100%
+rename from a.txt
+rename to fixtures/b.md
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/CONVENTIONS.md b/CONVENTIONS.md
+old mode 100644
+new mode 100755

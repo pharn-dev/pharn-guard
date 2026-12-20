@@ -1,0 +1,28 @@
+diff --git a/AGENTS.md b/AGENTS.md
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/AGENTS.md
+@@ -0,0 +1,1 @@
++\u{FEFF}# Rules
+diff --git a/docs/a.md b/docs/a.md
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/docs/a.md
+@@ -0,0 +1,2 @@
++A broken character shows as \u{FFFD}\u{FFFD}.
++\u{FFFD}\u{FFFD}
+diff --git a/notes.txt b/notes.txt
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/notes.txt
+@@ -0,0 +1,1 @@
++\u{FFFD}\u{FFFD}
+diff --git a/docs/b.md b/docs/b.md
+index 1111111..2222222 100644
+--- a/docs/b.md
++++ b/docs/b.md
+@@ -3,0 +4 @@
++\u{FFFD}\u{FFFD} is shown for bytes that are no UTF-8.

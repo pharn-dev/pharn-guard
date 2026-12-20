@@ -1,0 +1,185 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/CLAUDE.md
+@@ -0,0 +1 @@
++notes.txt
+\ No newline at end of file
+diff --git a/GEMINI.md b/GEMINI.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/GEMINI.md
+@@ -0,0 +1 @@
++fixtures/a.md
+\ No newline at end of file
+diff --git a/.cursorrules b/.cursorrules
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.cursorrules
+@@ -0,0 +1 @@
++docs/missing.md
+\ No newline at end of file
+diff --git a/pkg/CLAUDE.md b/pkg/CLAUDE.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/pkg/CLAUDE.md
+@@ -0,0 +1 @@
++/srv/shared/AGENTS.md
+\ No newline at end of file
+diff --git a/pkg/GEMINI.md b/pkg/GEMINI.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/pkg/GEMINI.md
+@@ -0,0 +1 @@
++../../AGENTS.md
+\ No newline at end of file
+diff --git a/.windsurfrules b/.windsurfrules
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.windsurfrules
+@@ -0,0 +1 @@
++docs/../AGENTS.md
+\ No newline at end of file
+diff --git a/docs/l.md b/docs/l.md
+index 1111111..2222222 120000
+--- a/docs/l.md
++++ b/docs/l.md
+@@ -1 +1 @@
+-a.md
+\ No newline at end of file
++../notes.txt
+\ No newline at end of file
+diff --git a/docs/dir.md b/docs/dir.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/docs/dir.md
+@@ -0,0 +1 @@
++../docs
+\ No newline at end of file
+diff --git a/.claude/rules b/.claude/rules
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/rules
+@@ -0,0 +1 @@
++../stuff
+\ No newline at end of file
+diff --git a/.CLAUDE/Rules b/.CLAUDE/Rules
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.CLAUDE/Rules
+@@ -0,0 +1 @@
++../stuff
+\ No newline at end of file
+diff --git a/.roo/rules b/.roo/rules
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.roo/rules
+@@ -0,0 +1 @@
++../stuff
+\ No newline at end of file
+diff --git a/lib b/lib
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/lib
+@@ -0,0 +1 @@
++fixtures/pkg
+\ No newline at end of file
+diff --git a/docs/n.md b/docs/n.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/docs/n.md
+@@ -0,0 +1 @@
++odd.md
+\ No newline at end of file
+diff --git a/docs/r.md b/docs/r.md
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/docs/r.md
+@@ -0,0 +1 @@
++cr.md
+\ No newline at end of file
+diff --git a/.claude/commands/x.sh b/.claude/commands/x.sh
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/commands/x.sh
+@@ -0,0 +1 @@
++../../stuff/a.txt
+\ No newline at end of file
+diff --git a/libs/pkg b/libs/pkg
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/libs/pkg
+@@ -0,0 +1 @@
++up/../../fixtures/pkg
+\ No newline at end of file
+diff --git a/libs/cwd b/libs/cwd
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/libs/cwd
+@@ -0,0 +1 @@
++/proc/self/cwd/fixtures/pkg
+\ No newline at end of file
+diff --git a/libs/away b/libs/away
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/libs/away
+@@ -0,0 +1 @@
++../../demo/fixtures/pkg
+\ No newline at end of file
+diff --git a/pkg.test.d b/pkg.test.d
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/pkg.test.d
+@@ -0,0 +1 @@
++fixtures/pkg
+\ No newline at end of file
+diff --git a/.claude/agents b/.claude/agents
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/agents
+@@ -0,0 +1 @@
++../fixtures/pages
+\ No newline at end of file
+diff --git a/.claude/skills/z/data b/.claude/skills/z/data
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/skills/z/data
+@@ -0,0 +1 @@
++../../../fixtures/data
+\ No newline at end of file
+diff --git a/.claude/skills/z/run.py b/.claude/skills/z/run.py
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/skills/z/run.py
+@@ -0,0 +1 @@
++../../../fixtures/data/run.py
+\ No newline at end of file
+diff --git a/skills/z/.goosehints b/skills/z/.goosehints
+new file mode 120000
+index 0000000..1111111
+--- /dev/null
++++ b/skills/z/.goosehints
+@@ -0,0 +1 @@
++../../notes.txt
+\ No newline at end of file

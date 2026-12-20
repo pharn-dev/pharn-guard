@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -26,6 +26,7 @@ vi.mock("@pharn-guard/core", async (importOriginal) => {
 /** The optional `CheckInput` fields gatherSources decides. */
 const GATHERED = [
   "repoFileBytes",
+  "repoLinks",
   "testSources",
   "pythonTestIndex",
   "agentConfigSources",
@@ -34,6 +35,7 @@ const GATHERED = [
   "selfModificationSources",
   "staleInstructionSources",
   "dependencySources",
+  "renamedText",
 ] as const;
 
 const NO_PYTHON = "pharn-guard: no Python interpreter was found (python-not-found), so TI02 and TI05 did not run";
@@ -66,6 +68,8 @@ beforeAll(() => {
   put("AGENTS.md", "# Agents\n\nRun `npm test`. The code is in `src/math.ts`.\n");
   put("CLAUDE.md", "# Claude\n\nRun `npm test`. The code is in `src/math.ts`.\n");
   put(".claude/settings.json", `${JSON.stringify({ permissions: { allow: ["Bash(ls)"] } }, null, 2)}\n`);
+  put("notes/guide.txt", "Run `npm test` before you push.\n".repeat(5));
+  symlinkSync("guide.txt", join(dir, "notes/link"));
   put("policy/org.json", `${JSON.stringify({ version: 1, setup: { forbidden_permissions: ["Bash(curl:*)"] } })}\n`);
   sh("add", "-A");
   sh("commit", "-q", "-m", "base");
@@ -85,6 +89,7 @@ beforeAll(() => {
     ".claude/settings.json",
     `${JSON.stringify({ permissions: { allow: ["Bash(ls)", "Bash(curl:*)"] } }, null, 2)}\n`,
   );
+  sh("mv", "notes/guide.txt", "notes/guide.md");
   sh("add", "-A");
   sh("commit", "-q", "-m", "head");
   headSha = sh("rev-parse", "HEAD");
@@ -220,6 +225,7 @@ const ROWS: { name: string; settings: Settings; expectKeys: readonly (typeof GAT
     settings: { base: () => headSha, policy: true, testIntegrity: "warn", dependencies: "auto" },
     expectKeys: [
       "repoFileBytes",
+      "repoLinks",
       "testSources",
       "agentConfigSources",
       "agentInstructionSources",
@@ -231,7 +237,7 @@ const ROWS: { name: string; settings: Settings; expectKeys: readonly (typeof GAT
   {
     name: "test integrity off, dependencies never, no policy",
     settings: { base: () => baseSha, policy: false, testIntegrity: "off", dependencies: "never" },
-    expectKeys: ["repoFileBytes", "agentConfigSources", "staleInstructionSources"],
+    expectKeys: ["repoFileBytes", "repoLinks", "agentConfigSources", "staleInstructionSources", "renamedText"],
   },
 ];
 

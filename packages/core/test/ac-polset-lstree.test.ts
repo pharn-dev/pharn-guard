@@ -29,7 +29,15 @@ describe("parseLsTreeSymlinks", () => {
     expect(result).toBeInstanceOf(Set);
     expect([...(result as Set<string>)].sort()).toEqual([".claude/settings.json", "dir with space/link name"]);
 
+    // The same records with the submodule and each mode, as the prompt-injection scan reads them.
+    expect([...core.parseLsTreeLinks(text)]).toEqual([
+      [".claude/settings.json", "symlink"],
+      ["vendor/sub", "submodule"],
+      ["dir with space/link name", "symlink"],
+    ]);
+
     for (const hostile of ["", "\0", "\t\0", "120000", `120000 blob ${OID} 9\t\0`, "a\tb\0c d e f\tg"]) {
+      expect([...core.parseLsTreeLinks(hostile)], JSON.stringify(hostile)).toEqual([]);
       let parsed: Set<string> | undefined;
       expect(() => {
         parsed = core.parseLsTreeSymlinks(hostile);

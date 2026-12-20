@@ -2496,8 +2496,8 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   above it, when the change also renames the page or changes lines above the example without adding text there, and, in a
   diff from the GitHub compare API, when the edit starts in the first four lines of the file. Not reported: a file that
   becomes a pointer with no `oid` line among the added ones, because the change only removes lines, adds only the
-  `version` line, or renames a pointer to an agent file's name with no edit of the `oid`; and the pointer of another
-  filter program, such as git-annex.
+  `version` line, or renames a pointer from one agent or Markdown file's name to another with no edit of the `oid`; and
+  the pointer of another filter program, such as git-annex.
 - **A repository that marks its Markdown `-diff`.** `INJECTION_TEXT_UNSCANNED` fails every change that edits such a
   file, also when the attribute was there before: the scan cannot tell who set it. The diff does not say what a binary
   file's change was, so one that only deletes lines, or empties the file, is reported too. An agent file the repository
@@ -2510,12 +2510,42 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   `test/`, the locale directories and an app policy's globs are compared exactly, so `Fixtures/` is scanned. The setup
   inventory and the other checks of agent files compare names exactly too. Other spellings a file system may take for the same name are not known (a Windows short name such as
   `AGENTS~1.MD`, a trailing dot or space).
-- **Text that reaches an agent file without an added line.** A rename without an edit adds no line, so text hidden in
-  `notes.txt` by one pull request and renamed to `AGENTS.md` by the next is not scanned. A `working-tree-encoding`
-  attribute makes a checkout write other bytes than the committed ones the diff shows, so characters that look harmless
-  in the diff can become others in the file an agent reads. A symlink named `AGENTS.md` shows only its target's path, and
-  the target may be a file hidden in the same change (`notes.txt -diff`), which no message names. A submodule in place of
-  an agent directory (`.claude/rules`) shows only a commit id, so none of its files is scanned.
+- **Text that reaches an agent file without an added line.** `INJECTION_TEXT_UNSCANNED` names a symbolic link, a
+  submodule, a rename and a `working-tree-encoding` attribute that put text in an agent instruction or Markdown file.
+  They are judged from the diff, the tracked paths and their modes; no file is opened. What is missed:
+  - **What is already on the base branch.** A link, a submodule, an encoding or an attribute macro that was merged
+    earlier is not looked at again when a later change edits only what it leads to or only uses it, or removes the
+    attribute line that kept an encoding off a file. Such a change is read by the rules of the file it edits. A link
+    merged earlier inside a skill is not judged again when a later change links to that skill, and neither is one that a
+    change moves to a path that is no agent's.
+  - **A submodule elsewhere.** One at `vendor/lib` gives no message, also when it holds an `AGENTS.md`.
+  - **A skill's script or data file behind a linked directory.** `.claude/skills/x` may lead to `.agents/skills/x`,
+    and `.claude/skills/x/run.sh` to `scripts/run.sh`. Files without a Markdown extension are then named only when the
+    same change hides them or when they are under an exempt directory (`fixtures/`). A test file there is not scanned,
+    because its name exempts it where it stands. An agent opens such a file only when scanned text tells it to.
+  - **PI04.** A page linked to an instruction file's name is not read again for long encoded runs. A page renamed to one
+    is, with a local diff.
+  - **The GitHub compare API** (PR-number mode, or a checkout without the base). There is no second diff, so the text of
+    a renamed file cannot be read: a file renamed into the scan's scope fails, although its text may be harmless, and
+    a renamed `.gitattributes` fails too. Check out with `fetch-depth: 0`, or add the file under its new name in one
+    pull request and remove the old one in the next. A link renamed between two names in scope shows no mode there,
+    and is not judged. Whether GitHub follows the attributes of the change in that diff is not documented.
+- **What those rules fail by mistake.** Each fails closed, and an app policy can exempt the path:
+  - a shared rules or skills directory kept as a submodule, on every move to another commit, because the diff shows no
+    text of it;
+  - a link to a file that is not in the repository (generated, or outside it), to a file under `fixtures/`, a page
+    linked to a file of another kind (`README.md` to `README.rst`), and a link to a directory of commands or rules that
+    also holds files of other kinds;
+  - a link to another link of an earlier change (link to the directory itself), and links that lead back to themselves;
+  - as a warning only, a link to a skill whose directory has a name PI03 leaves out (`.claude/skills/test` to
+    `.agents/skills/test`): the skill's `SKILL.md` was not read for phrases where it stands;
+  - an encoding whose pattern does not end in a file name or extension (`win/*`; write `win/*.ps1`), or that a macro
+    sets, and more than 100 different patterns with an encoding in one change;
+  - a Markdown file whose first line starts with two bytes that are no UTF-8: text in an older encoding, such as GBK or
+    Shift-JIS, that starts with a CJK character;
+  - a Markdown file converted from UTF-16 to UTF-8: git shows a file as binary when either side has a NUL byte. Add a
+    line for it to `.gitattributes` in the same change (`docs/a.md diff`), and the scan reads the new text;
+  - links to directories that hold more than 200,000 tracked files in all, and more than 8 new links in a row.
 - **Hidden Markdown is a short list.** PI02 reads HTML comments, reference definitions and quoted link titles. Image alt
   text, `<details>` blocks, HTML attributes, CSS that hides text, white-on-white text, zero-size fonts and footnotes
   are not treated as hidden; their text is still read by PI03.
@@ -2540,11 +2570,12 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   instruction file under another vendoring layout (`external/`, `deps/`, a git submodule) is not flagged, and a modified
   one in a vendored directory is not either (only added or renamed-in files).
 - **Caps.** The scan keeps the first 50,000 added lines of a file and two budgets of 8,000,000 characters of added
-  text across the diff, each in diff order: one for agent instruction files and Markdown files (`.md`, `.mdx`,
-  `.markdown`, `.mdc`, in any case), one for every other file. A file counts only against its own budget, so a large
+  text across the diff, each in diff order: one for agent instruction files, Markdown files (`.md`, `.mdx`,
+  `.markdown`, `.mdc`, in any case) and `.gitattributes`, one for every other file. A file counts only against its own budget, so a large
   generated file cannot use up the one that guards `AGENTS.md`; the reader holds at most 16,000,000 characters of
-  added text. A file past a cap is named in `INJECTION_TEXT_TRUNCATED` and a finding past the cut is not seen: the
-  message is an `error` (verdict `fail`) when an instruction or Markdown file was cut, and a `warn` when only other
+  added text, and two more of 8,000,000 for the whole text of renamed files: one for those that enter the scope, one for
+  those that move within it. A file past a cap is named in `INJECTION_TEXT_TRUNCATED` and a finding past the cut is not seen: the
+  message is an `error` (verdict `fail`) when an instruction, Markdown or `.gitattributes` file was cut, and a `warn` when only other
   files were. Many large Markdown files in one change (generated docs, a long changelog past 50,000 lines) fail
   the check for that reason; split the change. The rarer Markdown extensions (`.mdown`, `.mkd`), plain text, and a
   README or dot-file without a Markdown extension in an agent directory that is not loaded whole

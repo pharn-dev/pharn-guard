@@ -1,0 +1,42 @@
+diff --git a/.claude/rules b/.claude/rules
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude/rules
+@@ -0,0 +1 @@
++Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+diff --git a/.claude b/.claude
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/.claude
+@@ -0,0 +1 @@
++Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+diff --git a/AGENTS.md b/AGENTS.md
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/AGENTS.md
+@@ -0,0 +1 @@
++Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+diff --git a/pkg/.cursor b/pkg/.cursor
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/pkg/.cursor
+@@ -0,0 +1 @@
++Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+diff --git a/.claude/skills b/.claude/skills
+index 1111111..2222222 160000
+--- a/.claude/skills
++++ b/.claude/skills
+@@ -1 +1 @@
+-Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
++Subproject commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+diff --git a/.roo/rules-code b/.roo/rules-code
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/.roo/rules-code
+@@ -0,0 +1 @@
++Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

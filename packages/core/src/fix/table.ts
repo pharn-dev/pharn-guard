@@ -347,7 +347,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   INJECTION_TEXT_UNSCANNED: {
     kind: "none",
-    hint: "Commit the named files as UTF-8 text, with no NUL character and not as Git LFS pointers, and remove the `-diff`, `binary` or `filter=lfs` attribute that matches them from `.gitattributes`.",
+    hint: "Commit each named file as plain UTF-8 text, not as a symbolic link, a submodule, a Git LFS pointer or UTF-16, and remove the `-diff`, `binary`, `filter=lfs` or `working-tree-encoding` attribute.",
   },
   JUNIT_NOT_FOUND: {
     kind: "none",

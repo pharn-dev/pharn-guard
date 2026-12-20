@@ -7,17 +7,21 @@ import {
   DEPENDENCY_SOURCE_LIMITS,
   type DependencySettingsLayers,
   type DiffFile,
+  type DiffLinkMode,
+  gitDiffArgs,
   mergeWorkflowSources,
   type PolicyFileBase,
   type PolicySettingsSources,
   type PythonSourceFile,
   type PythonTestIndex,
+  parseLsTreeLinks,
   parseLsTreeSizes,
   parseLsTreeSymlinks,
   policySettingsPaths,
   pythonNotFoundStopsComparison,
   pythonTestSourceFiles,
   type ResolvedPolicy,
+  readWholeTextChunks,
   resolveDependencySettings,
   resolveTestIntegrityMode,
   SOURCE_COPY_LIMITS,
@@ -25,6 +29,7 @@ import {
   scanAgentSetup,
   selectDependencyPaths,
   selectPythonSourcePaths,
+  selectRenamedTextPaths,
   selectSelfModificationPaths,
   selectSourceCopyPaths,
   selectSubjectSourcePaths,
@@ -48,6 +53,8 @@ export interface GatherSourcesDeps {
   git(args: string[]): Promise<string>;
   /** Runs git with `input` on its stdin and resolves its stdout as bytes. */
   gitBatch(args: string[], input: string): Promise<Uint8Array>;
+  /** Runs git with args and gives its stdout as it arrives. Absent: the text of renamed files is not read. */
+  gitStream?: ((args: string[]) => AsyncIterable<string>) | undefined;
   /**
    * Indexes `.py` test files and, as a second argument only when a changed Python source file was read, those files.
    * Absent: `indexPythonTests`, which runs the interpreter found on PATH.
@@ -84,6 +91,7 @@ export interface GatherSourcesOptions {
 /** The optional `CheckInput` fields read from the repository: absent means not gathered. */
 export interface GatheredSources {
   repoFileBytes?: Map<string, number>;
+  repoLinks?: Map<string, DiffLinkMode>;
   testSources?: TestSources;
   subjectSources?: TestSources;
   sourceCopies?: TestSources;
@@ -95,6 +103,7 @@ export interface GatheredSources {
   staleInstructionSources?: StaleInstructionSources;
   dependencySources?: TestSources;
   baseGitattributes?: string;
+  renamedText?: DiffFile[];
 }
 
 /**
@@ -104,6 +113,8 @@ export interface GatheredSources {
  * that reads it can run:
  *
  * - `repoFileBytes` (empty agent setup files): `git ls-tree` of HEAD, unless HEAD is not the head (PR-number mode).
+ * - `repoLinks` (the prompt-injection scan): the symbolic links and submodules of the same `git ls-tree`, by mode; absent
+ *   when there is none.
  * - `testSources` and `pythonTestIndex` (test integrity): unless the mode is off; read at the base and at HEAD from a
  *   local diff only, otherwise an unavailable marker that says why. The changed workflow files are read too, for TI11's
  *   path-filter rule, in a read of their own with a budget of their own, and merged into the test sources. That read also
@@ -127,6 +138,9 @@ export interface GatheredSources {
  *   the merge base, read from committed objects (never HEAD or the working tree) unless the mode is off or the diff did
  *   not come from local git, and not when the tracked files hold no root `.gitattributes` and the diff does not touch
  *   one; absent when the file is not there or could not be read.
+ * - `renamedText` (the prompt-injection scan): the files the change renames to a path the scan guards
+ *   (`selectRenamedTextPaths`), from a second `git diff` of the same two commits without rename detection, in every mode;
+ *   only with a local diff that has one. Absent when that diff fails: the scan then fails closed.
  *
  * The `file:` policy's merge-base copy is not read here: `gatherPolicyFileBase` reads it before `applyPolicy`, which
  * unites it with the head copy for every key a file may set.
@@ -134,7 +148,11 @@ export interface GatheredSources {
 export async function gatherSources(deps: GatherSourcesDeps, options: GatherSourcesOptions): Promise<GatheredSources> {
   const out: GatheredSources = {};
   const lsTree = options.checkout === "pr-number" ? null : await readHeadTree(deps, options.warn);
-  if (lsTree !== null) out.repoFileBytes = parseLsTreeSizes(lsTree);
+  if (lsTree !== null) {
+    out.repoFileBytes = parseLsTreeSizes(lsTree);
+    const links = parseLsTreeLinks(lsTree);
+    if (links.size > 0) out.repoLinks = links;
+  }
 
   const testSources = await gatherTestSources(deps, options);
   if (testSources !== undefined) {
@@ -178,7 +196,30 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   if (dependencySources !== undefined) out.dependencySources = dependencySources;
   const baseGitattributes = await gatherBaseGitattributes(deps, options);
   if (baseGitattributes !== undefined) out.baseGitattributes = baseGitattributes;
+  const renamedText = await gatherRenamedText(deps, options);
+  if (renamedText !== undefined) out.renamedText = renamedText;
   return out;
+}
+
+/**
+ * The whole text of the files renamed to a path the prompt-injection scan guards; undefined when there is none, the diff
+ * did not come from local git, or the second diff failed.
+ */
+async function gatherRenamedText(
+  deps: GatherSourcesDeps,
+  options: GatherSourcesOptions,
+): Promise<DiffFile[] | undefined> {
+  const { diff, revisions } = options;
+  if (!("parsed" in diff) || revisions === undefined || deps.gitStream === undefined) return undefined;
+  const paths = selectRenamedTextPaths(diff.parsed);
+  if (paths.size === 0) return undefined;
+  const ends = await diffEnds(revisions);
+  try {
+    return await readWholeTextChunks(deps.gitStream(gitDiffArgs(ends.base, ends.head, { renames: false })), paths);
+  } catch (err) {
+    options.warn(`pharn-guard: could not read the text of renamed agent files: ${firstLine(err)}`);
+    return undefined;
+  }
 }
 
 /**

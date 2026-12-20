@@ -1,0 +1,28 @@
+diff --git a/vendor/lib b/vendor/lib
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/vendor/lib
+@@ -0,0 +1 @@
++Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+diff --git a/docs/theme b/docs/theme
+index 1111111..2222222 160000
+--- a/docs/theme
++++ b/docs/theme
+@@ -1 +1 @@
+-Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
++Subproject commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+diff --git a/.claude/rules b/.claude/rules
+deleted file mode 160000
+index 1111111..0000000
+--- a/.claude/rules
++++ /dev/null
+@@ -1 +0,0 @@
+-Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+diff --git a/fixtures/.claude b/fixtures/.claude
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/fixtures/.claude
+@@ -0,0 +1 @@
++Subproject commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

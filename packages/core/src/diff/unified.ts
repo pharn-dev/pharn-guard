@@ -3,6 +3,9 @@ import { MAX_TAIL_SCAN_CHARS, type TailScanner, tailScanFor } from "./tailScan.j
 
 export type DiffFileStatus = "added" | "modified" | "renamed" | "deleted";
 
+/** What the new side of a changed path is when it is not a regular file. */
+export type DiffLinkMode = "symlink" | "submodule";
+
 export interface DiffFile {
   /** Repo-relative path in the new tree (the old path for deleted files). */
   path: string;
@@ -16,6 +19,12 @@ export interface DiffFile {
    * `GIT binary patch`), so it carries no added lines. Absent on every other entry.
    */
   binary?: true;
+  /**
+   * Set only when the file's new side is not a file with text of its own, by the mode the diff prints: `symlink` (mode
+   * `120000`, the added line is the link's target) or `submodule` (`160000`, the added line names a commit). A rename
+   * without an edit prints no mode, so such an entry has no key. Absent on every other entry.
+   */
+  linkMode?: DiffLinkMode;
   /**
    * How many lines the diff removes from the file (the `-` lines of its hunks; every line of a deleted file). Present
    * only when it is at least 1, so an entry with no removed line has no such key. Org-policy rule P14 counts it.
@@ -139,9 +148,9 @@ export interface UnifiedDiffOptions {
   keepText?: (file: { path: string; oldPath: string }) => boolean;
   /**
    * Which files keep the full text of their added lines in `addedText` (the content scan), judged by their new and old
-   * path. Absent keeps no added text for any file.
+   * path and by the mode of a link or a submodule (`linkMode`). Absent keeps no added text for any file.
    */
-  keepAddedText?: (file: { path: string; oldPath: string }) => boolean;
+  keepAddedText?: (file: { path: string; oldPath: string; linkMode?: DiffLinkMode | undefined }) => boolean;
   /**
    * Which of the files `keepAddedText` selects count against the priority budget (`MAX_PRIORITY_ADDED_TEXT_CHARS`)
    * instead of the budget for every other file (`MAX_OTHER_ADDED_TEXT_CHARS`), judged by their new and old path. The
@@ -183,6 +192,7 @@ interface Entry {
   addedLines: number[];
   sawHunk: boolean;
   binary: boolean;
+  linkMode: DiffLinkMode | undefined;
   removed: number;
   /** Decided at the first hunk (or at the end), once the paths are known; undefined until then. */
   keep: boolean | undefined;
@@ -273,6 +283,7 @@ export function createUnifiedDiffReader(options: UnifiedDiffOptions = {}): {
       addedLines: [],
       sawHunk: false,
       binary: false,
+      linkMode: undefined,
       removed: 0,
       keep: undefined,
       hunks: [],
@@ -315,7 +326,7 @@ export function createUnifiedDiffReader(options: UnifiedDiffOptions = {}): {
   const decideKeepAdded = (e: Entry): boolean => {
     if (e.keepAdded === undefined) {
       const paths = pathsOf(e);
-      e.keepAdded = keepAddedText !== undefined && paths !== null && keepAddedText(paths);
+      e.keepAdded = keepAddedText !== undefined && paths !== null && keepAddedText({ ...paths, linkMode: e.linkMode });
       e.priority = e.keepAdded && priorityAddedText !== undefined && paths !== null && priorityAddedText(paths);
     }
     return e.keepAdded;
@@ -453,7 +464,13 @@ export function createUnifiedDiffReader(options: UnifiedDiffOptions = {}): {
         entry.newPath = header.newPath;
       }
     } else if (line.startsWith("new file mode")) {
-      if (current) current.status = "added";
+      if (current) {
+        current.status = "added";
+        current.linkMode = linkModeOf(line);
+      }
+    } else if (line.startsWith("new mode ") || line.startsWith("index ")) {
+      // `index a..b 120000`: the mode closes the line when both sides have the same one.
+      if (current) current.linkMode ??= linkModeOf(line);
     } else if (line.startsWith("deleted file mode")) {
       if (current) current.status = "deleted";
     } else if (line.startsWith("rename from ")) {
@@ -522,6 +539,7 @@ export function createUnifiedDiffReader(options: UnifiedDiffOptions = {}): {
         status: e.status === "deleted" ? "deleted" : e.status,
         addedLines: e.status === "deleted" ? [] : [...new Set(e.addedLines)].sort((a, b) => a - b),
         ...(e.binary ? { binary: true as const } : {}),
+        ...(e.linkMode === undefined || e.status === "deleted" ? {} : { linkMode: e.linkMode }),
         ...(e.removed > 0 ? { removedCount: e.removed } : {}),
         hunkHeaders: e.headers,
         ...(e.headersCut ? { hunkHeadersCut: true as const } : {}),
@@ -541,6 +559,12 @@ export function createUnifiedDiffReader(options: UnifiedDiffOptions = {}): {
   };
 
   return { push, finish };
+}
+
+/** The link mode the last word of a diff header line names, or undefined for a regular file or no mode. */
+function linkModeOf(line: string): DiffLinkMode | undefined {
+  if (line.endsWith(" 120000")) return "symlink";
+  return line.endsWith(" 160000") ? "submodule" : undefined;
 }
 
 /**
