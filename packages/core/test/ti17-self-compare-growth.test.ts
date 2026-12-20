@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { messagesOf, runDiff, runFixture, signalsOf } from "./ac-e1-fix-shared.js";
 
-// CORE-623 (ti17-self-compare-2): the self-comparison reader is linear in the kept text. A control first shows TI17 is
+// CORE-623 (ti17-self-compare-2): the self-comparison reader is bounded per kept line (linear before CORE-1245, which
+// tries nested openers too; case c pins that cost). A control first shows TI17 is
 // live with the self-comparison form, so the bound is measured with the detector on. Then (a) the hostile diff of the
 // SPEC Constraints and (b) the pairing under load, each a schema-valid report (runDiff validates it) in under 5 seconds
 // with at most one always-true TI17 per file. Every fragment is built from parts, so this file holds no self-comparison
@@ -86,6 +87,28 @@ describe("TI17: the self-comparison reader is bounded on hostile and on large di
       expect(per(path, signals).length, path).toBeLessThanOrEqual(1);
     }
     expect(messagesOf(report, `TEST_INTEGRITY_${ID}`).length).toBeLessThanOrEqual(2);
+  });
+
+  it("(c) 5000 kept lines of balanced nested openers in a .test.ts and in a test_*.py file: under 5 seconds, no TI17", async () => {
+    // CORE-1245 second review: every opener on a line is tried, including the ones nested in another opener's operand,
+    // so a line of nested openers costs one scan per opener. The operands are canonicalized only once an assertion's
+    // shape is complete, which keeps this case fast. Two shapes: openers that never complete, and complete ones nested.
+    const N = 5000;
+    const JS_DEEP = `f(${`${E}(`.repeat(40)}${"))".repeat(40)})`.slice(0, WIDTH);
+    let jsNest = "x";
+    while (`${E}((${jsNest})).toEqual(y)`.length <= WIDTH) jsNest = `${E}((${jsNest})).toEqual(y)`;
+    let pyNest = "q";
+    while (`    self.${AE}(${pyNest}), r)`.length <= WIDTH) pyNest = `self.${AE}(${pyNest}), r)`;
+    pyNest = `    ${pyNest}`;
+    const PY_DEEP = `    f(${`self.${AE}(`.repeat(25)}${"), r)".repeat(25)})`.slice(0, WIDTH);
+    const jsAdded = Array.from({ length: N }, (_, i) => (i % 2 === 0 ? JS_DEEP : jsNest));
+    const pyAdded = Array.from({ length: N }, (_, i) => (i % 2 === 0 ? PY_DEEP : pyNest));
+    const diff = modified("src/big.test.ts", [], jsAdded) + modified("tests/test_big.py", [], pyAdded);
+    const started = performance.now();
+    const report = await runDiff(diff);
+    const elapsed = performance.now() - started;
+    expect(elapsed, `check() took ${Math.round(elapsed)} ms`).toBeLessThan(5000);
+    expect(signalsOf(report, ID)).toEqual([]);
   });
 
   it("(b) the pairing under load: an even number S of self-comparison lines, half repeated by a removed line, gives S / 2 and stays fast", async () => {

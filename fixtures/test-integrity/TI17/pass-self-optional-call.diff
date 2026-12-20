@@ -1,0 +1,8 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+index 1111111..2222222 100644
+--- a/src/cart.test.ts
++++ b/src/cart.test.ts
+@@ -9,2 +9,3 @@ describe("cart", () => {
+   it("runs the handler", () => {
++    expect(handler?.(evt)).toEqual(handler?.evt);
+   });

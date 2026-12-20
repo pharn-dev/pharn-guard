@@ -209,6 +209,9 @@ describe("CORE-1245 review fixes: the diff-only fallback", () => {
     ["identity on a call (node:assert)", "assert.strictEqual(make(), make());"],
     ["identity on an arrow function", "expect(() => x).toBe(() => x);"],
     ["identity on an object literal", "expect({ a }).toBe({ a });"],
+    ["an optional call against an optional member", "expect(handler?.(evt)).toEqual(handler?.evt);"],
+    ["an optional call against an optional member (node:assert)", "assert.deepStrictEqual(cb?.(x), cb?.x);"],
+    ["identity on an optional call", "expect(getInstance?.()).toBe(getInstance?.());"],
   ])("does not read %s (JS)", (_name, line) => {
     expect(fallback("src/calc.test.ts", line)).toEqual([]);
   });
@@ -218,6 +221,8 @@ describe("CORE-1245 review fixes: the diff-only fallback", () => {
     ["parentheses around the whole operand", "expect(((a + b))).toEqual(a + b);"],
     ["parentheses around a single primary", "expect((cart).items[(0)]).toEqual(cart.items[0]);"],
     ["identity on a member", "expect(cart.total).toBe(cart.total);"],
+    ["identity on an optional member and index", "expect(cart?.items?.[0]).toBe(cart?.items?.[0]);"],
+    ["value form on an optional call", "expect(handler?.(evt)).toEqual(handler?.(evt));"],
   ])("reads %s (JS)", (_name, line) => {
     expect(fallback("src/calc.test.ts", line)).toMatchObject([{ id: "TI17", path: "src/calc.test.ts", line: 1 }]);
   });

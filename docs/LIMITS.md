@@ -2017,12 +2017,23 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   indirect local alias (`const expected = sub(3, 2); assert.deepStrictEqual(sub(3, 2), expected)`) and custom assertion
   wrappers. Still wrong
   rather than missed: a comparison that can fail at run time (`NaN` with `==`, a custom `__eq__`, a stateful getter or a
-  nondeterministic function called twice), which is still reported at TI17's level (cleared with the accept label). For
-  an unindexed file (compare-API diff, `pr-number` mode, shallow checkout, refused or dropped file), TI17 falls back to
-  a single-line diff reader (at most 400 characters) that still reads calls, Python keyword arguments (`f(n=3)`) and
-  inline JS `/* ... */` comments on one line, and applies the same identity rule. It drops grouping parentheses only
-  around the whole operand or around a single primary (`sub((3), (2))`), so `(a + b) * c` and `a + b * c` stay distinct.
-  It misses a template literal and an assertion written over more than one line.
+  nondeterministic function called twice), which is still reported at TI17's level (cleared with the accept label). A
+  self-comparison moved in from another test file is reported as new, because each file is compared with its own base.
+  On an indexed file, an operand holding a function expression, a block-bodied arrow or JSX
+  (`expect(run(function () {})).toEqual(run(function () {}))`) is not read, and at most 1000 self-comparisons are kept
+  per file: a JS/TS file's later ones are not read, while a Python file with more is refused as too large and read by
+  the line reader below. For an unindexed file (compare-API diff, `pr-number` mode, shallow checkout, refused or
+  dropped file), TI17 falls back to a single-line diff reader (at most 400 characters) with fewer spellings: only
+  `expect(E)` followed by `.toBe`, `.toEqual`, `.toStrictEqual`, `.to.equal`, `.to.eql` or `.to.deep.equal`,
+  `assert.strictEqual`, `assert.deepStrictEqual`, `assert.equal` and `assert.deepEqual`, Python `assert E == E` and
+  `assert E is E`, and `unittest` `assertEqual`, `assertEquals` and `assertIs`. It misses `expect.soft`,
+  `.toBeCloseTo`, `assert.strict.equal`, `assert(E === E)`, `assert.ok`, chai's `.to.be.eql`, the other `assert*Equal`
+  methods and `pytest.approx` there. It reads calls, Python keyword arguments (`f(n=3)`) and inline JS `/* ... */`
+  comments on one line, and applies the same identity rule (an optional call `f?.()` counts as a call). It drops
+  grouping parentheses only around the whole operand or around a single primary (`sub((3), (2))`), so `(a + b) * c`
+  and `a + b * c` stay distinct. It misses a template literal and an assertion written over more than one line. It does
+  not tell code from a trailing `//` or `#` comment, so an added `x = 1  # self.assertEqual(f(r), f(r))` is reported
+  there.
 - **A local binding that shadows the runner's name.** A fifth form, read for a JS/TS test file the change modifies or
   renames, from the already-parsed test index and the added lines. The index gives the runner names of the file: a
   local name bound by an import (default, namespace or named, not type-only) from `vitest`, `@jest/globals`,

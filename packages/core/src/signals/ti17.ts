@@ -16,21 +16,25 @@ const SHADOW_DETAIL =
 /**
  * TI17, an assertion that always passes added to a test file; its severity is the mode's level (`block` in mode `block`,
  * `warn` in mode `warn`). In a JavaScript, TypeScript or
- * Python test file (not Go) with kept text, four forms are read on added lines only, from the diff alone (no test
- * source, no Python index):
+ * Python test file (not Go) with kept text, four forms are read on added lines only. The first three are read from the
+ * diff alone; the fourth also reads the test index (`touched.selfComparisons`) when it parsed the file:
  *
  * - a call to a custom matcher that the same diff adds to `expect` and whose every `pass` is the constant true
  *   (JavaScript and TypeScript);
  * - an `assert` or `self.assertTrue` that is exactly a call to a helper the same diff defines and whose every `return` is
  *   `True` (Python);
  * - a wildcard (`expect.anything()`, `ANY`) in place of the expected value of an equality line the same hunk removes;
- * - a value compared with itself on one added line (`selfComparison.ts`): `expect(x).toBe(x)` and chai's
- *   `expect(x).to.equal(x)`, `node:assert`/chai `assert.strictEqual(x, x)`, `assert x == x`, `assert x is x`,
- *   `assertEqual(x, x)`, `assertEquals(x, x)`, `assertIs(x, x)`, over call-free operands, unless a removed line of the
- *   file repeats it.
+ * - an expression compared with itself (`selfComparison.ts`, CORE-1245): on an indexed file, the AST records of the
+ *   head beyond those of the base, by canonical key, over single- and multi-line assertions; on an unindexed file, one
+ *   added line read by the diff-only fallback (`expect(x).toBe(x)`, chai's `expect(x).to.equal(x)`,
+ *   `assert.strictEqual(x, x)`, `assert x == x`, `assert x is x`, `assertEqual(x, x)`, `assertEquals(x, x)`,
+ *   `assertIs(x, x)` and their value forms) unless a removed line of the file repeats it. Operands may hold calls; the
+ *   identity forms are read only on operands that cannot make a fresh value.
  *
- * Each scan reads a kept line left to right once, at most 50 names per file are recorded and one definition is open at a
- * time, so the time is linear in the kept text. A file with at least one such line, for these four together, gives one
+ * The first three scans read a kept line left to right once, at most 50 names per file are recorded and one definition
+ * is open at a time, so their time is linear in the kept text. The fallback tries every opener on a line, nested ones
+ * included, with a character scan each, and tokenizes operands only once an assertion's shape is complete; a line is at
+ * most 400 characters, so its cost is bounded per line. A file with at least one such line, for these four together, gives one
  * signal at the lowest, whose fixed detail holds the count and no name or diff text. It does not read a definition on
  * unchanged lines or in another file, a value computed indirectly, or the other always-true forms; those are named
  * misses (docs/LIMITS.md).

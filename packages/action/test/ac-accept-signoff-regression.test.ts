@@ -189,6 +189,8 @@ const ADDED_AFTER_BASE: ReadonlySet<string> = new Set([
   "TI17/pass-self-not.diff",
   "TI17/pass-self-oracle-call.diff",
   "TI17/pass-self-paren-precedence.diff",
+  "TI17/pass-self-optional-call.diff",
+  "TI17/pass-self-optional-call-identity.diff",
   "TI17/pass-self-python-different.diff",
   "TI17/pass-self-python-is-not.diff",
   "TI17/pass-self-python-literal-none.diff",

@@ -27494,7 +27494,7 @@ var REFUSED_OPS = /* @__PURE__ */ new Set([
 ]);
 var REFUSED_WORDS_JS = /* @__PURE__ */ new Set(["delete", "yield"]);
 var REFUSED_WORDS_PY = /* @__PURE__ */ new Set(["yield", "lambda"]);
-var MULTI_OPS = [
+var MULTI_OPS_LIST = [
   "===",
   "!==",
   ">>>=",
@@ -27527,7 +27527,24 @@ var MULTI_OPS = [
   "||",
   "??"
 ];
-var NO_OPERAND = (end) => ({ end, key: null, fresh: false });
+var MULTI_OPS_BY_LENGTH = [4, 3, 2].map(
+  (n) => [n, new Set(MULTI_OPS_LIST.filter((op) => op.length === n))]
+);
+function multiOpAt(raw, i) {
+  for (const [n, ops] of MULTI_OPS_BY_LENGTH) {
+    const slice = raw.slice(i, i + n);
+    if (ops.has(slice)) return slice;
+  }
+  return void 0;
+}
+var NO_OPERAND = (end) => ({ end, raw: null });
+function sameOperands(first, second, language, identity) {
+  const a = canonicalFallbackKey(first, language);
+  if (a === null) return false;
+  const b = canonicalFallbackKey(second, language);
+  if (b === null || a.key !== b.key) return false;
+  return !(identity && (a.fresh || b.fresh));
+}
 var isDigit = (c) => c >= "0" && c <= "9";
 function hasInRange(sorted, low, high) {
   let lo = 0;
@@ -27621,7 +27638,7 @@ function tokenizeOperand(raw, language) {
       i = end;
       continue;
     }
-    const multi = MULTI_OPS.find((op) => raw.startsWith(op, i));
+    const multi = multiOpAt(raw, i);
     if (multi !== void 0) {
       if (REFUSED_OPS.has(multi)) return null;
       tokens2.push({ kind: "punct", text: multi });
@@ -27644,7 +27661,7 @@ function tokenizeOperand(raw, language) {
 function canBeCalleeEnd(prev) {
   if (prev === void 0) return false;
   if (prev.kind === "word") return prev.text !== "return" && prev.text !== "typeof" && prev.text !== "await";
-  return prev.kind === "punct" && (prev.text === ")" || prev.text === "]" || prev.text === "}");
+  return prev.kind === "punct" && (prev.text === ")" || prev.text === "]" || prev.text === "}" || prev.text === "?.");
 }
 var OPEN_BRACKETS = { "(": ")", "[": "]", "{": "}" };
 var CLOSE_BRACKETS = /* @__PURE__ */ new Set([")", "]", "}"]);
@@ -27743,7 +27760,7 @@ function holdsFreshTokens(tokens2, language) {
       if (tok.kind !== "punct") continue;
       if (tok.text === "=>" || tok.text === "{") return true;
       if (tok.text === "(" && canBeCalleeEnd(prev)) return true;
-      if (tok.text === "[" && !canBeCalleeEnd(prev) && !isPunct(prev, "?.")) return true;
+      if (tok.text === "[" && !canBeCalleeEnd(prev)) return true;
     }
     return false;
   }
@@ -27790,7 +27807,7 @@ function canonicalFallbackKey(raw, language) {
   }
   return { key: out, fresh: holdsFreshTokens(stripped, language) };
 }
-function readOperand(text, from, language, stops, stopAtPyOp = false) {
+function scanOperand(text, from, language, stops, stopAtPyOp = false) {
   const start = skipBlanks(text, from);
   let i = start;
   let depth = 0;
@@ -27846,41 +27863,38 @@ function readOperand(text, from, language, stops, stopAtPyOp = false) {
   }
   if (quote !== "" || depth !== 0) return NO_OPERAND(i);
   const raw = text.slice(start, i).trim();
-  if (raw === "") return NO_OPERAND(i);
-  const canonical = canonicalFallbackKey(raw, language);
-  return canonical === null ? NO_OPERAND(i) : { end: i, key: canonical.key, fresh: canonical.fresh };
+  return raw === "" ? NO_OPERAND(i) : { end: i, raw };
 }
 var STOP_CLOSE = /* @__PURE__ */ new Set([")"]);
 var STOP_COMMA_OR_CLOSE = /* @__PURE__ */ new Set([",", ")"]);
 var STOP_COMMA = /* @__PURE__ */ new Set([","]);
 var STOP_PY_END = /* @__PURE__ */ new Set([",", "#"]);
 function jsAttempt(text, from) {
-  const first = readOperand(text, from, "jsts", STOP_CLOSE);
-  if (first.key === null) return { hit: false, end: first.end };
+  const first = scanOperand(text, from, "jsts", STOP_CLOSE);
+  if (first.raw === null) return false;
   let k = skipBlanks(text, first.end);
-  if (text.charAt(k) !== ")") return { hit: false, end: k };
+  if (text.charAt(k) !== ")") return false;
   k++;
   const matcher = JS_MATCHERS.find((m) => text.startsWith(m, k));
-  if (matcher === void 0) return { hit: false, end: k };
-  const second = readOperand(text, k + matcher.length, "jsts", STOP_CLOSE);
-  if (second.key === null) return { hit: false, end: second.end };
+  if (matcher === void 0) return false;
+  const second = scanOperand(text, k + matcher.length, "jsts", STOP_CLOSE);
+  if (second.raw === null) return false;
   k = skipBlanks(text, second.end);
-  if (text.charAt(k) !== ")") return { hit: false, end: k };
-  if (JS_IDENTITY_MATCHERS.has(matcher) && (first.fresh || second.fresh)) return { hit: false, end: k + 1 };
-  return { hit: first.key === second.key, end: k + 1 };
+  if (text.charAt(k) !== ")") return false;
+  return sameOperands(first.raw, second.raw, "jsts", JS_IDENTITY_MATCHERS.has(matcher));
 }
 function pairAttempt(language, identity) {
   return (text, from) => {
-    const first = readOperand(text, from, language, STOP_COMMA);
-    if (first.key === null) return { hit: false, end: first.end };
+    const first = scanOperand(text, from, language, STOP_COMMA);
+    if (first.raw === null) return false;
     let k = skipBlanks(text, first.end);
-    if (text.charAt(k) !== ",") return { hit: false, end: k };
-    const second = readOperand(text, k + 1, language, STOP_COMMA_OR_CLOSE);
-    if (second.key === null) return { hit: false, end: second.end };
+    if (text.charAt(k) !== ",") return false;
+    const second = scanOperand(text, k + 1, language, STOP_COMMA_OR_CLOSE);
+    if (second.raw === null) return false;
     k = skipBlanks(text, second.end);
     const after = text.charAt(k);
-    if (identity && (first.fresh || second.fresh)) return { hit: false, end: k + 1 };
-    return { hit: first.key === second.key && (after === ")" || after === ","), end: k + 1 };
+    if (after !== ")" && after !== ",") return false;
+    return sameOperands(first.raw, second.raw, language, identity);
   };
 }
 var jsIdentityPairAttempt = pairAttempt("jsts", true);
@@ -27903,8 +27917,7 @@ function openerHit(text, opener, attempt2) {
       continue;
     }
     if (c === firstChar && text.startsWith(opener, i) && (i === 0 || !isWordChar(text.charAt(i - 1)))) {
-      const result = attempt2(text, i + length);
-      if (result.hit) return true;
+      if (attempt2(text, i + length)) return true;
     }
   }
   return false;
@@ -27913,8 +27926,8 @@ function pythonAssertHit(text) {
   const at = skipBlanks(text, 0);
   const wordAt2 = at + ASSERT_WORD.length;
   if (!text.startsWith(ASSERT_WORD, at) || !isBlank(text.charAt(wordAt2))) return false;
-  const first = readOperand(text, wordAt2, "python", STOP_PY_END, true);
-  if (first.key === null) return false;
+  const first = scanOperand(text, wordAt2, "python", STOP_PY_END, true);
+  if (first.raw === null) return false;
   const k = skipBlanks(text, first.end);
   let operandsAt;
   let identity = false;
@@ -27929,13 +27942,12 @@ function pythonAssertHit(text) {
   } else {
     return false;
   }
-  const second = readOperand(text, operandsAt, "python", STOP_PY_END);
-  if (second.key === null || second.key !== first.key) return false;
-  if (identity && (first.fresh || second.fresh)) return false;
+  const second = scanOperand(text, operandsAt, "python", STOP_PY_END);
+  if (second.raw === null) return false;
   const end = skipBlanks(text, second.end);
-  if (end >= text.length) return true;
   const after = text.charAt(end);
-  return after === "," || after === "#";
+  if (end < text.length && after !== "," && after !== "#") return false;
+  return sameOperands(first.raw, second.raw, "python", identity);
 }
 function isSelfComparison(entry, language) {
   const text = entry.text.length > MAX_LINE ? entry.text.slice(0, MAX_LINE) : entry.text;
