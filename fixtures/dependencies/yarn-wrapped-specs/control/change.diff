@@ -1,0 +1,89 @@
+diff --git a/package.json b/package.json
+index 6f4878a..033c777 100644
+--- a/package.json
++++ b/package.json
+@@ -2,6 +2,14 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "chalk": "^5.3.0"
++    "al": "npm:@corp/kit@^1.0.0",
++    "chalk": "^5.3.0",
++    "left-pad": "patch:left-pad@npm%3A^1.3.0#~/.yarn/patches/left-pad.patch",
++    "member-file": "patch:corp-member@workspace%3Apackages/member#~/.yarn/patches/member.patch",
++    "member-old": "npm:corp-member@workspace:packages/member",
++    "ms-file": "npm:ms@https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"
++  },
++  "resolutions": {
++    "chalk@npm:^5.3.0": "patch:chalk@npm%3A5.3.0#~/.yarn/patches/chalk.patch"
+   }
+ }
+diff --git a/yarn.lock b/yarn.lock
+index d493afe..1e96f29 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -5,15 +5,63 @@ __metadata:
+   version: 8
+   cacheKey: 10c0
+ 
+-"chalk@npm:^5.3.0":
++"al@npm:@corp/kit@^1.0.0":
++  version: 1.0.0
++  resolution: "@corp/kit@npm:1.0.0"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
++"chalk@npm:5.3.0":
+   version: 5.3.0
+   resolution: "chalk@npm:5.3.0"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+ 
++"chalk@patch:chalk@npm%3A5.3.0#~/.yarn/patches/chalk.patch":
++  version: 5.3.0
++  resolution: "chalk@patch:chalk@npm%3A5.3.0#~/.yarn/patches/chalk.patch::version=5.3.0&hash=ff5db3"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
+ "demo@workspace:.":
+   version: 0.0.0-use.local
+   resolution: "demo@workspace:."
+   languageName: unknown
+   linkType: soft
++
++"left-pad@npm:^1.3.0":
++  version: 1.3.0
++  resolution: "left-pad@npm:1.3.0"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
++"left-pad@patch:left-pad@npm%3A^1.3.0#~/.yarn/patches/left-pad.patch":
++  version: 1.3.0
++  resolution: "left-pad@patch:left-pad@npm%3A1.3.0#~/.yarn/patches/left-pad.patch::version=1.3.0&hash=ff5db3"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
++"member-file@patch:corp-member@workspace%3Apackages/member#~/.yarn/patches/member.patch":
++  version: 1.0.0
++  resolution: "corp-member@patch:corp-member@workspace%3Apackages%2Fmember#~/.yarn/patches/member.patch::version=1.0.0&hash=ff5db3"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
++"corp-member@workspace:packages/member, member-old@npm:corp-member@workspace:packages/member":
++  version: 0.0.0-use.local
++  resolution: "corp-member@workspace:packages/member"
++  languageName: unknown
++  linkType: soft
++
++"ms-file@npm:ms@https://registry.npmjs.org/ms/-/ms-2.1.3.tgz":
++  version: 2.1.3
++  resolution: "ms@https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard

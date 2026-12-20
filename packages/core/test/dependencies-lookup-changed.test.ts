@@ -252,6 +252,55 @@ describe("a changed spec", () => {
     expect(names(spec("workspace:*", "npm:corp-bar@^1.0.0", [PNPM]))).toEqual(["corp-bar"]);
   });
 
+  it("reads the package inside a yarn patch or an alias of either spec", () => {
+    const patch = (inner: string) =>
+      `patch:${inner.replace(/@(?=[^@]*$)(.*)/, (_at, range) => `@${encodeURIComponent(range)}`)}#~/.yarn/patches/x.patch`;
+    const cases: Array<[string, string, string[]]> = [
+      // Another package from the registry.
+      ["^1.0.0", patch("evil@npm:^1.0.0"), ["evil"]],
+      ["npm:chalk@^1.0.0", patch("evil@npm:^1.0.0"), ["evil"]],
+      [patch("chalk@npm:^1.0.0"), patch("evil@npm:^1.0.0"), ["evil"]],
+      [patch("chalk@npm:^1.0.0"), "npm:evil@^1.0.0", ["evil"]],
+      [patch("corp-bar@workspace:*"), "npm:evil@^1.0.0", ["evil"]],
+      ["npm:corp-bar@workspace:*", patch("evil@npm:^1.0.0"), ["evil"]],
+      ["^1.0.0", "npm:foo@npm:evil@^1.0.0", ["evil"]],
+      // The same package, patched or not.
+      ["^1.0.0", patch("key@npm:^1.0.0"), []],
+      [patch("key@npm:^1.0.0"), "^2.0.0", []],
+      ["npm:chalk@^1.0.0", patch("chalk@npm:^1.0.0"), []],
+      [patch("chalk@npm:^1.0.0"), "npm:chalk@^2.0.0", []],
+      ["npm:foo@npm:chalk@^1.0.0", "npm:chalk@^1.0.0", []],
+      // Into the workspace: nothing is asked of a registry.
+      ["^1.0.0", patch("corp-bar@workspace:packages/bar"), []],
+      ["^1.0.0", "npm:corp-bar@workspace:*", []],
+      ["npm:chalk@^1.0.0", "npm:foo@npm:corp-bar@workspace:*", []],
+      // Out of it, or out of a git, path or URL source: the old spec shows that the name may be private.
+      [patch("corp-bar@workspace:packages/bar"), "npm:corp-bar@^1.0.0", []],
+      [patch("corp-bar@workspace:packages/bar"), patch("corp-bar@npm:^1.0.0"), []],
+      ["npm:corp-bar@workspace:*", "npm:corp-bar@^1.0.0", []],
+      ["npm:corp-bar@workspace:*", patch("corp-bar@npm:^1.0.0"), []],
+      ["npm:foo@npm:corp-bar@workspace:*", "npm:corp-bar@^1.0.0", []],
+      ["npm:foo@workspace:corp-bar@*", "npm:corp-bar@^1.0.0", []],
+      [`npm:corp-bar@${GIT}`, "npm:corp-bar@^1.0.0", []],
+      ["npm:corp-bar@file:../bar", "npm:corp-bar@^1.0.0", []],
+      [`npm:corp-bar@${tgz("corp-bar", `https://${HOST}`)}`, "npm:corp-bar@^1.0.0", []],
+      [patch("key@workspace:packages/key"), "^1.0.0", []],
+      // A direct URL on the public registry is asked for by that URL.
+      [patch("corp-bar@workspace:packages/bar"), tgz("corp-bar"), ["corp-bar"]],
+    ];
+    for (const [from, to, expected] of cases) {
+      for (const lock of [BERRY, YARN, PNPM, NPM]) {
+        expect(names(spec(from, to, [lock])), `${lock.path}: ${from} -> ${to}`).toEqual(expected);
+      }
+      expect(names(spec(from, to)), `no lockfile: ${from} -> ${to}`).toEqual(expected);
+    }
+    // With the package on the public registry in a lockfile that governs the manifest, the name is no secret.
+    const proven = { path: "package-lock.json", head: npmLock({ key: tgz("corp-bar") }) };
+    for (const from of [patch("corp-bar@workspace:packages/bar"), "npm:corp-bar@workspace:*", `npm:corp-bar@${GIT}`]) {
+      expect(names(spec(from, "npm:corp-bar@^1.0.0", [proven])), from).toEqual(["corp-bar"]);
+    }
+  });
+
   it("is not a requirement the change left alone beside one of the same name with another marker", () => {
     const input = dependencyCase("lookups-changed-spec/markers");
     expect(plan(input)).toEqual({ planned: [{ ecosystem: "pypi", name: "evil" }], overCap: 0 });

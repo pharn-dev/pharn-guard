@@ -199,6 +199,19 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   a mirror needs its host on the allowed list. A dependency linked to a local directory is D05 unless that directory is a
   project of the lockfile or the very one the manifest or an override asks for, and a lockfile that hides what a project
   or a package depends on from the reader is unread, which fails the check.
+- D05 reads a yarn berry `yarn.lock` as yarn does. An `npm:` resolution that records the archive URL yarn downloads is
+  judged by that URL, `linkType: soft` counts as a link only for `workspace:`, `link:` and `portal:` entries, and a
+  `yarn.lock` (berry or classic) with text yarn would read and the check would not show is unread, which fails the check
+  as for `pnpm-lock.yaml`. **If your packages come from a private registry with its own tarball paths** (GitHub
+  Packages, some Artifactory setups), yarn berry records archive URLs for it: a pull request that adds such a package or
+  moves its version now gets D05 until the host is in `dependency-allowed-hosts`, as it already did with a
+  `package-lock.json`; entries already there are not judged, also when only the ranges in their header change. Such a
+  package also stays out of the D01 to D03 lookups. The `?` line yarn writes before a header over 1,024 characters is now
+  read (`docs/LIMITS.md`, `docs/THREAT-MODEL.md` C9).
+- A `package.json` alias or yarn `patch:` is judged by what it installs: D05 judges the URL, git repository or path inside
+  it, and D01 to D03 look up the package inside it, the last one when aliases are nested. A patch of the dependency's own
+  package gives no finding it did not give before. A `workspace:` package inside one is never looked up
+  (`docs/checks/dependencies.md`).
 - The prompt-injection scan now says so when it cannot read the text a change adds to an agent instruction or Markdown
   file. Before, it passed over such a file and said nothing; the new message code `INJECTION_TEXT_UNSCANNED` names it,
   at the highest severity of the signals that would have read it: an `error` (verdict `fail`) unless an app policy

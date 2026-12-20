@@ -4,7 +4,14 @@ import { byCodeUnit } from "../text.js";
 import { isReportableNpmName, isReportablePypiName, isScopedNpmName, normalizePypiName } from "./names.js";
 import { isOverrideSection } from "./npmManifest.js";
 import { isRuntimeSpec } from "./pnpmTools.js";
-import { isVersionLike, npmAliasTarget, npmBareSelector } from "./specs.js";
+import {
+  isVersionLike,
+  isWorkspaceSpec,
+  npmAliasTarget,
+  npmBareSelector,
+  npmPatchTarget,
+  wrappedPackages,
+} from "./specs.js";
 import type { DependencyEcosystem, ManifestDependency, ParsedLockfile } from "./types.js";
 import { publicUrlPackage } from "./urls.js";
 
@@ -90,9 +97,10 @@ function bareSelectorNames(dep: ManifestDependency, selector: string, locks: rea
  * The names the public registry is asked for when an added dependency is installed, less those never looked up: a scoped
  * npm name (it may name a private package) and a name that fails the allow-list. An `npm:` alias is its target and a
  * direct URL on the public registry the package it names, never the key, which is a local name and may be private.
- * `workspace:` packages, a runtime pnpm downloads itself and every other git, URL and path spec have none. An override names a package already in the
- * tree, so only a package its value brings in counts. PyPI names are normalized. `locks` are the lockfiles that govern
- * the manifest. More than one name only when the tools in question read the spec differently; each name once.
+ * `workspace:` packages, inside an alias or a patch too, a runtime pnpm downloads itself and every other git, URL and
+ * path spec have none. An override names a package already in the tree, so only a package its value brings in counts.
+ * PyPI names are normalized. `locks` are the lockfiles that govern the manifest. More than one name only when the tools
+ * in question read the spec differently; each name once.
  */
 export function lookupNames(
   ecosystem: DependencyEcosystem,
@@ -127,7 +135,8 @@ export interface AddedDependency {
  * of the same package, also through an override, so has none. Two things differ from an added dependency:
  *
  * - Its own name, when it is new, was the key of an alias, a workspace package or a git, URL or path dependency, so it may
- *   be private, and so may the package an old `workspace:bar@*` (pnpm's alias) names: a range or an alias of either counts
+ *   be private, and so may a package the old spec names and did not take from a registry: `bar` in pnpm's `workspace:bar@*`
+ *   and in an alias or a patch of a `workspace:`, git, URL or path source. A range, an alias or a patch of either counts
  *   only when a governing lockfile installs it from an explicit public registry URL.
  * - A direct URL on the public registry counts even for the same package, unless the old spec was such a URL too: a range
  *   may have installed a private package of that name.
@@ -135,6 +144,7 @@ export interface AddedDependency {
 export function newLookupNames({ ecosystem, dep, locks = [], changed }: AddedDependency): LookupName[] {
   const names = lookupNames(ecosystem, dep, locks);
   if (changed === undefined) return names;
+  const { was } = changed;
   const nameOf = (name: string) => (ecosystem === "pypi" ? normalizePypiName(name) : name);
   const same = (old: LookupName, found: LookupName) =>
     nameOf(old.name) === found.name && old.tentative !== true && (found.from !== "url" || old.from === "url");
@@ -142,12 +152,12 @@ export function newLookupNames({ ecosystem, dep, locks = [], changed }: AddedDep
     (locks.length === 0 ? [null] : locks).some(
       (lock) =>
         lookupNames(ecosystem, dep, [lock]).some(({ name }) => name === found.name) &&
-        !specNames(ecosystem, changed.was, [lock]).some((old) => same(old, found)),
+        !specNames(ecosystem, was, [lock]).some((old) => same(old, found)),
     );
-  const linked = /^workspace:([^@]+)@/i.exec(changed.was.spec.trim())?.[1];
+  const held = was.kind === "registry" && !isWorkspaceSpec(was.spec) ? [] : wrappedPackages(was.spec);
   const maySend = ({ name, from }: LookupName) =>
     from === "url" ||
-    (name !== nameOf(dep.name) && name !== linked) ||
+    (name !== nameOf(dep.name) && !held.includes(name)) ||
     changed.onRegistry.some((installed) => installed.has(name));
   return names.filter((found) => maySend(found) && isNew(found));
 }
@@ -186,10 +196,11 @@ function specNames(
   }
   if (dep.kind !== "registry") return [];
   if (ecosystem === "npm") {
-    if (dep.spec.trim().toLowerCase().startsWith("workspace:") || isRuntimeSpec(dep.name, dep.spec)) return [];
+    if (isWorkspaceSpec(dep.spec) || isRuntimeSpec(dep.name, dep.spec)) return [];
     const selector = npmBareSelector(dep.spec);
     if (selector !== null) return bareSelectorNames(dep, selector, locks);
-    const target = npmAliasTarget(dep.spec);
+    // A patch of another package installs that one, so it is its target like an alias.
+    const target = npmAliasTarget(dep.spec) ?? npmPatchTarget(dep.spec, dep.name);
     if (target !== null) return [{ name: target, from: "alias" }];
   }
   return [{ name: dep.name, from: "own" }];

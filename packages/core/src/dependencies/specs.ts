@@ -7,23 +7,107 @@ const FILE_PREFIXES = ["file:", "link:", "portal:", "./", "../", "/", "~/", "exe
 /** The registry `jsr:` specs install from (npm, pnpm and yarn fetch them as `@jsr/…` packages there). */
 export const JSR_REGISTRY_URL = "https://npm.jsr.io/";
 
-/** Where an npm spec points; `url` and `registry` are set for `jsr:` only. */
+/** Where an npm spec points; `registry` is set for `jsr:` only. */
 export interface NpmSpecClass {
   kind: SourceKind;
   allowedUrl?: boolean;
-  /** For `jsr:`: the registry URL, so an allowed host `npm.jsr.io` can accept it. */
+  /**
+   * The URL, when it is not the spec as written: for `jsr:`, the registry URL, so an allowed host `npm.jsr.io` can accept
+   * it; for an alias or a patch of a URL, the URL inside.
+   */
   url?: string;
   /** For `jsr:`: names the registry in the D05 detail. */
   registry?: "jsr";
 }
 
-/** The package an `npm:` alias names (`npm:bar@^1` is `bar`, `npm:@s/bar` is `@s/bar`); null for any other spec. */
+/** The most aliases and patches one spec is read through; yarn writes one, or two for a patch of an alias. */
+const MAX_WRAPPERS = 8;
+
+/**
+ * A `name@spec` text split as yarn splits it: a scope ends at the first `/`, whatever it holds, and the name at the first
+ * `@` after it (`@a@b:1/c@^1` is `@a@b:1/c`, which no registry has). Null when the text is not of that form.
+ */
+export function splitSpec(text: string): { name: string; spec: string } | null {
+  const match = /^((?:@[^/]+\/)?[^@/]+)@(.*)$/s.exec(text);
+  return match === null ? null : { name: match[1] as string, spec: match[2] as string };
+}
+
+/**
+ * The package and the spec of it that an `npm:` alias (`npm:bar@^1`) or yarn's `patch:` (`patch:bar@npm%3A^1#./bar.patch`,
+ * the part before the `#` percent-encoded) installs; null for any other spec. `unread` for a patch that cannot be decoded
+ * and for text with a version that names no package.
+ */
+function wrappedSpec(spec: string): { name: string; spec: string } | "unread" | null {
+  const text = spec.trim();
+  let target: string;
+  if (text.slice(0, 4).toLowerCase() === "npm:") target = text.slice(4);
+  else if (text.slice(0, 6).toLowerCase() === "patch:") {
+    const end = /#|::/.exec(text)?.index ?? text.length;
+    try {
+      target = decodeURIComponent(text.slice(6, end));
+    } catch {
+      return "unread";
+    }
+  } else return null;
+  return splitSpec(target) ?? (target.includes("@", 1) ? "unread" : null);
+}
+
+/**
+ * What a spec installs once its aliases and patches are taken off, as yarn does (`npm:foo@npm:bar@^1` is `bar`, never
+ * `foo`): the package it ends at, null when the spec names none, and that package's own spec. `unread` when a patch
+ * or an alias cannot be read or there are more than `MAX_WRAPPERS`.
+ */
+function innermostSpec(spec: string): { name: string | null; spec: string } | "unread" {
+  let at: { name: string | null; spec: string } = { name: null, spec };
+  for (let i = 0; i <= MAX_WRAPPERS; i++) {
+    const inner = wrappedSpec(at.spec);
+    if (inner === "unread") return inner;
+    if (inner === null) return at;
+    at = inner;
+  }
+  return "unread";
+}
+
+/**
+ * The package an `npm:` alias installs (`npm:bar@^1` is `bar`, `npm:@s/bar` is `@s/bar`, `npm:foo@npm:bar@^1` is
+ * `bar`); null for any other spec.
+ */
 export function npmAliasTarget(spec: string): string | null {
   const text = spec.trim();
   if (!text.toLowerCase().startsWith("npm:")) return null;
-  const target = text.slice(4);
-  const at = target.indexOf("@", 1);
-  return at === -1 ? target : target.slice(0, at);
+  const inner = innermostSpec(text);
+  return (inner === "unread" ? null : inner.name) ?? text.slice(4);
+}
+
+/** The package yarn's `patch:` installs, when it is not `name`, the dependency's own; null for that and any other spec. */
+export function npmPatchTarget(spec: string, name: string): string | null {
+  const text = spec.trim();
+  if (!text.toLowerCase().startsWith("patch:")) return null;
+  const inner = innermostSpec(text);
+  return inner === "unread" || inner.name === name ? null : inner.name;
+}
+
+/** Whether a spec installs a package of the repository's own workspace: `workspace:…`, also inside an alias or a patch. */
+export function isWorkspaceSpec(spec: string): boolean {
+  const inner = innermostSpec(spec);
+  return inner !== "unread" && inner.spec.trim().toLowerCase().startsWith("workspace:");
+}
+
+/**
+ * Every package a spec names besides its dependency: in its aliases and patches, and `bar` in `workspace:bar@*` (pnpm's
+ * alias), also inside one.
+ */
+export function wrappedPackages(spec: string): string[] {
+  const names: string[] = [];
+  let at = spec;
+  for (let i = 0; i <= MAX_WRAPPERS; i++) {
+    const inner = wrappedSpec(at);
+    if (inner === null || inner === "unread") break;
+    names.push(inner.name);
+    at = inner.spec;
+  }
+  const linked = /^workspace:([^@]+)@/i.exec(at.trim())?.[1];
+  return linked === undefined ? names : [...names, linked];
 }
 
 /**
@@ -45,11 +129,20 @@ export function isVersionLike(text: string): boolean {
 
 const isAsciiLetter = (c: number) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 
+/** Where an `npm:` or `patch:` spec points: where the spec inside it does, or a registry when it wraps none (`npm:^1`). */
+function classifyWrapped(spec: string): NpmSpecClass {
+  const inner = innermostSpec(spec);
+  if (inner === "unread") return { kind: "url", allowedUrl: false };
+  if (inner.name === null) return { kind: "registry" };
+  const inside = classifyNpmSpec(inner.spec);
+  return inside.kind === "url" ? { url: inner.spec.trim(), ...inside } : inside;
+}
+
 /**
- * Where an npm dependency spec points: a registry (a semver range, a dist-tag, `npm:` aliases, `workspace:`, `catalog:`
- * and yarn's `patch:`), a git repository (`git+…`, `git:`, `github:` and the other hosted-git prefixes, `ssh:`, the
- * `user@host:path` form and the `owner/repo` shorthand), a URL (an http or https tarball, `https:host/x`, any other
- * scheme, and `jsr:`, which installs from `npm.jsr.io`) or a local path (`file:`, `link:`, `portal:`, a relative,
+ * Where an npm dependency spec points: a registry (a semver range, a dist-tag, `workspace:`, `catalog:`, and an `npm:`
+ * alias or yarn's `patch:` of one of these), a git repository (`git+…`, `git:`, `github:` and the other hosted-git
+ * prefixes, `ssh:`, the `user@host:path` form and the `owner/repo` shorthand), a URL (an http or https tarball,
+ * `https:host/x`, any other scheme, and `jsr:`, which installs from `npm.jsr.io`) or a local path (`file:`, `link:`, `portal:`, a relative,
  * absolute or Windows path, a bare `.tgz`). By prefix only, case-insensitive. After the registry protocols, any spec that
  * holds a `:` or a `/` is off the registry: a semver range and a dist-tag hold neither (CORE-115).
  */
@@ -61,10 +154,8 @@ export function classifyNpmSpec(spec: string): NpmSpecClass {
     return { kind: "url", allowedUrl: isPlainRegistryUrl(text) };
   }
   if (FILE_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "file" };
-  if (lower.startsWith("npm:") || lower.startsWith("workspace:") || lower.startsWith("catalog:")) {
-    return { kind: "registry" };
-  }
-  if (lower.startsWith("patch:")) return { kind: "registry" };
+  if (lower.startsWith("workspace:") || lower.startsWith("catalog:")) return { kind: "registry" };
+  if (lower.startsWith("npm:") || lower.startsWith("patch:")) return classifyWrapped(text);
   if (lower.startsWith("jsr:")) return { kind: "url", allowedUrl: false, url: JSR_REGISTRY_URL, registry: "jsr" };
   // A `#ref` (`owner/repo#semver:^1`) is a git committish; the `:` and `/` that matter come before it.
   const hash = text.indexOf("#");

@@ -1,0 +1,16 @@
+archive-url-moved/yarn.lock
+archive-url-other-name/yarn.lock
+archive-url/yarn.lock
+control-archive-url/yarn.lock
+control-links/yarn.lock
+control-long-header/yarn.lock
+control-range/yarn.lock
+hidden-classic-comment/yarn.lock
+hidden-escaped-key/yarn.lock
+hidden-explicit-key/yarn.lock
+hidden-line-end/yarn.lock
+hidden-metadata-late/yarn.lock
+hidden-metadata/yarn.lock
+hidden-no-resolution/yarn.lock
+scope-url/yarn.lock
+soft-url/yarn.lock
