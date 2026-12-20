@@ -119,5 +119,6 @@ describe("unified diff line reader", () => {
 
     expect(compared).toBeGreaterThan(1000);
     expect(mismatches.slice(0, 20)).toEqual([]);
-  }, 120_000);
+    // Every cut of every diff fixture: 40 s alone, up to 127 s in CI with coverage, and more with each new fixture.
+  }, 300_000);
 });
