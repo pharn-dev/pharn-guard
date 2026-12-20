@@ -1,0 +1,80 @@
+diff --git a/classic/yarn.lock b/classic/yarn.lock
+index fa79c00..5550135 100644
+--- a/classic/yarn.lock
++++ b/classic/yarn.lock
+@@ -2,6 +2,14 @@
+ # yarn lockfile v1
+ 
+ 
++"corp-chalk@npm:chalk@^5.3.0":
++  version "5.3.0"
++  resolved "https://registry.npmjs.org/chalk/-/chalk-5.3.0.tgz#01"
++
++"corp-pad@npm:left-pad@^1.3.0":
++  version "1.3.0"
++  resolved "https://files.pythonhosted.org/packages/aa/bb/cc/left-pad-1.3.0.tgz#01"
++
+ semver@^7.0.0:
+   version "7.0.0"
+   resolved "https://registry.npmjs.org/semver/-/semver-7.0.0.tgz#01"
+diff --git a/package.json b/package.json
+index 00e96b1..382cdd2 100644
+--- a/package.json
++++ b/package.json
+@@ -2,6 +2,9 @@
+   "name": "demo",
+   "private": true,
+   "dependencies": {
++    "alias-other": "npm:left-pad@https://files.pythonhosted.org/packages/aa/bb/cc/left-pad-1.3.0.tgz",
++    "alias-own": "npm:chalk@https://registry.npmjs.org/chalk/-/chalk-5.3.0.tgz",
++    "patch-other": "patch:left-pad@https%3A%2F%2Ffiles.pythonhosted.org%2Fpackages%2Faa%2Fbb%2Fcc%2Fleft-pad-1.3.0.tgz#./left-pad.patch",
+     "semver": "^7.0.0"
+   }
+ }
+diff --git a/yarn.lock b/yarn.lock
+index dee6358..cbb3701 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -2,12 +2,42 @@ __metadata:
+   version: 8
+   cacheKey: 10c0
+ 
++"alias-other@npm:left-pad@https://files.pythonhosted.org/packages/aa/bb/cc/left-pad-1.3.0.tgz":
++  version: 1.3.0
++  resolution: "left-pad@https://files.pythonhosted.org/packages/aa/bb/cc/left-pad-1.3.0.tgz"
++  languageName: node
++  linkType: hard
++
++"alias-own@npm:chalk@https://registry.npmjs.org/chalk/-/chalk-5.3.0.tgz":
++  version: 5.3.0
++  resolution: "chalk@https://registry.npmjs.org/chalk/-/chalk-5.3.0.tgz"
++  languageName: node
++  linkType: hard
++
+ "demo@workspace:.":
+   version: 0.0.0-use.local
+   resolution: "demo@workspace:."
+   languageName: unknown
+   linkType: soft
+ 
++"ms@npm:^2.1.3":
++  version: 2.1.3
++  resolution: "ms@npm:2.1.3::__archiveUrl=https%3A%2F%2Fregistry.npmjs.org%2Fms%2F-%2Fms-2.1.3.tgz"
++  languageName: node
++  linkType: hard
++
++"patch-other@patch:left-pad@https%3A%2F%2Ffiles.pythonhosted.org%2Fpackages%2Faa%2Fbb%2Fcc%2Fleft-pad-1.3.0.tgz#./left-pad.patch":
++  version: 1.3.0
++  resolution: "left-pad@patch:left-pad@https%3A%2F%2Ffiles.pythonhosted.org%2Fpackages%2Faa%2Fbb%2Fcc%2Fleft-pad-1.3.0.tgz#./left-pad.patch::version=1.3.0&hash=0123ab&locator=demo%40workspace%3A."
++  languageName: node
++  linkType: hard
++
++"right-pad@npm:^1.0.0":
++  version: 1.0.0
++  resolution: "right-pad@npm:1.0.0::__archiveUrl=https%3A%2F%2Ffiles.pythonhosted.org%2Fpackages%2Faa%2Fbb%2Fcc%2Fright-pad-1.0.0.tgz"
++  languageName: node
++  linkType: hard
++
+ "semver@npm:^7.0.0":
+   version: 7.0.0
+   resolution: "semver@npm:7.0.0"

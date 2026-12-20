@@ -1,0 +1,2 @@
+fresh-other @ git+https://h.example/other ; python_version < '3.9'
+fresh-other==2.0 ; python_version >= '3.9'

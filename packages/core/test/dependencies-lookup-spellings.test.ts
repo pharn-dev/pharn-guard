@@ -174,9 +174,9 @@ describe("a direct URL of a file on the public registry", () => {
       ["https://u:p@registry.npmjs.org/evil/-/evil-1.0.0.tgz", "D05"],
       ["https://registry.npmjs.org:8443/evil/-/evil-1.0.0.tgz", "D05"],
       ["https://registry.npmjs.org.corp.example/evil/-/evil-1.0.0.tgz", "D05"],
-      // An allowed private host, and (docs/LIMITS.md) the other ecosystem's host: neither.
+      // An allowed private host: neither. PyPI's host is not npm's registry.
       [`https://${HOST}/evil/-/evil-1.0.0.tgz`, ""],
-      [`${FILES}/evil-1.0.0.tar.gz`, ""],
+      [`${FILES}/evil-1.0.0.tar.gz`, "D05"],
     ];
     for (const [spec, expected] of cases) {
       const input = adds({ "corp-key": spec }, { "package-lock.json": PACKAGE_LOCK });
@@ -203,7 +203,7 @@ describe("a direct URL of a file on the public registry", () => {
       [`${FILES}/evil.tar.gz`, ""],
       [`${FILES}/-1.0.tar.gz`, ""],
       [`${FILES}/evil-1.0.txt`, ""],
-      [`${REGISTRY}/evil/-/evil-1.0.0.tgz`, ""],
+      [`${REGISTRY}/evil/-/evil-1.0.0.tgz`, "D05"],
       [`${FILES}/%65vil-1.0.tar.gz`, "D05"],
       ["https://files.pythonhosted.org", "D05"],
       ["https://pypi.corp.example/evil-1.0.tar.gz", "D05"],

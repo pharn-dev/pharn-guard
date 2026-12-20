@@ -249,6 +249,39 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
     await linear("one long option", (size) => `--${sized("x", size)}`, parseRequirements);
     await linear("unclosed quote", (size) => `--index-url "${sized('\\"x', size)}`, parseRequirements);
     await linear("backslashes", (size) => `${sized("\\", size)}x\\`, parseRequirements);
+    // The line ends of pip and of uv, several statements on one line, paths and schemes.
+    const hostile: Array<[string, (size: number) => string]> = [
+      ["line separators", (size) => sized("\u2028a\u0085", size)],
+      ["lone CRs", (size) => sized("a\r", size)],
+      ["continued options", (size) => sized("--pre \\\n", size)],
+      ["hashes", (size) => `a${sized(" --hash=a:b", size)}`],
+      ["hashes then requirements", (size) => sized("a --hash=a:b ", size)],
+      ["flags", (size) => sized("--no-index ", size)],
+      ["tab before hashes", (size) => `a${sized("\t--hash=a:b", size)}!`],
+      ["config settings", (size) => `a${sized(" -C a=b", size)}/`],
+      ["path segments", (size) => `./${sized("a/../", size)}`],
+      ["extras", (size) => `./a${sized("[", size)}]`],
+      ["comment signs", (size) => sized("a#", size)],
+      ["control characters", (size) => `${sized("\u0001", size)}https://x`],
+      ["tabs in a scheme", (size) => `h${sized("\t", size)}ttps://x`],
+      ["a long name", (size) => sized("a", size)],
+      ["declarations", (size) => `#${sized("coding: ", size)}`],
+      ["spaces in a declaration", (size) => `#coding:${sized(" ", size)}`],
+      // uv's statements, the end of a path and environment variables.
+      ["hash values on later lines", (size) => `a${sized(" --hash\n=a:b", size)}`],
+      ["values on later lines", (size) => sized("-c\n\n\nx\n", size)],
+      ["lines uv refuses", (size) => `a${sized("\n~ \\\n", size)}`],
+      ["quoted index values", (size) => `-i ${sized("'x'\"y\"", size)}`],
+      ["semicolons in a path", (size) => `./a${sized(";a ;", size)}`],
+      ["open brackets and spaces", (size) => `./a${sized("[ ;", size)}`],
+      ["spaces in a path", (size) => `./a${sized(" ", size)}b`],
+      ["spaces and letters in a path", (size) => `./a${sized("  a", size)}`],
+      ["fragments", (size) => `./a${sized("#a/", size)}`],
+      ["variables", (size) => sized("${A}", size)],
+      ["open variables", (size) => sized("${A", size)],
+      ["variables in options", (size) => `--pre ${sized("${A} ", size)}`],
+    ];
+    for (const [label, make] of hostile) await linear(label, make, parseRequirements);
   });
 
   // CORE-115: package.json override fields; a long parent key over many nested leaves must not be copied into each leaf.

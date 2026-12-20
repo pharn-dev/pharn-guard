@@ -1,0 +1,52 @@
+diff --git a/requirements/control-bom.txt b/requirements/control-bom.txt
+new file mode 100644
+index 0000000..29e8edc
+--- /dev/null
++++ b/requirements/control-bom.txt
+@@ -0,0 +1,2 @@
++﻿# coding: utf-8
++requests==2.32.3
+diff --git a/requirements/control-latin-1.txt b/requirements/control-latin-1.txt
+new file mode 100644
+index 0000000..ff803cd
+--- /dev/null
++++ b/requirements/control-latin-1.txt
+@@ -0,0 +1,2 @@
++# -*- coding: latin-1 -*-
++requests==2.32.3
+diff --git a/requirements/control-utf-8.txt b/requirements/control-utf-8.txt
+new file mode 100644
+index 0000000..4257bd6
+--- /dev/null
++++ b/requirements/control-utf-8.txt
+@@ -0,0 +1,3 @@
++# -*- coding: utf-8 -*-
++# café
++requests==2.32.3
+diff --git a/requirements/escape.txt b/requirements/escape.txt
+new file mode 100644
+index 0000000..0e3024c
+--- /dev/null
++++ b/requirements/escape.txt
+@@ -0,0 +1,3 @@
++requests==2.32.3
++# vim: set fileencoding=unicode_escape :
++# \x0aevil==1.0
+diff --git a/requirements/latin-1.txt b/requirements/latin-1.txt
+new file mode 100644
+index 0000000..aaac0d8
+--- /dev/null
++++ b/requirements/latin-1.txt
+@@ -0,0 +1,3 @@
++# -*- coding: latin-1 -*-
++# Åevil==1.0
++requests==2.32.3
+diff --git a/requirements/utf-7.txt b/requirements/utf-7.txt
+new file mode 100644
+index 0000000..a219eea
+--- /dev/null
++++ b/requirements/utf-7.txt
+@@ -0,0 +1,3 @@
++# coding: utf-7
++# +AAo-evil==1.0
++requests==2.32.3

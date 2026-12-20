@@ -1,0 +1,17 @@
+[project]
+name = "demo"
+dependencies = ["evil @ https://registry.npmjs.org/evil/-/evil-1.0.0.tgz", "fresh-py @ https://files.pythonhosted.org/packages/aa/bb/cc/fresh_py-1.0.tar.gz"]
+
+[tool.uv.sources]
+fresh-source = { url = "https://files.pythonhosted.org/packages/aa/bb/cc/fresh_source-1.0.tar.gz" }
+evil-source = { url = "https://registry.yarnpkg.com/evil/-/evil-1.0.0.tgz" }
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+
+[[tool.uv.index]]
+url = "https://registry.npmjs.org/simple"
+
+[[tool.poetry.source]]
+name = "npm"
+url = "https://registry.yarnpkg.com/simple"

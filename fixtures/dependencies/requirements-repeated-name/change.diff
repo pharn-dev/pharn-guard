@@ -1,0 +1,16 @@
+diff --git a/requirements.txt b/requirements.txt
+index fc8682e..14399ac 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1,2 +1,3 @@
+ fresh-fork @ git+https://h.example/fork ; python_version < '3.9'
+ fresh-fork==2.0 ; python_version >= '3.9'
++idna==3.7
+diff --git a/requirements/new.txt b/requirements/new.txt
+index ceaafd1..df70deb 100644
+--- a/requirements/new.txt
++++ b/requirements/new.txt
+@@ -1 +1,2 @@
+-fresh-other==2.0
++fresh-other @ git+https://h.example/other ; python_version < '3.9'
++fresh-other==2.0 ; python_version >= '3.9'

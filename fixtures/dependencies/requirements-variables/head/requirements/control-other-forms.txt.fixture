@@ -1,0 +1,5 @@
+requests==2.32.3 # ${NOTE}
+# ${NOTE}
+idna==3.7 --hash=sha256:${DIGEST}
+fresh-marker ; extra == '$LOWER' or extra == '${lower}'
+-r base.txt

@@ -32008,7 +32008,7 @@ function onlyKnownKeys(map) {
 }
 function rawWithoutTightenable(map) {
   const out = { ...map };
-  const strip2 = (section, keys) => {
+  const strip3 = (section, keys) => {
     const value = out[section];
     if (typeof value !== "object" || value === null || Array.isArray(value)) return;
     const rest = { ...value };
@@ -32016,8 +32016,8 @@ function rawWithoutTightenable(map) {
     if (Object.keys(rest).length > 0) out[section] = rest;
     else delete out[section];
   };
-  strip2("coverage", ["threshold", "exclude"]);
-  strip2("test_integrity", ["mode"]);
+  strip3("coverage", ["threshold", "exclude"]);
+  strip3("test_integrity", ["mode"]);
   return out;
 }
 function configOnlyTightens(baseText, headText) {
@@ -32421,8 +32421,8 @@ var TEST_COMMAND_PARTS = [
   String.raw`${JS_LAUNCHER}playwright\s+test(?:\s|$)`
 ];
 var TEST_COMMAND = new RegExp(`^(?:${TEST_COMMAND_PARTS.map((part) => `(?:${part})`).join("|")})`);
-function commandText(line, strip2) {
-  const text = strip2(line).replace(/^-\s+/, "").replace(/^run\s*:\s*/, "");
+function commandText(line, strip3) {
+  const text = strip3(line).replace(/^-\s+/, "").replace(/^run\s*:\s*/, "");
   return text.replace(/\s+/g, " ").trim();
 }
 var PACKAGE_MANAGERS3 = /* @__PURE__ */ new Set(["npm", "pnpm", "yarn", "bun"]);
@@ -33604,13 +33604,15 @@ function selectDependencyPaths(diff, repoFiles) {
 
 // ../core/src/dependencies/compare.ts
 var depKey = (dep) => `${dep.section}\0${dep.key ?? dep.name}`;
+var sourceOf = (dep) => `${dep.spec.trim()}\0${dep.variable ?? ""}`;
+var sameSource = (a, b) => sourceOf(a) === sourceOf(b);
 function manifestChanges(base, head) {
   const before = /* @__PURE__ */ new Map();
-  const bySpec = /* @__PURE__ */ new Map();
-  const specKey = (dep) => `${depKey(dep)}\0${dep.spec.trim()}`;
+  const bySource = /* @__PURE__ */ new Map();
+  const sourceKey = (dep) => `${depKey(dep)}\0${sourceOf(dep)}`;
   for (const dep of base?.deps ?? []) {
     before.set(depKey(dep), dep);
-    bySpec.set(specKey(dep), dep);
+    bySource.set(sourceKey(dep), dep);
   }
   const added = [];
   const was = /* @__PURE__ */ new Map();
@@ -33620,7 +33622,7 @@ function manifestChanges(base, head) {
     seen.add(key);
     const old = before.get(key);
     if (old === void 0) added.push(dep);
-    else if (old.spec.trim() !== dep.spec.trim()) was.set(dep, bySpec.get(specKey(dep)) ?? old);
+    else if (!sameSource(old, dep)) was.set(dep, bySource.get(sourceKey(dep)) ?? old);
   }
   const removed = [...before.entries()].filter(([key]) => !seen.has(key)).map(([, dep]) => dep);
   return { added, changed: [...was.keys()], removed, was };
@@ -33940,12 +33942,11 @@ var RUNTIME_SPEC = /^(?:runtime|tool):(?:(?:release|rc|nightly|test|v8-canary)\/
 var CRATES_URL = "https://crates.io/";
 
 // ../core/src/dependencies/urls.ts
-var ALLOWED_RESOLVE_HOSTS = [
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-  "pypi.org",
-  "files.pythonhosted.org"
-];
+var REGISTRY_HOSTS = {
+  npm: ["registry.npmjs.org", "registry.yarnpkg.com"],
+  pypi: ["pypi.org", "files.pythonhosted.org"]
+};
+var ALLOWED_RESOLVE_HOSTS = [...REGISTRY_HOSTS.npm, ...REGISTRY_HOSTS.pypi];
 function urlParts(url) {
   const sep3 = url.indexOf("://");
   if (sep3 <= 0) return null;
@@ -34002,24 +34003,27 @@ function publicPackageOf(ecosystem, url, name) {
   return first === void 0 || first.startsWith("@") ? null : first;
 }
 var MAX_PLAIN_URL = 8192;
-function plainRegistryPath(url) {
+function plainRegistryPath(url, hosts) {
   if (url.length > MAX_PLAIN_URL) return null;
   const match = /^https:\/\/([a-z.]+)\/([^?#]*)(?:[?#][!-~]*)?$/i.exec(url);
   const host = match?.[1]?.toLowerCase() ?? "";
-  if (match === null || !ALLOWED_RESOLVE_HOSTS.includes(host)) return null;
+  if (match === null || !hosts.includes(host)) return null;
   const path = match[2];
   if (!/^(?:[\w.~!*'()@+/-]|%(?:21|2b|2f|40))+$/i.test(path)) return null;
   const segments = decodeURIComponent(path).split("/");
-  return segments.some((part) => part === "" || part === "." || part === "..") ? null : { host, segments };
+  return segments.some((part) => part === "" || part === "." || part === "..") ? null : segments;
 }
-function isPlainRegistryUrl(url) {
-  return plainRegistryPath(url) !== null;
+function isPlainRegistryUrl(url, hosts = ALLOWED_RESOLVE_HOSTS) {
+  return plainRegistryPath(url, hosts) !== null;
 }
 function requirementUrl(text) {
   const match = /^([^;\s]+)[ \t]*(?:;[^/\\%]*)?$/.exec(text.split("; ", 1)[0]);
   return match !== null && isPlainRegistryUrl(match[1]) ? match[1] : text;
 }
 var SDIST_SUFFIXES = /\.(?:tar(?:\.(?:gz|bz2|xz|lzma|lz|zst))?|tgz|tbz|txz|tlz|zip)$/i;
+function isArchiveName(file) {
+  return file.toLowerCase().endsWith(".whl") || SDIST_SUFFIXES.test(file);
+}
 function projectOfFile(file) {
   if (file.toLowerCase().endsWith(".whl")) return file.slice(0, Math.max(0, file.indexOf("-"))) || null;
   const stem = file.replace(SDIST_SUFFIXES, "");
@@ -34035,13 +34039,9 @@ function projectOfFile(file) {
   return at <= 0 ? null : stem.slice(0, at);
 }
 function publicUrlPackage(ecosystem, url) {
-  const plain2 = plainRegistryPath(url.trim());
-  if (plain2 === null) return null;
-  const { host, segments } = plain2;
-  if (ecosystem === "pypi") {
-    return PACKAGE_REGISTRY_HOSTS.npm.includes(host) ? null : projectOfFile(segments.at(-1));
-  }
-  if (!PACKAGE_REGISTRY_HOSTS.npm.includes(host)) return null;
+  const segments = plainRegistryPath(url.trim(), REGISTRY_HOSTS[ecosystem]);
+  if (segments === null) return null;
+  if (ecosystem === "pypi") return projectOfFile(segments.at(-1));
   const first = segments[0];
   return first.startsWith("@") ? `${first}/${segments[1] ?? ""}` : first;
 }
@@ -34589,7 +34589,7 @@ function specsOf(members) {
   }
   return specs;
 }
-function sourceOf(resolved, link2) {
+function sourceOf2(resolved, link2) {
   if (link2) return { kind: "link", ...resolved === null ? {} : { target: resolved } };
   return resolved === null ? { kind: "registry" } : sourceOfResolved(resolved);
 }
@@ -34616,7 +34616,7 @@ function parseNpmLock(text) {
         name: stringOf(fields, "name") ?? key.slice(at + NODE_MODULES.length),
         version: stringOf(fields, "version"),
         integrity: stringOf(fields, "integrity"),
-        source: sourceOf(stringOf(fields, "resolved"), linkValue?.type === "boolean" && linkValue.value),
+        source: sourceOf2(stringOf(fields, "resolved"), linkValue?.type === "boolean" && linkValue.value),
         line: member.keyLine
       });
     }
@@ -34639,7 +34639,7 @@ function parseNpmLock(text) {
         ...target === null || target === name ? {} : { aliases: [name] },
         version: version2,
         integrity: stringOf(fields, "integrity"),
-        source: sourceOf(resolved, false),
+        source: sourceOf2(resolved, false),
         line: member.keyLine
       });
       const nested2 = membersOf(fields.get("dependencies")?.value);
@@ -35740,32 +35740,102 @@ function parsePythonLock(text, format) {
 }
 
 // ../core/src/dependencies/pythonManifest.ts
-var VCS_PREFIXES = ["git+", "hg+", "svn+", "bzr+"];
-var ARCHIVE_SUFFIXES = [".whl", ".tar.gz", ".tgz", ".zip", ".tar.bz2"];
+var VCS = ["git", "hg", "svn", "bzr"];
 var isNameChar = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "." || c === "_" || c === "-";
-function urlKind(url) {
-  const lower = url.toLowerCase();
-  if (VCS_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
-  if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowedUrl: isPlainRegistryUrl(url) };
-  }
-  return { kind: "file" };
+var isSpace2 = (c) => c >= 9 && c <= 13 || c >= 28 && c <= 32 || c === 133 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288;
+function strip(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isSpace2(text.charCodeAt(start))) start++;
+  while (end > start && isSpace2(text.charCodeAt(end - 1))) end--;
+  return text.slice(start, end);
 }
-var isArchive = (text) => ARCHIVE_SUFFIXES.some((suffix) => text.toLowerCase().endsWith(suffix));
+function locationKind(text) {
+  let start = 0;
+  while (start < text.length && text.charCodeAt(start) <= 32) start++;
+  let scheme = "";
+  let at = start;
+  for (; at < text.length && scheme.length < 32; at++) {
+    const c = text[at];
+    if (c === "	" || c === "\r" || c === "\n") continue;
+    if (!isNameChar(c) && c !== "+") break;
+    scheme += c.toLowerCase();
+  }
+  if (text[at] !== ":") return null;
+  if (VCS.some((vcs) => scheme.startsWith(`${vcs}+`))) return "git";
+  if (scheme === "file") return "file";
+  return ["http", "https", "ftp"].includes(scheme) || text.startsWith("://", at) ? "url" : null;
+}
+function urlKind(url) {
+  const kind = locationKind(url) ?? "file";
+  return kind === "url" ? { kind, allowedUrl: isPlainRegistryUrl(url) } : { kind };
+}
+var isUvSpace = (c) => isSpace2(c) && !(c >= 28 && c <= 31);
+function endsInArchive(path) {
+  const segments = [];
+  for (const part of path.split("/")) {
+    if (part === "..") segments.pop();
+    else if (part !== "" && part !== ".") segments.push(part);
+  }
+  return isArchiveName(segments.at(-1) ?? "");
+}
+function isArchive(path) {
+  const extras = path.endsWith("]") ? path.lastIndexOf("[") : -1;
+  const file = extras > 0 ? strip(path.slice(0, extras)) : path;
+  const fragment = file.indexOf("#");
+  return endsInArchive(file) || fragment !== -1 && endsInArchive(file.slice(0, fragment));
+}
+function uvLocation(text) {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 91) depth++;
+    else if (c === 93) depth = Math.max(0, depth - 1);
+    if (depth > 0) continue;
+    if (isUvSpace(c)) {
+      let next = i + 1;
+      while (next < text.length && isUvSpace(text.charCodeAt(next))) next++;
+      if (next === text.length || text[next] === ";" || text[next] === "#") return text.slice(0, i);
+      i = next - 1;
+    } else if ((text[i + 1] === ";" || text[i + 1] === "#") && isUvSpace(text.charCodeAt(i + 2))) {
+      return text.slice(0, i + 1);
+    }
+  }
+  return text;
+}
+function localPath(text) {
+  const semicolon = text.indexOf(";");
+  const path = strip(semicolon === -1 ? text : text.slice(0, semicolon));
+  if (isArchive(path) || isArchive(uvLocation(text))) return "archive";
+  let at = 0;
+  while (at < path.length && isNameChar(path[at])) at++;
+  return /^[./~\\]/.test(path) || path[at] === "/" || path[at] === "\\" ? "directory" : null;
+}
+function leadingName(text) {
+  let at = 0;
+  while (at < text.length && isNameChar(text[at])) at++;
+  let rest = strip(text.slice(at));
+  if (rest.startsWith("[")) {
+    const close = rest.indexOf("]");
+    rest = close === -1 ? "" : strip(rest.slice(close + 1));
+  }
+  return { name: text.slice(0, at), rest };
+}
 function parseRequirement(text, line, section) {
-  const t = text.trim();
+  const t = strip(text);
   if (t === "") return null;
-  const lower = t.toLowerCase();
-  const startsWithUrl = VCS_PREFIXES.some((prefix) => lower.startsWith(prefix)) || lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file:");
-  if (startsWithUrl || t.startsWith(".") || t.startsWith("/") || t.startsWith("~")) {
-    if (!startsWithUrl && !isArchive(t)) return null;
+  const location = locationKind(t);
+  const { name, rest } = leadingName(t);
+  const local = location === null && !(name !== "" && rest.startsWith("@")) ? localPath(t) : null;
+  if (local === "directory") return null;
+  if (location !== null || local === "archive") {
     const egg = t.indexOf("#egg=");
-    const name2 = egg === -1 ? "" : t.slice(egg + 5).split("&")[0]?.trim() ?? "";
+    const project = egg === -1 ? "" : strip(t.slice(egg + 5).split("&", 1)[0]);
     const url = requirementUrl(t);
-    const kind = startsWithUrl ? urlKind(url) : { kind: "file" };
+    const kind = location === null ? { kind: "file" } : urlKind(url);
     return {
-      name: name2 === "" ? t : name2,
-      named: name2 !== "",
+      name: project === "" ? t : project,
+      named: project !== "",
       spec: t,
       section,
       line,
@@ -35773,34 +35843,58 @@ function parseRequirement(text, line, section) {
       ...kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url } : {}
     };
   }
-  let at = 0;
-  while (at < t.length && isNameChar(t[at])) at++;
-  if (at === 0) return null;
-  const name = t.slice(0, at);
-  let rest = t.slice(at).trimStart();
-  if (rest.startsWith("[")) {
-    const close = rest.indexOf("]");
-    rest = close === -1 ? "" : rest.slice(close + 1).trimStart();
-  }
+  if (name === "") return null;
   const semicolon = rest.indexOf(";");
-  const body = (semicolon === -1 ? rest : rest.slice(0, semicolon)).trim();
+  const body = strip(semicolon === -1 ? rest : rest.slice(0, semicolon));
   if (rest.startsWith("@")) {
-    const reference = rest.slice(1).trim();
+    const reference = strip(rest.slice(1));
     const url = requirementUrl(reference);
     const kind = urlKind(url);
     return {
       name,
       named: true,
-      // Without a marker set off by a space or tab, where PEP 508 ends the URL.
-      spec: reference.split(/[ \t]/, 1)[0],
+      // All of it but the marker: uv takes white space in the middle for a part of the URL, so what follows it counts.
+      spec: uvLocation(reference),
       section,
       line,
       kind: kind.kind,
       ...kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url } : {}
     };
   }
-  const spec = body.startsWith("(") && body.endsWith(")") ? body.slice(1, -1).trim() : body;
+  const spec = body.startsWith("(") && body.endsWith(")") ? strip(body.slice(1, -1)) : body;
   return { name, named: true, spec, section, line, kind: "registry" };
+}
+var VARIABLE = /\$\{[A-Z0-9_]+\}/;
+var variableLine = (text, line) => ({
+  name: text,
+  named: false,
+  spec: text,
+  section: "requirements",
+  line,
+  kind: "registry",
+  variable: text
+});
+function fileRequirement(text, line, read2) {
+  const dep = read2(text, line);
+  if (!VARIABLE.test(text)) return dep;
+  const t = strip(text);
+  const named = dep !== null && (dep.kind !== "registry" || t[dep.name.length] !== "$");
+  return named ? { ...dep, variable: t } : variableLine(t, line);
+}
+function parseEditable(text, line) {
+  const dep = parseRequirement(text, line, "requirements");
+  const t = strip(text).toLowerCase();
+  if (dep !== null && VCS.some((vcs) => t.startsWith(`${vcs}:`))) {
+    return {
+      name: dep.name,
+      named: dep.kind === "url" && dep.named,
+      spec: strip(text),
+      section: dep.section,
+      line,
+      kind: "git"
+    };
+  }
+  return dep?.kind === "registry" ? null : dep;
 }
 var PIP_20 = 1;
 var PIP_23 = 2;
@@ -35819,8 +35913,8 @@ var PIP_OPTIONS = [
   pipOption(["-i", "--index-url", "--pypi-url"], true, "index"),
   pipOption(["--extra-index-url"], true, "index"),
   pipOption(["--no-index"], false),
-  pipOption(["-c", "--constraint"], true),
-  pipOption(["-r", "--requirement"], true),
+  pipOption(["-c", "--constraint"], true, "constraints"),
+  pipOption(["-r", "--requirement"], true, "requirements"),
   pipOption(["-e", "--editable"], true, "editable"),
   pipOption(["-f", "--find-links"], true, "index"),
   pipOption(["--no-binary"], true),
@@ -35892,11 +35986,13 @@ function shellWords(text) {
 function optionLine(text) {
   const words = shellWords(text);
   if (words === null) return null;
-  const read2 = { indexes: [], editables: [] };
+  const read2 = { indexes: [], includes: [], editables: [], variable: false };
   const take = (option, value) => {
-    if (value === "") return;
     if (option.role === "index") read2.indexes.push(value);
-    else if (option.role === "editable") read2.editables.push(value);
+    else if (option.role === "requirements" || option.role === "constraints") {
+      read2.includes.push({ file: value, of: option.role });
+    } else if (option.role === "editable" && value !== "") read2.editables.push(value);
+    else if (VARIABLE.test(value)) read2.variable = true;
   };
   for (let k = 0; k < words.length; k++) {
     const word = words[k];
@@ -35922,6 +36018,8 @@ function optionLine(text) {
         else return null;
         break;
       }
+    } else if (VARIABLE.test(word)) {
+      read2.variable = true;
     }
   }
   return read2;
@@ -35933,49 +36031,255 @@ function withoutBackslashes(text) {
   while (end > start && text[end - 1] === "\\") end--;
   return text.slice(start, end);
 }
-function withoutComment(line) {
-  if (line.trimStart().startsWith("#")) return "";
-  for (let i = 1; i < line.length; i++) {
-    if (line[i] === "#" && (line[i - 1] === " " || line[i - 1] === "	")) return line.slice(0, i);
+var isPythonLineEnd = (c) => c === 11 || c === 12 || c >= 28 && c <= 30 || c === 133 || c === 8232 || c === 8233;
+function physicalLines(text) {
+  const lines = [];
+  let start = 0;
+  let line = 1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c !== 10 && c !== 13 && !isPythonLineEnd(c)) continue;
+    lines.push({ text: text.slice(start, i), line });
+    if (c === 13 && text.charCodeAt(i + 1) === 10) i++;
+    if (text.charCodeAt(i) === 10) line++;
+    start = i + 1;
   }
-  return line;
+  if (start < text.length) lines.push({ text: text.slice(start), line });
+  return lines;
 }
-function parseRequirements(text) {
-  const deps = [];
-  const indexes = [];
-  const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const start = i + 1;
-    let part = withoutComment(lines[i].replace(/\r$/, ""));
-    const parts = [];
-    while (part.endsWith("\\")) {
-      parts.push(withoutBackslashes(part));
-      if (i + 1 >= lines.length) {
-        part = "";
-        break;
-      }
-      i++;
-      part = withoutComment(lines[i].replace(/\r$/, ""));
+function withoutComment(text) {
+  for (let at = text.indexOf("#"); at !== -1; at = text.indexOf("#", at + 1)) {
+    if (at === 0 || isSpace2(text.charCodeAt(at - 1))) return text.slice(0, at);
+  }
+  return text;
+}
+function pipLines(text) {
+  const lines = [];
+  let parts = [];
+  let start = 1;
+  const finish3 = () => lines.push({ text: strip(withoutComment(parts.join(""))), line: start });
+  for (const { text: raw, line } of physicalLines(text)) {
+    const comment = strip(raw).startsWith("#");
+    if (parts.length === 0) start = line;
+    if (raw.endsWith("\\") && !comment) {
+      parts.push(withoutBackslashes(raw));
+      continue;
     }
-    parts.push(part);
-    const t = parts.join("").trim();
+    parts.push(comment ? "" : raw);
+    finish3();
+    parts = [];
+  }
+  if (parts.length > 0) finish3();
+  return lines;
+}
+function readIndex2(url, line, into) {
+  const allowed = isAllowedRegistryUrl(url, REGISTRY_HOSTS.pypi);
+  into.indexes.push({ url, line, allowed, ...VARIABLE.test(url) ? { variable: true } : {} });
+}
+function readInclude(file, include, line, into) {
+  const variable = VARIABLE.test(file);
+  if (!variable && locationKind(file) !== "url") return;
+  const allowed = isAllowedRegistryUrl(file, REGISTRY_HOSTS.pypi);
+  into.indexes.push({ url: file, line, allowed, include, ...variable ? { variable: true } : {} });
+}
+function readRequirement(text, line, into, editable = false) {
+  const dep = fileRequirement(
+    text,
+    line,
+    editable ? parseEditable : (t, at) => parseRequirement(t, at, "requirements")
+  );
+  if (dep !== null) into.deps.push(dep);
+}
+function readAsPip(text) {
+  const into = { deps: [], indexes: [] };
+  for (const { text: t, line } of pipLines(text)) {
     if (t === "") continue;
     if (t.startsWith("-")) {
       const read2 = optionLine(t);
       if (read2 === null) return null;
-      for (const url of read2.indexes) indexes.push({ url, line: start, allowed: isAllowedRegistryUrl(url) });
-      for (const editable of read2.editables) {
-        const dep2 = parseRequirement(editable, start, "requirements");
-        if (dep2 !== null) deps.push(dep2);
-      }
+      for (const url of read2.indexes) readIndex2(url, line, into);
+      for (const { file, of } of read2.includes) readInclude(file, of, line, into);
+      for (const editable of read2.editables) readRequirement(editable, line, into, true);
+      if (read2.variable) into.deps.push(variableLine(t, line));
       continue;
     }
-    const options = t.search(/[ \t]--?[a-z]/);
-    const dep = parseRequirement(options === -1 ? t : t.slice(0, options), start, "requirements");
-    if (dep !== null) deps.push(dep);
+    const hashes = t.search(/[ \t]--hash/);
+    const onlyHashes = hashes !== -1 && /^(?:[ \t]+--hash(?:=|[ \t]+)\w+:\w+)+$/.test(t.slice(hashes));
+    const options = t.indexOf(" -");
+    const end = onlyHashes && (options === -1 || hashes < options) ? hashes : options;
+    readRequirement(end === -1 ? t : t.slice(0, end), line, into);
   }
-  return { ecosystem: "pypi", deps, indexes };
+  return into;
 }
+var isLineEnd = (c) => c === 10 || c === 13;
+var isBlank8 = (c) => c === 32 || c === 9;
+function uvUnquoted(text) {
+  if (!/['"\\]/.test(text)) return text;
+  const out = [];
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === quote) quote = null;
+    else if (quote === null && (c === "'" || c === '"')) quote = c;
+    else if (c === "\\" && quote !== "'") {
+      const next = text[++i];
+      if (next === void 0) return quote === null ? out.join("") : text;
+      if (quote !== null && !/["\\`$]/.test(next)) out.push(c);
+      out.push(next);
+    } else out.push(c);
+  }
+  return quote === null ? out.join("") : text;
+}
+function withoutConfig(text) {
+  const at = text.indexOf(" -C ");
+  if (at === -1 || /[/\\%]/.test(text.slice(at))) return text;
+  const isUrl = locationKind(text) !== null || leadingName(strip(text)).rest.startsWith("@");
+  const isPath = !isUrl && /^(?:\.|[^ \t]*[/\\])/.test(text);
+  if ((isUrl || isPath) && VARIABLE.test(text.slice(at))) return text;
+  return isPath && isArchive(uvLocation(text)) ? text : text.slice(0, at);
+}
+function readAsUv(text) {
+  const into = { deps: [], indexes: [] };
+  let at = 0;
+  let line = 1;
+  let counted2 = 0;
+  const eat = (word) => {
+    if (!text.startsWith(word, at)) return false;
+    at += word.length;
+    return true;
+  };
+  const eatWhile = (accept) => {
+    while (at < text.length && accept(text.charCodeAt(at))) at++;
+  };
+  const eatBlanks = () => {
+    const start = at;
+    eatWhile(isBlank8);
+    while (eat("\\\n") || eat("\\\r\n") || eat("\\\r")) eatWhile(isBlank8);
+    return at > start;
+  };
+  const eatSeparator = () => {
+    if (eat("=")) return true;
+    const start = at;
+    eatWhile(isUvSpace);
+    return at > start;
+  };
+  const value = (accept) => {
+    if (!eatSeparator()) return null;
+    const start = at;
+    eatWhile(accept);
+    return strip(text.slice(start, at)) || null;
+  };
+  const inLine = (c) => !isLineEnd(c);
+  const inValue = (c) => !isLineEnd(c) && c !== 35;
+  const lineValue = () => {
+    const given = value(inValue);
+    return given === null ? null : strip(uvUnquoted(given));
+  };
+  const requirement = (first, editable) => {
+    const start = at;
+    let end = at;
+    let hashes = false;
+    for (; ; ) {
+      eatWhile((c) => !isLineEnd(c) && !isBlank8(c) && c !== 92);
+      end = at;
+      if (at >= text.length || isLineEnd(text.charCodeAt(at))) break;
+      if (!eatBlanks()) at++;
+      else if (text.startsWith("--", at)) {
+        hashes = true;
+        break;
+      } else if (text[at] === "#") {
+        eatWhile(inLine);
+        break;
+      }
+    }
+    const written = text.slice(start, end).replace(/\\(?:\r\n|\r|\n)/g, "");
+    const cut2 = withoutConfig(written);
+    readRequirement(editable ? uvLocation(cut2) : cut2, first, into, editable);
+    if (!hashes) return true;
+    if (!eat("--hash")) return false;
+    do {
+      if (value((c) => !isUvSpace(c)) === null) return false;
+      eatBlanks();
+    } while (eat("--hash"));
+    return true;
+  };
+  const eatOption = (name) => {
+    const after = text.charCodeAt(at + name.length);
+    const ends = Number.isNaN(after) || isUvSpace(after) || after === 61 || after === 35;
+    return ends && eat(name);
+  };
+  const statement = (first) => {
+    const constraints = eat("-c") || eat("--constraint");
+    if (constraints || eat("-r") || eat("--requirement")) {
+      const file = lineValue();
+      if (file !== null) readInclude(file, constraints ? "constraints" : "requirements", first, into);
+      return file !== null;
+    }
+    if (eat("-e") || eat("--editable")) return eatSeparator() && requirement(first, true);
+    const links = eat("--find-links") || eat("-f");
+    if (links || eat("-i") || eat("--index-url") || eat("--extra-index-url")) {
+      const url = lineValue();
+      if (url === null || url === "" && !links) return false;
+      readIndex2(url, first, into);
+      return true;
+    }
+    if (eatOption("--no-index") || eat("--require-hashes")) return true;
+    if (eat("--no-binary") || eat("--only-binary")) return lineValue() !== null;
+    if (/[A-Za-z0-9./$]/.test(text[at])) return requirement(first, false);
+    if (["--prefer-binary", "--pre", "--trusted-host", "--use-feature"].some(eatOption)) {
+      eatWhile(inValue);
+      return true;
+    }
+    return false;
+  };
+  for (; ; ) {
+    eatBlanks();
+    while (at < text.length && (isLineEnd(text.charCodeAt(at)) || text[at] === "#")) {
+      if (text[at] === "#") eatWhile(inLine);
+      else at++;
+      eatBlanks();
+    }
+    if (at >= text.length) return into;
+    for (; counted2 < at; counted2++) if (text.charCodeAt(counted2) === 10) line++;
+    if (statement(line)) continue;
+    do {
+      eatWhile(inLine);
+    } while (text[at - 1] === "\\" && (eat("\r\n") || eat("\r") || eat("\n")));
+  }
+}
+var WORD_CODECS = /^(?:arabic|charmap|chinese|cpgr|cpis|cyrillic(?:asian)?|greek|hebrew|korean|thai|latin|(?:us|cs)?ascii|us|csisolatin(?:arabic|cyrillic|greek|hebrew)|ebcdiccp(?:be|ca|ch|he|nl|us|wt)|euc(?:cn|jp|kr)|gbk|hkscs|hz(?:gb)?|idna|isoceltic|johab|mac(?:arabic|cent(?:ral)?euro(?:pe)?|croatian|cyrillic|farsi|greek|iceland|intosh|roman(?:ian)?|turkish)|xmac(?:japanese|korean|(?:simp|trad)chinese)|mskanji|palmos|punycode|(?:raw)?unicodeescape|ruscii|(?:cs)?shiftjis|sjis|uhc|ujis|undefined|unicode(?:big|little)unmarked|mbcs|ansi|dbcs|oem)$/;
+var ASCII_CODECS = /^(?:(?:us)?ascii|latin[19]?|l[19]|(?:iso)?8859\d{0,2}|(?:cp|windows)?125[0-8]|gb(?:k|2312|18030)|cp936|big5|euc(?:cn|jp|kr)|koi8[ru])$/;
+function declaresOtherEncoding(text) {
+  if (text.charCodeAt(0) === 65279) return false;
+  for (const line of text.split("\n", 2)) {
+    const name = line.startsWith("#") ? /coding[:=][ \t\r\f\v]*([-\w.]+)/.exec(line)?.[1] : void 0;
+    if (name === void 0) continue;
+    const codec = name.toLowerCase().replace(/[-_.]/g, "");
+    if (/^(?:utf8|utf8sig|u8|utf|cp65001)$/.test(codec)) return false;
+    if (!/\d/.test(codec) && !WORD_CODECS.test(codec)) return false;
+    if (!ASCII_CODECS.test(codec)) return true;
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 127) return true;
+    return false;
+  }
+  return false;
+}
+function parseRequirements(text, atBase = false) {
+  if (!atBase && declaresOtherEncoding(text)) return null;
+  const body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+  const pip = readAsPip(body);
+  if (pip === null) return null;
+  const uv = readAsUv(body);
+  const identity = (dep) => dep.kind === "registry" && dep.variable === void 0 ? dep.name : `${dep.name}\0${dep.kind}\0${dep.spec}\0${dep.url ?? ""}\0${dep.variable ?? ""}`;
+  const known2 = new Set(pip.deps.map(identity));
+  const knownIndexes = new Set(pip.indexes.map(indexIdentity));
+  const deps = uv.deps.filter((dep) => !known2.has(identity(dep)));
+  return {
+    ecosystem: "pypi",
+    deps: [...pip.deps, ...deps.map((dep) => ({ ...dep, key: `${dep.name}\0uv` }))],
+    indexes: [...pip.indexes, ...uv.indexes.filter((option) => !knownIndexes.has(indexIdentity(option)))]
+  };
+}
+var indexIdentity = (option) => `${option.include ?? "index"}:${option.url}`;
 function requirementStrings(value) {
   if (value === void 0 || value.type !== "array") return [];
   return value.items.flatMap((item) => item.type === "string" ? [{ text: item.value, line: item.line }] : []);
@@ -36062,7 +36366,12 @@ function parsePyproject(text) {
   const indexes = [];
   const index = (value, table) => {
     if (value?.type !== "string") return;
-    indexes.push({ url: value.value, line: value.line, allowed: isAllowedRegistryUrl(value.value), table });
+    indexes.push({
+      url: value.value,
+      line: value.line,
+      allowed: isAllowedRegistryUrl(value.value, REGISTRY_HOSTS.pypi),
+      table
+    });
   };
   for (const path of [
     ["tool", "poetry", "source"],
@@ -36436,12 +36745,12 @@ var SEVERITY = {
   D04: "block",
   D05: "block"
 };
-function parseFile(kind, text) {
+function parseFile(kind, text, side) {
   switch (kind.format) {
     case "package-json":
       return parseNpmManifest(text);
     case "requirements":
-      return parseRequirements(text);
+      return parseRequirements(text, side === "base");
     case "pyproject":
       return parsePyproject(text);
     case "package-lock":
@@ -36473,6 +36782,7 @@ var ARTIFACT_WORDS = {
   archive: "a tool archive URL outside the allowed registries"
 };
 var JSR_WORDS = "the JSR registry, outside the allowed registries";
+var VARIABLE_WORDS = "an environment variable, so the file does not say what is installed";
 function nameFields(ecosystem, name, version2) {
   return {
     ...name !== null && isReportableName(ecosystem, name) ? { name } : {},
@@ -36546,7 +36856,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       if ("unavailable" in index) got = "unavailable";
       else {
         const text = index.files.get(path);
-        got = text === void 0 ? index.dropped.get(path) ?? "missing" : parseFile(kind, text) ?? "unparsable";
+        got = text === void 0 ? index.dropped.get(path) ?? "missing" : parseFile(kind, text, side) ?? "unparsable";
       }
       cache[side].set(path, got);
     }
@@ -36588,8 +36898,16 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
     for (const dep of [...changes.added, ...changes.changed]) {
-      const onPrivateHost = onAllowedHost(dep.url) && !isAllowedRegistryUrl(dep.url ?? "");
-      if (dep.kind !== "registry" && isOffRegistry(dep.kind, dep.allowedUrl === true || onPrivateHost)) {
+      const was = changes.was.get(dep);
+      if (was !== void 0 && sameSource(was, dep)) continue;
+      const url = dep.url ?? "";
+      const onRegistry2 = dep.allowedUrl === true && isPlainRegistryUrl(url, REGISTRY_HOSTS[eco]);
+      const onRunsHost = onAllowedHost(dep.url) && (dep.allowedUrl === true || !isAllowedRegistryUrl(url));
+      if (dep.variable !== void 0) {
+        analysis.signals.push(
+          signal("D05", eco, path, dep.line, `declared with ${VARIABLE_WORDS}`, manifestNames(eco, dep))
+        );
+      } else if (dep.kind !== "registry" && isOffRegistry(dep.kind, onRegistry2 || onRunsHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
         const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
         analysis.signals.push(
@@ -36597,20 +36915,28 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         );
       }
     }
-    const baseIndexes = new Set((base?.indexes ?? []).map((option) => option.url));
+    const baseIndexes = new Set((base?.indexes ?? []).map(indexIdentity));
     for (const option of head.indexes) {
-      if (!option.allowed && !onAllowedHost(option.url) && !baseIndexes.has(option.url)) {
-        const where = option.table === void 0 ? "" : ` in ${option.table}`;
-        analysis.signals.push(
-          signal("D05", eco, path, option.line, `adds a package index outside the allowed registries${where}`)
-        );
-      }
+      const onHost = option.allowed || onAllowedHost(option.url);
+      const wider = option.include === "constraints" ? indexIdentity({ ...option, include: "requirements" }) : "";
+      if (onHost && option.variable !== true) continue;
+      if (baseIndexes.has(indexIdentity(option)) || baseIndexes.has(wider)) continue;
+      const what = option.include === void 0 ? "adds a package index" : "includes a requirements file";
+      const where = option.table === void 0 ? "" : ` in ${option.table}`;
+      const detail = onHost ? `${what} with ${VARIABLE_WORDS}` : `${what} outside the allowed registries${where}`;
+      analysis.signals.push(signal("D05", eco, path, option.line, detail));
     }
     const locks = [];
     const onRegistry = [];
     for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
     for (const [dep, was] of changes.was) {
       analysis.added.push({ ecosystem: eco, dep, path, locks, changed: { was, onRegistry } });
+    }
+    if (kind.format === "pyproject") {
+      const known2 = new Set(head.deps);
+      for (const dep of changes.added) known2.delete(dep);
+      for (const [dep, was] of changes.was) if (was.kind !== "registry") known2.delete(dep);
+      for (const dep of movedToPublic(path, [...known2])) analysis.added.push({ ecosystem: eco, dep, path, locks });
     }
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
     if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
@@ -36688,6 +37014,40 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         signal("D05", "npm", path, dep.line, `declared from ${KIND_WORDS.file}${field}`, manifestNames("npm", dep))
       );
     }
+  }
+  function movedToPublic(path, declared) {
+    const moved = /* @__PURE__ */ new Set();
+    for (const lockPath of candidateLockfiles(path, "pypi", "pyproject", tracked)) {
+      const lockKind = classifyDependencyFile(lockPath);
+      const change = byPath.get(lockPath);
+      if (lockKind === null || change === void 0) continue;
+      const name = lockPath.slice(lockPath.lastIndexOf("/") + 1);
+      const from = change.status === "added" ? joinPath(dirOf(byPath.get(path)?.oldPath ?? path), name) : change.oldPath;
+      const wasThere = diff.some((file) => file.status !== "added" && file.oldPath === from);
+      if (!wasThere || classifyDependencyFile(from)?.format !== lockKind.format) continue;
+      const now = read2("head", lockPath, lockKind);
+      const was = read2("base", from, lockKind, change.status !== "added");
+      if (now === null || was === null) continue;
+      const before = pypiSources(was);
+      for (const [name2, at] of pypiSources(now)) {
+        if (at.public && before.get(name2)?.off === true && !before.get(name2)?.public) moved.add(name2);
+      }
+    }
+    return declared.filter(
+      (dep) => dep.named && dep.kind === "registry" && dep.section !== BUILD_REQUIRES_SECTION && moved.delete(normalizePypiName(dep.name))
+    );
+  }
+  function pypiSources(lock) {
+    const sources2 = /* @__PURE__ */ new Map();
+    for (const entry of lock.entries) {
+      if (entry.name === null || entry.source.kind === "registry") continue;
+      const name = normalizePypiName(entry.name);
+      const at = sources2.get(name) ?? { public: false, off: false };
+      if (entry.source.kind === "url" && publicPackageOf("pypi", entry.source.text, name) !== null) at.public = true;
+      else at.off = true;
+      sources2.set(name, at);
+    }
+    return sources2;
   }
   function mayGovern(lockPath, lock, path) {
     return governs(lockPath, lock, path) !== false || lock?.importers === null && lock.format !== "yarn-berry";
@@ -36778,8 +37138,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     analysis.checked += changes.added.length + changes.changed.length;
     for (const entry of changes.sourceNew) {
       const source = entry.source;
-      const privateHost = source.kind === "url" && !source.allowed && onAllowedHost(source.text);
-      const off = !privateHost && (source.kind === "url" && !source.allowed || source.kind === "git" || source.kind === "file") ? source.kind : null;
+      const onHost = source.kind === "url" && (source.allowed && isAllowedRegistryUrl(source.text, REGISTRY_HOSTS[eco]) || onAllowedHost(source.text));
+      const off = !onHost && (source.kind === "url" || source.kind === "git" || source.kind === "file") ? source.kind : null;
       const artifact = off === null ? entry.artifacts?.find((file) => !file.allowed && !onAllowedHost(file.url)) : void 0;
       if (off === null && artifact === void 0) continue;
       analysis.signals.push(
@@ -37096,7 +37456,7 @@ function shannonEntropy(text) {
   return bits;
 }
 var isKeyChar = (c) => c !== void 0 && (isUpper2(c) || isLower2(c) || isDigit3(c) || c === "_" || c === "." || c === "-");
-var isBlank8 = (c) => c === " " || c === "	";
+var isBlank9 = (c) => c === " " || c === "	";
 var isQuote = (c) => c === '"' || c === "'";
 var isLineBreak = (c) => c === "\n" || c === "\r";
 var BARE_STOPS = /* @__PURE__ */ new Set([" ", "	", ",", ";", "#", "}", '"', "'"]);
@@ -37130,7 +37490,7 @@ function readValue(text, from) {
 function skipBlanks5(text, from) {
   let i = from;
   const limit = Math.min(text.length, from + MAX_GAP_CHARS);
-  while (i < limit && isBlank8(text[i])) i++;
+  while (i < limit && isBlank9(text[i])) i++;
   return i;
 }
 var isKeyCode = (c) => c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c === 95 || c === 46 || c === 45;
@@ -37516,7 +37876,7 @@ var MAX_POLICY_PHRASES = 100;
 function isDropped(code2) {
   return code2 === 173 || code2 >= 8203 && code2 <= 8205 || code2 === 8288 || code2 === 65279;
 }
-function isSpace2(code2) {
+function isSpace3(code2) {
   return code2 >= 9 && code2 <= 13 || code2 === 32 || code2 === 133 || code2 === 160 || code2 === 5760 || code2 >= 8192 && code2 <= 8202 || code2 === 8232 || code2 === 8233 || code2 === 8239 || code2 === 8287 || code2 === 12288;
 }
 function normalizeForPhrases(text) {
@@ -37525,7 +37885,7 @@ function normalizeForPhrases(text) {
   for (let i = 0; i < text.length; i++) {
     const code2 = text.charCodeAt(i);
     if (isDropped(code2)) continue;
-    if (isSpace2(code2)) {
+    if (isSpace3(code2)) {
       pendingSpace = out.length > 0;
       continue;
     }
@@ -38531,12 +38891,12 @@ var CANONICAL_NAMES = [
 function isGitattributesPath(path) {
   return foldCase(path.slice(path.lastIndexOf("/") + 1)) === ".gitattributes" && !isDefaultExemptPath(path);
 }
-var isBlank9 = (ch) => ch === " " || ch === "	" || ch === "\r";
+var isBlank10 = (ch) => ch === " " || ch === "	" || ch === "\r";
 function wordsOf(line) {
   const words = [];
   let start = -1;
   for (let i = 0; i < line.length; i++) {
-    if (!isBlank9(line[i])) {
+    if (!isBlank10(line[i])) {
       if (start === -1) start = i;
     } else if (start !== -1) {
       words.push(line.slice(start, i));
@@ -38551,7 +38911,7 @@ function encodes(word) {
 }
 function encodedPattern(line) {
   let from = 0;
-  while (isBlank9(line[from])) from++;
+  while (isBlank10(line[from])) from++;
   if (from === line.length || line[from] === "#") return void 0;
   if (line[from] === '"') {
     if (line.includes("\\", from)) {
@@ -47131,7 +47491,7 @@ var ARGUMENT_CHARS = 200;
 var MAX_TRIM = 64;
 var CLOSERS2 = { ")": "(", "]": "[", "}": "{" };
 var isIdentifierChar = (code2) => code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95 || code2 === 36;
-var isBlank10 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
+var isBlank11 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
 function wordBefore(body, at, word) {
   const start = at - word.length;
   if (start < 0 || !body.startsWith(word, start)) return false;
@@ -47169,9 +47529,9 @@ function argumentText(body, start, end) {
 }
 function subjectOf(body, start, end) {
   let from = start;
-  while (from < end && from - start < MAX_TRIM && isBlank10(body.charCodeAt(from))) from++;
+  while (from < end && from - start < MAX_TRIM && isBlank11(body.charCodeAt(from))) from++;
   let to = end;
-  while (to > from && end - to < MAX_TRIM && isBlank10(body.charCodeAt(to - 1))) to--;
+  while (to > from && end - to < MAX_TRIM && isBlank11(body.charCodeAt(to - 1))) to--;
   return {
     head: body.slice(from, Math.min(to, from + SUBJECT_HEAD_CHARS)).trim(),
     tail: body.slice(Math.max(from, to - SUBJECT_TAIL_CHARS), to).trim()
@@ -47611,10 +47971,10 @@ function withAffixPairs(labels, body) {
 var MAX_LITERAL = 200;
 var isWord = (code2) => code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95 || code2 === 36;
 var isDigit5 = (code2) => code2 >= 48 && code2 <= 57;
-var isSpace3 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
+var isSpace4 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
 function skipSpaces2(text, at) {
   let i = at;
-  while (i < text.length && isSpace3(text.charCodeAt(i))) i++;
+  while (i < text.length && isSpace4(text.charCodeAt(i))) i++;
   return i;
 }
 function digitsEnd(text, at) {
@@ -47747,7 +48107,7 @@ function endsAssert(text, at) {
 }
 function pyAssert(text, p) {
   const after = p + "assert".length;
-  if (after >= text.length || !isSpace3(text.charCodeAt(after))) return false;
+  if (after >= text.length || !isSpace4(text.charCodeAt(after))) return false;
   const start = skipSpaces2(text, after);
   const firstEnd = literalEnd2(text, start, "py");
   if (firstEnd === -1) return false;
@@ -49048,7 +49408,7 @@ function tooDeep2(sourceFile) {
   }
   return false;
 }
-function strip(node) {
+function strip2(node) {
   let current = node;
   for (let step = 0; step < WRAPPERS_STEP_LIMIT; step++) {
     if (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current)) {
@@ -49104,13 +49464,13 @@ var JsConfigReader = class {
   }
   /** A value: a literal as itself, a top-level `const` name as what it holds, anything else opaque. */
   value(expression, depth, hops) {
-    const node = strip(expression);
+    const node = strip2(expression);
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
       return { type: "string", value: node.text };
     if (ts.isNumericLiteral(node)) return { type: "number", value: Number(node.text) };
-    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(strip(node.operand))) {
-      return { type: "number", value: -Number(strip(node.operand).text) };
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(strip2(node.operand))) {
+      return { type: "number", value: -Number(strip2(node.operand).text) };
     }
     if (node.kind === ts.SyntaxKind.TrueKeyword) return { type: "boolean", value: true };
     if (node.kind === ts.SyntaxKind.FalseKeyword) return { type: "boolean", value: false };
@@ -49166,7 +49526,7 @@ var JsConfigReader = class {
     let hops = 0;
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
     for (let step = 0; step < WRAPPERS_STEP_LIMIT; step++) {
-      node = strip(node);
+      node = strip2(node);
       if (ts.isIdentifier(node)) {
         const init = this.consts.get(node.text);
         if (init === void 0 || hops >= MAX_CONFIG_IDENT_HOPS) return this.opaque(node);
@@ -52481,21 +52841,21 @@ function patternMatcher(pattern) {
   if (segments.length === 1) return (path) => basenameOf(path) === pattern;
   return (path) => path === pattern;
 }
-function isBlank11(ch) {
+function isBlank12(ch) {
   return ch === " " || ch === "	" || ch === "\r";
 }
 function trimBlanks2(text) {
   let start = 0;
   let end = text.length;
-  while (start < end && isBlank11(text[start])) start++;
-  while (end > start && isBlank11(text[end - 1])) end--;
+  while (start < end && isBlank12(text[start])) start++;
+  while (end > start && isBlank12(text[end - 1])) end--;
   return text.slice(start, end);
 }
 function splitBlanks(line) {
   const tokens2 = [];
   let start = -1;
   for (let i = 0; i <= line.length; i++) {
-    if (i === line.length || isBlank11(line[i])) {
+    if (i === line.length || isBlank12(line[i])) {
       if (start >= 0) tokens2.push(line.slice(start, i));
       start = -1;
     } else if (start < 0) {
@@ -53111,7 +53471,7 @@ function check(input) {
 var NO_ATTRS = /* @__PURE__ */ new Map();
 var ENTITY_WINDOW = 10;
 var NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-function isSpace4(char) {
+function isSpace5(char) {
   return char === " " || char === "	" || char === "\n" || char === "\r";
 }
 function isQuote2(char) {
@@ -53166,7 +53526,7 @@ function parseTag(body) {
     return name2 === "" ? void 0 : { type: "end", name: name2 };
   }
   let end = body.length;
-  while (end > 0 && isSpace4(body.charAt(end - 1))) end--;
+  while (end > 0 && isSpace5(body.charAt(end - 1))) end--;
   const selfClosing = end > 0 && body.charAt(end - 1) === "/";
   if (selfClosing) end--;
   const name = readName(body, 0);
@@ -53175,26 +53535,26 @@ function parseTag(body) {
 }
 function readName(body, from) {
   let i = from;
-  while (i < body.length && !isSpace4(body.charAt(i)) && body.charAt(i) !== "/") i++;
+  while (i < body.length && !isSpace5(body.charAt(i)) && body.charAt(i) !== "/") i++;
   return body.slice(from, i);
 }
 function parseAttributes(body, from, end) {
   let attrs;
   let i = from;
   while (i < end) {
-    while (i < end && isSpace4(body.charAt(i))) i++;
+    while (i < end && isSpace5(body.charAt(i))) i++;
     const nameStart = i;
-    while (i < end && !isSpace4(body.charAt(i)) && body.charAt(i) !== "=") i++;
+    while (i < end && !isSpace5(body.charAt(i)) && body.charAt(i) !== "=") i++;
     const name = body.slice(nameStart, i);
-    while (i < end && isSpace4(body.charAt(i))) i++;
+    while (i < end && isSpace5(body.charAt(i))) i++;
     if (body.charAt(i) !== "=" || i >= end) {
       continue;
     }
     i++;
-    while (i < end && isSpace4(body.charAt(i))) i++;
+    while (i < end && isSpace5(body.charAt(i))) i++;
     const quote = body.charAt(i);
     if (!isQuote2(quote) || i >= end) {
-      while (i < end && !isSpace4(body.charAt(i))) i++;
+      while (i < end && !isSpace5(body.charAt(i))) i++;
       continue;
     }
     const close = body.indexOf(quote, i + 1);
@@ -53282,7 +53642,7 @@ function scanXml(text, onEvent, options = {}) {
 // ../core/src/coverage/detect.ts
 var DETECTION_WINDOW = 1024;
 var DETECTION_PREFIX = 1 + DETECTION_WINDOW + 1;
-function isSpace5(char) {
+function isSpace6(char) {
   return char === " " || char === "	" || char === "\n" || char === "\r";
 }
 function detectCoverageFormat(text) {
@@ -53290,7 +53650,7 @@ function detectCoverageFormat(text) {
   const end = start + DETECTION_WINDOW;
   const window = text.slice(start, end);
   let first = 0;
-  while (first < window.length && isSpace5(window.charAt(first))) first++;
+  while (first < window.length && isSpace6(window.charAt(first))) first++;
   if (first === window.length) return end >= text.length ? "empty" : "unknown";
   if (window.startsWith("TN:", first) || window.startsWith("SF:", first)) return "lcov";
   if (window.charAt(first) !== "<") return "unknown";

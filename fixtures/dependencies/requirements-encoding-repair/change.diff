@@ -1,0 +1,18 @@
+diff --git a/requirements.txt b/requirements.txt
+index 605e303..f06886d 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1,4 +1,4 @@
+-# -*- coding: latin-1 -*-
+ # café
+ requests==2.32.3
+ corp-tool==1.0
++fresh-name==1.0
+diff --git a/requirements/prose.txt b/requirements/prose.txt
+new file mode 100644
+index 0000000..001c14a
+--- /dev/null
++++ b/requirements/prose.txt
+@@ -0,0 +1,2 @@
++# pair-coding: Ann
++idna==3.7

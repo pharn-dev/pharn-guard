@@ -1,0 +1,5 @@
+./a;b/pkg
+./pkg[x]
+vendor/pkg ; python_version > '3'
+-e ./pkg[x]
+./x.tar.gz.d

@@ -1,55 +1,160 @@
 import { normalizePypiName } from "./names.js";
 import { parseTomlDocument, type TomlTableValue, type TomlValue, valueAt } from "./toml.js";
 import type { IndexOption, ManifestDependency, ParsedManifest, SourceKind } from "./types.js";
-import { isAllowedRegistryUrl, isPlainRegistryUrl, requirementUrl } from "./urls.js";
+import { isAllowedRegistryUrl, isArchiveName, isPlainRegistryUrl, REGISTRY_HOSTS, requirementUrl } from "./urls.js";
 
-const VCS_PREFIXES = ["git+", "hg+", "svn+", "bzr+"];
-const ARCHIVE_SUFFIXES = [".whl", ".tar.gz", ".tgz", ".zip", ".tar.bz2"];
+const VCS = ["git", "hg", "svn", "bzr"];
 
 const isNameChar = (c: string) =>
   (c >= "A" && c <= "Z") || (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c === "." || c === "_" || c === "-";
 
-/** Where a Python direct reference points: a VCS location, an http(s) URL (allowed when plain and on a registry host) or a local file. */
-function urlKind(url: string): { kind: SourceKind; allowedUrl?: boolean } {
-  const lower = url.toLowerCase();
-  if (VCS_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
-  if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowedUrl: isPlainRegistryUrl(url) };
-  }
-  return { kind: "file" };
+/**
+ * Whether a code unit is white space to Python's `str.strip` and `\s`, which is also all of it to uv (Rust). JavaScript's
+ * `trim` differs: it keeps U+001C to U+001F and U+0085, and cuts U+FEFF, which neither tool does.
+ */
+const isSpace = (c: number) =>
+  (c >= 0x09 && c <= 0x0d) ||
+  (c >= 0x1c && c <= 0x20) ||
+  c === 0x85 ||
+  c === 0xa0 ||
+  c === 0x1680 ||
+  (c >= 0x2000 && c <= 0x200a) ||
+  c === 0x2028 ||
+  c === 0x2029 ||
+  c === 0x202f ||
+  c === 0x205f ||
+  c === 0x3000;
+
+/** The text without the white space (`isSpace`) at its start and end. */
+function strip(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isSpace(text.charCodeAt(start))) start++;
+  while (end > start && isSpace(text.charCodeAt(end - 1))) end--;
+  return text.slice(start, end);
 }
 
-const isArchive = (text: string) => ARCHIVE_SUFFIXES.some((suffix) => text.toLowerCase().endsWith(suffix));
+/**
+ * The kind of a Python location, by its scheme, or null when the text has none a tool knows. The scheme is read as
+ * Python's `urlsplit` and URL parsers read it: without the tabs and line ends in the text and the control characters
+ * before it. `https:host/x`, with no `//`, has one too.
+ */
+function locationKind(text: string): "git" | "url" | "file" | null {
+  let start = 0;
+  while (start < text.length && text.charCodeAt(start) <= 0x20) start++;
+  // A scheme is short: the characters dropped from it are looked for up to the first other one that cannot be in it.
+  let scheme = "";
+  let at = start;
+  for (; at < text.length && scheme.length < 32; at++) {
+    const c = text[at] as string;
+    if (c === "\t" || c === "\r" || c === "\n") continue;
+    if (!isNameChar(c) && c !== "+") break;
+    scheme += c.toLowerCase();
+  }
+  if (text[at] !== ":") return null;
+  if (VCS.some((vcs) => scheme.startsWith(`${vcs}+`))) return "git";
+  if (scheme === "file") return "file";
+  return ["http", "https", "ftp"].includes(scheme) || text.startsWith("://", at) ? "url" : null;
+}
+
+/** Where a Python direct reference points: a VCS location, a URL (allowed when plain and on a registry host) or a local file. */
+function urlKind(url: string): { kind: SourceKind; allowedUrl?: boolean } {
+  const kind = locationKind(url) ?? "file";
+  return kind === "url" ? { kind, allowedUrl: isPlainRegistryUrl(url) } : { kind };
+}
+
+/** White space to uv (Rust's `char::is_whitespace`): `isSpace` without U+001C to U+001F. */
+const isUvSpace = (c: number) => isSpace(c) && !(c >= 0x1c && c <= 0x1f);
+
+/** Whether a path names an archive pip or uv installs: its last segment, with `.` and `..` resolved. */
+function endsInArchive(path: string): boolean {
+  const segments: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "..") segments.pop();
+    else if (part !== "" && part !== ".") segments.push(part);
+  }
+  return isArchiveName(segments.at(-1) ?? "");
+}
+
+/**
+ * Whether a path names an archive, with a `[extra]` at its end cut off first (also one after a slash: `x.whl/[a]`), as a
+ * whole or without the `#fragment` uv cuts off.
+ */
+function isArchive(path: string): boolean {
+  const extras = path.endsWith("]") ? path.lastIndexOf("[") : -1;
+  const file = extras > 0 ? strip(path.slice(0, extras)) : path;
+  const fragment = file.indexOf("#");
+  return endsInArchive(file) || (fragment !== -1 && endsInArchive(file.slice(0, fragment)));
+}
+
+/**
+ * A location without its marker, as uv ends it: at white space that a `;`, a `#` or the end follows, or before a `;` or
+ * `#` that white space follows, and never inside `[…]`. Any other `;` is part of the path.
+ */
+function uvLocation(text: string): string {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0x5b) depth++;
+    else if (c === 0x5d) depth = Math.max(0, depth - 1);
+    if (depth > 0) continue;
+    if (isUvSpace(c)) {
+      let next = i + 1;
+      while (next < text.length && isUvSpace(text.charCodeAt(next))) next++;
+      if (next === text.length || text[next] === ";" || text[next] === "#") return text.slice(0, i);
+      i = next - 1;
+    } else if ((text[i + 1] === ";" || text[i + 1] === "#") && isUvSpace(text.charCodeAt(i + 2))) {
+      return text.slice(0, i + 1);
+    }
+  }
+  return text;
+}
+
+/**
+ * What a requirement with no scheme and no `name @` is when a tool takes it for a path: a local archive, also a bare
+ * `x-1.0.tar.gz`, where pip ends the path (at the first `;`) or where uv does; or a directory. Null for one with a name.
+ */
+function localPath(text: string): "archive" | "directory" | null {
+  const semicolon = text.indexOf(";");
+  const path = strip(semicolon === -1 ? text : text.slice(0, semicolon));
+  if (isArchive(path) || isArchive(uvLocation(text))) return "archive";
+  let at = 0;
+  while (at < path.length && isNameChar(path[at] as string)) at++;
+  return /^[./~\\]/.test(path) || path[at] === "/" || path[at] === "\\" ? "directory" : null;
+}
+
+/** The name a requirement starts with, and what follows it and its `[extras]`. The name is empty when there is none. */
+function leadingName(text: string): { name: string; rest: string } {
+  let at = 0;
+  while (at < text.length && isNameChar(text[at] as string)) at++;
+  let rest = strip(text.slice(at));
+  if (rest.startsWith("[")) {
+    const close = rest.indexOf("]");
+    rest = close === -1 ? "" : strip(rest.slice(close + 1));
+  }
+  return { name: text.slice(0, at), rest };
+}
 
 /**
  * One PEP 508 requirement (or a requirements-file line): `name[extras] spec ; marker`, `name @ url`, a bare URL or VCS
- * location, or a local archive. A local directory (`.`, `./pkg`) is the project or a vendored package and is not a
- * dependency here (null), and so is text with no name.
+ * location, or a local archive. A local directory (`.`, `./pkg`, `vendor/pkg`) is the project or a vendored package and
+ * is not a dependency here (null), and so is text with no name.
  */
 export function parseRequirement(text: string, line: number, section: string): ManifestDependency | null {
-  const t = text.trim();
+  const t = strip(text);
   if (t === "") return null;
-  const lower = t.toLowerCase();
-  const startsWithUrl =
-    VCS_PREFIXES.some((prefix) => lower.startsWith(prefix)) ||
-    lower.startsWith("http://") ||
-    lower.startsWith("https://") ||
-    lower.startsWith("file:");
-  if (startsWithUrl || t.startsWith(".") || t.startsWith("/") || t.startsWith("~")) {
-    if (!startsWithUrl && !isArchive(t)) return null;
+  const location = locationKind(t);
+  const { name, rest } = leadingName(t);
+  const local = location === null && !(name !== "" && rest.startsWith("@")) ? localPath(t) : null;
+  if (local === "directory") return null;
+  if (location !== null || local === "archive") {
     const egg = t.indexOf("#egg=");
-    const name =
-      egg === -1
-        ? ""
-        : (t
-            .slice(egg + 5)
-            .split("&")[0]
-            ?.trim() ?? "");
+    const project = egg === -1 ? "" : strip(t.slice(egg + 5).split("&", 1)[0] as string);
     const url = requirementUrl(t);
-    const kind = startsWithUrl ? urlKind(url) : { kind: "file" as const };
+    const kind = location === null ? { kind: "file" as const } : urlKind(url);
     return {
-      name: name === "" ? t : name,
-      named: name !== "",
+      name: project === "" ? t : project,
+      named: project !== "",
       spec: t,
       section,
       line,
@@ -57,34 +162,81 @@ export function parseRequirement(text: string, line: number, section: string): M
       ...(kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url } : {}),
     };
   }
-  let at = 0;
-  while (at < t.length && isNameChar(t[at] as string)) at++;
-  if (at === 0) return null;
-  const name = t.slice(0, at);
-  let rest = t.slice(at).trimStart();
-  if (rest.startsWith("[")) {
-    const close = rest.indexOf("]");
-    rest = close === -1 ? "" : rest.slice(close + 1).trimStart();
-  }
+  if (name === "") return null;
   const semicolon = rest.indexOf(";");
-  const body = (semicolon === -1 ? rest : rest.slice(0, semicolon)).trim();
+  const body = strip(semicolon === -1 ? rest : rest.slice(0, semicolon));
   if (rest.startsWith("@")) {
-    const reference = rest.slice(1).trim();
+    const reference = strip(rest.slice(1));
     const url = requirementUrl(reference);
     const kind = urlKind(url);
     return {
       name,
       named: true,
-      // Without a marker set off by a space or tab, where PEP 508 ends the URL.
-      spec: reference.split(/[ \t]/, 1)[0] as string,
+      // All of it but the marker: uv takes white space in the middle for a part of the URL, so what follows it counts.
+      spec: uvLocation(reference),
       section,
       line,
       kind: kind.kind,
       ...(kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url } : {}),
     };
   }
-  const spec = body.startsWith("(") && body.endsWith(")") ? body.slice(1, -1).trim() : body;
+  const spec = body.startsWith("(") && body.endsWith(")") ? strip(body.slice(1, -1)) : body;
   return { name, named: true, spec, section, line, kind: "registry" };
+}
+
+/**
+ * The one form of an environment variable pip and uv fill in, in a requirements file: pip anywhere in a line outside a
+ * comment, before it splits the options, uv in a path, a URL and the value of an option. Neither reads `$NAME`,
+ * `%NAME%` or a lower-case name.
+ */
+const VARIABLE = /\$\{[A-Z0-9_]+\}/;
+
+/** A line of which a variable decides what is installed, with no name that is sure. */
+const variableLine = (text: string, line: number): ManifestDependency => ({
+  name: text,
+  named: false,
+  spec: text,
+  section: "requirements",
+  line,
+  kind: "registry",
+  variable: text,
+});
+
+/**
+ * The dependency of a requirement in a requirements file. With an environment variable in it, the line does not say what
+ * is installed (the run picks the value, and in CI a pull request author picks some of them, such as the branch name), so
+ * there is always one, marked `variable`: under the name it starts with, when the variable cannot change that name.
+ */
+function fileRequirement(
+  text: string,
+  line: number,
+  read: (text: string, line: number) => ManifestDependency | null,
+): ManifestDependency | null {
+  const dep = read(text, line);
+  if (!VARIABLE.test(text)) return dep;
+  const t = strip(text);
+  const named = dep !== null && (dep.kind !== "registry" || t[dep.name.length] !== "$");
+  return named ? { ...dep, variable: t } : variableLine(t, line);
+}
+
+/**
+ * The value of an `-e` option. pip reads `git:`, `hg:`, `svn:` and `bzr:` as `git+git:` and so on; a text that is neither
+ * a location nor a `name @ location` is a directory (null).
+ */
+function parseEditable(text: string, line: number): ManifestDependency | null {
+  const dep = parseRequirement(text, line, "requirements");
+  const t = strip(text).toLowerCase();
+  if (dep !== null && VCS.some((vcs) => t.startsWith(`${vcs}:`))) {
+    return {
+      name: dep.name,
+      named: dep.kind === "url" && dep.named,
+      spec: strip(text),
+      section: dep.section,
+      line,
+      kind: "git",
+    };
+  }
+  return dep?.kind === "registry" ? null : dep;
 }
 
 /**
@@ -104,7 +256,7 @@ interface PipOption {
   short: string[];
   long: string[];
   value: boolean;
-  role: "index" | "editable" | "other";
+  role: "index" | "editable" | "requirements" | "constraints" | "other";
   pip: number;
 }
 
@@ -126,8 +278,8 @@ const PIP_OPTIONS: readonly PipOption[] = [
   pipOption(["-i", "--index-url", "--pypi-url"], true, "index"),
   pipOption(["--extra-index-url"], true, "index"),
   pipOption(["--no-index"], false),
-  pipOption(["-c", "--constraint"], true),
-  pipOption(["-r", "--requirement"], true),
+  pipOption(["-c", "--constraint"], true, "constraints"),
+  pipOption(["-r", "--requirement"], true, "requirements"),
   pipOption(["-e", "--editable"], true, "editable"),
   pipOption(["-f", "--find-links"], true, "index"),
   pipOption(["--no-binary"], true),
@@ -210,20 +362,35 @@ function shellWords(text: string): string[] | null {
   return words;
 }
 
+/** What an include brings in: requirements to install (`-r`), or constraints on those installed for another reason (`-c`). */
+type IncludeKind = NonNullable<IndexOption["include"]>;
+
+/** What D05 reads from an option line: the values by role, and whether a variable stands anywhere else on it. */
+interface OptionLine {
+  indexes: string[];
+  includes: Array<{ file: string; of: IncludeKind }>;
+  editables: string[];
+  variable: boolean;
+}
+
 /**
- * The index URLs and editable requirements of an option line, read the way pip's optparse reads them: several options
- * on one line, a long option by its unique prefix, `--name=value` or `--name value`, a value attached to a short option
- * (`-ihttps://…`) or in the next word, `--` ending the options. Null when pip would refuse the line: an option no pip
- * version knows or one prefix of several options, a missing value, a value given to a flag, or a broken quote.
+ * The index URLs, included files and editable requirements of an option line, read the way pip's optparse reads them:
+ * several options on one line, a long option by its unique prefix, `--name=value` or `--name value`, a value attached to
+ * a short option (`-ihttps://…`) or in the next word, `--` ending the options. Null when pip would refuse the line: an
+ * option no pip version knows or one prefix of several options, a missing value, a value given to a flag, or a broken
+ * quote.
  */
-function optionLine(text: string): { indexes: string[]; editables: string[] } | null {
+function optionLine(text: string): OptionLine | null {
   const words = shellWords(text);
   if (words === null) return null;
-  const read = { indexes: [] as string[], editables: [] as string[] };
+  const read: OptionLine = { indexes: [], includes: [], editables: [], variable: false };
   const take = (option: PipOption, value: string) => {
-    if (value === "") return;
+    // An empty index or find-links value is the directory of the file to pip, so it is judged like any other.
     if (option.role === "index") read.indexes.push(value);
-    else if (option.role === "editable") read.editables.push(value);
+    else if (option.role === "requirements" || option.role === "constraints") {
+      read.includes.push({ file: value, of: option.role });
+    } else if (option.role === "editable" && value !== "") read.editables.push(value);
+    else if (VARIABLE.test(value)) read.variable = true;
   };
   for (let k = 0; k < words.length; k++) {
     const word = words[k] as string;
@@ -249,8 +416,10 @@ function optionLine(text: string): { indexes: string[]; editables: string[] } | 
         else return null;
         break;
       }
+    } else if (VARIABLE.test(word)) {
+      // Any other word is a positional argument, which pip drops from an option line; a variable can make it an option.
+      read.variable = true;
     }
-    // Any other word is a positional argument, which pip drops from an option line.
   }
   return read;
 }
@@ -264,61 +433,351 @@ function withoutBackslashes(text: string): string {
   return text.slice(start, end);
 }
 
-/** The text of a requirements-file line before a ` #` comment. */
-function withoutComment(line: string): string {
-  if (line.trimStart().startsWith("#")) return "";
-  for (let i = 1; i < line.length; i++) {
-    if (line[i] === "#" && (line[i - 1] === " " || line[i - 1] === "\t")) return line.slice(0, i);
+/** One logical line of a requirements file, and the 1-based line of the file (as git counts them) it starts on. */
+interface LogicalLine {
+  text: string;
+  line: number;
+}
+
+/** The characters that end a line to Python's `str.splitlines`, besides CR and LF, which end one to uv as well. */
+const isPythonLineEnd = (c: number) =>
+  c === 0x0b || c === 0x0c || (c >= 0x1c && c <= 0x1e) || c === 0x85 || c === 0x2028 || c === 0x2029;
+
+/** The lines of a requirements file as pip splits them (`str.splitlines`). */
+function physicalLines(text: string): LogicalLine[] {
+  const lines: LogicalLine[] = [];
+  let start = 0;
+  let line = 1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c !== 0x0a && c !== 0x0d && !isPythonLineEnd(c)) continue;
+    lines.push({ text: text.slice(start, i), line });
+    if (c === 0x0d && text.charCodeAt(i + 1) === 0x0a) i++;
+    if (text.charCodeAt(i) === 0x0a) line++;
+    start = i + 1;
   }
-  return line;
+  if (start < text.length) lines.push({ text: text.slice(start), line });
+  return lines;
+}
+
+/** The text before a comment: a `#` at the start, or after white space. */
+function withoutComment(text: string): string {
+  for (let at = text.indexOf("#"); at !== -1; at = text.indexOf("#", at + 1)) {
+    if (at === 0 || isSpace(text.charCodeAt(at - 1))) return text.slice(0, at);
+  }
+  return text;
 }
 
 /**
- * A pip requirements file: one requirement per logical line (a trailing `\` joins the next), `-e` editable
- * requirements, and the index options (`-i`, `--index-url`, `--pypi-url`, `--extra-index-url`, `-f`, `--find-links`),
- * each in every spelling pip accepts (see `optionLine`). `-r` and `-c` includes are not followed (docs/LIMITS.md);
- * per-requirement options such as `--hash` are cut off. Null when an option line is one pip would refuse, so the file is
- * named unread rather than judged on the lines around it.
+ * The logical lines as pip makes them (`preprocess` in pip/_internal/req/req_file.py): a line that ends in `\` and is no
+ * comment of its own is joined to the next with every `\` at either end cut off and nothing between, then the comment is
+ * cut from the joined line. So a comment after a requirement that ends in `\` hides the next line from pip.
  */
-export function parseRequirements(text: string): ParsedManifest | null {
-  const deps: ManifestDependency[] = [];
-  const indexes: IndexOption[] = [];
-  const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const start = i + 1;
-    // The parts of one logical line, joined once: concatenating in the loop would copy the line on every continuation.
-    let part = withoutComment((lines[i] as string).replace(/\r$/, ""));
-    const parts: string[] = [];
-    // A line that ends in `\` is joined to the next (the last line too) with every `\` at either end cut off, and with
-    // nothing between, as pip joins them: `-\` then `ihttps://…` is the option `-ihttps://…`.
-    while (part.endsWith("\\")) {
-      parts.push(withoutBackslashes(part));
-      if (i + 1 >= lines.length) {
-        part = "";
-        break;
-      }
-      i++;
-      part = withoutComment((lines[i] as string).replace(/\r$/, ""));
+function pipLines(text: string): LogicalLine[] {
+  const lines: LogicalLine[] = [];
+  let parts: string[] = [];
+  let start = 1;
+  const finish = () => lines.push({ text: strip(withoutComment(parts.join(""))), line: start });
+  for (const { text: raw, line } of physicalLines(text)) {
+    const comment = strip(raw).startsWith("#");
+    if (parts.length === 0) start = line;
+    if (raw.endsWith("\\") && !comment) {
+      parts.push(withoutBackslashes(raw));
+      continue;
     }
-    parts.push(part);
-    const t = parts.join("").trim();
+    parts.push(comment ? "" : raw);
+    finish();
+    parts = [];
+  }
+  if (parts.length > 0) finish();
+  return lines;
+}
+
+type RequirementsReading = Pick<ParsedManifest, "deps" | "indexes">;
+
+/** Adds the URL of an index or find-links option to a reading. */
+function readIndex(url: string, line: number, into: RequirementsReading): void {
+  const allowed = isAllowedRegistryUrl(url, REGISTRY_HOSTS.pypi);
+  into.indexes.push({ url, line, allowed, ...(VARIABLE.test(url) ? { variable: true as const } : {}) });
+}
+
+/**
+ * Adds the file an `-r` or `-c` option names to a reading: one at a URL as a location to judge, since pip and uv download
+ * it and install what it lists, and one a variable names as a line that does not say what is installed. A file of the
+ * repository is not followed (docs/LIMITS.md).
+ */
+function readInclude(file: string, include: IncludeKind, line: number, into: RequirementsReading): void {
+  const variable = VARIABLE.test(file);
+  if (!variable && locationKind(file) !== "url") return;
+  const allowed = isAllowedRegistryUrl(file, REGISTRY_HOSTS.pypi);
+  into.indexes.push({ url: file, line, allowed, include, ...(variable ? { variable: true as const } : {}) });
+}
+
+/** Adds a requirement, or the value of an `-e` option, to a reading. */
+function readRequirement(text: string, line: number, into: RequirementsReading, editable = false): void {
+  const dep = fileRequirement(
+    text,
+    line,
+    editable ? parseEditable : (t, at) => parseRequirement(t, at, "requirements"),
+  );
+  if (dep !== null) into.deps.push(dep);
+}
+
+/** A requirements file as pip reads it: an option line, or a requirement with its own options, which start at a ` -`. */
+function readAsPip(text: string): RequirementsReading | null {
+  const into: RequirementsReading = { deps: [], indexes: [] };
+  for (const { text: t, line } of pipLines(text)) {
     if (t === "") continue;
     if (t.startsWith("-")) {
       const read = optionLine(t);
       if (read === null) return null;
-      for (const url of read.indexes) indexes.push({ url, line: start, allowed: isAllowedRegistryUrl(url) });
-      for (const editable of read.editables) {
-        const dep = parseRequirement(editable, start, "requirements");
-        if (dep !== null) deps.push(dep);
-      }
+      for (const url of read.indexes) readIndex(url, line, into);
+      for (const { file, of } of read.includes) readInclude(file, of, line, into);
+      for (const editable of read.editables) readRequirement(editable, line, into, true);
+      if (read.variable) into.deps.push(variableLine(t, line));
       continue;
     }
-    const options = t.search(/[ \t]--?[a-z]/);
-    const dep = parseRequirement(options === -1 ? t : t.slice(0, options), start, "requirements");
-    if (dep !== null) deps.push(dep);
+    // pip refuses a hash set off by a tab, which uv accepts: it is cut off only when nothing else follows.
+    const hashes = t.search(/[ \t]--hash/);
+    const onlyHashes = hashes !== -1 && /^(?:[ \t]+--hash(?:=|[ \t]+)\w+:\w+)+$/.test(t.slice(hashes));
+    const options = t.indexOf(" -");
+    const end = onlyHashes && (options === -1 || hashes < options) ? hashes : options;
+    readRequirement(end === -1 ? t : t.slice(0, end), line, into);
   }
-  return { ecosystem: "pypi", deps, indexes };
+  return into;
 }
+
+const isLineEnd = (c: number) => c === 0x0a || c === 0x0d;
+const isBlank = (c: number) => c === 0x20 || c === 0x09;
+
+/** The value of a uv option without its shell quotes and escapes (uv's `shquote::unquote`); as written when one is open. */
+function uvUnquoted(text: string): string {
+  if (!/['"\\]/.test(text)) return text;
+  const out: string[] = [];
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (c === quote) quote = null;
+    else if (quote === null && (c === "'" || c === '"')) quote = c;
+    else if (c === "\\" && quote !== "'") {
+      const next = text[++i];
+      if (next === undefined) return quote === null ? out.join("") : text;
+      if (quote !== null && !/["\\`$]/.test(next)) out.push(c);
+      out.push(next);
+    } else out.push(c);
+  }
+  return quote === null ? out.join("") : text;
+}
+
+/**
+ * A requirement without pip's own `-C` option and what follows it. To uv these are part of a URL or a path (`./x -C a.zip`
+ * is one path), so they stay where they could change it: a `/`, `\` or `%` in them, a variable after a location, or the
+ * name of an archive at the end of a path.
+ */
+function withoutConfig(text: string): string {
+  const at = text.indexOf(" -C ");
+  if (at === -1 || /[/\\%]/.test(text.slice(at))) return text;
+  const isUrl = locationKind(text) !== null || leadingName(strip(text)).rest.startsWith("@");
+  const isPath = !isUrl && /^(?:\.|[^ \t]*[/\\])/.test(text);
+  if ((isUrl || isPath) && VARIABLE.test(text.slice(at))) return text;
+  return isPath && isArchive(uvLocation(text)) ? text : text.slice(0, at);
+}
+
+/**
+ * A requirements file as uv reads it: a port of the statement reader of its uv-requirements-txt crate (`parse_entry`).
+ * uv reads statements, not lines. `--no-index`, `--require-hashes` and the hashes of a requirement do not end their line,
+ * a value may start on the next one, a `\` joins lines only between words, and a comment needs a blank before it only
+ * inside a requirement. Where uv refuses the file it installs nothing from it; the reading then goes on after that line
+ * (as pip joins it), so a version that accepts the line hides nothing.
+ */
+function readAsUv(text: string): RequirementsReading {
+  const into: RequirementsReading = { deps: [], indexes: [] };
+  let at = 0;
+  let line = 1;
+  let counted = 0;
+
+  const eat = (word: string): boolean => {
+    if (!text.startsWith(word, at)) return false;
+    at += word.length;
+    return true;
+  };
+  const eatWhile = (accept: (c: number) => boolean) => {
+    while (at < text.length && accept(text.charCodeAt(at))) at++;
+  };
+  /** Blanks and line ends with a `\` before them; whether there were any. */
+  const eatBlanks = (): boolean => {
+    const start = at;
+    eatWhile(isBlank);
+    while (eat("\\\n") || eat("\\\r\n") || eat("\\\r")) eatWhile(isBlank);
+    return at > start;
+  };
+  /** Eats `=`, or white space that may hold line ends; false for anything else. */
+  const eatSeparator = (): boolean => {
+    if (eat("=")) return true;
+    const start = at;
+    eatWhile(isUvSpace);
+    return at > start;
+  };
+  const value = (accept: (c: number) => boolean): string | null => {
+    if (!eatSeparator()) return null;
+    const start = at;
+    eatWhile(accept);
+    return strip(text.slice(start, at)) || null;
+  };
+  const inLine = (c: number) => !isLineEnd(c);
+  const inValue = (c: number) => !isLineEnd(c) && c !== 0x23;
+  /** The unquoted value of an option that takes the rest of its line, or null when it has none. */
+  const lineValue = (): string | null => {
+    const given = value(inValue);
+    return given === null ? null : strip(uvUnquoted(given));
+  };
+
+  /** A requirement and its hashes, up to the next statement; false when uv refuses what follows it. */
+  const requirement = (first: number, editable: boolean): boolean => {
+    const start = at;
+    let end = at;
+    let hashes = false;
+    for (;;) {
+      eatWhile((c) => !isLineEnd(c) && !isBlank(c) && c !== 0x5c);
+      end = at;
+      if (at >= text.length || isLineEnd(text.charCodeAt(at))) break;
+      if (!eatBlanks()) at++;
+      else if (text.startsWith("--", at)) {
+        hashes = true;
+        break;
+      } else if (text[at] === "#") {
+        eatWhile(inLine);
+        break;
+      }
+    }
+    // uv takes no escaped line end inside a requirement; without it the text is the one pip reads.
+    const written = text.slice(start, end).replace(/\\(?:\r\n|\r|\n)/g, "");
+    const cut = withoutConfig(written);
+    readRequirement(editable ? uvLocation(cut) : cut, first, into, editable);
+    if (!hashes) return true;
+    if (!eat("--hash")) return false;
+    do {
+      if (value((c) => !isUvSpace(c)) === null) return false;
+      eatBlanks();
+    } while (eat("--hash"));
+    return true;
+  };
+
+  /** An option name, with the end of the word after it. */
+  const eatOption = (name: string): boolean => {
+    const after = text.charCodeAt(at + name.length);
+    const ends = Number.isNaN(after) || isUvSpace(after) || after === 0x3d || after === 0x23;
+    return ends && eat(name);
+  };
+
+  /** One statement; false when uv refuses the file here. The order is uv's. */
+  const statement = (first: number): boolean => {
+    const constraints = eat("-c") || eat("--constraint");
+    if (constraints || eat("-r") || eat("--requirement")) {
+      const file = lineValue();
+      if (file !== null) readInclude(file, constraints ? "constraints" : "requirements", first, into);
+      return file !== null;
+    }
+    if (eat("-e") || eat("--editable")) return eatSeparator() && requirement(first, true);
+    const links = eat("--find-links") || eat("-f");
+    if (links || eat("-i") || eat("--index-url") || eat("--extra-index-url")) {
+      const url = lineValue();
+      // Quotes or a `\\` with nothing in them are no index URL, but the directory of the file to `--find-links`.
+      if (url === null || (url === "" && !links)) return false;
+      readIndex(url, first, into);
+      return true;
+    }
+    if (eatOption("--no-index") || eat("--require-hashes")) return true;
+    if (eat("--no-binary") || eat("--only-binary")) return lineValue() !== null;
+    if (/[A-Za-z0-9./$]/.test(text[at] as string)) return requirement(first, false);
+    if (["--prefer-binary", "--pre", "--trusted-host", "--use-feature"].some(eatOption)) {
+      eatWhile(inValue);
+      return true;
+    }
+    return false;
+  };
+
+  for (;;) {
+    eatBlanks();
+    while (at < text.length && (isLineEnd(text.charCodeAt(at)) || text[at] === "#")) {
+      if (text[at] === "#") eatWhile(inLine);
+      else at++;
+      eatBlanks();
+    }
+    if (at >= text.length) return into;
+    for (; counted < at; counted++) if (text.charCodeAt(counted) === 0x0a) line++;
+    if (statement(line)) continue;
+    do {
+      eatWhile(inLine);
+    } while (text[at - 1] === "\\" && (eat("\r\n") || eat("\r") || eat("\n")));
+  }
+}
+
+/**
+ * Python's text codecs whose names hold no digit (Python 3.9 to 3.13, and the Windows ones), lower case and without `-`,
+ * `_` and `.`. Any other word is no codec to Python: pip then stops with an error, and uv reads the file as UTF-8.
+ */
+const WORD_CODECS =
+  /^(?:arabic|charmap|chinese|cpgr|cpis|cyrillic(?:asian)?|greek|hebrew|korean|thai|latin|(?:us|cs)?ascii|us|csisolatin(?:arabic|cyrillic|greek|hebrew)|ebcdiccp(?:be|ca|ch|he|nl|us|wt)|euc(?:cn|jp|kr)|gbk|hkscs|hz(?:gb)?|idna|isoceltic|johab|mac(?:arabic|cent(?:ral)?euro(?:pe)?|croatian|cyrillic|farsi|greek|iceland|intosh|roman(?:ian)?|turkish)|xmac(?:japanese|korean|(?:simp|trad)chinese)|mskanji|palmos|punycode|(?:raw)?unicodeescape|ruscii|(?:cs)?shiftjis|sjis|uhc|ujis|undefined|unicode(?:big|little)unmarked|mbcs|ansi|dbcs|oem)$/;
+
+/** The codecs that read ASCII text as UTF-8 does and that a file may declare out of habit. */
+const ASCII_CODECS =
+  /^(?:(?:us)?ascii|latin[19]?|l[19]|(?:iso)?8859\d{0,2}|(?:cp|windows)?125[0-8]|gb(?:k|2312|18030)|cp936|big5|euc(?:cn|jp|kr)|koi8[ru])$/;
+
+/**
+ * Whether pip reads the bytes of the text in an encoding that gives another text than UTF-8: a PEP 263 declaration in one
+ * of the first two lines (as pip's bytes pattern finds it), unless the file starts with a byte order mark. An encoding
+ * that keeps ASCII as it is gives the same text when the text is all ASCII. A word that names no codec
+ * (`# pair-coding: Ann`) is no such declaration; one with a digit in it counts, as most codec names have one.
+ */
+function declaresOtherEncoding(text: string): boolean {
+  if (text.charCodeAt(0) === 0xfeff) return false;
+  for (const line of text.split("\n", 2)) {
+    const name = line.startsWith("#") ? /coding[:=][ \t\r\f\v]*([-\w.]+)/.exec(line)?.[1] : undefined;
+    if (name === undefined) continue;
+    const codec = name.toLowerCase().replace(/[-_.]/g, "");
+    if (/^(?:utf8|utf8sig|u8|utf|cp65001)$/.test(codec)) return false;
+    if (!/\d/.test(codec) && !WORD_CODECS.test(codec)) return false;
+    if (!ASCII_CODECS.test(codec)) return true;
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 0x7f) return true;
+    return false;
+  }
+  return false;
+}
+
+/**
+ * A requirements file: one requirement per logical line, `-e` editable requirements, the index options (`-i`,
+ * `--index-url`, `--pypi-url`, `--extra-index-url`, `-f`, `--find-links`), each in every spelling pip accepts (see
+ * `optionLine`), and a file at a URL that `-r` or `-c` includes; one in the repository is not followed
+ * (docs/LIMITS.md). pip and uv end and join lines differently and nothing says which one installs the file, so it is
+ * read both ways, and what only uv's reading holds is added to pip's under a `key` of its own. Null when an option line
+ * is one pip would refuse, or the file declares an encoding in which pip reads another text, so the file is named unread
+ * rather than judged on the lines around it. With `atBase`, a declared encoding is passed over: the merge base only says
+ * what was there before, and a change that saves the file as UTF-8 must be able to pass.
+ */
+export function parseRequirements(text: string, atBase = false): ParsedManifest | null {
+  if (!atBase && declaresOtherEncoding(text)) return null;
+  const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const pip = readAsPip(body);
+  if (pip === null) return null;
+  const uv = readAsUv(body);
+  // A registry dependency is judged by its name alone, so another spec is no other dependency.
+  const identity = (dep: ManifestDependency) =>
+    dep.kind === "registry" && dep.variable === undefined
+      ? dep.name
+      : `${dep.name}\u0000${dep.kind}\u0000${dep.spec}\u0000${dep.url ?? ""}\u0000${dep.variable ?? ""}`;
+  const known = new Set(pip.deps.map(identity));
+  const knownIndexes = new Set(pip.indexes.map(indexIdentity));
+  const deps = uv.deps.filter((dep) => !known.has(identity(dep)));
+  return {
+    ecosystem: "pypi",
+    deps: [...pip.deps, ...deps.map((dep) => ({ ...dep, key: `${dep.name}\u0000uv` }))],
+    indexes: [...pip.indexes, ...uv.indexes.filter((option) => !knownIndexes.has(indexIdentity(option)))],
+  };
+}
+
+/** What tells two indexes of a manifest apart: the URL, and what it is of, an index or an included file of either kind. */
+export const indexIdentity = (option: IndexOption) => `${option.include ?? "index"}:${option.url}`;
 
 /** The requirement strings of a TOML array, each with its line. */
 function requirementStrings(value: TomlValue | undefined): Array<{ text: string; line: number }> {
@@ -436,7 +895,12 @@ export function parsePyproject(text: string): ParsedManifest | null {
   const indexes: IndexOption[] = [];
   const index = (value: TomlValue | undefined, table: string) => {
     if (value?.type !== "string") return;
-    indexes.push({ url: value.value, line: value.line, allowed: isAllowedRegistryUrl(value.value), table });
+    indexes.push({
+      url: value.value,
+      line: value.line,
+      allowed: isAllowedRegistryUrl(value.value, REGISTRY_HOSTS.pypi),
+      table,
+    });
   };
   for (const path of [
     ["tool", "poetry", "source"],

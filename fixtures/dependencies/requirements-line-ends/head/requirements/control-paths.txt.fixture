@@ -1,0 +1,6 @@
+-e .
+-e packages/corp-app
+-e corp-dir
+vendor/corp-dir
+./corp-dir
+requests==2.32.3

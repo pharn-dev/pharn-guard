@@ -1,0 +1,2 @@
+foo @ git+https://h.example/org/foo	-evil
+foo==2.0 ; python_version >= '3.9'

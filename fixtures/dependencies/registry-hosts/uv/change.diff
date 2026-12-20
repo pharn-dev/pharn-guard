@@ -1,0 +1,28 @@
+diff --git a/uv.lock b/uv.lock
+index d9914df..4ce1d6b 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -1,0 +2,23 @@ version = 1
++
++[[package]]
++name = "requests"
++version = "2.32.3"
++source = { registry = "https://pypi.org/simple" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/aa/bb/cc/requests-2.32.3-py3-none-any.whl", hash = "sha256:aa" },
++]
++
++[[package]]
++name = "direct"
++version = "1.0"
++source = { url = "https://files.pythonhosted.org/packages/aa/bb/cc/direct-1.0-py3-none-any.whl" }
++
++[[package]]
++name = "evil-index"
++version = "1.0"
++source = { registry = "https://registry.npmjs.org/simple" }
++
++[[package]]
++name = "evil-url"
++version = "1.0"
++source = { url = "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz" }

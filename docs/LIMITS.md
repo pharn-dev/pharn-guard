@@ -2726,8 +2726,9 @@ A change in one of these is not checked. Review it by hand.
 - **Other ecosystems and files.** Not classified, so a change to them is not a dependency change: Go (`go.mod`,
   `go.sum`), Cargo, Bundler, Composer, Maven, Gradle, NuGet, `Pipfile`, `Pipfile.lock`, `setup.py`, `setup.cfg`,
   `environment.yml`, `bun.lock` and `bun.lockb`.
-- **Requirements includes.** `-r` / `--requirement` and `-c` / `--constraint` are recognised as pip options and the
-  files they name are not opened.
+- **Requirements includes.** A file of the repository that `-r` / `--requirement` or `-c` / `--constraint` names is not
+  opened: it is checked only when the change touches it and its own name makes it a requirements file (`requirements*.txt`
+  or a `.txt` in a directory called `requirements`). `-r deps.in` hides what `deps.in` lists. One at a URL is D05.
 - **`pyproject.toml` tables the reader does not walk.** `[tool.pdm]` and `[tool.hatch]` sources and dependencies, a
   build backend's own settings (`[tool.setuptools]`, `[tool.hatch.metadata]`), and `[project] dynamic` dependencies a
   backend computes. A dependency-group `include-group` entry is not followed: the group it names is read only when
@@ -2797,8 +2798,9 @@ What the check does read, and how it judges it:
   source only (its artifacts must still be the shape uv writes). An artifact URL already at the merge base is not
   judged again. `poetry.lock` records no file URLs (its `files` hold file names and hashes; poetry downloads from the
   source or its configured index), so there is nothing more to judge there.
-- **Allowed hosts are exact.** `registry.npmjs.org`, `registry.yarnpkg.com`, `pypi.org` and `files.pythonhosted.org`,
-  and the hosts a run allows, https only, no user name, password or port. `http://registry.npmjs.org`, a CDN mirror or a
+- **Allowed hosts are exact.** `registry.npmjs.org` and `registry.yarnpkg.com` for npm, `pypi.org` and
+  `files.pythonhosted.org` for Python, and the hosts a run allows (for both ecosystems), https only, no user name,
+  password or port. `http://registry.npmjs.org`, a CDN mirror or a
   regional registry is D05 unless its own host is allowed. An allowed host matches by its full name, case-insensitively:
   `npm.corp.example` does not allow `evil.npm.corp.example`, a subdomain or a wildcard (`*.corp.example` is refused), and a
   host given with a scheme, path, port or user name is refused as an input error. At most 50 hosts, 253 characters each;
@@ -2822,14 +2824,30 @@ What the check does read, and how it judges it:
   directory name too long to fit beside the file name is dropped as well (`…/package-lock.json`); and because no
   directory is cut in half the detail can stop a few characters short of 300. The finding's `path` (the manifest), its
   line, name, version and severity, and the `DEPENDENCY_D04` message are whole (CORE-1257).
-- **Requirements files.** Environment variables in a line are not expanded; a
-  local directory (`-e .`, `./pkg`) is not a dependency, only a local archive (`.whl`, `.tar.gz`, `.zip`) is. Options
+- **Requirements files.** Nothing in the file says whether pip or uv installs it, and they end and join lines
+  differently, so it is read both ways and what either would install is judged. A team that uses only one can see a
+  finding for what only the other reads, such as words after an unusual line separator in a comment. uv's reading is
+  taken from its source; pip's was compared with pip's own parser. A file that declares an encoding (`# coding: …` in its
+  first two lines) in which pip reads another text than UTF-8 is unread; a declared `latin-1`, `cp1252` or the like is
+  read when the file is plain ASCII, and a word that names no Python codec (`# pair-coding: Ann`) is no declaration. At
+  the merge base the declaration is passed over, so a change that saves the file as UTF-8 passes. An environment variable
+  in the one form pip and uv fill in (`${NAME}`, upper case) is not filled in: the added or changed line is D05, since in CI a
+  pull request author picks some values (the branch name) and the value can name any package, file or index. That holds
+  for a version too (`x==${VERSION}`) and for a directory below one (`${ROOT}/pkg`), where it is most often harmless:
+  write the value out. Not for one in a comment, after ` --hash` or in another form (`$NAME`). An index URL is D05 with a
+  variable in its path, and by its host or user name as written, so credentials in it (`https://${USER}:${TOKEN}@host/`) are
+  the D05 a user name always is, also on an allowed host: a value with a `/` in it would move the host. A file that `-r` or
+  `-c` includes from a URL is D05 unless its host is allowed, as its list is not read and can change after the check; so is
+  a published constraints file (`-c https://raw.githubusercontent.com/…`) until that host is allowed. A name listed more
+  than once (one line per marker) is compared line by line with the merge base: one whose source, all of it but the marker,
+  was there is not reported again. A local directory (`-e .`, `-e app`,
+  `./pkg`, `vendor/pkg`) is not a dependency, only a local archive (`.whl`, `.zip`, `.tar.gz` and the other archive names pip takes, also with no directory before it) is. Options
   are read as pip 20.3 to 26.3 read them (a long option by any unique prefix, a value attached to `-i`, `-f` or `-e`,
   several options on a line); an option line no such pip accepts makes the file unread. An option line that carries
   `-e` is read whole (every editable and every index option on it), where pip installs its first editable and ignores
   the rest, so D05 can flag an index pip would not use there; options after a
   requirement on the same line are cut off and not checked (pip ignores an index option there, and refuses the whole
-  file for an unknown one). A pip version outside that range with a new option starting with an existing option's
+  file for an unknown one), except after its hashes, where uv starts a new statement. A pip version outside that range with a new option starting with an existing option's
   prefix could read a spelling differently.
 - **`pyproject.toml`.** Read from the nested TOML document, so a table is the same whether it is written as a
   `[header]`, an inline table or dotted keys (a poetry dependency in its own sub-table, `[tool.poetry.dependencies.x]`,
@@ -2960,6 +2978,10 @@ What the check does read, and how it judges it:
   Sending `foo` there would send the key of every alias with no version, which may be private. In the other direction, a
   `package-lock.json` left beside a berry `yarn.lock` still makes `npm:1.0.0` a package called `1.0.0` for npm, and a 404
   for it is a D01.
+  Under pnpm, or with no lockfile, the dependency's own name is looked up too and its 404 is a D01, so an alias to a
+  package really called `1.0.0` (`"corp-key": "npm:1.0.0"`) sends its key and can give a false D01, as can an unscoped
+  workspace package declared as an exact `npm:1.2.0` under pnpm; the `workspace:` protocol or a scope keeps such a name in
+  the job.
 - **Direct URLs on the public registry.** One that is not spelled plainly is D05, so a harmless odd one
   (`https://registry.npmjs.org//chalk/-/chalk-5.3.0.tgz`) is a false positive: write the URL the registry gives. The
   package is read from the URL: for npm the start of the path, for PyPI the file name. An old sdist whose version holds a `-` before a digit (`foo-1.0-1.tar.gz`) reads as `foo-1.0`, which can be
@@ -2967,8 +2989,7 @@ What the check does read, and how it judges it:
   has no name of its own, so a new file URL of the same project counts as added and is looked up again. npm reads
   `registry.npmjs.org` in such a URL as "the configured registry" too (`replace-registry-host`), so a private package
   someone declares by hand with that host is looked up. A URL of the other ecosystem's host (an npm dependency on
-  `files.pythonhosted.org`, a Python one on `registry.npmjs.org`) gives no lookup, and no D05 in a manifest or an npm
-  lockfile, because the four public hosts are one list.
+  `files.pythonhosted.org`, a Python one on `registry.npmjs.org`) is off its registry: D05, and no lookup.
 - **A changed spec that installs another package.** It is looked up like an added dependency when the new spec names the
   package (`^4.0.0` to `npm:evil@^1`, or to a direct URL of `evil`; [Dependency safety](checks/dependencies.md) has the
   table). Not looked up:
@@ -2983,7 +3004,7 @@ What the check does read, and how it judges it:
     else published gets no D01 to D03. Review such a change by hand.
   - **A change the manifest does not show.** The specs are compared, not what the lockfile installs for them: an unchanged
     spec, or a new version of the same name, whose lockfile entry now comes from another registry is not looked up (D05
-    judges a source off the public registries).
+    judges a source off the public registries), except in a `pyproject.toml` whose lockfile names PyPI (the next item).
   - **A package manager that changes in the same pull request.** Both specs are read as the package managers of the HEAD
     lockfiles read them. A `npm:` spec with no version (`npm:beta`) is a tag in yarn berry and a package in yarn classic,
     so when a change turns a berry `yarn.lock` into a classic one, a package of that name counts as one that was there.
@@ -2994,6 +3015,12 @@ What the check does read, and how it judges it:
   D03 warning there, and so is `2.0.0` when `npm:1.0.0` becomes `npm:2.0.0` outside yarn berry. The target of a new
   alias is looked up like that of an added one, so a private unscoped target that pnpm or yarn berry installs is sent
   (the item on aliases above).
+- **A package that moves to PyPI while its dependency keeps its name.** A dropped or edited `[tool.uv.sources]` entry, or
+  an index with another URL, can send a name that came from a private index, git or the workspace to PyPI. The name may be
+  private, so it is looked up only when the lockfile beside the `pyproject.toml`, changed in the same pull request, shows
+  that the install asks PyPI for it: its entry has the source `https://pypi.org/simple` at HEAD and had none on a public
+  registry at the merge base. With no lockfile, a new one, or a poetry.lock (which names no source for PyPI, so a dropped
+  `source = "corp"` shows nothing) there is no lookup and no finding. A transitive package that moves is not looked up.
 - **No per-signal severities.** D01, D04 and D05 always block and D02 and D03 always warn; the org policy cannot change
   a dependency signal's severity yet (it can turn the whole check on, and raise the minimums).
 

@@ -1,0 +1,25 @@
+[project]
+name = "demo"
+version = "1.0.0"
+dependencies = [
+    "corp-kept>=1",
+    "moved-git>=1",
+    "moved-index>=1",
+    "moved-member>=1",
+    "requests>=2",
+]
+
+[tool.uv.sources]
+corp-kept = { index = "corp" }
+moved-git = { git = "https://h.example/moved-git" }
+moved-index = { index = "corp" }
+moved-member = { workspace = true }
+
+[[tool.uv.index]]
+name = "corp"
+url = "https://pypi.corp.example/simple"
+explicit = true
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"

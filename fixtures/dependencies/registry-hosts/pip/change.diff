@@ -1,0 +1,10 @@
+diff --git a/requirements.txt b/requirements.txt
+index d80d9fc..c14eeb1 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -0,0 +1,2 @@
++-i https://pypi.org/simple
++--extra-index-url https://registry.npmjs.org/simple
+@@ -1,0 +4,2 @@ requests==2.32.3
++fresh-py @ https://files.pythonhosted.org/packages/aa/bb/cc/fresh_py-1.0.tar.gz
++evil @ https://registry.npmjs.org/evil/-/evil-1.0.0.tgz

@@ -1,0 +1,15 @@
+__metadata:
+  version: 8
+  cacheKey: 10c0
+
+"demo@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "demo@workspace:."
+  languageName: unknown
+  linkType: soft
+
+"semver@npm:^7.0.0":
+  version: 7.0.0
+  resolution: "semver@npm:7.0.0"
+  languageName: node
+  linkType: hard

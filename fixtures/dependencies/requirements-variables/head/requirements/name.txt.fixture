@@ -1,0 +1,2 @@
+requests==2.32.3
+${BRANCH}==1.0

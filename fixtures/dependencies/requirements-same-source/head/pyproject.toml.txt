@@ -1,0 +1,7 @@
+[project]
+name = "demo"
+version = "1"
+dependencies = [
+    "foo @ git+https://h.example/org/foo /../../evil/repo",
+    "foo==2.0 ; python_version >= '3.9'",
+]

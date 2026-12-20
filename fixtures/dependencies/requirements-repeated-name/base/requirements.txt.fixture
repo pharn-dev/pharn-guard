@@ -1,0 +1,2 @@
+fresh-fork @ git+https://h.example/fork ; python_version < '3.9'
+fresh-fork==2.0 ; python_version >= '3.9'

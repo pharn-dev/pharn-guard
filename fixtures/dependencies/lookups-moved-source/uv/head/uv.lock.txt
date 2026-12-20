@@ -1,0 +1,37 @@
+version = 1
+requires-python = ">=3.12"
+
+[[package]]
+name = "corp-kept"
+version = "1.0.0"
+source = { registry = "https://pypi.corp.example/simple" }
+
+[[package]]
+name = "corp-transitive"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "demo"
+version = "1.0.0"
+source = { virtual = "." }
+
+[[package]]
+name = "moved-git"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "moved-index"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "moved-member"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "requests"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
