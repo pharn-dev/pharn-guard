@@ -406,3 +406,73 @@ describe("the files requirements files include", { timeout: 60_000 }, () => {
     expect((await changed(kept, { ...kept, "notes.md": "a\n" })).unread).toBeUndefined();
   });
 });
+
+describe("the lists a pyproject.toml has setuptools read", { timeout: 60_000 }, () => {
+  const project = (table: string) =>
+    `[project]\nname = "x"\ndynamic = ["dependencies"]\n\n[tool.setuptools.dynamic]\n${table}`;
+
+  it("are judged when the change touches only the list, in every form of the table", async () => {
+    for (const table of [
+      'dependencies = {file = ["deps.in"]}\n',
+      'dependencies = {file = "deps.in"}\n',
+      'optional-dependencies.dev = {file = ["deps.in"]}\n',
+      '[tool.setuptools.dynamic.optional-dependencies]\ndev = {file = ["other.in", "./deps.in"]}\n',
+    ]) {
+      const base = { "app/pyproject.toml": project(table), "app/deps.in": "idna==3.7\n" };
+      const got = await changed(base, { ...base, "app/deps.in": `idna==3.7\n${EVIL}` });
+      expect(got.found, table).toEqual([["app/deps.in", 2, "D05"]]);
+      expect(got.unread, table).toBeUndefined();
+    }
+  });
+
+  it("are judged whole when the change adds the table, and by what they include", async () => {
+    const files = { "deps.in": "-r more.in\n", "more.in": EVIL };
+    const without = { ...files, "pyproject.toml": '[project]\nname = "x"\n' };
+    const withTable = { ...files, "pyproject.toml": project('dependencies = {file = ["deps.in"]}\n') };
+    expect((await changed(without, withTable)).found).toEqual([["more.in", 1, "D05"]]);
+    expect((await changed(withTable, { ...withTable, "notes.md": "x\n" })).found).toEqual([]);
+  });
+
+  it("must not trigger: no such table, another tool's, and an untouched file that is no TOML or no text", async () => {
+    const evil = (text: string | Buffer) => {
+      const base = { "pyproject.toml": text, "deps.in": "idna==3.7\n" };
+      return changed(base, { ...base, "deps.in": EVIL });
+    };
+    for (const text of [
+      '[build-system]\nrequires = ["setuptools"]\n',
+      '[tool.other.dynamic]\ndependencies = {file = ["deps.in"]}\n# setuptools\n',
+      project('version = {file = ["deps.in"]}\n'),
+      project('dependencies = {attr = "deps.in"}\n'),
+      "not = = toml\n",
+      Buffer.from([0, 1, 2]),
+    ]) {
+      const got = await evil(text);
+      expect([got.found, got.unread], text.toString()).toEqual([[], undefined]);
+    }
+    const broken = await evil("[tool.setuptools.dynamic\n");
+    expect(broken.unread).toEqual([{ path: "pyproject.toml", reason: "unparsable" }]);
+  });
+});
+
+describe("a requirements file in an encoding that can hide an include", { timeout: 60_000 }, () => {
+  const judge = async (text: string | Buffer) => {
+    const base = { "requirements.txt": text, "deps.in": "idna==3.7\n" };
+    const got = await changed(base, { ...base, "deps.in": EVIL });
+    return [got.found, got.unread];
+  };
+  const unread = [[], [{ path: "requirements.txt", reason: "unparsable" }]];
+
+  it("is named also when the change does not touch it", async () => {
+    expect(await judge("# coding: utf-7\n+AC0-r deps.in\n")).toEqual(unread);
+    expect(await judge("\n# -*- coding: Unicode_Escape -*-\n\\x2dr deps.in\n")).toEqual(unread);
+  });
+
+  it("is read as it is when the encoding keeps ASCII, or is none, or comes after a byte order mark", async () => {
+    const judged = [[["deps.in", 1, "D05"]], undefined];
+    for (const coding of ["latin-1", "cp1252", "shift_jis", "gbk", "euc-jp", "utf-8", "v2-7", "pair-coding: Ann"]) {
+      expect(await judge(`# coding: ${coding}\n-r deps.in\n`), coding).toEqual(judged);
+    }
+    expect(await judge(Buffer.from("# coding: latin-1\n# caf\u00e9\n-r deps.in\n", "latin1"))).toEqual(judged);
+    expect(await judge("\ufeff# coding: utf-7\n-r deps.in\n")).toEqual(judged);
+  });
+});
