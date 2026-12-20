@@ -4,7 +4,7 @@ An agent that adds a dependency can add one that does not exist yet (an invented
 published last week, or one fetched from a git repository or an arbitrary URL. Dependency safety (A13) checks only the
 dependencies a pull request **adds or changes**, never the whole tree, in npm manifests and lockfiles (`package.json`,
 `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock` classic and berry) and Python ones
-(`requirements*.txt` and `requirements/*.txt`, `pyproject.toml` with `[build-system] requires`, PEP 621, dependency
+(`requirements*.txt` and `requirements/*.txt` and the files they include, `pyproject.toml` with `[build-system] requires`, PEP 621, dependency
 groups, poetry dependencies and sources, and uv's `[tool.uv.sources]` and indexes, `poetry.lock`, `uv.lock`). It reads the touched files at the merge base and at HEAD from committed
 git objects, in the CLI and the Action, with or without an org policy.
 
@@ -14,7 +14,7 @@ git objects, in the CLI and the Action, with or without an org policy.
 | D02 | An added package first published fewer than `min_age_days` (30) days before the head commit | lookups | `warn` |
 | D03 | An added unscoped npm package downloaded fewer than `min_weekly_downloads` (100) times last week (npm only: PyPI has no first-party download count) | lookups | `warn` |
 | D04 | Lockfile drift: a manifest's dependencies (a `package.json` override field included) changed while the lockfile that governs it (beside it, or a workspace root lockfile that lists it as an importer) did not change or does not record the new spec; or a lockfile gives a version the same hash algorithm but a different hash than the merge base did (in `pnpm-lock.yaml` also one archive of a tool pnpm downloads itself) | nothing | `block` |
-| D05 | An added or changed dependency or lockfile entry from a git repository, a URL off the ecosystem's public registry hosts (for npm `registry.npmjs.org` and `registry.yarnpkg.com`, for Python `pypi.org` and `files.pythonhosted.org`; https only, no credentials or port) or off the private registry hosts you allow (see Private registries below), or a local file; or a requirements file or `pyproject.toml` that adds a package index off them; or a requirements file that includes a list from a URL off them, or holds an environment variable pip or uv fills in (see below). In `pyproject.toml` this covers `[build-system] requires`, `[project]` dependencies, `[project.optional-dependencies]`, `[dependency-groups]`, poetry's `[tool.poetry.dependencies]`, `[tool.poetry.dev-dependencies]` and `[tool.poetry.group.<name>.dependencies]` and uv's `[tool.uv.sources]` (a dependency written as its own sub-table, an inline table or dotted keys alike; every item of an array of sources), and as indexes the `url` of each `[[tool.poetry.source]]` and `[[tool.uv.index]]` and uv's `index-url`, `extra-index-url` and `find-links` in `[tool.uv]` and `[tool.uv.pip]`, whose finding names the table. In `package.json` this covers the three override fields, npm's `overrides` (every nested leaf), yarn's `resolutions` and `pnpm.overrides`, and the dependencies `pnpm.packageExtensions` gives other packages, whose finding names the field; any spec holding a `:` or a `/` other than `workspace:`, `catalog:` and, for `node`, `deno` and `bun`, `runtime:`, with an `npm:` alias and a yarn `patch:` judged by the spec inside them (`ssh://…`, `user@host:x.git`, `https:host/x`); and `jsr:`, which installs from `npm.jsr.io` and passes only when that host is allowed. In `uv.lock` it also covers a package's `sdist` and `wheels` URLs, which uv downloads from: each must be on the package's registry host, a file host of that registry (PyPI: `files.pythonhosted.org`) or an allowed host, so a package that keeps a PyPI source and points a wheel elsewhere is D05. In `pnpm-lock.yaml` it also covers the archives of a tool pnpm downloads itself, such as Node.js (`node`, `deno` and `bun` pass with the URLs pnpm writes), a package of a registry built into pnpm (`npm.pkg.github.com` for `gh:`, `npm.jsr.io` for `@jsr`) unless its host is allowed, and a link to a local directory that is neither a project of the lockfile nor the directory the manifest or an override asks for, a `workspace:` path (`workspace:./ui`) included | nothing | `block` |
+| D05 | An added or changed dependency or lockfile entry from a git repository, a URL off the ecosystem's public registry hosts (for npm `registry.npmjs.org` and `registry.yarnpkg.com`, for Python `pypi.org` and `files.pythonhosted.org`; https only, no credentials or port) or off the private registry hosts you allow (see Private registries below), or a local file; or a requirements file or `pyproject.toml` that adds a package index off them; or a requirements file that includes a list from a URL off them, or from outside the repository, or holds an environment variable pip or uv fills in; or a `pyproject.toml` requirement with a field its build backend fills in; or a committed path named like a URL (see below). In `pyproject.toml` this covers `[build-system] requires`, `[project]` dependencies, `[project.optional-dependencies]`, `[dependency-groups]`, poetry's `[tool.poetry.dependencies]`, `[tool.poetry.dev-dependencies]` and `[tool.poetry.group.<name>.dependencies]` and uv's `[tool.uv.sources]` (a dependency written as its own sub-table, an inline table or dotted keys alike; every item of an array of sources), and as indexes the `url` of each `[[tool.poetry.source]]` and `[[tool.uv.index]]` and uv's `index-url`, `extra-index-url` and `find-links` in `[tool.uv]` and `[tool.uv.pip]`, whose finding names the table. In `package.json` this covers the three override fields, npm's `overrides` (every nested leaf), yarn's `resolutions` and `pnpm.overrides`, and the dependencies `pnpm.packageExtensions` gives other packages, whose finding names the field; any spec holding a `:` or a `/` other than `workspace:`, `catalog:` and, for `node`, `deno` and `bun`, `runtime:`, with an `npm:` alias and a yarn `patch:` judged by the spec inside them (`ssh://…`, `user@host:x.git`, `https:host/x`); and `jsr:`, which installs from `npm.jsr.io` and passes only when that host is allowed. In `uv.lock` it also covers a package's `sdist` and `wheels` URLs, which uv downloads from: each must be on the package's registry host, a file host of that registry (PyPI: `files.pythonhosted.org`) or an allowed host, so a package that keeps a PyPI source and points a wheel elsewhere is D05. In `pnpm-lock.yaml` it also covers the archives of a tool pnpm downloads itself, such as Node.js (`node`, `deno` and `bun` pass with the URLs pnpm writes), a package of a registry built into pnpm (`npm.pkg.github.com` for `gh:`, `npm.jsr.io` for `@jsr`) unless its host is allowed, and a link to a local directory that is neither a project of the lockfile nor the directory the manifest or an override asks for, a `workspace:` path (`workspace:./ui`) included | nothing | `block` |
 
 **Private registries.** A team that runs its own npm or PyPI registry (Artifactory, Nexus, a private index) names its
 host once, and D05 stops flagging URLs on it. Give the host in the `dependency-allowed-hosts` input (comma or newline
@@ -166,12 +166,25 @@ https://…`) is D05 unless its host is allowed. A file that declares an encodin
 UTF-8 is unread, which fails the check (`DEPENDENCY_CHECK_INCOMPLETE`): save it as UTF-8 and drop the declaration; that
 change passes.
 
+**What a requirements file includes is judged too.** `-r deps.in` and `-c limits.cfg` are read from the commits, whatever
+the files are called, also when the pull request changes only them and when one includes another. A finding names the
+included file and its line. The names in a constraints file (`-c`) are not looked up, as it installs nothing by itself. An
+include that leads outside the repository is D05, and an included file the check cannot read fails it
+(`DEPENDENCY_CHECK_INCOMPLETE`), whether or not the pull request touched it. So does one with a line that pip does not take
+for a requirement (`KEY=value`), and none of its names is looked up. The bounds are in [What dependency safety does not
+read](../LIMITS.md#what-dependency-safety-does-not-read).
+
 **An environment variable in a requirements file is D05** where it can decide what is installed. pip and uv fill in
 `${NAME}`, and in CI a pull request author picks some values, such as the branch name, so the file does not say what runs.
 This covers the name, extras, version, URL, path or marker of a requirement, the value of `-e`, `-r` or `-c`, the path of an index URL and any
 other word of an option line. A variable in a comment or a `--hash` is no finding, and an index URL with variables as its
 credentials is judged by the URL rule as written (it has a user name). Write the value into the file, or keep the index and
-its credentials out of it (`PIP_INDEX_URL`, `UV_DEFAULT_INDEX` or a keyring in the workflow).
+its credentials out of it (`PIP_INDEX_URL`, `UV_DEFAULT_INDEX` or a keyring in the workflow). The same holds for a field
+that a build backend fills in (`{env:NAME}` for hatchling, `${NAME}` for pdm-backend) in `[project]` dependencies, optional
+dependencies, dependency groups and build requirements.
+
+**A committed path named like a URL is D05.** pip and uv look for the URL of an index in the working directory before they
+ask it, so a directory called `https:` in the repository can take the place of PyPI.
 
 **Who decides.** The `dependencies` input is the base. `.pharn/ci.yml` is carried by the pull request, so it may only
 tighten: `lookup: true` turns lookups on over `auto` but never over the workflow's `never` (a file the pull request
@@ -184,8 +197,8 @@ treated like `.pharn/ci.yml`: its `registries` and its `allowed_hosts` are not a
 **How a block fails the check.** Each signal id adds one `DEPENDENCY_D01` to `DEPENDENCY_D05` message whose level follows
 its findings' severity, the way the agent config secret check and the prompt-injection scan do: `block` is an `error`
 and the verdict is `fail`, `warn` a warning. The test-integrity mode and the accept label do not lower it. The report's
-optional `dependencies` object (present only when the change touched a manifest or lockfile, or a `.yarnrc.yml` makes yarn
-read another lockfile) holds `checked` (how many
+optional `dependencies` object (present only when the change touched a manifest, a lockfile or a file a requirements file
+includes, or added a path named like a URL, or a `.yarnrc.yml` makes yarn read another lockfile) holds `checked` (how many
 dependencies and lockfile entries were added or changed), `lookups` (`off`, `done` or `unavailable`) and `signals`
 (id, severity, ecosystem, path, line, detail, and the package name and version spec only when they pass a strict
 allow-list; at most 200, `truncated` counts the rest). A detail is at most 300 characters: a D04 detail that names a
@@ -196,7 +209,7 @@ words stay whole and the finding's `path` stays complete. A manifest or lockfile
 another name than `yarn.lock`, when the change concerns that lockfile, and one whose setting cannot be read for certain
 or that is past its own caps (1 MiB a file, 1,000 files and 8 MiB in all). It is an `error`, and the verdict is `fail`, when
 the pull request can be the cause: a file that is not valid, over 32 MiB (the cap for one file, the same as the cap for
-one side), past 100 files or 32 MiB a side, binary, or missing at its revision. The message names each file, its reason
+one side), past 100 files or 32 MiB a side (the files requirements files include have caps of their own), binary, or missing at its revision. The message names each file, its reason
 and the cap it went past. It stays a warning only when git could not read that side at all (a diff not from local git,
 a shallow clone): the runner's doing, not the pull request's. So a lockfile the check could not read never passes where
 the same lockfile read would block. With `dependencies: never` nothing is read and there is no message. The comment shows a **📦 Dependencies** section when something was added or changed. Messages name counts and

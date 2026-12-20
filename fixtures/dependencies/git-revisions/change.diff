@@ -1,0 +1,95 @@
+diff --git a/pnpm-commit/pnpm-lock.yaml b/pnpm-commit/pnpm-lock.yaml
+index c4529f4..933efdf 100644
+--- a/pnpm-commit/pnpm-lock.yaml
++++ b/pnpm-commit/pnpm-lock.yaml
+@@ -11,7 +11,7 @@ importers:
+ packages:
+ 
+   foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111:
+-    resolution: {commit: 1111111111111111111111111111111111111111, repo: https://h.example/org/foo.git, type: git}
++    resolution: {commit: 2222222222222222222222222222222222222222, repo: https://h.example/org/foo.git, type: git}
+     version: 1.0.0
+ 
+ snapshots:
+diff --git a/pnpm-path/pnpm-lock.yaml b/pnpm-path/pnpm-lock.yaml
+index c4529f4..ce3409e 100644
+--- a/pnpm-path/pnpm-lock.yaml
++++ b/pnpm-path/pnpm-lock.yaml
+@@ -11,7 +11,7 @@ importers:
+ packages:
+ 
+   foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111:
+-    resolution: {commit: 1111111111111111111111111111111111111111, repo: https://h.example/org/foo.git, type: git}
++    resolution: {commit: 1111111111111111111111111111111111111111, repo: https://h.example/org/foo.git, type: git, path: /evil}
+     version: 1.0.0
+ 
+ snapshots:
+diff --git a/poetry-lock/poetry.lock b/poetry-lock/poetry.lock
+index d69ebb5..d7b486d 100644
+--- a/poetry-lock/poetry.lock
++++ b/poetry-lock/poetry.lock
+@@ -11,7 +11,7 @@ develop = false
+ type = "git"
+ url = "https://h.example/org/foo.git"
+ reference = "v1"
+-resolved_reference = "1111111111111111111111111111111111111111"
++resolved_reference = "2222222222222222222222222222222222222222"
+ 
+ [[package]]
+ name = "by-subdirectory"
+@@ -27,6 +27,7 @@ type = "git"
+ url = "https://h.example/org/foo.git"
+ reference = "v1"
+ resolved_reference = "1111111111111111111111111111111111111111"
++subdirectory = "evil"
+ 
+ [[package]]
+ name = "kept"
+diff --git a/poetry/poetry.lock b/poetry/poetry.lock
+index a3e5788..723ea1c 100644
+--- a/poetry/poetry.lock
++++ b/poetry/poetry.lock
+@@ -10,8 +10,8 @@ develop = false
+ [package.source]
+ type = "git"
+ url = "https://h.example/org/foo.git"
+-reference = "v1"
+-resolved_reference = "1111111111111111111111111111111111111111"
++reference = "refs/pull/9/head"
++resolved_reference = "2222222222222222222222222222222222222222"
+ 
+ [[package]]
+ name = "kept"
+diff --git a/poetry/pyproject.toml b/poetry/pyproject.toml
+index 4b5b33a..e79494c 100644
+--- a/poetry/pyproject.toml
++++ b/poetry/pyproject.toml
+@@ -4,5 +4,5 @@ version = "1"
+ 
+ [tool.poetry.dependencies]
+ python = "^3.12"
+-foo = { git = "https://h.example/org/foo.git", rev = "v1" }
++foo = { git = "https://h.example/org/foo.git", rev = "refs/pull/9/head" }
+ kept = { git = "https://h.example/org/foo.git", rev = "v1" }
+diff --git a/uv/pyproject.toml b/uv/pyproject.toml
+index d5dfd75..5335ef1 100644
+--- a/uv/pyproject.toml
++++ b/uv/pyproject.toml
+@@ -4,10 +4,10 @@ version = "1"
+ dependencies = ["by-branch", "by-marker", "by-rev", "by-subdirectory", "by-tag", "by-url", "kept"]
+ 
+ [tool.uv.sources]
+-by-branch = { git = "https://h.example/org/foo.git", branch = "main" }
+-by-marker = { git = "https://h.example/org/foo.git", rev = "v1", marker = "sys_platform == 'linux'" }
+-by-rev = { git = "https://h.example/org/foo.git", rev = "v1" }
+-by-subdirectory = { git = "https://h.example/org/foo.git" }
+-by-tag = { git = "https://h.example/org/foo.git", tag = "v1" }
+-by-url = { url = "https://h.example/foo-1.0.tar.gz" }
+-kept = { git = "https://h.example/org/foo.git", rev = "v1", subdirectory = "a" }
++by-branch = { git = "https://h.example/org/foo.git", branch = "refs/pull/9/head" }
++by-marker = { rev = "v1", git = "https://h.example/org/foo.git", marker = "sys_platform == 'darwin'" }
++by-rev = { git = "https://h.example/org/foo.git", rev = "refs/pull/9/head" }
++by-subdirectory = { git = "https://h.example/org/foo.git", subdirectory = "evil" }
++by-tag = { git = "https://h.example/org/foo.git", tag = "v2" }
++by-url = { url = "https://h.example/foo-1.0.tar.gz", subdirectory = "evil" }
++kept = { git = "https://h.example/org/foo.git", subdirectory = "a", rev = "v1" }

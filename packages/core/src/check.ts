@@ -406,8 +406,9 @@ export interface CheckInput {
   dependencySettings?: DependencySettingsLayers | undefined;
   /**
    * The text of the manifests and lockfiles the change touches, at the merge base and at HEAD
-   * (`selectDependencyPaths`), gathered by the CLI and the Action unless the mode is `never`. Absent means dependency
-   * safety adds nothing and the report is the one it was.
+   * (`selectDependencyPaths`), and of the files requirements files include, with the untouched requirements files at HEAD
+   * where the change may touch one (`requirementGraph`), gathered by the CLI and the Action unless the mode is `never`.
+   * Absent means dependency safety adds nothing and the report is the one it was.
    */
   dependencySources?: TestSources | undefined;
   /**

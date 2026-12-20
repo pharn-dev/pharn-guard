@@ -26,12 +26,16 @@ export const TEST_SOURCE_DROP_REASONS: readonly TestSourceDropReason[] = [
 export interface TestSourceFile {
   path: string;
   text: string;
+  /** Set only for a file the dependency check reads at HEAD that is a symbolic link: the text is then its target. */
+  link?: true;
 }
 
 /** A selected file whose text was not kept, and why. */
 export interface TestSourceDrop {
   path: string;
   reason: TestSourceDropReason;
+  /** Set only for a path the dependency check reads at HEAD that is a submodule, which has no text there. */
+  submodule?: true;
 }
 
 /** One side (base or head) of the test sources: why it could not be read, or the files kept and the files dropped. */
@@ -88,6 +92,20 @@ export const DEPENDENCY_BESIDE_LIMITS: TestSourceReadLimits = {
   fileBytes: 1_048_576,
   totalBytes: 8_388_608,
 };
+
+/**
+ * The caps of the files the dependency check reads for what requirements files include: the untouched requirements files at
+ * HEAD, read to see what they include, and the included files. They are small, and a repository of samples has a few
+ * thousand.
+ */
+export const REQUIREMENT_FILE_LIMITS: TestSourceReadLimits = {
+  files: 10_000,
+  fileBytes: 33_554_432,
+  totalBytes: 33_554_432,
+};
+
+/** How many includes deep the files requirements files include are read; one below that is named unread. */
+export const MAX_INCLUDE_DEPTH = 10;
 
 /**
  * The caps of the workspace package manifests the dependency lookups ask for (`siblingManifests`): a package.json or

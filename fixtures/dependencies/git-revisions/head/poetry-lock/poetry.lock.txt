@@ -1,0 +1,50 @@
+[[package]]
+name = "by-commit"
+version = "1.0.0"
+description = ""
+optional = false
+python-versions = ">=3.12"
+files = []
+develop = false
+
+[package.source]
+type = "git"
+url = "https://h.example/org/foo.git"
+reference = "v1"
+resolved_reference = "2222222222222222222222222222222222222222"
+
+[[package]]
+name = "by-subdirectory"
+version = "1.0.0"
+description = ""
+optional = false
+python-versions = ">=3.12"
+files = []
+develop = false
+
+[package.source]
+type = "git"
+url = "https://h.example/org/foo.git"
+reference = "v1"
+resolved_reference = "1111111111111111111111111111111111111111"
+subdirectory = "evil"
+
+[[package]]
+name = "kept"
+version = "1.0.0"
+description = ""
+optional = false
+python-versions = ">=3.12"
+files = []
+develop = false
+
+[package.source]
+type = "git"
+url = "https://h.example/org/foo.git"
+reference = "v1"
+resolved_reference = "1111111111111111111111111111111111111111"
+
+[metadata]
+lock-version = "2.1"
+python-versions = "^3.12"
+content-hash = "00"

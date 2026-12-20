@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "demo"
+version = "1.0.0"
+dependencies = [
+    "requests>=2",
+]
+
+[project.optional-dependencies]
+extra = []

@@ -1,0 +1,42 @@
+diff --git a/deps.in b/deps.in
+index e866632..b0fe2ee 100644
+--- a/deps.in
++++ b/deps.in
+@@ -1,2 +1,3 @@
+ idna==3.7
+ -r nested/more.in
++fresh-dep==1.0
+diff --git a/installs.cfg b/installs.cfg
+new file mode 100644
+index 0000000..8194953
+--- /dev/null
++++ b/installs.cfg
+@@ -0,0 +1 @@
++fresh-nested==1.0
+diff --git a/limits.cfg b/limits.cfg
+index 9f5ba78..ee0afef 100644
+--- a/limits.cfg
++++ b/limits.cfg
+@@ -1 +1,4 @@
+-urllib3==2.2.0
++urllib3==2.2.1
++fresh-held==1.0
++held @ https://evil.example/held-1.0-py3-none-any.whl
++-r installs.cfg
+diff --git a/nested/more.in b/nested/more.in
+index c6dbc45..e6dabe9 100644
+--- a/nested/more.in
++++ b/nested/more.in
+@@ -1,2 +1,4 @@
+ -r ../deps.in
+ attrs==23.2.0
++evil @ git+https://h.example/x
++--extra-index-url https://pypi.corp.example/simple
+diff --git a/notes.in b/notes.in
+index bc5ff26..78f09c8 100644
+--- a/notes.in
++++ b/notes.in
+@@ -1 +1,3 @@
+ idna==3.7
++stray==1.0
++stray-git @ git+https://h.example/x

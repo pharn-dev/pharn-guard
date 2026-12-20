@@ -1,0 +1,2 @@
+kept @ git+https://h.example/x
+fresh-kept==1.0

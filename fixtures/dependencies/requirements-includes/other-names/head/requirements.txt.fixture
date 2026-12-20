@@ -1,0 +1,3 @@
+-r conf/poetry.lock
+-r conf/pyproject.toml
+-r conf/uv.lock

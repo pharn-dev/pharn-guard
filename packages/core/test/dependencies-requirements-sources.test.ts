@@ -142,8 +142,11 @@ describe("a statement of a requirements file only one tool reads", () => {
     // An index the base had is no included file.
     const index = "--extra-index-url https://pypi.corp.example/constraints.txt\n";
     expect(judge(change(`${index}${include}`, index)).found).toEqual({ requirements: [[2, INCLUDE, null]] });
-    for (const local of ["-r base.txt", "-c ../constraints.txt", "-r file:base.txt", "-r C:/base.txt"]) {
-      expect(judge(change(`${local}\n`)).found, local).toEqual({});
+    // One in the repository is read itself (dependencies-requirements-includes.test.ts), one outside it cannot be.
+    expect(judge(change("-r base.txt\n")).found).toEqual({});
+    const outside = "includes a requirements file outside the repository";
+    for (const local of ["-c ../constraints.txt", "-r file:base.txt", "-r C:/base.txt"]) {
+      expect(judge(change(`${local}\n`)).found, local).toEqual({ requirements: [[1, outside, null]] });
     }
   });
 });
@@ -194,6 +197,19 @@ describe("a change of a requirements file the base makes hard to compare", () =>
       "pyproject.toml": [[5, GIT, "foo"]],
     });
     expect(names).toEqual(["idna"]);
+  });
+
+  it("compares what uv takes for a part of the URL after an option of pip's, and white space as Python has it", () => {
+    const line = "git+https://h.example/org/foo@v1#egg=foo";
+    for (const more of [" -C x&subdirectory=evil", " -C x#subdirectory=evil", " -C x?y", " -C x@evil"]) {
+      expect(judge(change(`${line}${more}\n`, `${line}\n`)).found, more).toEqual({
+        requirements: [[1, GIT, null]],
+      });
+    }
+    expect(judge(change(`${line} -C x=y\n`, `${line}\n`)).found).toEqual({});
+    const reference = "foo @ git+https://h.example/org/foo";
+    expect(judge(change(`${reference}\ufeff\n`, `${reference}\n`)).found).toEqual({ requirements: [[1, GIT, "foo"]] });
+    expect(judge(change(`${reference}\u0085\n`, `${reference}\n`)).found).toEqual({});
   });
 
   it("takes a word that names no codec for prose, as Python does, and every codec for one", () => {

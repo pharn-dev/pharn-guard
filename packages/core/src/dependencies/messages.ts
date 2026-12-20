@@ -1,5 +1,10 @@
 import { codeSpan, type Message, type MessageCode } from "../report.js";
-import { DEPENDENCY_BESIDE_LIMITS, DEPENDENCY_SOURCE_LIMITS } from "../testSources.js";
+import {
+  DEPENDENCY_BESIDE_LIMITS,
+  DEPENDENCY_SOURCE_LIMITS,
+  MAX_INCLUDE_DEPTH,
+  REQUIREMENT_FILE_LIMITS,
+} from "../testSources.js";
 import { isYarnRc } from "./paths.js";
 import type { DependencySignal, DependencySignalId } from "./types.js";
 
@@ -78,18 +83,26 @@ export function lookupUnavailableMessage(counts: { unanswered: number; overCap: 
 
 const mib = (bytes: number) => `${bytes / 1_048_576} MiB`;
 
+/** A file that could not be read. `included`: it was read for what requirements files include, under caps of its own. */
+interface UnreadFile {
+  path: string;
+  reason: string;
+  included?: boolean;
+}
+
 /** The cap a file went past, after its reason; empty for a reason that is no cap. */
-function capWords(path: string, reason: string): string {
+function capWords({ path, reason, included = false }: UnreadFile): string {
   const settings = isYarnRc(path);
-  const limits = settings ? DEPENDENCY_BESIDE_LIMITS : DEPENDENCY_SOURCE_LIMITS;
-  const of = settings ? "settings files" : "one side";
+  const ownLimits = included ? REQUIREMENT_FILE_LIMITS : DEPENDENCY_SOURCE_LIMITS;
+  const limits = settings ? DEPENDENCY_BESIDE_LIMITS : ownLimits;
+  const of = settings ? "settings files" : included ? "included requirements files" : "one side";
   switch (reason) {
     case "too-large":
       return `: over the ${mib(limits.fileBytes)} cap for one ${settings ? "settings file" : "file"}`;
     case "over-total-cap":
       return `: past the ${mib(limits.totalBytes)} cap for ${of}`;
     case "over-file-cap":
-      return `: past the ${limits.files}-file cap for ${of}`;
+      return `: past the ${limits.files}-file cap for ${of}${included ? `, or more than ${MAX_INCLUDE_DEPTH} includes deep` : ""}`;
     default:
       return "";
   }
@@ -103,11 +116,11 @@ function capWords(path: string, reason: string): string {
  * that side at all, which is the runner's doing, not the pull request's). A `.yarnrc.yml` is named for the lockfile it
  * renames (yarnRc.ts), which the last sentence explains.
  */
-export function checkIncompleteMessage(unread: readonly { path: string; reason: string }[]): Message {
+export function checkIncompleteMessage(unread: readonly UnreadFile[]): Message {
   const n = unread.length;
   const named = unread
     .slice(0, NAMED)
-    .map((file) => `${codeSpan(file.path)} (${file.reason}${capWords(file.path, file.reason)})`)
+    .map((file) => `${codeSpan(file.path)} (${file.reason}${capWords(file)})`)
     .join(", ");
   const more = n - NAMED;
   return {

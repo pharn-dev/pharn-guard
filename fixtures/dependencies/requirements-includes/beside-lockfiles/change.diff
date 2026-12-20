@@ -1,0 +1,97 @@
+diff --git a/.yarnrc.yml b/.yarnrc.yml
+--- a/.yarnrc.yml
++++ b/.yarnrc.yml
+@@ -1 +1,2 @@
+ nodeLinker: node-modules
++lockfileFilename: deps.lock
+diff --git a/deps.in b/deps.in
+--- a/deps.in
++++ b/deps.in
+@@ -1 +1,33 @@
+ idna==3.7
++npm-00==1.0
++source @ git+https://h.example/org/source.git
++py-00==1.0
++py-01==1.0
++py-02==1.0
++py-03==1.0
++py-04==1.0
++py-05==1.0
++py-06==1.0
++py-07==1.0
++py-08==1.0
++py-09==1.0
++py-10==1.0
++py-11==1.0
++py-12==1.0
++py-13==1.0
++py-14==1.0
++py-15==1.0
++py-16==1.0
++py-17==1.0
++py-18==1.0
++py-19==1.0
++py-20==1.0
++py-21==1.0
++py-22==1.0
++py-23==1.0
++py-24==1.0
++py-25==1.0
++py-26==1.0
++py-27==1.0
++py-28==1.0
++py-29==1.0
+diff --git a/more.in b/more.in
+new file mode 100644
+--- /dev/null
++++ b/more.in
+@@ -0,0 +1,3 @@
++PY_00==1.0
++py-01==1.0
++npm-00==1.0
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1,4 +1,36 @@
+ lockfileVersion: '9.0'
++
++overrides:
++  parent00>child00: npm:npm-00@1.0.0
++  parent01>child01: npm:npm-01@1.0.0
++  parent02>child02: npm:npm-02@1.0.0
++  parent03>child03: npm:npm-03@1.0.0
++  parent04>child04: npm:npm-04@1.0.0
++  parent05>child05: npm:npm-05@1.0.0
++  parent06>child06: npm:npm-06@1.0.0
++  parent07>child07: npm:npm-07@1.0.0
++  parent08>child08: npm:npm-08@1.0.0
++  parent09>child09: npm:npm-09@1.0.0
++  parent10>child10: npm:npm-10@1.0.0
++  parent11>child11: npm:npm-11@1.0.0
++  parent12>child12: npm:npm-12@1.0.0
++  parent13>child13: npm:npm-13@1.0.0
++  parent14>child14: npm:npm-14@1.0.0
++  parent15>child15: npm:npm-15@1.0.0
++  parent16>child16: npm:npm-16@1.0.0
++  parent17>child17: npm:npm-17@1.0.0
++  parent18>child18: npm:npm-18@1.0.0
++  parent19>child19: npm:npm-19@1.0.0
++  parent20>child20: npm:npm-20@1.0.0
++  parent21>child21: npm:npm-21@1.0.0
++  parent22>child22: npm:npm-22@1.0.0
++  parent23>child23: npm:npm-23@1.0.0
++  parent24>child24: npm:npm-24@1.0.0
++  parent25>child25: npm:npm-25@1.0.0
++  parent26>child26: npm:npm-26@1.0.0
++  parent27>child27: npm:npm-27@1.0.0
++  parent28>child28: npm:npm-28@1.0.0
++  parent29>child29: npm:npm-29@1.0.0
+ 
+ importers:
+ 
+diff --git a/requirements.txt b/requirements.txt
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1 +1,2 @@
+ -r deps.in
++-r more.in

@@ -12,6 +12,12 @@ function stringIn(entries: Map<string, TomlValue> | undefined, key: string): str
   return value !== undefined && value.type === "string" ? value.value : null;
 }
 
+/** A URL source's text with its `subdirectory`, which says what of the archive is installed, as a fragment. */
+function urlSource(url: string, entries: Map<string, TomlValue>): LockSource {
+  const subdirectory = stringIn(entries, "subdirectory");
+  return sourceOfResolved(subdirectory === null ? url : `${url}#subdirectory=${subdirectory}`);
+}
+
 /** uv's `source`: `registry`, `git`, `url`, `path`, `directory`, `editable` or `virtual`. */
 function uvSource(entries: Map<string, TomlValue>): LockSource {
   const registry = stringIn(entries, "registry");
@@ -19,7 +25,7 @@ function uvSource(entries: Map<string, TomlValue>): LockSource {
   const git = stringIn(entries, "git");
   if (git !== null) return { kind: "git", text: git };
   const url = stringIn(entries, "url");
-  if (url !== null) return sourceOfResolved(url);
+  if (url !== null) return urlSource(url, entries);
   const path = stringIn(entries, "path") ?? stringIn(entries, "directory");
   if (path !== null) return { kind: "file", text: path };
   // `editable` and `virtual`: the project itself or a workspace member, by its directory.
@@ -52,14 +58,20 @@ function uvArtifacts(entries: Map<string, TomlValue>, hosts: readonly string[]):
   return artifacts;
 }
 
-/** poetry's `source`: `type` (git, url, file, directory, legacy) and `url`. */
+/**
+ * poetry's `source`: `type` (git, url, file, directory, legacy) and `url`, for git with the revision asked for, the commit
+ * it resolved to and the `subdirectory` (uv writes all of them in its one `git` URL).
+ */
 function poetrySource(entries: Map<string, TomlValue>): LockSource {
   const type = stringIn(entries, "type");
   const url = stringIn(entries, "url") ?? "";
-  if (type === "git") return { kind: "git", text: url };
+  if (type === "git") {
+    const at = ["reference", "resolved_reference", "subdirectory"].map((key) => stringIn(entries, key) ?? "");
+    return { kind: "git", text: [url, ...at].join("\n") };
+  }
   if (type === "file" || type === "directory") return { kind: "file", text: url };
   if (url === "") return { kind: "registry" };
-  return sourceOfResolved(url);
+  return type === "url" ? urlSource(url, entries) : sourceOfResolved(url);
 }
 
 /**

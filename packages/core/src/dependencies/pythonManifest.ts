@@ -1,38 +1,13 @@
 import { normalizePypiName } from "./names.js";
+import { isSpace, strip } from "./pythonText.js";
 import { parseTomlDocument, type TomlTableValue, type TomlValue, valueAt } from "./toml.js";
-import type { IndexOption, ManifestDependency, ParsedManifest, SourceKind } from "./types.js";
+import type { IndexOption, ManifestDependency, ParsedManifest, RequirementInclude, SourceKind } from "./types.js";
 import { isAllowedRegistryUrl, isArchiveName, isPlainRegistryUrl, REGISTRY_HOSTS, requirementUrl } from "./urls.js";
 
 const VCS = ["git", "hg", "svn", "bzr"];
 
 const isNameChar = (c: string) =>
   (c >= "A" && c <= "Z") || (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c === "." || c === "_" || c === "-";
-
-/**
- * Whether a code unit is white space to Python's `str.strip` and `\s`, which is also all of it to uv (Rust). JavaScript's
- * `trim` differs: it keeps U+001C to U+001F and U+0085, and cuts U+FEFF, which neither tool does.
- */
-const isSpace = (c: number) =>
-  (c >= 0x09 && c <= 0x0d) ||
-  (c >= 0x1c && c <= 0x20) ||
-  c === 0x85 ||
-  c === 0xa0 ||
-  c === 0x1680 ||
-  (c >= 0x2000 && c <= 0x200a) ||
-  c === 0x2028 ||
-  c === 0x2029 ||
-  c === 0x202f ||
-  c === 0x205f ||
-  c === 0x3000;
-
-/** The text without the white space (`isSpace`) at its start and end. */
-function strip(text: string): string {
-  let start = 0;
-  let end = text.length;
-  while (start < end && isSpace(text.charCodeAt(start))) start++;
-  while (end > start && isSpace(text.charCodeAt(end - 1))) end--;
-  return text.slice(start, end);
-}
 
 /**
  * The kind of a Python location, by its scheme, or null when the text has none a tool knows. The scheme is read as
@@ -192,11 +167,11 @@ export function parseRequirement(text: string, line: number, section: string): M
 const VARIABLE = /\$\{[A-Z0-9_]+\}/;
 
 /** A line of which a variable decides what is installed, with no name that is sure. */
-const variableLine = (text: string, line: number): ManifestDependency => ({
+const variableLine = (text: string, line: number, section = "requirements"): ManifestDependency => ({
   name: text,
   named: false,
   spec: text,
-  section: "requirements",
+  section,
   line,
   kind: "registry",
   variable: text,
@@ -237,6 +212,22 @@ function parseEditable(text: string, line: number): ManifestDependency | null {
     };
   }
   return dep?.kind === "registry" ? null : dep;
+}
+
+/**
+ * The dependency of a requirement string in a pyproject.toml. Build backends fill in fields there before they read it:
+ * hatchling `{env:NAME}` and its other context fields, pdm-backend `${NAME}`. No requirement holds a `{` otherwise, so one
+ * with it does not say what is installed, and is marked `variable` like a line of a requirements file; not where it is off
+ * the registries as written (`x @ {root:uri}/x`).
+ */
+function projectRequirement(text: string, line: number, section: string): ManifestDependency | null {
+  const dep = parseRequirement(text, line, section);
+  if (!text.includes("{")) return dep;
+  const t = strip(text);
+  if (dep === null) return variableLine(t, line, section);
+  if (dep.kind !== "registry" && dep.allowedUrl !== true) return dep;
+  const named = dep.kind !== "registry" || !/[{$]/.test(t[dep.name.length] ?? "");
+  return named ? { ...dep, variable: t } : variableLine(t, line, section);
 }
 
 /**
@@ -493,7 +484,7 @@ function pipLines(text: string): LogicalLine[] {
   return lines;
 }
 
-type RequirementsReading = Pick<ParsedManifest, "deps" | "indexes">;
+type RequirementsReading = Pick<ParsedManifest, "deps" | "indexes" | "refused"> & { includes: RequirementInclude[] };
 
 /** Adds the URL of an index or find-links option to a reading. */
 function readIndex(url: string, line: number, into: RequirementsReading): void {
@@ -503,12 +494,15 @@ function readIndex(url: string, line: number, into: RequirementsReading): void {
 
 /**
  * Adds the file an `-r` or `-c` option names to a reading: one at a URL as a location to judge, since pip and uv download
- * it and install what it lists, and one a variable names as a line that does not say what is installed. A file of the
- * repository is not followed (docs/LIMITS.md).
+ * it and install what it lists, one a variable names as a line that does not say what is installed, and a path as an
+ * include to follow (requirementIncludes.ts).
  */
 function readInclude(file: string, include: IncludeKind, line: number, into: RequirementsReading): void {
   const variable = VARIABLE.test(file);
-  if (!variable && locationKind(file) !== "url") return;
+  if (!variable && locationKind(file) !== "url") {
+    if (file !== "") into.includes.push({ file, include, line });
+    return;
+  }
   const allowed = isAllowedRegistryUrl(file, REGISTRY_HOSTS.pypi);
   into.indexes.push({ url: file, line, allowed, include, ...(variable ? { variable: true as const } : {}) });
 }
@@ -523,9 +517,21 @@ function readRequirement(text: string, line: number, into: RequirementsReading, 
   if (dep !== null) into.deps.push(dep);
 }
 
+/**
+ * Whether a line is certainly no requirement to pip: it is no location, no path and has no variable, and either it starts
+ * with no valid name or what follows the name starts no version, marker or location.
+ */
+function isRefused(text: string): boolean {
+  const t = strip(text);
+  if (locationKind(t) !== null || VARIABLE.test(t) || localPath(t) !== null) return false;
+  const { name, rest } = leadingName(t);
+  if (!/^[A-Za-z0-9](?:[\w.-]*\w)?$/.test(name)) return true;
+  return !/^(?:$|[;(@]|===?|[<>!~]=|[<>])/.test(rest);
+}
+
 /** A requirements file as pip reads it: an option line, or a requirement with its own options, which start at a ` -`. */
 function readAsPip(text: string): RequirementsReading | null {
-  const into: RequirementsReading = { deps: [], indexes: [] };
+  const into: RequirementsReading = { deps: [], indexes: [], includes: [] };
   for (const { text: t, line } of pipLines(text)) {
     if (t === "") continue;
     if (t.startsWith("-")) {
@@ -542,7 +548,9 @@ function readAsPip(text: string): RequirementsReading | null {
     const onlyHashes = hashes !== -1 && /^(?:[ \t]+--hash(?:=|[ \t]+)\w+:\w+)+$/.test(t.slice(hashes));
     const options = t.indexOf(" -");
     const end = onlyHashes && (options === -1 || hashes < options) ? hashes : options;
-    readRequirement(end === -1 ? t : t.slice(0, end), line, into);
+    const requirement = end === -1 ? t : t.slice(0, end);
+    readRequirement(requirement, line, into);
+    if (isRefused(requirement)) into.refused = true;
   }
   return into;
 }
@@ -571,12 +579,12 @@ function uvUnquoted(text: string): string {
 
 /**
  * A requirement without pip's own `-C` option and what follows it. To uv these are part of a URL or a path (`./x -C a.zip`
- * is one path), so they stay where they could change it: a `/`, `\` or `%` in them, a variable after a location, or the
- * name of an archive at the end of a path.
+ * is one path), so they stay where they could change it: a character in them that has a meaning in a URL
+ * (`#egg=x -C a&subdirectory=b`), a variable after a location, or the name of an archive at the end of a path.
  */
 function withoutConfig(text: string): string {
   const at = text.indexOf(" -C ");
-  if (at === -1 || /[/\\%]/.test(text.slice(at))) return text;
+  if (at === -1 || /[/\\%&#?@]/.test(text.slice(at))) return text;
   const isUrl = locationKind(text) !== null || leadingName(strip(text)).rest.startsWith("@");
   const isPath = !isUrl && /^(?:\.|[^ \t]*[/\\])/.test(text);
   if ((isUrl || isPath) && VARIABLE.test(text.slice(at))) return text;
@@ -591,7 +599,7 @@ function withoutConfig(text: string): string {
  * (as pip joins it), so a version that accepts the line hides nothing.
  */
 function readAsUv(text: string): RequirementsReading {
-  const into: RequirementsReading = { deps: [], indexes: [] };
+  const into: RequirementsReading = { deps: [], indexes: [], includes: [] };
   let at = 0;
   let line = 1;
   let counted = 0;
@@ -748,12 +756,11 @@ function declaresOtherEncoding(text: string): boolean {
 /**
  * A requirements file: one requirement per logical line, `-e` editable requirements, the index options (`-i`,
  * `--index-url`, `--pypi-url`, `--extra-index-url`, `-f`, `--find-links`), each in every spelling pip accepts (see
- * `optionLine`), and a file at a URL that `-r` or `-c` includes; one in the repository is not followed
- * (docs/LIMITS.md). pip and uv end and join lines differently and nothing says which one installs the file, so it is
- * read both ways, and what only uv's reading holds is added to pip's under a `key` of its own. Null when an option line
- * is one pip would refuse, or the file declares an encoding in which pip reads another text, so the file is named unread
- * rather than judged on the lines around it. With `atBase`, a declared encoding is passed over: the merge base only says
- * what was there before, and a change that saves the file as UTF-8 must be able to pass.
+ * `optionLine`), and the files `-r` and `-c` include. pip and uv end and join lines differently and nothing says which one
+ * installs the file, so it is read both ways, and what only uv's reading holds is added to pip's under a `key` of its own.
+ * Null when an option line is one pip would refuse, or the file declares an encoding in which pip reads another text, so
+ * the file is named unread rather than judged on the lines around it. With `atBase`, a declared encoding is passed over:
+ * the merge base only says what was there before, and a change that saves the file as UTF-8 must be able to pass.
  */
 export function parseRequirements(text: string, atBase = false): ParsedManifest | null {
   if (!atBase && declaresOtherEncoding(text)) return null;
@@ -768,16 +775,31 @@ export function parseRequirements(text: string, atBase = false): ParsedManifest 
       : `${dep.name}\u0000${dep.kind}\u0000${dep.spec}\u0000${dep.url ?? ""}\u0000${dep.variable ?? ""}`;
   const known = new Set(pip.deps.map(identity));
   const knownIndexes = new Set(pip.indexes.map(indexIdentity));
+  const knownIncludes = new Set(pip.includes.map(includeIdentity));
   const deps = uv.deps.filter((dep) => !known.has(identity(dep)));
   return {
     ecosystem: "pypi",
     deps: [...pip.deps, ...deps.map((dep) => ({ ...dep, key: `${dep.name}\u0000uv` }))],
     indexes: [...pip.indexes, ...uv.indexes.filter((option) => !knownIndexes.has(indexIdentity(option)))],
+    includes: [...pip.includes, ...uv.includes.filter((include) => !knownIncludes.has(includeIdentity(include)))],
+    ...(pip.refused === undefined ? {} : { refused: pip.refused }),
   };
 }
 
 /** What tells two indexes of a manifest apart: the URL, and what it is of, an index or an included file of either kind. */
 export const indexIdentity = (option: IndexOption) => `${option.include ?? "index"}:${option.url}`;
+
+/**
+ * The paths a requirements file includes, as pip and as uv read them, also where one of them refuses the file or it
+ * declares another encoding: what a file that did not change includes is asked of it, not whether it is sound.
+ */
+export function includesOf(text: string): RequirementInclude[] {
+  const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  return [...(readAsPip(body)?.includes ?? []), ...readAsUv(body).includes];
+}
+
+/** What tells two includes of a requirements file apart: the path as written, and which kind it is. */
+export const includeIdentity = (include: RequirementInclude) => `${include.include}:${include.file}`;
 
 /** The requirement strings of a TOML array, each with its line. */
 function requirementStrings(value: TomlValue | undefined): Array<{ text: string; line: number }> {
@@ -807,6 +829,9 @@ function tableDependencies(name: string, value: TomlValue, section: string): Man
   });
 }
 
+/** The keys of a poetry dependency or a uv source that say what is taken from its git repository, URL or path. */
+const SOURCE_KEYS = ["branch", "rev", "tag", "subdirectory"];
+
 /** One poetry dependency or uv source that is a string or a table (see `tableDependencies`). */
 function tableDependency(name: string, value: TomlValue, section: string): ManifestDependency | null {
   if (value.type === "string")
@@ -816,15 +841,20 @@ function tableDependency(name: string, value: TomlValue, section: string): Manif
     const entry = value.entries.get(key);
     return entry !== undefined && entry.type === "string" ? entry.value : null;
   };
+  // Any of them decides what is installed (`rev = "refs/pull/1/head"`), so a change of one is a change of the source.
+  const at = SOURCE_KEYS.flatMap((key) => {
+    const entry = value.entries.get(key);
+    return entry === undefined ? [] : [` ${key}=${entry.type === "string" ? entry.value : entry.type}`];
+  }).join("");
   const git = text("git");
-  if (git !== null) return { name, named: true, spec: `git:${git}`, section, line: value.line, kind: "git" };
+  if (git !== null) return { name, named: true, spec: `git:${git}${at}`, section, line: value.line, kind: "git" };
   const url = text("url");
   if (url !== null) {
     const kind = urlKind(url);
     return {
       name,
       named: true,
-      spec: `url:${url}`,
+      spec: `url:${url}${at}`,
       section,
       line: value.line,
       kind: kind.kind,
@@ -834,7 +864,7 @@ function tableDependency(name: string, value: TomlValue, section: string): Manif
   const path = text("path") ?? text("file");
   if (path !== null) {
     return isArchive(path)
-      ? { name, named: true, spec: `path:${path}`, section, line: value.line, kind: "file" }
+      ? { name, named: true, spec: `path:${path}${at}`, section, line: value.line, kind: "file" }
       : null;
   }
   return { name, named: true, spec: text("version") ?? "", section, line: value.line, kind: "registry" };
@@ -866,7 +896,7 @@ export function parsePyproject(text: string): ParsedManifest | null {
   const deps: ManifestDependency[] = [];
   const requirements = (value: TomlValue | undefined, section: string) => {
     for (const item of requirementStrings(value)) {
-      const dep = parseRequirement(item.text, item.line, section);
+      const dep = projectRequirement(item.text, item.line, section);
       if (dep !== null) deps.push(dep);
     }
   };

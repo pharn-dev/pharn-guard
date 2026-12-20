@@ -41,6 +41,8 @@ export interface ReadTestSourcesOptions {
    * a given `select`, nothing is added.
    */
   repoFiles?: readonly string[] | undefined;
+  /** Reads the bytes of the file at a path, null for one that is not text. Default `decodeTestSourceText`. */
+  decode?: ((bytes: Uint8Array, path: string) => string | null) | undefined;
 }
 
 /**
@@ -105,6 +107,7 @@ export async function readTestSources(deps: GitBatchDeps, options: ReadTestSourc
     });
     const contents = await batchRead(deps, [...wanted].sort(byCodeUnit));
 
+    const { decode } = options;
     const decoded = new Map<string, string | null>();
     const build = (index: number): { files: TestSourceFile[]; dropped: TestSourceDrop[] } => {
       const plan = plans[index];
@@ -115,8 +118,9 @@ export async function readTestSources(deps: GitBatchDeps, options: ReadTestSourc
       const dropped: TestSourceDrop[] = [...plan.dropped];
       for (const path of plan.read) {
         const oid = side.blobs.get(path) as string;
-        if (!decoded.has(oid)) decoded.set(oid, decodeTestSourceText(contents.get(oid) as Uint8Array));
-        const text = decoded.get(oid) as string | null;
+        const bytes = contents.get(oid) as Uint8Array;
+        if (decode === undefined && !decoded.has(oid)) decoded.set(oid, decodeTestSourceText(bytes));
+        const text = decode === undefined ? (decoded.get(oid) as string | null) : decode(bytes, path);
         if (text === null) dropped.push({ path, reason: "binary" });
         else files.push({ path, text });
       }

@@ -46,6 +46,7 @@ import { asShown, isCatalogSpec, samePackage, shownChanges, shownFor } from "./p
 import { parsePnpmLock } from "./pnpmLock.js";
 import { parsePythonLock } from "./pythonLock.js";
 import { BUILD_REQUIRES_SECTION, indexIdentity, parsePyproject, parseRequirements } from "./pythonManifest.js";
+import { requirementGraph } from "./requirementIncludes.js";
 import type { ResolvedDependencySettings } from "./settings.js";
 import { inPlainRange, manifestIdentity, siblingDirectory, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
 import { isNestedAlias, isOffRegistry, npmBareSelector, workspacePath } from "./specs.js";
@@ -148,11 +149,34 @@ const JSR_WORDS = "the JSR registry, outside the allowed registries";
 /** The D05 words of a requirements file line that holds an environment variable pip or uv fills in. */
 const VARIABLE_WORDS = "an environment variable, so the file does not say what is installed";
 
+/** The D05 words of a requirement in a pyproject.toml that holds a field its build backend fills in. */
+const FIELD_WORDS = "a field the build backend fills in, so the file does not say what is installed";
+
+/** The kind of a file a requirements file includes, whatever it is called. */
+const INCLUDED: DependencyFileKind = { ecosystem: "pypi", role: "manifest", format: "requirements" };
+
+/**
+ * The first touched path of each directory or file named like the start of a URL (`https:`): pip and uv try the URL of an
+ * index as a path in the working directory before they ask the index, so `https:/pypi.org/simple/x/` is installed from.
+ */
+function urlNamedPaths(diff: readonly DiffFile[]): string[] {
+  const found = new Map<string, string>();
+  for (const { path, status } of diff) {
+    const segments = status === "deleted" ? [] : path.split("/");
+    const at = segments.findIndex((segment) => /https?:$/i.test(segment));
+    const named = segments.slice(0, at + 1).join("/");
+    if (at !== -1 && !found.has(named)) found.set(named, path);
+  }
+  return [...found.values()];
+}
+
 /** What `analyze` found: the offline findings (D04, D05), the added dependencies (for lookups) and what was not read. */
 interface Analysis {
   checked: number;
   signals: DependencySignal[];
   unread: Map<string, DependencyUnreadReason>;
+  /** Those of `unread` that were only read for what requirements files include. */
+  unreadIncludes: Set<string>;
   /**
    * The dependencies the pull request added, and those whose spec it changed, for the lookups (D01 to D03;
    * `newLookupNames` says which names of a changed one count), less those of a manifest D04 blocks because the untouched
@@ -209,8 +233,10 @@ function manifestNames(ecosystem: DependencyEcosystem, dep: ManifestDependency) 
 }
 
 /**
- * The offline part of dependency safety over the manifests and lockfiles the diff touches, or null when it touches
- * none and no `.yarnrc.yml` points yarn at another lockfile it touches (`renamedLockfiles`). Each touched file is read on the side(s) it exists on and parsed; a file that could not be read or parsed is
+ * The offline part of dependency safety over the manifests and lockfiles the diff touches and the files its requirements
+ * files include, or null when there is none, no `.yarnrc.yml` points yarn at another lockfile it touches
+ * (`renamedLockfiles`) and it adds no path named like a URL (`urlNamedPaths`). Each touched file is read on the side(s) it
+ * exists on and parsed; a file that could not be read or parsed is
  * named in `unread` and judged no further. `allowedHosts` are the private registry hosts the run allows besides the
  * four public ones: a URL on one (https, no user name, password or port) is no D05 signal. D05 judges only the lockfile
  * entries the change adds or moves, but every entry of a lockfile read at HEAD that resolves outside the public
@@ -235,7 +261,10 @@ function analyze(
     (file) => classifyDependencyFile(file.path) !== null || classifyDependencyFile(file.oldPath) !== null,
   );
   const renamed = renamedLockfiles(diff, sources.head, repoFiles);
-  if (files.length === 0 && !renamed.some((rc) => rc.touched)) return null;
+  const graph = requirementGraph(diff, repoFiles, sources);
+  const urlNamed = urlNamedPaths(diff);
+  const found = [files, renamed.filter((rc) => rc.touched), graph.included, graph.outside, graph.unread, urlNamed];
+  if (found.every((list) => list.length === 0)) return null;
   const tracked = new Set(repoFiles);
   const touched = touchedPaths(diff);
   const sides = { base: indexSide(sources.base), head: indexSide(sources.head) };
@@ -247,6 +276,7 @@ function analyze(
     checked: 0,
     signals: [],
     unread: new Map(),
+    unreadIncludes: new Set(),
     added: [],
     offRegistry: new Set(),
     siblingManifests: new Set(),
@@ -293,7 +323,9 @@ function analyze(
   // leave out is not: a change D04 does not judge must not fail on it, and its names are then looked up. Its reason
   // stays cached, so a later read that names files still names it.
   const read = (side: "base" | "head", path: string, kind: DependencyFileKind, named = true): Parsed | null => {
-    let got = cache[side].get(path);
+    // An included file is read as a requirements file also where its name is another reader's.
+    const key = `${kind.format}:${path}`;
+    let got = cache[side].get(key);
     if (got === undefined) {
       const index = sides[side];
       if ("unavailable" in index) got = "unavailable";
@@ -302,7 +334,7 @@ function analyze(
         got =
           text === undefined ? (index.dropped.get(path) ?? "missing") : (parseFile(kind, text, side) ?? "unparsable");
       }
-      cache[side].set(path, got);
+      cache[side].set(key, got);
     }
     if (typeof got === "string") {
       if (named && !analysis.unread.has(path)) analysis.unread.set(path, got);
@@ -320,10 +352,17 @@ function analyze(
   const pnpmLocks: Array<{ path: string; base: ParsedLockfile | null; head: ParsedLockfile }> = [];
   const declaredToo = new Set<ManifestDependency>();
 
+  const linked = new Set(diff.filter((file) => file.linkMode !== undefined).map((file) => file.path));
+  if (!("unavailable" in sources.head)) {
+    for (const file of sources.head.files) if (file.link === true) linked.add(file.path);
+  }
+
   for (const file of files) {
     if (file.status === "deleted") continue;
     const kind = classifyDependencyFile(file.path);
     if (kind === null) continue;
+    // A requirements file that is a link is the file it leads to, which the graph follows when it has the texts.
+    if (kind.format === "requirements" && linked.has(file.path) && !("unavailable" in sources.head)) continue;
     const head = read("head", file.path, kind);
     if (head === null) continue;
     // Before the base is read, so a merge-base copy that cannot be read does not drop the HEAD exclusions.
@@ -349,10 +388,49 @@ function analyze(
       }
     }
   }
+  // Before the included files, which are Python's: npm names alone are compared with those already asked for.
   shownInLockfiles();
+  const notReadAsIncluded = (path: string, reason: DependencyUnreadReason) => {
+    if (analysis.unread.has(path)) return;
+    analysis.unread.set(path, reason);
+    analysis.unreadIncludes.add(path);
+  };
+  for (const { path, reason } of graph.unread) notReadAsIncluded(path, reason);
+  for (const { path, basePath, constraint } of graph.included) {
+    const head = read("head", path, INCLUDED) as ParsedManifest | null;
+    if (head === null) continue;
+    const base = basePath === null ? null : (read("base", basePath, INCLUDED) as ParsedManifest | null);
+    if (basePath !== null && base === null) continue;
+    // A file with a line that is no requirement is no list of requirements, such as one of keys: no name of it is sent,
+    // and it is unread, so that nobody gains by such a line.
+    if (head.refused) notReadAsIncluded(path, "unparsable");
+    // A constraints file installs nothing by itself.
+    manifest(path, INCLUDED, base, head, !constraint && !head.refused);
+  }
+  for (const { path, line } of graph.outside) {
+    analysis.signals.push(signal("D05", "pypi", path, line, "includes a requirements file outside the repository"));
+  }
+  for (const path of urlNamed) {
+    analysis.signals.push(
+      signal(
+        "D05",
+        "pypi",
+        path,
+        null,
+        "a committed path named like a URL, which pip and uv read instead of the index",
+      ),
+    );
+  }
   return analysis;
 
-  function manifest(path: string, kind: DependencyFileKind, base: ParsedManifest | null, head: ParsedManifest): void {
+  /** `looksUp`: whether the names of the manifest are looked up. */
+  function manifest(
+    path: string,
+    kind: DependencyFileKind,
+    base: ParsedManifest | null,
+    head: ParsedManifest,
+    looksUp = true,
+  ): void {
     const eco = kind.ecosystem;
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
@@ -368,7 +446,14 @@ function analyze(
       const onRunsHost = isOnRunsHost(dep.url, dep.allowedUrl === true);
       if (dep.variable !== undefined) {
         analysis.signals.push(
-          signal("D05", eco, path, dep.line, `declared with ${VARIABLE_WORDS}`, manifestNames(eco, dep)),
+          signal(
+            "D05",
+            eco,
+            path,
+            dep.line,
+            `declared with ${kind.format === "pyproject" ? FIELD_WORDS : VARIABLE_WORDS}`,
+            manifestNames(eco, dep),
+          ),
         );
       } else if (dep.kind !== "registry" && isOffRegistry(dep.kind, onRegistry || onRunsHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
@@ -390,6 +475,7 @@ function analyze(
       const detail = onHost ? `${what} with ${VARIABLE_WORDS}` : `${what} outside the allowed registries${where}`;
       analysis.signals.push(signal("D05", eco, path, option.line, detail));
     }
+    if (!looksUp) return;
     // Filled below, once the lockfiles that govern the manifest are read.
     const locks: GoverningLock[] = [];
     const onRegistry: Array<ReadonlySet<string>> = [];
@@ -971,7 +1057,11 @@ export function checkDependencies(input: {
   const messages: Message[] = [
     ...dependencySignalMessages(signals, settings),
     ...(unavailable === null ? [] : [unavailable]),
-    ...(unread.length === 0 ? [] : [checkIncompleteMessage(unread)]),
+    ...(unread.length === 0
+      ? []
+      : [
+          checkIncompleteMessage(unread.map((file) => ({ ...file, included: analysis.unreadIncludes.has(file.path) }))),
+        ]),
   ];
   return {
     report: {

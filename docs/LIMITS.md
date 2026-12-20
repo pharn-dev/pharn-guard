@@ -2745,9 +2745,13 @@ A change in one of these is not checked. Review it by hand.
 - **Other ecosystems and files.** Not classified, so a change to them is not a dependency change: Go (`go.mod`,
   `go.sum`), Cargo, Bundler, Composer, Maven, Gradle, NuGet, `Pipfile`, `Pipfile.lock`, `setup.py`, `setup.cfg`,
   `environment.yml`, `bun.lock` and `bun.lockb`.
-- **Requirements includes.** A file of the repository that `-r` / `--requirement` or `-c` / `--constraint` names is not
-  opened: it is checked only when the change touches it and its own name makes it a requirements file (`requirements*.txt`
-  or a `.txt` in a directory called `requirements`). `-r deps.in` hides what `deps.in` lists. One at a URL is D05.
+- **Requirements includes the check cannot reach.** A file that a requirements file includes with `-r` or `-c` is read
+  and judged, whatever it is called, but only from a requirements file the check knows by its name (`requirements*.txt`,
+  or a `.txt` in a directory called `requirements`). One that only a workflow or a script names (`pip install -r
+  deps.in`) is not checked, and neither is an include of a file that is not committed (`-r generated.txt`, which a step
+  may write). Includes are followed only with a diff from local git: with one from the GitHub compare API and in
+  PR-number mode no file is read, so a changed requirements file is named unread with a warning, but a change of
+  `deps.in` alone says nothing, as the check cannot tell that a requirements file includes it.
 - **`pyproject.toml` tables the reader does not walk.** `[tool.pdm]` and `[tool.hatch]` sources and dependencies, a
   build backend's own settings (`[tool.setuptools]`, `[tool.hatch.metadata]`), and `[project] dynamic` dependencies a
   backend computes. A dependency-group `include-group` entry is not followed: the group it names is read only when
@@ -2911,7 +2915,34 @@ What the check does read, and how it judges it:
   whatever its `priority`, `explicit` or `default` (an index a dependency may never use is still judged), and uv's
   `index-url`, `extra-index-url` and `find-links` in `[tool.uv]` and `[tool.uv.pip]`; a source with no `url` (poetry's
   `PyPI`) is the public index. Build requirements are judged for D05 and the lookups but never for D04: no lockfile
-  records them.
+  records them. A requirement string that holds a `{` is D05, as hatchling (`{env:NAME}`) and pdm-backend (`${NAME}`) fill
+  such a field in before they read it; the check does not ask which backend the project has. Other places these backends
+  fill in (`[tool.hatch.envs]`) are not read.
+- **A git source is its repository and its revision.** A change of the branch, tag, revision or `subdirectory` of a git
+  dependency is D05 like a new one, in requirements, in poetry's and uv's tables and in `poetry.lock`, `uv.lock` and
+  `pnpm-lock.yaml`, where the resolved commit counts too: a repository on GitHub also serves the head of every pull request
+  opened on it, also from a fork. So an update of a git dependency is reported each time.
+- **Files a requirements file includes.** The included files are found from every requirements file at HEAD and judged
+  with the path and the line they have: when the change touches one, only what is new in it; when it adds the include,
+  all of it, so entries the repository already had in that file are then reported and looked up. A change that moves
+  lines from one file to another counts them as new. Not looked up are the names in a file that is only ever included
+  with `-c`, since a constraint installs nothing by itself (pip installs what a constraints file includes with `-r`);
+  its sources are judged. A file the change touches or newly includes with a line that pip does not take for a
+  requirement (`KEY=value`) is named unread and none of its names is looked up; a line only uv accepts fails the check
+  the same way. A path is followed through symbolic links as the system follows it, inside the committed files only;
+  where pip versions read a `..` after a link differently, both files are judged. A name that differs from a file's only
+  in letter case, or in the way an accent is written, is taken for that file, as on macOS and Windows. Files in UTF-16
+  are read as pip and uv read them. The files are followed ten includes deep and up to 10,000 files and 32 MiB in all,
+  counting the requirements files they are found from. A file reached without its text (past a bound, in UTF-32, or a
+  git call that failed) is named unread, which fails the check, also when the change did not touch it: what it includes
+  is not known. So is the file with an include that cannot be followed for certain: through more than 40 links, also in
+  a circle, or a name that is no UTF-8. An include that newly leads outside the repository is D05, also when only a link
+  changed: an absolute path, a `file:` URL, a `..` above the root, a submodule. A requirements file that the change
+  makes a link to nothing in the repository is named unread.
+- **A committed path named like a URL.** pip and uv try an index URL as a path in the working directory first, so a
+  committed `https:/pypi.org/simple/<name>/` is installed from instead of PyPI. A change that adds to a path with a part
+  named `http:` or `https:` is one D05 for each such place, in any repository and for any host. One the merge base already
+  had is not reported.
 - **pnpm-lock.yaml is read as the YAML pnpm writes.** Block mappings, one-line flow mappings and sequences, block
   sequences, plain and quoted scalars and comments are read, with any spaces or tabs before or after a key's colon, as
   js-yaml (which pnpm loads the lockfile with) reads them, and so is the `deprecated` message of an entry of `packages` on

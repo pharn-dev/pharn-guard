@@ -1,0 +1,13 @@
+[project]
+name = "demo"
+version = "1"
+dependencies = ["by-branch", "by-marker", "by-rev", "by-subdirectory", "by-tag", "by-url", "kept"]
+
+[tool.uv.sources]
+by-branch = { git = "https://h.example/org/foo.git", branch = "main" }
+by-marker = { git = "https://h.example/org/foo.git", rev = "v1", marker = "sys_platform == 'linux'" }
+by-rev = { git = "https://h.example/org/foo.git", rev = "v1" }
+by-subdirectory = { git = "https://h.example/org/foo.git" }
+by-tag = { git = "https://h.example/org/foo.git", tag = "v1" }
+by-url = { url = "https://h.example/foo-1.0.tar.gz" }
+kept = { git = "https://h.example/org/foo.git", rev = "v1", subdirectory = "a" }

@@ -1,0 +1,2 @@
+fresh-tool==1.0
+tool-git @ git+https://h.example/x

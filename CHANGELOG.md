@@ -337,6 +337,16 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   is installed: in the name, version, URL or path of a requirement, in an index path, an `-e`, `-r` or `-c` value or
   another word of an option line. So is a list that `-r` or `-c` includes from a URL whose host is not allowed. Both gave
   nothing until now. Variables as the credentials of an index URL change nothing: a URL with a user name was D05 before.
+- Dependency safety reads the files a requirements file includes with `-r` or `-c`, whatever they are called, at the merge
+  base and at HEAD: a change of `deps.in` alone is judged when a requirements file includes it, also through other files
+  and symbolic links. The names in a constraints file are not looked up, and a file with a line that is no requirement fails the check. An include that newly leads outside the repository
+  is D05, and an included file that cannot be read fails the check. `SECURITY.md` and `docs/LIMITS.md` have the bounds.
+- D05 sees a git dependency that stays on its repository and moves to another branch, tag, revision or directory, in the
+  tables of poetry and uv in a `pyproject.toml`, in `poetry.lock` and in `pnpm-lock.yaml`, the resolved commit included.
+  Only the repository was compared there, so a move to the head of a pull request from a fork gave no finding.
+- D05 covers two more ways to decide what a Python install gets: a field that a build backend fills in, in a requirement
+  of a `pyproject.toml` (`{env:NAME}` for hatchling, `${NAME}` for pdm-backend), and a committed path named like a URL
+  (`https:/…`), which pip and uv read before they ask the index.
 - With `dependencies: lookup`, a Python dependency that a pull request moves to PyPI by dropping or editing its
   `[tool.uv.sources]` entry or index is looked up, when the changed `uv.lock` shows PyPI as its new source.
 - D05 no longer reports an untouched line of a requirements file that lists a package more than once, from git or a URL
