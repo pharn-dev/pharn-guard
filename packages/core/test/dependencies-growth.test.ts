@@ -99,6 +99,18 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
       `${head}packages:\n\n  a@1.0.0:\n    deprecated: |-\n${sized("      x\n\n", size)}`;
     await linear("a long message", message, parsePnpmLock);
     await linear("an old key", (size) => `${head}packages:\n\n  /a${sized("/1.0.0x", size)}: {}\n`, parsePnpmLock);
+    for (const at of ["1", "1.1", "1.1.1", "1.1.1-"]) {
+      const digits = (size: number) => `${head}packages:\n\n  /a/${at}${"1".repeat(size)}/x: {}\n`;
+      await linear(`an old key with a long number after ${at}`, digits, parsePnpmLock);
+      const scoped = (size: number) => `${head}packages:\n\n  a@${at}${"1".repeat(size)}x:\n    version: 1.0.0\n`;
+      await linear(`a key with a long number after ${at}`, scoped, parsePnpmLock);
+    }
+    const peers = (size: number) =>
+      `${head}importers:\n\n  .:\n    dependencies:\n${entries(size / 2, (i) => `      p${i}:\n        specifier: link:x/${i}\n        version: link:x/${i}\n`).join("")}\nsnapshots:\n\n${entries(
+        size / 2,
+        (i) => `  s${i}@1.0.0:\n    dependencies:\n      p${i}: link:x/${i}\n`,
+      ).join("")}`;
+    await linear("many packages that link what a project links", peers, compared);
     const asked = (size: number) =>
       links(size)
         .replaceAll(/specifier: 1\.0\.0/g, "specifier: link:../y")

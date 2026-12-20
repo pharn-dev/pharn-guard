@@ -318,7 +318,7 @@ describe("a yarn.lock that is not written as yarn writes one", () => {
       classic(`  resolved "${OFF}"\n\u00a0\n${registry}`),
       classic(`  resolved "${OFF}"\n    \u00a0\n${registry}`),
       classic(`  resolved "${OFF}"\n    \u00a0# x\n${registry}`),
-      classic(registry.replace("\n", "\u00a0\n")),
+      classic(`${registry.trimEnd()}\u00a0\n`),
       // A value or a block on a line of its own, which yarn reads as YAML.
       classic(`  resolved:\n    "${OFF}"\n`),
       classic(`  resolved:\n    url "${OFF}"\n`),

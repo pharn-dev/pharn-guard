@@ -34056,7 +34056,7 @@ function artifactHosts(registryUrl) {
 
 // ../core/src/dependencies/specs.ts
 var GIT_PREFIXES = ["git+", "git:", "git@", "github:", "gitlab:", "bitbucket:", "gist:"];
-var FILE_PREFIXES = ["file:", "link:", "portal:", "./", "../", "/", "~/", "exec:"];
+var FILE_PREFIXES = ["file:", "link:", "portal:", ".", "/", "~/", "exec:"];
 var JSR_REGISTRY_URL = "https://npm.jsr.io/";
 var MAX_WRAPPERS = 8;
 function splitSpec(text) {
@@ -34098,6 +34098,12 @@ function npmPatchTarget(spec, name) {
   if (!text.toLowerCase().startsWith("patch:")) return null;
   const inner = innermostSpec(text);
   return inner === "unread" || inner.name === name ? null : inner.name;
+}
+function isWorkspacePath(spec) {
+  return /^workspace:(?:[./\\]|~[/\\]|[a-z]:)/i.test(spec.trim());
+}
+function workspacePath(spec) {
+  return isWorkspacePath(spec) ? spec.trim().slice("workspace:".length).replaceAll("\\", "/") : null;
 }
 function isWorkspaceSpec(spec) {
   const inner = innermostSpec(spec);
@@ -34868,11 +34874,18 @@ function blockTextEnd(lines, header2, indent, named) {
 }
 function parseYamlTree(text, lineOffset = 0) {
   const root = { value: "", line: 0, children: /* @__PURE__ */ new Map() };
-  const stack = [{ indent: -1, node: root, closed: false }];
+  const stack = [
+    { indent: -1, node: root, closed: false }
+  ];
   const parentAt = (indent) => {
     while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
     const top = stack[stack.length - 1];
     return top.closed ? null : top.node;
+  };
+  const listAt = (indent) => {
+    const top = () => stack[stack.length - 1];
+    while (top().indent > indent || top().indent === indent && top().item) stack.pop();
+    return top();
   };
   const lines = text.split("\n");
   let started = false;
@@ -34896,12 +34909,12 @@ function parseYamlTree(text, lineOffset = 0) {
     let at = 0;
     let itemIndent = indent;
     while (content[at] === "-" && (at + 1 === content.length || content[at + 1] === " ")) {
-      const list = parentAt(itemIndent);
-      if (list === null) return null;
+      const { node: list, indent: above, closed } = listAt(itemIndent);
+      if (closed || list.children !== null) return null;
       const item = { value: "", line: i + 1, children: null };
-      if (list.items === void 0) list.items = [item];
-      else list.items.push(item);
-      stack.push({ indent: itemIndent, node: item, closed: false });
+      list.items ??= [];
+      if (above < itemIndent) list.items.push(item);
+      stack.push({ indent: itemIndent, node: item, closed: false, item: true });
       let next = at + 1;
       while (content[next] === " ") next++;
       itemIndent += next - at;
@@ -34913,7 +34926,7 @@ function parseYamlTree(text, lineOffset = 0) {
     if (explicit !== null) {
       if (itemIndent !== explicit.indent || !(rest === ":" || rest.startsWith(": "))) return null;
       const parent2 = parentAt(itemIndent);
-      if (parent2 === null) return null;
+      if (parent2 === null || parent2.items !== void 0) return null;
       if (parent2.children === null) parent2.children = /* @__PURE__ */ new Map();
       if (parent2.children.has(explicit.key)) return null;
       const node2 = { value: "", line: explicit.line, children: null };
@@ -34949,7 +34962,7 @@ function parseYamlTree(text, lineOffset = 0) {
     }
     if (!keyAllowed(rest, pair.key)) return null;
     const parent = parentAt(itemIndent);
-    if (parent === null) return null;
+    if (parent === null || parent.items !== void 0) return null;
     if (parent.children === null) parent.children = /* @__PURE__ */ new Map();
     if (parent.children.has(pair.key)) return null;
     const inPackage = stack.length === 3 && stack[1]?.node === root.children?.get("packages");
@@ -34972,17 +34985,18 @@ function parseYamlTree(text, lineOffset = 0) {
 }
 var LINK = "link:";
 var FILE = "file:";
-var isUnread = (node) => node !== void 0 && node.children === null && node.value !== "";
-var isCollection = (node) => node !== void 0 && (node.children !== null || node.value.startsWith("{") || node.value.startsWith("["));
+var isUnread = (node) => node !== void 0 && (node.items !== void 0 || node.children === null && node.value !== "");
+var isCollection = (node) => node !== void 0 && (node.children !== null || node.items !== void 0 || node.value.startsWith("{") || node.value.startsWith("["));
 function listedDependencies(node, sections) {
-  const specifiers = node?.get("specifiers")?.children;
+  const specifiers = node?.get("specifiers");
+  if (isUnread(specifiers)) return null;
   const listed2 = [];
   for (const section of sections) {
     const dependencies2 = node?.get(section);
     if (isUnread(dependencies2)) return null;
     for (const [name, dependency] of dependencies2?.children ?? []) {
       const version2 = dependency.children === null ? dependency : dependency.children.get("version");
-      const specifier = dependency.children?.get("specifier") ?? specifiers?.get(name);
+      const specifier = dependency.children?.get("specifier") ?? specifiers?.children?.get(name);
       if (isCollection(version2) || isCollection(specifier)) return null;
       const { line } = dependency;
       listed2.push({ name, version: version2?.value ?? null, specifier: specifier?.value ?? null, line });
@@ -34990,12 +35004,12 @@ function listedDependencies(node, sections) {
   }
   return listed2;
 }
-var V5_KEY = /^(@?[^@/]+(?:\/@?[^@/]+)*?)\/(\d+\.\d+\.\d+[^/_]*)(?:_|$)/;
+var V5_KEY = /^(@?[^@/]+(?:\/@?[^@/]+)*?)\/(\d+\.\d+\.\d+(?!\d)[^@/_]*)(?:_|$)/;
 function pnpmKeyParts(key) {
   let text = key.startsWith("/") ? key.slice(1) : key;
   const paren = text.indexOf("(");
   if (paren !== -1) text = text.slice(0, paren);
-  const v5 = V5_KEY.exec(text);
+  const v5 = key.startsWith("@") ? null : V5_KEY.exec(text);
   if (v5 !== null) {
     const path = v5[1].split("/");
     const scope = path.at(-2) ?? "";
@@ -35033,6 +35047,16 @@ function pnpmSource(key, resolution) {
   if (path === null) return source;
   return { kind: "file", text: source.kind === "url" ? `${path} ${source.text}` : path };
 }
+var NAMED_REGISTRIES = {
+  gh: "https://npm.pkg.github.com/",
+  npmjs: "https://registry.npmjs.org/"
+};
+function builtInRegistry(key) {
+  const id = key.startsWith("/") ? key.slice(1) : key;
+  const named = /^.[^@]*@(gh|npmjs):/s.exec(id)?.[1];
+  if (named !== void 0) return NAMED_REGISTRIES[named] ?? null;
+  return id.startsWith("@jsr/") ? JSR_REGISTRY_URL : null;
+}
 function resolutionSource(key, resolution) {
   const field = (name) => resolution?.get(name)?.value;
   const type = field("type");
@@ -35043,8 +35067,8 @@ function resolutionSource(key, resolution) {
   if (type === "binary" && !isToolKey(key)) return sourceOfResolved(field("url") ?? "");
   if (type === "binary" || type === "variations") return { kind: "registry" };
   if (type === "crate") return sourceOfResolved(CRATES_URL);
-  const archive = field("tarball") ?? field("registry");
-  return archive === void 0 ? { kind: "registry" } : sourceOfResolved(archive);
+  const archive = field("tarball") ?? field("registry") ?? (type === void 0 ? builtInRegistry(key) : null);
+  return archive === null ? { kind: "registry" } : sourceOfResolved(archive);
 }
 function typeReadable(key, type) {
   if (["git", "directory", "binary"].includes(type) || type.startsWith("custom:")) return true;
@@ -35054,7 +35078,7 @@ function toolArchives(key, resolution) {
   const type = resolution?.get("type")?.value;
   if (resolution === null || !isToolKey(key) || type !== "binary" && type !== "variations") return [];
   const listed2 = type === "binary" ? [resolution] : resolution.get("variants")?.items?.map((item) => item.children?.get("resolution"));
-  if (listed2 === void 0) return null;
+  if (listed2 === void 0 || listed2.length === 0) return null;
   const tool = packageKeyOf(key);
   const archives = [];
   for (const one of listed2) {
@@ -35081,14 +35105,14 @@ function plainDirectory(from, path) {
   return parts.join("/");
 }
 var directoryAt = (from, path) => path.startsWith("/") ? `/${plainDirectory("", path)}` : plainDirectory(from, path);
-var DIRECTORY_SPEC = /^(?:(?:link|file):|(?:workspace:)?(?=\.\.?(?:\/|$)))(.*)$/s;
+var DIRECTORY_SPEC = /^(?:(?:link|file):|(?=\.))(.*)$/s;
 function askedBy(from, specs) {
   const directories = /* @__PURE__ */ new Set();
   let workspace2 = false;
   for (const written of specs) {
     const spec = written.replaceAll("\\", "/");
     const path = DIRECTORY_SPEC.exec(spec)?.[1];
-    if (path === void 0) workspace2 ||= spec.startsWith("workspace:");
+    if (path === void 0) workspace2 ||= spec.startsWith("workspace:") && !isWorkspacePath(spec);
     else if (from.length <= MAX_DIRECTORY) directories.add(directoryAt(from, path));
   }
   return { directories, workspace: workspace2 };
@@ -35106,16 +35130,26 @@ function askedByOverrides(overrides) {
 }
 function strayLinks(links, projects, alone) {
   const stray = /* @__PURE__ */ new Map();
-  for (const { from, path, name, asked, line } of links) {
-    if (from.length <= MAX_DIRECTORY) {
-      const directory = directoryAt(from, path);
-      if (projects.has(directory) || asked.directories.has(directory) || alone && asked.workspace) continue;
-    }
+  const beside = /* @__PURE__ */ new Map();
+  const normal = ({ from, path, name, asked }, ofPackage) => {
+    if (from.length > MAX_DIRECTORY) return false;
+    const directory = directoryAt(from, path);
+    if (projects.has(directory)) return true;
+    if (ofPackage && beside.get(name)?.has(directory)) return true;
+    if (!asked.directories.has(directory) && !(alone && asked.workspace)) return false;
+    if (!ofPackage) beside.set(name, (beside.get(name) ?? /* @__PURE__ */ new Set()).add(directory));
+    return true;
+  };
+  const judge = (link2, ofPackage) => {
+    if (normal(link2, ofPackage)) return;
+    const { from, path, name, line } = link2;
     const text = `${LINK}${path}`;
     const key = `${from.slice(0, MAX_DIRECTORY)}>${name}@${text}`;
-    if (stray.has(key)) continue;
+    if (stray.has(key)) return;
     stray.set(key, { key, name, version: null, integrity: null, source: { kind: "file", text }, line });
-  }
+  };
+  for (const link2 of links.projects) judge(link2, false);
+  for (const link2 of links.packages) judge(link2, true);
   return [...stray.values()];
 }
 var RESOLUTION_KEYS = ["tarball", "type", "repo", "directory", "url", "registry", "integrity"];
@@ -35128,11 +35162,12 @@ function readableResolution(key, node) {
     if (field.children !== null || field.value === "" || field.value.startsWith("{") || field.value.startsWith("["))
       return void 0;
   }
+  if (node.children.has("registry") && builtInRegistry(key) !== null) return void 0;
   const type = node.children.get("type")?.value;
   return type === void 0 || typeReadable(key, type) ? node.children : void 0;
 }
 function contradictsKey(key, version2) {
-  const own = /^(?:@[^/@]+\/)?[^/@]+@(\d+\.\d+\.\d+(?:[-+][^(]*)?)(?:\(|$)/.exec(key)?.[1];
+  const own = /^(?:@[^/@]+\/)?[^/@]+@(?:(?:gh|npmjs):)?(\d+\.\d+\.\d+(?:[-+][^(]*)?)(?:\(|$)/.exec(key)?.[1];
   return own !== void 0 && version2 !== void 0 && version2 !== own;
 }
 function pnpmDocuments(text) {
@@ -35171,7 +35206,7 @@ function parsePnpmLock(text) {
   const links = /* @__PURE__ */ new Map();
   const unlinked = /* @__PURE__ */ new Set();
   const projects = /* @__PURE__ */ new Set();
-  const linked = [];
+  const linked = { projects: [], packages: [] };
   const addImporter = (dir, node) => {
     const listed2 = listedDependencies(node, INSTALLED_SECTIONS);
     if (listed2 === null) return false;
@@ -35186,7 +35221,8 @@ function parsePnpmLock(text) {
       const path = version2.slice(LINK.length);
       if ((found2.get(name) ?? path) !== path) unlinked.add(name);
       found2.set(name, path);
-      linked.push({ from: dir, path, name, asked: askedBy(dir, specifier === null ? [] : [specifier]), line });
+      const asked = askedBy(dir, specifier === null ? [] : [specifier]);
+      linked.projects.push({ from: dir, path, name, asked, line });
     }
     if (found2.size > 0) links.set(dir, new Map([...found2, ...links.get(dir) ?? []]));
     const known2 = importers.get(dir);
@@ -35215,12 +35251,13 @@ function parsePnpmLock(text) {
     const packages = sectionOf(root, "packages");
     const snapshots = sectionOf(root, "snapshots");
     if (packages === null || snapshots === null) return null;
+    if (isUnread(root.get("overrides"))) return null;
     const overrides = askedByOverrides(root.get("overrides")?.children ?? /* @__PURE__ */ new Map());
     const addLinks = (node) => {
       const dependencies2 = listedDependencies(node.children, PACKAGE_SECTIONS);
       for (const { name, version: version3, line } of dependencies2 ?? []) {
         if (!version3?.startsWith(LINK)) continue;
-        linked.push({
+        linked.packages.push({
           from: "",
           path: version3.slice(LINK.length),
           name,
@@ -35236,6 +35273,7 @@ function parsePnpmLock(text) {
       const resolution = readableResolution(key, fields?.get("resolution"));
       const version3 = fields?.get("version")?.value;
       if (resolution === void 0 || contradictsKey(key, version3) || !addLinks(node)) return null;
+      if (isCollection(fields?.get("name")) || isCollection(fields?.get("version"))) return null;
       const artifacts = toolArchives(key, resolution);
       if (artifacts === null) return null;
       entries.push({
@@ -36580,12 +36618,14 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const declared = installed([...changes.added, ...changes.changed]);
     const judged = declared.length > 0 || installed(changes.removed).length > 0;
     const governing = [];
+    const above = [];
     for (const lockPath of candidateLockfiles(path, eco, kind.format, tracked)) {
       const lockKind = classifyDependencyFile(lockPath);
       if (lockKind === null) continue;
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
       const lock = needed ? read2("head", lockPath, lockKind, judged) : null;
       const proven = lock === null ? null : excludeFromLookups(lockKind.ecosystem, lock);
+      if (lock !== null) above.push({ path: lockPath, lock });
       if (mayGovern(lockPath, lock, path)) {
         if (proven !== null) onRegistry.push(proven);
         if (eco === "npm") locks.push(...lockReadings(lockPath, lockKind, lock));
@@ -36593,6 +36633,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
+    if (eco === "npm") workspacePaths(path, declared, governing, above);
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
     if (updated.length === 0) {
@@ -36629,6 +36670,23 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
           )
         );
       }
+    }
+  }
+  function workspacePaths(path, declared, governing, above) {
+    const changed = governing.filter((entry) => touched.has(entry.path));
+    if (governing.length > 0 && changed.length === 0) return;
+    if (changed.some(({ lock }) => lock === null || lock.format === "pnpm")) return;
+    const pnpm = governing.some((entry) => classifyDependencyFile(entry.path)?.format === "pnpm");
+    const lists = above.filter(({ lock }) => lock.format === "pnpm" || lock.format === "yarn-berry" && !pnpm);
+    for (const dep of declared) {
+      const target = workspacePath(dep.spec);
+      if (target === null) continue;
+      const directory = siblingDirectory(dirOf(path), target);
+      if (directory !== null && lists.some((entry) => links(entry.path, entry.lock)?.members.has(directory))) continue;
+      const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+      analysis.signals.push(
+        signal("D05", "npm", path, dep.line, `declared from ${KIND_WORDS.file}${field}`, manifestNames("npm", dep))
+      );
     }
   }
   function mayGovern(lockPath, lock, path) {

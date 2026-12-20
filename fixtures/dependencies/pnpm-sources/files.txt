@@ -7,9 +7,16 @@ link-inner-control/pnpm-lock.yaml
 link-inner-folder/pnpm-lock.yaml
 link-inner-override-control/pnpm-lock.yaml
 link-inner-override-other/pnpm-lock.yaml
+link-list/pnpm-lock.yaml
+link-peer-control/pnpm-lock.yaml
 link-redirected/pnpm-lock.yaml
 link-two-sections/pnpm-lock.yaml
 link-workspace-folder/pnpm-lock.yaml
+link-workspace-path/pnpm-lock.yaml
+link-workspace-path-control/pnpm-lock.yaml
+registry-github/pnpm-lock.yaml
+registry-jsr/pnpm-lock.yaml
+registry-npmjs-control/pnpm-lock.yaml
 runtime-control/pnpm-lock.yaml
 runtime-integrity/pnpm-lock.yaml
 runtime-name/pnpm-lock.yaml

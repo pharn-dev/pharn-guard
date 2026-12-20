@@ -71,6 +71,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - `"node": "runtime:24"` in a `package.json` is no longer D05: pnpm downloads `node`, `deno` and `bun` itself when their
   spec starts with `runtime:` (`tool:` in pnpm 12), and the lockfile's archive URLs are judged instead. The same spec
   under any other name is still D05.
+- `pnpm-lock.yaml`: a package with a peer dependency that a project links from a directory itself is no longer D05.
 - The tests-exercise check (`TESTS_NOT_EXERCISING_CHANGES`, and P15, which reads it) resolves the bare `.` and `..`:
   a test that imports its directory's `index.ts` with `from '.'` or `from '..'` now counts as exercising it. A
   specifier whose last segment is `.`, `..` or empty names a directory, as Node and TypeScript read it, so only its
@@ -199,6 +200,13 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   a mirror needs its host on the allowed list. A dependency linked to a local directory is D05 unless that directory is a
   project of the lockfile or the very one the manifest or an override asks for, and a lockfile that hides what a project
   or a package depends on from the reader is unread, which fails the check.
+- `pnpm-lock.yaml`: three more ways to install something without a finding are closed. A YAML list where pnpm writes a
+  mapping makes the lockfile unread, which fails the check. A directory that a `workspace:` path names
+  (`workspace:./ui`) is D05 unless it is a project of the lockfile. A package of a registry built into pnpm is D05 until
+  that host is allowed: `npm.pkg.github.com` for `gh:`, `npm.jsr.io` for the scope `@jsr`. A long number in a package key
+  no longer makes the reader slow.
+- A dependency declared as a path of one part that starts with a dot (`..`, `.hidden`) in a `package.json` is D05, like
+  any other path.
 - D05 reads a yarn berry `yarn.lock` as yarn does. An `npm:` resolution that records the archive URL yarn downloads is
   judged by that URL, `linkType: soft` counts as a link only for `workspace:`, `link:` and `portal:` entries, and a
   `yarn.lock` (berry or classic) with text yarn would read and the check would not show is unread, which fails the check
