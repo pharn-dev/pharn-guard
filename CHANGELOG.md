@@ -325,6 +325,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   behind a `catalog:` dependency and the overrides in `pnpm-workspace.yaml` are read from the `pnpm-lock.yaml`, also
   when no `package.json` changed; the dependency's own name is still looked up as before. The dependencies in
   `pnpm.packageExtensions` are checked like the other dependencies of a `package.json` (D01 to D03 and D05).
+- A D01, D02 or D03 finding for an alias or a direct URL now names the package that was looked up, not the key it is
+  installed under. Its line is still the one that asks for the package. One dependency can be looked up under two names:
+  a `catalog:` dependency with an alias, or an `npm:` value such as `npm:1.0.0` that can be a version or a package. When
+  both names have a finding, both are listed, also when the findings say the same. The message of a dependency check
+  lists each place once.
 - A URL on a public registry that a `package.json`, requirements file or `pyproject.toml` declares must be spelled plainly,
   or it is D05 (a block, also without lookups). `name @ https://files.pythonhosted.org;@host/x.whl` in `pyproject.toml`
   passed as a PyPI URL, while pip downloads it from `host`; a `%00`, a backslash, `//../` or an unusual space could name

@@ -121,8 +121,8 @@ describe("a catalog: dependency", () => {
     for (const layers of [WITH_HOST, NO_HOST]) {
       // `chalk` and `ms` were there: only their targets are new. The scoped target of `corp-scoped` is never sent.
       expect(names(input, layers)).toEqual(["corp-local", "corp-scoped", ...added]);
-      const keys = ["chalk", "corp-hidden", "corp-local", "corp-scoped", "fresh-own", "ms"];
-      // One finding for `corp-local`, though the registry knows neither it nor its target.
+      // Two findings for `corp-local`: the registry knows neither it nor its target, and each names one of them.
+      const keys = ["chalk", "corp-hidden", "corp-local", "corp-local", "corp-scoped", "fresh-own", "ms"];
       expect(findings(input, layers).sort()).toEqual(keys.map((key) => `D01 package.json ${key}`));
     }
   });
@@ -351,8 +351,11 @@ describe("the own name of a catalog: dependency", () => {
       ],
     ];
     for (const [label, input, expected] of cases) expect(names(input), label).toEqual(expected);
-    // One finding, though the registry knows neither name.
-    expect(findings(adds(locked(importer(".", "chalk@1.0.0"))))).toEqual(["D01 package.json evil"]);
+    // A finding for each name the registry does not know, both at the line of the dependency.
+    expect(findings(adds(locked(importer(".", "chalk@1.0.0"))))).toEqual([
+      "D01 package.json evil",
+      "D01 package.json evil",
+    ]);
   });
 
   it("is looked up beside what a lockfile planted in the project's directory shows", () => {

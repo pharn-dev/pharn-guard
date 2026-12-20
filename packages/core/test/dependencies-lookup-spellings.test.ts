@@ -95,7 +95,7 @@ describe("a direct URL of a file on the public registry", () => {
       expect(names(plan(npm, layers))).toEqual(["fresh-pkg", "fresh-target"]);
       const found = signals(npm, layers);
       expect(found.filter((s) => s.id === "D01").map((s) => [s.path, s.name])).toEqual([
-        ["package.json", "corp-alias"],
+        ["package.json", "fresh-target"],
         ["package.json", "fresh-pkg"],
       ]);
       expect(found.some((s) => s.id === "D05")).toBe(layers === NO_HOST);
@@ -111,10 +111,10 @@ describe("a direct URL of a file on the public registry", () => {
       const requirements = dependencyCase("lookups-registry-url/pip");
       expect(names(plan(requirements, layers))).toEqual(["fresh-py", "fresh-target"]);
       const found = signals(requirements, layers).filter((s) => s.id === "D01");
-      // A bare URL declares no name, so the finding names none; its line still points at it.
+      // The finding names the package the URL is of, also for a bare URL, which declares no name.
       expect(found.map((s) => [s.line, s.name])).toEqual([
-        [3, "Fresh_Py"],
-        [4, undefined],
+        [3, "fresh-py"],
+        [4, "fresh-target"],
       ]);
     }
   });
@@ -301,7 +301,9 @@ describe("a direct URL of a file on the public registry", () => {
       { "corp-utils": "^1.0.0", x: `${REGISTRY}/corp-utils/-/corp-utils-1.0.0.tgz` },
       { "package-lock.json": private1 },
     );
-    expect(signals(input).map((s) => [s.id, s.name])).toEqual([["D01", "x"]]);
+    expect(signals(input).map((s) => [s.id, s.name])).toEqual([["D01", "corp-utils"]]);
+    // That is the package `x` installs: the private `corp-utils` alone gives no finding.
+    expect(signals(adds({ "corp-utils": "^1.0.0" }, { "package-lock.json": private1 }))).toEqual([]);
   });
 
   it("is looked up even when the lockfile also resolves that package privately, and not while D04 blocks", () => {

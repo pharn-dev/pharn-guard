@@ -13,14 +13,22 @@ const NAMED = 10;
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-/** Up to 10 `path:line` code spans (or paths), then `+N more`. */
+/**
+ * Up to 10 `path:line` code spans (or paths), each place once, then `+N more` for the other places. The findings come
+ * sorted by path and line, so a place is compared with the one before it and only the named ones are built as text.
+ */
 function locations(signals: readonly DependencySignal[]): string {
-  const named = signals
-    .slice(0, NAMED)
-    .map((s) => codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`))
-    .join(", ");
-  const more = signals.length - NAMED;
-  return more > 0 ? `${named}, +${more} more` : named;
+  const named: string[] = [];
+  let places = 0;
+  let last: DependencySignal | undefined;
+  for (const s of signals) {
+    if (last !== undefined && s.path === last.path && s.line === last.line) continue;
+    last = s;
+    places++;
+    if (places <= NAMED) named.push(codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`));
+  }
+  const more = places - NAMED;
+  return more > 0 ? `${named.join(", ")}, +${more} more` : named.join(", ");
 }
 
 /** The text of the one message a signal id adds; `min` is the threshold D02 and D03 used. */

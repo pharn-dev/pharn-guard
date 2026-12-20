@@ -34487,9 +34487,17 @@ function unavailableTestSources(reason) {
 var NAMED = 10;
 var plural = (n, one, many) => n === 1 ? one : many;
 function locations(signals) {
-  const named = signals.slice(0, NAMED).map((s) => codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`)).join(", ");
-  const more = signals.length - NAMED;
-  return more > 0 ? `${named}, +${more} more` : named;
+  const named = [];
+  let places = 0;
+  let last;
+  for (const s of signals) {
+    if (last !== void 0 && s.path === last.path && s.line === last.line) continue;
+    last = s;
+    places++;
+    if (places <= NAMED) named.push(codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`));
+  }
+  const more = places - NAMED;
+  return more > 0 ? `${named.join(", ")}, +${more} more` : named.join(", ");
 }
 function signalText(id, signals, min) {
   const n = signals.length;
@@ -37983,10 +37991,14 @@ function checkDependencies(input) {
         for (const { added, name } of at) {
           if (id === "D01" && name.tentative) continue;
           const { ecosystem, dep, path } = added;
-          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, detail]);
+          const names = {
+            ...manifestNames(ecosystem, dep),
+            ...name.from === "own" ? {} : nameFields(ecosystem, name.name, null)
+          };
+          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, names.name, detail]);
           if (emitted.has(key)) continue;
           emitted.add(key);
-          signals.push(signal(id, ecosystem, path, dep.line, detail, manifestNames(ecosystem, dep)));
+          signals.push(signal(id, ecosystem, path, dep.line, detail, names));
         }
       };
       if (result.outcome === "not-found") {
