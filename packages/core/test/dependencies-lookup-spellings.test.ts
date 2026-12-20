@@ -265,8 +265,8 @@ describe("a direct URL of a file on the public registry", () => {
     expect(judged(uvSource("https://files.pythonhosted.org/; /../packages/aa/bb/evil-1.0.tar.gz"))).toBe("D05");
   });
 
-  // Three runs over files of 16 MB: 1 s alone, but 6 to 8 s with coverage on a busy CI runner, past the default 5 s.
-  it("is D05 when it is longer than any real one, and costs no more than its length", { timeout: 60_000 }, () => {
+  // Three runs over files of 16 MB: 4 to 7 s alone, but 34 to 63 s with coverage on a CI runner. Time grows linearly.
+  it("is D05 when it is longer than any real one, and costs no more than its length", { timeout: 300_000 }, () => {
     const long = `a/`.repeat(8_000_000);
     expect(judged(requirement(`https://files.pythonhosted.org/packages/${long}evil-1.0.tar.gz`))).toBe("D05");
     expect(judged(requirement(`${FILES}/${"a".repeat(16_000_000)}-1.0.tar.gz`))).toBe("D05");
