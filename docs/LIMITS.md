@@ -2760,7 +2760,7 @@ A change in one of these is not checked. Review it by hand.
   build backend's own settings (`[tool.setuptools]`, `[tool.hatch.metadata]`), and `[project] dynamic` dependencies a
   backend computes, apart from the files `[tool.setuptools.dynamic]` takes `dependencies` and `optional-dependencies`
   from (`{file = ["deps.in"]}`), which are read like included requirements files. The same in a `setup.cfg` is not, nor
-  in a `pyproject.toml` the change does not touch and that is no TOML (a template), which builds nothing as it is. A dependency-group `include-group` entry is not followed: the group it names is read only when
+  in a `pyproject.toml` the change does not touch and that is no TOML 1.0 (a template), which builds nothing as it is: so not one whose keys spell a letter with TOML 1.1's `\xHH`, which no build reads today. A dependency-group `include-group` entry is not followed: the group it names is read only when
   that group's own table is in the file. A uv workspace member's `pyproject.toml` that the change does not touch is
   not read.
 - **Registry settings outside the manifests.** `.npmrc`, `.yarnrc.yml` (yarn berry's `packageExtensions` included),
@@ -2886,7 +2886,7 @@ What the check does read, and how it judges it:
   (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
   manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, but not
   of one that names the project as its parent, `root>ms`, which still gives a false D04) or, for poetry and uv, the
-  package name. A `package-lock.json` entry whose public registry URL names another package than the entry is D04. package-lock.json
+  package name. A lockfile entry (package-lock.json, yarn.lock, pnpm-lock.yaml) whose public registry URL names another package than the entry, or is spelled so that the package cannot be told (`..`, `%65`, `//`), is D04, except one that a URL spec asks for, which the manifest is judged for. package-lock.json
   v1 records no specifiers, so only "the lockfile did not change" is judged there. A lockfile in an ancestor directory
   counts only when it lists the manifest's directory as an importer (package-lock.json v2+, pnpm) or workspace (yarn
   berry), and then also when the change puts a new lockfile nearer to the manifest; a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. For Python, only a

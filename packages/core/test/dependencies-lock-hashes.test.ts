@@ -183,4 +183,49 @@ describe("a package-lock.json entry whose registry URL names another package", (
     expect(change({ [TOP]: foo("sha512-E==", alias) })).toEqual([]);
     expect(change({ [TOP]: foo("sha512-A==", { version: "1.0.1", resolved: at("foo", "1.0.1") }) })).toEqual([]);
   });
+
+  it("is D04 for a registry URL spelled so that the package cannot be told, and not for the registry without a path", () => {
+    const tarball = "evil/-/evil-1.0.0.tgz";
+    for (const path of [`foo/../${tarball}`, `foo/%2e%2e/${tarball}`, "%65vil/-/evil-1.0.0.tgz", `/${tarball}`]) {
+      const resolved = `https://registry.npmjs.org/${path}`;
+      expect(change({ [TOP]: foo("sha512-E==", { version: "1.0.1", resolved }) }), path).toEqual([
+        ["D04", "foo", NOT_PLAIN],
+      ]);
+    }
+    expect(change({ [TOP]: foo("sha512-E==", { version: "1.0.1", resolved: "https://registry.npmjs.org/" }) })).toEqual(
+      [],
+    );
+  });
+});
+
+const NOT_PLAIN = "the lockfile downloads it from a registry URL that is not spelled plainly";
+
+describe("a yarn.lock or pnpm-lock.yaml entry whose registry URL names another package", () => {
+  const SWAPPED = "the lockfile installs another package than the one the project asks for";
+  const EVIL = "https://registry.yarnpkg.com/evil/-/evil-1.0.0.tgz#dd";
+
+  it("is D04 in yarn classic, and not for an entry that only a URL asks for", () => {
+    const base = classic(["foo@^1.0.0", "1.0.0", PUBLIC, "sha512-A=="]);
+    const yarn = (head: string) => judged("yarn.lock", base, head);
+    expect(yarn(classic(["foo@^1.0.0", "1.0.1", EVIL, "sha512-E=="]))).toEqual([["D04", "foo", SWAPPED]]);
+    expect(yarn(classic(["foo@^1.0.0", "1.0.1", EVIL.replace("evil/", "foo/../evil/"), "sha512-E=="]))).toEqual([
+      ["D04", "foo", NOT_PLAIN],
+    ]);
+    expect(yarn(classic(["foo@^1.0.0", "1.0.1", PUBLIC.replaceAll("1.0.0", "1.0.1"), "sha512-B=="]))).toEqual([]);
+    const byUrl = `"foo@${EVIL.slice(0, -3)}"`;
+    expect(yarn(classic(["foo@^1.0.0", "1.0.0", PUBLIC, "sha512-A=="], [byUrl, "1.0.0", EVIL, "sha512-E=="]))).toEqual(
+      [],
+    );
+  });
+
+  it("is D04 in pnpm, and not for the registry a pnpm 5 entry names", () => {
+    const lock = (version: string, resolution: string) =>
+      `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: ${version}\n\npackages:\n\n  foo@${version}:\n    resolution: {${resolution}}\n\nsnapshots:\n\n  foo@${version}: {}\n`;
+    const pnpm = (head: string) => judged("pnpm-lock.yaml", lock("1.0.0", "integrity: sha512-A=="), head);
+    const evil = "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz";
+    expect(pnpm(lock("1.0.1", `integrity: sha512-E==, tarball: ${evil}`))).toEqual([["D04", "foo", SWAPPED]]);
+    const own = "https://registry.npmjs.org/foo/-/foo-1.0.1.tgz";
+    expect(pnpm(lock("1.0.1", `integrity: sha512-B==, tarball: ${own}`))).toEqual([]);
+    expect(pnpm(lock("1.0.1", "integrity: sha512-B==, registry: https://registry.npmjs.org/"))).toEqual([]);
+  });
 });

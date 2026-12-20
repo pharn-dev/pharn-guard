@@ -33758,6 +33758,7 @@ function recordsDependency(lock, rel, dep) {
 var MAX_HOPS = 40;
 var MAX_TARGET = 4096;
 var MAX_SEGMENTS = 2e4;
+var MAX_PATH = 4096;
 function isLinkJudged(path) {
   const kind = classifyDependencyFile(path) ?? settingsKind(path);
   return kind !== null && kind.format !== "requirements" && kind.format !== "yarn-settings";
@@ -33765,16 +33766,21 @@ function isLinkJudged(path) {
 function followLink(link2, targetOf) {
   const through = [];
   let at = [];
+  let size2 = 0;
   const left = link2.split("/").reverse();
   for (let read2 = 0; left.length > 0; read2++) {
     if (read2 > MAX_SEGMENTS) return "unknown";
     const name = left.pop();
     if (name === "" || name === ".") continue;
     if (name === "..") {
-      if (at.pop() === void 0) return "outside";
+      const up = at.pop();
+      if (up === void 0) return "outside";
+      size2 -= up.length + 1;
       continue;
     }
     at.push(name);
+    size2 += name.length + 1;
+    if (size2 > MAX_PATH + 1) return "unknown";
     const path = at.join("/");
     const target = targetOf(path);
     if (target === void 0) return { unread: path };
@@ -33783,6 +33789,7 @@ function followLink(link2, targetOf) {
     if (through.length > MAX_HOPS || target.length > MAX_TARGET || target.includes("\uFFFD")) return "unknown";
     if (target.startsWith("/")) return "outside";
     at = dirOf(path) === "" ? [] : dirOf(path).split("/");
+    size2 = dirOf(path).length + (at.length === 0 ? 0 : 1);
     const parts = target.split("/");
     for (let i = parts.length - 1; i >= 0; i--) left.push(parts[i]);
   }
@@ -34141,6 +34148,14 @@ function publicUrlPackage(ecosystem, url) {
   if (ecosystem === "pypi") return projectOfFile(segments.at(-1));
   const first = segments[0];
   return first.startsWith("@") ? `${first}/${segments[1] ?? ""}` : first;
+}
+function lockUrlPackage(url) {
+  const text = url.trim();
+  const host = urlParts(text)?.host;
+  if (host === void 0 || !REGISTRY_HOSTS.npm.includes(host)) return null;
+  const path = text.slice(text.indexOf("://") + 3).split(/[?#]/, 1)[0].replace(/^[^/\\]*/, "");
+  if (/^[/\\]*$/.test(path)) return null;
+  return publicUrlPackage("npm", text) ?? void 0;
 }
 var REGISTRY_FILE_HOSTS = /* @__PURE__ */ new Map([
   ["pypi.org", ["files.pythonhosted.org"]]
@@ -37672,6 +37687,7 @@ var appliesTo = (rc, manifest) => isWithin(dirOf(manifest), dirOf(rc));
 // ../core/src/dependencies/check.ts
 var MAX_DEPENDENCY_SIGNALS = 200;
 var MAX_DEPENDENCY_UNREAD = 100;
+var URL_RANGE = /^@?[^@]*@https?:\/\//i;
 var DAY_MS = 864e5;
 var SEVERITY = {
   D01: "block",
@@ -37949,7 +37965,12 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       deps.push(...(was?.deps ?? []).filter((dep) => dep.section === PACKAGE_EXTENSIONS));
     }
     manifest(path, kind, { ecosystem: "npm", deps, indexes: [] }, head);
-    const lockfiles = kind.format === "pnpm-settings" ? [joinPath(dirOf(path), PNPM_LOCKFILE)] : [...tracked].filter((lock) => classifyDependencyFile(lock)?.format === "yarn" && appliesTo(path, lock));
+    const lockfiles = kind.format === "pnpm-settings" ? [joinPath(dirOf(path), PNPM_LOCKFILE)] : (
+      // yarn reads every `.yarnrc.yml` from where it runs up, so one in a workspace below the lockfile applies too.
+      [...tracked].filter(
+        (lock) => classifyDependencyFile(lock)?.format === "yarn" && (appliesTo(path, lock) || appliesTo(lock, path))
+      )
+    );
     if (lockfiles.some((lock) => tracked.has(lock) && !touched.has(lock))) {
       analysis.added = analysis.added.filter((added) => added.path !== path);
     }
@@ -38344,10 +38365,12 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       );
     }
     for (const entry of changes.sourceNew) {
-      const isUrl = entry.source.kind === "url" && head.format === "package-lock";
-      const asked = isUrl ? publicUrlPackage(eco, entry.source.text) : null;
-      if (asked === null || asked === entry.name) continue;
-      const detail = "the lockfile installs another package than the one the project asks for";
+      const { source } = entry;
+      if (eco !== "npm" || source.kind !== "url") continue;
+      const asked = lockUrlPackage(source.text);
+      if (asked === null || asked === entry.name || asked === void 0 && !source.allowed) continue;
+      if (entry.ranges?.every((range) => URL_RANGE.test(range)) === true || URL_RANGE.test(entry.key)) continue;
+      const detail = asked === void 0 ? "the lockfile downloads it from a registry URL that is not spelled plainly" : "the lockfile installs another package than the one the project asks for";
       analysis.signals.push(signal("D04", eco, path, entry.line, detail, nameFields(eco, entry.name, null)));
     }
     if (head.entries.some((entry) => entry.unlisted !== void 0)) {

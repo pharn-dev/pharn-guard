@@ -37,4 +37,20 @@ describe("followLink", () => {
     );
     expect(growth.ratio, growth.detail).toBeLessThan(8);
   });
+
+  it("stops at a path longer than 4096 characters, so each step reads a short path", () => {
+    const links: Record<string, string> = {};
+    for (let i = 1; i < 39; i++) links[`d${i}`] = `d${i + 1}/${"a/".repeat(2046)}`;
+    links.d39 = "real";
+    let read = 0;
+    const followed = followLink("d1/x", (path) => {
+      read += path.length;
+      return links[path] ?? null;
+    });
+    expect(followed).toBe("unknown");
+    expect(read).toBeLessThan(2100 * 4097);
+    const deep = `${"a/".repeat(2047)}x`;
+    expect(followLink(deep, () => null)).toEqual({ end: deep, through: [] });
+    expect(followLink(`a/${deep}`, () => null)).toBe("unknown");
+  });
 });

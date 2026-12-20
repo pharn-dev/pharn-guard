@@ -67,7 +67,7 @@ import type {
   SourceKind,
   SwappedDependency,
 } from "./types.js";
-import { isAllowedRegistryUrl, isPlainRegistryUrl, publicPackageOf, publicUrlPackage, REGISTRY_HOSTS } from "./urls.js";
+import { isAllowedRegistryUrl, isPlainRegistryUrl, lockUrlPackage, publicPackageOf, REGISTRY_HOSTS } from "./urls.js";
 import { parseYarnLock } from "./yarnLock.js";
 import { appliesTo, renamedLockfiles } from "./yarnRc.js";
 
@@ -89,6 +89,9 @@ export interface ReportDependencies {
   truncated?: number;
   unread?: { path: string; reason: DependencyUnreadReason }[];
 }
+
+/** A yarn.lock header spec or pnpm key that asks for a URL: `name@https://…`. */
+const URL_RANGE = /^@?[^@]*@https?:\/\//i;
 
 const DAY_MS = 86_400_000;
 
@@ -509,7 +512,11 @@ function analyze(
     const lockfiles =
       kind.format === "pnpm-settings"
         ? [joinPath(dirOf(path), PNPM_LOCKFILE)]
-        : [...tracked].filter((lock) => classifyDependencyFile(lock)?.format === "yarn" && appliesTo(path, lock));
+        : // yarn reads every `.yarnrc.yml` from where it runs up, so one in a workspace below the lockfile applies too.
+          [...tracked].filter(
+            (lock) =>
+              classifyDependencyFile(lock)?.format === "yarn" && (appliesTo(path, lock) || appliesTo(lock, path)),
+          );
     if (lockfiles.some((lock) => tracked.has(lock) && !touched.has(lock))) {
       analysis.added = analysis.added.filter((added) => added.path !== path);
     }
@@ -1051,11 +1058,19 @@ function analyze(
       );
     }
     for (const entry of changes.sourceNew) {
-      // A registry URL says which package npm downloads, whatever the entry calls it.
-      const isUrl = entry.source.kind === "url" && head.format === "package-lock";
-      const asked = isUrl ? publicUrlPackage(eco, (entry.source as { text: string }).text) : null;
-      if (asked === null || asked === entry.name) continue;
-      const detail = "the lockfile installs another package than the one the project asks for";
+      // A public registry's URL says which package the package manager downloads, whatever the entry calls it. One
+      // spelled so that it cannot be told (D05 already reports a URL that is not allowed) is judged as another package.
+      const { source } = entry;
+      if (eco !== "npm" || source.kind !== "url") continue;
+      const asked = lockUrlPackage(source.text);
+      if (asked === null || asked === entry.name || (asked === undefined && !source.allowed)) continue;
+      // A yarn.lock entry that only URLs ask for installs what the manifest names, which the manifest is judged for.
+      // So does a pnpm entry whose key is the URL an importer asks for.
+      if (entry.ranges?.every((range) => URL_RANGE.test(range)) === true || URL_RANGE.test(entry.key)) continue;
+      const detail =
+        asked === undefined
+          ? "the lockfile downloads it from a registry URL that is not spelled plainly"
+          : "the lockfile installs another package than the one the project asks for";
       analysis.signals.push(signal("D04", eco, path, entry.line, detail, nameFields(eco, entry.name, null)));
     }
     if (head.entries.some((entry) => entry.unlisted !== undefined)) {

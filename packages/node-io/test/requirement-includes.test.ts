@@ -497,4 +497,11 @@ describe("what the second review found in pyproject.toml", { timeout: 60_000 }, 
     const base = { "pyproject.toml": text, "deps.in": "idna==3.7\n" };
     expect((await changed(base, { ...base, "deps.in": EVIL })).found).toEqual([["deps.in", 1, "D05"]]);
   });
+
+  it("fails a touched file whose key may spell a letter with the \\x escape of TOML 1.1", async () => {
+    const text =
+      '[project]\nname = "x"\n\n[tool."set\\x75ptools"."dyn\\x61mic"]\ndependencies = {file = ["deps.in"]}\n';
+    const got = await changed({ "deps.in": "idna==3.7\n" }, { "pyproject.toml": text, "deps.in": EVIL });
+    expect(got.unread).toEqual([{ path: "pyproject.toml", reason: "unparsable" }]);
+  });
 });

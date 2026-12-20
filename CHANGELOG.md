@@ -46,7 +46,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   a `package.json` (D01 to D03 and D05). One the check cannot read fails it.
 - A manifest, lockfile or `pnpm-workspace.yaml` that is a symbolic link is no longer read as the file it leads to: a
   change that makes one a link, or edits what it leads to, is named in `dependencies.unread` and fails the check.
-  Commit the file itself under its own name. A `package-lock.json` entry whose registry URL names another package is D04.
+  Commit the file itself under its own name. A lockfile entry whose public registry URL names another package, or is spelled so that the package cannot be told, is D04.
 - The requirements lists that `[tool.setuptools.dynamic]` names in a `pyproject.toml` are judged, and a requirements file in
   an encoding that can hide what it includes is unread.
 - The prompt-injection scan follows links of an earlier change by their targets when a new link leads to them.

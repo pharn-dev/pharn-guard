@@ -239,6 +239,21 @@ describe("what the second review found in the settings files", () => {
     const head = { ...base, [RC]: "catalog:\n  corp-ui: ^1.0.0\n  fresh: ^1.0.0\n" };
     expect(names(change(base, head))).toEqual([]);
     expect(names(change(base, { ...head, "yarn.lock": `${lock}\n` }))).toEqual(["fresh"]);
+    // yarn reads a `.yarnrc.yml` in a workspace below the lockfile when it runs there.
+    const member = { ...base, "packages/a/.yarnrc.yml": "catalog:\n  corp-ui: ^1.0.0\n" };
+    expect(names(change(base, member))).toEqual([]);
+    // A dependency that moves into a catalog, with the yarn.lock updated, is not sent while that lockfile resolves it
+    // off the registries.
+    const catalogLock = berry([
+      "corp-ui@catalog:",
+      "corp-ui@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fc.tgz",
+    ]);
+    const moved = {
+      "package.json": manifest({ dependencies: { "corp-ui": "catalog:" } }),
+      [RC]: "catalog:\n  corp-ui: ^1.0.0\n",
+      "yarn.lock": catalogLock,
+    };
+    expect(names(change(base, moved))).toEqual([]);
   });
 
   it("passes over the options of a catalog plugin, which no catalog of yarn holds", () => {

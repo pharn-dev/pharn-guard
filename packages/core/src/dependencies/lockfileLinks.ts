@@ -13,8 +13,9 @@ import { classifyDependencyFile, dirOf, settingsKind, touchedPaths } from "./pat
 /** The most links one path is followed through, and the longest target of one, in characters, both as on Linux. */
 const MAX_HOPS = 40;
 const MAX_TARGET = 4096;
-/** The most path segments one follow reads; a longer way is not followed. */
+/** The most path segments one follow reads, and the longest path it reaches, in characters; a longer way is not followed. */
 const MAX_SEGMENTS = 20_000;
+const MAX_PATH = 4096;
 
 /** Whether a path's name makes it a file of dependency safety whose link is judged here. */
 export function isLinkJudged(path: string): boolean {
@@ -28,21 +29,27 @@ type Followed = { end: string; through: string[] } | { unread: string } | "outsi
 /**
  * Where a tracked link leads. `targetOf` gives the target of a link, null for a tracked path that is none, and undefined
  * for one that was not read. A `..` after a link is taken from where the link leads, as the system does. The segments to
- * read are a stack, so each costs the same however long the way.
+ * read are a stack, and the path reached is at most `MAX_PATH` long, so each costs the same however long the way.
  */
 export function followLink(link: string, targetOf: (path: string) => string | null | undefined): Followed {
   const through: string[] = [];
   let at: string[] = [];
+  /** The length of `at` joined with `/`, plus one. */
+  let size = 0;
   const left = link.split("/").reverse();
   for (let read = 0; left.length > 0; read++) {
     if (read > MAX_SEGMENTS) return "unknown";
     const name = left.pop() as string;
     if (name === "" || name === ".") continue;
     if (name === "..") {
-      if (at.pop() === undefined) return "outside";
+      const up = at.pop();
+      if (up === undefined) return "outside";
+      size -= up.length + 1;
       continue;
     }
     at.push(name);
+    size += name.length + 1;
+    if (size > MAX_PATH + 1) return "unknown";
     const path = at.join("/");
     const target = targetOf(path);
     if (target === undefined) return { unread: path };
@@ -51,6 +58,7 @@ export function followLink(link: string, targetOf: (path: string) => string | nu
     if (through.length > MAX_HOPS || target.length > MAX_TARGET || target.includes("\ufffd")) return "unknown";
     if (target.startsWith("/")) return "outside";
     at = dirOf(path) === "" ? [] : dirOf(path).split("/");
+    size = dirOf(path).length + (at.length === 0 ? 0 : 1);
     const parts = target.split("/");
     for (let i = parts.length - 1; i >= 0; i--) left.push(parts[i] as string);
   }
