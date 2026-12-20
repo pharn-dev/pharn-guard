@@ -37983,10 +37983,14 @@ function checkDependencies(input) {
         for (const { added, name } of at) {
           if (id === "D01" && name.tentative) continue;
           const { ecosystem, dep, path } = added;
-          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, detail]);
+          const names = {
+            ...manifestNames(ecosystem, dep),
+            ...name.from === "own" ? {} : nameFields(ecosystem, name.name, null)
+          };
+          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, names.name, detail]);
           if (emitted.has(key)) continue;
           emitted.add(key);
-          signals.push(signal(id, ecosystem, path, dep.line, detail, manifestNames(ecosystem, dep)));
+          signals.push(signal(id, ecosystem, path, dep.line, detail, names));
         }
       };
       if (result.outcome === "not-found") {

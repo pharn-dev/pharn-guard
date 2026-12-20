@@ -146,10 +146,11 @@ workspace at the merge base.
 An untouched lockfile beside the manifest is not read, so while D04 blocks the manifest because that
 lockfile did not change, none of the names the manifest adds is looked up; the lookups run once the lockfile is updated.
 An added `package.json` override names a package already in the tree, so it is looked up only when its value brings in
-another one: the target of an `npm:` alias or the package of a direct public registry URL. A lookup that fails is
-fail-open: `DEPENDENCY_LOOKUP_UNAVAILABLE` (warn) counts what was not checked and `dependencies.lookups` says
-`unavailable`. D02 compares with the head commit's time from git, never the clock. The CLI never makes a network call,
-so it runs D04 and D05 only and reports `lookups: off`.
+another one: the target of an `npm:` alias or the package of a direct public registry URL. A D01, D02 or D03 finding
+names the package that was looked up, at the line that asks for it. A lookup that fails is fail-open:
+`DEPENDENCY_LOOKUP_UNAVAILABLE` (warn) counts what was not checked and `dependencies.lookups` says `unavailable`. D02
+compares with the head commit's time from git, never the clock. The CLI never makes a network call, so it runs D04 and
+D05 only and reports `lookups: off`.
 
 **A declared URL on a public registry must be spelled plainly**, or it is D05: `https`, the host, a path of letters,
 digits and `. _ ~ ! * ' ( ) @ + -` (`%21`, `%2B`, `%40` and `%2F` are read too) with no empty, `.` or `..` segment, and an

@@ -1018,11 +1018,16 @@ export function checkDependencies(input: {
           // `npm:1.0.0` where nothing says that a package called `1.0.0` was meant: that none exists is no finding.
           if (id === "D01" && name.tentative) continue;
           const { ecosystem, dep, path } = added;
-          // Once, when a `catalog:` dependency is looked up by its own name and by another and both answers are the same.
-          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, detail]);
+          // An alias or a URL installs another package than its key says: the finding names the one that was looked up.
+          const names = {
+            ...manifestNames(ecosystem, dep),
+            ...(name.from === "own" ? {} : nameFields(ecosystem, name.name, null)),
+          };
+          // Once, when several lockfiles show the same package for a `catalog:` dependency.
+          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, names.name, detail]);
           if (emitted.has(key)) continue;
           emitted.add(key);
-          signals.push(signal(id, ecosystem, path, dep.line, detail, manifestNames(ecosystem, dep)));
+          signals.push(signal(id, ecosystem, path, dep.line, detail, names));
         }
       };
       if (result.outcome === "not-found") {

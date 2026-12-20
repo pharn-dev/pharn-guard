@@ -278,10 +278,9 @@ describe("action: the lookups ask for what pnpm installs for a catalog: dependen
       const { report, calls } = await actionRun(repository(`lookups-pnpm-catalog/${name}`));
       expect(calls).toEqual(expected.map(npm));
       expect(report.dependencies?.lookups).toBe("done");
-      // One finding for a dependency whose own name and target are both unknown.
-      const lines = new Set(report.dependencies?.signals.map((s) => `${s.id} ${s.path}:${s.line}`));
-      expect(report.dependencies?.signals).toHaveLength(lines.size);
-      expect(lines.size > 0).toBe(expected.length > 0);
+      // A finding for each package that was asked for, by its name.
+      const found = report.dependencies?.signals.map((s) => `${s.id} ${s.name}`) ?? [];
+      expect(found.sort()).toEqual(expected.map((asked) => `D01 ${asked}`));
     });
   }
 });

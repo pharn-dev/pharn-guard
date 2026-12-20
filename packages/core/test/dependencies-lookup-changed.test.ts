@@ -110,6 +110,7 @@ describe("the changed specs of each package manager", () => {
     ["pnpm", ["fresh-alias", "fresh-override", "fresh-url"]],
     ["yarn-berry", ["fresh-alias", "fresh-override", "fresh-url"]],
   ];
+  /** The key in the package.json that installs each of them. */
   const keys: Record<string, string> = {
     "fresh-alias": "chalk",
     "fresh-override": "minimist",
@@ -127,7 +128,11 @@ describe("the changed specs of each package manager", () => {
         expect(found.dependencies?.lookups).toBe("done");
         expect(found.dependencies?.unread).toBeUndefined();
         const d01 = found.dependencies?.signals.filter((s) => s.id === "D01") ?? [];
-        expect(d01.map((s) => s.name).sort()).toEqual(expected.map((name) => keys[name]).sort());
+        // Each finding names the package that was looked up, at the line of the key that installs it.
+        const head = sideFiles(`${FIXTURES}dependencies/lookups-changed-spec/${manager}/head`);
+        const lines = head.find((file) => file.path === "package.json")?.text.split("\n") ?? [];
+        const keyAt = (line: number | null) => lines[(line ?? 0) - 1]?.split('"')[1];
+        expect(d01.map((s) => [s.name, keyAt(s.line)]).sort()).toEqual(expected.map((name) => [name, keys[name]]));
         expect(found.dependencies?.signals.some((s) => s.id === "D04")).toBe(false);
       }
     });
@@ -305,7 +310,7 @@ describe("a changed spec", () => {
     const input = dependencyCase("lookups-changed-spec/markers");
     expect(plan(input)).toEqual({ planned: [{ ecosystem: "pypi", name: "evil" }], overCap: 0 });
     const d01 = report(input).dependencies?.signals.filter((s) => s.id === "D01") ?? [];
-    expect(d01.map((s) => [s.name, s.line])).toEqual([["foo", 3]]);
+    expect(d01.map((s) => [s.name, s.line])).toEqual([["evil", 3]]);
   });
 
   it("counts toward the cap of 50 lookups a run", () => {
