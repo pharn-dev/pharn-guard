@@ -42,7 +42,8 @@ export interface UploadMetaExtra {
 /**
  * The upload metadata of a report: null when the report carries no run metadata. The optional fields are copied only
  * when the report's meta has them, with the value it holds (a `null` stays `null`); `prNumber`, `baseSha` and
- * `mergeBase` default to `null`. The report's `upload` field is never copied. `codeowners` is there only when given. Nothing is shared with the report.
+ * `mergeBase` default to `null`. The report's `upload` field is never copied. `codeowners` is there only when `extra` has
+ * it. Nothing is shared with the report or with `extra`.
  */
 export function buildUploadMeta(report: Report, extra: UploadMetaExtra): UploadMeta | null {
   const m = report.meta;
