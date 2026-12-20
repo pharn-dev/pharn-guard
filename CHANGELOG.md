@@ -186,6 +186,16 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - `git diff` passes `--no-textconv`, so a `textconv` program from the machine's git config no longer runs on the
   change's files and the gate no longer measures its output. A `.gitattributes` line in the change could pick such a
   driver; one that dropped the added lines made an uncovered change pass with `NO_COVERABLE_CHANGES`.
+- With `dependencies: lookup`, the Action no longer sends a private package's name to a public registry when a pull
+  request declares directly a package its lockfile already installs from off the public registries (CORE-1248). The
+  lookups left out only the names of lockfile entries the pull request added or moved, so a transitive package from an
+  allowed private host, a git repository, a local path or another URL that became a direct dependency was looked up on
+  `registry.npmjs.org` or `pypi.org`, and the 404 gave a false D01 block. Every entry of each lockfile read at HEAD (a
+  touched one, or the workspace root lockfile of a touched `package.json` whose dependencies changed, peer dependencies
+  included) now counts, new or unchanged, also when the merge-base copy cannot be read; D05 still judges only new or
+  moved sources. While D04 blocks a manifest because the untouched lockfile beside it, which is not read, did not
+  change, none of the names that manifest adds is looked up. `docs/checks/dependencies.md`, `docs/LIMITS.md`,
+  `SECURITY.md` and `docs/THREAT-MODEL.md` (row D8, residual 43) say so and name the names still looked up.
 - `pharn-guard@0.16.0` on npm carries a provenance attestation: the release workflow's `Release npm publish`
   published it on 2026-12-16 through the Trusted Publisher of `pharn-guard` (`pharn-dev/pharn-guard`, `release.yml`,
   environment `npm-publish`), the first release version it published. `docs/RELEASING.md`, `SECURITY.md` and
