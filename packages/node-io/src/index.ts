@@ -1,5 +1,6 @@
 export { type AgentConfigGitDeps, readAgentConfigSources, readPolicySettingsSources } from "./agentConfigSources.js";
 export { oneChunk } from "./chunks.js";
+export { CODEOWNERS_FILE_MAX_BYTES, type CodeownersAt, readCodeownersAt } from "./codeownersAt.js";
 export { type CommandEnd, runCommand } from "./command.js";
 export {
   CONFIG_FILE_MAX_BYTES,
