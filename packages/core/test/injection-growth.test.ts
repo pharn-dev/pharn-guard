@@ -171,6 +171,7 @@ describe("the prompt-injection scan reads a line in linear time", { timeout: 300
       (n) => `${".github/x/".repeat(n / 2)}${"a".repeat(n * 5)}.instructions.md`,
     ],
     ["vendored and skill directories", (n) => `${"vendor/.claude/skills/".repeat(n / 4)}README`],
+    ["skill directories only the scan knows", (n) => `${"vendor/.agents/skills-code/".repeat(n / 4)}README`],
   ];
   for (const [label, path] of PATHS) {
     it(`a path of 20,000 segments takes under 8 times as long as one of 5,000: ${label}`, async () => {

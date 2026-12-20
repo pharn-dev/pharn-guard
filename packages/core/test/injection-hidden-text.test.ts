@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_ADDED_TEXT_CHARS, MAX_ADDED_TEXT_LINES } from "../src/diff/unified.js";
 import { type Report, readDiffChunks, readWholeTextChunks, selectRenamedTextPaths } from "../src/index.js";
 import { createEncodingJudge, createEncodingReach, MAX_ENCODING_PATTERNS } from "../src/injection/attributes.js";
-import { createLinkJudge, MAX_LINKED_FILES } from "../src/injection/links.js";
+import { createLinkJudge, MAX_LINK_CHAIN, MAX_LINKED_CHARS, MAX_LINKED_FILES } from "../src/injection/links.js";
 import { isAgentDirectory, pathRules } from "../src/injection/scope.js";
 import type { PolicyInjection } from "../src/policy/types.js";
 import { fixture } from "./helpers.js";
@@ -37,6 +37,11 @@ const TRACKED = [
   "notes.txt",
   "pages/a.md",
   "pkg/AGENTS.md",
+  // A skill no tool loads by itself, so only a link makes its files an agent's.
+  "shared/skills/x/SKILL.md",
+  "shared/skills/x/logo.png",
+  "shared/skills/x/scripts/run.sh",
+  "shared/skills/x/scripts/run.test.js",
   "src/a.ts",
   "stuff/a.txt",
   "stuff/b.md",
@@ -126,22 +131,45 @@ describe("links", () => {
   });
 
   it("names a linked skill's script only when this change hides it", () => {
-    const link = linkDiff(".claude/skills/x", "../../.agents/skills/x");
-    const script = ".agents/skills/x/scripts/run.sh";
+    const link = linkDiff(".claude/skills/x", "../../shared/skills/x");
+    const script = "shared/skills/x/scripts/run.sh";
     const hidden = `diff --git a/${script} b/${script}\nindex 1111111..2222222 100644\nBinary files a/${script} and b/${script} differ\n`;
     expect(unscanned(run({ text: hidden }))).toEqual([]);
     expect(unscanned(run({ text: link + hidden }))[0]?.text).toContain(" to `.claude/skills/x`: ");
   });
 
   it("counts a linked skill's script as hidden when an encoding reaches it, and not when one reaches other files", () => {
-    const link = linkDiff(".claude/skills/x", "../../.agents/skills/x");
+    const link = linkDiff(".claude/skills/x", "../../shared/skills/x");
     const single = linkDiff(".claude/skills/z/run.ts", "../../../src/a.ts");
+    // Without the scripts of .agents/skills, which the pattern reaches by themselves.
+    const over = { repoFiles: TRACKED.filter((path) => !path.startsWith(".agents/")) };
     const encoding = (line: string) => addedFileDiff(".gitattributes", [`${line} working-tree-encoding=UTF-16BE`]);
-    expect(unscanned(run({ text: encoding("*.sh") }))).toEqual([]);
-    expect(unscanned(run({ text: link + encoding("*.sh") }))[0]?.text).toContain(" to `.claude/skills/x`: ");
-    expect(unscanned(run({ text: link + encoding("*.ps2") }))).toEqual([]);
-    expect(unscanned(run({ text: encoding("src/*.ts") + single }))[0]?.text).toContain("`.claude/skills/z/run.ts`");
-    expect(unscanned(run({ text: encoding("lib.ts") + single }))).toEqual([]);
+    expect(unscanned(run({ text: encoding("*.sh") }, over))).toEqual([]);
+    expect(unscanned(run({ text: link + encoding("*.sh") }, over))[0]?.text).toContain(" to `.claude/skills/x`: ");
+    expect(unscanned(run({ text: link + encoding("*.ps2") }, over))).toEqual([]);
+    expect(unscanned(run({ text: encoding("src/*.ts") + single }, over))[0]?.text).toContain(
+      "`.claude/skills/z/run.ts`",
+    );
+    expect(unscanned(run({ text: encoding("lib.ts") + single }, over))).toEqual([]);
+  });
+
+  it("reads a skill in .agents/skills by itself, so a link to it adds nothing and text hidden there is named there", () => {
+    const link = linkDiff(".claude/skills/x", "../../.agents/skills/x");
+    const script = ".agents/skills/x/scripts/run.sh";
+    const hidden = `diff --git a/${script} b/${script}\nindex 1111111..2222222 100644\nBinary files a/${script} and b/${script} differ\n`;
+    const encoding = addedFileDiff(".gitattributes", ["*.sh working-tree-encoding=UTF-16BE"]);
+    expect(unscanned(run({ text: link }))).toEqual([]);
+    expect(unscanned(run({ text: hidden }))[0]?.text).toContain(` to \`${script}\`: `);
+    expect(unscanned(run({ text: encoding }))[0]?.text).toContain(" to `.gitattributes`: ");
+  });
+
+  it("takes a script for one of a skill in every skill folder it knows", () => {
+    for (const folder of [".claude/skills", ".opencode/skill", ".roo/skills-code"]) {
+      expect(unscanned(run({ text: linkDiff(`${folder}/x`, "../../shared/skills/x") })), folder).toEqual([]);
+    }
+    // In a rules directory every file counts, whatever a folder of it is called.
+    const rules = linkDiff(".claude/rules/skill/x", "../../../shared/skills/x");
+    expect(unscanned(run({ text: rules }))).toHaveLength(1);
   });
 
   it("still scans the text of the target when the same change adds it", () => {
@@ -185,6 +213,16 @@ describe("links", () => {
     expect(judge(link, "symlink")).toEqual(["PI01", "PI02", "PI03", "PI04"]);
   });
 
+  it("looks at a bounded length of paths below linked directories, and fails closed past it", () => {
+    const name = "n".repeat(4_000);
+    const files = Array.from({ length: Math.ceil(MAX_LINKED_CHARS / 4 / name.length) }, (_, i) => `big/${name}${i}.ts`);
+    const judge = createLinkJudge({ files }, pathRules([]));
+    const [link] = parseForInjection(linkDiff("lib", "big"));
+    if (link === undefined) throw new Error("no entry");
+    expect(judge(link, "symlink")).toEqual([]);
+    expect(judge(link, "symlink")).toEqual(["PI01", "PI02", "PI03", "PI04"]);
+  });
+
   it("knows the directories that are an agent's by name", () => {
     const yes = [
       ".claude",
@@ -223,12 +261,12 @@ describe("a link behind a link", () => {
   });
 
   it("is judged by its own target inside a skill, so a shared script passes and fixture text does not", () => {
-    const skill = linkDiff(".claude/skills/x", "../../.agents/skills/x");
-    const script = linkDiff(".agents/skills/x/common.ts", "../../../src/a.ts");
-    const pages = linkDiff(".agents/skills/x/pages", "../../../pages");
+    const skill = linkDiff(".claude/skills/x", "../../shared/skills/x");
+    const script = linkDiff("shared/skills/x/common.ts", "../../../src/a.ts");
+    const pages = linkDiff("shared/skills/x/pages", "../../../pages");
     expect(named(skill + script + pages)).toEqual([]);
-    expect(named(skill + linkDiff(".agents/skills/x/more", "../../../fixtures/pages"))).toEqual(["`.claude/skills/x`"]);
-    expect(named(skill + submodule(".agents/skills/x/more"))).toEqual(["`.claude/skills/x`"]);
+    expect(named(skill + linkDiff("shared/skills/x/more", "../../../fixtures/pages"))).toEqual(["`.claude/skills/x`"]);
+    expect(named(skill + submodule("shared/skills/x/more"))).toEqual(["`.claude/skills/x`"]);
   });
 
   it("passes when every link of the chain leads to agent text, new or already there", () => {
@@ -255,10 +293,74 @@ describe("a link behind a link", () => {
     expect(named(linkDiff(".claude/rules", "../l"), tree("l", "symlink"))).toEqual(["`.claude/rules`"]);
   });
 
+  it("follows a link from an ordinary path through an exempt directory, where no link is judged by itself", () => {
+    const agents = { repoFiles: [...TRACKED, "fixtures/e/AGENTS.md", "fixtures/d/x.txt", "fixtures/t/a.txt"] };
+    const direct = linkDiff("l", "fixtures/e");
+    expect(named(direct, agents)).toEqual(["`l`"]);
+    const toLink = linkDiff("l", "fixtures/l1");
+    const toDirectory = linkDiff("l", "fixtures/d");
+    expect(named(toLink + linkDiff("fixtures/l1", "e"), agents)).toEqual(["`l`"]);
+    expect(named(toDirectory + linkDiff("fixtures/d/sub", "../e"), agents)).toEqual(["`l`"]);
+    // Text no agent reads, and a submodule at a path that is no agent's, are fine behind a link too.
+    expect(named(toLink + linkDiff("fixtures/l1", "t"), agents)).toEqual([]);
+    expect(named(toDirectory + linkDiff("fixtures/d/sub", "../t"), agents)).toEqual([]);
+    expect(named(toDirectory + submodule("fixtures/d/sub"), agents)).toEqual([]);
+    expect(named(linkDiff("fixtures/l1", "e"), agents)).toEqual([]);
+  });
+
+  it("counts an earlier link in an exempt directory, which no run judged, when the scan leaves agent files out", () => {
+    const earlier = (path: string, ...files: string[]) => ({
+      repoFiles: ["src/a.ts", "fixtures/d/x.txt", path, ...files],
+      repoLinks: new Map([[path, "symlink"]] as const),
+    });
+    const leftOut = "fixtures/e/AGENTS.md";
+    expect(named(linkDiff("l", "fixtures/l1"), earlier("fixtures/l1", leftOut))).toEqual(["`l`"]);
+    expect(named(linkDiff("l", "fixtures/d"), earlier("fixtures/d/sub", leftOut))).toEqual(["`l`"]);
+    expect(named(linkDiff("l", "fixtures/l1"), earlier("fixtures/l1"))).toEqual([]);
+    // One at an ordinary path was judged when it was added.
+    expect(named(linkDiff("l", "pages/l1"), earlier("pages/l1", leftOut))).toEqual([]);
+  });
+
+  it("does not follow a chain without end: past the bound it may lead to a file the scan leaves out", () => {
+    const chain = (length: number) =>
+      Array.from({ length }, (_, i) => linkDiff(`l${i}`, i === length - 1 ? "src" : `l${i + 1}`)).join("");
+    expect(named(chain(MAX_LINK_CHAIN))).toEqual([]);
+    expect(named(chain(MAX_LINK_CHAIN + 3))[0]).toContain("`l0`");
+    expect(named(chain(MAX_LINK_CHAIN + 3), { repoFiles: ["src/a.ts"] })).toEqual([]);
+  });
+
+  it("counts an earlier submodule or link in a folder only the scan's own list knows", () => {
+    const earlier = (path: string, mode: "symlink" | "submodule") => ({
+      repoFiles: [...TRACKED.filter((file) => !file.startsWith(".agents/skills/x/")), path, ".cursor/commands/a.md"],
+      repoLinks: new Map([[path, mode]]),
+    });
+    const skill = linkDiff(".claude/skills/x", "../../.agents/skills/x");
+    const rules = linkDiff(".claude/rules", "../.cursor/commands");
+    for (const mode of ["symlink", "submodule"] as const) {
+      expect(named(skill, earlier(".agents/skills/x", mode)), mode).toEqual(["`.claude/skills/x`"]);
+      expect(named(rules, earlier(".cursor/commands/more", mode)), mode).toEqual(["`.claude/rules`"]);
+    }
+    // A submodule counts where an earlier run knew the folder too.
+    const inventory = linkDiff(".claude/rules", "../.roo/rules/more");
+    expect(named(inventory, earlier(".roo/rules/more", "submodule"))).toEqual(["`.claude/rules`"]);
+    expect(named(rules, earlier("docs/more", "submodule"))).toEqual([]);
+    expect(named(skill)).toEqual([]);
+  });
+
+  it("does not take a path behind a link in an exempt directory for one that leads nowhere", () => {
+    const over = { repoFiles: ["src/a.ts", "fixtures/e/deep/AGENTS.md"] };
+    const through = linkDiff("fixtures/l1", "e") + linkDiff("fixtures/e/z", "deep");
+    expect(named(linkDiff("l", "fixtures/l1/z") + through, over)).toEqual(["`l`"]);
+    expect(named(linkDiff("l", "fixtures/l2/z") + through, over)).toEqual([]);
+    const earlier = { ...over, repoLinks: new Map([["fixtures/l1", "symlink"]] as const) };
+    expect(named(linkDiff("l", "fixtures/l1/z"), earlier)).toEqual(["`l`"]);
+    expect(named(linkDiff("l", "fixtures/l1/z") + through, { repoFiles: ["src/a.ts"] })).toEqual([]);
+  });
+
   it("ends for links that lead to themselves, and does not call them fine", () => {
     expect(named(linkDiff("CLAUDE.md", "l.md") + linkDiff("l.md", "CLAUDE.md"))).toEqual(["`CLAUDE.md`, `l.md`"]);
-    const loops = ["a", "b", "c"].map((name) => linkDiff(`.agents/skills/x/${name}`, ".")).join("");
-    expect(named(linkDiff(".claude/skills/x", "../../.agents/skills/x") + loops)).toEqual(["`.claude/skills/x`"]);
+    const loops = ["a", "b", "c"].map((name) => linkDiff(`shared/skills/x/${name}`, ".")).join("");
+    expect(named(linkDiff(".claude/skills/x", "../../shared/skills/x") + loops)).toEqual(["`.claude/skills/x`"]);
   });
 
   it("sees the files of this change when the list of tracked files is another commit's", () => {
@@ -379,6 +481,16 @@ describe("a .gitattributes encoding", () => {
     if (entry === undefined) throw new Error("no entry");
     return createEncodingJudge(TRACKED, pathRules([]))(entry);
   };
+
+  it("takes a macro in quotes for one, as git does, and a quoted pattern for a pattern", () => {
+    for (const macro of ['"[attr]wide" ', '"[attr] wide" ', '"[attr]wide"']) {
+      const lines = [`${macro}working-tree-encoding=UTF-16BE`, "AGENTS.md wide"];
+      expect(unscanned(run({ text: addedFileDiff(".gitattributes", lines) })).map((m) => m.level)).toEqual(["error"]);
+    }
+    for (const line of ['"[attr]wide" eol=lf', '"win/a [attr].ps2" working-tree-encoding=UTF-16BE']) {
+      expect(unscanned(run({ text: addedFileDiff(".gitattributes", [line]) }))).toEqual([]);
+    }
+  });
 
   it("splits a line at git's blanks only, so a pattern with U+00A0 in it stays one", () => {
     expect(judge([decodeEscapes("a\\u{A0}b.md working-tree-encoding=UTF-16")])).toBe(true);

@@ -291,8 +291,9 @@ export interface CheckInput {
   baseGitattributes?: string | undefined;
   /**
    * The tracked symbolic links and submodules at HEAD (`parseLsTreeLinks` of the same `git ls-tree` as `repoFileBytes`),
-   * so the prompt-injection scan knows that a path below a linked directory is no regular file. Absent means there is
-   * none, or they are not known (PR-number mode, a failed git call).
+   * so the prompt-injection scan knows that a path below a linked directory is no regular file. In PR-number mode they
+   * come from the tree of the head that the GitHub API lists. Absent means there is none, or they are not known (a failed
+   * git call).
    */
   repoLinks?: ReadonlyMap<string, DiffLinkMode> | undefined;
   /**

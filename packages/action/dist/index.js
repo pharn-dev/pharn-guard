@@ -25417,118 +25417,6 @@ function getOctokit(token, options, ...additionalPlugins) {
   return new GitHubWithPlugins(getOctokitOptions(token, options));
 }
 
-// src/api.ts
-function diffText(data) {
-  if (typeof data === "string") return data;
-  if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
-  if (data instanceof Uint8Array) return new TextDecoder().decode(data);
-  const got = data === null ? "null" : data === void 0 ? "no body" : Array.isArray(data) ? "an array" : typeof data === "object" ? "an object" : `a ${typeof data}`;
-  throw new Error(`the compare API returned ${got} instead of diff text`);
-}
-function createGitHubApi(opts) {
-  let client;
-  const connect = () => {
-    if (!client) {
-      if (opts.token === "") throw new Error("the github-token input is empty");
-      client = { octokit: opts.getOctokit(opts.token), ...opts.repo() };
-    }
-    return client;
-  };
-  const pulls = /* @__PURE__ */ new Map();
-  const getPull = (pullNumber) => {
-    let pending = pulls.get(pullNumber);
-    if (pending === void 0) {
-      pending = (async () => {
-        const { octokit, owner, repo } = connect();
-        return (await octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber })).data;
-      })();
-      pulls.set(pullNumber, pending);
-      pending.catch(() => pulls.delete(pullNumber));
-    }
-    return pending;
-  };
-  return {
-    async compareDiff(basehead) {
-      const { octokit, owner, repo } = connect();
-      const res = await octokit.rest.repos.compareCommitsWithBasehead({
-        owner,
-        repo,
-        basehead,
-        mediaType: { format: "diff" }
-      });
-      return diffText(res.data);
-    },
-    async getPullRequest(pullNumber) {
-      const data = await getPull(pullNumber);
-      return { baseSha: data.base.sha, headSha: data.head.sha };
-    },
-    async getPullRequestSignoff(pullNumber) {
-      const data = await getPull(pullNumber);
-      return { author: data.user, labels: data.labels, commits: data.commits };
-    },
-    async listPullRequestCommits(pullNumber, page) {
-      const { octokit, owner, repo } = connect();
-      const res = await octokit.rest.pulls.listCommits({ owner, repo, pull_number: pullNumber, per_page: 100, page });
-      return { commits: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
-    },
-    async listIssueEvents(issueNumber, page) {
-      const { octokit, owner, repo } = connect();
-      const res = await octokit.rest.issues.listEvents({
-        owner,
-        repo,
-        issue_number: issueNumber,
-        per_page: 100,
-        page
-      });
-      return { events: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
-    },
-    async removeLabel(issueNumber, name) {
-      const { octokit, owner, repo } = connect();
-      await octokit.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name });
-    },
-    async listTree(sha) {
-      const { octokit, owner, repo } = connect();
-      const { data } = await octokit.rest.git.getTree({ owner, repo, tree_sha: sha, recursive: "1" });
-      const paths = data.tree.flatMap((entry) => entry.type === "blob" && entry.path ? [entry.path] : []);
-      return { paths, truncated: data.truncated === true };
-    },
-    async viewerLogin() {
-      const { octokit } = connect();
-      try {
-        return (await octokit.rest.users.getAuthenticated()).data.login;
-      } catch {
-        return null;
-      }
-    },
-    async listComments(issueNumber) {
-      const { octokit, owner, repo } = connect();
-      return octokit.paginate(octokit.rest.issues.listComments, {
-        owner,
-        repo,
-        issue_number: issueNumber,
-        per_page: 100
-      });
-    },
-    async createComment(issueNumber, body) {
-      const { octokit, owner, repo } = connect();
-      const created = await octokit.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
-      return created.data.user?.login ?? null;
-    },
-    async updateComment(commentId, body) {
-      const { octokit, owner, repo } = connect();
-      await octokit.rest.issues.updateComment({ owner, repo, comment_id: commentId, body });
-    },
-    async deleteComment(commentId) {
-      const { octokit, owner, repo } = connect();
-      await octokit.rest.issues.deleteComment({ owner, repo, comment_id: commentId });
-    }
-  };
-}
-
-// src/node-io.ts
-import { mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
-import { dirname as dirname3, resolve } from "node:path";
-
 // ../core/src/signals/registry.ts
 var TEST_INTEGRITY_SIGNALS = [
   {
@@ -39157,6 +39045,110 @@ function scanAgentSetup(paths) {
   return { files };
 }
 
+// ../core/src/injection/agentDirs.ts
+var AGENT_DIRS = [
+  // Amazon Q Developer CLI: AGENTS_DIR and PROMPTS_DIR.
+  {
+    source: "https://github.com/aws/amazon-q-developer-cli/blob/main/crates/chat-cli/src/util/paths.rs",
+    files: [".amazonq/cli-agents", ".amazonq/prompts"]
+  },
+  // Augment (Auggie): custom commands, subagents and skills.
+  { source: "https://docs.augmentcode.com/cli/custom-commands", files: [".agents/commands", ".augment/commands"] },
+  { source: "https://docs.augmentcode.com/cli/subagents", files: [".augment/agents"] },
+  { source: "https://docs.augmentcode.com/cli/skills", skills: [".agents/skills", ".augment/skills"] },
+  // Claude Code: output styles, and the memory a subagent starts with.
+  { source: "https://code.claude.com/docs/en/output-styles", files: [".claude/output-styles"] },
+  { source: "https://code.claude.com/docs/en/sub-agents", files: [".claude/agent-memory"] },
+  // Cline: resolveWorkspaceRulesConfigPaths, resolveWorkflowsConfigSearchPaths and resolveAgentConfigSearchPaths.
+  {
+    source: "https://github.com/cline/cline/blob/main/sdk/packages/shared/src/storage/paths.ts",
+    files: [".cline/agents", ".cline/rules", ".cline/workflows"],
+    skills: [".cline/skills"]
+  },
+  // Codex: custom agents.
+  { source: "https://developers.openai.com/codex/subagents", files: [".codex/agents"] },
+  // Continue: the folders of `.continue` whose Markdown and YAML files hold prompts and agents.
+  {
+    source: "https://github.com/continuedev/continue/blob/main/core/config/loadLocalAssistants.ts",
+    files: [".continue/agents", ".continue/assistants", ".continue/configs", ".continue/prompts"]
+  },
+  {
+    source: "https://github.com/continuedev/continue/blob/main/core/config/markdown/loadMarkdownSkills.ts",
+    skills: [".continue/skills"]
+  },
+  // Copilot: skills.
+  { source: "https://docs.github.com/en/copilot/concepts/agents/about-agent-skills", skills: [".github/skills"] },
+  // Cursor: slash commands and subagents; and skills, those of Codex included.
+  { source: "https://cursor.com/changelog/1-6", files: [".cursor/commands"] },
+  { source: "https://docs.grok.com/build/agents-window/subagents", files: [".cursor/agents"] },
+  { source: "https://cursor.com/docs/skills", skills: [".codex/skills", ".cursor/skills"] },
+  // Devin, the successor of Windsurf: rules, workflows, skills and subagents.
+  { source: "https://docs.devin.ai/cli/extensibility/rules", files: [".devin/rules"] },
+  {
+    source: "https://docs.windsurf.com/windsurf/cascade/workflows",
+    files: [".devin/workflows", ".windsurf/workflows"]
+  },
+  { source: "https://docs.devin.ai/cli/extensibility/skills/overview", skills: [".devin/skills", ".windsurf/skills"] },
+  { source: "https://docs.devin.ai/cli/subagents", files: [".agents/agents", ".devin/agents"] },
+  // Gemini CLI: custom commands (TOML), subagents and skills.
+  {
+    source: "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/custom-commands.md",
+    files: [".gemini/commands"]
+  },
+  { source: "https://github.com/google-gemini/gemini-cli/blob/main/docs/core/subagents.md", files: [".gemini/agents"] },
+  { source: "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md", skills: [".gemini/skills"] },
+  // Goose: skills.
+  {
+    source: "https://goose-docs.ai/docs/guides/context-engineering/using-skills",
+    skills: [".goose/skills"]
+  },
+  // Grok Build: rules, subagents and skills.
+  { source: "https://docs.grok.com/build/features/project-rules", files: [".grok/rules"] },
+  { source: "https://docs.grok.com/build/agents-window/subagents", files: [".grok/agents"] },
+  { source: "https://docs.grok.com/build/features/skills-plugins-marketplaces", skills: [".grok/skills"] },
+  // Junie: rules, the older guidelines folder, commands, subagents and skills.
+  {
+    source: "https://junie.jetbrains.com/docs/guidelines-and-memory.html",
+    files: [".junie/guidelines", ".junie/rules"]
+  },
+  { source: "https://junie.jetbrains.com/docs/custom-slash-commands.html", files: [".junie/commands"] },
+  { source: "https://junie.jetbrains.com/docs/junie-cli-subagents.html", files: [".junie/agents"], own: [".agents"] },
+  { source: "https://junie.jetbrains.com/docs/agent-skills.html", skills: [".junie/skills"] },
+  // Kiro: custom agents, prompts and skills.
+  { source: "https://kiro.dev/docs/custom-agents/", files: [".kiro/agents"] },
+  { source: "https://kiro.dev/docs/cli/chat/manage-prompts/", files: [".kiro/prompts"] },
+  { source: "https://kiro.dev/docs/skills/", skills: [".kiro/skills"] },
+  // OpenCode: the singular names are its older ones, and modes are agents.
+  {
+    source: "https://github.com/anomalyco/opencode/tree/dev/packages/core/src/config/plugin",
+    files: [
+      ".opencode/agent",
+      ".opencode/agents",
+      ".opencode/command",
+      ".opencode/commands",
+      ".opencode/mode",
+      ".opencode/modes"
+    ],
+    skills: [".opencode/skill", ".opencode/skills"]
+  },
+  // Roo Code: slash commands; and skills, also once per mode.
+  { source: "https://docs.roocode.com/features/slash-commands", files: [".roo/commands"] },
+  { source: "https://docs.roocode.com/features/skills", modeSkills: [".agents/skills", ".roo/skills"] }
+];
+var labelOf = (dir) => dir.slice(1).replace("/", "-");
+var BY_PATH = new Map(
+  AGENT_DIRS.flatMap(({ files = [], own = [], skills = [], modeSkills = [] }) => [
+    ...[...files, ...own].map((dir) => [dir, { label: labelOf(dir), skills: false }]),
+    ...[...skills, ...modeSkills].map((dir) => [dir, { label: labelOf(dir), skills: true }])
+  ])
+);
+var MODE_SKILLS = AGENT_DIRS.flatMap(({ modeSkills = [] }) => modeSkills);
+var SCAN_ONLY_DIRS = [...BY_PATH.keys()].sort();
+function scanOnlyDir(path) {
+  const mode = MODE_SKILLS.find((skills) => path.startsWith(`${skills}-`));
+  return BY_PATH.get(mode ?? path) ?? null;
+}
+
 // ../core/src/injection/paths.ts
 var DEFAULT_EXEMPT_DIRS = ["fixtures/**", "**/__fixtures__/**", "**/testdata/**"];
 var DEFAULT_EXEMPT_NAMES = ["**/*.test.*", "**/*.spec.*"];
@@ -39195,24 +39187,30 @@ function anyGlob(patterns) {
 var AGENT_DIR_RULES = SETUP_RULES.filter(
   (rule2) => INSTRUCTION_KIND_SET2.has(rule2.kind) && (rule2.directory === true || rule2.kind === "copilot-instructions-scoped")
 );
-function agentDirAt(segments, at) {
+function agentDirAt(segments, at, known2) {
   const last = segments.length - 1;
-  if (at >= last) return null;
-  const below = at + 1 < last ? `${segments[at + 1]}/` : "";
+  if (at >= last || !segments[at].startsWith(".")) return null;
+  const dir = at + 1 < last ? `${segments[at]}/${segments[at + 1]}` : segments[at];
   const file = segments[last].endsWith(".instructions.md") ? "x.instructions.md" : "x";
-  const inside = `${segments[at]}/${below}${file}`;
-  return AGENT_DIR_RULES.find((rule2) => rule2.matches(inside))?.kind ?? null;
+  const kind = AGENT_DIR_RULES.find((rule2) => rule2.matches(`${dir}/${file}`))?.kind;
+  if (kind !== void 0) return { kind, skills: kind === "claude-skill" };
+  if (known2 === "before") return null;
+  const own = at + 2 >= last && MARKDOWN_EXTENSIONS.has(extensionOf(segments[last]));
+  const listed2 = (at + 1 < last ? scanOnlyDir(dir) : null) ?? (own ? scanOnlyDir(segments[at]) : null);
+  return listed2 === null ? null : { kind: listed2.label, skills: listed2.skills };
 }
-function isSkillFile(segments, at) {
-  return segments.length === at + 4 && segments[at + 3] === "SKILL.md";
+function isSkillFile(segments, at, known2) {
+  const name = segments[segments.length - 1];
+  if (known2 === "before") return segments.length === at + 4 && name === "SKILL.md";
+  return name === "SKILL.md" || segments.length === at + 3 && MARKDOWN_EXTENSIONS.has(extensionOf(name));
 }
-function outsideAgentDirs(patterns) {
+function outsideAgentDirs(patterns, known2 = "now") {
   const matches = anyGlob(patterns);
   return (path) => {
     const segments = usualSpelling(path).split("/");
     const at = segments.findIndex((_, i) => {
-      const kind = agentDirAt(segments, i);
-      return kind !== null && (kind !== "claude-skill" || isSkillFile(segments, i));
+      const dir = agentDirAt(segments, i, known2);
+      return dir !== null && (!dir.skills || isSkillFile(segments, i, known2));
     });
     if (at === -1) return matches(path);
     const above = path.split("/").slice(0, at + 1);
@@ -39220,45 +39218,50 @@ function outsideAgentDirs(patterns) {
   };
 }
 var isExemptDir = outsideAgentDirs(DEFAULT_EXEMPT_DIRS);
+var wasExemptDir = outsideAgentDirs(DEFAULT_EXEMPT_DIRS, "before");
 var isExemptName = anyGlob(DEFAULT_EXEMPT_NAMES);
-function isDefaultExemptPath(path) {
-  return isExemptDir(path) || isExemptName(path) && !isAgentLoaded(path);
+function isDefaultExemptPath(path, known2 = "now") {
+  if (known2 === "before" ? wasExemptDir(path) : isExemptDir(path)) return true;
+  return isExemptName(path) && !isAgentLoaded(path, known2);
 }
-function isAgentLoaded(path) {
-  return instructionKindOf(path) !== null || isInLoadAllRulesDir(path);
+function isAgentLoaded(path, known2 = "now") {
+  return instructionKindOf(path, known2) !== null || isInLoadAllRulesDir(path);
 }
 function exactInstructionKindOf(path) {
   const kind = classifySetupPath(path);
   return kind !== null && INSTRUCTION_KIND_SET2.has(kind) ? kind : null;
 }
-function instructionKindOf(path) {
+var NESTED_FILES = /* @__PURE__ */ new Map([[".windsurfrules", "windsurf-rules"]]);
+function instructionKindOf(path, known2 = "now") {
   const usual = usualSpelling(path);
-  const kind = exactInstructionKindOf(path) ?? exactInstructionKindOf(usual);
+  const segments = usual.split("/");
+  const kind = exactInstructionKindOf(path) ?? exactInstructionKindOf(usual) ?? (known2 === "before" ? null : NESTED_FILES.get(segments[segments.length - 1])) ?? null;
   if (kind !== null) return kind;
-  const file = agentFileOf(path, usual.split("/"));
+  const file = agentFileOf(path, segments, known2);
   for (let at = 0; at < file.segments.length; at++) {
     const held = heldKindAt(file, at);
     if (held !== null) return held;
   }
   return null;
 }
-function agentFileOf(path, segments) {
+function agentFileOf(path, segments, known2) {
   const written = path.split("/");
   return {
     segments,
+    known: known2,
     readable: MARKDOWN_EXTENSIONS.has(extensionOf(path)) || isInLoadAllRulesDir(path),
     placeholder: isPlaceholderName(written[written.length - 1]),
     lastNodeModules: written.lastIndexOf("node_modules")
   };
 }
 function heldKindAt(file, at) {
-  const kind = agentDirAt(file.segments, at);
-  if (kind === null) return null;
-  if (!file.placeholder && file.lastNodeModules < at) return kind;
-  return (kind === "claude-skill" ? isSkillFile(file.segments, at) : file.readable) ? kind : null;
+  const dir = agentDirAt(file.segments, at, file.known);
+  if (dir === null) return null;
+  if (!file.placeholder && file.lastNodeModules < at) return dir.kind;
+  return (dir.skills ? isSkillFile(file.segments, at, file.known) : file.readable) ? dir.kind : null;
 }
-function findVendored(path, segments) {
-  const file = agentFileOf(path, segments);
+function findVendored(path, segments, known2) {
+  const file = agentFileOf(path, segments, known2);
   const last = segments.length - 1;
   let dir = null;
   for (let at = 0; at <= last; at++) {
@@ -39273,13 +39276,14 @@ function findVendored(path, segments) {
   }
   return null;
 }
-function vendoredInstruction(path) {
-  return findVendored(path, usualSpelling(path).split("/"));
+function vendoredInstruction(path, known2 = "now") {
+  return findVendored(path, usualSpelling(path).split("/"), known2);
 }
-function isRenamedIntoVendored(oldPath, path) {
-  if (vendoredInstruction(oldPath) === null || isDefaultExemptPath(oldPath)) return true;
+function isRenamedIntoVendored(oldPath, path, earlier) {
+  const { known: known2, exempt } = earlier;
+  if (vendoredInstruction(oldPath, known2) === null || exempt(oldPath)) return true;
   const becomesExact = (spell) => {
-    const isExact = (p) => findVendored(p, p.split("/").map(spell)) !== null;
+    const isExact = (p) => findVendored(p, p.split("/").map(spell), known2) !== null;
     return !isExact(oldPath) && isExact(path);
   };
   return becomesExact((segment) => segment) || becomesExact(usualVendoredName);
@@ -39300,8 +39304,8 @@ var PRIORITY_MARKDOWN_EXTENSIONS = /* @__PURE__ */ new Set(["md", "mdx", "markdo
 function isPriorityInjectionPath(path) {
   return PRIORITY_MARKDOWN_EXTENSIONS.has(extensionOf(path)) || instructionKindOf(path) !== null;
 }
-function isMarkdownPath(path) {
-  return MARKDOWN_EXTENSIONS.has(extensionOf(path)) || instructionKindOf(path) !== null;
+function isMarkdownPath(path, known2 = "now") {
+  return MARKDOWN_EXTENSIONS.has(extensionOf(path)) || instructionKindOf(path, known2) !== null;
 }
 var NON_TEXT_EXTENSIONS = new Set(
   "png jpg jpeg gif webp avif bmp ico tif tiff heic woff woff2 ttf otf eot mp3 m4a wav ogg flac mp4 m4v mov webm zip gz tgz bz2 xz zst 7z tar jar pdf docx xlsx pptx".split(" ")
@@ -39333,51 +39337,74 @@ function isInLoadAllRulesDir(path) {
     return rules === "rules" || rules.startsWith("rules-");
   });
 }
-function isUnscannedReportedPath(path) {
+function isUnscannedReportedPath(path, known2 = "now") {
   if (isInLoadAllRulesDir(path)) return true;
   if (NON_TEXT_EXTENSIONS.has(extensionOf(path))) return false;
-  return isMarkdownPath(path) || vendoredInstruction(path) !== null;
+  return isMarkdownPath(path, known2) || vendoredInstruction(path, known2) !== null;
 }
 function isProsePath(path) {
   const extension = extensionOf(path);
   return extension === "" || PROSE_EXTENSIONS.has(extension) || isMarkdownPath(path);
+}
+function isInSkillDir(path) {
+  const segments = usualSpelling(path).split("/");
+  for (let at = 0; at < segments.length; at++) {
+    const dir = agentDirAt(segments, at, "now");
+    if (dir !== null) return dir.skills;
+  }
+  return false;
 }
 function hasMarkdownExtension(path) {
   return MARKDOWN_EXTENSIONS.has(extensionOf(path));
 }
 
 // ../core/src/injection/scope.ts
-var isDefaultExemptTree = outsideAgentDirs(DEFAULT_EXEMPT_DIRS);
 function pathRules(extraExempt) {
   const policyExempt = anyGlob(extraExempt);
-  const exempt = (path) => isDefaultExemptPath(path) || policyExempt(path);
-  const exemptTree = (path) => isDefaultExemptTree(path) || policyExempt(path);
-  const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT);
-  const locale = outsideAgentDirs(LOCALE_PATHS);
-  return { exempt, exemptTree, pi03Exempt: (path) => pi03Only(path) || locale(path), locale };
+  const rulesOf2 = (known2) => {
+    const inExemptTree = outsideAgentDirs(DEFAULT_EXEMPT_DIRS, known2);
+    const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT, known2);
+    const locale = outsideAgentDirs(LOCALE_PATHS, known2);
+    return {
+      known: known2,
+      exempt: (path) => isDefaultExemptPath(path, known2) || policyExempt(path),
+      exemptTree: (path) => inExemptTree(path) || policyExempt(path),
+      pi03Exempt: (path) => pi03Only(path) || locale(path),
+      locale
+    };
+  };
+  return { ...rulesOf2("now"), before: rulesOf2("before") };
+}
+function earlierRules(to, rules) {
+  return isInScope(to, rules.before) ? rules.before : rules;
 }
 var TEXT_SIGNALS = ["PI01", "PI02", "PI03", "PI04"];
 function textSignalsOf(path, rules) {
   const ids = ["PI01"];
-  if (isMarkdownPath(path)) ids.push("PI02");
+  if (isMarkdownPath(path, rules.known)) ids.push("PI02");
   if (!rules.pi03Exempt(path)) ids.push("PI03");
-  if (instructionKindOf(path) !== null) ids.push("PI04");
+  if (instructionKindOf(path, rules.known) !== null) ids.push("PI04");
   return ids;
 }
 function isInScope(path, rules) {
-  return isUnscannedReportedPath(path) && !rules.exempt(path);
+  return isUnscannedReportedPath(path, rules.known) && !rules.exempt(path);
 }
 function missingSignals(from, to, rules, onDemand = false) {
   const wanted = textSignalsOf(to, rules).filter((id) => !onDemand || id === "PI01" || id === "PI03");
-  if (onDemand ? rules.exemptTree(from) : !isInScope(from, rules)) return wanted;
-  const read2 = textSignalsOf(from, rules);
-  const looser = rules.locale(from) && !rules.locale(to);
+  const earlier = earlierRules(to, rules);
+  if (onDemand ? earlier.exemptTree(from) : !isInScope(from, earlier)) return wanted;
+  const read2 = textSignalsOf(from, earlier);
+  const looser = earlier.locale(from) && !rules.locale(to);
   return wanted.filter((id) => id === "PI01" ? looser : id !== "PI04" && !read2.includes(id));
 }
 var DIRECTORY_PROBES = [
   "x",
   "rules/x",
   "steering/x",
+  "agents/x",
+  "commands/x",
+  "skills/x",
+  "x.md",
   "x.instructions.md",
   "instructions/x.instructions.md",
   "guidelines.md",
@@ -39393,8 +39420,8 @@ function isUnnamedAgentFile(path, rules) {
   return !isInScope(path, rules) && isInScope(`${path.slice(0, path.lastIndexOf("/") + 1)}x`, rules);
 }
 function signalsAt(path, rules) {
-  if (isInScope(path, rules)) return textSignalsOf(path, rules);
-  return isAgentDirectory(path) ? TEXT_SIGNALS : [];
+  if (!isInScope(path, rules.before) && isAgentDirectory(path)) return TEXT_SIGNALS;
+  return isInScope(path, rules) ? textSignalsOf(path, rules) : [];
 }
 
 // ../core/src/injection/attributes.ts
@@ -39444,12 +39471,15 @@ function encodedPattern(line) {
     }
     const close = line.indexOf('"', from + 1);
     if (close !== -1) {
-      return wordsOf(line.slice(close + 1)).some(encodes) ? line.slice(from + 1, close) : void 0;
+      return wordsOf(line.slice(close + 1)).some(encodes) ? unlessMacro(line.slice(from + 1, close)) : void 0;
     }
   }
   const [pattern = "", ...attributes] = wordsOf(line.slice(from));
   if (!attributes.some(encodes)) return void 0;
-  return pattern.startsWith("[attr]") || pattern.includes("\\") ? null : pattern;
+  return pattern.includes("\\") ? null : unlessMacro(pattern);
+}
+function unlessMacro(pattern) {
+  return pattern.startsWith("[attr]") ? null : pattern;
 }
 function literalEnd(pattern) {
   let from = pattern.length;
@@ -39495,6 +39525,7 @@ function createEncodingReach(files) {
 
 // ../core/src/injection/links.ts
 var MAX_LINKED_FILES = 2e5;
+var MAX_LINKED_CHARS = 2e7;
 var MAX_LINK_CHAIN = 8;
 function resolveTarget(link2, target) {
   const unknown = { path: null, name: null };
@@ -39518,7 +39549,7 @@ function resolveTarget(link2, target) {
 function isReadOnDemand(path) {
   const segments = foldCase(path).split("/");
   const name = segments.pop() ?? "";
-  return segments.includes("skills") && !hasMarkdownExtension(path) && instructionKindOf(name) === null && !isInLoadAllRulesDir(path);
+  return (segments.includes("skills") || isInSkillDir(path)) && !hasMarkdownExtension(path) && instructionKindOf(name) === null && !isInLoadAllRulesDir(path);
 }
 function parentOf(path) {
   return path.slice(0, Math.max(0, path.lastIndexOf("/")));
@@ -39527,7 +39558,9 @@ function createLinkJudge({ files, changed = /* @__PURE__ */ new Map(), modes = /
   let tracked;
   let leftOut;
   const agentDirectories = /* @__PURE__ */ new Map();
+  let exemptLinks;
   let visits = 0;
+  let characters = 0;
   const lowerBound2 = (sorted, prefix) => {
     let low = 0;
     let high = sorted.length;
@@ -39540,11 +39573,38 @@ function createLinkJudge({ files, changed = /* @__PURE__ */ new Map(), modes = /
   };
   const leadsToLeftOut = (name) => {
     if (leftOut === void 0) {
-      const paths = files.filter((path) => isAgentLoaded(path) && !isInScope(path, rules));
+      const paths = files.filter(
+        (path) => [rules, rules.before].some((each) => isAgentLoaded(path, each.known) && !isInScope(path, each))
+      );
       const directories = new Set(paths.flatMap((path) => foldCase(path).split("/").slice(0, -1)));
       leftOut = { any: paths.length > 0, directories };
     }
     return (name === null ? leftOut.any : leftOut.directories.has(foldCase(name))) ? TEXT_SIGNALS : [];
+  };
+  const leadsFromExempt = (path) => modes.get(path) === "symlink" && rules.before.exemptTree(path) ? leadsToLeftOut(null) : [];
+  const isBehindExemptLink = (path) => {
+    if (exemptLinks === void 0) {
+      exemptLinks = { isLink: false, below: /* @__PURE__ */ new Map() };
+      const newer = [...changed].filter(([, file]) => file.linkMode === "symlink").map(([link2]) => link2);
+      const older = [...modes].filter(([link2, mode]) => mode === "symlink" && !changed.has(link2)).map(([link2]) => link2);
+      for (const link2 of [...newer, ...older]) {
+        if (!rules.before.exemptTree(link2)) continue;
+        let name2 = exemptLinks;
+        for (const segment of link2.split("/")) {
+          const next = name2.below.get(segment) ?? { isLink: false, below: /* @__PURE__ */ new Map() };
+          name2.below.set(segment, next);
+          name2 = next;
+        }
+        name2.isLink = true;
+      }
+    }
+    let name = exemptLinks;
+    for (const segment of path.split("/")) {
+      name = name.below.get(segment);
+      if (name === void 0) return false;
+      if (name.isLink) return true;
+    }
+    return false;
   };
   const mayLoad = (path) => {
     if (isAgentLoaded(path)) return true;
@@ -39560,9 +39620,10 @@ function createLinkJudge({ files, changed = /* @__PURE__ */ new Map(), modes = /
   const missingAt = (path, seen) => missingSignals(path, seen, rules, isReadOnDemand(seen) && !hides(path));
   const follow = (file, seen, mode, before) => {
     const all = signalsAt(seen, rules);
-    if (mode === "submodule" || before.length > MAX_LINK_CHAIN || before.includes(file.path)) return all;
+    if (mode === "submodule" || before.includes(file.path)) return all;
     const chain = [...before, file.path];
     const unknown = (name) => all.length > 0 ? all : leadsToLeftOut(name);
+    if (before.length > MAX_LINK_CHAIN) return unknown(null);
     const [line] = file.addedText ?? [];
     if (line === void 0 || file.addedText?.length !== 1 || file.addedTextCut === true) return unknown(null);
     const resolved = resolveTarget(file.path, line.text);
@@ -39573,22 +39634,26 @@ function createLinkJudge({ files, changed = /* @__PURE__ */ new Map(), modes = /
     const isDirectory2 = (path) => path === "" || (sorted[lowerBound2(sorted, `${path}/`)] ?? "").startsWith(`${path}/`);
     if (["\n", "\r", "\r\n"].some((end) => set.has(target + end) || isDirectory2(target + end))) return unknown(null);
     if (set.has(target)) {
-      if (all.length === 0) return [];
       const next = changed.get(target);
       if (next?.linkMode !== void 0) return follow(next, seen, next.linkMode, chain);
-      if (modes.has(target) && !isInScope(target, rules)) return all;
+      if (all.length === 0) return leadsFromExempt(target);
+      if (modes.get(target) === "submodule" || modes.has(target) && !isInScope(target, rules.before)) return all;
       if (isInScope(seen, rules)) return missingAt(target, seen);
       return isUnnamedAgentFile(seen, rules) ? [] : all;
     }
-    if (!isDirectory2(target)) return unknown(target.slice(target.lastIndexOf("/") + 1));
+    if (!isDirectory2(target)) {
+      return unknown(isBehindExemptLink(target) ? null : target.slice(target.lastIndexOf("/") + 1));
+    }
     if (hasMarkdownExtension(seen)) return all;
     const prefix = target === "" ? "" : `${target}/`;
     const found2 = /* @__PURE__ */ new Set();
     for (let i = lowerBound2(sorted, prefix); i < sorted.length; i++) {
       const child = sorted[i];
       if (!child.startsWith(prefix)) break;
-      if (++visits > MAX_LINKED_FILES) return TEXT_SIGNALS;
-      for (const id of below(child, `${seen}/${child.slice(prefix.length)}`, chain)) found2.add(id);
+      const path = `${seen}/${child.slice(prefix.length)}`;
+      characters += child.length + path.length;
+      if (++visits > MAX_LINKED_FILES || characters > MAX_LINKED_CHARS) return TEXT_SIGNALS;
+      for (const id of below(child, path, chain)) found2.add(id);
       if (found2.size === TEXT_SIGNALS.length) break;
     }
     return TEXT_SIGNALS.filter((id) => found2.has(id));
@@ -39597,10 +39662,10 @@ function createLinkJudge({ files, changed = /* @__PURE__ */ new Map(), modes = /
     const next = changed.get(child);
     const mode = next?.linkMode ?? modes.get(child);
     if (mode !== void 0) {
-      if (signalsAt(seen, rules).length === 0) return [];
       if (next?.linkMode !== void 0) return follow(next, seen, next.linkMode, chain);
+      if (signalsAt(seen, rules).length === 0) return leadsFromExempt(child);
       if (mode === "submodule") return TEXT_SIGNALS;
-      if (!isInScope(child, rules)) return isReadOnDemand(seen) ? [] : TEXT_SIGNALS;
+      if (!isInScope(child, rules.before)) return isReadOnDemand(seen) ? [] : TEXT_SIGNALS;
     }
     if (!isInScope(seen, rules)) return [];
     const missing = missingAt(child, seen);
@@ -39813,7 +39878,7 @@ var MAX_BLOB_CHARS = 200;
 var MAX_INJECTION_FINDINGS_PER_FILE = 20;
 var MAX_INJECTION_FINDINGS = 200;
 function keepInjectionText(file) {
-  return file.linkMode === void 0 ? !isDefaultExemptPath(file.path) : !isDefaultExemptTree(file.path);
+  return file.linkMode !== void 0 || !isDefaultExemptPath(file.path);
 }
 function injectionTextPriority(file) {
   return isPriorityInjectionPath(file.path) || isGitattributesPath(file.path);
@@ -39983,7 +40048,8 @@ function scanInjection(diff, options = {}) {
   const renamedText = new Map((options.renamedText ?? []).map((file) => [file.path, file]));
   const shown2 = (file) => file.oldPath === file.path ? file : renamedText.get(file.path) ?? file;
   const changed = diff.filter((file) => file.status !== "deleted");
-  const files = [.../* @__PURE__ */ new Set([...options.repoFiles ?? [], ...changed.map((file) => file.path)])];
+  const links = options.repoLinks?.keys() ?? [];
+  const files = [.../* @__PURE__ */ new Set([...options.repoFiles ?? [], ...links, ...changed.map((file) => file.path)])];
   let hidden;
   const judgeLink = createLinkJudge(
     {
@@ -40001,6 +40067,7 @@ function scanInjection(diff, options = {}) {
     rules
   );
   const setsEncoding = createEncodingJudge(files, rules);
+  const vendoredBefore = (path) => vendoredInstruction(path, "before") === null ? rules : rules.before;
   const findBlob = (path, { line, text }) => {
     const blob = longestBlob(text);
     if (blob === null) return;
@@ -40031,7 +40098,7 @@ function scanInjection(diff, options = {}) {
     }
     if (file.binary === true && !reported2) continue;
     const vendored2 = vendoredInstruction(path);
-    if (vendored2 !== null && (file.status === "added" || file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path))) {
+    if (vendored2 !== null && (file.status === "added" || file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path, vendoredBefore(path)))) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored2.kind} file under ${vendored2.dir}/` });
     }
     const entered = renamed && reported2 && linkMode === void 0 && file.binary !== true ? missingSignals(file.oldPath, path, rules) : [];
@@ -40045,7 +40112,7 @@ function scanInjection(diff, options = {}) {
       if (own !== null) markUnread(path, own, textSignalsOf(path, rules));
     }
     const instruction = instructionKindOf(path) !== null;
-    const becomes = instruction && entered.length === 0 && linkMode === void 0 && instructionKindOf(file.oldPath) === null;
+    const becomes = instruction && entered.length === 0 && linkMode === void 0 && instructionKindOf(file.oldPath, instructionKindOf(path, "before") === null ? "now" : "before") === null;
     const oldLines = becomes && whole !== void 0 ? linesOf(file, whole) : void 0;
     for (const line of oldLines ?? []) findBlob(path, line);
     if (becomes && whole?.addedTextCut === true) markUnread(path, "cut", ["PI04"]);
@@ -40113,6 +40180,19 @@ function unscannedFiles(unread, severities) {
 function sortFindings(findings) {
   return findings.sort((a, b) => byCodeUnit(a.id, b.id) || byCodeUnit(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0));
 }
+function byPriority(findings, severities) {
+  const first = [];
+  const rest = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const finding2 of findings) {
+    const severity2 = severities[finding2.id];
+    if (severity2 === null) continue;
+    (seen.has(finding2.id) ? rest : first).push({ ...finding2, severity: severity2 });
+    seen.add(finding2.id);
+  }
+  rest.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+  return [...first, ...rest];
+}
 function detectInjection(diff, settings2, sources = {}) {
   const scan2 = scanInjection(diff, {
     ...sources,
@@ -40130,9 +40210,7 @@ function detectInjection(diff, settings2, sources = {}) {
     if (entry === void 0) omitted.set(key, { id: finding2.id, path: finding2.path, count: 1 });
     else entry.count++;
   };
-  for (const finding2 of scan2.findings) {
-    const severity2 = settings2.severities[finding2.id];
-    if (severity2 === null) continue;
+  for (const finding2 of byPriority(scan2.findings, settings2.severities)) {
     const key = `${finding2.id}\0${finding2.path}`;
     const seen = perFile.get(key) ?? 0;
     if (seen >= MAX_INJECTION_FINDINGS_PER_FILE || kept.length >= MAX_INJECTION_FINDINGS) {
@@ -40140,10 +40218,10 @@ function detectInjection(diff, settings2, sources = {}) {
       continue;
     }
     perFile.set(key, seen + 1);
-    kept.push({ ...finding2, severity: severity2 });
+    kept.push(finding2);
   }
   return {
-    signals: kept,
+    signals: sortFindings(kept),
     omitted: [...omitted.values()],
     cut: scan2.cut,
     unscanned: unscannedFiles(scan2.unread, settings2.severities)
@@ -56620,10 +56698,13 @@ var LINK_MODES = /* @__PURE__ */ new Map([
   ["120000", "symlink"],
   ["160000", "submodule"]
 ]);
+function linkModeOf2(mode) {
+  return mode === void 0 ? void 0 : LINK_MODES.get(mode);
+}
 function parseLsTreeLinks(text) {
   const links = /* @__PURE__ */ new Map();
   for (const record2 of text.split("\0")) {
-    const mode = LINK_MODES.get(record2.slice(0, 6));
+    const mode = linkModeOf2(record2.slice(0, 6));
     const tab = record2.indexOf("	");
     if (mode === void 0 || tab === -1 || tab === record2.length - 1) continue;
     const meta = record2.slice(0, tab).split(" ");
@@ -57647,6 +57728,123 @@ function mergeSide(tests2, workflows) {
 function mergeWorkflowSources(tests2, workflows) {
   return { base: mergeSide(tests2.base, workflows.base), head: mergeSide(tests2.head, workflows.head) };
 }
+
+// src/api.ts
+function diffText(data) {
+  if (typeof data === "string") return data;
+  if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
+  if (data instanceof Uint8Array) return new TextDecoder().decode(data);
+  const got = data === null ? "null" : data === void 0 ? "no body" : Array.isArray(data) ? "an array" : typeof data === "object" ? "an object" : `a ${typeof data}`;
+  throw new Error(`the compare API returned ${got} instead of diff text`);
+}
+function createGitHubApi(opts) {
+  let client;
+  const connect = () => {
+    if (!client) {
+      if (opts.token === "") throw new Error("the github-token input is empty");
+      client = { octokit: opts.getOctokit(opts.token), ...opts.repo() };
+    }
+    return client;
+  };
+  const pulls = /* @__PURE__ */ new Map();
+  const getPull = (pullNumber) => {
+    let pending = pulls.get(pullNumber);
+    if (pending === void 0) {
+      pending = (async () => {
+        const { octokit, owner, repo } = connect();
+        return (await octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber })).data;
+      })();
+      pulls.set(pullNumber, pending);
+      pending.catch(() => pulls.delete(pullNumber));
+    }
+    return pending;
+  };
+  return {
+    async compareDiff(basehead) {
+      const { octokit, owner, repo } = connect();
+      const res = await octokit.rest.repos.compareCommitsWithBasehead({
+        owner,
+        repo,
+        basehead,
+        mediaType: { format: "diff" }
+      });
+      return diffText(res.data);
+    },
+    async getPullRequest(pullNumber) {
+      const data = await getPull(pullNumber);
+      return { baseSha: data.base.sha, headSha: data.head.sha };
+    },
+    async getPullRequestSignoff(pullNumber) {
+      const data = await getPull(pullNumber);
+      return { author: data.user, labels: data.labels, commits: data.commits };
+    },
+    async listPullRequestCommits(pullNumber, page) {
+      const { octokit, owner, repo } = connect();
+      const res = await octokit.rest.pulls.listCommits({ owner, repo, pull_number: pullNumber, per_page: 100, page });
+      return { commits: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
+    },
+    async listIssueEvents(issueNumber, page) {
+      const { octokit, owner, repo } = connect();
+      const res = await octokit.rest.issues.listEvents({
+        owner,
+        repo,
+        issue_number: issueNumber,
+        per_page: 100,
+        page
+      });
+      return { events: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
+    },
+    async removeLabel(issueNumber, name) {
+      const { octokit, owner, repo } = connect();
+      await octokit.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name });
+    },
+    async listTree(sha) {
+      const { octokit, owner, repo } = connect();
+      const { data } = await octokit.rest.git.getTree({ owner, repo, tree_sha: sha, recursive: "1" });
+      const paths = data.tree.flatMap((entry) => entry.type === "blob" && entry.path ? [entry.path] : []);
+      const links = /* @__PURE__ */ new Map();
+      for (const { path, mode } of data.tree) {
+        const kind = linkModeOf2(mode);
+        if (path && kind !== void 0) links.set(path, kind);
+      }
+      return { paths, truncated: data.truncated === true, ...links.size === 0 ? {} : { links } };
+    },
+    async viewerLogin() {
+      const { octokit } = connect();
+      try {
+        return (await octokit.rest.users.getAuthenticated()).data.login;
+      } catch {
+        return null;
+      }
+    },
+    async listComments(issueNumber) {
+      const { octokit, owner, repo } = connect();
+      return octokit.paginate(octokit.rest.issues.listComments, {
+        owner,
+        repo,
+        issue_number: issueNumber,
+        per_page: 100
+      });
+    },
+    async createComment(issueNumber, body) {
+      const { octokit, owner, repo } = connect();
+      const created = await octokit.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
+      return created.data.user?.login ?? null;
+    },
+    async updateComment(commentId, body) {
+      const { octokit, owner, repo } = connect();
+      await octokit.rest.issues.updateComment({ owner, repo, comment_id: commentId, body });
+    },
+    async deleteComment(commentId) {
+      const { octokit, owner, repo } = connect();
+      await octokit.rest.issues.deleteComment({ owner, repo, comment_id: commentId });
+    }
+  };
+}
+
+// src/node-io.ts
+import { mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
+import { dirname as dirname3, resolve } from "node:path";
 
 // ../node-io/src/gitBlobs.ts
 var OBJECT_ID2 = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -61330,7 +61528,7 @@ async function runUnsafe(deps) {
     });
     coverage2 = { files: coverageFiles };
   }
-  const repoFiles = await trackedFiles(target, deps);
+  const { paths: repoFiles, links: repoLinks } = await trackedFiles(target, deps);
   const { diff, revisions, checkout } = earlyDiff ?? await getDiff(baseRefInput, deps, target, configInput);
   const localBase = revisions === void 0 ? void 0 : (await diffEnds(revisions)).base;
   const gathered = await gatherSources(deps, {
@@ -61372,6 +61570,8 @@ async function runUnsafe(deps) {
     repoRoot: deps.workspace,
     threshold,
     repoFiles,
+    // In PR-number mode only: elsewhere `gathered` holds them, from the checkout.
+    ...repoLinks === void 0 ? {} : { repoLinks },
     ...gathered,
     exclude,
     requireAgentSetup,
@@ -61502,7 +61702,7 @@ async function trackedFiles(target, deps) {
         `git ls-files failed (${String(err)}), so the files of the repository are unknown and the agent setup, secret and coverage path checks cannot run; check that the workspace is a git checkout (actions/checkout)`
       );
     }
-    return out.split("\0").filter((p) => p !== "");
+    return { paths: out.split("\0").filter((p) => p !== "") };
   }
   let tree;
   try {
@@ -61517,7 +61717,7 @@ async function trackedFiles(target, deps) {
       "the file list of the PR head is truncated by the GitHub API (very large repository); the agent setup scan, the secret scan and the org policy's forbidden-file rule (P08) may miss files"
     );
   }
-  return tree.paths;
+  return { paths: tree.paths, links: tree.links };
 }
 async function gatherJunit(deps, patterns) {
   const sources = await readJunitFiles(deps, { patterns, label: "junit-paths", baseDir: deps.workspace });

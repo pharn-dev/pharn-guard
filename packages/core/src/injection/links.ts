@@ -1,6 +1,13 @@
 import type { DiffFile, DiffLinkMode } from "../diff/unified.js";
 import type { InjectionSignalId } from "../policy/types.js";
-import { foldCase, hasMarkdownExtension, instructionKindOf, isAgentLoaded, isInLoadAllRulesDir } from "./paths.js";
+import {
+  foldCase,
+  hasMarkdownExtension,
+  instructionKindOf,
+  isAgentLoaded,
+  isInLoadAllRulesDir,
+  isInSkillDir,
+} from "./paths.js";
 import {
   isAgentDirectory,
   isInScope,
@@ -19,6 +26,8 @@ import {
 
 /** Most files below linked directories one run looks at; a link past it counts as one the scan cannot judge. */
 export const MAX_LINKED_FILES = 200_000;
+/** Most characters of their paths, where they stand and as the link shows them; a link past it counts the same way. */
+export const MAX_LINKED_CHARS = 20_000_000;
 /** Most links of one change, one behind the other, that are followed by their targets; a longer chain counts as hidden. */
 export const MAX_LINK_CHAIN = 8;
 
@@ -32,6 +41,12 @@ export interface LinkContext {
   modes?: ReadonlyMap<string, DiffLinkMode>;
   /** Whether this change hides what an agent reads in the file. */
   hides?: (path: string) => boolean;
+}
+
+/** One name on the way to a link, for `isBehindExemptLink`. */
+interface LinkName {
+  isLink: boolean;
+  below: Map<string, LinkName>;
 }
 
 /** Where a link's target leads: a repo-relative path, or, when the text alone does not say, its last name (or null). */
@@ -62,14 +77,14 @@ function resolveTarget(link: string, target: string): Target {
 }
 
 /**
- * Whether an agent opens the file only when another file names it: one below a `skills/` directory that is not Markdown
- * (a script, data), not an agent file by its own name (`.goosehints`) and not in a rules directory loaded whole.
+ * Whether an agent opens the file only when another file names it: one below a skill directory that is not Markdown (a
+ * script, data), not an agent file by its own name (`.goosehints`) and not in a rules directory loaded whole.
  */
 function isReadOnDemand(path: string): boolean {
   const segments = foldCase(path).split("/");
   const name = segments.pop() ?? "";
   return (
-    segments.includes("skills") &&
+    (segments.includes("skills") || isInSkillDir(path)) &&
     !hasMarkdownExtension(path) &&
     instructionKindOf(name) === null &&
     !isInLoadAllRulesDir(path)
@@ -94,9 +109,11 @@ function parentOf(path: string): string {
  *   lead to a file: a link to it counts as one to a page.
  * - A link or a submodule below or at the target is judged where the link shows it. This change's own links are followed
  *   by their targets. Of an earlier one only the mode is known: it counts where an agent loads a file or a directory,
- *   and not inside a skill.
+ *   and not inside a skill. A link to an earlier submodule counts wherever that stands, and so does one to an earlier
+ *   link that no run judged by its name (`PathRules.before`).
  * - A link to anything else (nothing tracked, a path in a submodule, outside the repository) is judged like a submodule.
- *   At a path that is no agent's it counts when it may lead to an agent file the scan leaves out (`fixtures/x/AGENTS.md`).
+ *   At a path that is no agent's it counts when it may lead to an agent file the scan leaves out (`fixtures/x/AGENTS.md`),
+ *   and so does one that leads to an earlier link in an exempt directory, which no run judged.
  */
 export function createLinkJudge(
   { files, changed = new Map(), modes = new Map(), hides = () => false }: LinkContext,
@@ -105,7 +122,9 @@ export function createLinkJudge(
   let tracked: { set: ReadonlySet<string>; sorted: readonly string[] } | undefined;
   let leftOut: { any: boolean; directories: ReadonlySet<string> } | undefined;
   const agentDirectories = new Map<string, boolean>();
+  let exemptLinks: LinkName | undefined;
   let visits = 0;
+  let characters = 0;
 
   /** The index of the first tracked path at or after `prefix`, in code-unit order. */
   const lowerBound = (sorted: readonly string[], prefix: string): number => {
@@ -122,11 +141,46 @@ export function createLinkJudge(
   /** What counts for a link that leads nowhere known from a path that is no agent's; `name` is its target's last name. */
   const leadsToLeftOut = (name: string | null): readonly InjectionSignalId[] => {
     if (leftOut === undefined) {
-      const paths = files.filter((path) => isAgentLoaded(path) && !isInScope(path, rules));
+      const paths = files.filter((path) =>
+        [rules, rules.before].some((each) => isAgentLoaded(path, each.known) && !isInScope(path, each)),
+      );
       const directories = new Set(paths.flatMap((path) => foldCase(path).split("/").slice(0, -1)));
       leftOut = { any: paths.length > 0, directories };
     }
     return (name === null ? leftOut.any : leftOut.directories.has(foldCase(name))) ? TEXT_SIGNALS : [];
+  };
+
+  /** What counts for an earlier link, of which only the mode is known, where no agent reads: none if a run judged it. */
+  const leadsFromExempt = (path: string): readonly InjectionSignalId[] =>
+    modes.get(path) === "symlink" && rules.before.exemptTree(path) ? leadsToLeftOut(null) : [];
+
+  /**
+   * Whether a link in an exempt directory, new or earlier, stands above the path, so that the tracked paths do not say
+   * what is there. Any other link was judged by itself. One walk down a tree of their names, whatever their number.
+   */
+  const isBehindExemptLink = (path: string): boolean => {
+    if (exemptLinks === undefined) {
+      exemptLinks = { isLink: false, below: new Map() };
+      const newer = [...changed].filter(([, file]) => file.linkMode === "symlink").map(([link]) => link);
+      const older = [...modes].filter(([link, mode]) => mode === "symlink" && !changed.has(link)).map(([link]) => link);
+      for (const link of [...newer, ...older]) {
+        if (!rules.before.exemptTree(link)) continue;
+        let name = exemptLinks;
+        for (const segment of link.split("/")) {
+          const next = name.below.get(segment) ?? { isLink: false, below: new Map() };
+          name.below.set(segment, next);
+          name = next;
+        }
+        name.isLink = true;
+      }
+    }
+    let name: LinkName | undefined = exemptLinks;
+    for (const segment of path.split("/")) {
+      name = name.below.get(segment);
+      if (name === undefined) return false;
+      if (name.isLink) return true;
+    }
+    return false;
   };
 
   /** Whether an agent may load the file as instructions, a README of an agent directory included. */
@@ -154,10 +208,11 @@ export function createLinkJudge(
     before: readonly string[],
   ): readonly InjectionSignalId[] => {
     const all = signalsAt(seen, rules);
-    if (mode === "submodule" || before.length > MAX_LINK_CHAIN || before.includes(file.path)) return all;
+    if (mode === "submodule" || before.includes(file.path)) return all;
     const chain = [...before, file.path];
     const unknown = (name: string | null): readonly InjectionSignalId[] =>
       all.length > 0 ? all : leadsToLeftOut(name);
+    if (before.length > MAX_LINK_CHAIN) return unknown(null);
     const [line] = file.addedText ?? [];
     if (line === undefined || file.addedText?.length !== 1 || file.addedTextCut === true) return unknown(null);
     const resolved = resolveTarget(file.path, line.text);
@@ -172,23 +227,27 @@ export function createLinkJudge(
     if (["\n", "\r", "\r\n"].some((end) => set.has(target + end) || isDirectory(target + end))) return unknown(null);
 
     if (set.has(target)) {
-      if (all.length === 0) return [];
       const next = changed.get(target);
       if (next?.linkMode !== undefined) return follow(next, seen, next.linkMode, chain);
+      if (all.length === 0) return leadsFromExempt(target);
       // A link of an earlier change with a name in scope was judged by that name, so `a/CLAUDE.md` may lead to it.
-      if (modes.has(target) && !isInScope(target, rules)) return all;
+      if (modes.get(target) === "submodule" || (modes.has(target) && !isInScope(target, rules.before))) return all;
       if (isInScope(seen, rules)) return missingAt(target, seen);
       return isUnnamedAgentFile(seen, rules) ? [] : all;
     }
-    if (!isDirectory(target)) return unknown(target.slice(target.lastIndexOf("/") + 1));
+    if (!isDirectory(target)) {
+      return unknown(isBehindExemptLink(target) ? null : target.slice(target.lastIndexOf("/") + 1));
+    }
     if (hasMarkdownExtension(seen)) return all;
     const prefix = target === "" ? "" : `${target}/`;
     const found = new Set<InjectionSignalId>();
     for (let i = lowerBound(sorted, prefix); i < sorted.length; i++) {
       const child = sorted[i] as string;
       if (!child.startsWith(prefix)) break;
-      if (++visits > MAX_LINKED_FILES) return TEXT_SIGNALS;
-      for (const id of below(child, `${seen}/${child.slice(prefix.length)}`, chain)) found.add(id);
+      const path = `${seen}/${child.slice(prefix.length)}`;
+      characters += child.length + path.length;
+      if (++visits > MAX_LINKED_FILES || characters > MAX_LINKED_CHARS) return TEXT_SIGNALS;
+      for (const id of below(child, path, chain)) found.add(id);
       if (found.size === TEXT_SIGNALS.length) break;
     }
     return TEXT_SIGNALS.filter((id) => found.has(id));
@@ -199,10 +258,10 @@ export function createLinkJudge(
     const next = changed.get(child);
     const mode = next?.linkMode ?? modes.get(child);
     if (mode !== undefined) {
-      if (signalsAt(seen, rules).length === 0) return [];
       if (next?.linkMode !== undefined) return follow(next, seen, next.linkMode, chain);
+      if (signalsAt(seen, rules).length === 0) return leadsFromExempt(child);
       if (mode === "submodule") return TEXT_SIGNALS;
-      if (!isInScope(child, rules)) return isReadOnDemand(seen) ? [] : TEXT_SIGNALS;
+      if (!isInScope(child, rules.before)) return isReadOnDemand(seen) ? [] : TEXT_SIGNALS;
     }
     if (!isInScope(seen, rules)) return [];
     const missing = missingAt(child, seen);

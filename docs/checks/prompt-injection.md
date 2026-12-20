@@ -11,7 +11,7 @@ deterministic: code point checks, `indexOf` and run-length counts, never a model
 | PI01 | Invisible or bidirectional Unicode: zero-width space, word joiner, invisible operators, a byte order mark past the start of a file, bidi embeddings, overrides and isolates (Trojan Source), the soft hyphen, the Mongolian vowel separator, the combining grapheme joiner U+034F, the line and paragraph separators U+2028 and U+2029, the Hangul fillers U+3164 and U+FFA0, the deprecated format characters U+206A to U+206F, the reserved default-ignorable code points (U+2065, U+FFF0 to U+FFF8, U+E0080 to U+E00FF, U+E01F0 to U+E0FFF), tag characters (except in an emoji subdivision flag), the conjoining Hangul fillers U+115F (except directly before a medial vowel jamo) and U+1160 (except directly after a leading consonant jamo), the variation selectors U+FE00 to U+FE0F and U+E0100 to U+E01EF (two or more in a row always; one alone except U+FE0E or U+FE0F after an emoji character, digits, `#` and `*` included, U+FE00 to U+FE0D after a standardized variation base, and U+E0100 to U+E01EF after an ideograph), ZWJ and ZWNJ (except between letters of a non-Latin script or inside an emoji sequence), and the directional marks U+200E, U+200F and U+061C on a line with no right-to-left letter | Added lines of any text file | `block` |
 | PI02 | Hidden Markdown that addresses an agent: an HTML comment (one spanning added lines included), a reference definition such as `[//]: # (...)` or a link title holding a phrase of the list | Markdown files and agent instruction files | `warn` |
 | PI03 | A known injection phrase of the versioned list (case-insensitive, white space folded, word boundaries) | Added lines of any text file | `warn` |
-| PI04 | A base64 or hex run of more than 200 characters with letters and digits | Agent instruction files (the inventory's instruction kinds, skills, agents, commands, prompts and Claude Code settings) | `warn` |
+| PI04 | A base64 or hex run of more than 200 characters with letters and digits | Agent instruction files (the inventory's instruction kinds, skills, agents, commands, prompts and Claude Code settings, and the files of the directories listed below) | `warn` |
 | PI05 | An agent instruction file added inside `node_modules/`, `vendor/`, `third_party/`, `.venv/`, `dist/` or `bower_components/` | Added or renamed-in paths | `warn` |
 
 The phrase list lives in `packages/core/src/injection/phrases.ts` with stable ids `PH01` to `PH32`
@@ -28,16 +28,43 @@ agent. A finding names the phrase id, never the line.
 - The three directories never exempt a file when they are inside an agent directory, because the tools read those at any
   depth: `.claude/rules/testdata/x.md` is scanned. They do exempt an instruction file anywhere else (`fixtures/AGENTS.md`,
   `fixtures/.claude/rules/x.md`).
-- A skill directory (`.claude/skills/`) is not an agent directory in this sense, because only `SKILL.md` is loaded by
-  itself: `.claude/skills/x/README.test.md` and `.claude/skills/x/testdata/` stay exempt, and the `SKILL.md` of a skill
-  named like one of the directories (`.claude/skills/testdata/SKILL.md`) is scanned. `.clinerules/skills/` is scanned like
+- A skill directory (`.claude/skills/`) is not an agent directory in this sense, because only a `SKILL.md`, at any depth,
+  and a Markdown file directly in it are loaded by themselves: `.claude/skills/x/README.test.md` and the other files of
+  `.claude/skills/x/testdata/` stay exempt, and `.claude/skills/testdata/SKILL.md` is scanned. `.clinerules/skills/` is scanned like
   the rest of `.clinerules/`, test data included.
 
 **What counts as an agent file.** The scan starts from the inventory's list ([how it works](../how-it-works.md)) and is
-wider in three ways, because it asks what a tool would load. An agent directory counts in a package and in vendored code
-too, also where the inventory knows it only at the repository root (`packages/a/.windsurf/rules/`). A README or a
-dot-file in one counts when it is Markdown, or when Roo Code or Cline loads the directory whole. Letter case does not
-count. The inventory itself does not change.
+wider, because it asks what a tool would load. The inventory itself does not change.
+
+- An agent directory counts in a package and in vendored code too, also where the inventory knows it only at the
+  repository root (`packages/a/.windsurf/rules/`). Of the single files it knows only there, `.windsurfrules` counts in any
+  folder.
+- A README or a dot-file in an agent directory counts when it is Markdown, or when Roo Code or Cline loads the directory
+  whole.
+- Letter case does not count.
+- More directories count, with the same rules. Each is named by the tool's own documentation or source, linked in
+  `packages/core/src/injection/agentDirs.ts`:
+
+| Directory | What a tool loads from it |
+| --------- | ------------------------- |
+| `.agents/` | Markdown files directly in it or one folder below, `agents/`, `commands/`; skills in `skills/`, `skills-<mode>/` |
+| `.amazonq/` | `cli-agents/`, `prompts/` |
+| `.augment/` | `agents/`, `commands/`; skills in `skills/` |
+| `.claude/` | `agent-memory/`, `output-styles/` |
+| `.cline/` | `agents/`, `rules/`, `workflows/`; skills in `skills/` |
+| `.codex/` | `agents/`; skills in `skills/` |
+| `.continue/` | `agents/`, `assistants/`, `configs/`, `prompts/`; skills in `skills/` |
+| `.cursor/` | `agents/`, `commands/`; skills in `skills/` |
+| `.devin/` | `agents/`, `rules/`, `workflows/`; skills in `skills/` |
+| `.gemini/` | `agents/`, `commands/`; skills in `skills/` |
+| `.github/` | skills in `skills/` |
+| `.goose/` | skills in `skills/` |
+| `.grok/` | `agents/`, `rules/`; skills in `skills/` |
+| `.junie/` | `agents/`, `commands/`, `guidelines/`, `rules/`; skills in `skills/` |
+| `.kiro/` | `agents/`, `prompts/`; skills in `skills/` |
+| `.opencode/` | `agents/`, `commands/`, `modes/` and their singular names; skills in `skills/`, `skill/` |
+| `.roo/` | `commands/`; skills in `skills/`, `skills-<mode>/` |
+| `.windsurf/` | `workflows/`; skills in `skills/` |
 
 PI03 also skips `**/test/**` and locale files (`**/{locales,messages,i18n,lang}/**`, `*.po`, `*.arb`), where PI01 also
 accepts the directional marks and the soft hyphen; inside an agent directory (`.claude/rules/test/x.md`) neither applies.
@@ -61,7 +88,8 @@ file text.
 **Caps.** The scan keeps the first 50,000 added lines of a file and two budgets of 8,000,000 characters of added text
 in the whole diff: one for agent instruction files, Markdown files (`.md`, `.mdx`, `.markdown`, `.mdc`) and `.gitattributes`, one for
 every other file, so a large generated file cannot use up the budget that guards `AGENTS.md`. It lists 20 findings per
-signal and file and 200 in all (the messages count the rest), and matches at most 100 policy phrases. A file it could
+signal and file and 200 in all (the messages count the rest): one of each signal first, then the highest severity, so a
+flood of warnings hides neither a blocking finding nor a signal. It matches at most 100 policy phrases. A file it could
 not read in full is named in `INJECTION_TEXT_TRUNCATED`: an `error` (verdict `fail`) when an instruction or Markdown
 file was cut, a `warn` when only other files were (a 9 MB bundle). What it misses
 (encodings, homoglyphs, instructions split across lines, images, other files the diff shows as binary, unchanged lines)

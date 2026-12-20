@@ -72,7 +72,7 @@ export type { Report, ReportMeta, ReportMetaEvent } from "./report.js";
 export { type AgentConfigSources, agentConfigSecretPaths } from "./secrets/scan.js";
 export { agentInstructionPaths } from "./setup/instructions.js";
 export { scanAgentSetup } from "./setup/scan.js";
-export { parseLsTreeLinks, parseLsTreeSizes, parseLsTreeSymlinks } from "./setup/sizes.js";
+export { linkModeOf, parseLsTreeLinks, parseLsTreeSizes, parseLsTreeSymlinks } from "./setup/sizes.js";
 export { type StaleInstructionSources, staleInstructionPaths, staleSettingsPaths } from "./setup/stale.js";
 export { selectPythonSourcePaths } from "./signals/pythonSourceFiles.js";
 export { modifiedTestSourcePaths, pythonNotFoundStopsComparison } from "./signals/testPairs.js";

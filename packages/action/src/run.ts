@@ -6,6 +6,7 @@ import {
   type DependencyLookups,
   type DependencySettingsLayers,
   type DiffFile,
+  type DiffLinkMode,
   type DirEntry,
   detectAgentPr,
   escapeLogLine,
@@ -129,8 +130,11 @@ export interface GitHubApi {
    * always has it, and a fake without it makes the removal fail like any other failed request.
    */
   removeLabel?(issueNumber: number, name: string): Promise<void>;
-  /** Read-only: the file paths of a commit's tree, and whether GitHub cut the listing short (PR-number mode). */
-  listTree(sha: string): Promise<{ paths: string[]; truncated: boolean }>;
+  /**
+   * Read-only: the file paths of a commit's tree, whether GitHub cut the listing short, and which entries are symbolic
+   * links or submodules (absent when none is; a submodule is not among the paths). PR-number mode.
+   */
+  listTree(sha: string): Promise<{ paths: string[]; truncated: boolean; links?: Map<string, DiffLinkMode> }>;
   /**
    * Login the token comments as. `null` when the token cannot read `GET /user` (an App installation
    * token or the default GITHUB_TOKEN): the login is then unknown and comments are matched by scope.
@@ -456,7 +460,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     coverage = { files: coverageFiles };
   }
 
-  const repoFiles = await trackedFiles(target, deps);
+  const { paths: repoFiles, links: repoLinks } = await trackedFiles(target, deps);
   const { diff, revisions, checkout } = earlyDiff ?? (await getDiff(baseRefInput, deps, target, configInput));
   // The base commit the local diff named (the run's one resolution), for the fork point below.
   const localBase = revisions === undefined ? undefined : (await diffEnds(revisions)).base;
@@ -515,6 +519,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     repoRoot: deps.workspace,
     threshold,
     repoFiles,
+    // In PR-number mode only: elsewhere `gathered` holds them, from the checkout.
+    ...(repoLinks === undefined ? {} : { repoLinks }),
     ...gathered,
     exclude,
     requireAgentSetup,
@@ -683,13 +689,16 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
 
 /**
  * The repo's file paths. Normally `git ls-files` of the checkout; in PR-number mode the checkout is not the PR, so
- * the paths come from the git tree of the PR head, through the GitHub API.
+ * the paths come from the git tree of the PR head, through the GitHub API, with the modes of its links and submodules.
  *
  * A listing that fails fails the step, as the CLI does (review finding 9). An empty list would not skip the checks
  * that use it but run them on nothing: the agent setup scan, the secret scan and the org-policy rules would find no
  * file and pass, and the coverage-paths-unmatched guard would not run.
  */
-async function trackedFiles(target: PrNumberTarget | undefined, deps: ActionDeps): Promise<string[]> {
+async function trackedFiles(
+  target: PrNumberTarget | undefined,
+  deps: ActionDeps,
+): Promise<{ paths: string[]; links?: Map<string, DiffLinkMode> | undefined }> {
   if (!target) {
     let out: string;
     try {
@@ -701,9 +710,9 @@ async function trackedFiles(target: PrNumberTarget | undefined, deps: ActionDeps
           "secret and coverage path checks cannot run; check that the workspace is a git checkout (actions/checkout)",
       );
     }
-    return out.split("\0").filter((p) => p !== "");
+    return { paths: out.split("\0").filter((p) => p !== "") };
   }
-  let tree: { paths: string[]; truncated: boolean };
+  let tree: Awaited<ReturnType<GitHubApi["listTree"]>>;
   try {
     tree = await deps.api.listTree(target.headSha);
   } catch (err) {
@@ -718,7 +727,7 @@ async function trackedFiles(target: PrNumberTarget | undefined, deps: ActionDeps
         "the agent setup scan, the secret scan and the org policy's forbidden-file rule (P08) may miss files",
     );
   }
-  return tree.paths;
+  return { paths: tree.paths, links: tree.links };
 }
 
 /**

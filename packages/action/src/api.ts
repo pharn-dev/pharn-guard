@@ -1,4 +1,5 @@
 import type { getOctokit } from "@actions/github";
+import { type DiffLinkMode, linkModeOf } from "@pharn-guard/core";
 import type { GitHubApi } from "./run.js";
 
 type Octokit = ReturnType<typeof getOctokit>;
@@ -107,9 +108,14 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
     async listTree(sha) {
       const { octokit, owner, repo } = connect();
       const { data } = await octokit.rest.git.getTree({ owner, repo, tree_sha: sha, recursive: "1" });
-      // Only files count: drop directories ("tree") and submodule entries ("commit").
+      // Only files count: drop directories ("tree") and submodule entries ("commit"), which `links` names.
       const paths = data.tree.flatMap((entry) => (entry.type === "blob" && entry.path ? [entry.path] : []));
-      return { paths, truncated: data.truncated === true };
+      const links = new Map<string, DiffLinkMode>();
+      for (const { path, mode } of data.tree) {
+        const kind = linkModeOf(mode);
+        if (path && kind !== undefined) links.set(path, kind);
+      }
+      return { paths, truncated: data.truncated === true, ...(links.size === 0 ? {} : { links }) };
     },
     async viewerLogin() {
       const { octokit } = connect();
