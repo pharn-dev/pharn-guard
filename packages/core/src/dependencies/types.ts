@@ -136,6 +136,8 @@ export interface LockEntry {
   /** The integrity or checksum as written, or null. */
   integrity: string | null;
   source: LockSource;
+  /** Yarn berry only: the `resolution` as written. */
+  resolution?: string;
   /**
    * uv.lock, for a registry or URL source: the `url` of its `sdist` and of each `wheels` item, in file order;
    * pnpm-lock.yaml, for a tool pnpm downloads itself: the `url` of each archive. Absent for every other format and
@@ -143,10 +145,28 @@ export interface LockEntry {
    */
   artifacts?: LockArtifact[];
   /**
-   * Yarn berry only, for an entry that records an archive URL: the names in its header and its resolution. Its key lists
-   * every range that asks for the package, so a range added or dropped elsewhere changes the key and nothing it installs.
+   * yarn.lock only, for an entry that installs an archive by its URL for ranges of a registry: the names in its header and
+   * what it installs. Its key lists every range that asks for the package, so a range added or dropped elsewhere changes
+   * the key and nothing it installs.
    */
   locator?: string;
+  /** yarn.lock only: what `integrity` is the hash of, whatever header the entry has. Absent for a link and for none. */
+  hashed?: string;
+  /**
+   * yarn.lock only: the dependencies the entry names by a source off every registry and the lockfile has no entry for, in
+   * file order. yarn installs such a dependency from there. Absent when none.
+   */
+  unlisted?: UnlistedDependency[];
+  line: number;
+}
+
+/** A dependency that only another lockfile entry names. `url` is set for a URL, so an allowed host can be applied to it. */
+export interface UnlistedDependency {
+  name: string;
+  spec: string;
+  kind: Exclude<SourceKind, "registry">;
+  url?: string;
+  /** 1-based line of the dependency. */
   line: number;
 }
 
@@ -156,7 +176,9 @@ export interface LockEntry {
  * specifiers (package-lock.json v1). `specs` holds every `name@spec` a yarn.lock header names; `names` every package
  * name a Python lockfile resolves (normalized). `links` (pnpm only, which has no entry for them) maps an importer's
  * directory to the `link:` path, relative to that directory, of each package it links. `unlinked` (pnpm only) holds every
- * name an importer resolves to anything but one `link:` path, a missing version included.
+ * name an importer resolves to anything but one `link:` path, a missing version included. `bound` (yarn berry only) maps
+ * each `name@spec` a header binds to the package that declares it (`::locator=…`, for a relative path) to those packages'
+ * locators.
  */
 export interface ParsedLockfile {
   ecosystem: DependencyEcosystem;
@@ -165,6 +187,7 @@ export interface ParsedLockfile {
   importers: Map<string, Map<string, string>> | null;
   specs: Set<string> | null;
   names: Set<string> | null;
+  bound?: Map<string, Set<string>>;
   links?: Map<string, Map<string, string>>;
   unlinked?: Set<string>;
 }

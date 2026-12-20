@@ -1,0 +1,93 @@
+diff --git a/classic/package.json b/classic/package.json
+index 09cf5ec..de306d9 100644
+--- a/classic/package.json
++++ b/classic/package.json
+@@ -1,6 +1,7 @@
+ {
+   "name": "demo",
+   "dependencies": {
+-    "left-pad": "^1.3.0"
++    "left-pad": "^1.3.0",
++    "x": "npm:left-pad@npm:evil@^1.0.0"
+   }
+ }
+diff --git a/classic/yarn.lock b/classic/yarn.lock
+index 4377dd1..2cbf4fa 100644
+--- a/classic/yarn.lock
++++ b/classic/yarn.lock
+@@ -7,3 +7,8 @@ left-pad@^1.3.0:
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#5b8a3a7765dfe001261dde915589e782f8c94d1e"
+   integrity sha512-aa11==
+ 
++"x@npm:left-pad@npm:evil@^1.0.0":
++  version "1.0.0"
++  resolved "https://registry.yarnpkg.com/evil/-/evil-1.0.0.tgz#02"
++  integrity sha512-bb22==
++
+diff --git a/control-berry/package.json b/control-berry/package.json
+index 09cf5ec..de306d9 100644
+--- a/control-berry/package.json
++++ b/control-berry/package.json
+@@ -1,6 +1,7 @@
+ {
+   "name": "demo",
+   "dependencies": {
+-    "left-pad": "^1.3.0"
++    "left-pad": "^1.3.0",
++    "x": "npm:left-pad@npm:evil@^1.0.0"
+   }
+ }
+diff --git a/control-berry/yarn.lock b/control-berry/yarn.lock
+index e647a7f..3b944b6 100644
+--- a/control-berry/yarn.lock
++++ b/control-berry/yarn.lock
+@@ -20,3 +20,10 @@ __metadata:
+   languageName: node
+   linkType: hard
+ 
++"x@npm:left-pad@npm:evil@^1.0.0":
++  version: 1.0.0
++  resolution: "evil@npm:1.0.0"
++  checksum: 10c0/bb22
++  languageName: node
++  linkType: hard
++
+diff --git a/control-plain/package.json b/control-plain/package.json
+index 09cf5ec..203f76e 100644
+--- a/control-plain/package.json
++++ b/control-plain/package.json
+@@ -1,6 +1,7 @@
+ {
+   "name": "demo",
+   "dependencies": {
+-    "left-pad": "^1.3.0"
++    "left-pad": "^1.3.0",
++    "x": "npm:evil@^1.0.0"
+   }
+ }
+diff --git a/control-plain/yarn.lock b/control-plain/yarn.lock
+index 4377dd1..08ced93 100644
+--- a/control-plain/yarn.lock
++++ b/control-plain/yarn.lock
+@@ -7,3 +7,8 @@ left-pad@^1.3.0:
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#5b8a3a7765dfe001261dde915589e782f8c94d1e"
+   integrity sha512-aa11==
+ 
++"x@npm:evil@^1.0.0":
++  version "1.0.0"
++  resolved "https://registry.yarnpkg.com/evil/-/evil-1.0.0.tgz#02"
++  integrity sha512-bb22==
++
+diff --git a/none/package.json b/none/package.json
+index 09cf5ec..98afaa0 100644
+--- a/none/package.json
++++ b/none/package.json
+@@ -1,6 +1,7 @@
+ {
+   "name": "demo",
+   "dependencies": {
+-    "left-pad": "^1.3.0"
++    "left-pad": "^1.3.0",
++    "x": "npm:evil@workspace:evil@^1.0.0"
+   }
+ }

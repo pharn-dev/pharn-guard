@@ -1,0 +1,3 @@
+nodeLinker: node-modules
+# lockfileFilename: deps.lock
+enableScripts: false

@@ -2,12 +2,22 @@ import type { DiffFile } from "../diff/unified.js";
 import type { Message } from "../report.js";
 import type { TestSourceDropReason, TestSourceSide, TestSources } from "../testSources.js";
 import { byCodeUnit, cutCodePoints, detailWithPath, MAX_DETAIL_CHARS } from "../text.js";
-import { governs, lockChanges, manifestChanges, recordsDependency, relativeDir, sameSource } from "./compare.js";
+import {
+  governs,
+  type IsReplaced,
+  lockChanges,
+  manifestChanges,
+  newUnlisted,
+  recordsDependency,
+  relativeDir,
+  sameSource,
+} from "./compare.js";
 import {
   type AddedDependency,
   type DependencyLookups,
   dependenciesByLookup,
   type GoverningLock,
+  mayBeYarnClassic,
   newLookupNames,
   type PlannedLookup,
   planLookups,
@@ -15,7 +25,7 @@ import {
 import { checkIncompleteMessage, dependencySignalMessages, lookupUnavailableMessage } from "./messages.js";
 import { isReportableName, isReportableVersion, normalizePypiName } from "./names.js";
 import { parseNpmLock } from "./npmLock.js";
-import { isOverrideSection, parseNpmManifest } from "./npmManifest.js";
+import { isOverrideSection, parseNpmManifest, resolutionParts } from "./npmManifest.js";
 import {
   candidateLockfiles,
   classifyDependencyFile,
@@ -23,6 +33,7 @@ import {
   dirOf,
   joinPath,
   lockfilesAbove,
+  PNPM_LOCKFILE,
   touchedPaths,
 } from "./paths.js";
 import { parsePnpmLock } from "./pnpmLock.js";
@@ -30,7 +41,7 @@ import { parsePythonLock } from "./pythonLock.js";
 import { BUILD_REQUIRES_SECTION, indexIdentity, parsePyproject, parseRequirements } from "./pythonManifest.js";
 import type { ResolvedDependencySettings } from "./settings.js";
 import { inPlainRange, manifestIdentity, siblingDirectory, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
-import { isOffRegistry, npmBareSelector, workspacePath } from "./specs.js";
+import { isNestedAlias, isOffRegistry, npmBareSelector, workspacePath } from "./specs.js";
 import type {
   DependencyEcosystem,
   DependencySignal,
@@ -44,6 +55,7 @@ import type {
 } from "./types.js";
 import { isAllowedRegistryUrl, isPlainRegistryUrl, publicPackageOf, REGISTRY_HOSTS } from "./urls.js";
 import { parseYarnLock } from "./yarnLock.js";
+import { appliesTo, renamedLockfiles } from "./yarnRc.js";
 
 /** The most signals `dependencies.signals` holds; `truncated` counts the rest. */
 export const MAX_DEPENDENCY_SIGNALS = 200;
@@ -120,6 +132,9 @@ const ARTIFACT_WORDS: Readonly<Record<LockArtifact["kind"], string>> = {
   archive: "a tool archive URL outside the allowed registries",
 };
 
+/** The D05 words of a nested alias where yarn classic may read it (`isNestedAlias`). */
+const NESTED_WORDS = "declared as an alias of an alias, for which yarn classic installs another package";
+
 /** The D05 words of a `jsr:` spec: JSR is a registry, but not one the run allows unless `npm.jsr.io` is an allowed host. */
 const JSR_WORDS = "the JSR registry, outside the allowed registries";
 
@@ -188,7 +203,7 @@ function manifestNames(ecosystem: DependencyEcosystem, dep: ManifestDependency) 
 
 /**
  * The offline part of dependency safety over the manifests and lockfiles the diff touches, or null when it touches
- * none. Each touched file is read on the side(s) it exists on and parsed; a file that could not be read or parsed is
+ * none and no `.yarnrc.yml` points yarn at another lockfile it touches (`renamedLockfiles`). Each touched file is read on the side(s) it exists on and parsed; a file that could not be read or parsed is
  * named in `unread` and judged no further. `allowedHosts` are the private registry hosts the run allows besides the
  * four public ones: a URL on one (https, no user name, password or port) is no D05 signal. D05 judges only the lockfile
  * entries the change adds or moves, but every entry of a lockfile read at HEAD that resolves outside the public
@@ -212,7 +227,8 @@ function analyze(
   const files = diff.filter(
     (file) => classifyDependencyFile(file.path) !== null || classifyDependencyFile(file.oldPath) !== null,
   );
-  if (files.length === 0) return null;
+  const renamed = renamedLockfiles(diff, sources.head, repoFiles);
+  if (files.length === 0 && !renamed.some((rc) => rc.touched)) return null;
   const tracked = new Set(repoFiles);
   const touched = touchedPaths(diff);
   const sides = { base: indexSide(sources.base), head: indexSide(sources.head) };
@@ -228,8 +244,12 @@ function analyze(
     offRegistry: new Set(),
     siblingManifests: new Set(),
   };
+  for (const rc of renamed) if (rc.touched) analysis.unread.set(rc.path, rc.reason);
   const onAllowedHost = (url: string | undefined): boolean =>
     url !== undefined && allowedHosts.length > 0 && isAllowedRegistryUrl(url, allowedHosts);
+  // A URL on a public host must be plain also where the allowed hosts name that host.
+  const isOnRunsHost = (url: string | undefined, isPlain: boolean): boolean =>
+    onAllowedHost(url) && (isPlain || !isAllowedRegistryUrl(url ?? ""));
   // Resolved outside the public registries: a git, file or URL source off the four public hosts (an allowed private
   // host included), or, in uv.lock, a file URL off the registry's hosts and the allowed hosts. The other ecosystem's
   // public host does not count: D05 reports it, but it shows no private name. `link` never counts: a new link entry
@@ -305,11 +325,15 @@ function analyze(
         base = read("base", file.oldPath, baseKind);
         if (base === null) continue;
       }
+    } else if (kind.format === "pnpm") {
+      // pnpm starts a branch's own lockfile from the main one, so what that holds is not new.
+      const main = joinPath(dirOf(file.path), PNPM_LOCKFILE);
+      if (main !== file.path) base = read("base", main, kind, false);
     }
     if (kind.role === "manifest") {
       manifest(file.path, kind, base as ParsedManifest | null, head as ParsedManifest);
     } else {
-      lockfile(file.path, kind.ecosystem, base as ParsedLockfile | null, head as ParsedLockfile);
+      lockfile(file, kind.ecosystem, base as ParsedLockfile | null, head as ParsedLockfile);
     }
   }
   return analysis;
@@ -318,6 +342,7 @@ function analyze(
     const eco = kind.ecosystem;
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
+    const nested: ManifestDependency[] = [];
     for (const dep of [...changes.added, ...changes.changed]) {
       // A manifest may list a name more than once, one per marker: one the base had with the same source is no change.
       const was = changes.was.get(dep);
@@ -326,7 +351,7 @@ function analyze(
       // a host of its own ecosystem, unless they do.
       const url = dep.url ?? "";
       const onRegistry = dep.allowedUrl === true && isPlainRegistryUrl(url, REGISTRY_HOSTS[eco]);
-      const onRunsHost = onAllowedHost(dep.url) && (dep.allowedUrl === true || !isAllowedRegistryUrl(url));
+      const onRunsHost = isOnRunsHost(dep.url, dep.allowedUrl === true);
       if (dep.variable !== undefined) {
         analysis.signals.push(
           signal("D05", eco, path, dep.line, `declared with ${VARIABLE_WORDS}`, manifestNames(eco, dep)),
@@ -337,7 +362,7 @@ function analyze(
         analysis.signals.push(
           signal("D05", eco, path, dep.line, `declared from ${from}${field}`, manifestNames(eco, dep)),
         );
-      }
+      } else if (eco === "npm" && isNestedAlias(dep.spec)) nested.push(dep);
     }
     const baseIndexes = new Set((base?.indexes ?? []).map(indexIdentity));
     for (const option of head.indexes) {
@@ -376,6 +401,10 @@ function analyze(
       deps.filter((dep) => dep.section !== "peerDependencies" && dep.section !== BUILD_REQUIRES_SECTION);
     const declared = installed([...changes.added, ...changes.changed]);
     const judged = declared.length > 0 || installed(changes.removed).length > 0;
+    // The lockfile to compare with is the one the settings name, which is not read.
+    if (judged && eco === "npm") {
+      for (const rc of renamed) if (appliesTo(rc.path, path)) analysis.unread.set(rc.path, rc.reason);
+    }
     const governing: Array<{ path: string; lock: ParsedLockfile | null }> = [];
     const above: Array<{ path: string; lock: ParsedLockfile }> = [];
     for (const lockPath of candidateLockfiles(path, eco, kind.format, tracked)) {
@@ -392,6 +421,10 @@ function analyze(
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
+    for (const dep of mayBeYarnClassic(locks) ? nested : []) {
+      const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+      analysis.signals.push(signal("D05", eco, path, dep.line, `${NESTED_WORDS}${field}`, manifestNames(eco, dep)));
+    }
     if (eco === "npm") workspacePaths(path, declared, governing, above);
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
@@ -644,7 +677,35 @@ function analyze(
     return before === null || after === null ? null : { base: before.name, head: after.name, version: after.version };
   }
 
-  function lockfile(path: string, eco: DependencyEcosystem, base: ParsedLockfile | null, head: ParsedLockfile): void {
+  /**
+   * The dependencies of entries the `resolutions` of the package.json beside a berry yarn.lock replace, on one side. yarn
+   * never installs one as the entry names it when a selector replaces it for every package (`name`), for that package's
+   * (`parent/name`) or for one resolution of it (`parent@npm:1.0.0/name`). Berry then writes no header for the replaced
+   * spec; classic does, so there nothing is missing. A package.json that cannot be read replaces nothing at HEAD and, at
+   * the merge base, everything: what the entry names is then judged.
+   */
+  function replacedAt(side: "base" | "head", lockPath: string, lock: ParsedLockfile | null): IsReplaced {
+    const path = joinPath(dirOf(lockPath), "package.json");
+    const kind = classifyDependencyFile(path);
+    const changed = files.some((file) => file.status !== "added" && file.oldPath === path);
+    const there = side === "head" ? tracked.has(path) : changed || (tracked.has(path) && !byPath.has(path));
+    if (lock?.format !== "yarn-berry" || kind === null || !there) return () => () => false;
+    const beside = read(changed ? side : "head", path, kind, false) as ParsedManifest | null;
+    if (beside === null) return () => () => side === "base";
+    const byParent = new Map<string, Set<string>>();
+    for (const resolution of beside.deps) {
+      if (resolution.section !== "resolutions") continue;
+      const { parent, name } = resolutionParts(resolution.key ?? resolution.name);
+      byParent.set(parent, (byParent.get(parent) ?? new Set()).add(name));
+    }
+    return (entry) => {
+      const replaced = ["", entry.name, entry.resolution].flatMap((parent) => byParent.get(parent ?? "") ?? []);
+      return (dep) => replaced.some((names) => names.has(dep.name));
+    };
+  }
+
+  function lockfile(file: DiffFile, eco: DependencyEcosystem, base: ParsedLockfile | null, head: ParsedLockfile): void {
+    const { path } = file;
     const changes = lockChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
     for (const entry of changes.sourceNew) {
@@ -673,6 +734,14 @@ function analyze(
               entryNames(eco, entry),
             ),
       );
+    }
+    if (head.entries.some((entry) => entry.unlisted !== undefined)) {
+      const before = { lock: base, isReplaced: replacedAt("base", file.oldPath, base) };
+      for (const dep of newUnlisted(before, { lock: head, isReplaced: replacedAt("head", path, head) })) {
+        if (isOnRunsHost(dep.url, isPlainRegistryUrl(dep.url ?? ""))) continue;
+        const detail = `an entry depends on it from ${KIND_WORDS[dep.kind]} and the lockfile has no entry for it`;
+        analysis.signals.push(signal("D05", eco, path, dep.line, detail, nameFields(eco, dep.name, null)));
+      }
     }
     for (const entry of changes.integrityChanged) {
       analysis.signals.push(

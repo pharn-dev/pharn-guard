@@ -74,7 +74,8 @@ a range, version or tag of the dependency itself.
   is looked up even when a lockfile also resolves it from a private host. A URL on an allowed private host is not looked
   up.
 - **`npm:` with a name and a version** (`npm:bar@^1`) is an alias, and `bar` is looked up; of nested aliases
-  (`npm:foo@npm:bar@^1`) the last.
+  (`npm:foo@npm:bar@^1`) the last. Yarn classic reads a nested alias differently, so it is also D05 where the lockfile is
+  yarn classic's or there is none to tell.
 - **yarn's `patch:`** installs the package it patches: that package is looked up when it is not the dependency itself. A
   patch of the dependency's own package is looked up only like the package without it: when it is added, and not from
   `resolutions`. A `workspace:` package inside a patch or an alias is never looked up.
@@ -172,14 +173,17 @@ treated like `.pharn/ci.yml`: its `registries` and its `allowed_hosts` are not a
 **How a block fails the check.** Each signal id adds one `DEPENDENCY_D01` to `DEPENDENCY_D05` message whose level follows
 its findings' severity, the way the agent config secret check and the prompt-injection scan do: `block` is an `error`
 and the verdict is `fail`, `warn` a warning. The test-integrity mode and the accept label do not lower it. The report's
-optional `dependencies` object (present only when the change touched a manifest or lockfile) holds `checked` (how many
+optional `dependencies` object (present only when the change touched a manifest or lockfile, or a `.yarnrc.yml` makes yarn
+read another lockfile) holds `checked` (how many
 dependencies and lockfile entries were added or changed), `lookups` (`off`, `done` or `unavailable`) and `signals`
 (id, severity, ecosystem, path, line, detail, and the package name and version spec only when they pass a strict
 allow-list; at most 200, `truncated` counts the rest). A detail is at most 300 characters: a D04 detail that names a
 lockfile under a deep directory drops the start of the lockfile path, which repeats the finding's `path`, and keeps
 `…/`, its last whole directories and its file name, so it still shows which directory holds the lockfile; the fixed
 words stay whole and the finding's `path` stays complete. A manifest or lockfile that could not be read is listed in
-`dependencies.unread` with one `DEPENDENCY_CHECK_INCOMPLETE` message. It is an `error`, and the verdict is `fail`, when
+`dependencies.unread` with one `DEPENDENCY_CHECK_INCOMPLETE` message. So is a `.yarnrc.yml` that gives yarn's lockfile
+another name than `yarn.lock`, when the change concerns that lockfile, and one whose setting cannot be read for certain
+or that is past its own caps (1 MiB a file, 1,000 files and 8 MiB in all). It is an `error`, and the verdict is `fail`, when
 the pull request can be the cause: a file that is not valid, over 32 MiB (the cap for one file, the same as the cap for
 one side), past 100 files or 32 MiB a side, binary, or missing at its revision. The message names each file, its reason
 and the cap it went past. It stays a warning only when git could not read that side at all (a diff not from local git,

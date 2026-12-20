@@ -1,0 +1,94 @@
+diff --git a/berry-hash/yarn.lock b/berry-hash/yarn.lock
+index e647a7f..8c7cbae 100644
+--- a/berry-hash/yarn.lock
++++ b/berry-hash/yarn.lock
+@@ -13,10 +13,10 @@ __metadata:
+   languageName: node
+   linkType: soft
+ 
+-"left-pad@npm:^1.3.0":
++"left-pad@npm:^1.2.0, left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
+-  checksum: 10c0/aa11
++  checksum: 10c0/ff66
+   languageName: node
+   linkType: hard
+ 
+diff --git a/classic-hash/yarn.lock b/classic-hash/yarn.lock
+index 4377dd1..e64ecd8 100644
+--- a/classic-hash/yarn.lock
++++ b/classic-hash/yarn.lock
+@@ -2,8 +2,8 @@
+ # yarn lockfile v1
+ 
+ 
+-left-pad@^1.3.0:
++left-pad@^1.2.0, left-pad@^1.3.0:
+   version "1.3.0"
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#5b8a3a7765dfe001261dde915589e782f8c94d1e"
+-  integrity sha512-aa11==
++  integrity sha512-ff66==
+ 
+diff --git a/classic-name/yarn.lock b/classic-name/yarn.lock
+index dc7f048..4ad9db8 100644
+--- a/classic-name/yarn.lock
++++ b/classic-name/yarn.lock
+@@ -2,7 +2,7 @@
+ # yarn lockfile v1
+ 
+ 
+-"@corp/kit@^1.0.0":
++"@corp/kit@^1.0.0", left-pad@^1.2.0:
+   version "1.2.0"
+   resolved "https://npm.corp.example/@corp/kit/-/kit-1.2.0.tgz#11"
+   integrity sha512-cc33==
+diff --git a/classic-version/yarn.lock b/classic-version/yarn.lock
+index dc7f048..55fa862 100644
+--- a/classic-version/yarn.lock
++++ b/classic-version/yarn.lock
+@@ -2,8 +2,8 @@
+ # yarn lockfile v1
+ 
+ 
+-"@corp/kit@^1.0.0":
+-  version "1.2.0"
+-  resolved "https://npm.corp.example/@corp/kit/-/kit-1.2.0.tgz#11"
+-  integrity sha512-cc33==
++"@corp/kit@^1.0.0", "@corp/kit@^1.3.0":
++  version "1.3.0"
++  resolved "https://npm.corp.example/@corp/kit/-/kit-1.3.0.tgz#11"
++  integrity sha512-ee55==
+ 
+diff --git a/control-berry/yarn.lock b/control-berry/yarn.lock
+index e647a7f..e51d189 100644
+--- a/control-berry/yarn.lock
++++ b/control-berry/yarn.lock
+@@ -13,7 +13,7 @@ __metadata:
+   languageName: node
+   linkType: soft
+ 
+-"left-pad@npm:^1.3.0":
++"left-pad@npm:^1.2.0, left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
+   checksum: 10c0/aa11
+diff --git a/control-classic/yarn.lock b/control-classic/yarn.lock
+index f4c102a..99190d8 100644
+--- a/control-classic/yarn.lock
++++ b/control-classic/yarn.lock
+@@ -2,12 +2,12 @@
+ # yarn lockfile v1
+ 
+ 
+-"@corp/kit@^1.0.0", "@corp/kit@^1.2.0":
++"@corp/kit@^1.0.0":
+   version "1.2.0"
+   resolved "https://npm.corp.example/@corp/kit/-/kit-1.2.0.tgz#11"
+   integrity sha512-cc33==
+ 
+-left-pad@^1.3.0:
++left-pad@^1.2.0, left-pad@^1.3.0:
+   version "1.3.0"
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#5b8a3a7765dfe001261dde915589e782f8c94d1e"
+   integrity sha512-aa11==

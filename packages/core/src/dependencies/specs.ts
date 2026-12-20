@@ -101,6 +101,16 @@ export function workspacePath(spec: string): string | null {
   return isWorkspacePath(spec) ? spec.trim().slice("workspace:".length).replaceAll("\\", "/") : null;
 }
 
+/**
+ * Whether an `npm:` spec holds another `:`, as a nested alias does (`npm:foo@npm:bar@^1`, `npm:foo@workspace:bar@^1`).
+ * Yarn classic asks the registry for the package after the last one, whatever stands before it, so it does not install
+ * what `classifyNpmSpec` and `npmAliasTarget` read.
+ */
+export function isNestedAlias(spec: string): boolean {
+  const text = spec.trim();
+  return text.slice(0, 4).toLowerCase() === "npm:" && text.includes(":", 4);
+}
+
 /** Whether a spec installs a package of the repository's own workspace: `workspace:…`, also inside an alias or a patch. */
 export function isWorkspaceSpec(spec: string): boolean {
   const inner = innermostSpec(spec);

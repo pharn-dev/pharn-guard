@@ -11,7 +11,9 @@ import { parseIsoTime } from "../src/dependencies/registry.js";
 import { resolveDependencySettings } from "../src/dependencies/settings.js";
 import { workspaceLinks } from "../src/dependencies/siblings.js";
 import { classifyNpmSpec } from "../src/dependencies/specs.js";
+import type { ParsedLockfile } from "../src/dependencies/types.js";
 import { parseYarnLock } from "../src/dependencies/yarnLock.js";
+import { renamedLockfiles } from "../src/dependencies/yarnRc.js";
 import { parseUnifiedDiff } from "../src/diff/unified.js";
 import { measureGrowth, threadCpuMs } from "./growth.js";
 
@@ -209,6 +211,149 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
       "classic blocks",
       (size) => `"a@1":\n  dependencies:\n${'    "@s/x" "^1.0.0"\n'.repeat(size / 20)}`,
       (text: string) => expect(parseYarnLock(text)).not.toBeNull(),
+    );
+  });
+
+  it("yarn.lock dependencies no header names, bound headers, and the resolutions beside them", async () => {
+    const deps = (size: number, line: (i: number) => string) =>
+      `"p@npm:^1":\n  version: 1.0.0\n  resolution: "p@npm:1.0.0"\n  dependencies:\n${entries(size, line).join("")}`;
+    const berry = (body: string) => `__metadata:\n  version: 8\n\n${body}`;
+    const read = (text: string) => expect(parseYarnLock(text)).not.toBeNull();
+    await linear("berry", (size) => berry(deps(size, (i) => `    d${i}: "https://x/d${i}.tgz"\n`)), read);
+    await linear(
+      "classic",
+      (size) =>
+        `# yarn lockfile v1\n\np@^1:\n  version "1"\n  dependencies:\n${entries(size, (i) => `    d${i} "https://x/d${i}"\n`).join("")}`,
+      read,
+    );
+    await linear(
+      "bound headers",
+      (size) =>
+        berry(
+          entries(size, (i) => `"a@file:./a::locator=w${i}":\n  resolution: "a@file:./a::locator=w${i}"\n\n`).join(""),
+        ),
+      read,
+    );
+    const judge = (size: number) => {
+      const files = [
+        {
+          path: "package.json",
+          text: `{"resolutions":{${entries(size, (i) => `"d${i}":"1",`).join("")}"z":"1"}}`,
+        },
+        { path: "yarn.lock", text: berry(deps(size, (i) => `    d${i}: "https://x/d${i}.tgz"\n`)) },
+      ];
+      return check({
+        version: "0.0.0",
+        coverage: { missingFile: "x" },
+        diff: {
+          text: "diff --git a/yarn.lock b/yarn.lock\nnew file mode 100644\n--- /dev/null\n+++ b/yarn.lock\n@@ -0,0 +1 @@\n+x\n",
+        },
+        repoRoot: "/r",
+        threshold: null,
+        repoFiles: ["package.json", "yarn.lock"],
+        dependencySources: { base: { files: [], dropped: [] }, head: { files, dropped: [] } },
+      });
+    };
+    await linear(
+      "resolutions",
+      (size) => String(size),
+      (size) => expect(judge(Number(size)).dependencies?.signals).toEqual([]),
+    );
+  });
+
+  it("yarn.lock headers, resolutions that name no version, hashes under other headers, and settings files", async () => {
+    const berry = (body: string) => `__metadata:\n  version: 8\n\n${body}`;
+    const read = (text: string) => expect(parseYarnLock(text)).not.toBeNull();
+    const one = (header: string, resolution: string) =>
+      berry(`"${header}":\n  version: 1.0.0\n  resolution: "${resolution}"\n  linkType: hard\n`);
+    await linear("spaces in a header", (size) => one(`a@npm:^1${" ".repeat(size)},a@npm:^2`, "a@npm:1.0.0"), read);
+    await linear("commas in a header", (size) => one(`a@npm:^1${" ,".repeat(size)} a@npm:^2`, "a@npm:1.0.0"), read);
+    await linear("a long version", (size) => one("a@npm:^1", `a@npm:1.0.0-${"1".repeat(size)}`), read);
+    await linear("archive ends", (size) => one("a@npm:^1", `a@https://x/${".tgz".repeat(size)}x`), read);
+    await linear("git ends", (size) => one("a@npm:^1", `a@https://x/${".git".repeat(size)}x`), read);
+    await linear(
+      "classic sources",
+      (size) => `# yarn lockfile v1\n\n${'"a@https://x/y", '.repeat(size)}"a@https://x/y":\n  version "1"\n`,
+      read,
+    );
+    const hashes = (sum: (i: number) => string) => (size: number) =>
+      `# yarn lockfile v1\n\n${entries(size, (i) => `a@^1.0.${i}:\n  version "1"\n  resolved "https://registry.yarnpkg.com/a/-/a-1.tgz"\n  integrity sha512-${sum(i)}\n\n`).join("")}`;
+    const base = hashes((i) => String(i));
+    await linear(
+      "hashes",
+      hashes((i) => `x${i}`),
+      (head) => {
+        const size = head.split("\n\n").length - 2;
+        const found = lockChanges(parseYarnLock(base(size)), parseYarnLock(head) as ParsedLockfile);
+        expect(found.integrityChanged.length).toBe(size);
+      },
+    );
+    // Half the text is one long resolution, name or range, and half is what is looked up with it.
+    const half = (size: number, line: (i: number) => string) => entries(size / 2, line).join("");
+    const long = (size: number) => "x".repeat(size / 2);
+    const paths = (resolution: string, deps: string) =>
+      berry(`"p@npm:^1":\n  version: 1.0.0\n  resolution: "${resolution}"\n  dependencies:\n${deps}`);
+    await linear(
+      "paths under one long resolution",
+      (size) =>
+        paths(
+          `p@npm:2.0.0::a=${long(size)}`,
+          half(size, (i) => `    d${i}: ./x\n`),
+        ),
+      read,
+    );
+    await linear(
+      "bindings of one long range",
+      (size) => one(`a@file:./${long(size)}::${half(size, (i) => `locator=w${i}&`)}b=1`, "a@npm:1.0.0"),
+      read,
+    );
+    const replaced = (parent: (size: number) => string) => (size: number) => {
+      const text = paths(
+        parent(size),
+        half(size, (i) => `    d${i}: "https://x/d"\n`),
+      );
+      const name = (parseYarnLock(text) as ParsedLockfile).entries[0]?.name;
+      const json = `{"resolutions":{"${parent(size)}/z":"1","${name}/z":"1"}}`;
+      const side = (more: string) => ({
+        files: [
+          { path: "package.json", text: json },
+          { path: "yarn.lock", text: text + more },
+        ],
+        dropped: [],
+      });
+      return {
+        version: "0.0.0",
+        coverage: { missingFile: "x" },
+        diff: { text: "diff --git a/yarn.lock b/yarn.lock\n--- a/yarn.lock\n+++ b/yarn.lock\n@@ -1 +1 @@\n-a\n+b\n" },
+        repoRoot: "/r",
+        threshold: null,
+        repoFiles: ["package.json", "yarn.lock"],
+        dependencySources: { base: side(""), head: side("# more\n") },
+      };
+    };
+    for (const parent of [
+      (size: number) => `p@npm:2.0.0::a=${long(size)}`,
+      (size: number) => `${long(size)}@npm:1.0.0`,
+    ]) {
+      const make = replaced(parent);
+      const inputs = new Map([SMALL, LARGE].map((size) => [String(size), make(size)]));
+      await linear(
+        "resolutions under one long parent",
+        (size) => String(size),
+        (size) => expect(check(inputs.get(size) as Parameters<typeof check>[0]).dependencies?.signals).toEqual([]),
+      );
+    }
+    const links = (size: number) => {
+      const rcs = entries(size, (i) => `d${i}/.yarnrc.yml`);
+      const files = rcs.map((path) => ({ path, text: "../.yarnrc.yml" }));
+      files.push({ path: ".yarnrc.yml", text: "nodeLinker: pnp\n" });
+      const diff = parseUnifiedDiff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n");
+      return renamedLockfiles(diff, { files, dropped: [] }, [...rcs, ".yarnrc.yml", "x"]);
+    };
+    await linear(
+      "links between settings files",
+      (size) => String(size),
+      (size) => expect(links(Number(size))).toEqual([]),
     );
   });
 

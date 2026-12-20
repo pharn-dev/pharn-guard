@@ -1,0 +1,13 @@
+diff --git a/package.json b/package.json
+index a440c7e..265e18d 100644
+--- a/package.json
++++ b/package.json
+@@ -2,6 +2,7 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "left-pad": "^1.3.0"
++    "left-pad": "^1.3.0",
++    "ms": "^2.1.3"
+   }
+ }

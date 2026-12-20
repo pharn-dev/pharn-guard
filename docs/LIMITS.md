@@ -2736,7 +2736,8 @@ A change in one of these is not checked. Review it by hand.
   not read.
 - **Registry settings outside the manifests.** `.npmrc`, `.yarnrc.yml` (yarn berry's `packageExtensions` included),
   `pip.conf` and `PIP_INDEX_URL`. pnpm records no registry host for a registry package, so a private registry set only
-  in `.npmrc` is invisible to D05.
+  in `.npmrc` is invisible to D05. Of a `.yarnrc.yml` only the name it gives yarn's lockfile counts (see below), and a
+  name given anywhere but in a tracked `.yarnrc.yml` is not seen.
 - **`pnpm-workspace.yaml` overrides** (pnpm 10) and **`package.json` `bundleDependencies`.**
 - **A pnpm resolution of a `custom:` type**, which only a fetcher in the repository's `.pnpmfile.cjs` installs, is taken
   as the registry.
@@ -2781,13 +2782,36 @@ What the check does read, and how it judges it:
   merge base cannot be read: merge it over the check once, after reading it. The `?` line yarn writes before a header over
   1,024 characters is read. In a berry file `linkType: soft` is a link for `workspace:`, `link:` and `portal:` entries
   only.
+- **yarn's lockfile is `yarn.lock`.** yarn 2 and 3 can keep it under another name, which a `.yarnrc.yml` gives. The check
+  does not read a lockfile of another name: it names the `.yarnrc.yml` as unread and fails when the change touches that
+  file or any file of that name, or changes the dependencies of a `package.json` in its directory or below. So a
+  repository that uses the setting fails on every such change until the lockfile is called `yarn.lock` again. Every
+  `.yarnrc.yml` of the repository is read, whatever the change touches, under caps of its own: 1,000 files, 1 MiB a file
+  and 8 MiB in all. One past a cap, or in which the name cannot be read for certain, fails every change, since any file
+  could be the lockfile it names. A symbolic link to another `.yarnrc.yml` is read as that file; one to anything else
+  cannot be read for certain.
+- **pnpm's lockfile of one branch.** With pnpm's `git-branch-lockfile` setting a branch has a lockfile of its own,
+  `pnpm-lock.<branch>.yaml`. It is judged like `pnpm-lock.yaml`, and a new one only for what the `pnpm-lock.yaml` beside
+  it does not have at the merge base. D04 still compares a `package.json` with `pnpm-lock.yaml` alone.
+- **Dependencies a `yarn.lock` entry names.** One from a git repository, a URL or a path that has no entry of its own is
+  D05, since yarn installs it as the entry names it. In berry an entry counts only when yarn installs it as written: yarn
+  works out a workspace, link or patch entry, and one it cannot read, again from what asks for it. Not reported are one
+  the same package named at the merge base too, and in berry one that the `resolutions` of the `package.json` beside the
+  lockfile replace (`name`, `parent/name` or `parent@npm:1.0.0/name`; any other selector does not count, though yarn may
+  apply it). A classic entry with no `resolved`, or for a path, is judged by its header, and one for a `link:` is a link,
+  as in berry: a directory, which can also be outside the repository, and never D05 in the lockfile. A registry dependency
+  with no entry is not reported: yarn resolves it again, and D01 to D03 do not judge it.
+- **Other ranges for a package a `yarn.lock` already has.** In yarn classic, and in berry for an archive URL or a `jsr:`
+  package, an entry is not new when only the ranges in its header change, so a private package does not give D05 on every
+  such change. Joining the headers of two entries of one package can therefore move a range to a version and URL the
+  lockfile already held, with no finding.
 - **Spec forms.** An `npm:` alias and yarn's `patch:` are judged by the spec inside them, through at most eight; more,
   or one that cannot be read, is D05. After the registry protocols (`workspace:`, `catalog:`) and the runtimes pnpm
   downloads itself (`runtime:` or `tool:` under the name `node`, `deno` or `bun`), any npm spec that holds a `:` or a `/`
   is off the registry: `ssh://…` and `user@host:x.git` are git, `https:host/x` and any other scheme a URL
   (never on an allowed host, since it has no `//`), `@scope/x` and a Windows path a local path. A semver range and a
   dist-tag hold neither. `jsr:` installs from `npm.jsr.io`, so it is D05 unless that host is on the allowed list; the
-  lockfile's `npm.jsr.io` tarball URLs are judged the same way.
+  lockfile's `npm.jsr.io` tarball URLs are judged the same way, in a berry `yarn.lock` by the URL the entry records.
 - **uv.lock file URLs.** A uv package's `sdist` and `wheels` URLs are judged with its source: for a registry package
   each must be https, with no user name, password or port, on the registry's own host, on a file host D05 knows for
   that registry (only PyPI's `files.pythonhosted.org`) or on an allowed host. So a PyPI package's wheel on
@@ -2808,14 +2832,16 @@ What the check does read, and how it judges it:
   carried by the pull request when the pull request edits the workflow file, like every input; `.pharn/ci.yml` cannot set
   the list, and an app policy's list replaces the input's, which is the control a pull request cannot move.
 - **D04 compares, it does not resolve.** It needs the lockfile to record the manifest's spec as written
-  (package-lock.json v2+ and pnpm importers, yarn headers) or, for poetry and uv, the package name. package-lock.json
+  (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
+  manifest's workspace) or, for poetry and uv, the package name. package-lock.json
   v1 records no specifiers, so only "the lockfile did not change" is judged there. A lockfile in an ancestor directory
   counts only when it lists the manifest's directory as an importer (package-lock.json v2+, pnpm) or workspace (yarn
   berry); a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. For Python, only a
   `poetry.lock` or `uv.lock` beside the `pyproject.toml` counts; requirements files have no lockfile. A lockfile-only
   change fires D04 only when an entry keeps its key and version but its hash of the same algorithm changes (a
   Dependabot-style refresh changes versions and passes); a direct dependency moved to a version outside its declared
-  range is not detected (no semver resolution). Python lockfile hashes are not compared.
+  range is not detected (no semver resolution). In a `yarn.lock` the hash is compared with every one the merge base has
+  for the same file, whatever ranges ask for it. Python lockfile hashes are not compared.
 - **A D04 detail under a deep directory.** A D04 detail names the lockfile by its repo path. When the path would take
   the detail past the report's 300 characters (counted as code points, as the schema counts them), the detail shows
   `…/`, then the lockfile's last directories, as many as fit and each whole, and its file name; the start it drops is
@@ -2964,9 +2990,11 @@ What the check does read, and how it judges it:
   change can write the link by hand where the package manager would fetch it (pnpm with `link-workspace-packages` off,
   yarn berry with `enableTransparentWorkspaces: false`, `pip install` of a uv member), and D01 to D03 then do not judge
   that name.
-- **Aliases and patches.** An `npm:` alias is judged by its target, the last one when aliases are nested (only yarn berry
-  installs those), and a yarn `patch:` by the package it patches; a patch of the dependency's own package is judged as
-  that package. What the patch file changes is not read. yarn berry records the target with no registry host
+- **Aliases and patches.** An `npm:` alias is judged by its target, the last one when aliases are nested, and a yarn
+  `patch:` by the package it patches; a patch of the dependency's own package is judged as that package. Yarn berry and
+  yarn classic both install nested aliases, and classic takes the package after the last `:`, whatever stands before it.
+  So an `npm:` alias that holds another `:` is D05 in a `package.json`, unless every lockfile that governs it is of
+  another package manager. What the patch file changes is not read. yarn berry records the target with no registry host
   (`bar@npm:1.0.0`), so a private target there is looked up like any other berry package.
 - **`npm:` with no version** (`npm:1.0.0`, `npm:latest`, `npm:bar`). Yarn berry reads a version or tag of the dependency,
   npm and yarn classic a package of that name, pnpm one or the other by its own version; the lockfile that governs the manifest

@@ -1,0 +1,6 @@
+berry-hash/yarn.lock
+classic-hash/yarn.lock
+classic-name/yarn.lock
+classic-version/yarn.lock
+control-berry/yarn.lock
+control-classic/yarn.lock

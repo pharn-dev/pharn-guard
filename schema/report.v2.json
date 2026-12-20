@@ -590,7 +590,7 @@
           "minimum": 1
         },
         "unread": {
-          "description": "The touched manifests and lockfiles that were not checked, sorted by path, at most 100, each with a fixed reason; they come with one DEPENDENCY_CHECK_INCOMPLETE message, an error unless every reason is unavailable (git could not read that side at all), then a warn. A file is not read past 32 MiB, nor a side past 32 MiB or 100 files. Absent when every touched file was read.",
+          "description": "The touched manifests and lockfiles that were not checked, and any .yarnrc.yml that makes yarn read a lockfile of another name, sorted by path, at most 100, each with a fixed reason; they come with one DEPENDENCY_CHECK_INCOMPLETE message, an error unless every reason is unavailable (git could not read that side at all), then a warn. A file is not read past 32 MiB, nor a side past 32 MiB or 100 files; a .yarnrc.yml has caps of its own, 1 MiB a file, 8 MiB and 1000 files in all. Absent when every touched file was read.",
           "type": "array",
           "maxItems": 100,
           "items": {
