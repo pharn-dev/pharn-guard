@@ -118,6 +118,8 @@ describe("another package under a declared name", () => {
       expect(changed(["^1.0.0", "1.0.0"], ["^1.0.0", now]), now).toEqual(swapped);
     }
     expect(changed(["latest", "1.0.0"], ["latest", "evil@1.0.0"])).toEqual(swapped);
+    expect(changed(["npm:foo@^1.0.0", "1.0.0"], ["npm:foo@^1.0.0", "evil@1.0.0"])).toEqual(swapped);
+    expect(changed(["npm:bar@^1.0.0", "bar@1.0.0"], ["npm:bar@^1.0.0", "evil@1.0.0"])).toEqual(swapped);
   });
 
   it("must not trigger: its own package in any form, an alias, or a swap the base had", () => {
@@ -224,5 +226,46 @@ describe("the limit on lookups", () => {
     expect([names.length, planned?.overCap]).toEqual([50, 12]);
     // 60 names only the lockfile shows; one of them is declared as well.
     expect(names.filter((name) => !name.startsWith("aa") || name === "aa158")).toEqual(["aa158", "both", "zz"]);
+  });
+});
+
+describe("packages of one registry with no archive of their own", () => {
+  const entries = (list: Array<[string, string]>, resolution: (integrity: string) => string) =>
+    list.map(([key, integrity]) => `\n  '${key}':\n    resolution: ${resolution(integrity)}\n`).join("");
+  const pnpmLock = (version: string, list: Array<[string, string]>, resolution: (integrity: string) => string) =>
+    `lockfileVersion: '${version}'\n\npackages:\n${entries(list, resolution)}`;
+  const own = (integrity: string) => `{integrity: ${integrity}}`;
+  const named = (integrity: string) => `{integrity: ${integrity}, registry: https://npm.corp.example/}`;
+
+  it("compare a hash only with the same package and version, as a registry gives each its own", () => {
+    const layers = { allowedHosts: ["npm.jsr.io", "npm.corp.example"] };
+    const was: Array<[string, string]> = [["@jsr/std__path@1.0.0", "sha512-A=="]];
+    const cases: Array<[string, Array<[string, string]>, Array<[string, string]>, (i: string) => string]> = [
+      ["9.0", was, [["@jsr/std__path@1.0.1", "sha512-B=="]], own],
+      ["9.0", was, [...was, ["@jsr/std__fs@1.0.0", "sha512-C=="]], own],
+      [
+        "5.4",
+        [["/foo/1.0.0", "sha512-A=="]],
+        [
+          ["/foo/1.0.1", "sha512-B=="],
+          ["/bar/1.0.0", "sha512-C=="],
+        ],
+        named,
+      ],
+    ];
+    for (const [version, before, after, resolution] of cases) {
+      const input = change(
+        { "pnpm-lock.yaml": pnpmLock(version, before, resolution) },
+        { "pnpm-lock.yaml": pnpmLock(version, after, resolution) },
+        layers,
+      );
+      expect(findings(input), JSON.stringify(after)).toEqual([]);
+    }
+    const swapped = change(
+      { "pnpm-lock.yaml": pnpmLock("9.0", was, own) },
+      { "pnpm-lock.yaml": pnpmLock("9.0", [["@jsr/std__path@1.0.0", "sha512-B=="]], own) },
+      layers,
+    );
+    expect(findings(swapped).map(([id]) => id)).toEqual(["D04"]);
   });
 });

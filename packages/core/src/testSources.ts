@@ -36,6 +36,8 @@ export interface TestSourceDrop {
   reason: TestSourceDropReason;
   /** Set only for a path the dependency check reads at HEAD that is a submodule, which has no text there. */
   submodule?: true;
+  /** Set only for a path the dependency check reads at HEAD that is a symbolic link. */
+  link?: true;
 }
 
 /** One side (base or head) of the test sources: why it could not be read, or the files kept and the files dropped. */

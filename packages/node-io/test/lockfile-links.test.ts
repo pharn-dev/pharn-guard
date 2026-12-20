@@ -94,7 +94,7 @@ describe("a lockfile that is a symbolic link", { timeout: 60_000 }, () => {
       expect(got.unread, JSON.stringify(way)).toEqual(UNREAD);
       expect(got.report.verdict).toBe("fail");
       const message = got.report.messages.find((m) => m.code === "DEPENDENCY_CHECK_INCOMPLETE");
-      expect(message?.text).toContain("commit the lockfile itself under its own name");
+      expect(message?.text).toContain("commit the file itself under its own name");
     }
   });
 
@@ -130,5 +130,48 @@ describe("a lockfile that is a symbolic link", { timeout: 60_000 }, () => {
   it("costs no read in a repository without one", async () => {
     const got = await changed({ "a.md": "a\n", next: { link: "a.md" } }, { "a.md": "b\n", next: { link: "a.md" } });
     expect([got.asked, got.unread]).toEqual([[], undefined]);
+  });
+});
+
+describe("what the second review found in linked files", { timeout: 120_000 }, () => {
+  it("does not read a manifest or lockfile the change makes a link as the file it leads to", async () => {
+    const json = '{"lockfileVersion":3,"packages":{}}';
+    const base: Files = { "package.json": '{"name":"x"}', [LOCK]: lock("1.0.0") };
+    const toLock = await changed(base, {
+      [LOCK]: { link: "lockfileVersion: '9.0'" },
+      "lockfileVersion: '9.0'": lock("2.0.0"),
+    });
+    expect(toLock.unread).toEqual(UNREAD);
+    const npmBase: Files = { "package.json": '{"name":"x"}', "package-lock.json": json };
+    const toNpm = await changed(npmBase, { "package-lock.json": { link: json }, [json]: json });
+    expect(toNpm.unread).toEqual([{ path: "package-lock.json", reason: "unsafe-path" }]);
+  });
+
+  it("names a pnpm-workspace.yaml that leads to a file the change edits, and judges a package.json there by its name", async () => {
+    const extension = "packageExtensions:\n  a:\n    dependencies:\n      evil: github:e/evil\n";
+    const base: Files = {
+      "package.json": { link: "config/package.json" },
+      "config/package.json": '{"name":"x"}',
+      "pnpm-workspace.yaml": { link: "config/ws.yaml" },
+      "config/ws.yaml": "packages: []\n",
+    };
+    const manifest = await changed(base, {
+      ...base,
+      "config/package.json": '{"dependencies":{"evil":"github:e/evil"}}',
+    });
+    // A package.json behind the link is a manifest by its own name, and judged there.
+    expect(manifest.report.dependencies?.signals.map((s) => [s.id, s.path])).toEqual([["D05", "config/package.json"]]);
+    const settings = await changed(base, { ...base, "config/ws.yaml": extension });
+    expect(settings.unread).toEqual([{ path: "pnpm-workspace.yaml", reason: "unsafe-path" }]);
+  });
+
+  it("names a linked lockfile it could not read for the caps, whatever fills them", async () => {
+    const pads = Object.fromEntries(
+      Array.from({ length: 1000 }, (_, i) => [`a/${String(i).padStart(4, "0")}/.yarnrc.yml`, ""]),
+    );
+    const base: Files = { ...pads, [LOCK]: { link: "locks/real.yaml" }, "locks/real.yaml": lock("1.0.0") };
+    const got = await changed(base, { ...base, "locks/real.yaml": lock("2.0.0") });
+    expect(got.unread?.map((file) => file.path)).toEqual([LOCK]);
+    expect(got.report.verdict).toBe("fail");
   });
 });

@@ -67,7 +67,7 @@ import type {
   SourceKind,
   SwappedDependency,
 } from "./types.js";
-import { isAllowedRegistryUrl, isPlainRegistryUrl, publicPackageOf, REGISTRY_HOSTS } from "./urls.js";
+import { isAllowedRegistryUrl, isPlainRegistryUrl, publicPackageOf, publicUrlPackage, REGISTRY_HOSTS } from "./urls.js";
 import { parseYarnLock } from "./yarnLock.js";
 import { appliesTo, renamedLockfiles } from "./yarnRc.js";
 
@@ -415,8 +415,14 @@ function analyze(
     if (file.status === "deleted") continue;
     const kind = classifyDependencyFile(file.path);
     if (kind === null) continue;
-    // A requirements file that is a link is the file it leads to, which the graph follows when it has the texts.
+    // A requirements file that is a link is the file it leads to, which the graph follows when it has the texts. Any other
+    // that is a link is not read as its target.
     if (kind.format === "requirements" && linked.has(file.path) && !("unavailable" in sources.head)) continue;
+    if (linked.has(file.path)) {
+      analysis.unread.set(file.path, "unsafe-path");
+      analysis.unreadLinks.add(file.path);
+      continue;
+    }
     const head = read("head", file.path, kind);
     if (head === null) continue;
     // Before the base is read, so a merge-base copy that cannot be read does not drop the HEAD exclusions.
@@ -499,9 +505,12 @@ function analyze(
       deps.push(...((was as ParsedManifest | null)?.deps ?? []).filter((dep) => dep.section === PACKAGE_EXTENSIONS));
     }
     manifest(path, kind, { ecosystem: "npm", deps, indexes: [] }, head);
-    // As for a package.json: an unchanged lockfile beside it was not read, and may take the packages from elsewhere.
-    const lock = joinPath(dirOf(path), PNPM_LOCKFILE);
-    if (kind.format === "pnpm-settings" && tracked.has(lock) && !touched.has(lock)) {
+    // As for a package.json: an unchanged lockfile it governs was not read, and may take the packages from elsewhere.
+    const lockfiles =
+      kind.format === "pnpm-settings"
+        ? [joinPath(dirOf(path), PNPM_LOCKFILE)]
+        : [...tracked].filter((lock) => classifyDependencyFile(lock)?.format === "yarn" && appliesTo(path, lock));
+    if (lockfiles.some((lock) => tracked.has(lock) && !touched.has(lock))) {
       analysis.added = analysis.added.filter((added) => added.path !== path);
     }
   }
@@ -1040,6 +1049,14 @@ function analyze(
               entryNames(eco, entry),
             ),
       );
+    }
+    for (const entry of changes.sourceNew) {
+      // A registry URL says which package npm downloads, whatever the entry calls it.
+      const isUrl = entry.source.kind === "url" && head.format === "package-lock";
+      const asked = isUrl ? publicUrlPackage(eco, (entry.source as { text: string }).text) : null;
+      if (asked === null || asked === entry.name) continue;
+      const detail = "the lockfile installs another package than the one the project asks for";
+      analysis.signals.push(signal("D04", eco, path, entry.line, detail, nameFields(eco, entry.name, null)));
     }
     if (head.entries.some((entry) => entry.unlisted !== undefined)) {
       const before = { lock: base, isReplaced: replacedAt("base", file.oldPath, base) };

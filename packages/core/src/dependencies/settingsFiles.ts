@@ -54,6 +54,8 @@ export function parseYarnCatalogs(text: string): ParsedManifest | null {
   for (const [catalog, node] of catalogs) {
     const entries = entriesOf(node);
     if (entries === null) return null;
+    // Settings of a plugin (yarn-plugin-catalogs' `options`), which yarn would refuse as a catalog: no entry is a spec.
+    if (catalog !== "" && entries.size > 0 && [...entries.values()].every((entry) => !isText(entry))) continue;
     for (const [name, entry] of entries) {
       if (!isText(entry)) return null;
       const dep = npmDependency(name, entry.value, "catalog", entry.line, catalogKey(catalog, name));

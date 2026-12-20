@@ -2759,7 +2759,8 @@ A change in one of these is not checked. Review it by hand.
 - **`pyproject.toml` tables the reader does not walk.** `[tool.pdm]` and `[tool.hatch]` sources and dependencies, a
   build backend's own settings (`[tool.setuptools]`, `[tool.hatch.metadata]`), and `[project] dynamic` dependencies a
   backend computes, apart from the files `[tool.setuptools.dynamic]` takes `dependencies` and `optional-dependencies`
-  from (`{file = ["deps.in"]}`), which are read like included requirements files. The same in a `setup.cfg` is not. A dependency-group `include-group` entry is not followed: the group it names is read only when
+  from (`{file = ["deps.in"]}`), which are read like included requirements files. The same in a `setup.cfg` is not, nor
+  in a `pyproject.toml` the change does not touch and that is no TOML (a template), which builds nothing as it is. A dependency-group `include-group` entry is not followed: the group it names is read only when
   that group's own table is in the file. A uv workspace member's `pyproject.toml` that the change does not touch is
   not read.
 - **Registry settings outside the manifests.** `.npmrc`, `.yarnrc.yml` (yarn berry's `packageExtensions` included),
@@ -2813,7 +2814,9 @@ What the check does read, and how it judges it:
   looked up like the dependencies of a `package.json`, whether or not a project uses them; a value with `${NAME}`, which
   yarn fills in, is D05. A change of them is no D04, as an entry nobody uses changes no lockfile. For D04 a `catalog:`
   dependency is compared by the range its entry holds in a `.yarnrc.yml` at or above the lockfile. A catalog that is not
-  one entry a line, or uses YAML the reader does not know (an anchor), makes the file unread.
+  one entry a line, or uses YAML the reader does not know (an anchor), makes the file unread; a named catalog with no
+  entry that is a spec (a plugin's `options`) is passed over. While a `yarn.lock` the file governs did not change, its
+  entries are not looked up: that lockfile was not read, and may take them from a private registry.
 - **A `yarn.lock` is read only as yarn writes it.** Berry is read as YAML and classic line by line. Text that one of the
   yarn versions would read and the check would not show makes the file unread and fails the check. In a berry file that
   is a key on a line of its own, a key or resolution with an escape JSON does not have, a lone carriage return, a value
@@ -2832,9 +2835,10 @@ What the check does read, and how it judges it:
   and 8 MiB in all. One past a cap, or in which the name cannot be read for certain, fails every change, since any file
   could be the lockfile it names. A symbolic link to another `.yarnrc.yml` is read as that file; one to anything else
   cannot be read for certain.
-- **A lockfile that is a symbolic link.** What the link leads to is not judged as a lockfile. A change of that file, or of a
-  link on the way to it, names the lockfile unread and fails, until the lockfile itself is committed under its own name.
-  Not when the link leads to another lockfile of the same format, which is judged there, nor when it leads out of the
+- **A manifest, lockfile or `pnpm-workspace.yaml` that is a symbolic link.** What the link leads to is not read as that
+  file. A change that makes one a link, or that edits the file it leads to or a link on the way, names it unread and fails,
+  until the file itself is committed under its own name; so does one past the caps of the files read beside the change.
+  Not when the link leads to a file of the same format, which is judged by its own name, nor when it leads out of the
   repository, where no pull request changes it. Seen only with a diff from local git.
 - **pnpm's lockfile of one branch.** With pnpm's `git-branch-lockfile` setting a branch has a lockfile of its own,
   `pnpm-lock.<branch>.yaml`. It is judged like `pnpm-lock.yaml`, and a new one only for what the `pnpm-lock.yaml` beside
@@ -2880,8 +2884,9 @@ What the check does read, and how it judges it:
   the list, and an app policy's list replaces the input's, which is the control a pull request cannot move.
 - **D04 compares, it does not resolve.** It needs the lockfile to record the manifest's spec as written
   (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
-  manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records) or, for
-  poetry and uv, the package name. package-lock.json
+  manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, but not
+  of one that names the project as its parent, `root>ms`, which still gives a false D04) or, for poetry and uv, the
+  package name. A `package-lock.json` entry whose public registry URL names another package than the entry is D04. package-lock.json
   v1 records no specifiers, so only "the lockfile did not change" is judged there. A lockfile in an ancestor directory
   counts only when it lists the manifest's directory as an importer (package-lock.json v2+, pnpm) or workspace (yarn
   berry), and then also when the change puts a new lockfile nearer to the manifest; a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. For Python, only a
@@ -2889,7 +2894,7 @@ What the check does read, and how it judges it:
   change fires D04 when a version the merge base had gets another hash, only one of a weaker algorithm, or none (a
   Dependabot-style refresh changes versions and passes), and when a pnpm importer resolves a range or tag to a package of
   another name; a direct dependency moved to a version outside its declared range is not detected (no semver resolution;
-  pnpm 10 refuses it). The hash is compared with every one the merge base has for the same file, wherever the package is
+  pnpm 10 and 11 refuse it, pnpm 9 installs it). The hash is compared with every one the merge base has for the same file, wherever the package is
   installed and whatever asks for it. A hash of a stronger algorithm, or with another cache key of yarn berry, is not
   compared. One that is gone is not reported where the package manager leaves it out itself: for a git or path source, for
   a `package-lock.json` entry with no `resolved`, and in yarn berry for a package with `conditions`. Python lockfile

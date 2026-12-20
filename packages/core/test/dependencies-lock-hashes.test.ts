@@ -168,3 +168,19 @@ describe("yarn.lock", () => {
     expect(change(berry("  checksum: 10c0/aa\n", conditions), berry("", conditions))).toEqual([]);
   });
 });
+
+describe("a package-lock.json entry whose registry URL names another package", () => {
+  const SWAPPED = "the lockfile installs another package than the one the project asks for";
+  const at = (name: string, version: string) => `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`;
+  const change = (head: Record<string, Fields>) =>
+    judged("package-lock.json", npm({ [TOP]: foo("sha512-A==") }), npm(head));
+
+  it("is D04, and an alias that npm writes with the name of its package is not", () => {
+    expect(change({ [TOP]: foo("sha512-E==", { version: "1.0.1", resolved: at("evil", "1.0.0") }) })).toEqual([
+      ["D04", "foo", SWAPPED],
+    ]);
+    const alias = { name: "evil", version: "2.0.0", resolved: at("evil", "2.0.0") };
+    expect(change({ [TOP]: foo("sha512-E==", alias) })).toEqual([]);
+    expect(change({ [TOP]: foo("sha512-A==", { version: "1.0.1", resolved: at("foo", "1.0.1") }) })).toEqual([]);
+  });
+});

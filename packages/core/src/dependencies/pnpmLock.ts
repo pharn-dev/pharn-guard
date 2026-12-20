@@ -2,7 +2,7 @@ import { INSTALLED_SECTIONS } from "./npmLock.js";
 import { pnpmTarget } from "./npmManifest.js";
 import { appliedOverride, catalogTarget, isCatalogSpec } from "./pnpmCatalogs.js";
 import { CRATES_URL, isToolKey, toolArchive } from "./pnpmTools.js";
-import { GITHUB_REGISTRY_URL, isWorkspacePath, JSR_REGISTRY_URL, sourceOfResolved } from "./specs.js";
+import { GITHUB_REGISTRY_URL, isWorkspacePath, JSR_REGISTRY_URL, npmAliasTarget, sourceOfResolved } from "./specs.js";
 import type {
   LockArtifact,
   LockEntry,
@@ -582,16 +582,21 @@ function pnpmSource(key: string, resolution: Map<string, YamlNode> | null): Lock
 
 /**
  * What a package's integrity is the hash of, whatever peers its key names and whichever lockfile version wrote the key:
- * the package and version for one from a public registry, else where it comes from. Nothing for a tool, whose archives
- * have hashes of their own, and for a version 5 key that names a registry host (`host/name/1.0.0`).
+ * the package and version for one from a public registry, else where it comes from: the archive, or the package and version
+ * on the registry a URL names (`hasArchive` false: a `registry`, or one built into pnpm, shared by many packages). Nothing
+ * for a tool, whose archives have hashes of their own, and for a version 5 key that names a registry host
+ * (`host/name/1.0.0`).
  */
 function fileOf(
   key: string,
   { name, version }: { name: string | null; version: string | null },
   source: LockSource,
+  hasArchive: boolean,
 ): Pick<LockEntry, "hashed" | "hashOptional"> {
   if (isToolKey(key)) return { hashOptional: true };
-  if (source.kind === "url" && !source.allowed) return { hashed: source.text };
+  if (source.kind === "url" && !source.allowed) {
+    return { hashed: hasArchive ? source.text : `${source.text} ${name}@${version}` };
+  }
   if (source.kind !== "registry" && source.kind !== "url") return {};
   return /^[^/@]+\//.test(key) ? {} : { hashed: `${name}@${version}` };
 }
@@ -700,16 +705,17 @@ interface Asked {
 
 /**
  * The other package an importer lists for a dependency it asks for by a range or tag of its own name (`evil@1.0.0` under
- * `^1.0.0`). pnpm installs it, also with a frozen lockfile, and never writes it: an alias has a specifier of its own.
+ * `^1.0.0`), or of the package an `npm:` alias names. pnpm installs it, also with a frozen lockfile, and never writes it: an alias has a specifier of its own.
  * Null when the version names the dependency, or a place (`link:`, `file:`, a URL), which is judged as a source.
  */
 function swappedPackage(name: string, specifier: string, version: string): string | null {
-  if (/[:/]/.test(specifier) || /^[a-z][a-z\d+.-]*:/i.test(version)) return null;
+  const asked = /^npm:/i.test(specifier.trim()) ? npmAliasTarget(specifier) : /[:/]/.test(specifier) ? null : name;
+  if (asked === null || /^[a-z][a-z\d+.-]*:/i.test(version)) return null;
   const paren = version.indexOf("(");
   const id = paren === -1 ? version : version.slice(0, paren);
   if (/^\d/.test(id)) return null;
   const installed = pnpmKeyParts(id).name;
-  return installed === null || installed === name ? null : installed;
+  return installed === null || installed === asked ? null : installed;
 }
 
 /** The longest directory a link is resolved from, in characters: no real path is longer, and each link costs its length. */
@@ -1004,7 +1010,7 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
         ...named,
         integrity: resolution?.get("integrity")?.value ?? null,
         source,
-        ...fileOf(key, named, source),
+        ...fileOf(key, named, source, resolution?.has("tarball") === true),
         ...(artifacts.length === 0 ? {} : { artifacts }),
         line: node.line,
       });
@@ -1016,7 +1022,7 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
       if (packages.has(packageKey)) continue;
       const source = pnpmSource(packageKey, null);
       const named = pnpmKeyParts(packageKey);
-      const file = fileOf(packageKey, named, source);
+      const file = fileOf(packageKey, named, source, false);
       entries.push({ key, ...named, integrity: null, source, ...file, line: node.line });
     }
   }

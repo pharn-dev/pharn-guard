@@ -449,8 +449,14 @@ describe("the lists a pyproject.toml has setuptools read", { timeout: 60_000 }, 
       const got = await evil(text);
       expect([got.found, got.unread], text.toString()).toEqual([[], undefined]);
     }
+    // An untouched one that is no TOML builds nothing, so setuptools reads no list from it: a template passes.
     const broken = await evil("[tool.setuptools.dynamic\n");
-    expect(broken.unread).toEqual([{ path: "pyproject.toml", reason: "unparsable" }]);
+    expect([broken.found, broken.unread]).toEqual([[], undefined]);
+    const touched = await changed(
+      { "deps.in": "x\n" },
+      { "deps.in": "x\n", "pyproject.toml": "[tool.setuptools.dynamic\n" },
+    );
+    expect(touched.unread).toEqual([{ path: "pyproject.toml", reason: "unparsable" }]);
   });
 });
 
@@ -474,5 +480,21 @@ describe("a requirements file in an encoding that can hide an include", { timeou
     }
     expect(await judge(Buffer.from("# coding: latin-1\n# caf\u00e9\n-r deps.in\n", "latin1"))).toEqual(judged);
     expect(await judge("\ufeff# coding: utf-7\n-r deps.in\n")).toEqual(judged);
+  });
+});
+
+describe("what the second review found in pyproject.toml", { timeout: 60_000 }, () => {
+  it("does not fail a change elsewhere for an untouched template that is no TOML", async () => {
+    const template = '[build-system]\nrequires = ["setuptools>=61"]\n[project]\ndynamic = ["version"]\n{% if x %}\n';
+    const base = { "{{cookiecutter.slug}}/pyproject.toml": template, "src/a.py": "a = 1\n" };
+    const got = await changed(base, { ...base, "src/a.py": "a = 2\n" });
+    expect([got.found, got.unread]).toEqual([[], undefined]);
+  });
+
+  it("reads the table when its keys spell a letter with an escape", async () => {
+    const text =
+      '[project]\nname = "x"\n"dyn\\u0061mic" = ["dependencies"]\n\n[tool."set\\u0075ptools"."dyn\\u0061mic"]\ndependencies = {file = ["deps.in"]}\n';
+    const base = { "pyproject.toml": text, "deps.in": "idna==3.7\n" };
+    expect((await changed(base, { ...base, "deps.in": EVIL })).found).toEqual([["deps.in", 1, "D05"]]);
   });
 });

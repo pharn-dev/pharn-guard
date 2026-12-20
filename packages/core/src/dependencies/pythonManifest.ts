@@ -859,10 +859,12 @@ export function includesOf(text: string): RequirementInclude[] {
 /**
  * The files the `[tool.setuptools.dynamic]` table of a pyproject.toml takes `dependencies` and
  * `optional-dependencies.<group>` from, relative to its directory; setuptools reads each as a list of requirements. None
- * for a text that names neither setuptools nor `dynamic`, and null for one that names both and is no TOML.
+ * for a text that names not both setuptools and `dynamic` and has no escape that could spell them, and null for any other
+ * that is no TOML.
  */
 export function setuptoolsIncludes(text: string): RequirementInclude[] | null {
-  if (!(text.includes("setuptools") && text.includes("dynamic"))) return [];
+  // A key may spell a letter with an escape, which TOML reads as the letter.
+  if (!(text.includes("setuptools") && text.includes("dynamic")) && !/\\[uU]/.test(text)) return [];
   const doc = parseTomlDocument(text);
   if (doc === null) return null;
   const dynamic = tableAt(doc.root, ["tool", "setuptools", "dynamic"]);

@@ -415,8 +415,9 @@ export function requirementGraph(
   }
   const unread = new Map<string, UnreadReason>();
   for (const [path, reason] of head.unread) {
-    // Most repositories with an untouched pyproject.toml have no such table: one nobody read yet is only asked for.
-    if (reason === null && isPyproject(path) && !touched.has(path)) continue;
+    // Most repositories with an untouched pyproject.toml have no such table: one nobody read yet is only asked for, and one
+    // that is no TOML (a template) builds nothing, so setuptools reads no list from it either.
+    if ((reason === null || reason === "unparsable") && isPyproject(path) && !touched.has(path)) continue;
     unread.set(path, reason ?? "missing");
   }
   for (const path of head.strayLinks) if (!base.strayLinks.has(path)) unread.set(path, "unsafe-path");

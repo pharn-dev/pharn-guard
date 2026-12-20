@@ -159,8 +159,8 @@ export function touchedPaths(diff: readonly DiffFile[]): Set<string> {
  * is read on both sides too. `beside`, read at HEAD under caps of
  * their own (`DEPENDENCY_BESIDE_LIMITS`), are the untouched package.json beside a changed yarn.lock (its `resolutions`)
  * and every `.yarnrc.yml` of the repository, whatever the diff touches: one can give yarn's lockfile a name no other file
- * shows (see yarnRc.ts), and every tracked lockfile that is a symbolic link (`isLink`), whose text is then its target (see
- * lockfileLinks.ts). Absent when none. Each list is de-duplicated and sorted.
+ * shows (see yarnRc.ts), and every tracked manifest, lockfile and `pnpm-workspace.yaml` that is a symbolic link (`isLink`),
+ * whose text is then its target (see lockfileLinks.ts). Absent when none. Each list is de-duplicated and sorted.
  */
 export function selectDependencyPaths(
   diff: readonly DiffFile[],
@@ -169,7 +169,10 @@ export function selectDependencyPaths(
 ): { base: string[]; head: string[]; beside?: string[] } {
   const base = new Set<string>();
   const head = new Set<string>();
-  const isBeside = (path: string) => isYarnRc(path) || (isLink(path) && classifyDependencyFile(path)?.role === "lock");
+  const isBeside = (path: string) => {
+    const kind = classifyDependencyFile(path) ?? settingsKind(path);
+    return isYarnRc(path) || (isLink(path) && kind !== null && kind.format !== "requirements");
+  };
   const beside = new Set<string>(diff.length === 0 ? [] : repoFiles.filter(isBeside));
   const tracked = new Set(repoFiles);
   const isNew = newPaths(diff);

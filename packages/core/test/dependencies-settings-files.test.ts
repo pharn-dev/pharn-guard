@@ -82,7 +82,9 @@ describe("yarn catalogs", () => {
       "foo@npm:^1.0.0",
       "foo@npm:1.0.0",
     ]);
-    expect(names(change(was, named))).toEqual(["evil"]);
+    // An entry nobody uses changes no yarn.lock, which is then not read: its name is not sent.
+    expect(names(change(was, named))).toEqual([]);
+    expect(names(change(was, { ...named, "yarn.lock": `${named["yarn.lock"]}\n` }))).toEqual(["evil"]);
   });
 
   it("is D05 for a source off the registries and for a value yarn fills in, at the entry's line", () => {
@@ -223,5 +225,25 @@ describe("the readers of settings files", () => {
       expect(growth.ratio, growth.detail).toBeLessThan(8);
       expect(threadCpuMs() - start).toBeLessThan(15_000);
     }
+  });
+});
+
+describe("what the second review found in the settings files", () => {
+  const RC = ".yarnrc.yml";
+  it("sends no catalog name while the yarn.lock it governs is not read", () => {
+    const lock = berry([
+      "corp-ui@npm:^1.0.0",
+      "corp-ui@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fc.tgz",
+    ]);
+    const base = { "package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" } }), "yarn.lock": lock };
+    const head = { ...base, [RC]: "catalog:\n  corp-ui: ^1.0.0\n  fresh: ^1.0.0\n" };
+    expect(names(change(base, head))).toEqual([]);
+    expect(names(change(base, { ...head, "yarn.lock": `${lock}\n` }))).toEqual(["fresh"]);
+  });
+
+  it("passes over the options of a catalog plugin, which no catalog of yarn holds", () => {
+    const read = (text: string) => parseYarnCatalogs(text)?.deps.map((dep) => dep.key) ?? null;
+    expect(read("catalogs:\n  options:\n    default: [stable]\n  stable:\n    foo: ^1\n")).toEqual(["stable\u0000foo"]);
+    expect(read("catalogs:\n  stable:\n    foo: ^1\n    bar: [x]\n")).toBeNull();
   });
 });

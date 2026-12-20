@@ -33495,7 +33495,10 @@ function touchedPaths(diff) {
 function selectDependencyPaths(diff, repoFiles, isLink = () => false) {
   const base = /* @__PURE__ */ new Set();
   const head = /* @__PURE__ */ new Set();
-  const isBeside = (path) => isYarnRc(path) || isLink(path) && classifyDependencyFile(path)?.role === "lock";
+  const isBeside = (path) => {
+    const kind = classifyDependencyFile(path) ?? settingsKind(path);
+    return isYarnRc(path) || isLink(path) && kind !== null && kind.format !== "requirements";
+  };
   const beside = new Set(diff.length === 0 ? [] : repoFiles.filter(isBeside));
   const tracked = new Set(repoFiles);
   const isNew = newPaths(diff);
@@ -33754,14 +33757,18 @@ function recordsDependency(lock, rel, dep) {
 // ../core/src/dependencies/lockfileLinks.ts
 var MAX_HOPS = 40;
 var MAX_TARGET = 4096;
-var isLockfile = (path) => classifyDependencyFile(path)?.role === "lock";
+var MAX_SEGMENTS = 2e4;
+function isLinkJudged(path) {
+  const kind = classifyDependencyFile(path) ?? settingsKind(path);
+  return kind !== null && kind.format !== "requirements" && kind.format !== "yarn-settings";
+}
 function followLink(link2, targetOf) {
   const through = [];
   let at = [];
-  let left = link2.split("/");
-  while (left.length > 0) {
-    const name = left[0];
-    left = left.slice(1);
+  const left = link2.split("/").reverse();
+  for (let read2 = 0; left.length > 0; read2++) {
+    if (read2 > MAX_SEGMENTS) return "unknown";
+    const name = left.pop();
     if (name === "" || name === ".") continue;
     if (name === "..") {
       if (at.pop() === void 0) return "outside";
@@ -33776,25 +33783,27 @@ function followLink(link2, targetOf) {
     if (through.length > MAX_HOPS || target.length > MAX_TARGET || target.includes("\uFFFD")) return "unknown";
     if (target.startsWith("/")) return "outside";
     at = dirOf(path) === "" ? [] : dirOf(path).split("/");
-    left = [...target.split("/"), ...left];
+    const parts = target.split("/");
+    for (let i = parts.length - 1; i >= 0; i--) left.push(parts[i]);
   }
   return { end: at.join("/"), through };
 }
 function changedLinkedLockfiles(diff, head) {
   if ("unavailable" in head) return [];
   const links = new Map(head.files.flatMap((file) => file.link === true ? [[file.path, file.text]] : []));
-  const lockfiles = [...links.keys()].filter(isLockfile);
-  if (lockfiles.length === 0) return [];
   const touched = touchedPaths(diff);
-  return lockfiles.filter((path) => {
+  const dropped = head.dropped.filter((drop) => drop.link === true && isLinkJudged(drop.path));
+  const linked = [...links.keys()].filter(isLinkJudged);
+  const formatOf = (path) => (classifyDependencyFile(path) ?? settingsKind(path))?.format;
+  const behind = linked.filter((path) => {
     if (touched.has(path)) return false;
     const followed = followLink(path, (at) => links.get(at) ?? null);
     if (followed === "outside") return false;
     if (followed === "unknown" || "unread" in followed) return true;
     if (followed.through.some((link2) => touched.has(link2))) return true;
-    const isJudged = classifyDependencyFile(followed.end)?.format === classifyDependencyFile(path)?.format;
-    return touched.has(followed.end) && !isJudged;
+    return touched.has(followed.end) && formatOf(followed.end) !== formatOf(path);
   });
+  return [...behind, ...dropped.map((drop) => drop.path).filter((path) => !touched.has(path))];
 }
 
 // ../core/src/policy/settings/json.ts
@@ -34722,7 +34731,7 @@ function checkIncompleteMessage(unread) {
   return {
     level: unread.every((file) => file.reason === "unavailable") ? "warn" : "error",
     code: "DEPENDENCY_CHECK_INCOMPLETE",
-    text: `${n} manifest or lockfile ${plural(n, "file", "files")} could not be read, so dependency safety did not check ${plural(n, "it", "them")}: ${named}${more > 0 ? `, +${more} more` : ""}.${unread.some((file) => isYarnRc(file.path)) ? " A `.yarnrc.yml` named here gives yarn's lockfile another name, or may: keep the lockfile in `yarn.lock`, the only name the check reads, and each entry of a catalog on a line of its own." : ""}${unread.some((file) => file.linked) ? " A lockfile named here is a symbolic link, and this change edits what it leads to: commit the lockfile itself under its own name." : ""}`
+    text: `${n} manifest or lockfile ${plural(n, "file", "files")} could not be read, so dependency safety did not check ${plural(n, "it", "them")}: ${named}${more > 0 ? `, +${more} more` : ""}.${unread.some((file) => isYarnRc(file.path)) ? " A `.yarnrc.yml` named here gives yarn's lockfile another name, or may: keep the lockfile in `yarn.lock`, the only name the check reads, and each entry of a catalog on a line of its own." : ""}${unread.some((file) => file.linked) ? " A manifest, lockfile or settings file named here is a symbolic link, and the check does not read what it leads to: commit the file itself under its own name." : ""}`
   };
 }
 
@@ -35271,9 +35280,11 @@ function pnpmSource(key, resolution) {
   if (path === null) return source;
   return { kind: "file", text: source.kind === "url" ? `${path} ${source.text}` : path };
 }
-function fileOf2(key, { name, version: version2 }, source) {
+function fileOf2(key, { name, version: version2 }, source, hasArchive) {
   if (isToolKey(key)) return { hashOptional: true };
-  if (source.kind === "url" && !source.allowed) return { hashed: source.text };
+  if (source.kind === "url" && !source.allowed) {
+    return { hashed: hasArchive ? source.text : `${source.text} ${name}@${version2}` };
+  }
   if (source.kind !== "registry" && source.kind !== "url") return {};
   return /^[^/@]+\//.test(key) ? {} : { hashed: `${name}@${version2}` };
 }
@@ -35330,12 +35341,13 @@ function toolArchives(key, resolution) {
   return archives;
 }
 function swappedPackage(name, specifier, version2) {
-  if (/[:/]/.test(specifier) || /^[a-z][a-z\d+.-]*:/i.test(version2)) return null;
+  const asked = /^npm:/i.test(specifier.trim()) ? npmAliasTarget(specifier) : /[:/]/.test(specifier) ? null : name;
+  if (asked === null || /^[a-z][a-z\d+.-]*:/i.test(version2)) return null;
   const paren = version2.indexOf("(");
   const id = paren === -1 ? version2 : version2.slice(0, paren);
   if (/^\d/.test(id)) return null;
   const installed = pnpmKeyParts(id).name;
-  return installed === null || installed === name ? null : installed;
+  return installed === null || installed === asked ? null : installed;
 }
 var MAX_DIRECTORY = 4096;
 function plainDirectory(from, path) {
@@ -35549,7 +35561,7 @@ function parsePnpmLock(text) {
         ...named,
         integrity: resolution?.get("integrity")?.value ?? null,
         source,
-        ...fileOf2(key, named, source),
+        ...fileOf2(key, named, source, resolution?.has("tarball") === true),
         ...artifacts.length === 0 ? {} : { artifacts },
         line: node.line
       });
@@ -35561,7 +35573,7 @@ function parsePnpmLock(text) {
       if (packages.has(packageKey)) continue;
       const source = pnpmSource(packageKey, null);
       const named = pnpmKeyParts(packageKey);
-      const file = fileOf2(packageKey, named, source);
+      const file = fileOf2(packageKey, named, source, false);
       entries.push({ key, ...named, integrity: null, source, ...file, line: node.line });
     }
   }
@@ -36614,7 +36626,7 @@ function includesOf(text) {
   return [...readAsPip(body, true)?.includes ?? [], ...readAsUv(body, true).includes];
 }
 function setuptoolsIncludes(text) {
-  if (!(text.includes("setuptools") && text.includes("dynamic"))) return [];
+  if (!(text.includes("setuptools") && text.includes("dynamic")) && !/\\[uU]/.test(text)) return [];
   const doc = parseTomlDocument(text);
   if (doc === null) return null;
   const dynamic = tableAt(doc.root, ["tool", "setuptools", "dynamic"]);
@@ -36990,7 +37002,7 @@ function requirementGraph(diff, repoFiles, sources, memo2 = { includes: /* @__PU
   }
   const unread = /* @__PURE__ */ new Map();
   for (const [path, reason] of head.unread) {
-    if (reason === null && isPyproject(path) && !touched.has(path)) continue;
+    if ((reason === null || reason === "unparsable") && isPyproject(path) && !touched.has(path)) continue;
     unread.set(path, reason ?? "missing");
   }
   for (const path of head.strayLinks) if (!base.strayLinks.has(path)) unread.set(path, "unsafe-path");
@@ -37390,6 +37402,7 @@ function parseYarnCatalogs(text) {
   for (const [catalog, node] of catalogs) {
     const entries = entriesOf(node);
     if (entries === null) return null;
+    if (catalog !== "" && entries.size > 0 && [...entries.values()].every((entry) => !isText(entry))) continue;
     for (const [name, entry] of entries) {
       if (!isText(entry)) return null;
       const dep = npmDependency(name, entry.value, "catalog", entry.line, catalogKey(catalog, name));
@@ -37863,6 +37876,11 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     const kind = classifyDependencyFile(file.path);
     if (kind === null) continue;
     if (kind.format === "requirements" && linked.has(file.path) && !("unavailable" in sources.head)) continue;
+    if (linked.has(file.path)) {
+      analysis.unread.set(file.path, "unsafe-path");
+      analysis.unreadLinks.add(file.path);
+      continue;
+    }
     const head = read2("head", file.path, kind);
     if (head === null) continue;
     if (kind.role === "lock") excludeFromLookups(kind.ecosystem, head);
@@ -37931,8 +37949,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       deps.push(...(was?.deps ?? []).filter((dep) => dep.section === PACKAGE_EXTENSIONS));
     }
     manifest(path, kind, { ecosystem: "npm", deps, indexes: [] }, head);
-    const lock = joinPath(dirOf(path), PNPM_LOCKFILE);
-    if (kind.format === "pnpm-settings" && tracked.has(lock) && !touched.has(lock)) {
+    const lockfiles = kind.format === "pnpm-settings" ? [joinPath(dirOf(path), PNPM_LOCKFILE)] : [...tracked].filter((lock) => classifyDependencyFile(lock)?.format === "yarn" && appliesTo(path, lock));
+    if (lockfiles.some((lock) => tracked.has(lock) && !touched.has(lock))) {
       analysis.added = analysis.added.filter((added) => added.path !== path);
     }
   }
@@ -38324,6 +38342,13 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
           entryNames2(eco, entry)
         )
       );
+    }
+    for (const entry of changes.sourceNew) {
+      const isUrl = entry.source.kind === "url" && head.format === "package-lock";
+      const asked = isUrl ? publicUrlPackage(eco, entry.source.text) : null;
+      if (asked === null || asked === entry.name) continue;
+      const detail = "the lockfile installs another package than the one the project asks for";
+      analysis.signals.push(signal("D04", eco, path, entry.line, detail, nameFields(eco, entry.name, null)));
     }
     if (head.entries.some((entry) => entry.unlisted !== void 0)) {
       const before = { lock: base, isReplaced: replacedAt("base", file.oldPath, base) };
@@ -59321,12 +59346,18 @@ async function readLockfileLinks(deps, options) {
   const { links, revisions, sources } = options;
   if (links === null || "unavailable" in sources.head) return sources;
   const known2 = new Map(sources.head.files.flatMap((file) => file.link ? [[file.path, file.text]] : []));
-  const lockfiles = [...known2.keys()].filter(isLockfile);
+  const lockfiles = [...known2.keys()].filter(isLinkJudged);
   const targets = new Map(known2);
   const targetOf = (path) => links.get(path) === "symlink" ? targets.get(path) : null;
+  let open3 = lockfiles;
   const missing = () => {
-    const followed = lockfiles.map((path) => followLink(path, targetOf));
-    return [...new Set(followed.flatMap((to) => typeof to === "object" && "unread" in to ? [to.unread] : []))];
+    const wanted2 = /* @__PURE__ */ new Map();
+    for (const path of open3) {
+      const to = followLink(path, targetOf);
+      if (typeof to === "object" && "unread" in to) wanted2.set(path, to.unread);
+    }
+    open3 = [...wanted2.keys()];
+    return [...new Set(wanted2.values())];
   };
   let wanted = missing();
   for (let reads = 0; wanted.length > 0 && reads < MAX_READS; reads++) {
@@ -60721,7 +60752,7 @@ async function readRequirementIncludes(deps, options) {
   const marked = (side) => "unavailable" in side ? side : {
     files: side.files.map((file) => isLink(file.path) ? { ...file, link: true } : file),
     dropped: side.dropped.map(
-      (drop) => links.get(drop.path) === "submodule" ? { ...drop, submodule: true } : drop
+      (drop) => links.get(drop.path) === "submodule" ? { ...drop, submodule: true } : isLink(drop.path) ? { ...drop, link: true } : drop
     )
   };
   const decode = (bytes, path) => isLink(path) ? Buffer.from(bytes).toString("utf8") : decodeRequirementsText(bytes);

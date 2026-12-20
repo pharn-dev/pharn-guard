@@ -3,7 +3,7 @@ import {
   DEPENDENCY_BESIDE_LIMITS,
   type DiffLinkMode,
   followLink,
-  isLockfile,
+  isLinkJudged,
   type TestSources,
 } from "@pharn-guard/core";
 import type { GitBatchDeps } from "./gitBlobs.js";
@@ -27,12 +27,19 @@ export async function readLockfileLinks(
   const { links, revisions, sources } = options;
   if (links === null || "unavailable" in sources.head) return sources;
   const known = new Map(sources.head.files.flatMap((file) => (file.link ? [[file.path, file.text] as const] : [])));
-  const lockfiles = [...known.keys()].filter(isLockfile);
+  const lockfiles = [...known.keys()].filter(isLinkJudged);
   const targets = new Map(known);
   const targetOf = (path: string) => (links.get(path) === "symlink" ? targets.get(path) : null);
+  // Each round follows only the files whose way was not known to its end in the one before.
+  let open = lockfiles;
   const missing = () => {
-    const followed = lockfiles.map((path) => followLink(path, targetOf));
-    return [...new Set(followed.flatMap((to) => (typeof to === "object" && "unread" in to ? [to.unread] : [])))];
+    const wanted = new Map<string, string>();
+    for (const path of open) {
+      const to = followLink(path, targetOf);
+      if (typeof to === "object" && "unread" in to) wanted.set(path, to.unread);
+    }
+    open = [...wanted.keys()];
+    return [...new Set(wanted.values())];
   };
   let wanted = missing();
   for (let reads = 0; wanted.length > 0 && reads < MAX_READS; reads++) {
