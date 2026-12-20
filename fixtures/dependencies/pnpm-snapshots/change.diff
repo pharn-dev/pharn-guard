@@ -1,0 +1,226 @@
+diff --git a/as-written/pnpm-lock.yaml b/as-written/pnpm-lock.yaml
+index 5ddb6388..1e49374b 100644
+--- a/as-written/pnpm-lock.yaml
++++ b/as-written/pnpm-lock.yaml
+@@ -11,8 +11,18 @@ importers:
+       left-pad:
+         specifier: 1.0.0
+         version: 1.0.0
++      node:
++        specifier: runtime:24.6.0
++        version: runtime:24.6.0
+ 
+-  "apps/my\_app": {}
++  "apps/my\_app":
++    dependencies:
++      '@demo/lib':
++        specifier: workspace:*
++        version: link:../../packages/lib
++      right-pad:
++        specifier: 1.0.0
++        version: 1.0.0
+ 
+   packages/lib: {}
+ 
+@@ -21,6 +31,32 @@ packages:
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
++  node@runtime:24.6.0:
++    resolution:
++      type: variations
++      variants:
++        - resolution:
++            archive: tarball
++            bin: bin/node
++            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            type: binary
++            url: https://nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64.tar.gz
++          targets:
++            - cpu: x64
++              os: linux
++    version: 24.6.0
++    hasBin: true
++
++  right-pad@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==, tarball: https://registry.npmjs.org/right-pad/-/right-pad-1.0.0.tgz}
++    engines: {node: '>=18'}
++    cpu: [arm64, x64]
++    deprecated: "gone \e now"
++
+ snapshots:
+ 
+   left-pad@1.0.0: {}
++
++  node@runtime:24.6.0: {}
++
++  right-pad@1.0.0: {}
+diff --git a/beside-package/pnpm-lock.yaml b/beside-package/pnpm-lock.yaml
+index 181d1afc..7944f653 100644
+--- a/beside-package/pnpm-lock.yaml
++++ b/beside-package/pnpm-lock.yaml
+@@ -8,15 +8,24 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: 1.0.0
++        version: 1.0.0(left-pad@1.0.0)
+       left-pad:
+         specifier: 1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  evil-pkg@1.0.0:
++    engines: {node: '>=18'}
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  evil-pkg@1.0.0(left-pad@1.0.0):
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==, tarball: https://files.example/evil-pkg-1.0.0.tgz}
++
+   left-pad@1.0.0: {}
+diff --git a/control/pnpm-lock.yaml b/control/pnpm-lock.yaml
+index 181d1afc..90b482e2 100644
+--- a/control/pnpm-lock.yaml
++++ b/control/pnpm-lock.yaml
+@@ -8,15 +8,35 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: 1.0.0
++        version: 1.0.0(left-pad@1.0.0)
+       left-pad:
+         specifier: 1.0.0
+         version: 1.0.0
++      patched:
++        specifier: 1.0.0
++        version: 1.0.0(patch_hash=abc)
+ 
+ packages:
+ 
++  evil-pkg@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++    peerDependencies:
++      left-pad: '*'
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
++  patched@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++
+ snapshots:
+ 
++  evil-pkg@1.0.0(left-pad@1.0.0):
++    dependencies:
++      left-pad: 1.0.0
++
+   left-pad@1.0.0: {}
++
++  patched@1.0.0(patch_hash=abc): {}
+diff --git a/file-package/pnpm-lock.yaml b/file-package/pnpm-lock.yaml
+index 181d1afc..db880c9c 100644
+--- a/file-package/pnpm-lock.yaml
++++ b/file-package/pnpm-lock.yaml
+@@ -8,15 +8,24 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: 1.0.0
++        version: file:vendor/evil-pkg.tgz
+       left-pad:
+         specifier: 1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  evil-pkg@file:vendor/evil-pkg.tgz:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++    version: 1.0.0
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  evil-pkg@file:vendor/evil-pkg.tgz: {}
++
+   left-pad@1.0.0: {}
+diff --git a/file-snapshot/pnpm-lock.yaml b/file-snapshot/pnpm-lock.yaml
+index 181d1afc..f8933cd5 100644
+--- a/file-snapshot/pnpm-lock.yaml
++++ b/file-snapshot/pnpm-lock.yaml
+@@ -8,6 +8,9 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: 1.0.0
++        version: file:vendor/evil-pkg
+       left-pad:
+         specifier: 1.0.0
+         version: 1.0.0
+@@ -19,4 +22,6 @@ packages:
+ 
+ snapshots:
+ 
++  evil-pkg@file:vendor/evil-pkg: {}
++
+   left-pad@1.0.0: {}
+diff --git a/only-snapshot/pnpm-lock.yaml b/only-snapshot/pnpm-lock.yaml
+index 181d1afc..1b46ae78 100644
+--- a/only-snapshot/pnpm-lock.yaml
++++ b/only-snapshot/pnpm-lock.yaml
+@@ -8,6 +8,9 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: 1.0.0
++        version: 1.0.0
+       left-pad:
+         specifier: 1.0.0
+         version: 1.0.0
+@@ -19,4 +22,7 @@ packages:
+ 
+ snapshots:
+ 
++  evil-pkg@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==, tarball: https://files.example/evil-pkg-1.0.0.tgz}
++
+   left-pad@1.0.0: {}
+diff --git a/typed-package/pnpm-lock.yaml b/typed-package/pnpm-lock.yaml
+index 181d1afc..01869da1 100644
+--- a/typed-package/pnpm-lock.yaml
++++ b/typed-package/pnpm-lock.yaml
+@@ -8,15 +8,23 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: 1.0.0
++        version: 1.0.0
+       left-pad:
+         specifier: 1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  evil-pkg@1.0.0:
++    resolution: {directory: vendor/evil-pkg, tarball: https://registry.npmjs.org/evil-pkg/-/evil-pkg-1.0.0.tgz, type: directory}
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  evil-pkg@1.0.0: {}
++
+   left-pad@1.0.0: {}

@@ -34513,16 +34513,47 @@ function parseNpmLock(text) {
 }
 
 // ../core/src/dependencies/pnpmLock.ts
+var ESCAPES2 = /* @__PURE__ */ new Map([
+  ["0", "\0"],
+  ["a", "\x07"],
+  ["b", "\b"],
+  ["t", "	"],
+  ["	", "	"],
+  ["n", "\n"],
+  ["v", "\v"],
+  ["f", "\f"],
+  ["r", "\r"],
+  ["e", "\x1B"],
+  [" ", " "],
+  ['"', '"'],
+  ["/", "/"],
+  ["\\", "\\"],
+  ["N", "\x85"],
+  ["_", "\xA0"],
+  ["L", "\u2028"],
+  ["P", "\u2029"]
+]);
+function decodeEscapes(text) {
+  if (!text.includes("\\")) return text;
+  let known2 = true;
+  const decoded = text.replace(
+    /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|(.?))/gs,
+    (_escape, x, u, long, letter) => {
+      const hex = x ?? u ?? long;
+      const code2 = hex === void 0 ? 0 : Number.parseInt(hex, 16);
+      const out = hex === void 0 ? ESCAPES2.get(letter ?? "") : code2 > 1114111 ? void 0 : String.fromCodePoint(code2);
+      if (out === void 0) known2 = false;
+      return out ?? "";
+    }
+  );
+  return known2 ? decoded : null;
+}
 function unquoteScalar(text) {
   const value = text.trim();
   if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
   if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-    try {
-      const decoded = JSON.parse(value);
-      return typeof decoded === "string" ? decoded : value.slice(1, -1);
-    } catch {
-      return value.slice(1, -1);
-    }
+    const inner = value.slice(1, -1);
+    return decodeEscapes(inner) ?? inner;
   }
   return value;
 }
@@ -34568,10 +34599,21 @@ function splitKey(content) {
   return null;
 }
 var NOT_WRITTEN = /* @__PURE__ */ new Set(["*", "&", "!", "|", ">", "%", "@", "`"]);
-function plainKeyAllowed(written, key) {
-  if (written.startsWith("'") || written.startsWith('"')) return true;
+function keyAllowed(written, key) {
+  if (key === "<<" || key === "__proto__") return false;
+  if (written.startsWith("'")) return true;
+  if (written.startsWith('"')) return decodeEscapes(written.slice(1, closingQuote2(written, 0))) !== null;
   const first = key[0];
-  return !NOT_WRITTEN.has(first) && first !== "?" && first !== "{" && first !== "[" && key !== "<<";
+  return !NOT_WRITTEN.has(first) && first !== "?" && first !== "{" && first !== "[";
+}
+var MAX_INLINE_KEY = 1024;
+function explicitKey(written) {
+  if (written.length <= MAX_INLINE_KEY || /^[-?]/.test(written) && isBlank7(written[1])) return null;
+  const value = blockValue(written, 0);
+  if (value === null || !value.closed || value.children !== null || written.startsWith("[")) return null;
+  const quoted = written.startsWith("'") || written.startsWith('"');
+  const end = quoted ? closingQuote2(written, 0) + 1 : value.value.length;
+  return end === written.length && keyAllowed(written, value.value) ? value.value : null;
 }
 function restIsComment(text, from) {
   let i = from;
@@ -34599,8 +34641,8 @@ function scanFlow2(text, commas) {
     const wasQuoted = quoted;
     quoted = false;
     if (ch === "{" || ch === "[") {
+      if (!scalarStart) return -1;
       open3.push(CLOSER[ch]);
-      scalarStart = true;
     } else if (ch === "}" || ch === "]") {
       if (open3.pop() !== ch) return -1;
       if (open3.length === 0) return i + 1;
@@ -34610,6 +34652,8 @@ function scanFlow2(text, commas) {
       scalarStart = true;
     } else if (ch === ":" && (wasQuoted || i + 1 === text.length || isBlank7(text[i + 1]))) {
       scalarStart = true;
+    } else if (ch === ":" && "{}[],".includes(text[i + 1])) {
+      return -1;
     } else {
       PLAIN_RUN.lastIndex = i + 1;
       if (PLAIN_RUN.test(text)) i = PLAIN_RUN.lastIndex - 1;
@@ -34636,7 +34680,7 @@ function flowMap(text, end, commas, line) {
       return null;
     }
     const pair = splitKey(part);
-    if (pair === null || !plainKeyAllowed(part, pair.key) || children.has(pair.key)) return null;
+    if (pair === null || !keyAllowed(part, pair.key) || children.has(pair.key)) return null;
     const value = flowScalar(pair.value);
     if (value === null) return null;
     children.set(pair.key, { value, line, children: null });
@@ -34727,10 +34771,9 @@ function parseYamlTree(text, lineOffset = 0) {
       itemIndent += next;
       rest = after;
     } else if (rest === "?" || rest.startsWith("? ")) {
-      const written = rest.slice(1).trim();
-      const key = written.startsWith("[") ? null : blockValue(written, i + 1);
-      if (key === null || !key.closed || key.children !== null) return null;
-      explicit = { key: key.value, indent: itemIndent, line: i + 1 };
+      const key = explicitKey(rest.slice(1).trim());
+      if (key === null) return null;
+      explicit = { key, indent: itemIndent, line: i + 1 };
       continue;
     }
     const pair = splitKey(rest);
@@ -34740,7 +34783,7 @@ function parseYamlTree(text, lineOffset = 0) {
       stack[stack.length - 1].closed = true;
       continue;
     }
-    if (!plainKeyAllowed(rest, pair.key)) return null;
+    if (!keyAllowed(rest, pair.key)) return null;
     const parent = parentAt(itemIndent);
     if (parent === null) return null;
     if (parent.children === null) parent.children = /* @__PURE__ */ new Map();
@@ -34767,6 +34810,7 @@ function importerSpecs(node) {
   return specs;
 }
 var LINK = "link:";
+var FILE = "file:";
 var isUnread = (node) => node !== void 0 && node.children === null && node.value !== "";
 function importerLinks(node, unlinked) {
   const links = /* @__PURE__ */ new Map();
@@ -34792,28 +34836,62 @@ function pnpmKeyParts(key) {
   const underscore = version2.indexOf("_");
   return { name: text.slice(0, slash), version: underscore === -1 ? version2 : version2.slice(0, underscore) };
 }
-function pnpmSource(resolution) {
-  if (resolution === null) return { kind: "registry" };
-  const tarball = resolution.get("tarball")?.value;
-  if (tarball !== void 0) return sourceOfResolved(tarball);
-  const type = resolution.get("type")?.value;
-  const repo = resolution.get("repo")?.value;
-  if (type === "git" || repo !== void 0) return { kind: "git", text: repo ?? "" };
-  const directory = resolution.get("directory")?.value;
-  if (type === "directory" || directory !== void 0) return { kind: "file", text: directory ?? "" };
-  return { kind: "registry" };
+function packageKeyOf(key) {
+  if (!key.endsWith(")")) return key;
+  let open3 = 0;
+  for (let i = key.length - 1; i >= 0; i--) {
+    if (key[i] === ")") open3++;
+    else if (key[i] === "(") open3--;
+    else if (open3 === 0) return key.slice(0, i + 1);
+  }
+  return key;
 }
-var SOURCE_KEYS = ["tarball", "type", "repo", "directory"];
-function readableResolution(node) {
+function filePathOf(key) {
+  const id = packageKeyOf(key);
+  if (id.startsWith(FILE)) return id;
+  const at = id.indexOf(`@${FILE}`);
+  return at === -1 ? null : id.slice(at + 1);
+}
+function pnpmSource(key, resolution) {
+  const source = resolutionSource(key, resolution);
+  if (source.kind === "git" || source.kind === "file") return source;
+  const path = filePathOf(key);
+  if (path === null) return source;
+  return { kind: "file", text: source.kind === "url" ? `${path} ${source.text}` : path };
+}
+function resolutionSource(key, resolution) {
+  const field = (name) => resolution?.get(name)?.value;
+  const type = field("type");
+  const repo = field("repo");
+  if (type === "git" || repo !== void 0) return { kind: "git", text: repo ?? "" };
+  const directory = field("directory");
+  if (type === "directory" || directory !== void 0) return { kind: "file", text: directory ?? "" };
+  if (type === "binary" && !isToolKey(key)) return sourceOfResolved(field("url") ?? "");
+  const archive = field("tarball") ?? field("registry");
+  return archive === void 0 ? { kind: "registry" } : sourceOfResolved(archive);
+}
+function isToolKey(key) {
+  return /^(?:runtime|tool|aqua|gh-release|crate):/.test(pnpmKeyParts(key).version ?? "");
+}
+function typeReadable(key, type) {
+  return ["git", "directory", "binary"].includes(type) || type.startsWith("custom:") || isToolKey(key);
+}
+var RESOLUTION_KEYS = ["tarball", "type", "repo", "directory", "url", "registry", "integrity"];
+function readableResolution(key, node) {
   if (node === void 0) return null;
   if (node.children === null) return void 0;
-  for (const key of SOURCE_KEYS) {
-    const field = node.children.get(key);
+  for (const name of RESOLUTION_KEYS) {
+    const field = node.children.get(name);
     if (field === void 0) continue;
     if (field.children !== null || field.value === "" || field.value.startsWith("{") || field.value.startsWith("["))
       return void 0;
   }
-  return node.children;
+  const type = node.children.get("type")?.value;
+  return type === void 0 || typeReadable(key, type) ? node.children : void 0;
+}
+function contradictsKey(key, version2) {
+  const own = /^(?:@[^/@]+\/)?[^/@]+@(\d+\.\d+\.\d+(?:[-+][^(]*)?)(?:\(|$)/.exec(key)?.[1];
+  return own !== void 0 && version2 !== void 0 && version2 !== own;
 }
 function pnpmDocuments(text) {
   const body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
@@ -34831,6 +34909,13 @@ function pnpmDocuments(text) {
   }
   return [{ text: body, lineOffset: 0 }];
 }
+function sectionOf(root, name) {
+  const node = root.get(name);
+  if (node === void 0) return /* @__PURE__ */ new Map();
+  const entries = node.children;
+  return entries === null || [...entries.values()].some((entry) => entry.children === null) ? null : entries;
+}
+var KNOWN_VERSION = /^[5-9](?!\d)/;
 function parsePnpmLock(text) {
   const documents = [];
   for (const document2 of pnpmDocuments(text)) {
@@ -34854,6 +34939,8 @@ function parsePnpmLock(text) {
   };
   const entries = [];
   for (const root of documents) {
+    const version2 = root.get("lockfileVersion");
+    if (version2 !== void 0 && !KNOWN_VERSION.test(version2.value)) return null;
     const listed2 = root.get("importers")?.children;
     if (listed2 !== void 0 && listed2 !== null) {
       for (const [dir, node] of listed2) {
@@ -34863,19 +34950,30 @@ function parsePnpmLock(text) {
     } else {
       addImporter("", root);
     }
-    for (const [key, node] of root.get("packages")?.children ?? /* @__PURE__ */ new Map()) {
+    const packages = sectionOf(root, "packages");
+    const snapshots = sectionOf(root, "snapshots");
+    if (packages === null || snapshots === null) return null;
+    for (const [key, node] of packages) {
       const fields = node.children;
       const parts = pnpmKeyParts(key);
-      const resolution = readableResolution(fields?.get("resolution"));
-      if (resolution === void 0) return null;
+      const resolution = readableResolution(key, fields?.get("resolution"));
+      const version3 = fields?.get("version")?.value;
+      if (resolution === void 0 || contradictsKey(key, version3)) return null;
       entries.push({
         key,
         name: fields?.get("name")?.value ?? parts.name,
-        version: fields?.get("version")?.value ?? parts.version,
+        version: version3 ?? parts.version,
         integrity: resolution?.get("integrity")?.value ?? null,
-        source: pnpmSource(resolution),
+        source: pnpmSource(key, resolution),
         line: node.line
       });
+    }
+    for (const [key, node] of snapshots) {
+      if (node.children?.has("resolution") || node.children?.has("version")) return null;
+      const packageKey = packageKeyOf(key);
+      if (packages.has(packageKey)) continue;
+      const source = pnpmSource(packageKey, null);
+      entries.push({ key, ...pnpmKeyParts(packageKey), integrity: null, source, line: node.line });
     }
   }
   return {
@@ -34893,7 +34991,7 @@ function parsePnpmLock(text) {
 
 // ../core/src/dependencies/toml.ts
 var MAX_DEPTH2 = 32;
-var ESCAPES2 = { '"': '"', "\\": "\\", n: "\n", t: "	", r: "\r", b: "\b", f: "\f" };
+var ESCAPES3 = { '"': '"', "\\": "\\", n: "\n", t: "	", r: "\r", b: "\b", f: "\f" };
 var TomlError = class extends Error {
 };
 var isBare = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "_" || c === "-";
@@ -34946,7 +35044,7 @@ function parseTomlDocument(text, origins) {
       pos += 2 + size2;
       return String.fromCodePoint(code2);
     }
-    const mapped = (next === void 0 ? void 0 : ESCAPES2[next]) ?? fail2();
+    const mapped = (next === void 0 ? void 0 : ESCAPES3[next]) ?? fail2();
     pos += 2;
     return mapped;
   };

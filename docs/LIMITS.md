@@ -2701,9 +2701,10 @@ A change in one of these is not checked. Review it by hand.
   `pip.conf` and `PIP_INDEX_URL`. pnpm records no registry host for a registry package, so a private registry set only
   in `.npmrc` is invisible to D05.
 - **`pnpm-workspace.yaml` overrides** (pnpm 10) and **`package.json` `bundleDependencies`.**
-- **A pnpm resolution of another type.** The source is read from `tarball`, `type`, `repo` and `directory` only. A
-  resolution pnpm knows of another type (`binary` or `variations`, for a `runtime:` dependency such as Node.js) is
-  taken as the registry, and its `url` is not judged.
+- **A pnpm resolution of a tool or a custom type.** A tool pnpm downloads itself, such as Node.js (a package key with
+  `runtime:`, `tool:`, `aqua:`, `gh-release:` or `crate:`), is taken as the registry when its resolution is a `binary` or
+  `variations`, and its `url` is not judged. So is a `custom:` type, which only a fetcher in the repository's
+  `.pnpmfile.cjs` installs. For any other package the `url` of a `binary` is judged like a `tarball`.
 
 What the check does read, and how it judges it:
 
@@ -2792,10 +2793,16 @@ What the check does read, and how it judges it:
 - **pnpm-lock.yaml is read as the YAML pnpm writes.** Block mappings, one-line flow mappings and sequences, block
   sequences, plain and quoted scalars and comments are read, with any spaces or tabs before or after a key's colon, as
   js-yaml (which pnpm loads the lockfile with) reads them. An anchor, alias, tag, block scalar or `<<` merge key, a
-  value on the line after its key, a flow collection across lines, a key given twice in one mapping, a tab in the
-  indentation, a document marker past pnpm 10's env document, or a `resolution` whose `tarball`, `type`, `repo` or
-  `directory` is not a plain string makes the file unread (`unparsable`), even where pnpm would install from it: pnpm
-  never writes these, so a lockfile that has one was edited by hand.
+  value on the line after its key, a flow collection across lines, a plain key in a one-line mapping with no space
+  after its colon, an explicit `?` key of 1024 characters or less, a `__proto__` key, a key given twice in one mapping,
+  a tab in the indentation, a document marker past pnpm 10's env document, a double-quoted key with an escape YAML does
+  not have, a `packages` or `snapshots` section or entry that is not a mapping of its own lines, a `resolution` or a
+  `version` under `snapshots`, a `version` that differs from the one in a registry package's key, a `resolution` whose
+  `tarball`, `type`, `repo`, `directory`, `url`, `registry` or `integrity` is not a plain string or whose `type` pnpm
+  does not write for that package, or a `lockfileVersion` other than 5 to 9 makes the file unread (`unparsable`), even
+  where pnpm would install from it: pnpm never writes these in a version the reader knows, so a lockfile that has one was
+  edited by hand. A `type` is judged before a `tarball` beside it, as pnpm goes by it. A `snapshots` key with no
+  `packages` entry counts as a package of its own, and a `file:` path in a package's key as its source.
 - **Caps.** A manifest or lockfile over 32 MiB (the cap for one file, the same as the cap for one side), past 100 files
   or 32 MiB a side is not read and is named in `dependencies.unread`, never guessed; a TOML syntax error makes the whole
   file unread. `DEPENDENCY_CHECK_INCOMPLETE` is an error (verdict `fail`) when any unread file's reason is one the pull
