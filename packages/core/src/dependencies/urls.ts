@@ -1,16 +1,21 @@
 import type { DependencyEcosystem } from "./types.js";
 
 /**
- * The registry hosts a resolved or declared URL may point to without a D05 finding: the public npm and PyPI registries.
- * A URL counts as on a registry only when it is https, names one of these hosts exactly, and carries no user name,
- * password or port. A private registry is outside this list (docs/LIMITS.md).
+ * The registry hosts a resolved or declared URL may point to without a D05 finding, by ecosystem: the public npm and PyPI
+ * registries. A URL counts as on a registry only when it is https, names one of its ecosystem's hosts exactly, and carries
+ * no user name, password or port. An npm package on a PyPI host, or a Python one on an npm host, is off its registry, and
+ * so is a private registry (docs/LIMITS.md).
  */
-export const ALLOWED_RESOLVE_HOSTS: readonly string[] = [
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-  "pypi.org",
-  "files.pythonhosted.org",
-];
+export const REGISTRY_HOSTS: Readonly<Record<DependencyEcosystem, readonly string[]>> = {
+  npm: ["registry.npmjs.org", "registry.yarnpkg.com"],
+  pypi: ["pypi.org", "files.pythonhosted.org"],
+};
+
+/**
+ * The public registry hosts of every ecosystem. The lockfile and manifest readers judge a URL by these; check.ts then
+ * asks that it is on one of its own ecosystem's (`REGISTRY_HOSTS`).
+ */
+export const ALLOWED_RESOLVE_HOSTS: readonly string[] = [...REGISTRY_HOSTS.npm, ...REGISTRY_HOSTS.pypi];
 
 /** The scheme and authority of a URL, by hand: `scheme://authority/...`; null when the text has no `://`. */
 export function urlParts(url: string): { scheme: string; host: string; userinfo: boolean; port: boolean } | null {
@@ -90,26 +95,29 @@ export function publicPackageOf(ecosystem: DependencyEcosystem, url: string, nam
 const MAX_PLAIN_URL = 8192;
 
 /**
- * The decoded path segments of a declared URL that is on one of `ALLOWED_RESOLVE_HOSTS` and spelled plainly, or null. Plain
+ * The decoded path segments of a declared URL that is on one of `hosts` and spelled plainly, or null. Plain
  * is: at most `MAX_PLAIN_URL` characters; https, the host and a `/`; path segments of letters, digits and `. _ ~ ! * ' ( ) @ + -` (`!`, `+`, `@` and a scope's
  * `/` also as `%21`, `%2B`, `%40` and `%2F`), none empty, `.` or `..`; then an optional query or fragment of printable
  * ASCII. Clients and registries read any other spelling in different ways (a `%00`, a backslash, `//..`, a no-break space
  * before an `@`), so it cannot be said which host or package it names: the caller treats it as off the registries.
  */
-function plainRegistryPath(url: string): { host: string; segments: string[] } | null {
+function plainRegistryPath(url: string, hosts: readonly string[]): string[] | null {
   if (url.length > MAX_PLAIN_URL) return null;
   const match = /^https:\/\/([a-z.]+)\/([^?#]*)(?:[?#][!-~]*)?$/i.exec(url);
   const host = match?.[1]?.toLowerCase() ?? "";
-  if (match === null || !ALLOWED_RESOLVE_HOSTS.includes(host)) return null;
+  if (match === null || !hosts.includes(host)) return null;
   const path = match[2] as string;
   if (!/^(?:[\w.~!*'()@+/-]|%(?:21|2b|2f|40))+$/i.test(path)) return null;
   const segments = decodeURIComponent(path).split("/");
-  return segments.some((part) => part === "" || part === "." || part === "..") ? null : { host, segments };
+  return segments.some((part) => part === "" || part === "." || part === "..") ? null : segments;
 }
 
-/** Whether a manifest's URL is on a public registry, spelled plainly (see `plainRegistryPath`): the only URL D05 accepts there. */
-export function isPlainRegistryUrl(url: string): boolean {
-  return plainRegistryPath(url) !== null;
+/**
+ * Whether a manifest's URL is on one of `hosts` (default `ALLOWED_RESOLVE_HOSTS`), spelled plainly (see
+ * `plainRegistryPath`): the only URL D05 accepts on a public registry.
+ */
+export function isPlainRegistryUrl(url: string, hosts: readonly string[] = ALLOWED_RESOLVE_HOSTS): boolean {
+  return plainRegistryPath(url, hosts) !== null;
 }
 
 /**
@@ -123,8 +131,13 @@ export function requirementUrl(text: string): string {
   return match !== null && isPlainRegistryUrl(match[1] as string) ? (match[1] as string) : text;
 }
 
-/** The archive file names pip and uv install from a URL, besides a wheel. */
+/** The archive file names pip and uv install, besides a wheel. */
 const SDIST_SUFFIXES = /\.(?:tar(?:\.(?:gz|bz2|xz|lzma|lz|zst))?|tgz|tbz|txz|tlz|zip)$/i;
+
+/** Whether pip installs a file of this name as an archive: a wheel or an sdist. */
+export function isArchiveName(file: string): boolean {
+  return file.toLowerCase().endsWith(".whl") || SDIST_SUFFIXES.test(file);
+}
 
 /**
  * The project a Python distribution's file name is of: for a wheel the part before the first `-` (a wheel writes the `-`
@@ -155,13 +168,9 @@ function projectOfFile(file: string): string | null {
  * upload.
  */
 export function publicUrlPackage(ecosystem: DependencyEcosystem, url: string): string | null {
-  const plain = plainRegistryPath(url.trim());
-  if (plain === null) return null;
-  const { host, segments } = plain;
-  if (ecosystem === "pypi") {
-    return PACKAGE_REGISTRY_HOSTS.npm.includes(host) ? null : projectOfFile(segments.at(-1) as string);
-  }
-  if (!PACKAGE_REGISTRY_HOSTS.npm.includes(host)) return null;
+  const segments = plainRegistryPath(url.trim(), REGISTRY_HOSTS[ecosystem]);
+  if (segments === null) return null;
+  if (ecosystem === "pypi") return projectOfFile(segments.at(-1) as string);
   const first = segments[0] as string;
   return first.startsWith("@") ? `${first}/${segments[1] ?? ""}` : first;
 }

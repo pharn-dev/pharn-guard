@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "private": true,
+  "dependencies": {
+    "semver": "^7.0.0"
+  }
+}

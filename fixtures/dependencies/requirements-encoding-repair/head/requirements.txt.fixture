@@ -1,0 +1,4 @@
+# café
+requests==2.32.3
+corp-tool==1.0
+fresh-name==1.0

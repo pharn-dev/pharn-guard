@@ -1,0 +1,6 @@
+requirements/control-bom.txt
+requirements/control-latin-1.txt
+requirements/control-utf-8.txt
+requirements/escape.txt
+requirements/latin-1.txt
+requirements/utf-7.txt

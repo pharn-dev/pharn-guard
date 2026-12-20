@@ -1,0 +1,30 @@
+[[package]]
+name = "requests"
+version = "2.32.3"
+
+[[package]]
+name = "direct"
+version = "1.0"
+
+[package.source]
+type = "url"
+url = "https://files.pythonhosted.org/packages/aa/bb/cc/direct-1.0.tar.gz"
+
+[[package]]
+name = "evil-index"
+version = "1.0"
+
+[package.source]
+type = "legacy"
+url = "https://registry.yarnpkg.com"
+
+[[package]]
+name = "evil-url"
+version = "1.0"
+
+[package.source]
+type = "url"
+url = "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz"
+
+[metadata]
+lock-version = "2.0"

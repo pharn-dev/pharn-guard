@@ -1,0 +1,150 @@
+diff --git a/requirements/archive.txt b/requirements/archive.txt
+new file mode 100644
+index 0000000..91a0742
+--- /dev/null
++++ b/requirements/archive.txt
+@@ -0,0 +1 @@
++vendor/corp-kit-1.0.tar.gz
+diff --git a/requirements/control-comments.txt b/requirements/control-comments.txt
+new file mode 100644
+index 0000000..fb9cdc5
+--- /dev/null
++++ b/requirements/control-comments.txt
+@@ -0,0 +1,4 @@
++# one # two	# three
++
++# page [0m
++requests==2.32.3 # why 
+diff --git a/requirements/control-crlf.txt b/requirements/control-crlf.txt
+new file mode 100644
+index 0000000..d3d86be
+--- /dev/null
++++ b/requirements/control-crlf.txt
+@@ -0,0 +1,5 @@
++# c
++requests==2.32.3 \
++    --hash=sha256:aa \
++    --hash=sha256:bb
++    # via demo
+diff --git a/requirements/control-paths.txt b/requirements/control-paths.txt
+new file mode 100644
+index 0000000..2696041
+--- /dev/null
++++ b/requirements/control-paths.txt
+@@ -0,0 +1,6 @@
++-e .
++-e packages/corp-app
++-e corp-dir
++vendor/corp-dir
++./corp-dir
++requests==2.32.3
+diff --git a/requirements/end-cr.txt b/requirements/end-cr.txt
+new file mode 100644
+index 0000000..95563b2
+--- /dev/null
++++ b/requirements/end-cr.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# notefresh-cr==1.0
+diff --git a/requirements/end-ff.txt b/requirements/end-ff.txt
+new file mode 100644
+index 0000000..cd44b48
+--- /dev/null
++++ b/requirements/end-ff.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# notefresh-ff==1.0
+diff --git a/requirements/end-fs.txt b/requirements/end-fs.txt
+new file mode 100644
+index 0000000..99bbc8c
+--- /dev/null
++++ b/requirements/end-fs.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# notefresh-fs==1.0
+diff --git a/requirements/end-gs.txt b/requirements/end-gs.txt
+new file mode 100644
+index 0000000..0b0b283
+--- /dev/null
++++ b/requirements/end-gs.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# notefresh-gs==1.0
+diff --git a/requirements/end-ls.txt b/requirements/end-ls.txt
+new file mode 100644
+index 0000000..3ea3b5a
+--- /dev/null
++++ b/requirements/end-ls.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# note fresh-ls==1.0
+diff --git a/requirements/end-nel.txt b/requirements/end-nel.txt
+new file mode 100644
+index 0000000..b0441e3
+--- /dev/null
++++ b/requirements/end-nel.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# notefresh-nel==1.0
+diff --git a/requirements/end-ps.txt b/requirements/end-ps.txt
+new file mode 100644
+index 0000000..7da9027
+--- /dev/null
++++ b/requirements/end-ps.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# note fresh-ps==1.0
+diff --git a/requirements/end-rs.txt b/requirements/end-rs.txt
+new file mode 100644
+index 0000000..b3dd58a
+--- /dev/null
++++ b/requirements/end-rs.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# notefresh-rs==1.0
+diff --git a/requirements/end-vt.txt b/requirements/end-vt.txt
+new file mode 100644
+index 0000000..d5c950d
+--- /dev/null
++++ b/requirements/end-vt.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++# notefresh-vt==1.0
+diff --git a/requirements/include.txt b/requirements/include.txt
+new file mode 100644
+index 0000000..64c286e
+--- /dev/null
++++ b/requirements/include.txt
+@@ -0,0 +1 @@
++-c constraints.txt fresh-include==1.0
+diff --git a/requirements/index-uv.txt b/requirements/index-uv.txt
+new file mode 100644
+index 0000000..0d62eab
+--- /dev/null
++++ b/requirements/index-uv.txt
+@@ -0,0 +1,2 @@
++-i https://pypi.org@evil.example/simple
++requests==2.32.3
+diff --git a/requirements/scheme-control.txt b/requirements/scheme-control.txt
+new file mode 100644
+index 0000000..fc87742
+--- /dev/null
++++ b/requirements/scheme-control.txt
+@@ -0,0 +1 @@
++https://files.example/evil-1.0.tar.gz
+diff --git a/requirements/scheme-tab.txt b/requirements/scheme-tab.txt
+new file mode 100644
+index 0000000..bede6b7
+--- /dev/null
++++ b/requirements/scheme-tab.txt
+@@ -0,0 +1 @@
++h	ttps://files.example/evil-1.0.tar.gz
+diff --git a/requirements/space.txt b/requirements/space.txt
+new file mode 100644
+index 0000000..d10b667
+--- /dev/null
++++ b/requirements/space.txt
+@@ -0,0 +1,3 @@
++fresh-space==1.0
++# note \
++fresh-joined==1.0

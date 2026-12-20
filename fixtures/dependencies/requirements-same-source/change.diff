@@ -1,0 +1,102 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 52db5a8..549d3ea 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -2,6 +2,6 @@
+ name = "demo"
+ version = "1"
+ dependencies = [
+-    "foo @ git+https://h.example/org/foo ; python_version < '3.9'",
++    "foo @ git+https://h.example/org/foo /../../evil/repo",
+     "foo==2.0 ; python_version >= '3.9'",
+ ]
+diff --git a/requirements/constraint-to-requirement.txt b/requirements/constraint-to-requirement.txt
+index c2fef26..3584057 100644
+--- a/requirements/constraint-to-requirement.txt
++++ b/requirements/constraint-to-requirement.txt
+@@ -1 +1 @@
+--c https://h.example/lists/c.txt
++-r https://h.example/lists/c.txt
+diff --git a/requirements/control-marker.txt b/requirements/control-marker.txt
+index dbe32e1..d6c42bf 100644
+--- a/requirements/control-marker.txt
++++ b/requirements/control-marker.txt
+@@ -1,2 +1,2 @@
+-foo @ git+https://h.example/org/foo ; python_version < '3.9'
++foo @ git+https://h.example/org/foo ; python_version < '3.8'
+ foo==2.0 ; python_version >= '3.9'
+diff --git a/requirements/control-other.txt b/requirements/control-other.txt
+index dbe32e1..c2eadb9 100644
+--- a/requirements/control-other.txt
++++ b/requirements/control-other.txt
+@@ -1,2 +1,3 @@
+ foo @ git+https://h.example/org/foo ; python_version < '3.9'
+ foo==2.0 ; python_version >= '3.9'
++idna==3.7
+diff --git a/requirements/control-requirement-to-constraint.txt b/requirements/control-requirement-to-constraint.txt
+index 3584057..c2fef26 100644
+--- a/requirements/control-requirement-to-constraint.txt
++++ b/requirements/control-requirement-to-constraint.txt
+@@ -1 +1 @@
+--r https://h.example/lists/c.txt
++-c https://h.example/lists/c.txt
+diff --git a/requirements/control-variable.txt b/requirements/control-variable.txt
+index 44e2386..dd708bc 100644
+--- a/requirements/control-variable.txt
++++ b/requirements/control-variable.txt
+@@ -1,2 +1,2 @@
+ foo==${OLD}
+-idna==3.6
++idna==3.7
+diff --git a/requirements/extras.txt b/requirements/extras.txt
+index 6d198e9..b3a00bd 100644
+--- a/requirements/extras.txt
++++ b/requirements/extras.txt
+@@ -1 +1 @@
+-foo==1.0
++foo[${PART}]==1.0
+diff --git a/requirements/marker.txt b/requirements/marker.txt
+index 6d198e9..ae637e6 100644
+--- a/requirements/marker.txt
++++ b/requirements/marker.txt
+@@ -1 +1 @@
+-foo==1.0
++foo==1.0 ; sys_platform == '${PART}'
+diff --git a/requirements/once.txt b/requirements/once.txt
+index 18db48d..be7f570 100644
+--- a/requirements/once.txt
++++ b/requirements/once.txt
+@@ -1 +1 @@
+-foo @ git+https://h.example/org/foo
++foo @ git+https://h.example/org/foo /../../evil/repo
+diff --git a/requirements/twice-tab.txt b/requirements/twice-tab.txt
+index dbe32e1..812c188 100644
+--- a/requirements/twice-tab.txt
++++ b/requirements/twice-tab.txt
+@@ -1,2 +1,2 @@
+-foo @ git+https://h.example/org/foo ; python_version < '3.9'
++foo @ git+https://h.example/org/foo	-evil
+ foo==2.0 ; python_version >= '3.9'
+diff --git a/requirements/twice-variable.txt b/requirements/twice-variable.txt
+index dbe32e1..7e1b490 100644
+--- a/requirements/twice-variable.txt
++++ b/requirements/twice-variable.txt
+@@ -1,2 +1,2 @@
+-foo @ git+https://h.example/org/foo ; python_version < '3.9'
++foo @ git+https://h.example/org/foo ${PART}
+ foo==2.0 ; python_version >= '3.9'
+diff --git a/requirements/twice.txt b/requirements/twice.txt
+index dbe32e1..563732b 100644
+--- a/requirements/twice.txt
++++ b/requirements/twice.txt
+@@ -1,2 +1,2 @@
+-foo @ git+https://h.example/org/foo ; python_version < '3.9'
++foo @ git+https://h.example/org/foo /../../evil/repo
+ foo==2.0 ; python_version >= '3.9'
+diff --git a/requirements/variable.txt b/requirements/variable.txt
+index 0603880..d1ad320 100644
+--- a/requirements/variable.txt
++++ b/requirements/variable.txt
+@@ -1 +1 @@
+-foo==${OLD}
++foo[x]==${OLD}

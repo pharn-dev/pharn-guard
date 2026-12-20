@@ -1,0 +1,36 @@
+diff --git a/package-lock.json b/package-lock.json
+index 7cef286..a83348e 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -11 +11,4 @@
+-        "semver": "^7.0.0"
++        "semver": "^7.0.0",
++        "chalk": "^5.3.0",
++        "ms": "https://registry.yarnpkg.com/ms/-/ms-2.1.3.tgz",
++        "left-pad": "https://files.pythonhosted.org/packages/aa/bb/cc/left-pad-1.3.0.tgz"
+@@ -12,0 +16,15 @@
++    },
++    "node_modules/chalk": {
++      "version": "5.3.0",
++      "resolved": "https://registry.npmjs.org/chalk/-/chalk-5.3.0.tgz",
++      "integrity": "sha512-AA=="
++    },
++    "node_modules/ms": {
++      "version": "2.1.3",
++      "resolved": "https://registry.yarnpkg.com/ms/-/ms-2.1.3.tgz",
++      "integrity": "sha512-AA=="
++    },
++    "node_modules/left-pad": {
++      "version": "1.3.0",
++      "resolved": "https://files.pythonhosted.org/packages/aa/bb/cc/left-pad-1.3.0.tgz",
++      "integrity": "sha512-AA=="
+diff --git a/package.json b/package.json
+index 6f030cd..4342cb1 100644
+--- a/package.json
++++ b/package.json
+@@ -5 +5,4 @@
+-    "semver": "^7.0.0"
++    "semver": "^7.0.0",
++    "chalk": "^5.3.0",
++    "ms": "https://registry.yarnpkg.com/ms/-/ms-2.1.3.tgz",
++    "left-pad": "https://files.pythonhosted.org/packages/aa/bb/cc/left-pad-1.3.0.tgz"

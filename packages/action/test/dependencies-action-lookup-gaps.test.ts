@@ -172,6 +172,39 @@ describe("action: the lookups ask for the package an added spec installs", { tim
     });
   }
 
+  it("requirements-line-ends: requests what pip or uv would ask for, and no directory or local file", async () => {
+    const { report, calls, text } = await actionRun(repository("requirements-line-ends"));
+    const ends = ["cr", "ff", "fs", "gs", "include", "joined", "ls", "nel", "ps", "rs", "space", "vt"];
+    expect(calls).toEqual([...ends.map((end) => pypi(`fresh-${end}`)), pypi("requests")]);
+    expect(calls.some((url) => url.includes("corp"))).toBe(false);
+    expect(report.dependencies?.unread).toBeUndefined();
+    expect(report.dependencies?.signals.filter((s) => s.id === "D05")).toHaveLength(4);
+    expect(text).not.toContain("evil.example");
+  });
+
+  it("requirements-variables: fails a name the run decides, and sends nothing of a name it is part of", async () => {
+    const { report, calls, text } = await actionRun(repository("requirements-variables"));
+    expect(calls).toEqual(["fresh-location", "fresh-marker", "fresh-version", "idna", "requests"].map(pypi));
+    expect(report.verdict).toBe("fail");
+    expect(report.dependencies?.unread).toBeUndefined();
+    expect(text).not.toContain("${");
+  });
+
+  it("lookups-moved-source/uv: requests what the lockfile newly takes from PyPI, and no private name", async () => {
+    const { report, calls } = await actionRun(repository("lookups-moved-source/uv"));
+    expect(calls).toEqual(["moved-git", "moved-index", "moved-member"].map(pypi));
+    expect(report.dependencies?.signals.filter((s) => s.id === "D01")).toHaveLength(3);
+  });
+
+  it("registry-hosts: fails a source on the other ecosystem's host with no request", async () => {
+    for (const name of ["npm", "pip"]) {
+      const { report, calls } = await actionRun(repository(`registry-hosts/${name}`), { dependencies: "auto" });
+      expect(calls).toEqual([]);
+      expect(report.verdict).toBe("fail");
+      expect(report.dependencies?.signals.map((s) => s.id)).toEqual(["D05", "D05"]);
+    }
+  });
+
   it("makes no request for them without lookups", async () => {
     for (const mode of ["auto", "never"]) {
       const { calls } = await actionRun(repository("lookups-registry-url/npm"), { dependencies: mode });

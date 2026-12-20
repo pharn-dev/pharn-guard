@@ -2,7 +2,7 @@ import type { DiffFile } from "../diff/unified.js";
 import type { Message } from "../report.js";
 import type { TestSourceDropReason, TestSourceSide, TestSources } from "../testSources.js";
 import { byCodeUnit, cutCodePoints, detailWithPath, MAX_DETAIL_CHARS } from "../text.js";
-import { governs, lockChanges, manifestChanges, recordsDependency, relativeDir } from "./compare.js";
+import { governs, lockChanges, manifestChanges, recordsDependency, relativeDir, sameSource } from "./compare.js";
 import {
   type AddedDependency,
   type DependencyLookups,
@@ -27,7 +27,7 @@ import {
 } from "./paths.js";
 import { parsePnpmLock } from "./pnpmLock.js";
 import { parsePythonLock } from "./pythonLock.js";
-import { BUILD_REQUIRES_SECTION, parsePyproject, parseRequirements } from "./pythonManifest.js";
+import { BUILD_REQUIRES_SECTION, indexIdentity, parsePyproject, parseRequirements } from "./pythonManifest.js";
 import type { ResolvedDependencySettings } from "./settings.js";
 import { inPlainRange, manifestIdentity, siblingDirectory, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
 import { isOffRegistry, npmBareSelector, workspacePath } from "./specs.js";
@@ -42,7 +42,7 @@ import type {
   ParsedManifest,
   SourceKind,
 } from "./types.js";
-import { isAllowedRegistryUrl, publicPackageOf } from "./urls.js";
+import { isAllowedRegistryUrl, isPlainRegistryUrl, publicPackageOf, REGISTRY_HOSTS } from "./urls.js";
 import { parseYarnLock } from "./yarnLock.js";
 
 /** The most signals `dependencies.signals` holds; `truncated` counts the rest. */
@@ -76,12 +76,12 @@ const SEVERITY: Readonly<Record<DependencySignalId, "block" | "warn">> = {
 
 type Parsed = ParsedManifest | ParsedLockfile;
 
-function parseFile(kind: DependencyFileKind, text: string): Parsed | null {
+function parseFile(kind: DependencyFileKind, text: string, side: "base" | "head"): Parsed | null {
   switch (kind.format) {
     case "package-json":
       return parseNpmManifest(text);
     case "requirements":
-      return parseRequirements(text);
+      return parseRequirements(text, side === "base");
     case "pyproject":
       return parsePyproject(text);
     case "package-lock":
@@ -122,6 +122,9 @@ const ARTIFACT_WORDS: Readonly<Record<LockArtifact["kind"], string>> = {
 
 /** The D05 words of a `jsr:` spec: JSR is a registry, but not one the run allows unless `npm.jsr.io` is an allowed host. */
 const JSR_WORDS = "the JSR registry, outside the allowed registries";
+
+/** The D05 words of a requirements file line that holds an environment variable pip or uv fills in. */
+const VARIABLE_WORDS = "an environment variable, so the file does not say what is installed";
 
 /** What `analyze` found: the offline findings (D04, D05), the added dependencies (for lookups) and what was not read. */
 interface Analysis {
@@ -228,8 +231,9 @@ function analyze(
   const onAllowedHost = (url: string | undefined): boolean =>
     url !== undefined && allowedHosts.length > 0 && isAllowedRegistryUrl(url, allowedHosts);
   // Resolved outside the public registries: a git, file or URL source off the four public hosts (an allowed private
-  // host included), or, in uv.lock, a file URL off the registry's hosts and the allowed hosts. `link` never counts: a
-  // new link entry would otherwise skip the lookups with no D05 (`provenSibling` judges links).
+  // host included), or, in uv.lock, a file URL off the registry's hosts and the allowed hosts. The other ecosystem's
+  // public host does not count: D05 reports it, but it shows no private name. `link` never counts: a new link entry
+  // would otherwise skip the lookups with no D05 (`provenSibling` judges links).
   const resolvedOffRegistry = (entry: LockEntry): boolean => {
     const source = entry.source;
     if (source.kind === "git" || source.kind === "file") return true;
@@ -268,7 +272,8 @@ function analyze(
       if ("unavailable" in index) got = "unavailable";
       else {
         const text = index.files.get(path);
-        got = text === undefined ? (index.dropped.get(path) ?? "missing") : (parseFile(kind, text) ?? "unparsable");
+        got =
+          text === undefined ? (index.dropped.get(path) ?? "missing") : (parseFile(kind, text, side) ?? "unparsable");
       }
       cache[side].set(path, got);
     }
@@ -314,9 +319,19 @@ function analyze(
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
     for (const dep of [...changes.added, ...changes.changed]) {
-      // A URL on a public host must be plain (`isPlainRegistryUrl`), also where the allowed hosts name that host.
-      const onPrivateHost = onAllowedHost(dep.url) && !isAllowedRegistryUrl(dep.url ?? "");
-      if (dep.kind !== "registry" && isOffRegistry(dep.kind, dep.allowedUrl === true || onPrivateHost)) {
+      // A manifest may list a name more than once, one per marker: one the base had with the same source is no change.
+      const was = changes.was.get(dep);
+      if (was !== undefined && sameSource(was, dep)) continue;
+      // A URL on a public host must be plain (`isPlainRegistryUrl`), also where the allowed hosts name that host, and on
+      // a host of its own ecosystem, unless they do.
+      const url = dep.url ?? "";
+      const onRegistry = dep.allowedUrl === true && isPlainRegistryUrl(url, REGISTRY_HOSTS[eco]);
+      const onRunsHost = onAllowedHost(dep.url) && (dep.allowedUrl === true || !isAllowedRegistryUrl(url));
+      if (dep.variable !== undefined) {
+        analysis.signals.push(
+          signal("D05", eco, path, dep.line, `declared with ${VARIABLE_WORDS}`, manifestNames(eco, dep)),
+        );
+      } else if (dep.kind !== "registry" && isOffRegistry(dep.kind, onRegistry || onRunsHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
         const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
         analysis.signals.push(
@@ -324,14 +339,17 @@ function analyze(
         );
       }
     }
-    const baseIndexes = new Set((base?.indexes ?? []).map((option) => option.url));
+    const baseIndexes = new Set((base?.indexes ?? []).map(indexIdentity));
     for (const option of head.indexes) {
-      if (!option.allowed && !onAllowedHost(option.url) && !baseIndexes.has(option.url)) {
-        const where = option.table === undefined ? "" : ` in ${option.table}`;
-        analysis.signals.push(
-          signal("D05", eco, path, option.line, `adds a package index outside the allowed registries${where}`),
-        );
-      }
+      const onHost = option.allowed || onAllowedHost(option.url);
+      // An `-r` that became a `-c` brings in less than before.
+      const wider = option.include === "constraints" ? indexIdentity({ ...option, include: "requirements" }) : "";
+      if (onHost && option.variable !== true) continue;
+      if (baseIndexes.has(indexIdentity(option)) || baseIndexes.has(wider)) continue;
+      const what = option.include === undefined ? "adds a package index" : "includes a requirements file";
+      const where = option.table === undefined ? "" : ` in ${option.table}`;
+      const detail = onHost ? `${what} with ${VARIABLE_WORDS}` : `${what} outside the allowed registries${where}`;
+      analysis.signals.push(signal("D05", eco, path, option.line, detail));
     }
     // Filled below, once the lockfiles that govern the manifest are read.
     const locks: GoverningLock[] = [];
@@ -339,6 +357,13 @@ function analyze(
     for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
     for (const [dep, was] of changes.was) {
       analysis.added.push({ ecosystem: eco, dep, path, locks, changed: { was, onRegistry } });
+    }
+    if (kind.format === "pyproject") {
+      // Also with another version in the same change. A git or URL spec that became a version is in `changes.was` above.
+      const known = new Set(head.deps);
+      for (const dep of changes.added) known.delete(dep);
+      for (const [dep, was] of changes.was) if (was.kind !== "registry") known.delete(dep);
+      for (const dep of movedToPublic(path, [...known])) analysis.added.push({ ecosystem: eco, dep, path, locks });
     }
 
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
@@ -439,6 +464,57 @@ function analyze(
         signal("D05", "npm", path, dep.line, `declared from ${KIND_WORDS.file}${field}`, manifestNames("npm", dep)),
       );
     }
+  }
+
+  /**
+   * The dependencies of a pyproject.toml, of those it already declared, that its lockfile newly takes from PyPI: no
+   * entry of the name was on a public registry at the merge base, one was off them (a private index, git, a path, the
+   * workspace), and one has the source `https://pypi.org/simple` at HEAD. Dropping or editing a `[tool.uv.sources]`
+   * entry or an index does this with no change, or only another version, in the dependency. The explicit URL shows the
+   * install asks PyPI for the name, so it can be looked up; a lockfile that gives none (poetry's for PyPI) or that is new
+   * shows nothing (docs/LIMITS.md). One that moved with its pyproject.toml to another directory is not new.
+   */
+  function movedToPublic(path: string, declared: ManifestDependency[]): ManifestDependency[] {
+    const moved = new Set<string>();
+    for (const lockPath of candidateLockfiles(path, "pypi", "pyproject", tracked)) {
+      const lockKind = classifyDependencyFile(lockPath);
+      const change = byPath.get(lockPath);
+      if (lockKind === null || change === undefined) continue;
+      const name = lockPath.slice(lockPath.lastIndexOf("/") + 1);
+      const from =
+        change.status === "added" ? joinPath(dirOf(byPath.get(path)?.oldPath ?? path), name) : change.oldPath;
+      const wasThere = diff.some((file) => file.status !== "added" && file.oldPath === from);
+      if (!wasThere || classifyDependencyFile(from)?.format !== lockKind.format) continue;
+      const now = read("head", lockPath, lockKind) as ParsedLockfile | null;
+      const was = read("base", from, lockKind, change.status !== "added") as ParsedLockfile | null;
+      if (now === null || was === null) continue;
+      const before = pypiSources(was);
+      for (const [name, at] of pypiSources(now)) {
+        if (at.public && before.get(name)?.off === true && !before.get(name)?.public) moved.add(name);
+      }
+    }
+    // Each name once, at its first declaration: it may also be in an extra, a group or `[tool.uv.sources]`.
+    return declared.filter(
+      (dep) =>
+        dep.named &&
+        dep.kind === "registry" &&
+        dep.section !== BUILD_REQUIRES_SECTION &&
+        moved.delete(normalizePypiName(dep.name)),
+    );
+  }
+
+  /** Where a Python lockfile takes each name from: an explicit PyPI index URL, and anywhere else that it names. */
+  function pypiSources(lock: ParsedLockfile): Map<string, { public: boolean; off: boolean }> {
+    const sources = new Map<string, { public: boolean; off: boolean }>();
+    for (const entry of lock.entries) {
+      if (entry.name === null || entry.source.kind === "registry") continue;
+      const name = normalizePypiName(entry.name);
+      const at = sources.get(name) ?? { public: false, off: false };
+      if (entry.source.kind === "url" && publicPackageOf("pypi", entry.source.text, name) !== null) at.public = true;
+      else at.off = true;
+      sources.set(name, at);
+    }
+    return sources;
   }
 
   /** Whether a lockfile governs a manifest or records too little to tell (yarn classic, package-lock.json v1, unread). */
@@ -573,9 +649,11 @@ function analyze(
     analysis.checked += changes.added.length + changes.changed.length;
     for (const entry of changes.sourceNew) {
       const source = entry.source;
-      const privateHost = source.kind === "url" && !source.allowed && onAllowedHost(source.text);
+      const onHost =
+        source.kind === "url" &&
+        ((source.allowed && isAllowedRegistryUrl(source.text, REGISTRY_HOSTS[eco])) || onAllowedHost(source.text));
       const off =
-        !privateHost && ((source.kind === "url" && !source.allowed) || source.kind === "git" || source.kind === "file")
+        !onHost && (source.kind === "url" || source.kind === "git" || source.kind === "file")
           ? (source.kind as "url" | "git" | "file")
           : null;
       // A source on a registry still downloads from the file URLs a uv.lock records: the first one off the registry's

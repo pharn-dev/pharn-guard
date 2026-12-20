@@ -49,13 +49,14 @@ export interface ManifestDependency {
    * resolution and a pnpm override; for npm's nested `{"a": {"b": …}}`, a digest of the parent path, `>` and `b`), which
    * tells two overrides of one package apart. `name` is then the package the override replaces (for a `.` key, the
    * parent's). For the second and later items of a pyproject.toml array of sources (uv's multiple sources, poetry's
-   * multiple constraints): the name, a NUL and the item's position, which tells the items of one dependency apart.
+   * multiple constraints): the name, a NUL and the item's position, which tells the items of one dependency apart. For a
+   * requirement only uv's reading of a requirements file holds: the name, a NUL and `uv`.
    */
   key?: string;
   line: number;
   /** Where the spec points. */
   kind: SourceKind;
-  /** For kind `url`: whether the URL is https on an allowed registry host. */
+  /** For kind `url`: whether the URL is https on a public registry host, of any ecosystem (check.ts judges which). */
   allowedUrl?: boolean;
   /**
    * For kind `url`: the URL as written (for `jsr:`, `https://npm.jsr.io/`; for an alias or a patch of a URL, the URL in
@@ -65,11 +66,17 @@ export interface ManifestDependency {
   url?: string;
   /** For a `jsr:` spec: names the registry in the D05 detail. */
   registry?: "jsr";
+  /**
+   * For a requirements file: the whole text, when it holds an environment variable pip or uv fills in (`${NAME}`), so the
+   * file does not say what is installed. D05 whatever `kind` is, and any change of the text is a change of the dependency.
+   */
+  variable?: string;
 }
 
 /**
  * A package index a manifest adds: an index or find-links option of a requirements file (`--index-url`, `-i`,
- * `--extra-index-url`, `-f`), or the url of a pyproject.toml poetry source, uv index or uv index key.
+ * `--extra-index-url`, `-f`), or the url of a pyproject.toml poetry source, uv index or uv index key. Or, with `include`,
+ * a list of requirements it reads from a URL (`-r https://…`).
  */
 export interface IndexOption {
   url: string;
@@ -77,6 +84,10 @@ export interface IndexOption {
   allowed: boolean;
   /** For pyproject.toml: the table or key it is declared in (`tool.poetry.source`, `tool.uv.index`, `tool.uv.index-url`, …), named in the D05 detail. */
   table?: string;
+  /** For a requirements file: what `-r` (`requirements`) or `-c` includes, at a URL or at a location a variable names. */
+  include?: "requirements" | "constraints";
+  /** For a requirements file: the URL holds an environment variable (see `ManifestDependency.variable`): always D05. */
+  variable?: true;
 }
 
 /** A parsed manifest. `peer` sections are declared but never installed, so the lockfile checks skip them. */

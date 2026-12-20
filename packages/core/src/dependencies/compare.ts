@@ -5,13 +5,19 @@ import type { LockEntry, LockSource, ManifestDependency, ParsedLockfile, ParsedM
 /** The key a manifest dependency is compared by: its section and name (for an override, its whole selector). */
 const depKey = (dep: ManifestDependency) => `${dep.section}\u0000${dep.key ?? dep.name}`;
 
+/** Everything that says what a dependency installs: its spec, and the whole text where a variable is filled in. */
+const sourceOf = (dep: ManifestDependency) => `${dep.spec.trim()}\u0000${dep.variable ?? ""}`;
+
+/** Whether two declarations of one dependency install the same. */
+export const sameSource = (a: ManifestDependency, b: ManifestDependency) => sourceOf(a) === sourceOf(b);
+
 /** What a pull request changed in one manifest: dependencies added, changed (another spec) and removed. */
 export interface ManifestChanges {
   added: ManifestDependency[];
   changed: ManifestDependency[];
   removed: ManifestDependency[];
   /**
-   * Each of `changed` → the dependency the base manifest declared under the same key: the one with the same spec when a
+   * Each of `changed` → the dependency the base manifest declared under the same key: the one with the same source when a
    * requirements file lists a name more than once (one line per marker), else the last.
    */
   was: ReadonlyMap<ManifestDependency, ManifestDependency>;
@@ -20,11 +26,11 @@ export interface ManifestChanges {
 /** The changes from the base manifest (null for an added file) to the head one. */
 export function manifestChanges(base: ParsedManifest | null, head: ParsedManifest): ManifestChanges {
   const before = new Map<string, ManifestDependency>();
-  const bySpec = new Map<string, ManifestDependency>();
-  const specKey = (dep: ManifestDependency) => `${depKey(dep)}\u0000${dep.spec.trim()}`;
+  const bySource = new Map<string, ManifestDependency>();
+  const sourceKey = (dep: ManifestDependency) => `${depKey(dep)}\u0000${sourceOf(dep)}`;
   for (const dep of base?.deps ?? []) {
     before.set(depKey(dep), dep);
-    bySpec.set(specKey(dep), dep);
+    bySource.set(sourceKey(dep), dep);
   }
   const added: ManifestDependency[] = [];
   const was = new Map<ManifestDependency, ManifestDependency>();
@@ -34,7 +40,7 @@ export function manifestChanges(base: ParsedManifest | null, head: ParsedManifes
     seen.add(key);
     const old = before.get(key);
     if (old === undefined) added.push(dep);
-    else if (old.spec.trim() !== dep.spec.trim()) was.set(dep, bySpec.get(specKey(dep)) ?? old);
+    else if (!sameSource(old, dep)) was.set(dep, bySource.get(sourceKey(dep)) ?? old);
   }
   const removed = [...before.entries()].filter(([key]) => !seen.has(key)).map(([, dep]) => dep);
   return { added, changed: [...was.keys()], removed, was };

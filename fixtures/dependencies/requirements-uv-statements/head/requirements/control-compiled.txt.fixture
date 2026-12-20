@@ -1,0 +1,9 @@
+--index-url https://pypi.org/simple \
+    --trusted-host pypi.org
+
+requests[socks]==2.32.3 ; python_version >= '3.8' \
+    --hash=sha256:aa \
+    --hash=sha256:bb
+    # via demo
+idna==3.7 \
+    --hash=sha256:cc

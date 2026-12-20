@@ -296,6 +296,21 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   or it is D05 (a block, also without lookups). `name @ https://files.pythonhosted.org;@host/x.whl` in `pyproject.toml`
   passed as a PyPI URL, while pip downloads it from `host`; a `%00`, a backslash, `//../` or an unusual space could name
   another package than the check read. URLs as the registries write them, with or without a hash, are not affected.
+- Dependency safety reads a requirements file as pip and as uv read it and judges what either would install (D01 to D05).
+  It ended and joined lines, and recognised URLs and local archives, in its own way. A file that declares an encoding in
+  which pip reads another text than UTF-8 is now unread, which fails the check (saving it as UTF-8 passes); a directory
+  (`-e app`, `vendor/pkg`) is no longer looked up as a package. `docs/LIMITS.md` has the details.
+- An environment variable in a requirements file (`${NAME}`, the form pip and uv fill in) is D05 where it can decide what
+  is installed: in the name, version, URL or path of a requirement, in an index path, an `-e`, `-r` or `-c` value or
+  another word of an option line. So is a list that `-r` or `-c` includes from a URL whose host is not allowed. Both gave
+  nothing until now. Variables as the credentials of an index URL change nothing: a URL with a user name was D05 before.
+- With `dependencies: lookup`, a Python dependency that a pull request moves to PyPI by dropping or editing its
+  `[tool.uv.sources]` entry or index is looked up, when the changed `uv.lock` shows PyPI as its new source.
+- D05 no longer reports an untouched line of a requirements file that lists a package more than once, from git or a URL
+  under one marker and as a version under another, when something else in the file changes.
+- D05 judges the public registry hosts per ecosystem: an npm dependency on `pypi.org` or `files.pythonhosted.org`, and a
+  Python dependency or package index on `registry.npmjs.org` or `registry.yarnpkg.com`, is off its registry, in manifests
+  and lockfiles. Until now the four hosts were one list. A host named in `dependency-allowed-hosts` is allowed for both.
 - `pharn-guard@0.16.0` on npm carries a provenance attestation: the release workflow's `Release npm publish`
   published it on 2026-12-16 through the Trusted Publisher of `pharn-guard` (`pharn-dev/pharn-guard`, `release.yml`,
   environment `npm-publish`), the first release version it published. `docs/RELEASING.md`, `SECURITY.md` and
