@@ -78,6 +78,12 @@ function pathDigest(text: string): string {
   return `#${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
 }
 
+/** The keys of the dependencies an extension gives the packages of `selector`, by section and name. */
+export function packageExtensionKey(selector: string): (section: string, name: string) => string {
+  const extended = pathDigest(selector);
+  return (section, name) => `${extended}>${section}>${name}`;
+}
+
 /** The package a pnpm override key replaces: the last `>` part (`a@1>b@<2` is `b`); a `>` after `@` is a range. */
 export function pnpmTarget(key: string): string {
   for (let i = key.length - 1; i > 0; i--) {
@@ -148,10 +154,10 @@ export function parseNpmManifest(text: string): ParsedManifest | null {
     add(pnpmTarget(key), member, "pnpm.overrides", key);
   }
   for (const [selector, member] of membersOf(pnpm?.get("packageExtensions")?.value) ?? []) {
-    const extended = pathDigest(selector);
+    const keyOf = packageExtensionKey(selector);
     for (const section of ["dependencies", "optionalDependencies", "peerDependencies"]) {
       for (const [name, dep] of membersOf(membersOf(member.value)?.get(section)?.value) ?? []) {
-        add(name, dep, PACKAGE_EXTENSIONS, `${extended}>${section}>${name}`);
+        add(name, dep, PACKAGE_EXTENSIONS, keyOf(section, name));
       }
     }
   }

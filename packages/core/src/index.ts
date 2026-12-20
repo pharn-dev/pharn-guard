@@ -32,6 +32,7 @@ export {
   parseCoverageEntries,
 } from "./coverageEntries.js";
 export { planDependencyLookups } from "./dependencies/check.js";
+export { followLink, isLockfile } from "./dependencies/lockfileLinks.js";
 export type { DependencyLookupResult, DependencyLookups, PlannedLookup } from "./dependencies/lookup.js";
 export { selectDependencyPaths } from "./dependencies/paths.js";
 export {

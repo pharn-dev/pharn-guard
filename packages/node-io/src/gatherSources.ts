@@ -42,6 +42,7 @@ import {
 import { readAgentConfigSources, readPolicySettingsSources } from "./agentConfigSources.js";
 import { readConfigFileAt } from "./configFile.js";
 import { firstLine } from "./gitBlobs.js";
+import { readLockfileLinks } from "./lockfileLinks.js";
 import { readPolicyFileAt } from "./policyFile.js";
 import { defaultPythonIndexer, indexPythonSources, type PythonIndexer } from "./pythonSources.js";
 import { readRequirementIncludes } from "./requirementIncludes.js";
@@ -507,7 +508,7 @@ async function gatherDependencySources(
 ): Promise<TestSources | undefined> {
   if (resolveDependencySettings(options.dependencySettings).mode === "never") return undefined;
   const sources = await readChangedSources(deps, options, {
-    select: (files) => selectDependencyPaths(files, options.repoFiles),
+    select: (files) => selectDependencyPaths(files, options.repoFiles, (path) => links?.get(path) === "symlink"),
     what: "the manifests and lockfiles",
     effect: "dependency safety could not compare them",
     limits: DEPENDENCY_SOURCE_LIMITS,
@@ -515,7 +516,8 @@ async function gatherDependencySources(
   });
   const { diff, revisions, repoFiles } = options;
   if (revisions === undefined || !("parsed" in diff)) return sources;
-  return readRequirementIncludes(deps, { revisions, diff: diff.parsed, repoFiles, links, sources });
+  const read = await readRequirementIncludes(deps, { revisions, diff: diff.parsed, repoFiles, links, sources });
+  return readLockfileLinks(deps, { revisions, links, sources: read });
 }
 
 /** The selected files of a local diff at the base and at HEAD; empty sources, and no git call, when none is selected. */

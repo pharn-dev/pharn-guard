@@ -6,6 +6,7 @@ import type { DependencyEcosystem } from "./types.js";
 export type DependencyFileKind =
   | { ecosystem: "npm"; role: "manifest"; format: "package-json" }
   | { ecosystem: "npm"; role: "lock"; format: "package-lock" | "pnpm" | "yarn" }
+  | { ecosystem: "npm"; role: "manifest"; format: "yarn-settings" | "pnpm-settings" }
   | { ecosystem: "pypi"; role: "manifest"; format: "requirements" | "pyproject" }
   | { ecosystem: "pypi"; role: "lock"; format: "poetry" | "uv" };
 
@@ -117,6 +118,18 @@ export function isYarnRc(path: string): boolean {
   return segments[segments.length - 1] === ".yarnrc.yml" && !segments.includes("node_modules");
 }
 
+/** Whether a path is a `pnpm-workspace.yaml`, the settings file of pnpm, at any depth, never under a `node_modules`. */
+function isPnpmWorkspace(path: string): boolean {
+  const segments = path.split("/");
+  return segments[segments.length - 1] === "pnpm-workspace.yaml" && !segments.includes("node_modules");
+}
+
+/** The kind of a settings file that can declare dependencies (settingsFiles.ts), or null. */
+export function settingsKind(path: string): DependencyFileKind | null {
+  if (isYarnRc(path)) return { ecosystem: "npm", role: "manifest", format: "yarn-settings" };
+  return isPnpmWorkspace(path) ? { ecosystem: "npm", role: "manifest", format: "pnpm-settings" } : null;
+}
+
 /** Whether directory `dir` is `above` or below it. */
 export const isWithin = (dir: string, above: string): boolean =>
   above === "" || dir === above || dir.startsWith(`${above}/`);
@@ -142,29 +155,34 @@ export function touchedPaths(diff: readonly DiffFile[]): Set<string> {
 /**
  * The manifest and lockfile paths read on each side. The base side gets the old path of a modified, deleted or renamed
  * manifest or lockfile; the head side the path of an added, modified or renamed one, and the lockfiles in an ancestor
- * directory of a changed package.json (to see whether that lockfile governs it). `beside`, read at HEAD under caps of
+ * directory of a changed package.json (to see whether that lockfile governs it). A changed settings file (`settingsKind`)
+ * is read on both sides too. `beside`, read at HEAD under caps of
  * their own (`DEPENDENCY_BESIDE_LIMITS`), are the untouched package.json beside a changed yarn.lock (its `resolutions`)
  * and every `.yarnrc.yml` of the repository, whatever the diff touches: one can give yarn's lockfile a name no other file
- * shows (see yarnRc.ts). Absent when none. Each list is de-duplicated and sorted.
+ * shows (see yarnRc.ts), and every tracked lockfile that is a symbolic link (`isLink`), whose text is then its target (see
+ * lockfileLinks.ts). Absent when none. Each list is de-duplicated and sorted.
  */
 export function selectDependencyPaths(
   diff: readonly DiffFile[],
   repoFiles: readonly string[],
+  isLink: (path: string) => boolean = () => false,
 ): { base: string[]; head: string[]; beside?: string[] } {
   const base = new Set<string>();
   const head = new Set<string>();
-  const beside = new Set<string>(diff.length === 0 ? [] : repoFiles.filter(isYarnRc));
+  const isBeside = (path: string) => isYarnRc(path) || (isLink(path) && classifyDependencyFile(path)?.role === "lock");
+  const beside = new Set<string>(diff.length === 0 ? [] : repoFiles.filter(isBeside));
   const tracked = new Set(repoFiles);
   const isNew = newPaths(diff);
   for (const file of diff) {
     if (file.status !== "deleted" && isYarnRc(file.path)) beside.add(file.path);
     if (
       (file.status === "modified" || file.status === "deleted" || file.status === "renamed") &&
-      classifyDependencyFile(file.oldPath) !== null
+      (classifyDependencyFile(file.oldPath) ?? settingsKind(file.oldPath)) !== null
     ) {
       base.add(file.oldPath);
     }
     if (file.status === "added" || file.status === "modified" || file.status === "renamed") {
+      if (isPnpmWorkspace(file.path)) head.add(file.path);
       const kind = classifyDependencyFile(file.path);
       if (kind === null) continue;
       head.add(file.path);

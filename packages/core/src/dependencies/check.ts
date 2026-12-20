@@ -12,6 +12,7 @@ import {
   relativeDir,
   sameSource,
 } from "./compare.js";
+import { changedLinkedLockfiles } from "./lockfileLinks.js";
 import {
   type AddedDependency,
   type DependencyLookups,
@@ -37,10 +38,12 @@ import {
   classifyDependencyFile,
   type DependencyFileKind,
   dirOf,
+  isYarnRc,
   joinPath,
   lockfilesAbove,
   newPaths,
   PNPM_LOCKFILE,
+  settingsKind,
   touchedPaths,
 } from "./paths.js";
 import { asShown, isCatalogSpec, samePackage, shownChanges, shownFor } from "./pnpmCatalogs.js";
@@ -49,6 +52,7 @@ import { parsePythonLock } from "./pythonLock.js";
 import { BUILD_REQUIRES_SECTION, indexIdentity, parsePyproject, parseRequirements } from "./pythonManifest.js";
 import { requirementGraph } from "./requirementIncludes.js";
 import type { ResolvedDependencySettings } from "./settings.js";
+import { catalogLookup, parseWorkspaceExtensions, parseYarnCatalogs } from "./settingsFiles.js";
 import { inPlainRange, manifestIdentity, siblingDirectory, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
 import { isNestedAlias, isOffRegistry, npmBareSelector, workspacePath } from "./specs.js";
 import type {
@@ -106,6 +110,10 @@ function parseFile(kind: DependencyFileKind, text: string, side: "base" | "head"
       return parseRequirements(text, side === "base");
     case "pyproject":
       return parsePyproject(text);
+    case "yarn-settings":
+      return parseYarnCatalogs(text);
+    case "pnpm-settings":
+      return parseWorkspaceExtensions(text);
     case "package-lock":
       return parseNpmLock(text);
     case "pnpm":
@@ -172,6 +180,30 @@ function urlNamedPaths(diff: readonly DiffFile[]): string[] {
   return [...found.values()];
 }
 
+/** The settings files a change touches that declare a dependency, at HEAD or at the merge base, or may. */
+function changedSettings(
+  diff: readonly DiffFile[],
+  sources: TestSources,
+): Array<{ path: string; kind: DependencyFileKind; basePath: string | null }> {
+  const textIn = (side: TestSourceSide, path: string) =>
+    "unavailable" in side ? undefined : side.files.find((file) => file.path === path)?.text;
+  return diff.flatMap((file) => {
+    const kind = file.status === "deleted" ? null : settingsKind(file.path);
+    if (kind === null) return [];
+    const basePath =
+      file.status === "added" || settingsKind(file.oldPath)?.format !== kind.format ? null : file.oldPath;
+    const declares = (text: string | undefined, side: "base" | "head") => {
+      const parsed = text === undefined ? null : (parseFile(kind, text, side) as ParsedManifest | null);
+      return parsed === null || parsed.deps.length > 0;
+    };
+    // A `.yarnrc.yml` that was not read is named for the lockfile it may rename (`renamedLockfiles`).
+    const head = textIn(sources.head, file.path);
+    if (head === undefined && kind.format === "yarn-settings") return [];
+    const declared = declares(head, "head") || (basePath !== null && declares(textIn(sources.base, basePath), "base"));
+    return declared ? [{ path: file.path, kind, basePath }] : [];
+  });
+}
+
 /** What `analyze` found: the offline findings (D04, D05), the added dependencies (for lookups) and what was not read. */
 interface Analysis {
   checked: number;
@@ -179,6 +211,8 @@ interface Analysis {
   unread: Map<string, DependencyUnreadReason>;
   /** Those of `unread` that were only read for what requirements files include. */
   unreadIncludes: Set<string>;
+  /** Those of `unread` that are lockfiles by the name of a link, for a change behind the link. */
+  unreadLinks: Set<string>;
   /**
    * The dependencies the pull request added, and those whose spec it changed, for the lookups (D01 to D03;
    * `newLookupNames` says which names of a changed one count), less those of a manifest D04 blocks because the untouched
@@ -236,7 +270,7 @@ function manifestNames(ecosystem: DependencyEcosystem, dep: ManifestDependency) 
 
 /**
  * The offline part of dependency safety over the manifests and lockfiles the diff touches and the files its requirements
- * files include, or null when there is none, no `.yarnrc.yml` points yarn at another lockfile it touches
+ * files include, or null when there is none, no settings file it touches declares a dependency, no `.yarnrc.yml` points yarn at another lockfile it touches
  * (`renamedLockfiles`) and it adds no path named like a URL (`urlNamedPaths`). Each touched file is read on the side(s) it
  * exists on and parsed; a file that could not be read or parsed is
  * named in `unread` and judged no further. `allowedHosts` are the private registry hosts the run allows besides the
@@ -265,7 +299,18 @@ function analyze(
   const renamed = renamedLockfiles(diff, sources.head, repoFiles);
   const graph = requirementGraph(diff, repoFiles, sources);
   const urlNamed = urlNamedPaths(diff);
-  const found = [files, renamed.filter((rc) => rc.touched), graph.included, graph.outside, graph.unread, urlNamed];
+  const settings = changedSettings(diff, sources);
+  const linkedLocks = changedLinkedLockfiles(diff, sources.head);
+  const found = [
+    files,
+    linkedLocks,
+    settings,
+    renamed.filter((rc) => rc.touched),
+    graph.included,
+    graph.outside,
+    graph.unread,
+    urlNamed,
+  ];
   if (found.every((list) => list.length === 0)) return null;
   const tracked = new Set(repoFiles);
   const touched = touchedPaths(diff);
@@ -280,11 +325,16 @@ function analyze(
     signals: [],
     unread: new Map(),
     unreadIncludes: new Set(),
+    unreadLinks: new Set(),
     added: [],
     offRegistry: new Set(),
     siblingManifests: new Set(),
   };
   for (const rc of renamed) if (rc.touched) analysis.unread.set(rc.path, rc.reason);
+  for (const path of linkedLocks) {
+    analysis.unread.set(path, "unsafe-path");
+    analysis.unreadLinks.add(path);
+  }
   const onAllowedHost = (url: string | undefined): boolean =>
     url !== undefined && allowedHosts.length > 0 && isAllowedRegistryUrl(url, allowedHosts);
   // A URL on a public host must be plain also where the allowed hosts name that host.
@@ -349,6 +399,7 @@ function analyze(
   const byPath = new Map(files.map((file) => [file.path, file]));
   const supplied = siblings === undefined || "unavailable" in siblings ? [] : siblings.files;
   const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
+  const catalogs = new Map<string, ReturnType<typeof catalogsFor>>();
   const linksOf = new Map<ParsedLockfile, WorkspaceLinks | null>();
   const identities = new Map<string, ReturnType<typeof siblingAt>>();
   // The pnpm lockfiles of the change, and what they show that a manifest of the change declares too (`shownInLockfiles`).
@@ -391,6 +442,12 @@ function analyze(
       }
     }
   }
+  for (const { path, kind, basePath } of settings) {
+    const head = read("head", path, kind) as ParsedManifest | null;
+    if (head === null) continue;
+    const base = basePath === null ? null : (read("base", basePath, kind, false) as ParsedManifest | null);
+    settingsFile(path, kind, base?.deps ?? [], head);
+  }
   // Before the included files, which are Python's: npm names alone are compared with those already asked for.
   shownInLockfiles();
   const notReadAsIncluded = (path: string, reason: DependencyUnreadReason) => {
@@ -425,6 +482,59 @@ function analyze(
     );
   }
   return analysis;
+
+  /** What a settings file declares, beside what it declared before (`before`). */
+  function settingsFile(
+    path: string,
+    kind: DependencyFileKind,
+    before: readonly ManifestDependency[],
+    head: ParsedManifest,
+  ): void {
+    const deps = [...before];
+    if (kind.format === "pnpm-settings") {
+      // An extension that moves here from the package.json beside it was there.
+      const beside = byPath.get(joinPath(dirOf(path), "package.json"));
+      const besideKind = beside === undefined ? null : classifyDependencyFile(beside.oldPath);
+      const was = beside === undefined || besideKind === null ? null : read("base", beside.oldPath, besideKind, false);
+      deps.push(...((was as ParsedManifest | null)?.deps ?? []).filter((dep) => dep.section === PACKAGE_EXTENSIONS));
+    }
+    manifest(path, kind, { ecosystem: "npm", deps, indexes: [] }, head);
+    // As for a package.json: an unchanged lockfile beside it was not read, and may take the packages from elsewhere.
+    const lock = joinPath(dirOf(path), PNPM_LOCKFILE);
+    if (kind.format === "pnpm-settings" && tracked.has(lock) && !touched.has(lock)) {
+      analysis.added = analysis.added.filter((added) => added.path !== path);
+    }
+  }
+
+  /**
+   * Whether a lockfile records a dependency as declared (`recordsDependency`). yarn berry writes the range a `catalog:`
+   * stands for, so it is looked for as the `.yarnrc.yml` files at and above the lockfile spell it.
+   */
+  function isRecorded(entry: { path: string; lock: ParsedLockfile }, path: string, dep: ManifestDependency) {
+    const rel = relativeDir(entry.path, path) ?? "";
+    if (entry.lock.format !== "yarn-berry" || !isCatalogSpec(dep.spec)) return recordsDependency(entry.lock, rel, dep);
+    const verdicts = catalogsFor(entry.path).map((find) => {
+      if (find === null) return null;
+      const listed = find(dep);
+      return listed !== undefined && recordsDependency(entry.lock, rel, { ...dep, ...listed, name: dep.name });
+    });
+    return verdicts.includes(true) ? true : verdicts.includes(null) ? null : false;
+  }
+
+  /** The catalogs of each `.yarnrc.yml` at or above a lockfile; null for one that cannot be read. */
+  function catalogsFor(lockPath: string): Array<ReturnType<typeof catalogLookup> | null> {
+    let found = catalogs.get(lockPath);
+    if (found === undefined) {
+      found = [...tracked].flatMap((rc) => {
+        const kind = isYarnRc(rc) && appliesTo(rc, lockPath) ? settingsKind(rc) : null;
+        if (kind === null) return [];
+        const parsed = read("head", rc, kind) as ParsedManifest | null;
+        return [parsed === null ? null : catalogLookup(parsed)];
+      });
+      catalogs.set(lockPath, found);
+    }
+    return found;
+  }
 
   /** `looksUp`: whether the names of the manifest are looked up. */
   function manifest(
@@ -480,7 +590,8 @@ function analyze(
     }
     if (!looksUp) return;
     // Filled below, once the lockfiles that govern the manifest are read.
-    const locks: GoverningLock[] = [];
+    const locks: GoverningLock[] =
+      kind.format === "yarn-settings" ? ["yarn-berry"] : kind.format === "pnpm-settings" ? ["pnpm"] : [];
     const onRegistry: Array<ReadonlySet<string>> = [];
     for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
     for (const [dep, was] of changes.was) {
@@ -578,7 +689,7 @@ function analyze(
     // An override is judged by "the lockfile did not change" only: no lockfile records it as an importer specifier.
     for (const dep of declared.filter((d) => !isTreeSection(d.section))) {
       const verdicts = updated.map((entry) =>
-        entry.lock === null ? null : recordsDependency(entry.lock, relativeDir(entry.path, path) ?? "", dep),
+        entry.lock === null ? null : isRecorded({ path: entry.path, lock: entry.lock }, path, dep),
       );
       if (verdicts.length > 0 && verdicts.every((verdict) => verdict === false)) {
         const lockName = (updated[0] as { path: string }).path;
@@ -1098,7 +1209,13 @@ export function checkDependencies(input: {
     ...(unread.length === 0
       ? []
       : [
-          checkIncompleteMessage(unread.map((file) => ({ ...file, included: analysis.unreadIncludes.has(file.path) }))),
+          checkIncompleteMessage(
+            unread.map((file) => ({
+              ...file,
+              included: analysis.unreadIncludes.has(file.path),
+              linked: analysis.unreadLinks.has(file.path),
+            })),
+          ),
         ]),
   ];
   return {
