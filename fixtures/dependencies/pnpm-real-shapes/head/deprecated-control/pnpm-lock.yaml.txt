@@ -1,0 +1,36 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      evil-pkg:
+        specifier: ^1.0.0
+        version: 1.0.0
+      left-pad:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  evil-pkg@1.0.0:
+    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
+    engines: {node: '>=18'}
+    deprecated: |-
+      This package is no longer kept up: use another one.
+
+        resolution: {tarball: https://old.example/x.tgz}
+      # See https://old.example/notes
+
+  left-pad@1.0.0:
+    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+
+snapshots:
+
+  evil-pkg@1.0.0: {}
+
+  left-pad@1.0.0: {}

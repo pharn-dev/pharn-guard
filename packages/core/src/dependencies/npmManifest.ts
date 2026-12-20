@@ -1,5 +1,6 @@
 import { type JsonMember, type JsonValue, parseSettingsJson } from "../policy/settings/json.js";
-import { classifyNpmSpec } from "./specs.js";
+import { isRuntimeSpec } from "./pnpmTools.js";
+import { classifyNpmSpec, type NpmSpecClass } from "./specs.js";
 import type { ManifestDependency, ParsedManifest } from "./types.js";
 
 /** The dependency sections of package.json that dependency safety reads, in this order. */
@@ -46,7 +47,7 @@ function pathDigest(text: string): string {
 }
 
 /** The package a pnpm override key replaces: the last `>` part (`a@1>b@<2` is `b`); a `>` after `@` is a range. */
-function pnpmTarget(key: string): string {
+export function pnpmTarget(key: string): string {
   for (let i = key.length - 1; i > 0; i--) {
     if (key[i] === ">" && key[i - 1] !== "@" && key[i - 1] !== ">") return withoutVersion(key.slice(i + 1));
   }
@@ -76,7 +77,8 @@ export function parseNpmManifest(text: string): ParsedManifest | null {
   const add = (name: string, member: JsonMember, section: string, key?: string) => {
     if (member.value.type !== "string") return;
     const spec = member.value.value;
-    const kind = classifyNpmSpec(spec);
+    // A runtime pnpm downloads itself: the lockfile says from where, and D05 judges it there.
+    const kind: NpmSpecClass = isRuntimeSpec(name, spec) ? { kind: "registry" } : classifyNpmSpec(spec);
     deps.push({
       name,
       named: name !== "",

@@ -1,12 +1,16 @@
 import { INSTALLED_SECTIONS } from "./npmLock.js";
+import { pnpmTarget } from "./npmManifest.js";
+import { CRATES_URL, isToolKey, toolArchive } from "./pnpmTools.js";
 import { sourceOfResolved } from "./specs.js";
-import type { LockEntry, LockSource, ParsedLockfile } from "./types.js";
+import type { LockArtifact, LockEntry, LockSource, ParsedLockfile } from "./types.js";
 
 /** One key of the block-YAML tree: its scalar value as written (unquoted), its line, and its children. */
 export interface YamlNode {
   value: string;
   line: number;
   children: Map<string, YamlNode> | null;
+  /** The items of a block sequence under the key, in order; absent when there is none. */
+  items?: YamlNode[];
 }
 
 /** What the one-character escapes of a double-quoted YAML scalar stand for; JSON has only some of them. */
@@ -49,12 +53,26 @@ function decodeEscapes(text: string): string | null {
   return known ? decoded : null;
 }
 
+const isBlank = (ch: string | undefined): boolean => ch === " " || ch === "\t";
+
+/**
+ * `text` without the spaces and tabs around it. `trim()` would also cut what YAML keeps as text, such as a no-break space
+ * or U+FEFF: `link:packages/ui` and the same path with one after it are two directories to pnpm.
+ */
+function trimBlanks(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isBlank(text[start])) start++;
+  while (end > start && isBlank(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+
 /**
  * A scalar without one pair of surrounding quotes: `''` in a single-quoted one is `'`; a double-quoted one has its YAML
  * escapes decoded, or is kept as written when it holds one YAML does not have.
  */
 export function unquoteScalar(text: string): string {
-  const value = text.trim();
+  const value = trimBlanks(text);
   if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
   if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
     const inner = value.slice(1, -1);
@@ -77,8 +95,6 @@ function closingQuote(text: string, open: number): number {
   }
   return -1;
 }
-
-const isBlank = (ch: string | undefined): boolean => ch === " " || ch === "\t";
 
 /** Where a comment starts in `text` (the `#` of the first ` #` or `\t#`), or the text's length when none does. */
 function commentAt(text: string): number {
@@ -106,13 +122,13 @@ export function splitKey(content: string): { key: string; value: string } | null
     let colon = end + 1;
     while (isBlank(content[colon])) colon++;
     if (content[colon] !== ":") return null;
-    return { key: unquoteScalar(content.slice(0, end + 1)), value: content.slice(colon + 1).trim() };
+    return { key: unquoteScalar(content.slice(0, end + 1)), value: trimBlanks(content.slice(colon + 1)) };
   }
   const comment = commentAt(content);
   for (let i = content.indexOf(":"); i !== -1 && i < comment; i = content.indexOf(":", i + 1)) {
     if (i + 1 === content.length || isBlank(content[i + 1])) {
-      const key = content.slice(0, i).trim();
-      return key === "" ? null : { key, value: content.slice(i + 1).trim() };
+      const key = trimBlanks(content.slice(0, i));
+      return key === "" ? null : { key, value: trimBlanks(content.slice(i + 1)) };
     }
   }
   return null;
@@ -232,7 +248,7 @@ function flowMap(text: string, end: number, commas: number[], line: number): Map
   const children = new Map<string, YamlNode>();
   const bounds = [0, ...commas, end - 1];
   for (let k = 0; k + 1 < bounds.length; k++) {
-    const part = text.slice((bounds[k] as number) + 1, bounds[k + 1]).trim();
+    const part = trimBlanks(text.slice((bounds[k] as number) + 1, bounds[k + 1]));
     if (part === "") {
       if (k + 2 === bounds.length && (k > 0 || commas.length === 0)) continue;
       return null;
@@ -272,16 +288,47 @@ function blockValue(text: string, line: number): BlockValue | null {
     const children = flowMap(text, end, commas, line);
     return children === null ? null : { value: "", children, closed: true };
   }
-  const value = text.slice(0, commentAt(text)).trimEnd();
+  const value = trimBlanks(text.slice(0, commentAt(text)));
   return hasMappingColon(value) ? null : { value, children: null, closed: true };
+}
+
+/** The headers pnpm gives a text on several lines: literal, or folded by a pnpm before 8, with js-yaml's indicators. */
+const BLOCK_HEADER = /^[|>]2?[-+]?$/;
+/** The value the tree holds for such a text: never a name, a version or a source. */
+const BLOCK_TEXT = "|";
+
+/**
+ * The index of the first line after the block scalar whose header is on line `header`, under a key indented by `indent`;
+ * -1 when pnpm would not write it so. pnpm indents the text by two more spaces, and names that indentation in the header
+ * only when the text starts with a space; YAML ends it at the first line that is not blank and has fewer.
+ */
+function blockTextEnd(lines: readonly string[], header: number, indent: number, named: boolean): number {
+  const text = indent + 2;
+  let started = false;
+  let n = header + 1;
+  for (; n < lines.length; n++) {
+    const raw = lines[n] as string;
+    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (line === "") continue;
+    if (line.includes("\r")) return -1;
+    let spaces = 0;
+    while (spaces < line.length && line[spaces] === " ") spaces++;
+    // Without a named indentation, YAML takes it from the lines up to the first text, blank ones with spaces included.
+    if (!started && !named && spaces >= text && (spaces > text || spaces === line.length)) return -1;
+    if (spaces === line.length && spaces < text) continue;
+    if (spaces < text) break;
+    started = true;
+  }
+  return started ? n : -1;
 }
 
 /**
  * One YAML document as a tree of its block mappings, by indentation: the subset pnpm writes in pnpm-lock.yaml (block
- * mappings, one-line flow mappings and sequences, block sequences, plain and quoted scalars, comments), read the way
- * js-yaml (which pnpm loads the lockfile with) reads it. A block sequence's items are read for their shape and kept out
- * of the tree; a one-line flow mapping becomes children. Null for anything else, so it is never guessed at: an anchor,
- * alias, tag, block scalar or merge key, an explicit `?` key that is not a scalar on one line followed by its `:` line
+ * mappings, one-line flow mappings and sequences, block sequences, plain and quoted scalars, comments, and the
+ * `deprecated` message of an entry of `packages` as a block scalar), read the way js-yaml (which pnpm loads the lockfile
+ * with) reads it. A block sequence's items are the `items` of its key, a scalar one with no value; a one-line flow mapping
+ * becomes children. Null for anything else, so it is never guessed at: an anchor, alias, tag, any other block scalar or
+ * merge key, an explicit `?` key that is not a scalar on one line followed by its `:` line
  * (js-yaml writes one for a key over 1024 characters), a line that is no `key: value` (a value continued on the next
  * line), a flow collection across lines, a key given twice in one mapping, a `__proto__` key, a tab in the indentation or
  * a lone CR, a child under a scalar, a directive, a double-quoted key with an escape YAML does not have, or a document
@@ -307,9 +354,10 @@ export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
     if (line.includes("\r")) return null;
     let indent = 0;
     while (indent < line.length && line[indent] === " ") indent++;
-    const content = line.slice(indent).trimEnd();
-    if (content === "" || content.startsWith("#")) continue;
-    if (content.startsWith("\t")) return null;
+    const tabbed = line[indent] === "\t";
+    const content = trimBlanks(line.slice(indent));
+    if (content === "" || (content.startsWith("#") && !tabbed)) continue;
+    if (tabbed) return null;
     if (indent === 0 && content === "---" && !started) {
       started = true;
       continue;
@@ -319,8 +367,12 @@ export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
     let at = 0;
     let itemIndent = indent;
     while (content[at] === "-" && (at + 1 === content.length || content[at + 1] === " ")) {
-      if (parentAt(itemIndent) === null) return null;
-      stack.push({ indent: itemIndent, node: { value: "", line: i + 1, children: null }, closed: false });
+      const list = parentAt(itemIndent);
+      if (list === null) return null;
+      const item: YamlNode = { value: "", line: i + 1, children: null };
+      if (list.items === undefined) list.items = [item];
+      else list.items.push(item);
+      stack.push({ indent: itemIndent, node: item, closed: false });
       let next = at + 1;
       while (content[next] === " ") next++;
       itemIndent += next - at;
@@ -356,7 +408,7 @@ export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
       rest = after;
     } else if (rest === "?" || rest.startsWith("? ")) {
       // An explicit key (js-yaml writes one for a key over 1024 characters): a scalar, its value on the next line.
-      const key = explicitKey(rest.slice(1).trim());
+      const key = explicitKey(trimBlanks(rest.slice(1)));
       if (key === null) return null;
       explicit = { key, indent: itemIndent, line: i + 1 };
       continue;
@@ -374,6 +426,16 @@ export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
     if (parent === null) return null;
     if (parent.children === null) parent.children = new Map();
     if (parent.children.has(pair.key)) return null;
+    const inPackage = stack.length === 3 && stack[1]?.node === root.children?.get("packages");
+    if (inPackage && rest.startsWith("deprecated:") && BLOCK_HEADER.test(pair.value)) {
+      const end = blockTextEnd(lines, n, itemIndent, pair.value.includes("2"));
+      if (end === -1) return null;
+      const node: YamlNode = { value: BLOCK_TEXT, line: i + 1, children: null };
+      parent.children.set(pair.key, node);
+      stack.push({ indent: itemIndent, node, closed: true });
+      n = end - 1;
+      continue;
+    }
     const value = blockValue(pair.value, i + 1);
     if (value === null) return null;
     const node: YamlNode = { value: value.value, line: i + 1, children: value.children };
@@ -383,21 +445,6 @@ export function parseYamlTree(text: string, lineOffset = 0): YamlNode | null {
   return explicit === null ? root : null;
 }
 
-/** name → specifier of an importer's installed sections (v6 and later: `name: {specifier, version}`; v5: `specifiers`). */
-function importerSpecs(node: Map<string, YamlNode>): Map<string, string> {
-  const specs = new Map<string, string>();
-  const legacy = node.get("specifiers")?.children ?? null;
-  for (const section of INSTALLED_SECTIONS) {
-    const deps = node.get(section)?.children;
-    if (deps === undefined || deps === null) continue;
-    for (const [name, dep] of deps) {
-      const spec = dep.children?.get("specifier")?.value ?? legacy?.get(name)?.value;
-      if (spec !== undefined) specs.set(name, spec);
-    }
-  }
-  return specs;
-}
-
 const LINK = "link:";
 const FILE = "file:";
 
@@ -405,28 +452,61 @@ const FILE = "file:";
 const isUnread = (node: YamlNode | undefined): boolean =>
   node !== undefined && node.children === null && node.value !== "";
 
-/**
- * name → `link:` path of the packages an importer links (v6 and later: `name: {version: link:…}`; v5: `name: link:…`).
- * The name of every other package it installs goes into `unlinked`. Null when a section cannot be read.
- */
-function importerLinks(node: Map<string, YamlNode>, unlinked: Set<string>): Map<string, string> | null {
-  const links = new Map<string, string>();
-  for (const section of INSTALLED_SECTIONS) {
-    if (isUnread(node.get(section))) return null;
-    for (const [name, dep] of node.get(section)?.children ?? []) {
-      const version = dep.children === null ? dep.value : dep.children.get("version")?.value;
-      if (version?.startsWith(LINK)) links.set(name, version.slice(LINK.length));
-      else unlinked.add(name);
-    }
-  }
-  return links;
+/** Whether a node that should hold a string holds a mapping, or a collection the tree keeps as text. */
+const isCollection = (node: YamlNode | undefined): boolean =>
+  node !== undefined && (node.children !== null || node.value.startsWith("{") || node.value.startsWith("["));
+
+/** A dependency an importer or a package lists: what it resolves to, and what the manifest asks for where that is written. */
+interface ListedDependency {
+  name: string;
+  version: string | null;
+  specifier: string | null;
+  line: number;
 }
 
-/** The name and version of a pnpm package key: `/name@1.0.0(peer)` (v6), `name@1.0.0` (v9) or `/name/1.0.0_peer` (v5). */
+/**
+ * The dependencies in `sections` of an importer (v6 and later: `name: {specifier, version}`; v5: `name: version`, with the
+ * specifiers in `specifiers`) or of a package (`name: version`), each as often as it is listed. Null when a section or a
+ * dependency is written so that the tree does not show what it holds: pnpm would still read it.
+ */
+function listedDependencies(
+  node: Map<string, YamlNode> | null,
+  sections: readonly string[],
+): ListedDependency[] | null {
+  const specifiers = node?.get("specifiers")?.children;
+  const listed: ListedDependency[] = [];
+  for (const section of sections) {
+    const dependencies = node?.get(section);
+    if (isUnread(dependencies)) return null;
+    for (const [name, dependency] of dependencies?.children ?? []) {
+      const version = dependency.children === null ? dependency : dependency.children.get("version");
+      const specifier = dependency.children?.get("specifier") ?? specifiers?.get(name);
+      if (isCollection(version) || isCollection(specifier)) return null;
+      const { line } = dependency;
+      listed.push({ name, version: version?.value ?? null, specifier: specifier?.value ?? null, line });
+    }
+  }
+  return listed;
+}
+
+/** A v5 key: a name after an optional registry host, `/`, a version, and peers or a patch hash after `_`. */
+const V5_KEY = /^(@?[^@/]+(?:\/@?[^@/]+)*?)\/(\d+\.\d+\.\d+[^/_]*)(?:_|$)/;
+
+/**
+ * The name and version of a pnpm package key: `/name@1.0.0(peer)` (v6), `name@1.0.0` (v9) or `/name/1.0.0_peer@2.0.0`
+ * (v5, also `registry.host/name/1.0.0` for a package of another registry, which is named without the host).
+ */
 export function pnpmKeyParts(key: string): { name: string | null; version: string | null } {
   let text = key.startsWith("/") ? key.slice(1) : key;
   const paren = text.indexOf("(");
   if (paren !== -1) text = text.slice(0, paren);
+  const v5 = V5_KEY.exec(text);
+  if (v5 !== null) {
+    const path = (v5[1] as string).split("/");
+    const scope = path.at(-2) ?? "";
+    const name = path.at(-1) as string;
+    return { name: scope.startsWith("@") ? `${scope}/${name}` : name, version: v5[2] as string };
+  }
   const at = text.indexOf("@", 1);
   if (at !== -1) return { name: text.slice(0, at), version: text.slice(at + 1) };
   const slash = text.lastIndexOf("/");
@@ -473,8 +553,8 @@ function pnpmSource(key: string, resolution: Map<string, YamlNode> | null): Lock
 
 /**
  * The source a `resolution` names. pnpm goes by the `type` when there is one and ignores the other fields, so a git
- * repository or a directory is the source whatever `tarball` stands beside it, and a `binary` comes from its `url` (not
- * judged for a tool pnpm downloads itself, `isToolKey`). Else the source is the `tarball`, or the `registry` pnpm 7 and
+ * repository or a directory is the source whatever `tarball` stands beside it, and a `binary` comes from its `url` (for a
+ * tool pnpm downloads itself, `toolArchives` judges it). Else the source is the `tarball`, or the `registry` pnpm 7 and
  * older ask instead of the configured one.
  */
 function resolutionSource(key: string, resolution: Map<string, YamlNode> | null): LockSource {
@@ -485,23 +565,136 @@ function resolutionSource(key: string, resolution: Map<string, YamlNode> | null)
   const directory = field("directory");
   if (type === "directory" || directory !== undefined) return { kind: "file", text: directory ?? "" };
   if (type === "binary" && !isToolKey(key)) return sourceOfResolved(field("url") ?? "");
+  if (type === "binary" || type === "variations") return { kind: "registry" };
+  if (type === "crate") return sourceOfResolved(CRATES_URL);
   const archive = field("tarball") ?? field("registry");
   return archive === undefined ? { kind: "registry" } : sourceOfResolved(archive);
 }
 
-/** Whether a key is of a tool pnpm downloads itself, such as Node.js (`node@runtime:24.0.0`), by the scheme of its version. */
-function isToolKey(key: string): boolean {
-  return /^(?:runtime|tool|aqua|gh-release|crate):/.test(pnpmKeyParts(key).version ?? "");
+/**
+ * Whether the reader can judge a resolution of this `type`: git, a directory or one archive; a custom one
+ * (`custom:name`), which only a fetcher in the repository's own pnpmfile installs; and, on a tool's key, a list of
+ * archives or a crate. For another package pnpm writes no other type, and installs from what it names (`variations` from
+ * the archives, the names of pnpm 10's own fetchers from a `tarball` that says something else than it seems to).
+ */
+function typeReadable(key: string, type: string): boolean {
+  if (["git", "directory", "binary"].includes(type) || type.startsWith("custom:")) return true;
+  return (type === "variations" || type === "crate") && isToolKey(key);
 }
 
 /**
- * Whether the reader can judge a resolution of this `type`: git, a directory or one archive; a custom one
- * (`custom:name`), which only a fetcher in the repository's own pnpmfile installs; and any type on a tool's key. For
- * another package pnpm writes no other type, and installs from what it names (`variations` from a list of archives, the
- * names of pnpm 10's own fetchers from a `tarball` that says something else than it seems to).
+ * The archives a tool's resolution lists: the `url` of a `binary`, or of each of its `variants`, one per platform. None
+ * for any other package, and null when one of them is not a `binary` with a plain `url`, or the list is empty.
  */
-function typeReadable(key: string, type: string): boolean {
-  return ["git", "directory", "binary"].includes(type) || type.startsWith("custom:") || isToolKey(key);
+function toolArchives(key: string, resolution: Map<string, YamlNode> | null): LockArtifact[] | null {
+  const type = resolution?.get("type")?.value;
+  if (resolution === null || !isToolKey(key) || (type !== "binary" && type !== "variations")) return [];
+  const listed =
+    type === "binary"
+      ? [resolution]
+      : resolution.get("variants")?.items?.map((item) => item.children?.get("resolution"));
+  if (listed === undefined) return null;
+  const tool = packageKeyOf(key);
+  const archives: LockArtifact[] = [];
+  for (const one of listed) {
+    const fields = one instanceof Map ? one : one?.children;
+    const url = fields?.get("url");
+    const integrity = fields?.get("integrity");
+    if (fields?.get("type")?.value !== "binary" || url === undefined || isCollection(url) || url.value === "") {
+      return null;
+    }
+    if (isCollection(integrity)) return null;
+    const archive = toolArchive(tool, url.value, url.line);
+    archives.push(integrity === undefined ? archive : { ...archive, integrity: integrity.value });
+  }
+  return archives;
+}
+
+/** A dependency a lockfile links to a directory, for `strayLinks`. */
+interface DependencyLink {
+  /** The directory the link starts from, as the lockfile names it, and the link's path. */
+  from: string;
+  path: string;
+  name: string;
+  /** What the manifest, or the overrides the lockfile records, ask for under this name. */
+  asked: Asked;
+  line: number;
+}
+
+/** The directories specifiers ask for themselves (`directoryAt`), and whether one asks for a project of the workspace. */
+interface Asked {
+  directories: ReadonlySet<string>;
+  workspace: boolean;
+}
+
+/** The longest directory a link is resolved from, in characters: no real path is longer, and each link costs its length. */
+const MAX_DIRECTORY = 4096;
+
+/** A path from the lockfile's directory with `.` and `..` resolved; leading `..` stay (`""` is the directory itself). */
+function plainDirectory(from: string, path: string): string {
+  const parts: string[] = [];
+  for (const part of `${from}/${path}`.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === ".." && parts.length > 0 && parts.at(-1) !== "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+
+/** The directory a `link:` path names, as `plainDirectory` writes it; an absolute one keeps its first `/`. */
+const directoryAt = (from: string, path: string): string =>
+  path.startsWith("/") ? `/${plainDirectory("", path)}` : plainDirectory(from, path);
+
+/** A specifier that names a directory: `link:` or `file:` and a path, or a path that starts with a dot. */
+const DIRECTORY_SPEC = /^(?:(?:link|file):|(?:workspace:)?(?=\.\.?(?:\/|$)))(.*)$/s;
+
+/** What `specs` ask for, read from the directory `from` (no directory when that is over `MAX_DIRECTORY`). */
+function askedBy(from: string, specs: Iterable<string>): Asked {
+  const directories = new Set<string>();
+  let workspace = false;
+  for (const written of specs) {
+    const spec = written.replaceAll("\\", "/");
+    const path = DIRECTORY_SPEC.exec(spec)?.[1];
+    if (path === undefined) workspace ||= spec.startsWith("workspace:");
+    else if (from.length <= MAX_DIRECTORY) directories.add(directoryAt(from, path));
+  }
+  return { directories, workspace };
+}
+
+const ASKED_NOTHING: Asked = askedBy("", []);
+
+/** What the `overrides` a lockfile records ask for, by the name of the package each replaces. */
+function askedByOverrides(overrides: Map<string, YamlNode>): Map<string, Asked> {
+  const specs = new Map<string, string[]>();
+  for (const [selector, { value }] of overrides) {
+    const name = pnpmTarget(selector);
+    const known = specs.get(name);
+    if (known === undefined) specs.set(name, [value]);
+    else known.push(value);
+  }
+  return new Map([...specs].map(([name, values]) => [name, askedBy("", values)]));
+}
+
+/**
+ * The links that lead neither to a project of the lockfile nor to the very directory the manifest asks for, each once, as
+ * an entry from a local directory. pnpm links a dependency with a version range or `workspace:*` only to a project of its
+ * workspace, which the lockfile lists as an importer (or to the directory that project publishes). A workspace whose
+ * projects have a lockfile each lists only one of them, so there a `workspace:` link may lead anywhere (`alone`).
+ */
+function strayLinks(links: readonly DependencyLink[], projects: ReadonlySet<string>, alone: boolean): LockEntry[] {
+  const stray = new Map<string, LockEntry>();
+  for (const { from, path, name, asked, line } of links) {
+    if (from.length <= MAX_DIRECTORY) {
+      const directory = directoryAt(from, path);
+      if (projects.has(directory) || asked.directories.has(directory) || (alone && asked.workspace)) continue;
+    }
+    const text = `${LINK}${path}`;
+    // Cut, so that many links from one very long directory cost no more than its first characters each.
+    const key = `${from.slice(0, MAX_DIRECTORY)}>${name}@${text}`;
+    if (stray.has(key)) continue;
+    stray.set(key, { key, name, version: null, integrity: null, source: { kind: "file", text }, line });
+  }
+  return [...stray.values()];
 }
 
 /** The resolution keys that decide what is installed: `resolutionSource` and D04's hash comparison read them. */
@@ -568,17 +761,22 @@ function sectionOf(root: Map<string, YamlNode>, name: string): Map<string, YamlN
 /** The lockfile versions the reader knows, 5 to 9, as pnpm writes them (`5.4`, `'9.0'`, `5.4-inlineSpecifiers`). */
 const KNOWN_VERSION = /^[5-9](?!\d)/;
 
+/** The sections of a package in which pnpm records what its dependencies resolve to. */
+const PACKAGE_SECTIONS = ["dependencies", "optionalDependencies"] as const;
+
 /**
  * A pnpm-lock.yaml (lockfile versions 5 to 9). Importers come from `importers` (or, for a single project, the
  * top-level sections); entries from `packages`, keyed by their package key, with the integrity and the source of their
- * `resolution`. pnpm installs what `snapshots` lists (lockfile version 9), each with the fields of its `packages` entry
- * laid over its own, so a snapshot with no such entry is an entry too. With an env document first (pnpm 10 and later),
- * both documents' importers and entries are read. Null when the lockfile document has no `lockfileVersion` or a document
- * has one the reader does not know (`KNOWN_VERSION`), when a document is not in the YAML subset pnpm writes
- * (`parseYamlTree`), when a package's resolution cannot be read (`readableResolution`), when a snapshot has a `resolution`
- * or a `version` (pnpm writes them in `packages` only, and would use these), when a package's `version` is not its key's
- * (`contradictsKey`), or when a section or an entry is no mapping the reader sees: an unparsable lockfile is reported
- * unread, never judged on a guess.
+ * `resolution`, and from each link that leads to a directory nothing asks for (`strayLinks`). pnpm installs what
+ * `snapshots` lists (lockfile version 9), each with the fields of its `packages` entry laid over its own, so a snapshot
+ * with no such entry is an entry too. With an env document first (pnpm 10 and later), both documents' importers and
+ * entries are read. Null when the lockfile document has no `lockfileVersion` or a document has one the reader does not
+ * know (`KNOWN_VERSION`; version 13.0, which pnpm 12 writes as JSON on request, is one), when a document is not in the
+ * YAML subset pnpm writes (`parseYamlTree`), when a package's resolution cannot be read (`readableResolution`,
+ * `toolArchives`), when a snapshot has a `resolution` or a `version` (pnpm writes them in `packages` only, and would use
+ * these), when a package's `version` is not its key's (`contradictsKey`), when what an importer or a package depends on
+ * cannot be read (`listedDependencies`), or when a section or an entry is no mapping the reader sees: an unparsable
+ * lockfile is reported unread, never judged on a guess.
  */
 export function parsePnpmLock(text: string): ParsedLockfile | null {
   const documents: Array<Map<string, YamlNode>> = [];
@@ -591,64 +789,95 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
   const importers = new Map<string, Map<string, string>>();
   const links = new Map<string, Map<string, string>>();
   const unlinked = new Set<string>();
-  let followed = true;
-  const addImporter = (dir: string, node: Map<string, YamlNode>) => {
-    const linked = importerLinks(node, unlinked);
-    if (linked === null) followed = false;
-    else if (linked.size > 0) links.set(dir, new Map([...linked, ...(links.get(dir) ?? [])]));
-    const specs = importerSpecs(node);
+  const projects = new Set<string>();
+  const linked: DependencyLink[] = [];
+  /** Reads an importer; false when it cannot be read. */
+  const addImporter = (dir: string, node: Map<string, YamlNode>): boolean => {
+    const listed = listedDependencies(node, INSTALLED_SECTIONS);
+    if (listed === null) return false;
+    const specs = new Map<string, string>();
+    const found = new Map<string, string>();
+    for (const { name, version, specifier, line } of listed) {
+      if (specifier !== null) specs.set(name, specifier);
+      if (version === null || !version.startsWith(LINK)) {
+        unlinked.add(name);
+        continue;
+      }
+      const path = version.slice(LINK.length);
+      // Linked to two directories under two sections: the links do not show which one pnpm uses.
+      if ((found.get(name) ?? path) !== path) unlinked.add(name);
+      found.set(name, path);
+      linked.push({ from: dir, path, name, asked: askedBy(dir, specifier === null ? [] : [specifier]), line });
+    }
+    if (found.size > 0) links.set(dir, new Map([...found, ...(links.get(dir) ?? [])]));
     const known = importers.get(dir);
     if (known === undefined) importers.set(dir, specs);
     else for (const [name, spec] of specs) if (!known.has(name)) known.set(name, spec);
+    const own = plainDirectory(dir, "");
+    projects.add(own);
+    const published = node.get("publishDirectory")?.value;
+    if (published) {
+      const directory = plainDirectory(dir, published);
+      if (own === "" ? !directory.startsWith("..") : directory.startsWith(`${own}/`)) projects.add(directory);
+    }
+    return true;
   };
   const entries: LockEntry[] = [];
   for (const root of documents) {
     const version = root.get("lockfileVersion");
     if (version !== undefined && !KNOWN_VERSION.test(version.value)) return null;
-    const listed = root.get("importers")?.children;
-    if (listed !== undefined && listed !== null) {
-      for (const [dir, node] of listed) {
-        if (isUnread(node)) followed = false;
-        addImporter(dir === "." ? "" : dir, node.children ?? new Map());
+    const listed = root.get("importers");
+    if (isUnread(listed)) return null;
+    if (listed !== undefined && listed.children !== null) {
+      for (const [dir, node] of listed.children) {
+        if (isUnread(node) || !addImporter(dir === "." ? "" : dir, node.children ?? new Map())) return null;
       }
-    } else {
-      addImporter("", root);
-    }
+    } else if (!addImporter("", root)) return null;
     const packages = sectionOf(root, "packages");
     const snapshots = sectionOf(root, "snapshots");
     if (packages === null || snapshots === null) return null;
+    const overrides = askedByOverrides(root.get("overrides")?.children ?? new Map());
+    /** Reads what a package links; false when it cannot be read. */
+    const addLinks = (node: YamlNode): boolean => {
+      const dependencies = listedDependencies(node.children, PACKAGE_SECTIONS);
+      for (const { name, version, line } of dependencies ?? []) {
+        if (!version?.startsWith(LINK)) continue;
+        linked.push({
+          from: "",
+          path: version.slice(LINK.length),
+          name,
+          asked: overrides.get(name) ?? ASKED_NOTHING,
+          line,
+        });
+      }
+      return dependencies !== null;
+    };
     for (const [key, node] of packages) {
       const fields = node.children;
       const parts = pnpmKeyParts(key);
       const resolution = readableResolution(key, fields?.get("resolution"));
       const version = fields?.get("version")?.value;
-      if (resolution === undefined || contradictsKey(key, version)) return null;
+      if (resolution === undefined || contradictsKey(key, version) || !addLinks(node)) return null;
+      const artifacts = toolArchives(key, resolution);
+      if (artifacts === null) return null;
       entries.push({
         key,
         name: fields?.get("name")?.value ?? parts.name,
         version: version ?? parts.version,
         integrity: resolution?.get("integrity")?.value ?? null,
         source: pnpmSource(key, resolution),
+        ...(artifacts.length === 0 ? {} : { artifacts }),
         line: node.line,
       });
     }
     for (const [key, node] of snapshots) {
-      if (node.children?.has("resolution") || node.children?.has("version")) return null;
+      if (node.children?.has("resolution") || node.children?.has("version") || !addLinks(node)) return null;
       const packageKey = packageKeyOf(key);
       if (packages.has(packageKey)) continue;
       const source = pnpmSource(packageKey, null);
       entries.push({ key, ...pnpmKeyParts(packageKey), integrity: null, source, line: node.line });
     }
   }
-  return {
-    ecosystem: "npm",
-    format: "pnpm",
-    entries,
-    importers,
-    specs: null,
-    names: null,
-    links,
-    unlinked,
-    ...(followed ? {} : { unfollowed: true as const }),
-  };
+  entries.push(...strayLinks(linked, projects, importers.size === 1));
+  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null, links, unlinked };
 }

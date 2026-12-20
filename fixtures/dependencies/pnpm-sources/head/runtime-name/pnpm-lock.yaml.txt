@@ -1,0 +1,44 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      evil-pkg:
+        specifier: runtime:24.6.0
+        version: runtime:24.6.0
+      left-pad:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  left-pad@1.0.0:
+    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+
+  evil-pkg@runtime:24.6.0:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+            type: binary
+            url: https://nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+    version: 24.6.0
+    hasBin: true
+
+snapshots:
+
+  left-pad@1.0.0: {}
+
+  evil-pkg@runtime:24.6.0: {}
