@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+catalog:
+  chalk: npm:fresh-alias@^1.0.0
+  kleur: https://registry.npmjs.org/fresh-url/-/fresh-url-1.0.0.tgz

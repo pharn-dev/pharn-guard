@@ -1,0 +1,122 @@
+diff --git a/package.json b/package.json
+index b7f7783..41c90f3 100644
+--- a/package.json
++++ b/package.json
+@@ -2,18 +2,18 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "chalk": "^5.3.0",
+-    "kleur": "npm:picocolors@^1.0.0",
++    "chalk": "catalog:",
++    "kleur": "catalog:",
+     "debug": "4.3.4"
+   },
+   "pnpm": {
+     "overrides": {
+-      "ms": "npm:mri@^1.0.0"
++      "ms": "catalog:"
+     },
+     "packageExtensions": {
+       "debug@4": {
+         "dependencies": {
+-          "isarray": "^1.0.0"
++          "isarray": "^2.0.0"
+         }
+       }
+     }
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 46b7a8c..f024bed 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -4,53 +4,62 @@ settings:
+   autoInstallPeers: true
+   excludeLinksFromLockfile: false
+ 
++catalogs:
++  default:
++    chalk:
++      specifier: ^5.6.0
++      version: 5.6.2
++    kleur:
++      specifier: npm:picocolors@^1.1.0
++      version: 1.1.1
++
+ overrides:
+-  ms: npm:mri@^1.0.0
++  ms: npm:mri@^1.2.0
+ 
+-packageExtensionsChecksum: sha256-JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ=
++packageExtensionsChecksum: sha256-KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK=
+ 
+ importers:
+ 
+   .:
+     dependencies:
+       chalk:
+-        specifier: ^5.3.0
+-        version: 5.3.0
++        specifier: 'catalog:'
++        version: 5.6.2
+       debug:
+         specifier: 4.3.4
+         version: 4.3.4
+       kleur:
+-        specifier: npm:picocolors@^1.0.0
+-        version: picocolors@1.0.0
++        specifier: 'catalog:'
++        version: picocolors@1.1.1
+ 
+ packages:
+ 
+-  chalk@5.3.0:
++  chalk@5.6.2:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+   debug@4.3.4:
+     resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
+ 
+-  isarray@1.0.0:
++  isarray@2.0.5:
+     resolution: {integrity: sha512-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC==}
+ 
+-  mri@1.1.0:
++  mri@1.2.0:
+     resolution: {integrity: sha512-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD==}
+ 
+-  picocolors@1.0.0:
++  picocolors@1.1.1:
+     resolution: {integrity: sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE==}
+ 
+ snapshots:
+ 
+-  chalk@5.3.0: {}
++  chalk@5.6.2: {}
+ 
+   debug@4.3.4:
+     dependencies:
+-      isarray: 1.0.0
+-      ms: mri@1.1.0
++      isarray: 2.0.5
++      ms: mri@1.2.0
+ 
+-  isarray@1.0.0: {}
++  isarray@2.0.5: {}
+ 
+-  mri@1.1.0: {}
++  mri@1.2.0: {}
+ 
+-  picocolors@1.0.0: {}
++  picocolors@1.1.1: {}
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index ee93f3c..2cb80f2 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -1,4 +1,6 @@
+ packages:
+   - packages/*
+ catalog:
+-  chalk: ^5.3.0
++  chalk: ^5.6.0
++  kleur: npm:picocolors@^1.1.0
++  ms: npm:mri@^1.2.0

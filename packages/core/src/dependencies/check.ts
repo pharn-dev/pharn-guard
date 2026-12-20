@@ -25,7 +25,13 @@ import {
 import { checkIncompleteMessage, dependencySignalMessages, lookupUnavailableMessage } from "./messages.js";
 import { isReportableName, isReportableVersion, normalizePypiName } from "./names.js";
 import { parseNpmLock } from "./npmLock.js";
-import { isOverrideSection, parseNpmManifest, resolutionParts } from "./npmManifest.js";
+import {
+  isOverrideSection,
+  isTreeSection,
+  PACKAGE_EXTENSIONS,
+  parseNpmManifest,
+  resolutionParts,
+} from "./npmManifest.js";
 import {
   candidateLockfiles,
   classifyDependencyFile,
@@ -36,6 +42,7 @@ import {
   PNPM_LOCKFILE,
   touchedPaths,
 } from "./paths.js";
+import { asShown, isCatalogSpec, samePackage, shownChanges, shownFor } from "./pnpmCatalogs.js";
 import { parsePnpmLock } from "./pnpmLock.js";
 import { parsePythonLock } from "./pythonLock.js";
 import { BUILD_REQUIRES_SECTION, indexIdentity, parsePyproject, parseRequirements } from "./pythonManifest.js";
@@ -309,6 +316,9 @@ function analyze(
   const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
   const linksOf = new Map<ParsedLockfile, WorkspaceLinks | null>();
   const identities = new Map<string, ReturnType<typeof siblingAt>>();
+  // The pnpm lockfiles of the change, and what they show that a manifest of the change declares too (`shownInLockfiles`).
+  const pnpmLocks: Array<{ path: string; base: ParsedLockfile | null; head: ParsedLockfile }> = [];
+  const declaredToo = new Set<ManifestDependency>();
 
   for (const file of files) {
     if (file.status === "deleted") continue;
@@ -334,8 +344,12 @@ function analyze(
       manifest(file.path, kind, base as ParsedManifest | null, head as ParsedManifest);
     } else {
       lockfile(file, kind.ecosystem, base as ParsedLockfile | null, head as ParsedLockfile);
+      if (kind.format === "pnpm") {
+        pnpmLocks.push({ path: file.path, base: base as ParsedLockfile | null, head: head as ParsedLockfile });
+      }
     }
   }
+  shownInLockfiles();
   return analysis;
 
   function manifest(path: string, kind: DependencyFileKind, base: ParsedManifest | null, head: ParsedManifest): void {
@@ -358,7 +372,7 @@ function analyze(
         );
       } else if (dep.kind !== "registry" && isOffRegistry(dep.kind, onRegistry || onRunsHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
-        const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+        const field = isTreeSection(dep.section) ? ` in ${dep.section}` : "";
         analysis.signals.push(
           signal("D05", eco, path, dep.line, `declared from ${from}${field}`, manifestNames(eco, dep)),
         );
@@ -394,11 +408,12 @@ function analyze(
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
     if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
     // Peer dependencies are never installed; build requirements are installed at build time, but no lockfile records
-    // them, so neither is lockfile drift: D04 judges the change only when another dependency changed (`judged`). The
+    // them; a pnpm lockfile records package extensions by a checksum only, the same wherever pnpm's settings hold them. So
+    // none of these is lockfile drift: D04 judges the change only when another dependency changed (`judged`). The
     // lockfiles are still read for the names the lookups leave out (CORE-1248), so a peer dependency the workspace root
     // lockfile resolves from a private host is not looked up; such a read names no unreadable lockfile in `unread`.
     const installed = (deps: ManifestDependency[]) =>
-      deps.filter((dep) => dep.section !== "peerDependencies" && dep.section !== BUILD_REQUIRES_SECTION);
+      deps.filter((dep) => !["peerDependencies", BUILD_REQUIRES_SECTION, PACKAGE_EXTENSIONS].includes(dep.section));
     const declared = installed([...changes.added, ...changes.changed]);
     const judged = declared.length > 0 || installed(changes.removed).length > 0;
     // The lockfile to compare with is the one the settings name, which is not read.
@@ -419,6 +434,17 @@ function analyze(
         if (eco === "npm") locks.push(...lockReadings(lockPath, lockKind, lock));
       }
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
+    }
+    if (eco === "npm") {
+      addCatalogTargets(path);
+      // As where D04 blocks (below): an unchanged lockfile beside the manifest was not read, and may resolve the packages
+      // an extension adds from a private registry.
+      const beside = candidateLockfiles(path, eco, kind.format, tracked).filter(
+        (lock) => relativeDir(lock, path) === "",
+      );
+      if (beside.length > 0 && !beside.some((lock) => touched.has(lock))) {
+        analysis.added = analysis.added.filter((a) => a.path !== path || a.dep.section !== PACKAGE_EXTENSIONS);
+      }
     }
     leaveOutSiblings(path, kind.format, eco);
     for (const dep of mayBeYarnClassic(locks) ? nested : []) {
@@ -450,7 +476,7 @@ function analyze(
       return;
     }
     // An override is judged by "the lockfile did not change" only: no lockfile records it as an importer specifier.
-    for (const dep of declared.filter((d) => !isOverrideSection(d.section))) {
+    for (const dep of declared.filter((d) => !isTreeSection(d.section))) {
       const verdicts = updated.map((entry) =>
         entry.lock === null ? null : recordsDependency(entry.lock, relativeDir(entry.path, path) ?? "", dep),
       );
@@ -492,7 +518,7 @@ function analyze(
       if (target === null) continue;
       const directory = siblingDirectory(dirOf(path), target);
       if (directory !== null && lists.some((entry) => links(entry.path, entry.lock)?.members.has(directory))) continue;
-      const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
+      const field = isTreeSection(dep.section) ? ` in ${dep.section}` : "";
       analysis.signals.push(
         signal("D05", "npm", path, dep.line, `declared from ${KIND_WORDS.file}${field}`, manifestNames("npm", dep)),
       );
@@ -548,6 +574,73 @@ function analyze(
       sources.set(name, at);
     }
     return sources;
+  }
+
+  /**
+   * Adds, for each `catalog:` dependency a manifest added or changed, the other packages the pnpm lockfiles at and above it
+   * show for it. The dependency as declared stays as it is: the pull request writes the lockfile, and the settings that say
+   * which one pnpm reads are not read, so no lockfile shows that its own name is not installed.
+   */
+  function addCatalogTargets(path: string): void {
+    const targets: Analysis["added"] = [];
+    for (const lockPath of lockfilesAbove(path, "npm", tracked)) {
+      const kind = classifyDependencyFile(lockPath);
+      if (kind?.format !== "pnpm") continue;
+      const head = read("head", lockPath, kind, false) as ParsedLockfile | null;
+      const change = byPath.get(lockPath);
+      const base =
+        change === undefined ? head : change.status === "modified" ? read("base", lockPath, kind, false) : null;
+      const dir = relativeDir(lockPath, path) ?? "";
+      for (const added of analysis.added) {
+        if (added.path !== path) continue;
+        const { dep, changed } = added;
+        const isCatalog = isCatalogSpec(dep.spec);
+        for (const shown of shownFor(dep, head, dir)) {
+          if (!isCatalog && shown.spec !== dep.spec) continue;
+          declaredToo.add(shown);
+          if (!isCatalog) continue;
+          const before =
+            changed && isCatalogSpec(changed.was.spec) ? shownFor(changed.was, base as ParsedLockfile | null, dir) : [];
+          const was = changed && { ...changed, was: samePackage(before, shown) ?? changed.was };
+          targets.push({ ...added, dep: asShown(dep, shown), ...(was === undefined ? {} : { changed: was }) });
+        }
+      }
+    }
+    analysis.added = analysis.added.concat(targets);
+  }
+
+  /**
+   * Adds to the lookups what a pnpm lockfile shows to have changed and no manifest of the change does: the package a
+   * `catalog:` dependency installs when only its catalog entry changed, and an override pnpm-workspace.yaml holds. One
+   * finding for each package, however many importers use the entry. Its sources are the lockfile's own entries, which D05
+   * judges, but for a URL on a public registry that is not spelled plainly: it is D05 here as in a package.json.
+   */
+  function shownInLockfiles(): void {
+    if (pnpmLocks.length === 0) return;
+    // The names that are asked for: one that is kept in the job for another dependency hides nothing (`planLookups`).
+    const keys = (added: AddedDependency) => [...dependenciesByLookup([added], analysis.offRegistry).keys()];
+    const asked = new Set(analysis.added.flatMap(keys));
+    for (const { path, base, head } of pnpmLocks) {
+      const onRegistry = [excludeFromLookups("npm", head)];
+      for (const { dep, was } of shownChanges(base, head)) {
+        if (dep.kind === "url" && dep.allowedUrl !== true && isAllowedRegistryUrl(dep.url ?? "")) {
+          const detail = `declared from ${KIND_WORDS.url}${isTreeSection(dep.section) ? ` in ${dep.section}` : ""}`;
+          analysis.signals.push(signal("D05", "npm", path, dep.line, detail, manifestNames("npm", dep)));
+        }
+        if (declaredToo.has(dep)) continue;
+        const added: Analysis["added"][number] = {
+          ecosystem: "npm",
+          dep,
+          path,
+          locks: ["pnpm"],
+          ...(was === null ? {} : { changed: { was, onRegistry } }),
+        };
+        const names = keys(added).filter((name) => !asked.has(name));
+        if (names.length === 0) continue;
+        for (const name of names) asked.add(name);
+        analysis.added.push(added);
+      }
+    }
   }
 
   /** Whether a lockfile governs a manifest or records too little to tell (yarn classic, package-lock.json v1, unread). */
@@ -826,6 +919,7 @@ export function checkDependencies(input: {
     const byLookup = dependenciesByLookup(analysis.added, analysis.offRegistry);
     const headTime = input.lookups.headTime;
     let unanswered = 0;
+    const emitted = new Set<string>();
     for (const planned1 of planned) {
       const result = results.get(`${planned1.ecosystem}:${planned1.name}`);
       if (result === undefined || result.outcome === "unavailable") {
@@ -837,9 +931,12 @@ export function checkDependencies(input: {
         for (const { added, name } of at) {
           // `npm:1.0.0` where nothing says that a package called `1.0.0` was meant: that none exists is no finding.
           if (id === "D01" && name.tentative) continue;
-          signals.push(
-            signal(id, added.ecosystem, added.path, added.dep.line, detail, manifestNames(added.ecosystem, added.dep)),
-          );
+          const { ecosystem, dep, path } = added;
+          // Once, when a `catalog:` dependency is looked up by its own name and by another and both answers are the same.
+          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, detail]);
+          if (emitted.has(key)) continue;
+          emitted.add(key);
+          signals.push(signal(id, ecosystem, path, dep.line, detail, manifestNames(ecosystem, dep)));
         }
       };
       if (result.outcome === "not-found") {

@@ -1,0 +1,21 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "kleur": "npm:picocolors@^1.0.0",
+    "debug": "4.3.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "ms": "npm:mri@^1.0.0"
+    },
+    "packageExtensions": {
+      "debug@4": {
+        "dependencies": {
+          "isarray": "^1.0.0"
+        }
+      }
+    }
+  }
+}

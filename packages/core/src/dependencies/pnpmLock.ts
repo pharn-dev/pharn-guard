@@ -1,8 +1,9 @@
 import { INSTALLED_SECTIONS } from "./npmLock.js";
 import { pnpmTarget } from "./npmManifest.js";
+import { appliedOverride, catalogTarget, isCatalogSpec } from "./pnpmCatalogs.js";
 import { CRATES_URL, isToolKey, toolArchive } from "./pnpmTools.js";
 import { isWorkspacePath, JSR_REGISTRY_URL, sourceOfResolved } from "./specs.js";
-import type { LockArtifact, LockEntry, LockSource, ParsedLockfile } from "./types.js";
+import type { LockArtifact, LockEntry, LockSource, ManifestDependency, ParsedLockfile } from "./types.js";
 
 /** One key of the block-YAML tree: its scalar value as written (unquoted), its line, and its children. */
 export interface YamlNode {
@@ -851,6 +852,8 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
   const importers = new Map<string, Map<string, string>>();
   const links = new Map<string, Map<string, string>>();
   const unlinked = new Set<string>();
+  const catalogued = new Map<string, Map<string, ManifestDependency[]>>();
+  const overridden = new Map<string, ManifestDependency>();
   const projects = new Set<string>();
   const linked: { projects: DependencyLink[]; packages: DependencyLink[] } = { projects: [], packages: [] };
   /** Reads an importer; false when it cannot be read. */
@@ -859,8 +862,15 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     if (listed === null) return false;
     const specs = new Map<string, string>();
     const found = new Map<string, string>();
+    const targets = catalogued.get(dir) ?? new Map<string, ManifestDependency[]>();
     for (const { name, version, specifier, line } of listed) {
       if (specifier !== null) specs.set(name, specifier);
+      if (specifier !== null && isCatalogSpec(specifier)) {
+        const target = catalogTarget(name, version, line);
+        if (target === "unread") return false;
+        // From every place that lists it, in each section and document: none of them hides another.
+        if (target !== null) targets.set(name, [...(targets.get(name) ?? []), target]);
+      }
       if (version === null || !version.startsWith(LINK)) {
         unlinked.add(name);
         continue;
@@ -872,6 +882,7 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
       const asked = askedBy(dir, specifier === null ? [] : [specifier]);
       linked.projects.push({ from: dir, path, name, asked, line });
     }
+    if (targets.size > 0) catalogued.set(dir, targets);
     if (found.size > 0) links.set(dir, new Map([...found, ...(links.get(dir) ?? [])]));
     const known = importers.get(dir);
     if (known === undefined) importers.set(dir, specs);
@@ -893,14 +904,20 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     if (isUnread(listed)) return null;
     if (listed !== undefined && listed.children !== null) {
       for (const [dir, node] of listed.children) {
-        if (isUnread(node) || !addImporter(dir === "." ? "" : dir, node.children ?? new Map())) return null;
+        // pnpm calls the lockfile's own directory `.` and reads nothing under an empty name.
+        if (dir === "" || isUnread(node)) return null;
+        if (!addImporter(dir === "." ? "" : dir, node.children ?? new Map())) return null;
       }
     } else if (!addImporter("", root)) return null;
     const packages = sectionOf(root, "packages");
     const snapshots = sectionOf(root, "snapshots");
     if (packages === null || snapshots === null) return null;
-    if (isUnread(root.get("overrides"))) return null;
-    const overrides = askedByOverrides(root.get("overrides")?.children ?? new Map());
+    const applied = root.get("overrides");
+    if (isUnread(applied)) return null;
+    const overrides = askedByOverrides(applied?.children ?? new Map());
+    for (const [selector, { value, line }] of applied?.children ?? []) {
+      overridden.set(selector, appliedOverride(pnpmTarget(selector), value, line, selector));
+    }
     /** Reads what a package links; false when it cannot be read. */
     const addLinks = (node: YamlNode): boolean => {
       const dependencies = listedDependencies(node.children, PACKAGE_SECTIONS);
@@ -944,5 +961,16 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     }
   }
   entries.push(...strayLinks(linked, projects, importers.size === 1));
-  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null, links, unlinked };
+  return {
+    ecosystem: "npm",
+    format: "pnpm",
+    entries,
+    importers,
+    specs: null,
+    names: null,
+    links,
+    unlinked,
+    catalogued,
+    overrides: overridden,
+  };
 }

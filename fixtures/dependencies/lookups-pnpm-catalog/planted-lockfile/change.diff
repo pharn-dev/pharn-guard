@@ -1,0 +1,88 @@
+diff --git a/packages/app/package.json b/packages/app/package.json
+index 24e89c1..2173f53 100644
+--- a/packages/app/package.json
++++ b/packages/app/package.json
+@@ -2,6 +2,7 @@
+   "name": "app",
+   "version": "1.0.0",
+   "dependencies": {
+-    "chalk": "catalog:"
++    "chalk": "catalog:",
++    "evil": "catalog:"
+   }
+ }
+diff --git a/packages/app/pnpm-lock.yaml b/packages/app/pnpm-lock.yaml
+new file mode 100644
+index 0000000..029fdb5
+--- /dev/null
++++ b/packages/app/pnpm-lock.yaml
+@@ -0,0 +1,25 @@
++lockfileVersion: '9.0'
++
++settings:
++  autoInstallPeers: true
++  excludeLinksFromLockfile: false
++
++importers:
++
++  .:
++    dependencies:
++      chalk:
++        specifier: 'catalog:'
++        version: 1.0.0
++      evil:
++        specifier: 'catalog:'
++        version: chalk@1.0.0
++
++packages:
++
++  chalk@1.0.0:
++    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
++
++snapshots:
++
++  chalk@1.0.0: {}
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 7af02c4..b00785b 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -9,6 +9,9 @@ catalogs:
+     chalk:
+       specifier: ^1.0.0
+       version: 1.0.0
++    evil:
++      specifier: ^1.0.0
++      version: 1.0.0
+ 
+ importers:
+ 
+@@ -17,12 +20,20 @@ importers:
+       chalk:
+         specifier: 'catalog:'
+         version: 1.0.0
++      evil:
++        specifier: 'catalog:'
++        version: 1.0.0
+ 
+ packages:
+ 
+   chalk@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
++  evil@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++
+ snapshots:
+ 
+   chalk@1.0.0: {}
++
++  evil@1.0.0: {}
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index fc135d0..41a81b4 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -2,3 +2,4 @@ packages:
+   - packages/*
+ catalog:
+   chalk: ^1.0.0
++  evil: ^1.0.0

@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+catalog:
+  chalk: npm:fresh-alias@^1.0.0
+  corp-local: npm:fresh-local@^1.0.0
+  corp-scoped: npm:@corp/ui@^1.0.0
+  ms: npm:fresh-override@^2.0.0

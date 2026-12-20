@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+catalog:
+  chalk: ^5.6.0
+  kleur: npm:picocolors@^1.1.0
+  ms: npm:mri@^1.2.0

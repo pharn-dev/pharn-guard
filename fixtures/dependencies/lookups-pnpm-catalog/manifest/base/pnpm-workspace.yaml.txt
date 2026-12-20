@@ -1,0 +1,4 @@
+packages:
+  - packages/*
+catalog:
+  chalk: ^5.3.0

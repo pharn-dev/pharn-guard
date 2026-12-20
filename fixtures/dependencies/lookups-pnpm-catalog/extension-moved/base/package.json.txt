@@ -1,0 +1,16 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "debug": "4.3.4"
+  },
+  "pnpm": {
+    "packageExtensions": {
+      "debug@4": {
+        "dependencies": {
+          "isarray": "^2.0.0"
+        }
+      }
+    }
+  }
+}

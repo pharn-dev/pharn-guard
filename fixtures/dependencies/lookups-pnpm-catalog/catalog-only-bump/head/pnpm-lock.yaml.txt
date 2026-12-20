@@ -1,0 +1,45 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+catalogs:
+  default:
+    chalk:
+      specifier: ^5.6.0
+      version: 5.6.2
+    kleur:
+      specifier: npm:picocolors@^1.1.0
+      version: 1.1.1
+
+importers:
+
+  packages/app:
+    dependencies:
+      chalk:
+        specifier: 'catalog:'
+        version: 5.6.2
+      kleur:
+        specifier: 'catalog:'
+        version: picocolors@1.1.1
+
+  packages/lib:
+    dependencies:
+      chalk:
+        specifier: 'catalog:'
+        version: 5.6.2
+
+packages:
+
+  chalk@5.6.2:
+    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+
+  picocolors@1.1.1:
+    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
+
+snapshots:
+
+  chalk@5.6.2: {}
+
+  picocolors@1.1.1: {}

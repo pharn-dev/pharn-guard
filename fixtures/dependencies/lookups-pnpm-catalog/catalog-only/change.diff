@@ -1,0 +1,67 @@
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 43a8819..ca20eae 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -7,10 +7,10 @@ settings:
+ catalogs:
+   default:
+     chalk:
+-      specifier: ^5.3.0
+-      version: 5.3.0
++      specifier: npm:fresh-alias@^1.0.0
++      version: 1.0.0
+     kleur:
+-      specifier: npm:picocolors@^1.0.0
++      specifier: https://registry.npmjs.org/fresh-url/-/fresh-url-1.0.0.tgz
+       version: 1.0.0
+ 
+ importers:
+@@ -19,27 +19,27 @@ importers:
+     dependencies:
+       chalk:
+         specifier: 'catalog:'
+-        version: 5.3.0
++        version: fresh-alias@1.0.0
+       kleur:
+         specifier: 'catalog:'
+-        version: picocolors@1.0.0
++        version: fresh-url@1.0.0
+ 
+   packages/lib:
+     dependencies:
+       chalk:
+         specifier: 'catalog:'
+-        version: 5.3.0
++        version: fresh-alias@1.0.0
+ 
+ packages:
+ 
+-  chalk@5.3.0:
+-    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
++  fresh-alias@1.0.0:
++    resolution: {integrity: sha512-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC==}
+ 
+-  picocolors@1.0.0:
+-    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++  fresh-url@1.0.0:
++    resolution: {integrity: sha512-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD==}
+ 
+ snapshots:
+ 
+-  chalk@5.3.0: {}
++  fresh-alias@1.0.0: {}
+ 
+-  picocolors@1.0.0: {}
++  fresh-url@1.0.0: {}
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index 5d78911..0007fe8 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -1,5 +1,5 @@
+ packages:
+   - packages/*
+ catalog:
+-  chalk: ^5.3.0
+-  kleur: npm:picocolors@^1.0.0
++  chalk: npm:fresh-alias@^1.0.0
++  kleur: https://registry.npmjs.org/fresh-url/-/fresh-url-1.0.0.tgz

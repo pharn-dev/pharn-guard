@@ -190,4 +190,11 @@ export interface ParsedLockfile {
   bound?: Map<string, Set<string>>;
   links?: Map<string, Map<string, string>>;
   unlinked?: Set<string>;
+  /**
+   * pnpm only: by importer directory, then by name, the other packages the lockfile shows for a `catalog:` dependency
+   * (`catalogTarget`), whose real spec is in pnpm-workspace.yaml; and the overrides pnpm applied, by selector, from package.json and pnpm-workspace.yaml, with the
+   * specs their catalog entries stand for.
+   */
+  catalogued?: Map<string, Map<string, ManifestDependency[]>>;
+  overrides?: Map<string, ManifestDependency>;
 }

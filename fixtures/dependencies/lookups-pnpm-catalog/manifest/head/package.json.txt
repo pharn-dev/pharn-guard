@@ -1,0 +1,23 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "chalk": "catalog:",
+    "corp-local": "catalog:",
+    "corp-scoped": "catalog:",
+    "debug": "4.3.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "ms": "catalog:"
+    },
+    "packageExtensions": {
+      "debug@4": {
+        "dependencies": {
+          "corp-hidden": "npm:fresh-extension@^1.0.0",
+          "fresh-own": "^1.0.0"
+        }
+      }
+    }
+  }
+}
