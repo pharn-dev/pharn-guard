@@ -34487,8 +34487,9 @@ function unavailableTestSources(reason) {
 var NAMED = 10;
 var plural = (n, one, many) => n === 1 ? one : many;
 function locations(signals) {
-  const named = signals.slice(0, NAMED).map((s) => codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`)).join(", ");
-  const more = signals.length - NAMED;
+  const places = [...new Set(signals.map((s) => codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`)))];
+  const named = places.slice(0, NAMED).join(", ");
+  const more = places.length - NAMED;
   return more > 0 ? `${named}, +${more} more` : named;
 }
 function signalText(id, signals, min) {

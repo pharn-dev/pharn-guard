@@ -13,13 +13,11 @@ const NAMED = 10;
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-/** Up to 10 `path:line` code spans (or paths), then `+N more`. */
+/** Up to 10 `path:line` code spans (or paths), each place once, then `+N more` for the other places. */
 function locations(signals: readonly DependencySignal[]): string {
-  const named = signals
-    .slice(0, NAMED)
-    .map((s) => codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`))
-    .join(", ");
-  const more = signals.length - NAMED;
+  const places = [...new Set(signals.map((s) => codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`)))];
+  const named = places.slice(0, NAMED).join(", ");
+  const more = places.length - NAMED;
   return more > 0 ? `${named}, +${more} more` : named;
 }
 
