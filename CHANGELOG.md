@@ -50,10 +50,15 @@ The review fixes below change what a check finds: several make a change that pas
   `SWAP_CHECK_RESULT` (info) and `SWAP_REPORT_UNUSABLE` (warn). A `proof` is evidence for a reviewer, never a pass:
   the verdict does not change with it (`docs/output.md` Swap check, `docs/cli.md`, `docs/action.md`, `docs/LIMITS.md`
   Swap check, `docs/THREAT-MODEL.md` A13, C13 and residual 53). The check removes its base tree without `git worktree prune`, which acts on the whole repository and would drop the
-  record and the index of any other worktree whose directory is missing at that moment; it removes git's record of its own
-  tree only, by the path as git recorded it, and deletes the directory at the real path it had when it was made, also when
-  `$RUNNER_TEMP` runs through a symbolic link (a relative `$RUNNER_TEMP` is resolved from the current directory first;
-  `docs/cli.md`, `docs/THREAT-MODEL.md` C13). Without the flags and the input every report is
+  record and the index of any other worktree whose directory is missing at that moment, one of your own that was moved
+  away or sits on a disk that is not mounted. It removes git's record of its own base tree only (and of any worktree
+  added inside the directory made for it), by the path exactly as git recorded it, so the record also goes when its
+  directory is already gone or `$RUNNER_TEMP` runs through a symbolic link. It deletes the tree's directory itself, at the
+  real path it had when it was made, and never asks git to remove the tree by another spelling: with `$RUNNER_TEMP` through
+  a link (or the macOS temp directory), git followed a link the base run left at the tree's path and deleted a user's
+  worktree. A relative `$RUNNER_TEMP` is resolved from the current directory before the tree is made. pharn-loop
+  (CORE-685), which sets `$RUNNER_TEMP` and cleans its own worktrees without pruning, needs this (`docs/cli.md`,
+  `docs/THREAT-MODEL.md` C13). Without the flags and the input every report is
   byte-identical.
 - Org policy rule P15, a fix pull request must change a test that exercises what it changes (CORE-470; a named
   exception to the feature freeze, DECISIONS 2026-12-16). Off by default: `policy.rules.P15` (`block`, `warn`, `info`
