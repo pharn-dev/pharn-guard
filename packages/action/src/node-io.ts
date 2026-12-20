@@ -33,11 +33,13 @@ export function createNodeIo(
   | "writeSummary"
 > {
   const timeout = opts.gitTimeoutMs ?? GIT_TIMEOUT_MS;
+  /** A call's own limit can only be shorter. At least 1 ms, since 0 would be no limit. */
+  const limit = (timeoutMs = timeout) => Math.max(1, Math.min(timeoutMs, timeout));
   return {
-    gitBatch: (args, input) => runGitBatch(workspace, args, input, timeout),
+    gitBatch: (args, input, timeoutMs) => runGitBatch(workspace, args, input, limit(timeoutMs)),
     gitStream: (args) => streamGit(workspace, args, timeout),
     readFileStream,
-    git: (args) => runGit(workspace, args, timeout),
+    git: (args, timeoutMs) => runGit(workspace, args, limit(timeoutMs)),
     readFile,
     listDir,
     lstat: lstatPath,

@@ -10,6 +10,7 @@ import {
   UPLOAD_JUNIT_NAME,
   UPLOAD_REFUSAL_CODES,
   UPLOAD_REPORT_MAX_BYTES,
+  type UploadCodeowners,
   type UploadOutcome,
   type UploadRefusal,
   type UploadRefusalCode,
@@ -17,6 +18,7 @@ import {
 } from "@pharn-guard/core";
 import { type AppResult, appRequest, errorClassOf, requestAppToken } from "./app-client.js";
 import type { ActionDeps, IssueComment } from "./run.js";
+import { CODEOWNERS_GIT_TIMEOUT_MS } from "./upload-codeowners.js";
 import type { UploadChoice } from "./upload-input.js";
 
 /**
@@ -38,9 +40,9 @@ const PUT_TIMEOUT_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 60_000;
 /**
  * The whole upload ends within this long of its start (`deps.uploadDeadlineMs` when set): the token, the comment
- * lookup, every request with its retry and the PUT. Each request and the PUT is cut off at the smaller of its own
- * timeout and the time left, a step with no time left does not start, and running out is `failed` with a reason that
- * ends in `:deadline`. It keeps a slow app inside a job's `timeout-minutes: 5`.
+ * lookup, the CODEOWNERS read, every request with its retry and the PUT. Each request and the PUT is cut off at the
+ * smaller of its own timeout and the time left, a step with no time left does not start, and running out is `failed`
+ * with a reason that ends in `:deadline`. It keeps a slow app inside a job's `timeout-minutes: 5`.
  */
 export const UPLOAD_DEADLINE_MS = 90_000;
 
@@ -112,6 +114,13 @@ export interface UploadInput {
    * archive then also holds `junit/results.xml`, rebuilt from them (`buildJunitResultsXml`), never the files themselves.
    */
   junit?: JunitResults;
+  /**
+   * Reads the CODEOWNERS rules for `meta.json`, given only when the workflow asked for them and the run is a push of the
+   * default branch (upload-codeowners.ts). Called after the token was granted, so a run that uploads nothing reads
+   * nothing. Each of its two git calls is killed after `gitTimeoutMs`, so it never uses up the upload's deadline. No
+   * rules, or a rejection, mean no section.
+   */
+  codeowners?: (gitTimeoutMs: number) => Promise<UploadCodeowners | undefined>;
 }
 
 /** An outcome with the request id of the app answer that decided it, for the log line. */
@@ -187,8 +196,16 @@ async function uploadSteps(deps: UploadDeps, input: UploadInput, remainingMs: ()
   const { token } = tokenResult;
 
   const commentUrl = await findCommentUrl(deps, input.findOwnComment);
+  // With no time left this is 0 or less, which `deps.git` takes as 1 ms (node-io.ts).
+  const gitTimeoutMs = Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4));
+  const codeowners = await input.codeowners?.(gitTimeoutMs).catch(() => undefined);
   const createdAt = (deps.now?.() ?? new Date()).toISOString();
-  const meta = buildUploadMeta(input.report, { version: VERSION, createdAt, commentUrl });
+  const meta = buildUploadMeta(input.report, {
+    version: VERSION,
+    createdAt,
+    commentUrl,
+    ...(codeowners === undefined ? {} : { codeowners }),
+  });
   if (meta === null) return { outcome: { status: "skipped", reason: "no-meta" } };
   const junit = input.junit !== undefined && input.junit.parsed > 0 ? input.junit : undefined;
   const bundleOptions = {

@@ -60,7 +60,8 @@ bodies.
 `changes` object of [Report v2](output.md#changed-files); what such a number can and cannot be tied to is in
 [Changed lines](LIMITS.md#changed-lines)); it is left out of the uploaded copy when that is what makes the report fit
 the limit below.
-Never file contents, the text of a diff, coverage files or logs. With [`junit-paths`](checks/flaky-tests.md) the archive
+Never file contents, the text of a diff, coverage files or logs, with one opt-in exception: the path patterns and owners
+of [CODEOWNERS](#codeowners-rules). With [`junit-paths`](checks/flaky-tests.md) the archive
 also holds `junit/results.xml`, a minimal JUnit document rebuilt from the parsed test cases (names, status, time, and
 failure messages redacted and cut to 2048 bytes), never the runner's own file or its output; the org's
 `settings.uploadJunit: false` leaves it out. The archive is limited to 5 MiB of `report.json`, 25 MiB of
@@ -68,6 +69,54 @@ failure messages redacted and cut to 2048 bytes), never the runner's own file or
 time without it and, when that fits, uploaded that way; the uploaded report and the job's report then carry one
 `UPLOAD_CHANGES_OMITTED` info message, and the job's `report.json` keeps the list. A report that is still too large (or
 has no list) is not uploaded and adds one `UPLOAD_TOO_LARGE` warning (the check ran in full).
+
+<a id="codeowners-rules"></a>
+**CODEOWNERS rules (opt-in).** With `upload-codeowners: true` (default `false`), `meta.json` also carries a `codeowners`
+section: the rules of the repository's CODEOWNERS file, each a path pattern and its owners. No comment is sent, and no
+e-mail address that stands as an owner or as a line's first word. The first word of any other line is its pattern, as on
+GitHub, so text that is not a comment and not a rule sends its first word too.
+
+- **When.** Only from a `push` run of the default branch, and only when the run is uploaded. A pull request run, a push to
+  another branch or of a tag, a merge queue run and a run with `pr-number` never send the rules, so a pull request
+  cannot send its own version of the file. A workflow that runs only on `pull_request` never sends them: add the push
+  trigger.
+
+  ```yaml
+  on:
+    pull_request:
+    push:
+      branches: [main] # your default branch
+  # …and on the pharn-guard step:
+  #   with:
+  #     upload-codeowners: true
+  ```
+
+- **Which file.** The first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS` in the pushed commit, as on
+  GitHub, read from git and never from the working tree.
+- **What is left out.** An owner is sent only as `@user` or `@org/team`; any other owner, such as an e-mail address, is
+  dropped and counted in `droppedOwners`. A rule left with no owner is still sent, with an empty list: no owner is known
+  for its paths, and an earlier rule must not take them over.
+- **A line that cannot be sent cuts the rules above it.** It may be the rule in force for their paths, and an overruled
+  owner must not be sent for them, so only the rules below it are. The line is counted in `droppedLines` (0 or 1) and the
+  rules above it in `droppedRules`. Such a line has:
+  - a pattern over 512 characters, with a control, invisible or bidirectional character, or with secret-shaped text;
+  - a pattern that is an e-mail address, as when owners wrap onto a line of their own: text on both sides of an `@`
+    before any slash. `patches/react@18.2.0.patch`, `@types/node/` and `*@2x.png` are paths and are sent; `logo@2x.png`
+    with no directory counts as an address, so write `**/logo@2x.png`;
+  - or something GitHub may read differently: white space other than a space or a tab, a carriage return with no line
+    feed, a `#` right after other text (`/src/C#/`, `@acme/web#note`), or a backslash that may escape nothing: at the end
+    of the pattern, before a space and an `@` (`/docs\ dev@example.com`), or after another one and before a space.
+- **Limits.** At most 1,000 rules and 192 KiB for the section. Over either, rules are dropped from the start of the file
+  and counted in `droppedRules`: the last matching rule wins, so the ones kept are the ones in force. A rule with more
+  than 50 owners stays, with its first 50; the others are counted in `droppedOwners`.
+- **The log.** One info line says how many rules the upload was prepared with and what was left out, or why it has none; it
+  never holds a pattern or an owner. It comes before the upload's requests, so whether the rules arrived is the outcome
+  of the upload: its own log line, and `meta.upload.status` in the report. A file that is missing, is a symbolic link, is over 1 MiB or cannot be read means no section; the upload
+  goes on and the verdict does not change. Each of the two git calls that read it is stopped after 10 seconds, or after a
+  quarter of the upload's time left when that is less.
+- **Set it in every job that uploads from the default branch**, or in none, so that the runs of one commit agree.
+- **Turn it off.** Remove the input or set it to `false`. Like `upload`, it is read only from the workflow, never from
+  `.pharn/ci.yml` or an org policy.
 
 **What the job sees.** The signed URL and the token are masked and never logged. An upload that succeeds sets the
 `run-url` output and logs one line without a URL. The App's answer to `POST /api/v1/runs` says whether it commented:

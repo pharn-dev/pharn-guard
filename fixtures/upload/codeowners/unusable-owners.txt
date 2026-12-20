@@ -1,0 +1,14 @@
+# Read by upload-codeowners.test.ts, which first expands the <SECRET> placeholder, so no token is committed.
+/first/ @octocat
+# owners: each of these rules stays, with the usable owners only
+/email/ dev@example.com @octocat
+/word/ octocat @hubot
+/bot/ @dependabot[bot]
+/long-login/ @aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa @acme/web
+/secret-owner/ @acme/<SECRET>
+/forms/ @ @acme/ @acme/web/x @-octocat @octo_cat_x @mona_acme
+/repeated/ @octocat @Octocat @octocat dev@example.com dev@example.com
+# an owner on a line of its own is a rule for a path of that name, as on GitHub; it is no text but an owner
+/wrapped/ @octocat
+    @acme/web
+/last/ @acme/web

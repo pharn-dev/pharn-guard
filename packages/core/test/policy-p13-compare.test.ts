@@ -229,6 +229,9 @@ describe("P13 CODEOWNERS comparison", () => {
     // A `#` right after a character other than a backslash starts a comment too, so both patterns read `/a`.
     expect(codeownersWidenings("/a#b @x\n", "/a#c @x\n")).toEqual([]);
     expect(codeownersWidenings("* @x\n", "#* @x\n")).toEqual(["rules changed"]);
+    // The `unclear` flag of the shared parser is for the upload: an owner added to such a line is still no loosening.
+    expect(codeownersWidenings("/a @x#one\n", "/a @x @y#one\n")).toEqual([]);
+    expect(codeownersWidenings("# a\r/b @x\n", "# a\r/b @x @y\n")).toEqual([]);
   });
 });
 

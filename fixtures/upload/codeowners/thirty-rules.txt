@@ -1,0 +1,38 @@
+# Who reviews what. The zanzibar team keeps this file; ask zanzibar@example.com.
+# Rules go from general to specific: the last match wins.
+
+*   @acme/platform
+*.md @acme/docs
+*.ts @Octo-Cat @acme/web
+*.tsx	@octo-cat
+*.py @hubot  # zanzibar: see the rota
+
+## zanzibar section 5
+/.github/   @acme/platform @acme/security
+/.github/workflows/ @acme/security
+/apps/ @octocat
+/apps/api/ @acme/api
+/apps/api/billing/ @acme/payments @monalisa
+/apps/web/	@acme/web
+/apps/web/public/  # zanzibar: see the rota
+/build/logs/ @doctocat
+/config/ @acme/platform
+/db/ @acme/data
+
+## zanzibar section 15
+/db/migrations/   @acme/data @mona_acme
+/docs/ @acme/docs  # zanzibar: see the rota
+docs/*	@acme/docs @hubot
+/infra/ @acme/platform
+/infra/terraform/**/*.tf @acme/platform @acme/security
+  /my\ files/   @octocat  
+/notes/\#drafts/ @hubot
+/packages/core/ @Octo-Cat
+/packages/ui/ @acme/design_system
+/scripts/	@acme/platform
+/tests/   @acme/qa-team
+**/fixtures/ @acme/qa-team
+/vendor/
+package.json @acme/platform
+pnpm-lock.yaml @acme/platform @octocat
+# end of the zanzibar file

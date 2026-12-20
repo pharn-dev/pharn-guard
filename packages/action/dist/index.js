@@ -39733,7 +39733,7 @@ function hasMarkdownExtension(path) {
 // ../core/src/injection/scope.ts
 function pathRules(extraExempt) {
   const policyExempt = anyGlob(extraExempt);
-  const rulesOf2 = (known2) => {
+  const rulesOf = (known2) => {
     const inExemptTree = outsideAgentDirs(DEFAULT_EXEMPT_DIRS, known2);
     const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT, known2);
     const locale = outsideAgentDirs(LOCALE_PATHS, known2);
@@ -39745,7 +39745,7 @@ function pathRules(extraExempt) {
       locale
     };
   };
-  return { ...rulesOf2("now"), before: rulesOf2("before") };
+  return { ...rulesOf("now"), before: rulesOf("before") };
 }
 function earlierRules(to, rules) {
   return isInScope(to, rules.before) ? rules.before : rules;
@@ -42356,7 +42356,8 @@ function detectP11(input) {
   return findings;
 }
 
-// ../core/src/policy/selfmod/codeowners.ts
+// ../core/src/codeowners.ts
+var CODEOWNERS_PATHS = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
 function commentStart(line) {
   for (let i = 0; i < line.length; i++) {
     if (line[i] === "#" && (i === 0 || line[i - 1] !== "\\")) return i;
@@ -42365,33 +42366,37 @@ function commentStart(line) {
 }
 var OTHER_SPACE = /[^\S \t]/;
 var OTHER_LINE_BREAK = /[\x85\u{2028}\u{2029}]/u;
-function rulesOf(text) {
+function parseCodeowners(text) {
   const rules = [];
-  for (const line of text.split(/\r\n|\n|\r/)) {
-    if (OTHER_LINE_BREAK.test(line)) {
-      rules.push({ pattern: "", owners: /* @__PURE__ */ new Set(), raw: line, opaque: true });
-      continue;
+  for (const whole of text.split(/\r\n|\n/)) {
+    const lines = whole.split("\r");
+    const cut2 = lines.length > 1;
+    for (const line of lines) {
+      if (OTHER_LINE_BREAK.test(line)) {
+        rules.push({ pattern: "", owners: [], raw: line, opaque: true, unclear: cut2 });
+        continue;
+      }
+      const at = commentStart(line);
+      const raw = at === -1 ? line : line.slice(0, at);
+      const bare = raw.trim();
+      if (bare === "") continue;
+      const tokens2 = bare.split(/(?<!\\)\s+/);
+      const unclear = cut2 || at !== -1 && !/\s$/.test(raw);
+      const opaque = OTHER_SPACE.test(raw);
+      rules.push({ pattern: tokens2[0], owners: tokens2.slice(1), raw, opaque, unclear });
     }
-    const at = commentStart(line);
-    const raw = at === -1 ? line : line.slice(0, at);
-    const bare = raw.trim();
-    if (bare === "") continue;
-    const tokens2 = bare.split(/(?<!\\)\s+/);
-    rules.push({
-      pattern: tokens2[0],
-      owners: new Set(tokens2.slice(1).map((owner) => owner.toLowerCase())),
-      raw,
-      opaque: OTHER_SPACE.test(raw)
-    });
   }
   return rules;
 }
+
+// ../core/src/policy/selfmod/codeowners.ts
+var ownerSet = (rule2) => new Set(rule2.owners.map((owner) => owner.toLowerCase()));
 function codeownersWidenings(base, head) {
   if (base === null && head === null) return [];
   if (base === null) return ["file added"];
   if (head === null) return ["file deleted"];
-  const before = rulesOf(base);
-  const after = rulesOf(head);
+  const before = parseCodeowners(base);
+  const after = parseCodeowners(head);
   if (before.length !== after.length) return ["rules changed"];
   for (let i = 0; i < before.length; i++) {
     const b = before[i];
@@ -42401,7 +42406,8 @@ function codeownersWidenings(base, head) {
       continue;
     }
     if (a.pattern !== b.pattern) return ["rules changed"];
-    for (const owner of b.owners) if (!a.owners.has(owner)) return ["rules changed"];
+    const owners = ownerSet(a);
+    for (const owner of ownerSet(b)) if (!owners.has(owner)) return ["rules changed"];
   }
   return [];
 }
@@ -42537,12 +42543,12 @@ function mcpWidenings(path, base, head) {
 }
 
 // ../core/src/policy/selfmod/paths.ts
-var CODEOWNERS_PATHS = /* @__PURE__ */ new Set(["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"]);
+var CODEOWNERS = new Set(CODEOWNERS_PATHS);
 function selfModificationClass(path) {
   if (isPolicySettingsPath(path)) return "settings";
   if (isPolicyMcpPath(path)) return "mcp";
   if (isWorkflowFile(path)) return "workflow";
-  if (CODEOWNERS_PATHS.has(path)) return "codeowners";
+  if (CODEOWNERS.has(path)) return "codeowners";
   return null;
 }
 function selectSelfModificationPaths(diff) {
@@ -57904,6 +57910,71 @@ function buildUploadBundle(report, meta, options) {
   };
 }
 
+// ../core/src/upload/codeowners.ts
+var UPLOAD_CODEOWNERS_MAX_RULES = 1e3;
+var UPLOAD_CODEOWNERS_MAX_BYTES = 196608;
+var UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS = 512;
+var UPLOAD_CODEOWNERS_MAX_OWNERS = 50;
+var UPLOAD_CODEOWNERS_OWNER_PATTERN = "^@(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_-]{1,100})?|(?=[A-Za-z0-9_-]{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})$";
+var OWNER = new RegExp(UPLOAD_CODEOWNERS_OWNER_PATTERN);
+var FRAME_BYTES = 256;
+var RULE_INDENT_BYTES = 6;
+var RULE_SEPARATOR_BYTES = 2;
+var ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
+function hasStrayBackslash(pattern) {
+  if (pattern.endsWith("\\") || /\\\\\s/.test(pattern)) return true;
+  return pattern.split("/").some((part) => {
+    const at = part.search(/\\\s/);
+    return at !== -1 && part.includes("@", at);
+  });
+}
+function isUsable({ opaque, unclear, pattern }) {
+  return !opaque && !unclear && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !ADDRESS.test(pattern) && !hasStrayBackslash(pattern) && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
+}
+function usableOwners(owners) {
+  const seen = /* @__PURE__ */ new Set();
+  const kept = [];
+  for (const owner of owners) {
+    const key = owner.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (kept.length < UPLOAD_CODEOWNERS_MAX_OWNERS && OWNER.test(owner) && redactSecrets(owner) === owner) {
+      kept.push(owner);
+    }
+  }
+  return { owners: kept, dropped: seen.size - kept.length };
+}
+function ruleBytes(rule2) {
+  const text = JSON.stringify(rule2, null, 2);
+  return utf8ByteLength(text) + RULE_INDENT_BYTES * text.split("\n").length + RULE_SEPARATOR_BYTES;
+}
+function buildUploadCodeowners(text) {
+  const lines = parseCodeowners(text);
+  const rules = [];
+  let droppedRules = 0;
+  let droppedLines = 0;
+  let droppedOwners = 0;
+  let bytes = FRAME_BYTES;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (!isUsable(line)) {
+      droppedLines = 1;
+      droppedRules = i;
+      break;
+    }
+    const { owners, dropped } = usableOwners(line.owners);
+    const rule2 = { pattern: line.pattern, owners };
+    bytes += ruleBytes(rule2);
+    if (rules.length === UPLOAD_CODEOWNERS_MAX_RULES || bytes > UPLOAD_CODEOWNERS_MAX_BYTES) {
+      droppedRules = i + 1;
+      break;
+    }
+    rules.push(rule2);
+    droppedOwners += dropped;
+  }
+  return { rules: rules.reverse(), droppedRules, droppedLines, droppedOwners };
+}
+
 // ../core/src/upload/junit.ts
 var UPLOAD_JUNIT_MAX_BYTES = 26214400;
 var UPLOAD_JUNIT_NAME = "junit/results.xml";
@@ -58009,6 +58080,12 @@ function buildUploadMeta(report, extra) {
     ...has("agentHint") ? { agentHint: m.agentHint ?? null } : {},
     ...has("isAgentPr") ? { isAgentPr: m.isAgentPr } : {},
     ...has("fixes") ? { fixes: [...m.fixes] } : {},
+    ...extra.codeowners === void 0 ? {} : {
+      codeowners: {
+        ...extra.codeowners,
+        rules: extra.codeowners.rules.map(({ pattern, owners }) => ({ pattern, owners: [...owners] }))
+      }
+    },
     commentUrl: extra.commentUrl
   };
 }
@@ -58339,6 +58416,47 @@ async function readPolicySettingsSources(deps, paths, symlinks) {
   const dropped = [...linked, ...read2.dropped];
   dropped.sort((a, b) => byCodeUnit(a.path, b.path));
   return { files: read2.files, dropped };
+}
+
+// ../node-io/src/codeownersAt.ts
+var CODEOWNERS_FILE_MAX_BYTES = 1048576;
+var TREE_RECORD = /^([0-7]{6}) ([a-z]+) ([0-9a-f]{40}(?:[0-9a-f]{24})?) +([0-9]+|-)\t([\s\S]+)$/;
+function treeRecords(out) {
+  const records = /* @__PURE__ */ new Map();
+  for (const record2 of out.split("\0")) {
+    if (record2 === "") continue;
+    const match = TREE_RECORD.exec(record2);
+    if (match === null) return null;
+    const [, mode, type, oid, size2, path] = match;
+    records.set(path, { mode, type, oid, size: Number(size2) });
+  }
+  return records;
+}
+async function readCodeownersAt(deps, commit) {
+  try {
+    if (!OBJECT_ID2.test(commit)) return { unreadable: "the pushed commit is not a full commit id" };
+    let out;
+    try {
+      out = await deps.git(["ls-tree", "-l", "-z", "--full-tree", commit, "--", ...CODEOWNERS_PATHS]);
+    } catch (err) {
+      return { unreadable: `git ls-tree failed: ${firstLine(err)}` };
+    }
+    const records = treeRecords(out);
+    if (records === null) return { unreadable: "git ls-tree output could not be read" };
+    const file = CODEOWNERS_PATHS.map((path) => records.get(path)).find(
+      (record2) => record2 !== void 0 && record2.type !== "tree"
+    );
+    if (file === void 0) return { absent: true };
+    const link2 = linkModeOf2(file.mode);
+    if (link2 !== void 0) return { unreadable: `it is a ${link2 === "symlink" ? "symbolic link" : "submodule"}` };
+    if (file.type !== "blob") return { unreadable: "it is not a file" };
+    if (!(file.size <= CODEOWNERS_FILE_MAX_BYTES)) return { unreadable: "it is over 1 MiB" };
+    const bytes = (await batchRead(deps, [file.oid])).get(file.oid);
+    const text = bytes === void 0 ? null : decodeTestSourceText(bytes);
+    return text === null ? { unreadable: "it is not UTF-8 text" } : { text };
+  } catch (err) {
+    return { unreadable: err instanceof StepFailed ? err.message : `git could not be read: ${firstLine(err)}` };
+  }
 }
 
 // ../node-io/src/policyFile.ts
@@ -60824,11 +60942,12 @@ async function readSwapReport(deps, options) {
 // src/node-io.ts
 function createNodeIo(workspace2, opts = {}) {
   const timeout = opts.gitTimeoutMs ?? GIT_TIMEOUT_MS;
+  const limit = (timeoutMs = timeout) => Math.max(1, Math.min(timeoutMs, timeout));
   return {
-    gitBatch: (args, input) => runGitBatch(workspace2, args, input, timeout),
+    gitBatch: (args, input, timeoutMs) => runGitBatch(workspace2, args, input, limit(timeoutMs)),
     gitStream: (args) => streamGit(workspace2, args, timeout),
     readFileStream,
-    git: (args) => runGit(workspace2, args, timeout),
+    git: (args, timeoutMs) => runGit(workspace2, args, limit(timeoutMs)),
     readFile,
     listDir,
     lstat: lstatPath,
@@ -61495,6 +61614,48 @@ function runMeta(context3, opts) {
 
 // src/upload.ts
 import { gzipSync } from "node:zlib";
+
+// src/upload-codeowners.ts
+var CODEOWNERS_NOT_DEFAULT_BRANCH_LINE = "pharn-guard: upload-codeowners is set, but CODEOWNERS rules are sent only from a push run of the default branch, so this run sends none; a workflow with no push trigger for that branch never sends them (docs/upload.md)";
+var CODEOWNERS_UPLOAD_NEVER_LINE = "pharn-guard: upload-codeowners is set, but upload is never, so no CODEOWNERS rules are sent";
+var CODEOWNERS_ABSENT_LINE = "pharn-guard: no CODEOWNERS file at the pushed commit, so the upload carries no rules";
+var CODEOWNERS_GIT_TIMEOUT_MS = 1e4;
+var unusableLine = (reason) => `pharn-guard: the CODEOWNERS file could not be used (${reason}), so the upload carries no rules`;
+var sentLine = ({ rules, droppedRules, droppedLines, droppedOwners }) => `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedLines} line(s) that could not be used, ${droppedRules} rule(s) above such a line or over the limit, ${droppedOwners} owner(s) that could not be used`;
+function isDefaultBranchPush({ eventName, payload }) {
+  const branch = payload.repository?.default_branch;
+  return eventName === "push" && typeof branch === "string" && branch !== "" && payload.ref === `refs/heads/${branch}`;
+}
+async function gatherUploadCodeowners(deps, commit, gitTimeoutMs) {
+  try {
+    const git = (args) => deps.git(args, gitTimeoutMs);
+    const gitBatch = (args, input) => deps.gitBatch(args, input, gitTimeoutMs);
+    const file = await readCodeownersAt({ git, gitBatch }, commit);
+    if (!("text" in file)) {
+      deps.info("absent" in file ? CODEOWNERS_ABSENT_LINE : unusableLine(file.unreadable));
+      return void 0;
+    }
+    const section = buildUploadCodeowners(file.text);
+    deps.info(sentLine(section));
+    return section;
+  } catch {
+    deps.info(unusableLine("internal"));
+    return void 0;
+  }
+}
+function codeownersUpload(deps, run2) {
+  if (run2.choice === "never") {
+    deps.info(CODEOWNERS_UPLOAD_NEVER_LINE);
+    return void 0;
+  }
+  if (run2.prNumberRun || !isDefaultBranchPush(deps.context)) {
+    deps.info(CODEOWNERS_NOT_DEFAULT_BRANCH_LINE);
+    return void 0;
+  }
+  return (gitTimeoutMs) => gatherUploadCodeowners(deps, deps.context.sha, gitTimeoutMs);
+}
+
+// src/upload.ts
 var UPLOAD_NO_TOKEN_LINE = "pharn-guard: the run is not uploaded to pharn.dev: no OIDC token is available";
 var NO_INSTALLATION_LINE = "pharn-guard: the run is not uploaded to pharn.dev: the Pharn GitHub App is not installed for this repository";
 var PULL_REQUEST_TARGET_LINE = "pharn-guard: the run is not uploaded to pharn.dev: a pull_request_target run is never uploaded";
@@ -61566,8 +61727,15 @@ async function uploadSteps(deps, input, remainingMs) {
   if (tokenResult.kind !== "token") return { outcome: { status: "skipped", reason: "no-oidc" } };
   const { token } = tokenResult;
   const commentUrl = await findCommentUrl(deps, input.findOwnComment);
+  const gitTimeoutMs = Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4));
+  const codeowners = await input.codeowners?.(gitTimeoutMs).catch(() => void 0);
   const createdAt = (deps.now?.() ?? /* @__PURE__ */ new Date()).toISOString();
-  const meta = buildUploadMeta(input.report, { version: VERSION8, createdAt, commentUrl });
+  const meta = buildUploadMeta(input.report, {
+    version: VERSION8,
+    createdAt,
+    commentUrl,
+    ...codeowners === void 0 ? {} : { codeowners }
+  });
   if (meta === null) return { outcome: { status: "skipped", reason: "no-meta" } };
   const junit = input.junit !== void 0 && input.junit.parsed > 0 ? input.junit : void 0;
   const bundleOptions = {
@@ -61887,6 +62055,7 @@ async function runUnsafe(deps) {
   const policyChoice = parsePolicyInput(input("policy"));
   const appOrigin = parseAppUrl(input("app-url"));
   const uploadChoice = parseUploadInput(input("upload"));
+  const uploadCodeowners = parseBool(input("upload-codeowners"), "upload-codeowners") ?? false;
   const junitPatterns = splitPatternList(input("junit-paths"));
   for (const pattern of junitPatterns) parseExcludePattern(pattern, "junit-paths");
   const swapReportPath = input("swap-report");
@@ -62073,6 +62242,7 @@ async function runUnsafe(deps) {
   };
   const writers = prWriterLogins(agentPrFacts);
   const findOwn = (n) => listOnce(n).then(({ comments, viewer }) => ownComments(comments, viewer, scopeLine, writers)[0]);
+  const codeowners = uploadCodeowners ? codeownersUpload(deps, { choice: uploadChoice, prNumberRun: target !== void 0 }) : void 0;
   const outcome = await runUpload(deps, {
     choice: uploadChoice,
     ...deps.context.eventName === "pull_request_target" ? { pullRequestTarget: true } : {},
@@ -62082,7 +62252,8 @@ async function runUnsafe(deps) {
     ...target !== void 0 && headSha !== void 0 ? { prHeadShaExpected: headSha } : {},
     ...commentNumber === void 0 ? {} : { findOwnComment: () => findOwn(commentNumber) },
     // The org can keep the JUnit results out of the upload (`settings.uploadJunit: false`); it cannot add them.
-    ...junit === void 0 || junit.parsed === 0 || uploadJunit === false ? {} : { junit }
+    ...junit === void 0 || junit.parsed === 0 || uploadJunit === false ? {} : { junit },
+    ...codeowners === void 0 ? {} : { codeowners }
   });
   report = withUploadOutcome(report, outcome);
   const refusal = outcome.status === "failed" ? outcome.refusal : void 0;
