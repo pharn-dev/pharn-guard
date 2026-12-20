@@ -24,7 +24,7 @@ describe("the Dependencies section", () => {
         "5 added or changed dependencies checked · registry lookups off",
         "",
         "- ❌ **D05** `package.json:7` `from-git` — declared from a git repository",
-        "  - Hint: Depend on a published registry version, or name the host of a registry your team runs in the dependency-allowed-hosts input; otherwise remove the dependency.",
+        "  - Hint: Depend on a published registry version, name the host of a registry your team runs in dependency-allowed-hosts, or remove it. To keep a git source, a maintainer reviews it and merges over the check.",
         "- ❌ **D05** `package.json:8` `from-tarball` — declared from a URL outside the allowed registries",
         "- ❌ **D05** `package.json:9` `from-disk` — declared from a local file",
         "",

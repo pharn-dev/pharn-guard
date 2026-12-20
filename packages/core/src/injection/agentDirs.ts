@@ -62,6 +62,8 @@ const AGENT_DIRS: readonly AgentDirs[] = [
   },
   { source: "https://docs.devin.ai/cli/extensibility/skills/overview", skills: [".devin/skills", ".windsurf/skills"] },
   { source: "https://docs.devin.ai/cli/subagents", files: [".agents/agents", ".devin/agents"] },
+  // Factory Droid: custom droids.
+  { source: "https://docs.factory.com/cli/configuration/custom-droids", files: [".factory/droids"] },
   // Gemini CLI: custom commands (TOML), subagents and skills.
   {
     source: "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/custom-commands.md",
@@ -78,6 +80,11 @@ const AGENT_DIRS: readonly AgentDirs[] = [
   { source: "https://docs.grok.com/build/features/project-rules", files: [".grok/rules"] },
   { source: "https://docs.grok.com/build/agents-window/subagents", files: [".grok/agents"] },
   { source: "https://docs.grok.com/build/features/skills-plugins-marketplaces", skills: [".grok/skills"] },
+  // JetBrains AI Assistant: project rules.
+  {
+    source: "https://www.jetbrains.com/help/ai-assistant/configure-project-rules.html",
+    files: [".aiassistant/rules"],
+  },
   // Junie: rules, the older guidelines folder, commands, subagents and skills.
   {
     source: "https://junie.jetbrains.com/docs/guidelines-and-memory.html",
@@ -86,6 +93,11 @@ const AGENT_DIRS: readonly AgentDirs[] = [
   { source: "https://junie.jetbrains.com/docs/custom-slash-commands.html", files: [".junie/commands"] },
   { source: "https://junie.jetbrains.com/docs/junie-cli-subagents.html", files: [".junie/agents"], own: [".agents"] },
   { source: "https://junie.jetbrains.com/docs/agent-skills.html", skills: [".junie/skills"] },
+  // Kilo Code: rules (those of `.kilo/rules` when its `kilo.jsonc` names them), commands, with the older workflows it
+  // turns into commands at startup, and skills.
+  { source: "https://kilo.ai/docs/customize/custom-rules", files: [".kilo/rules", ".kilocode/rules"] },
+  { source: "https://kilo.ai/docs/customize/workflows", files: [".kilo/commands", ".kilocode/workflows"] },
+  { source: "https://kilo.ai/docs/customize/skills", skills: [".kilo/skills"] },
   // Kiro: custom agents, prompts and skills.
   { source: "https://kiro.dev/docs/custom-agents/", files: [".kiro/agents"] },
   { source: "https://kiro.dev/docs/cli/chat/manage-prompts/", files: [".kiro/prompts"] },
@@ -103,9 +115,16 @@ const AGENT_DIRS: readonly AgentDirs[] = [
     ],
     skills: [".opencode/skill", ".opencode/skills"],
   },
+  // OpenHands: the older folders of skills, whose Markdown files are loaded by themselves.
+  { source: "https://docs.openhands.dev/overview/skills", files: [".openhands/microagents", ".openhands/skills"] },
   // Roo Code: slash commands; and skills, also once per mode.
   { source: "https://docs.roocode.com/features/slash-commands", files: [".roo/commands"] },
   { source: "https://docs.roocode.com/features/skills", modeSkills: [".agents/skills", ".roo/skills"] },
+  // Tabnine: guidelines.
+  {
+    source: "https://docs.tabnine.com/main/getting-started/tabnine-agent/guidelines",
+    files: [".tabnine/guidelines"],
+  },
 ];
 
 /** What the scan calls a file of an agent directory the inventory does not list, and whether the directory holds skills. */

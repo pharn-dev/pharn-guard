@@ -126,6 +126,8 @@ export interface AddedDependency {
   ecosystem: DependencyEcosystem;
   dep: ManifestDependency;
   locks?: readonly GoverningLock[];
+  /** Only a lockfile shows it, not a manifest: it is looked up after the declared ones (`planLookups`). */
+  shown?: true;
   /**
    * For a dependency that was there with another spec: what the base manifest declared, and, for each lockfile that
    * governs the manifest, the packages it installs from an explicit public registry URL.
@@ -211,7 +213,8 @@ function specNames(
 }
 
 /**
- * The packages to look up, once each, in ecosystem then name order, and how many more there were than `MAX_LOOKUPS`.
+ * The packages to look up, once each, in ecosystem then name order, and how many more there were than `MAX_LOOKUPS`. Over
+ * that many, the ones a manifest declares go first, so that entries only a lockfile shows push none of them out.
  * `added` are the dependencies the pull request added, and those whose spec it changed (a version change of a package
  * already there is not looked up: the package was there before, see `newLookupNames`), and that no lockfile links to a
  * workspace package of the repository; `offRegistry` names (`ecosystem:name`) a lockfile read at HEAD resolves outside
@@ -226,9 +229,15 @@ export function planLookups(
   registries: readonly PolicyRegistry[],
 ): { planned: PlannedLookup[]; overCap: number } {
   const all = [...dependenciesByLookup(added, offRegistry).values()]
-    .map((found) => found[0] as (typeof found)[number])
-    .map(({ added: { ecosystem }, name: { name } }): PlannedLookup => ({ ecosystem, name }))
-    .filter(({ ecosystem }) => registries.includes(ecosystem))
-    .sort((a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name));
-  return { planned: all.slice(0, MAX_LOOKUPS), overCap: Math.max(0, all.length - MAX_LOOKUPS) };
+    .map((found) => {
+      const { added, name } = found[0] as (typeof found)[number];
+      const isDeclared = found.some((each) => each.added.shown !== true);
+      return { planned: { ecosystem: added.ecosystem, name: name.name }, isDeclared };
+    })
+    .filter(({ planned }) => registries.includes(planned.ecosystem));
+  const inOrder = (a: PlannedLookup, b: PlannedLookup) =>
+    byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name);
+  all.sort((a, b) => Number(b.isDeclared) - Number(a.isDeclared) || inOrder(a.planned, b.planned));
+  const planned = all.slice(0, MAX_LOOKUPS).map((each) => each.planned);
+  return { planned: planned.sort(inOrder), overCap: Math.max(0, all.length - MAX_LOOKUPS) };
 }

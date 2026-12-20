@@ -110,6 +110,13 @@ function leadingName(text: string): { name: string; rest: string } {
   return { name: text.slice(0, at), rest };
 }
 
+/** A name and what follows an operator: versions, commas and blanks, up to digits that are a part of their own. */
+const PLAIN_REQUIREMENT = /^([\w-][\w.-]*)[ \t]*((?:===?|[<>!~]=|[<>])[\w.*+!<>=~, \t-]*(?<=[.=<>~!])\d+)$/;
+const MAX_PLAIN = 256;
+
+/** A name pip accepts for a requirement. */
+const VALID_NAME = /^[A-Za-z0-9](?:[\w.-]*\w)?$/;
+
 /**
  * One PEP 508 requirement (or a requirements-file line): `name[extras] spec ; marker`, `name @ url`, a bare URL or VCS
  * location, or a local archive. A local directory (`.`, `./pkg`, `vendor/pkg`) is the project or a vendored package and
@@ -118,6 +125,11 @@ function leadingName(text: string): { name: string; rest: string } {
 export function parseRequirement(text: string, line: number, section: string): ManifestDependency | null {
   const t = strip(text);
   if (t === "") return null;
+  // The common case, a name and versions that end in digits: no location, no path and no archive.
+  const plain = t.length <= MAX_PLAIN ? PLAIN_REQUIREMENT.exec(t) : null;
+  if (plain !== null) {
+    return { name: plain[1] as string, named: true, spec: plain[2] as string, section, line, kind: "registry" };
+  }
   const location = locationKind(t);
   const { name, rest } = leadingName(t);
   const local = location === null && !(name !== "" && rest.startsWith("@")) ? localPath(t) : null;
@@ -523,14 +535,19 @@ function readRequirement(text: string, line: number, into: RequirementsReading, 
  */
 function isRefused(text: string): boolean {
   const t = strip(text);
+  const plain = t.length <= MAX_PLAIN ? PLAIN_REQUIREMENT.exec(t) : null;
+  if (plain !== null) return !VALID_NAME.test(plain[1] as string);
   if (locationKind(t) !== null || VARIABLE.test(t) || localPath(t) !== null) return false;
   const { name, rest } = leadingName(t);
-  if (!/^[A-Za-z0-9](?:[\w.-]*\w)?$/.test(name)) return true;
+  if (!VALID_NAME.test(name)) return true;
   return !/^(?:$|[;(@]|===?|[<>!~]=|[<>])/.test(rest);
 }
 
-/** A requirements file as pip reads it: an option line, or a requirement with its own options, which start at a ` -`. */
-function readAsPip(text: string): RequirementsReading | null {
+/**
+ * A requirements file as pip reads it: an option line, or a requirement with its own options, which start at a ` -`. With
+ * `onlyIncludes` the requirements are passed over.
+ */
+function readAsPip(text: string, onlyIncludes = false): RequirementsReading | null {
   const into: RequirementsReading = { deps: [], indexes: [], includes: [] };
   for (const { text: t, line } of pipLines(text)) {
     if (t === "") continue;
@@ -539,10 +556,12 @@ function readAsPip(text: string): RequirementsReading | null {
       if (read === null) return null;
       for (const url of read.indexes) readIndex(url, line, into);
       for (const { file, of } of read.includes) readInclude(file, of, line, into);
+      if (onlyIncludes) continue;
       for (const editable of read.editables) readRequirement(editable, line, into, true);
       if (read.variable) into.deps.push(variableLine(t, line));
       continue;
     }
+    if (onlyIncludes) continue;
     // pip refuses a hash set off by a tab, which uv accepts: it is cut off only when nothing else follows.
     const hashes = t.search(/[ \t]--hash/);
     const onlyHashes = hashes !== -1 && /^(?:[ \t]+--hash(?:=|[ \t]+)\w+:\w+)+$/.test(t.slice(hashes));
@@ -596,9 +615,10 @@ function withoutConfig(text: string): string {
  * uv reads statements, not lines. `--no-index`, `--require-hashes` and the hashes of a requirement do not end their line,
  * a value may start on the next one, a `\` joins lines only between words, and a comment needs a blank before it only
  * inside a requirement. Where uv refuses the file it installs nothing from it; the reading then goes on after that line
- * (as pip joins it), so a version that accepts the line hides nothing.
+ * (as pip joins it), so a version that accepts the line hides nothing. With `onlyIncludes` the requirements are passed
+ * over.
  */
-function readAsUv(text: string): RequirementsReading {
+function readAsUv(text: string, onlyIncludes = false): RequirementsReading {
   const into: RequirementsReading = { deps: [], indexes: [], includes: [] };
   let at = 0;
   let line = 1;
@@ -643,7 +663,7 @@ function readAsUv(text: string): RequirementsReading {
   /** A requirement and its hashes, up to the next statement; false when uv refuses what follows it. */
   const requirement = (first: number, editable: boolean): boolean => {
     const start = at;
-    let end = at;
+    let end: number;
     let hashes = false;
     for (;;) {
       eatWhile((c) => !isLineEnd(c) && !isBlank(c) && c !== 0x5c);
@@ -659,9 +679,11 @@ function readAsUv(text: string): RequirementsReading {
       }
     }
     // uv takes no escaped line end inside a requirement; without it the text is the one pip reads.
-    const written = text.slice(start, end).replace(/\\(?:\r\n|\r|\n)/g, "");
-    const cut = withoutConfig(written);
-    readRequirement(editable ? uvLocation(cut) : cut, first, into, editable);
+    if (!onlyIncludes) {
+      const written = text.slice(start, end).replace(/\\(?:\r\n|\r|\n)/g, "");
+      const cut = withoutConfig(written);
+      readRequirement(editable ? uvLocation(cut) : cut, first, into, editable);
+    }
     if (!hashes) return true;
     if (!eat("--hash")) return false;
     do {
@@ -733,6 +755,41 @@ const ASCII_CODECS =
   /^(?:(?:us)?ascii|latin[19]?|l[19]|(?:iso)?8859\d{0,2}|(?:cp|windows)?125[0-8]|gb(?:k|2312|18030)|cp936|big5|euc(?:cn|jp|kr)|koi8[ru])$/;
 
 /**
+ * Python's text codecs that can read plain ASCII bytes as other text, or a part of them (a `+…-` run, an escape), with
+ * their aliases in Python 3.13, spelled as `declaredCodec` gives them. pip decodes a whole file with the declared one.
+ */
+const ASCII_CHANGING_CODECS: ReadonlySet<string> = new Set(
+  (
+    "037 1026 1140 273 424 500 864 cp037 cp1026 cp1140 cp273 cp424 cp500 cp864 cp875 csibm037 csibm1026 csibm273 " +
+    "csibm424 csibm500 csibm864 csiso2022jp csiso2022kr ebcdiccpbe ebcdiccpca ebcdiccpch ebcdiccphe ebcdiccpnl " +
+    "ebcdiccpus ebcdiccpwt hz hzgb hzgb2312 ibm037 ibm039 ibm1026 ibm1140 ibm273 ibm424 ibm500 ibm864 idna iso2022jp " +
+    "iso2022jp1 iso2022jp2 iso2022jp2004 iso2022jp3 iso2022jpext iso2022kr punycode rawunicodeescape shiftjis2004 " +
+    "shiftjisx0213 sjis2004 sjisx0213 u16 u32 u7 undefined unicode11utf7 unicodebigunmarked unicodeescape " +
+    "unicodelittleunmarked utf16 utf16be utf16le utf32 utf32be utf32le utf7"
+  ).split(" "),
+);
+
+/** The name after a PEP 263 declaration in a line of a requirements file, lower case and without `-`, `_` and `.`. */
+const codecOf = (line: string): string | undefined =>
+  (line.startsWith("#") ? /coding[:=][ \t\r\f\v]*([-\w.]+)/.exec(line)?.[1] : undefined)
+    ?.toLowerCase()
+    .replace(/[-_.]/g, "");
+
+/**
+ * Whether a requirements file declares an encoding in which pip can read an include that the text does not show. Unlike
+ * `declaresOtherEncoding` it passes one that only reads other bytes than ASCII its own way, so it can be asked of a file
+ * no change touches.
+ */
+export function canHideIncludes(text: string): boolean {
+  if (text.charCodeAt(0) === 0xfeff) return false;
+  const codec = text
+    .split("\n", 2)
+    .map(codecOf)
+    .find((name) => name !== undefined);
+  return codec !== undefined && ASCII_CHANGING_CODECS.has(codec);
+}
+
+/**
  * Whether pip reads the bytes of the text in an encoding that gives another text than UTF-8: a PEP 263 declaration in one
  * of the first two lines (as pip's bytes pattern finds it), unless the file starts with a byte order mark. An encoding
  * that keeps ASCII as it is gives the same text when the text is all ASCII. A word that names no codec
@@ -741,9 +798,8 @@ const ASCII_CODECS =
 function declaresOtherEncoding(text: string): boolean {
   if (text.charCodeAt(0) === 0xfeff) return false;
   for (const line of text.split("\n", 2)) {
-    const name = line.startsWith("#") ? /coding[:=][ \t\r\f\v]*([-\w.]+)/.exec(line)?.[1] : undefined;
-    if (name === undefined) continue;
-    const codec = name.toLowerCase().replace(/[-_.]/g, "");
+    const codec = codecOf(line);
+    if (codec === undefined) continue;
     if (/^(?:utf8|utf8sig|u8|utf|cp65001)$/.test(codec)) return false;
     if (!/\d/.test(codec) && !WORD_CODECS.test(codec)) return false;
     if (!ASCII_CODECS.test(codec)) return true;
@@ -791,11 +847,37 @@ export const indexIdentity = (option: IndexOption) => `${option.include ?? "inde
 
 /**
  * The paths a requirements file includes, as pip and as uv read them, also where one of them refuses the file or it
- * declares another encoding: what a file that did not change includes is asked of it, not whether it is sound.
+ * declares another encoding: what a file that did not change includes is asked of it, not whether it is sound. An include
+ * is an option, so a text in which no `-` follows a line's start, white space or a `\` has none.
  */
 export function includesOf(text: string): RequirementInclude[] {
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  return [...(readAsPip(body)?.includes ?? []), ...readAsUv(body).includes];
+  if (!/(?:^|[\s\\]|\p{Cc})-/u.test(body)) return [];
+  return [...(readAsPip(body, true)?.includes ?? []), ...readAsUv(body, true).includes];
+}
+
+/**
+ * The files the `[tool.setuptools.dynamic]` table of a pyproject.toml takes `dependencies` and
+ * `optional-dependencies.<group>` from, relative to its directory; setuptools reads each as a list of requirements. None
+ * for a text that names not both setuptools and `dynamic` and has no escape that could spell them, and null for any other
+ * that is no TOML.
+ */
+export function setuptoolsIncludes(text: string): RequirementInclude[] | null {
+  // A key may spell a letter with an escape, which TOML reads as the letter.
+  if (!(text.includes("setuptools") && text.includes("dynamic")) && !/\\[uU]/.test(text)) return [];
+  const doc = parseTomlDocument(text);
+  if (doc === null) return null;
+  const dynamic = tableAt(doc.root, ["tool", "setuptools", "dynamic"]);
+  const groups = [...(tableAt(doc.root, ["tool", "setuptools", "dynamic", "optional-dependencies"])?.entries ?? [])];
+  return [dynamic?.entries.get("dependencies"), ...groups.map(([, group]) => group)].flatMap((source) => {
+    const file = source?.type === "table" ? source.entries.get("file") : undefined;
+    const listed = file?.type === "array" ? file.items : file === undefined ? [] : [file];
+    return listed.flatMap((item) =>
+      item.type === "string" && item.value !== ""
+        ? [{ file: item.value, include: "requirements" as const, line: item.line }]
+        : [],
+    );
+  });
 }
 
 /** What tells two includes of a requirements file apart: the path as written, and which kind it is. */

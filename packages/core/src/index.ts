@@ -32,6 +32,7 @@ export {
   parseCoverageEntries,
 } from "./coverageEntries.js";
 export { planDependencyLookups } from "./dependencies/check.js";
+export { followLink, isLinkJudged } from "./dependencies/lockfileLinks.js";
 export type { DependencyLookupResult, DependencyLookups, PlannedLookup } from "./dependencies/lookup.js";
 export { selectDependencyPaths } from "./dependencies/paths.js";
 export {
@@ -106,6 +107,7 @@ export {
   DEPENDENCY_BESIDE_LIMITS,
   DEPENDENCY_SOURCE_LIMITS,
   isUnsafeTestSourcePath,
+  LINK_TARGET_LIMITS,
   MAX_INCLUDE_DEPTH,
   planTestSourceReads,
   REQUIREMENT_FILE_LIMITS,
