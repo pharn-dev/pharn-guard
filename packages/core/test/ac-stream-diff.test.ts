@@ -27,6 +27,9 @@ function* chunkings(text: string): Generator<[string, string[]]> {
   for (const size of [1, 2, 3, 7]) yield [`chunks of ${size}`, cut(text, size)];
 }
 
+const sameLines = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((line, i) => line === b[i]);
+
 async function* asAsync(items: Iterable<string>): AsyncGenerator<string> {
   for (const item of items) yield item;
 }
@@ -90,19 +93,29 @@ describe("unified diff line reader", () => {
         const expected = JSON.stringify(parseUnifiedDiff(text));
         const expectedWithText = JSON.stringify(parseUnifiedDiff(text, checkOptions));
         const where = `${name} (${variant})`;
+        // The readers take only the lines, so each distinct list of lines is read once. Every chunking is still split, and
+        // its lines compared in full: one that gives other lines is read and compared by itself.
+        const read: Array<{ lines: string[]; results: Array<[api: string, matches: boolean]> }> = [];
 
         for (const [how, chunks] of chunkings(text)) {
           const lines = [...splitLines(chunks)];
 
-          const reader = createUnifiedDiffReader();
-          for (const line of lines) reader.push(line);
-          const results = {
-            createUnifiedDiffReader: reader.finish(),
-            parseUnifiedDiffLines: parseUnifiedDiffLines(lines),
-          };
-          for (const [api, files] of Object.entries(results)) {
+          let same = read.find((other) => sameLines(other.lines, lines));
+          if (same === undefined) {
+            const reader = createUnifiedDiffReader();
+            for (const line of lines) reader.push(line);
+            same = {
+              lines,
+              results: [
+                ["createUnifiedDiffReader", JSON.stringify(reader.finish()) === expected],
+                ["parseUnifiedDiffLines", JSON.stringify(parseUnifiedDiffLines(lines)) === expected],
+              ],
+            };
+            read.push(same);
+          }
+          for (const [api, matches] of same.results) {
             compared++;
-            if (JSON.stringify(files) !== expected) mismatches.push(`${where}, ${how}: ${api}`);
+            if (!matches) mismatches.push(`${where}, ${how}: ${api}`);
           }
           // readDiffChunks is the splitter and the line reader checked above on every chunking, wired to a stream; it
           // keeps the added text of every file, so it runs on the fixed-size chunkings and the whole text only, which
@@ -119,6 +132,7 @@ describe("unified diff line reader", () => {
 
     expect(compared).toBeGreaterThan(1000);
     expect(mismatches.slice(0, 20)).toEqual([]);
-    // Every cut of every diff fixture: 40 s alone, up to 127 s in CI with coverage, and more with each new fixture.
+    // Every cut of every diff fixture is split, so the time grows with each new fixture: seconds alone, longer in CI with
+    // coverage.
   }, 300_000);
 });
