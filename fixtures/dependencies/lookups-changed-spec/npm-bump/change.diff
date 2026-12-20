@@ -1,0 +1,77 @@
+diff --git a/package-lock.json b/package-lock.json
+index 276b397..da379b7 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -8,36 +8,36 @@
+       "name": "demo",
+       "version": "1.0.0",
+       "dependencies": {
+-        "corp-utils": "^1.0.0",
+-        "debug": "^4.3.0",
+-        "kleur": "npm:picocolors@^1.0.0",
+-        "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz"
++        "corp-utils": "^1.1.0",
++        "debug": "~4.4.0",
++        "kleur": "npm:picocolors@^1.1.0",
++        "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"
+       }
+     },
+     "node_modules/corp-utils": {
+-      "version": "1.0.0",
+-      "resolved": "https://npm.corp.example/api/npm/npm/corp-utils/-/corp-utils-1.0.0.tgz",
++      "version": "1.1.0",
++      "resolved": "https://npm.corp.example/api/npm/npm/corp-utils/-/corp-utils-1.1.0.tgz",
+       "integrity": "sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH=="
+     },
+     "node_modules/debug": {
+-      "version": "4.3.4",
+-      "resolved": "https://registry.npmjs.org/debug/-/debug-4.3.4.tgz",
++      "version": "4.4.0",
++      "resolved": "https://registry.npmjs.org/debug/-/debug-4.4.0.tgz",
+       "integrity": "sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=="
+     },
+     "node_modules/kleur": {
+       "name": "picocolors",
+-      "version": "1.0.0",
+-      "resolved": "https://registry.npmjs.org/picocolors/-/picocolors-1.0.0.tgz",
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.0.tgz",
+       "integrity": "sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG=="
+     },
+     "node_modules/left-pad": {
+-      "version": "1.2.0",
+-      "resolved": "https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz",
++      "version": "1.3.0",
++      "resolved": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz",
+       "integrity": "sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF=="
+     },
+     "node_modules/ms": {
+-      "version": "2.0.0",
+-      "resolved": "https://registry.npmjs.org/ms/-/ms-2.0.0.tgz",
++      "version": "2.1.0",
++      "resolved": "https://registry.npmjs.org/ms/-/ms-2.1.0.tgz",
+       "integrity": "sha512-MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM=="
+     }
+   }
+diff --git a/package.json b/package.json
+index a8465e5..4e40982 100644
+--- a/package.json
++++ b/package.json
+@@ -2,12 +2,12 @@
+   "name": "demo",
+   "version": "1.0.0",
+   "dependencies": {
+-    "corp-utils": "^1.0.0",
+-    "debug": "^4.3.0",
+-    "kleur": "npm:picocolors@^1.0.0",
+-    "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz"
++    "corp-utils": "^1.1.0",
++    "debug": "~4.4.0",
++    "kleur": "npm:picocolors@^1.1.0",
++    "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"
+   },
+   "overrides": {
+-    "ms": "^2.0.0"
++    "ms": "npm:ms@^2.1.0"
+   }
+ }

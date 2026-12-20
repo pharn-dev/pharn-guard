@@ -33595,19 +33595,24 @@ function selectDependencyPaths(diff, repoFiles) {
 var depKey = (dep) => `${dep.section}\0${dep.key ?? dep.name}`;
 function manifestChanges(base, head) {
   const before = /* @__PURE__ */ new Map();
-  for (const dep of base?.deps ?? []) before.set(depKey(dep), dep);
+  const bySpec = /* @__PURE__ */ new Map();
+  const specKey = (dep) => `${depKey(dep)}\0${dep.spec.trim()}`;
+  for (const dep of base?.deps ?? []) {
+    before.set(depKey(dep), dep);
+    bySpec.set(specKey(dep), dep);
+  }
   const added = [];
-  const changed = [];
+  const was = /* @__PURE__ */ new Map();
   const seen = /* @__PURE__ */ new Set();
   for (const dep of head.deps) {
     const key = depKey(dep);
     seen.add(key);
     const old = before.get(key);
     if (old === void 0) added.push(dep);
-    else if (old.spec.trim() !== dep.spec.trim()) changed.push(dep);
+    else if (old.spec.trim() !== dep.spec.trim()) was.set(dep, bySpec.get(specKey(dep)) ?? old);
   }
   const removed = [...before.entries()].filter(([key]) => !seen.has(key)).map(([, dep]) => dep);
-  return { added, changed, removed };
+  return { added, changed: [...was.keys()], removed, was };
 }
 var sourceText = (entry) => {
   const source = entry.source;
@@ -34216,10 +34221,22 @@ function lookupNames(ecosystem, dep, locks = []) {
   });
   return asked.filter((found2, i) => asked.findIndex(({ name }) => name === found2.name) === i);
 }
+function newLookupNames({ ecosystem, dep, locks = [], changed }) {
+  const names = lookupNames(ecosystem, dep, locks);
+  if (changed === void 0) return names;
+  const nameOf2 = (name) => ecosystem === "pypi" ? normalizePypiName(name) : name;
+  const same = (old, found2) => nameOf2(old.name) === found2.name && old.tentative !== true && (found2.from !== "url" || old.from === "url");
+  const isNew = (found2) => (locks.length === 0 ? [null] : locks).some(
+    (lock) => lookupNames(ecosystem, dep, [lock]).some(({ name }) => name === found2.name) && !specNames(ecosystem, changed.was, [lock]).some((old) => same(old, found2))
+  );
+  const linked = /^workspace:([^@]+)@/i.exec(changed.was.spec.trim())?.[1];
+  const maySend = ({ name, from }) => from === "url" || name !== nameOf2(dep.name) && name !== linked || changed.onRegistry.some((installed) => installed.has(name));
+  return names.filter((found2) => maySend(found2) && isNew(found2));
+}
 function dependenciesByLookup(added, offRegistry) {
   const byKey = /* @__PURE__ */ new Map();
   for (const each of added) {
-    for (const name of lookupNames(each.ecosystem, each.dep, each.locks)) {
+    for (const name of newLookupNames(each)) {
       const key = `${each.ecosystem}:${name.name}`;
       if (name.from !== "url" && offRegistry.has(key)) continue;
       const known2 = byKey.get(key);
@@ -36314,12 +36331,13 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     if (source.kind === "url" && !source.allowed) return true;
     return entry.artifacts?.some((file) => !file.allowed && !onAllowedHost(file.url)) ?? false;
   };
-  const excluded = /* @__PURE__ */ new Set();
+  const excluded = /* @__PURE__ */ new Map();
   const excludeFromLookups = (eco, lock) => {
-    if (excluded.has(lock)) return;
-    excluded.add(lock);
+    const known2 = excluded.get(lock);
+    if (known2 !== void 0) return known2;
     const off = /* @__PURE__ */ new Set();
     const proven = /* @__PURE__ */ new Set();
+    excluded.set(lock, proven);
     for (const entry of lock.entries) {
       const name = entry.name === null || eco === "npm" ? entry.name : normalizePypiName(entry.name);
       if (resolvedOffRegistry(entry)) {
@@ -36330,6 +36348,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       }
     }
     for (const name of off) if (!proven.has(name)) analysis.offRegistry.add(`${eco}:${name}`);
+    return proven;
   };
   const read2 = (side, path, kind, named = true) => {
     let got = cache[side].get(path);
@@ -36399,7 +36418,11 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       }
     }
     const locks = [];
+    const onRegistry = [];
     for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
+    for (const [dep, was] of changes.was) {
+      analysis.added.push({ ecosystem: eco, dep, path, locks, changed: { was, onRegistry } });
+    }
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
     if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
     const installed = (deps) => deps.filter((dep) => dep.section !== "peerDependencies" && dep.section !== BUILD_REQUIRES_SECTION);
@@ -36411,8 +36434,11 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       if (lockKind === null) continue;
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
       const lock = needed ? read2("head", lockPath, lockKind, judged) : null;
-      if (lock !== null) excludeFromLookups(lockKind.ecosystem, lock);
-      if (eco === "npm" && mayGovern(lockPath, lock, path)) locks.push(...lockReadings(lockPath, lockKind, lock));
+      const proven = lock === null ? null : excludeFromLookups(lockKind.ecosystem, lock);
+      if (mayGovern(lockPath, lock, path)) {
+        if (proven !== null) onRegistry.push(proven);
+        if (eco === "npm") locks.push(...lockReadings(lockPath, lockKind, lock));
+      }
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
@@ -36495,8 +36521,9 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     }
     return found2;
   }
-  function provenSibling(path, format, { ecosystem, dep, locks: governing }, locks) {
-    const asked = lookupNames(ecosystem, dep, governing);
+  function provenSibling(path, format, added, locks) {
+    const { ecosystem, dep } = added;
+    const asked = newLookupNames(added);
     if (asked.length !== 1 || asked[0]?.from !== "own" || dep.section === BUILD_REQUIRES_SECTION) return false;
     const name = asked[0].name;
     const targets = /* @__PURE__ */ new Set();

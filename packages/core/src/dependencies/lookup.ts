@@ -109,16 +109,53 @@ export function lookupNames(
   return asked.filter((found, i) => asked.findIndex(({ name }) => name === found.name) === i);
 }
 
-/** An added dependency and the lockfiles that govern its manifest. */
+/** An added dependency, or one whose spec changed, and the lockfiles that govern its manifest. */
 export interface AddedDependency {
   ecosystem: DependencyEcosystem;
   dep: ManifestDependency;
   locks?: readonly GoverningLock[];
+  /**
+   * For a dependency that was there with another spec: what the base manifest declared, and, for each lockfile that
+   * governs the manifest, the packages it installs from an explicit public registry URL.
+   */
+  changed?: { was: ManifestDependency; onRegistry: ReadonlyArray<ReadonlySet<string>> };
 }
 
 /**
- * The added dependencies by the name (`ecosystem:name`) each is looked up by, less the names in `offRegistry`, except
- * where the dependency is a URL on the public registry: the install asks that registry for it by that URL.
+ * The names of `lookupNames` that are new with the change: all of them for an added dependency; for a changed one, those
+ * its old spec did not ask for, both specs read as each governing lockfile's package manager reads them. A version change
+ * of the same package, also through an override, so has none. Two things differ from an added dependency:
+ *
+ * - Its own name, when it is new, was the key of an alias, a workspace package or a git, URL or path dependency, so it may
+ *   be private, and so may the package an old `workspace:bar@*` (pnpm's alias) names: a range or an alias of either counts
+ *   only when a governing lockfile installs it from an explicit public registry URL.
+ * - A direct URL on the public registry counts even for the same package, unless the old spec was such a URL too: a range
+ *   may have installed a private package of that name.
+ */
+export function newLookupNames({ ecosystem, dep, locks = [], changed }: AddedDependency): LookupName[] {
+  const names = lookupNames(ecosystem, dep, locks);
+  if (changed === undefined) return names;
+  const nameOf = (name: string) => (ecosystem === "pypi" ? normalizePypiName(name) : name);
+  const same = (old: LookupName, found: LookupName) =>
+    nameOf(old.name) === found.name && old.tentative !== true && (found.from !== "url" || old.from === "url");
+  const isNew = (found: LookupName) =>
+    (locks.length === 0 ? [null] : locks).some(
+      (lock) =>
+        lookupNames(ecosystem, dep, [lock]).some(({ name }) => name === found.name) &&
+        !specNames(ecosystem, changed.was, [lock]).some((old) => same(old, found)),
+    );
+  const linked = /^workspace:([^@]+)@/i.exec(changed.was.spec.trim())?.[1];
+  const maySend = ({ name, from }: LookupName) =>
+    from === "url" ||
+    (name !== nameOf(dep.name) && name !== linked) ||
+    changed.onRegistry.some((installed) => installed.has(name));
+  return names.filter((found) => maySend(found) && isNew(found));
+}
+
+/**
+ * The dependencies by the name (`ecosystem:name`) each is looked up by (`newLookupNames`), less the names in
+ * `offRegistry`, except where the dependency is a URL on the public registry: the install asks that registry for it by
+ * that URL.
  */
 export function dependenciesByLookup<T extends AddedDependency>(
   added: readonly T[],
@@ -126,7 +163,7 @@ export function dependenciesByLookup<T extends AddedDependency>(
 ): Map<string, Array<{ added: T; name: LookupName }>> {
   const byKey = new Map<string, Array<{ added: T; name: LookupName }>>();
   for (const each of added) {
-    for (const name of lookupNames(each.ecosystem, each.dep, each.locks)) {
+    for (const name of newLookupNames(each)) {
       const key = `${each.ecosystem}:${name.name}`;
       if (name.from !== "url" && offRegistry.has(key)) continue;
       const known = byKey.get(key);
@@ -137,6 +174,7 @@ export function dependenciesByLookup<T extends AddedDependency>(
   return byKey;
 }
 
+/** The packages a spec asks a registry for, as written, before anything is left out. */
 function specNames(
   ecosystem: DependencyEcosystem,
   dep: ManifestDependency,
@@ -159,12 +197,13 @@ function specNames(
 
 /**
  * The packages to look up, once each, in ecosystem then name order, and how many more there were than `MAX_LOOKUPS`.
- * `added` are the dependencies the pull request added (a version change of a package already there is not looked up: the
- * package was there before) and that no lockfile links to a workspace package of the repository; `offRegistry` names
- * (`ecosystem:name`) a lockfile read at HEAD resolves outside the public registries and not also, by an explicit URL, on
- * one, are left out (a private package name must not reach a public registry; D05 judges the new and moved entries),
- * except the package a declared URL names on the public registry, which the install asks for by that URL; so are
- * ecosystems the org policy's `dependencies.registries` leaves out.
+ * `added` are the dependencies the pull request added, and those whose spec it changed (a version change of a package
+ * already there is not looked up: the package was there before, see `newLookupNames`), and that no lockfile links to a
+ * workspace package of the repository; `offRegistry` names (`ecosystem:name`) a lockfile read at HEAD resolves outside
+ * the public registries and not also, by an explicit URL, on one, are left out (a private package name must not reach a
+ * public registry; D05 judges the new and moved entries), except the package a declared URL names on the public
+ * registry, which the install asks for by that URL; so are ecosystems the org policy's `dependencies.registries` leaves
+ * out.
  */
 export function planLookups(
   added: readonly AddedDependency[],

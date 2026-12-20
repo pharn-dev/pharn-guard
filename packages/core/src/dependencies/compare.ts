@@ -10,24 +10,34 @@ export interface ManifestChanges {
   added: ManifestDependency[];
   changed: ManifestDependency[];
   removed: ManifestDependency[];
+  /**
+   * Each of `changed` → the dependency the base manifest declared under the same key: the one with the same spec when a
+   * requirements file lists a name more than once (one line per marker), else the last.
+   */
+  was: ReadonlyMap<ManifestDependency, ManifestDependency>;
 }
 
 /** The changes from the base manifest (null for an added file) to the head one. */
 export function manifestChanges(base: ParsedManifest | null, head: ParsedManifest): ManifestChanges {
   const before = new Map<string, ManifestDependency>();
-  for (const dep of base?.deps ?? []) before.set(depKey(dep), dep);
+  const bySpec = new Map<string, ManifestDependency>();
+  const specKey = (dep: ManifestDependency) => `${depKey(dep)}\u0000${dep.spec.trim()}`;
+  for (const dep of base?.deps ?? []) {
+    before.set(depKey(dep), dep);
+    bySpec.set(specKey(dep), dep);
+  }
   const added: ManifestDependency[] = [];
-  const changed: ManifestDependency[] = [];
+  const was = new Map<ManifestDependency, ManifestDependency>();
   const seen = new Set<string>();
   for (const dep of head.deps) {
     const key = depKey(dep);
     seen.add(key);
     const old = before.get(key);
     if (old === undefined) added.push(dep);
-    else if (old.spec.trim() !== dep.spec.trim()) changed.push(dep);
+    else if (old.spec.trim() !== dep.spec.trim()) was.set(dep, bySpec.get(specKey(dep)) ?? old);
   }
   const removed = [...before.entries()].filter(([key]) => !seen.has(key)).map(([, dep]) => dep);
-  return { added, changed, removed };
+  return { added, changed: [...was.keys()], removed, was };
 }
 
 /** Where an entry is downloaded from: its source, and the file URLs a uv.lock records for it (CORE-9 R4.8). */

@@ -1,0 +1,20 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "corp-link": "workspace:corp-bar@*",
+    "corp-ui": "workspace:*",
+    "corp-utils": "^1.0.0",
+    "debug": "^4.3.0",
+    "kleur": "npm:picocolors@^1.0.0",
+    "left-pad": "https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz"
+  },
+  "pnpm": {
+    "overrides": {
+      "ms": "^2.0.0"
+    }
+  }
+}

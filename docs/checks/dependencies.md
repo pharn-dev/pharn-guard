@@ -41,12 +41,12 @@ recorded in `pnpm-lock.yaml` and is D05 until its host is allowed in the same wa
 **Lookups are opt-in.** A lookup sends a package name to a third party, and an unscoped private package name would leak,
 so the default `dependencies: auto` makes no network call. With `dependencies: lookup` (or `dependencies.lookup: true`
 in `.pharn/ci.yml`, or an org policy's `dependencies.lookup: true`) the Action looks up each package the pull request
-added: one `GET https://registry.npmjs.org/<name>` (the full document: the abbreviated one has no publish times) and
-one `GET https://api.npmjs.org/downloads/point/last-week/<name>` per npm package, one
-`GET https://pypi.org/pypi/<name>/json` per PyPI package. Only the name is sent: no token, no repository name, no
-query, `User-Agent: pharn-guard`, no redirect, 5 s per request, at most 50 packages and 60 s per run. Scoped npm names
-(`@org/x`), `workspace:` packages, git and path specs, and URL specs off the public registry (see the spellings below)
-are never looked up, and neither is a name that a
+added, with a new dependency or by pointing an existing one at another package (see "A changed dependency" below): one
+`GET https://registry.npmjs.org/<name>` (the full document: the abbreviated one has no publish times) and one `GET
+https://api.npmjs.org/downloads/point/last-week/<name>` per npm package, one `GET https://pypi.org/pypi/<name>/json` per
+PyPI package. Only the name is sent: no token, no repository name, no query, `User-Agent: pharn-guard`, no redirect, 5 s
+per request, at most 50 packages and 60 s per run. Scoped npm names (`@org/x`), `workspace:` packages, git and path
+specs, and URL specs off the public registry (see the spellings below) are never looked up, and neither is a name that a
 lockfile read at HEAD (a touched one, or the workspace root lockfile of a touched `package.json` whose dependencies
 changed, peer dependencies included) resolves anywhere but the public registries: a git repository, a local path, a URL
 off the four public hosts (an allowed private host included) or, in `uv.lock`, a file URL off its registry's hosts and
@@ -86,6 +86,28 @@ a range, version or tag of the dependency itself.
   not one at the merge base (the pull request adds it, or turns a yarn classic one into berry) is read as "no lockfile" as
   well. Where `1.0.0` is only one of two readings under pnpm or with no lockfile, a 404 for it is no D01.
 
+**A changed dependency** is looked up when its new spec installs a package from the public registry that its old spec did
+not. Both specs are read the same way, by the table above, under each lockfile that governs the manifest. The two are the
+entries of one section and name at the merge base and at HEAD: a dependency that moves to another section or manifest, or
+is spelled another way, counts as added.
+
+| Change of `foo` | Looked up |
+| --- | --- |
+| `^1.0.0` to `^2.0.0`, to a tag, to `catalog:` or to `npm:foo@^2.0.0`, and `npm:bar@^1` to `npm:bar@^2`: read as the same package | nothing |
+| `^1.0.0` or `npm:bar@^1` to `npm:evil@^1` | `evil` |
+| Any spec to a direct public registry URL of `evil`, unless it was a URL of `evil` before | `evil` |
+| A range or alias to a direct public registry URL of `foo` itself: the range may have installed a private `foo` | `foo` |
+| `npm:1.0.0` to `npm:2.0.0` | yarn berry: nothing (a version of `foo`). Others: `2.0.0`, which can be a package of that name |
+| An alias (`npm:bar@^1`), a `workspace:`, git or path spec or a URL off the public registry, to a range of `foo` (or `npm:foo@^1`) | `foo`, only when a lockfile that governs the manifest has an explicit public registry URL that names it |
+| pnpm's `workspace:bar@*` to `npm:bar@^1` | `bar`, under the same condition |
+
+In the last two rows the old spec shows that the name is a local one or may be a private package, so it is sent only
+when the install certainly asks the public registry for it. npm and yarn classic record that URL; pnpm, yarn berry and a
+requirements file do not, so there it is not looked up. A local directory in a `pyproject.toml` or a requirements file
+is not read as a dependency, so a change from one to a version counts as added and the name is looked up. The table
+holds for the value of an override too, except that one that goes back to a range gives no lookup: the tree already
+names that package. Everything that keeps the name of an added dependency in the job keeps that of a changed one too.
+
 An unscoped package of the repository's own workspace that a member declares with a version range (`"ui": "^1.0.0"`) is
 not looked up when the check can prove the install links it. The pull request writes the lockfile, so a link is not
 enough. All of these must hold: every lockfile in the manifest's directory and above it was read at the merge base and
@@ -98,10 +120,9 @@ looked up: a planted directory must not hide a package from D01. For npm package
 keeps such a name in the job.
 
 An untouched lockfile beside the manifest is not read, so while D04 blocks the manifest because that
-lockfile did not change, none of the names the manifest adds is looked up; the lookups run once the lockfile is updated. A
-version change of a package already there is not looked up either. An added `package.json`
-override names a package already in the tree, so it is looked up only when its value brings in another one: the target
-of an `npm:` alias or the package of a direct public registry URL. A lookup that fails is
+lockfile did not change, none of the names the manifest adds is looked up; the lookups run once the lockfile is updated.
+An added `package.json` override names a package already in the tree, so it is looked up only when its value brings in
+another one: the target of an `npm:` alias or the package of a direct public registry URL. A lookup that fails is
 fail-open: `DEPENDENCY_LOOKUP_UNAVAILABLE` (warn) counts what was not checked and `dependencies.lookups` says
 `unavailable`. D02 compares with the head commit's time from git, never the clock. The CLI never makes a network call,
 so it runs D04 and D05 only and reports `lookups: off`.

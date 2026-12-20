@@ -1,0 +1,16 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "chalk": "npm:fresh-alias@^5.0.0",
+    "corp-kit": "npm:@corp/kit@^2.0.0",
+    "corp-lib": "^1.1.0",
+    "debug": "https://registry.npmjs.org/fresh-url/-/fresh-url-4.4.0.tgz",
+    "fresh-own": "^1.0.0",
+    "left-pad": "^1.3.0"
+  },
+  "resolutions": {
+    "minimist": "npm:fresh-override@^1.0.0",
+    "ms": "^2.1.0"
+  }
+}
