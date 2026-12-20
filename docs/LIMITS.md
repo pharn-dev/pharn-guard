@@ -92,7 +92,8 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
 - **Deleted and binary files are skipped.** Renamed files are measured under their new path; a
   pure rename adds no lines. Rename detection is git's default similarity (`--find-renames`) and git's default rename
   limit since 2.33 (`-l1000`).
-- **The diff is the whole repository's, and git's settings do not shape it, except a binary attribute.** It is
+- **The diff is the whole repository's, and git's settings do not shape it, except what makes git show
+  a file as binary.** It is
   `git diff --no-relative -O/dev/null --unified=0 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv
   --submodule=short --ignore-submodules=none --diff-algorithm=myers --indent-heuristic --find-renames -l1000
   --src-prefix=a/ --dst-prefix=b/ <base>...HEAD`, and git runs without `GIT_DIFF_OPTS`, `GIT_GLOB_PATHSPECS`,
@@ -110,15 +111,16 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
   400): past it, git finds only exact renames and, from 2.33, moves that keep the file name. An attribute that makes
   git show a file as binary still hides its lines: `-diff` or `binary`, from a `.gitattributes` the change adds or
   edits, from the machine (`core.attributesFile`, `$GIT_DIR/info/attributes`, `attr.tree`, `GIT_ATTR_SOURCE`), or a
-  driver's `binary`. With a threshold, a covered source file shown so fails (`DIFF_BINARY_COVERED_FILE`). A test
+  driver's `binary`. So does a machine's `core.bigFileThreshold` below the file's size (512 MiB unless set), with no
+  attribute at all. With a threshold, a covered source file shown so fails (`DIFF_BINARY_COVERED_FILE`). A test
   file, `package.json`, a workflow or the Pharn Guard config shown so has its own binary rule (TI01,
   `TEST_INTEGRITY_INDEX_UNAVAILABLE`, TI10, TI11 and TI14 in [output.md](output.md)). An agent instruction or Markdown
   file shown so is not scanned for prompt injection, and no message says so
   ([Prompt-injection scan](#prompt-injection-scan)).
 - **Pharn Guard needs git 2.30 or later.** It resolves the base with `git rev-parse --end-of-options`, which git 2.30
-  added. With an older git the base does not resolve: the CLI exits `2`, or with `--base` on git 2.28 or 2.29
-  measures the diff without reading anything at the merge base; the Action takes the diff from the GitHub compare
-  API, as for a shallow checkout ([section 2](#2-when-an-input-is-missing)).
+  added. With an older git the base does not resolve: the CLI exits `2` before it reads the diff, with or without
+  `--base`, and the Action takes the diff from the GitHub compare API, as for a shallow checkout
+  ([section 2](#2-when-an-input-is-missing)).
 - **No coverable changes passes.** When none of the added lines are tracked by the coverage report,
   the verdict is `pass` with `NO_COVERABLE_CHANGES`, even with a threshold of 100. This holds only
   when the coverage report's paths match tracked files; a report whose paths match none is
@@ -2620,11 +2622,12 @@ head failed on the base. What that does not show, and what the check misses:
   a compiled package) are not re-run in the base tree.
 - **Only what the change lays over.** Test files, support files under the test, fixture and mock directories, and
   `conftest.py` are written in from HEAD; configuration (`package.json`, `vitest.config.*`, `pyproject.toml`, lockfiles
-  and the like), symbolic links and submodules never are, though a submodule change still counts as a source change
-  whatever `diff.ignoreSubmodules` or a `.gitmodules` `ignore` says (`git diff --raw --ignore-submodules=none`). A
-  test that needs a changed config or a new helper outside those directories fails on the base for that reason:
-  `cannot-run` when it is a missing module or file, an exception otherwise. A test that reads a fixture the change edited compares with the edited copy (laid over), so a change of
-  tests and fixtures alone is `not-applicable` (`no-source-change`), never a false `proof`.
+  and the like), symbolic links and submodules never are. A submodule change outside the test and support
+  directories still counts as a source change, whatever `diff.ignoreSubmodules` or a `.gitmodules` `ignore` says
+  (`git diff --raw --ignore-submodules=none`); one inside them (`tests/fixture/sub`) does not. A test that needs a
+  changed config or a new helper outside those directories fails on the base for that reason: `cannot-run` when it is a
+  missing module or file, an exception otherwise. A test that reads a fixture the change edited compares with the edited
+  copy (laid over), so a change of tests and fixtures alone is `not-applicable` (`no-source-change`), never a false `proof`.
 - **A whole-run timeout is coarse.** The base run gets one timeout (15 minutes, or twice the head run when longer, or
   `--swap-timeout`); past it every changed file is `indeterminate`, though some tests may have finished. On POSIX the
   run's process group is killed; a process that left the group survives it.

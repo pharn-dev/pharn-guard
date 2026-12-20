@@ -178,8 +178,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   pass, and TI01 and TI14 judged a deleted and an added file instead of a rename. With `GIT_LITERAL_PATHSPECS=1`,
   `git ls-files -- :/` listed nothing, so an agent config secret, the agent setup files and a tracked coverage file
   went unreported. The swap check's `git diff --raw` also passes `--ignore-submodules=none`, so a submodule change
-  still counts as a source change. An attribute that makes git show a file as binary still hides its lines
-  (`docs/LIMITS.md` §1).
+  outside the test and support directories still counts as a source change. An attribute, or a low
+  `core.bigFileThreshold`, that makes git show a file as binary still hides its lines (`docs/LIMITS.md` §1).
 
 ### Security
 

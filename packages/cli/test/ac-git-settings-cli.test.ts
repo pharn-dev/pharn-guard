@@ -366,8 +366,8 @@ describe("the diff of the change does not depend on the git settings of the mach
     TIMEOUT_MS,
   );
 
-  it.skipIf(BEFORE_2_42)(
-    "F7a': a diff driver's algorithm that .gitattributes in the change selects does not move the added lines (skipped before git 2.42, which added diff.<driver>.algorithm)",
+  it(
+    "F7a': a diff driver's algorithm that .gitattributes in the change selects does not move the added lines",
     async () => {
       const repo = twoCommits(
         "driver-algorithm",
@@ -379,9 +379,10 @@ describe("the diff of the change does not depend on the git settings of the mach
       expectMeasuredU(baseline);
 
       repo.sh("config", "diff.alg.algorithm", "patience");
-      // Control: git as configured adds lines 1 to 3 of src/u.ts.
+      // Control: git as configured adds lines 1 to 3 of src/u.ts. Before git 2.42, which added
+      // diff.<driver>.algorithm, git ignores the setting and adds line 4, so the gate's result is checked on every git.
       const asConfigured = repo.sh("diff", "--unified=0", "main...HEAD", "--", "src/u.ts");
-      expect(addedLines(asConfigured)).toEqual([1, 2, 3]);
+      expect(addedLines(asConfigured)).toEqual(BEFORE_2_42 ? [4] : [1, 2, 3]);
 
       const run = await check(repo);
       expectMeasuredU(run);
