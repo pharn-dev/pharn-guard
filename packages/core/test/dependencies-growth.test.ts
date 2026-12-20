@@ -8,6 +8,7 @@ import { parsePnpmLock } from "../src/dependencies/pnpmLock.js";
 import { parsePythonLock } from "../src/dependencies/pythonLock.js";
 import { parseRequirements } from "../src/dependencies/pythonManifest.js";
 import { parseIsoTime } from "../src/dependencies/registry.js";
+import { requirementGraph } from "../src/dependencies/requirementIncludes.js";
 import { resolveDependencySettings } from "../src/dependencies/settings.js";
 import { workspaceLinks } from "../src/dependencies/siblings.js";
 import { classifyNpmSpec } from "../src/dependencies/specs.js";
@@ -422,11 +423,45 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
       ["spaces in a path", (size) => `./a${sized(" ", size)}b`],
       ["spaces and letters in a path", (size) => `./a${sized("  a", size)}`],
       ["fragments", (size) => `./a${sized("#a/", size)}`],
+      ["options after a location", (size) => `./a${sized(" -C a", size)}`],
       ["variables", (size) => sized("${A}", size)],
       ["open variables", (size) => sized("${A", size)],
       ["variables in options", (size) => `--pre ${sized("${A} ", size)}`],
     ];
     for (const [label, make] of hostile) await linear(label, make, parseRequirements);
+  });
+
+  it("the includes of requirements files", async () => {
+    const graph = (files: Record<string, string>) => {
+      const texts = Object.entries(files).map(([path, text]) => ({ path, text }));
+      const change = {
+        path: "requirements.txt",
+        oldPath: "requirements.txt",
+        status: "added" as const,
+        addedLines: [1],
+      };
+      const sources = { base: { files: [], dropped: [] }, head: { files: texts, dropped: [] } };
+      return requirementGraph([change], Object.keys(files), sources);
+    };
+    const one = (text: string) => graph({ "requirements.txt": text, "a/b.in": "" });
+    await linear("one include many times", (size) => sized("-r a/b.in\n", size), one);
+    await linear("many includes", (size) => entries(size, (i) => `-r p${i}.in\n`).join(""), one);
+    await linear("long paths", (size) => sized(`-r ${"a/".repeat(2000)}b\n`, size), one);
+    await linear("one long path", (size) => `-r ${sized("a/../", size)}b.in`, one);
+    const distinct = (size: number) => entries(size, (i) => `-r ${"a/".repeat(2000)}p${i}\n`).join("");
+    await linear("many long paths", distinct, one);
+    const deep = `${"d/".repeat(1000)}requirements.txt`;
+    const fromDeep = (text: string) => graph({ "requirements.txt": `-r ${deep}\n`, [deep]: text });
+    await linear(
+      "many includes from a deep directory",
+      (size) => entries(size, (i) => `-r p${i}\n`).join(""),
+      fromDeep,
+    );
+    const chain = (text: string) => {
+      const files = text.split("\n").map((line, i) => [i === 0 ? "requirements.txt" : `p${i}.in`, line]);
+      return graph(Object.fromEntries(files));
+    };
+    await linear("a chain of files", (size) => entries(size, (i) => `-r p${i + 1}.in`).join("\n"), chain);
   });
 
   // CORE-115: package.json override fields; a long parent key over many nested leaves must not be copied into each leaf.

@@ -1,0 +1,5 @@
+app/HTTP:/pypi.corp.example/simple/x/index.html
+docs/https/readme.md
+https:/pypi.org/simple/requests/index.html
+https:/pypi.org/simple/requests/requests-99.0.tar.gz
+src/https:x/notes.txt

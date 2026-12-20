@@ -524,7 +524,7 @@
       }
     },
     "dependencies": {
-      "description": "Dependency safety (since 0.8.0): the dependencies a change adds or changes in npm manifests (package.json) and lockfiles (package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, yarn.lock) and in Python manifests (requirements files, pyproject.toml) and lockfiles (poetry.lock, uv.lock), never the whole tree. D04 (lockfile drift) and D05 (a source outside the allowed registries) need no network; D01 to D03 come from registry lookups, which only the Action makes and only with the dependencies input set to lookup (or the config or org policy turning them on). Present only when the change touches a manifest or lockfile and the mode is not never; absent from a run that could not read the touched files' text at all.",
+      "description": "Dependency safety (since 0.8.0): the dependencies a change adds or changes in npm manifests (package.json) and lockfiles (package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, yarn.lock) and in Python manifests (requirements files, pyproject.toml) and lockfiles (poetry.lock, uv.lock), never the whole tree. D04 (lockfile drift) and D05 (a source outside the allowed registries) need no network; D01 to D03 come from registry lookups, which only the Action makes and only with the dependencies input set to lookup (or the config or org policy turning them on). Present only when the change touches a manifest, a lockfile or a file a requirements file includes, or adds a path named like a URL, or a .yarnrc.yml makes yarn read another lockfile, and the mode is not never; absent from a run that could not read the touched files' text at all.",
       "type": "object",
       "additionalProperties": false,
       "required": ["checked", "lookups", "signals"],

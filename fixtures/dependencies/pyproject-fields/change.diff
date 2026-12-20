@@ -1,0 +1,27 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index ba0f262..24b2b2a 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,5 +1,5 @@
+ [build-system]
+-requires = ["hatchling"]
++requires = ["hatchling", "{env:NAME}"]
+ build-backend = "hatchling.build"
+ 
+ [project]
+@@ -7,7 +7,14 @@ name = "demo"
+ version = "1.0.0"
+ dependencies = [
+     "requests>=2",
++    "{env:NAME}==1.0",
++    "fresh{env:PART}>=1",
++    "fresh-version=={env:VERSION:1.0}",
++    "${NAME}>=1",
++    "fresh-url @ https://files.pythonhosted.org/packages/aa/bb/fresh_url-1.0.tar.gz;{env:PART}",
++    "local @ {root:uri}/local",
++    "fresh-plain>=1 ; python_version >= '3.12'",
+ ]
+ 
+ [project.optional-dependencies]
+-extra = []
++extra = ["{env:NAME}"]

@@ -1,0 +1,4 @@
+-r ../deps.in
+attrs==23.2.0
+evil @ git+https://h.example/x
+--extra-index-url https://pypi.corp.example/simple

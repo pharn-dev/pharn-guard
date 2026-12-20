@@ -1,0 +1,2 @@
+idna==3.7
+-r nested/more.in

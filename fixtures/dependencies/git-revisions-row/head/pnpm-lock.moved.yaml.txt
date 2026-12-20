@@ -1,0 +1,19 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      foo:
+        specifier: git+https://h.example/org/foo.git#v1
+        version: git+https://h.example/org/foo.git#1111111111111111111111111111111111111111
+
+packages:
+
+  foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111:
+    resolution: {commit: 2222222222222222222222222222222222222222, repo: https://h.example/org/foo.git, type: git}
+    version: 1.0.0
+
+snapshots:
+
+  foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111: {}

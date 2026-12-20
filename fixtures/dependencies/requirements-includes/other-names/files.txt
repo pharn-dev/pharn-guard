@@ -1,0 +1,5 @@
+conf/poetry.lock
+conf/pyproject.toml
+conf/uv.lock
+docs/pyproject.toml
+requirements.txt

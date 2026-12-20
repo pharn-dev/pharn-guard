@@ -1,0 +1,6 @@
+pnpm-commit/pnpm-lock.yaml
+pnpm-path/pnpm-lock.yaml
+poetry-lock/poetry.lock
+poetry/poetry.lock
+poetry/pyproject.toml
+uv/pyproject.toml

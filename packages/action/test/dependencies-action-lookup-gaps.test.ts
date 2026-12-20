@@ -190,6 +190,16 @@ describe("action: the lookups ask for the package an added spec installs", { tim
     expect(text).not.toContain("${");
   });
 
+  it("requirements-includes: requests what an included file newly installs, and nothing a constraints file names", async () => {
+    const changed = await actionRun(repository("requirements-includes/changed"));
+    expect(changed.calls).toEqual(["fresh-dep", "fresh-nested"].map(pypi));
+    expect(changed.report.dependencies?.signals.filter((s) => s.id === "D05")).toHaveLength(3);
+    expect(changed.text).not.toContain("evil.example");
+    const added = await actionRun(repository("requirements-includes/added"));
+    expect(added.calls).toEqual(["fresh-kept", "fresh-limit", "fresh-tool"].map(pypi));
+    expect(added.report.dependencies?.unread).toBeUndefined();
+  });
+
   it("lookups-moved-source/uv: requests what the lockfile newly takes from PyPI, and no private name", async () => {
     const { report, calls } = await actionRun(repository("lookups-moved-source/uv"));
     expect(calls).toEqual(["moved-git", "moved-index", "moved-member"].map(pypi));

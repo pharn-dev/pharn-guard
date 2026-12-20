@@ -1,0 +1,13 @@
+diff --git a/app/requirements.txt b/app/requirements.txt
+index 3e9d47c..8970bf5 100644
+--- a/app/requirements.txt
++++ b/app/requirements.txt
+@@ -1,2 +1,7 @@
+--r /etc/kept.txt
++-c /etc/kept.txt
+ requests==2.32.3
++-r /etc/requirements.txt
++-r ../../requirements.txt
++-c file:///etc/constraints.txt
++-r C:/requirements.txt
++-r ../base.in

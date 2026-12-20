@@ -1,0 +1,69 @@
+diff --git a/berry/yarn.lock b/berry/yarn.lock
+--- a/berry/yarn.lock
++++ b/berry/yarn.lock
+@@ -7,7 +7,7 @@
+ 
+ "foo@https://h.example/org/foo.git#v1":
+   version: 1.0.0
+-  resolution: "foo@https://h.example/org/foo.git#commit=1111111111111111111111111111111111111111"
++  resolution: "foo@https://h.example/org/foo.git#commit=2222222222222222222222222222222222222222"
+   checksum: 10c0/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   languageName: node
+   linkType: hard
+diff --git a/classic/yarn.lock b/classic/yarn.lock
+--- a/classic/yarn.lock
++++ b/classic/yarn.lock
+@@ -4,4 +4,4 @@
+ 
+ "foo@git+https://h.example/org/foo.git#v1":
+   version "1.0.0"
+-  resolved "git+https://h.example/org/foo.git#1111111111111111111111111111111111111111"
++  resolved "git+https://h.example/org/foo.git#2222222222222222222222222222222222222222"
+diff --git a/pnpm-lock.moved.yaml b/pnpm-lock.moved.yaml
+new file mode 100644
+--- /dev/null
++++ b/pnpm-lock.moved.yaml
+@@ -0,0 +1,19 @@
++lockfileVersion: '9.0'
++
++importers:
++
++  .:
++    dependencies:
++      foo:
++        specifier: git+https://h.example/org/foo.git#v1
++        version: git+https://h.example/org/foo.git#1111111111111111111111111111111111111111
++
++packages:
++
++  foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111:
++    resolution: {commit: 2222222222222222222222222222222222222222, repo: https://h.example/org/foo.git, type: git}
++    version: 1.0.0
++
++snapshots:
++
++  foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111: {}
+diff --git a/pnpm-lock.same.yaml b/pnpm-lock.same.yaml
+new file mode 100644
+--- /dev/null
++++ b/pnpm-lock.same.yaml
+@@ -0,0 +1,19 @@
++lockfileVersion: '9.0'
++
++importers:
++
++  .:
++    dependencies:
++      foo:
++        specifier: git+https://h.example/org/foo.git#v1
++        version: git+https://h.example/org/foo.git#1111111111111111111111111111111111111111
++
++packages:
++
++  foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111:
++    resolution: {commit: 1111111111111111111111111111111111111111, repo: https://h.example/org/foo.git, type: git}
++    version: 1.0.0
++
++snapshots:
++
++  foo@git+https://h.example/org/foo.git#1111111111111111111111111111111111111111: {}

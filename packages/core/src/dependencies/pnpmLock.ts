@@ -601,14 +601,19 @@ function resolutionSource(key: string, resolution: Map<string, YamlNode> | null)
   const field = (name: string) => resolution?.get(name)?.value;
   const type = field("type");
   const repo = field("repo");
-  if (type === "git" || repo !== undefined) return { kind: "git", text: repo ?? "" };
+  // The commit and the directory in it decide what is installed, also where the key names another commit.
+  const path = field("path");
+  if (type === "git" || repo !== undefined) {
+    return { kind: "git", text: [repo ?? "", field("commit") ?? "", path ?? ""].join("\n") };
+  }
   const directory = field("directory");
   if (type === "directory" || directory !== undefined) return { kind: "file", text: directory ?? "" };
   if (type === "binary" && !isToolKey(key)) return sourceOfResolved(field("url") ?? "");
   if (type === "binary" || type === "variations") return { kind: "registry" };
   if (type === "crate") return sourceOfResolved(CRATES_URL);
   const archive = field("tarball") ?? field("registry") ?? (type === undefined ? builtInRegistry(key) : null);
-  return archive === null ? { kind: "registry" } : sourceOfResolved(archive);
+  if (archive === null) return { kind: "registry" };
+  return sourceOfResolved(path === undefined ? archive : `${archive}#path=${path}`);
 }
 
 /**

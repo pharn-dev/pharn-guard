@@ -119,7 +119,7 @@ describe("one dependency, every TOML spelling", () => {
 
   it("reads a poetry dependency the same from a sub-table, an inline table and dotted keys", () => {
     for (const text of spellings) {
-      expect(deps(text), text).toEqual([["tool.poetry.dependencies", "evil", "git", `git:${EVIL}`]]);
+      expect(deps(text), text).toEqual([["tool.poetry.dependencies", "evil", "git", `git:${EVIL} rev=v1`]]);
     }
   });
 

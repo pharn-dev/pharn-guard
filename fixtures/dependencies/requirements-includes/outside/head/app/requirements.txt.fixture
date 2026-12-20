@@ -1,0 +1,7 @@
+-c /etc/kept.txt
+requests==2.32.3
+-r /etc/requirements.txt
+-r ../../requirements.txt
+-c file:///etc/constraints.txt
+-r C:/requirements.txt
+-r ../base.in

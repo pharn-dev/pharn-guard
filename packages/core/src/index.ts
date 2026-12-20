@@ -41,6 +41,7 @@ export {
   registryLookupUrls,
   weeklyDownloads,
 } from "./dependencies/registry.js";
+export { type RequirementGraphMemo, requirementGraph } from "./dependencies/requirementIncludes.js";
 export { type DependencySettingsLayers, resolveDependencySettings } from "./dependencies/settings.js";
 export { type DiffFile, type DiffLinkMode, parseUnifiedDiff } from "./diff/unified.js";
 export { incidentIdsOf, withFixesMeta } from "./fixes.js";
@@ -104,7 +105,9 @@ export {
   DEPENDENCY_BESIDE_LIMITS,
   DEPENDENCY_SOURCE_LIMITS,
   isUnsafeTestSourcePath,
+  MAX_INCLUDE_DEPTH,
   planTestSourceReads,
+  REQUIREMENT_FILE_LIMITS,
   SIBLING_MANIFEST_LIMITS,
   selectTestSourcePaths,
   type TestSourceDrop,
@@ -115,7 +118,7 @@ export {
   type TestSources,
   unavailableTestSources,
 } from "./testSources.js";
-export { decodeTestSourceText } from "./testSourceText.js";
+export { decodeRequirementsText, decodeTestSourceText } from "./testSourceText.js";
 export { byCodeUnit, escapeLogLine, escapeLogText, utf8ByteLength } from "./text.js";
 export { buildUploadBundle } from "./upload/bundle.js";
 export { buildJunitResultsXml, UPLOAD_JUNIT_MAX_BYTES, UPLOAD_JUNIT_NAME } from "./upload/junit.js";

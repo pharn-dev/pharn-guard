@@ -1,5 +1,6 @@
 import { normalizePypiName } from "./names.js";
 import { dirOf } from "./paths.js";
+import { strip } from "./pythonText.js";
 import type {
   LockEntry,
   LockSource,
@@ -13,7 +14,7 @@ import type {
 const depKey = (dep: ManifestDependency) => `${dep.section}\u0000${dep.key ?? dep.name}`;
 
 /** Everything that says what a dependency installs: its spec, and the whole text where a variable is filled in. */
-const sourceOf = (dep: ManifestDependency) => `${dep.spec.trim()}\u0000${dep.variable ?? ""}`;
+const sourceOf = (dep: ManifestDependency) => `${strip(dep.spec)}\u0000${dep.variable ?? ""}`;
 
 /** Whether two declarations of one dependency install the same. */
 export const sameSource = (a: ManifestDependency, b: ManifestDependency) => sourceOf(a) === sourceOf(b);

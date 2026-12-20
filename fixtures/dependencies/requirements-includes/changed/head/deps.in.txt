@@ -1,0 +1,3 @@
+idna==3.7
+-r nested/more.in
+fresh-dep==1.0

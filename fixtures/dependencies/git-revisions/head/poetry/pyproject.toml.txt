@@ -1,0 +1,8 @@
+[tool.poetry]
+name = "demo"
+version = "1"
+
+[tool.poetry.dependencies]
+python = "^3.12"
+foo = { git = "https://h.example/org/foo.git", rev = "refs/pull/9/head" }
+kept = { git = "https://h.example/org/foo.git", rev = "v1" }

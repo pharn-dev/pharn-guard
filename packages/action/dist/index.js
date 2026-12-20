@@ -29206,8 +29206,8 @@ function toMarker(match, text, language) {
   const index = match.index ?? 0;
   const marker = language === "python" ? match[0].toLowerCase().replace(/[ \t:]+/g, "") : match[0].toLowerCase().replace(/[ \t]+/g, " ");
   const family = language === "python" ? "pragma" : match[1].toLowerCase();
-  const reach = language === "python" ? { kind: "line" } : reachJs(text, index + match[0].length);
-  return { family, marker, lineLevel: reach.kind === "line", reach };
+  const reach2 = language === "python" ? { kind: "line" } : reachJs(text, index + match[0].length);
+  return { family, marker, lineLevel: reach2.kind === "line", reach: reach2 };
 }
 function fromDiffLines(file, language, mode) {
   const removed = /* @__PURE__ */ new Map();
@@ -33511,9 +33511,19 @@ function selectDependencyPaths(diff, repoFiles) {
   };
 }
 
+// ../core/src/dependencies/pythonText.ts
+var isSpace2 = (c) => c >= 9 && c <= 13 || c >= 28 && c <= 32 || c === 133 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288;
+function strip(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isSpace2(text.charCodeAt(start))) start++;
+  while (end > start && isSpace2(text.charCodeAt(end - 1))) end--;
+  return text.slice(start, end);
+}
+
 // ../core/src/dependencies/compare.ts
 var depKey = (dep) => `${dep.section}\0${dep.key ?? dep.name}`;
-var sourceOf = (dep) => `${dep.spec.trim()}\0${dep.variable ?? ""}`;
+var sourceOf = (dep) => `${strip(dep.spec)}\0${dep.variable ?? ""}`;
 var sameSource = (a, b) => sourceOf(a) === sourceOf(b);
 function manifestChanges(base, head) {
   const before = /* @__PURE__ */ new Map();
@@ -34371,6 +34381,12 @@ var DEPENDENCY_BESIDE_LIMITS = {
   fileBytes: 1048576,
   totalBytes: 8388608
 };
+var REQUIREMENT_FILE_LIMITS = {
+  files: 1e4,
+  fileBytes: 33554432,
+  totalBytes: 33554432
+};
+var MAX_INCLUDE_DEPTH = 10;
 var SIBLING_MANIFEST_LIMITS = {
   files: 100,
   fileBytes: 1048576,
@@ -34522,24 +34538,25 @@ function lookupUnavailableMessage(counts2) {
   };
 }
 var mib = (bytes) => `${bytes / 1048576} MiB`;
-function capWords(path, reason) {
+function capWords({ path, reason, included = false }) {
   const settings2 = isYarnRc(path);
-  const limits = settings2 ? DEPENDENCY_BESIDE_LIMITS : DEPENDENCY_SOURCE_LIMITS;
-  const of = settings2 ? "settings files" : "one side";
+  const ownLimits = included ? REQUIREMENT_FILE_LIMITS : DEPENDENCY_SOURCE_LIMITS;
+  const limits = settings2 ? DEPENDENCY_BESIDE_LIMITS : ownLimits;
+  const of = settings2 ? "settings files" : included ? "included requirements files" : "one side";
   switch (reason) {
     case "too-large":
       return `: over the ${mib(limits.fileBytes)} cap for one ${settings2 ? "settings file" : "file"}`;
     case "over-total-cap":
       return `: past the ${mib(limits.totalBytes)} cap for ${of}`;
     case "over-file-cap":
-      return `: past the ${limits.files}-file cap for ${of}`;
+      return `: past the ${limits.files}-file cap for ${of}${included ? `, or more than ${MAX_INCLUDE_DEPTH} includes deep` : ""}`;
     default:
       return "";
   }
 }
 function checkIncompleteMessage(unread) {
   const n = unread.length;
-  const named = unread.slice(0, NAMED).map((file) => `${codeSpan(file.path)} (${file.reason}${capWords(file.path, file.reason)})`).join(", ");
+  const named = unread.slice(0, NAMED).map((file) => `${codeSpan(file.path)} (${file.reason}${capWords(file)})`).join(", ");
   const more = n - NAMED;
   return {
     level: unread.every((file) => file.reason === "unavailable") ? "warn" : "error",
@@ -35094,14 +35111,18 @@ function resolutionSource(key, resolution) {
   const field = (name) => resolution?.get(name)?.value;
   const type = field("type");
   const repo = field("repo");
-  if (type === "git" || repo !== void 0) return { kind: "git", text: repo ?? "" };
+  const path = field("path");
+  if (type === "git" || repo !== void 0) {
+    return { kind: "git", text: [repo ?? "", field("commit") ?? "", path ?? ""].join("\n") };
+  }
   const directory = field("directory");
   if (type === "directory" || directory !== void 0) return { kind: "file", text: directory ?? "" };
   if (type === "binary" && !isToolKey(key)) return sourceOfResolved(field("url") ?? "");
   if (type === "binary" || type === "variations") return { kind: "registry" };
   if (type === "crate") return sourceOfResolved(CRATES_URL);
   const archive = field("tarball") ?? field("registry") ?? (type === void 0 ? builtInRegistry(key) : null);
-  return archive === null ? { kind: "registry" } : sourceOfResolved(archive);
+  if (archive === null) return { kind: "registry" };
+  return sourceOfResolved(path === void 0 ? archive : `${archive}#path=${path}`);
 }
 function typeReadable(key, type) {
   if (["git", "directory", "binary"].includes(type) || type.startsWith("custom:")) return true;
@@ -35722,13 +35743,17 @@ function stringIn(entries, key) {
   const value = entries?.get(key);
   return value !== void 0 && value.type === "string" ? value.value : null;
 }
+function urlSource(url, entries) {
+  const subdirectory = stringIn(entries, "subdirectory");
+  return sourceOfResolved(subdirectory === null ? url : `${url}#subdirectory=${subdirectory}`);
+}
 function uvSource(entries) {
   const registry = stringIn(entries, "registry");
   if (registry !== null) return { kind: "url", allowed: isAllowedRegistryUrl(registry), text: registry };
   const git = stringIn(entries, "git");
   if (git !== null) return { kind: "git", text: git };
   const url = stringIn(entries, "url");
-  if (url !== null) return sourceOfResolved(url);
+  if (url !== null) return urlSource(url, entries);
   const path = stringIn(entries, "path") ?? stringIn(entries, "directory");
   if (path !== null) return { kind: "file", text: path };
   const target = stringIn(entries, "editable") ?? stringIn(entries, "virtual");
@@ -35755,10 +35780,13 @@ function uvArtifacts(entries, hosts) {
 function poetrySource(entries) {
   const type = stringIn(entries, "type");
   const url = stringIn(entries, "url") ?? "";
-  if (type === "git") return { kind: "git", text: url };
+  if (type === "git") {
+    const at = ["reference", "resolved_reference", "subdirectory"].map((key) => stringIn(entries, key) ?? "");
+    return { kind: "git", text: [url, ...at].join("\n") };
+  }
   if (type === "file" || type === "directory") return { kind: "file", text: url };
   if (url === "") return { kind: "registry" };
-  return sourceOfResolved(url);
+  return type === "url" ? urlSource(url, entries) : sourceOfResolved(url);
 }
 function parsePythonLock(text, format) {
   const document2 = parseTomlDocument(text);
@@ -35800,14 +35828,6 @@ function parsePythonLock(text, format) {
 // ../core/src/dependencies/pythonManifest.ts
 var VCS = ["git", "hg", "svn", "bzr"];
 var isNameChar = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "." || c === "_" || c === "-";
-var isSpace2 = (c) => c >= 9 && c <= 13 || c >= 28 && c <= 32 || c === 133 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288;
-function strip(text) {
-  let start = 0;
-  let end = text.length;
-  while (start < end && isSpace2(text.charCodeAt(start))) start++;
-  while (end > start && isSpace2(text.charCodeAt(end - 1))) end--;
-  return text.slice(start, end);
-}
 function locationKind(text) {
   let start = 0;
   while (start < text.length && text.charCodeAt(start) <= 32) start++;
@@ -35923,11 +35943,11 @@ function parseRequirement(text, line, section) {
   return { name, named: true, spec, section, line, kind: "registry" };
 }
 var VARIABLE = /\$\{[A-Z0-9_]+\}/;
-var variableLine = (text, line) => ({
+var variableLine = (text, line, section = "requirements") => ({
   name: text,
   named: false,
   spec: text,
-  section: "requirements",
+  section,
   line,
   kind: "registry",
   variable: text
@@ -35953,6 +35973,15 @@ function parseEditable(text, line) {
     };
   }
   return dep?.kind === "registry" ? null : dep;
+}
+function projectRequirement(text, line, section) {
+  const dep = parseRequirement(text, line, section);
+  if (!text.includes("{")) return dep;
+  const t = strip(text);
+  if (dep === null) return variableLine(t, line, section);
+  if (dep.kind !== "registry" && dep.allowedUrl !== true) return dep;
+  const named = dep.kind !== "registry" || !/[{$]/.test(t[dep.name.length] ?? "");
+  return named ? { ...dep, variable: t } : variableLine(t, line, section);
 }
 var PIP_20 = 1;
 var PIP_23 = 2;
@@ -36136,7 +36165,10 @@ function readIndex2(url, line, into) {
 }
 function readInclude(file, include, line, into) {
   const variable = VARIABLE.test(file);
-  if (!variable && locationKind(file) !== "url") return;
+  if (!variable && locationKind(file) !== "url") {
+    if (file !== "") into.includes.push({ file, include, line });
+    return;
+  }
   const allowed = isAllowedRegistryUrl(file, REGISTRY_HOSTS.pypi);
   into.indexes.push({ url: file, line, allowed, include, ...variable ? { variable: true } : {} });
 }
@@ -36148,8 +36180,15 @@ function readRequirement(text, line, into, editable = false) {
   );
   if (dep !== null) into.deps.push(dep);
 }
+function isRefused(text) {
+  const t = strip(text);
+  if (locationKind(t) !== null || VARIABLE.test(t) || localPath(t) !== null) return false;
+  const { name, rest } = leadingName(t);
+  if (!/^[A-Za-z0-9](?:[\w.-]*\w)?$/.test(name)) return true;
+  return !/^(?:$|[;(@]|===?|[<>!~]=|[<>])/.test(rest);
+}
 function readAsPip(text) {
-  const into = { deps: [], indexes: [] };
+  const into = { deps: [], indexes: [], includes: [] };
   for (const { text: t, line } of pipLines(text)) {
     if (t === "") continue;
     if (t.startsWith("-")) {
@@ -36165,7 +36204,9 @@ function readAsPip(text) {
     const onlyHashes = hashes !== -1 && /^(?:[ \t]+--hash(?:=|[ \t]+)\w+:\w+)+$/.test(t.slice(hashes));
     const options = t.indexOf(" -");
     const end = onlyHashes && (options === -1 || hashes < options) ? hashes : options;
-    readRequirement(end === -1 ? t : t.slice(0, end), line, into);
+    const requirement = end === -1 ? t : t.slice(0, end);
+    readRequirement(requirement, line, into);
+    if (isRefused(requirement)) into.refused = true;
   }
   return into;
 }
@@ -36190,14 +36231,14 @@ function uvUnquoted(text) {
 }
 function withoutConfig(text) {
   const at = text.indexOf(" -C ");
-  if (at === -1 || /[/\\%]/.test(text.slice(at))) return text;
+  if (at === -1 || /[/\\%&#?@]/.test(text.slice(at))) return text;
   const isUrl = locationKind(text) !== null || leadingName(strip(text)).rest.startsWith("@");
   const isPath = !isUrl && /^(?:\.|[^ \t]*[/\\])/.test(text);
   if ((isUrl || isPath) && VARIABLE.test(text.slice(at))) return text;
   return isPath && isArchive(uvLocation(text)) ? text : text.slice(0, at);
 }
 function readAsUv(text) {
-  const into = { deps: [], indexes: [] };
+  const into = { deps: [], indexes: [], includes: [] };
   let at = 0;
   let line = 1;
   let counted2 = 0;
@@ -36330,14 +36371,22 @@ function parseRequirements(text, atBase = false) {
   const identity = (dep) => dep.kind === "registry" && dep.variable === void 0 ? dep.name : `${dep.name}\0${dep.kind}\0${dep.spec}\0${dep.url ?? ""}\0${dep.variable ?? ""}`;
   const known2 = new Set(pip.deps.map(identity));
   const knownIndexes = new Set(pip.indexes.map(indexIdentity));
+  const knownIncludes = new Set(pip.includes.map(includeIdentity));
   const deps = uv.deps.filter((dep) => !known2.has(identity(dep)));
   return {
     ecosystem: "pypi",
     deps: [...pip.deps, ...deps.map((dep) => ({ ...dep, key: `${dep.name}\0uv` }))],
-    indexes: [...pip.indexes, ...uv.indexes.filter((option) => !knownIndexes.has(indexIdentity(option)))]
+    indexes: [...pip.indexes, ...uv.indexes.filter((option) => !knownIndexes.has(indexIdentity(option)))],
+    includes: [...pip.includes, ...uv.includes.filter((include) => !knownIncludes.has(includeIdentity(include)))],
+    ...pip.refused === void 0 ? {} : { refused: pip.refused }
   };
 }
 var indexIdentity = (option) => `${option.include ?? "index"}:${option.url}`;
+function includesOf(text) {
+  const body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+  return [...readAsPip(body)?.includes ?? [], ...readAsUv(body).includes];
+}
+var includeIdentity = (include) => `${include.include}:${include.file}`;
 function requirementStrings(value) {
   if (value === void 0 || value.type !== "array") return [];
   return value.items.flatMap((item) => item.type === "string" ? [{ text: item.value, line: item.line }] : []);
@@ -36356,6 +36405,7 @@ function tableDependencies(name, value, section) {
     return [i === 0 ? dep : { ...dep, key: `${name}\0${i}` }];
   });
 }
+var SOURCE_KEYS = ["branch", "rev", "tag", "subdirectory"];
 function tableDependency(name, value, section) {
   if (value.type === "string")
     return { name, named: true, spec: value.value, section, line: value.line, kind: "registry" };
@@ -36364,15 +36414,19 @@ function tableDependency(name, value, section) {
     const entry = value.entries.get(key);
     return entry !== void 0 && entry.type === "string" ? entry.value : null;
   };
+  const at = SOURCE_KEYS.flatMap((key) => {
+    const entry = value.entries.get(key);
+    return entry === void 0 ? [] : [` ${key}=${entry.type === "string" ? entry.value : entry.type}`];
+  }).join("");
   const git = text("git");
-  if (git !== null) return { name, named: true, spec: `git:${git}`, section, line: value.line, kind: "git" };
+  if (git !== null) return { name, named: true, spec: `git:${git}${at}`, section, line: value.line, kind: "git" };
   const url = text("url");
   if (url !== null) {
     const kind = urlKind(url);
     return {
       name,
       named: true,
-      spec: `url:${url}`,
+      spec: `url:${url}${at}`,
       section,
       line: value.line,
       kind: kind.kind,
@@ -36381,7 +36435,7 @@ function tableDependency(name, value, section) {
   }
   const path = text("path") ?? text("file");
   if (path !== null) {
-    return isArchive(path) ? { name, named: true, spec: `path:${path}`, section, line: value.line, kind: "file" } : null;
+    return isArchive(path) ? { name, named: true, spec: `path:${path}${at}`, section, line: value.line, kind: "file" } : null;
   }
   return { name, named: true, spec: text("version") ?? "", section, line: value.line, kind: "registry" };
 }
@@ -36397,7 +36451,7 @@ function parsePyproject(text) {
   const deps = [];
   const requirements = (value, section) => {
     for (const item of requirementStrings(value)) {
-      const dep = parseRequirement(item.text, item.line, section);
+      const dep = projectRequirement(item.text, item.line, section);
       if (dep !== null) deps.push(dep);
     }
   };
@@ -36455,6 +36509,252 @@ function parsePyproject(text) {
   deps.sort((a, b) => a.line - b.line);
   indexes.sort((a, b) => a.line - b.line);
   return { ecosystem: "pypi", deps, indexes };
+}
+
+// ../core/src/dependencies/requirementIncludes.ts
+var MAX_STEPS = 4e6;
+var MAX_HOPS = 40;
+var MAX_TARGET = 4096;
+var UNKNOWN_BYTES = "\uFFFD";
+function isRequirementsFile(path) {
+  return classifyDependencyFile(path)?.format === "requirements";
+}
+function treeOf(paths) {
+  let count2 = 0;
+  const root = { id: count2++, name: "", up: null, path: "", entries: /* @__PURE__ */ new Map() };
+  for (const path of paths) {
+    const names = path.split("/");
+    const last = names.length - 1;
+    let at = root;
+    names.forEach((name, i) => {
+      const known2 = at.entries?.get(name);
+      const next = known2 ?? {
+        id: count2++,
+        name,
+        up: at,
+        path: i === last ? path : "",
+        entries: i === last ? null : /* @__PURE__ */ new Map()
+      };
+      if (known2 === void 0) at.entries?.set(name, next);
+      at = next;
+    });
+  }
+  return root;
+}
+var looseName = (name) => name.normalize("NFC").toLowerCase();
+function looselyNamed(directory, name) {
+  if (directory.loose === void 0) {
+    directory.loose = /* @__PURE__ */ new Map();
+    for (const [known2, entry] of directory.entries ?? []) {
+      const key = looseName(known2);
+      directory.loose.set(key, directory.loose.has(key) ? "unknown" : entry);
+    }
+  }
+  return directory.loose.get(looseName(name));
+}
+var isElsewhere = (path) => /^(?:[/\\]|[A-Za-z]:[/\\]|file:)/i.test(path);
+var outsideKey = (path, include) => `${path}\0${includeIdentity(include)}`;
+function reach(tree, roots, read2, includesIn) {
+  const out = { files: /* @__PURE__ */ new Map(), outside: /* @__PURE__ */ new Map(), strayLinks: /* @__PURE__ */ new Set(), unread: /* @__PURE__ */ new Map() };
+  let steps = 0;
+  const textOf2 = (path) => {
+    const got = read2(path);
+    if (typeof got === "object" && "text" in got) return got;
+    if (!out.unread.has(path)) out.unread.set(path, typeof got === "object" ? got.dropped : null);
+    return void 0;
+  };
+  const linked = /* @__PURE__ */ new Map();
+  const opened = (entry, hops) => {
+    if (entry.entries !== null) return entry;
+    const known2 = linked.get(entry);
+    if (known2 !== void 0) return known2;
+    if (read2(entry.path) === "submodule") return "outside";
+    const got = textOf2(entry.path);
+    if (got === void 0) return "unread";
+    if (!got.link) return entry;
+    if (hops >= MAX_HOPS || got.text.length > MAX_TARGET) return "unknown";
+    let place = got.text.startsWith("/") ? "outside" : entry.up;
+    for (const name of got.text.split("/")) place = step(place, name, hops + 1);
+    if (place !== "unread" && place !== "unknown") linked.set(entry, place);
+    return place;
+  };
+  const step = (place, name, hops = 0) => {
+    steps++;
+    if (typeof place === "string" || name === "" || name === ".") return place;
+    if (place.entries === null) return "absent";
+    if (name === "..") return place.up ?? "outside";
+    if (name.includes(UNKNOWN_BYTES)) return "unknown";
+    const next = place.entries.get(name) ?? looselyNamed(place, name) ?? "absent";
+    return typeof next === "string" ? next : opened(next, hops);
+  };
+  let count2 = 0;
+  const above = { id: count2++, place: "outside", next: /* @__PURE__ */ new Map() };
+  above.up = above;
+  const top = { id: count2++, up: above, place: tree, next: /* @__PURE__ */ new Map() };
+  const beside = (at, name) => {
+    steps++;
+    if (name === "" || name === ".") return at;
+    if (name === "..") return at.up;
+    const known2 = at.next.get(name);
+    if (known2 !== void 0) return known2;
+    const next = { id: count2++, up: at, place: step(at.place, name), next: /* @__PURE__ */ new Map() };
+    at.next.set(name, next);
+    return next;
+  };
+  const texts = /* @__PURE__ */ new Map([[tree, top]]);
+  const textPathOf = (directory) => {
+    const missing = [];
+    let at = directory;
+    while (!texts.has(at)) {
+      missing.push(at);
+      at = at.up;
+    }
+    for (const each of missing.reverse()) texts.set(each, beside(texts.get(each.up), each.name));
+    return texts.get(directory);
+  };
+  const queue = [];
+  const seen = /* @__PURE__ */ new Set();
+  const open3 = (next) => {
+    const key = `${next.file.id}:${next.text?.id ?? ""}:${next.place?.id ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (next.depth <= MAX_INCLUDE_DEPTH) queue.push(next);
+    else out.unread.set(next.file.path, "over-file-cap");
+  };
+  const lead = (from, file) => {
+    if (isElsewhere(file)) return [{ to: "outside", text: null, place: null }];
+    const names = file.split("/");
+    while (names.length > 0 && (names.at(-1) === "" || names.at(-1) === ".")) names.pop();
+    const name = names.pop();
+    if (name === void 0 || name === "..") return [];
+    let text = from.text;
+    let place = from.place;
+    for (const each of names) {
+      if (text !== null) text = beside(text, each);
+      if (place !== null) place = step(place, each);
+    }
+    const byText = text === null ? null : step(text.place, name);
+    const byPlace = place === null ? null : step(place, name);
+    const at = place === null || typeof place === "string" ? null : place;
+    if (byText !== null && byText === byPlace && text?.place === place) return [{ to: byText, text, place: at }];
+    return [
+      ...byText === null ? [] : [{ to: byText, text, place: null }],
+      ...byPlace === null ? [] : [{ to: byPlace, text: null, place: at }]
+    ];
+  };
+  for (const path of roots) {
+    let entry = tree;
+    for (const name of path.split("/")) entry = entry.entries?.get(name) ?? entry;
+    const to = entry.path === path ? opened(entry, 0) : "unknown";
+    if (to === "unknown") out.unread.set(path, "unsafe-path");
+    if (to === "unknown" || to === "unread") continue;
+    if (typeof to === "string" || to.entries !== null) {
+      out.strayLinks.add(path);
+      continue;
+    }
+    if (to !== entry && !isRequirementsFile(to.path)) out.files.set(to.path, false);
+    const directory = entry.up;
+    open3({ file: to, text: textPathOf(directory), place: directory, depth: 0 });
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const from = queue[i];
+    const { path } = from.file;
+    const got = textOf2(path);
+    if (got === void 0) continue;
+    for (const include of includesIn(got.text)) {
+      if (steps > MAX_STEPS) {
+        out.unread.set(path, "over-total-cap");
+        return out;
+      }
+      let leads = lead(from, include.file);
+      if (include.file.includes("\\") && leads.every(({ to }) => to === "absent")) {
+        leads = lead(from, include.file.replaceAll("\\", "/"));
+      }
+      for (const { to, text, place } of leads) {
+        if (to === "outside") out.outside.set(outsideKey(path, include), { path, line: include.line });
+        if (to === "unknown") out.unread.set(path, "unsafe-path");
+        if (typeof to === "string" || to.entries !== null) continue;
+        if (!isRequirementsFile(to.path)) {
+          out.files.set(to.path, (out.files.get(to.path) ?? true) && include.include === "constraints");
+        }
+        open3({ file: to, text, place, depth: from.depth + 1 });
+      }
+    }
+  }
+  return out;
+}
+var EMPTY = { included: [], outside: [], unread: [], base: [], head: [] };
+function requirementGraph(diff, repoFiles, sources, memo2 = { includes: /* @__PURE__ */ new Map() }) {
+  if ("unavailable" in sources.base || "unavailable" in sources.head) return EMPTY;
+  const touched = new Map(diff.filter((file) => file.status !== "deleted").map((file) => [file.path, file]));
+  const before = new Map(diff.filter((file) => file.status !== "added").map((file) => [file.oldPath, file]));
+  const known2 = { base: readsOf(sources.base), head: readsOf(sources.head) };
+  const readAtHead = (path) => {
+    const mode = touched.get(path)?.linkMode;
+    if (mode === "submodule") return mode;
+    const got = known2.head.get(path);
+    return typeof got === "object" && "text" in got && mode === "symlink" ? { text: got.text, link: true } : got;
+  };
+  const readAtBase = (path) => {
+    const change = before.get(path);
+    if (change === void 0) return readAtHead(path);
+    return change.linkMode === "submodule" && change.status === "modified" ? "submodule" : known2.base.get(path);
+  };
+  const includesIn = (text) => {
+    const parsed = memo2.includes.get(text);
+    if (parsed !== void 0) return parsed;
+    const found2 = [...new Map(includesOf(text).map((include) => [includeIdentity(include), include])).values()];
+    memo2.includes.set(text, found2);
+    return found2;
+  };
+  const isRelevant = diff.some((file) => {
+    if (file.status === "deleted") return false;
+    if (!isRequirementsFile(file.path) || file.linkMode !== void 0) return true;
+    const got = readAtHead(file.path);
+    return typeof got === "object" && "text" in got && (got.link || includesIn(got.text).length > 0);
+  });
+  if (!isRelevant) return EMPTY;
+  const wasThere = repoFiles.filter((path) => !touched.has(path));
+  memo2.trees ??= { base: treeOf([...wasThere, ...before.keys()]), head: treeOf(repoFiles) };
+  const baseRoots = [...wasThere, ...before.keys()].filter(isRequirementsFile);
+  const base = reach(memo2.trees.base, baseRoots, readAtBase, includesIn);
+  const head = reach(memo2.trees.head, repoFiles.filter(isRequirementsFile), readAtHead, includesIn);
+  const oldPath = (path) => touched.get(path)?.oldPath ?? path;
+  const included = [];
+  for (const [path, constraint] of head.files) {
+    const change = touched.get(path);
+    const old = change?.status === "added" ? null : oldPath(path);
+    const was = old === null ? void 0 : isRequirementsFile(old) ? false : base.files.get(old);
+    const installed = was === false || was === true && constraint;
+    if (change === void 0 && installed) continue;
+    included.push({ path, basePath: installed ? old : null, constraint });
+  }
+  const outside = [];
+  for (const [key, at] of head.outside) {
+    const identity = key.slice(key.indexOf("\0") + 1);
+    const was = (of) => base.outside.has(`${oldPath(at.path)}\0${of}`);
+    if (!was(identity) && !was(identity.replace(/^constraints:/, "requirements:"))) outside.push(at);
+  }
+  const unread = /* @__PURE__ */ new Map();
+  for (const [path, reason] of head.unread) unread.set(path, reason ?? "missing");
+  for (const path of head.strayLinks) if (!base.strayLinks.has(path)) unread.set(path, "unsafe-path");
+  const wanted = { base: /* @__PURE__ */ new Set(), head: /* @__PURE__ */ new Set() };
+  for (const [path, reason] of head.unread) if (reason === null) wanted.head.add(path);
+  for (const [path, reason] of base.unread) if (reason === null) wanted[before.has(path) ? "base" : "head"].add(path);
+  const inOrder = (a, b) => byCodeUnit(a.path, b.path);
+  return {
+    included: included.sort(inOrder),
+    outside: outside.sort(inOrder),
+    unread: [...unread].map(([path, reason]) => ({ path, reason })).sort(inOrder),
+    base: [...wanted.base].sort(byCodeUnit),
+    head: [...wanted.head].sort(byCodeUnit)
+  };
+}
+function readsOf(side) {
+  return new Map([
+    ...side.files.map((file) => [file.path, { text: file.text, link: file.link === true }]),
+    ...side.dropped.map((drop) => [drop.path, drop.submodule ? "submodule" : { dropped: drop.reason }])
+  ]);
 }
 
 // ../core/src/dependencies/yarnLock.ts
@@ -36951,13 +37251,13 @@ var SETTING = "lockfileFilename";
 var LOCKFILE = "yarn.lock";
 var basename = (path) => path.split(/[/\\]/).pop().toLowerCase();
 var SPELLS_LETTERS = /\\[xuU\r\n]/;
-var EMPTY = /* @__PURE__ */ new Set(["", "---", "{}", "---\n{}", "--- {}", "null", "~"]);
+var EMPTY2 = /* @__PURE__ */ new Set(["", "---", "{}", "---\n{}", "--- {}", "null", "~"]);
 function yarnLockfileName(text) {
   const body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   if (!body.includes(SETTING) && !SPELLS_LETTERS.test(body)) {
     if (body.includes(":")) return null;
     const lines = body.split(/[\r\n]/).map((line) => line.trim());
-    return EMPTY.has(lines.filter((line) => line !== "" && !line.startsWith("#")).join("\n")) ? null : "unknown";
+    return EMPTY2.has(lines.filter((line) => line !== "" && !line.startsWith("#")).join("\n")) ? null : "unknown";
   }
   if (UNICODE_BLANK.test(body) || /#\s+yarn\s+lockfile\s+v1/i.test(body)) return "unknown";
   const root = parseYamlTree(body);
@@ -37084,6 +37384,18 @@ var ARTIFACT_WORDS = {
 var NESTED_WORDS = "declared as an alias of an alias, for which yarn classic installs another package";
 var JSR_WORDS = "the JSR registry, outside the allowed registries";
 var VARIABLE_WORDS = "an environment variable, so the file does not say what is installed";
+var FIELD_WORDS = "a field the build backend fills in, so the file does not say what is installed";
+var INCLUDED = { ecosystem: "pypi", role: "manifest", format: "requirements" };
+function urlNamedPaths(diff) {
+  const found2 = /* @__PURE__ */ new Map();
+  for (const { path, status } of diff) {
+    const segments = status === "deleted" ? [] : path.split("/");
+    const at = segments.findIndex((segment) => /https?:$/i.test(segment));
+    const named = segments.slice(0, at + 1).join("/");
+    if (at !== -1 && !found2.has(named)) found2.set(named, path);
+  }
+  return [...found2.values()];
+}
 function nameFields(ecosystem, name, version2) {
   return {
     ...name !== null && isReportableName(ecosystem, name) ? { name } : {},
@@ -37109,7 +37421,10 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     (file) => classifyDependencyFile(file.path) !== null || classifyDependencyFile(file.oldPath) !== null
   );
   const renamed = renamedLockfiles(diff, sources.head, repoFiles);
-  if (files.length === 0 && !renamed.some((rc) => rc.touched)) return null;
+  const graph = requirementGraph(diff, repoFiles, sources);
+  const urlNamed = urlNamedPaths(diff);
+  const found2 = [files, renamed.filter((rc) => rc.touched), graph.included, graph.outside, graph.unread, urlNamed];
+  if (found2.every((list) => list.length === 0)) return null;
   const tracked = new Set(repoFiles);
   const touched = touchedPaths(diff);
   const sides = { base: indexSide(sources.base), head: indexSide(sources.head) };
@@ -37121,6 +37436,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     checked: 0,
     signals: [],
     unread: /* @__PURE__ */ new Map(),
+    unreadIncludes: /* @__PURE__ */ new Set(),
     added: [],
     offRegistry: /* @__PURE__ */ new Set(),
     siblingManifests: /* @__PURE__ */ new Set()
@@ -37154,7 +37470,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     return proven;
   };
   const read2 = (side, path, kind, named = true) => {
-    let got = cache[side].get(path);
+    const key = `${kind.format}:${path}`;
+    let got = cache[side].get(key);
     if (got === void 0) {
       const index = sides[side];
       if ("unavailable" in index) got = "unavailable";
@@ -37162,7 +37479,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
         const text = index.files.get(path);
         got = text === void 0 ? index.dropped.get(path) ?? "missing" : parseFile(kind, text, side) ?? "unparsable";
       }
-      cache[side].set(path, got);
+      cache[side].set(key, got);
     }
     if (typeof got === "string") {
       if (named && !analysis.unread.has(path)) analysis.unread.set(path, got);
@@ -37177,10 +37494,15 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
   const identities = /* @__PURE__ */ new Map();
   const pnpmLocks = [];
   const declaredToo = /* @__PURE__ */ new Set();
+  const linked = new Set(diff.filter((file) => file.linkMode !== void 0).map((file) => file.path));
+  if (!("unavailable" in sources.head)) {
+    for (const file of sources.head.files) if (file.link === true) linked.add(file.path);
+  }
   for (const file of files) {
     if (file.status === "deleted") continue;
     const kind = classifyDependencyFile(file.path);
     if (kind === null) continue;
+    if (kind.format === "requirements" && linked.has(file.path) && !("unavailable" in sources.head)) continue;
     const head = read2("head", file.path, kind);
     if (head === null) continue;
     if (kind.role === "lock") excludeFromLookups(kind.ecosystem, head);
@@ -37205,8 +37527,36 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     }
   }
   shownInLockfiles();
+  const notReadAsIncluded = (path, reason) => {
+    if (analysis.unread.has(path)) return;
+    analysis.unread.set(path, reason);
+    analysis.unreadIncludes.add(path);
+  };
+  for (const { path, reason } of graph.unread) notReadAsIncluded(path, reason);
+  for (const { path, basePath, constraint } of graph.included) {
+    const head = read2("head", path, INCLUDED);
+    if (head === null) continue;
+    const base = basePath === null ? null : read2("base", basePath, INCLUDED);
+    if (basePath !== null && base === null) continue;
+    if (head.refused) notReadAsIncluded(path, "unparsable");
+    manifest(path, INCLUDED, base, head, !constraint && !head.refused);
+  }
+  for (const { path, line } of graph.outside) {
+    analysis.signals.push(signal("D05", "pypi", path, line, "includes a requirements file outside the repository"));
+  }
+  for (const path of urlNamed) {
+    analysis.signals.push(
+      signal(
+        "D05",
+        "pypi",
+        path,
+        null,
+        "a committed path named like a URL, which pip and uv read instead of the index"
+      )
+    );
+  }
   return analysis;
-  function manifest(path, kind, base, head) {
+  function manifest(path, kind, base, head, looksUp = true) {
     const eco = kind.ecosystem;
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
@@ -37219,7 +37569,14 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       const onRunsHost = isOnRunsHost(dep.url, dep.allowedUrl === true);
       if (dep.variable !== void 0) {
         analysis.signals.push(
-          signal("D05", eco, path, dep.line, `declared with ${VARIABLE_WORDS}`, manifestNames(eco, dep))
+          signal(
+            "D05",
+            eco,
+            path,
+            dep.line,
+            `declared with ${kind.format === "pyproject" ? FIELD_WORDS : VARIABLE_WORDS}`,
+            manifestNames(eco, dep)
+          )
         );
       } else if (dep.kind !== "registry" && isOffRegistry(dep.kind, onRegistry2 || onRunsHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
@@ -37240,6 +37597,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       const detail = onHost ? `${what} with ${VARIABLE_WORDS}` : `${what} outside the allowed registries${where}`;
       analysis.signals.push(signal("D05", eco, path, option.line, detail));
     }
+    if (!looksUp) return;
     const locks = [];
     const onRegistry = [];
     for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
@@ -37464,12 +37822,12 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     );
   }
   function links(lockPath, lock) {
-    let found2 = linksOf.get(lock);
-    if (found2 === void 0) {
-      found2 = workspaceLinks(lockPath, lock);
-      linksOf.set(lock, found2);
+    let found3 = linksOf.get(lock);
+    if (found3 === void 0) {
+      found3 = workspaceLinks(lockPath, lock);
+      linksOf.set(lock, found3);
     }
-    return found2;
+    return found3;
   }
   function provenSibling(path, format, added, locks) {
     const { ecosystem, dep } = added;
@@ -37661,7 +38019,9 @@ function checkDependencies(input) {
   const messages = [
     ...dependencySignalMessages(signals, settings2),
     ...unavailable2 === null ? [] : [unavailable2],
-    ...unread.length === 0 ? [] : [checkIncompleteMessage(unread)]
+    ...unread.length === 0 ? [] : [
+      checkIncompleteMessage(unread.map((file) => ({ ...file, included: analysis.unreadIncludes.has(file.path) })))
+    ]
   ];
   return {
     report: {
@@ -52741,7 +53101,7 @@ function endsWithModule(index, parts, shortest, charge) {
 var LOOKUP_BUDGET_UNITS = 33554432;
 var MAX_LOOKUP_PARTS = 32;
 var MAX_LOOKUP_CHARS = 1e3;
-var MAX_HOPS = 3;
+var MAX_HOPS2 = 3;
 function pushTo2(map, key, value) {
   const list = map.get(key);
   if (list === void 0) map.set(key, [value]);
@@ -52936,7 +53296,7 @@ function sharedParts(a, b) {
   return shared;
 }
 function followBinding(file, tables, binding, rest, hops, lookup2, files) {
-  if (hops >= MAX_HOPS) return true;
+  if (hops >= MAX_HOPS2) return true;
   const drop = binding.level === 0 ? 0 : binding.level - 1;
   if (drop > tables.dir.length) return false;
   const keptDir = binding.level === 0 ? 0 : tables.dir.length - drop;
@@ -54438,13 +54798,13 @@ function directSources(sources, repoRoot) {
 }
 function resolvePath(filename, sources, repoRoot, coverageRoot) {
   for (const source of sources) {
-    const joined = `${source}/${filename}`;
+    const joined2 = `${source}/${filename}`;
     if (isAbsolutePath(source)) {
       if (repoRoot === void 0) continue;
-      const key2 = normalizePath(joined, repoRoot);
+      const key2 = normalizePath(joined2, repoRoot);
       if (!isAbsolutePath(key2) && !climbs(key2)) return key2;
     } else {
-      const key2 = normalizePath(joined);
+      const key2 = normalizePath(joined2);
       if (key2 !== "" && !climbs(key2)) return joinCoverageRoot(key2, coverageRoot);
     }
   }
@@ -57411,6 +57771,29 @@ function decodeTestSourceText(bytes) {
   parts.push(String.fromCharCode(...units));
   return parts.join("");
 }
+function decodeRequirementsText(bytes) {
+  const [a, b, c, d] = bytes;
+  const little = a === 255 && b === 254;
+  if (little && c === 0 && d === 0 || a === 0 && b === 0 && c === 254 && d === 255) return null;
+  const wide = little || a === 254 && b === 255;
+  if (!wide) {
+    const text = decodeTestSourceText(bytes);
+    if (text !== null) return text;
+  }
+  const size2 = wide ? 2 : 1;
+  const parts = [];
+  for (let from = 0; from + size2 <= bytes.length; from += CHUNK_UNITS * size2) {
+    const units = [];
+    for (let i = from; i + size2 <= Math.min(bytes.length, from + CHUNK_UNITS * size2); i += size2) {
+      const first = bytes[i];
+      const second = bytes[i + 1];
+      if (wide) units.push(little ? first | second << 8 : first << 8 | second);
+      else units.push(first < 128 ? first : 65533);
+    }
+    parts.push(String.fromCharCode(...units));
+  }
+  return parts.join("");
+}
 
 // ../core/src/upload/outcome.ts
 var UPLOAD_REPORT_MAX_BYTES = 5242880;
@@ -59623,6 +60006,120 @@ async function indexPythonSources(tests2, changed, index = defaultPythonIndexer)
   return pythonTestIndexFromRun(tests2, run2);
 }
 
+// ../node-io/src/testSources.ts
+async function readTestSources(deps, options) {
+  try {
+    const revisions = await options.revisions.resolve();
+    if ("unresolved" in revisions) return unavailableTestSources(revisions.unresolved);
+    const { head: headOid, mergeBase } = revisions;
+    const selected = options.select === void 0 ? selectTestSourcePaths(options.diff, options.repoFiles) : options.select(options.diff);
+    const beside = selected.beside ?? [];
+    const requestsOf = (side, paths, oid) => paths.filter((path) => !isUnsafeTestSourcePath(path)).map((path) => ({ side, oid, path }));
+    const requests = [
+      ...requestsOf(0, selected.base, mergeBase),
+      ...requestsOf(1, selected.head, headOid),
+      ...requestsOf(2, beside, headOid)
+    ];
+    const checked = await batchCheck(deps, requests);
+    const sides = [
+      selected.base,
+      selected.head,
+      beside
+    ].map((paths) => ({ paths, objects: /* @__PURE__ */ new Map(), blobs: /* @__PURE__ */ new Map() }));
+    requests.forEach((request2, i) => {
+      const side = sides[request2.side];
+      const result = checked[i] ?? null;
+      side?.objects.set(request2.path, result === null ? null : result.object);
+      if (result !== null) side?.blobs.set(request2.path, result.oid);
+    });
+    const modified = options.select === void 0 ? modifiedTestSourcePaths(options.diff) : void 0;
+    const root = modified === void 0 || options.repoFiles === void 0 ? null : rootCoverageFilesBySide(options.diff, options.repoFiles);
+    const firsts = modified === void 0 ? [void 0, void 0] : [
+      [new Set(root?.base ?? []), new Set(modified.base)],
+      [new Set(root?.head ?? []), new Set(modified.head)]
+    ];
+    const limits = [options.limits, options.limits, options.besideLimits ?? options.limits];
+    const plans = sides.map((side, i) => planTestSourceReads(side.paths, side.objects, limits[i], firsts[i]));
+    const wanted = /* @__PURE__ */ new Set();
+    plans.forEach((plan, i) => {
+      for (const path of plan.read) wanted.add(sides[i]?.blobs.get(path));
+    });
+    const contents = await batchRead(deps, [...wanted].sort(byCodeUnit));
+    const { decode } = options;
+    const decoded = /* @__PURE__ */ new Map();
+    const build = (index) => {
+      const plan = plans[index];
+      const side = sides[index];
+      if (plan === void 0 || side === void 0)
+        throw new StepFailed("git cat-file --batch output could not be read");
+      const files2 = [];
+      const dropped = [...plan.dropped];
+      for (const path of plan.read) {
+        const oid = side.blobs.get(path);
+        const bytes = contents.get(oid);
+        if (decode === void 0 && !decoded.has(oid)) decoded.set(oid, decodeTestSourceText(bytes));
+        const text = decode === void 0 ? decoded.get(oid) : decode(bytes, path);
+        if (text === null) dropped.push({ path, reason: "binary" });
+        else files2.push({ path, text });
+      }
+      dropped.sort((a, b) => byCodeUnit(a.path, b.path));
+      return { files: files2, dropped };
+    };
+    const head = build(1);
+    if (beside.length === 0) return { base: build(0), head };
+    const more = build(2);
+    const byPath = (a, b) => byCodeUnit(a.path, b.path);
+    const files = [...head.files, ...more.files].sort(byPath);
+    return { base: build(0), head: { files, dropped: [...head.dropped, ...more.dropped].sort(byPath) } };
+  } catch (err) {
+    return unavailableTestSources(err instanceof StepFailed ? err.message : `git could not be read: ${firstLine(err)}`);
+  }
+}
+
+// ../node-io/src/requirementIncludes.ts
+var MAX_READS = 4 * MAX_INCLUDE_DEPTH;
+function joined(side, more) {
+  if ("unavailable" in side || "unavailable" in more) return side;
+  const inOrder = (a, b) => byCodeUnit(a.path, b.path);
+  return {
+    files: [...side.files, ...more.files].sort(inOrder),
+    dropped: [...side.dropped, ...more.dropped].sort(inOrder)
+  };
+}
+var sizeOf = (side) => "unavailable" in side ? { files: 0, bytes: 0 } : { files: side.files.length, bytes: side.files.reduce((sum, file) => sum + Buffer.byteLength(file.text), 0) };
+async function readRequirementIncludes(deps, options) {
+  const { diff, repoFiles, revisions, links } = options;
+  if (links === null) return options.sources;
+  const isLink = (path) => links.get(path) === "symlink";
+  const marked = (side) => "unavailable" in side ? side : {
+    files: side.files.map((file) => isLink(file.path) ? { ...file, link: true } : file),
+    dropped: side.dropped.map(
+      (drop) => links.get(drop.path) === "submodule" ? { ...drop, submodule: true } : drop
+    )
+  };
+  const decode = (bytes, path) => isLink(path) ? Buffer.from(bytes).toString("utf8") : decodeRequirementsText(bytes);
+  const memo2 = { includes: /* @__PURE__ */ new Map() };
+  let sources = { base: options.sources.base, head: marked(options.sources.head) };
+  const left = { files: REQUIREMENT_FILE_LIMITS.files, bytes: REQUIREMENT_FILE_LIMITS.totalBytes };
+  for (let reads = 0; reads < MAX_READS; reads++) {
+    const { base, head } = requirementGraph(diff, repoFiles, sources, memo2);
+    if (base.length + head.length === 0) break;
+    const more = await readTestSources(deps, {
+      revisions,
+      diff: [],
+      select: () => ({ base, head }),
+      limits: { files: left.files, fileBytes: REQUIREMENT_FILE_LIMITS.fileBytes, totalBytes: left.bytes },
+      decode
+    });
+    if ("unavailable" in more.base || "unavailable" in more.head) break;
+    const size2 = { base: sizeOf(more.base), head: sizeOf(more.head) };
+    left.files -= Math.max(size2.base.files, size2.head.files);
+    left.bytes -= Math.max(size2.base.bytes, size2.head.bytes);
+    sources = { base: joined(sources.base, more.base), head: joined(sources.head, marked(more.head)) };
+  }
+  return sources;
+}
+
 // ../node-io/src/revisions.ts
 var revParseArgs = (revision) => [
   "rev-parse",
@@ -59743,83 +60240,13 @@ async function readStaleInstructionSources(deps, options) {
   return sources;
 }
 
-// ../node-io/src/testSources.ts
-async function readTestSources(deps, options) {
-  try {
-    const revisions = await options.revisions.resolve();
-    if ("unresolved" in revisions) return unavailableTestSources(revisions.unresolved);
-    const { head: headOid, mergeBase } = revisions;
-    const selected = options.select === void 0 ? selectTestSourcePaths(options.diff, options.repoFiles) : options.select(options.diff);
-    const beside = selected.beside ?? [];
-    const requestsOf = (side, paths, oid) => paths.filter((path) => !isUnsafeTestSourcePath(path)).map((path) => ({ side, oid, path }));
-    const requests = [
-      ...requestsOf(0, selected.base, mergeBase),
-      ...requestsOf(1, selected.head, headOid),
-      ...requestsOf(2, beside, headOid)
-    ];
-    const checked = await batchCheck(deps, requests);
-    const sides = [
-      selected.base,
-      selected.head,
-      beside
-    ].map((paths) => ({ paths, objects: /* @__PURE__ */ new Map(), blobs: /* @__PURE__ */ new Map() }));
-    requests.forEach((request2, i) => {
-      const side = sides[request2.side];
-      const result = checked[i] ?? null;
-      side?.objects.set(request2.path, result === null ? null : result.object);
-      if (result !== null) side?.blobs.set(request2.path, result.oid);
-    });
-    const modified = options.select === void 0 ? modifiedTestSourcePaths(options.diff) : void 0;
-    const root = modified === void 0 || options.repoFiles === void 0 ? null : rootCoverageFilesBySide(options.diff, options.repoFiles);
-    const firsts = modified === void 0 ? [void 0, void 0] : [
-      [new Set(root?.base ?? []), new Set(modified.base)],
-      [new Set(root?.head ?? []), new Set(modified.head)]
-    ];
-    const limits = [options.limits, options.limits, options.besideLimits ?? options.limits];
-    const plans = sides.map((side, i) => planTestSourceReads(side.paths, side.objects, limits[i], firsts[i]));
-    const wanted = /* @__PURE__ */ new Set();
-    plans.forEach((plan, i) => {
-      for (const path of plan.read) wanted.add(sides[i]?.blobs.get(path));
-    });
-    const contents = await batchRead(deps, [...wanted].sort(byCodeUnit));
-    const decoded = /* @__PURE__ */ new Map();
-    const build = (index) => {
-      const plan = plans[index];
-      const side = sides[index];
-      if (plan === void 0 || side === void 0)
-        throw new StepFailed("git cat-file --batch output could not be read");
-      const files2 = [];
-      const dropped = [...plan.dropped];
-      for (const path of plan.read) {
-        const oid = side.blobs.get(path);
-        if (!decoded.has(oid)) decoded.set(oid, decodeTestSourceText(contents.get(oid)));
-        const text = decoded.get(oid);
-        if (text === null) dropped.push({ path, reason: "binary" });
-        else files2.push({ path, text });
-      }
-      dropped.sort((a, b) => byCodeUnit(a.path, b.path));
-      return { files: files2, dropped };
-    };
-    const head = build(1);
-    if (beside.length === 0) return { base: build(0), head };
-    const more = build(2);
-    const byPath = (a, b) => byCodeUnit(a.path, b.path);
-    const files = [...head.files, ...more.files].sort(byPath);
-    return { base: build(0), head: { files, dropped: [...head.dropped, ...more.dropped].sort(byPath) } };
-  } catch (err) {
-    return unavailableTestSources(err instanceof StepFailed ? err.message : `git could not be read: ${firstLine(err)}`);
-  }
-}
-
 // ../node-io/src/gatherSources.ts
 async function gatherSources(deps, options) {
   const out = {};
   const lsTree = options.checkout === "pr-number" ? null : await readHeadTree(deps, options.warn);
-  if (lsTree !== null) {
-    out.repoFileBytes = parseLsTreeSizes(lsTree);
-    const links = parseLsTreeLinks(lsTree);
-    if (links.size > 0) out.repoLinks = links;
-  }
+  const links = lsTree === null ? null : parseLsTreeLinks(lsTree);
+  if (lsTree !== null) out.repoFileBytes = parseLsTreeSizes(lsTree);
+  if (links !== null && links.size > 0) out.repoLinks = links;
   const testSources = await gatherTestSources(deps, options);
   if (testSources !== void 0) {
     out.testSources = testSources;
@@ -59852,7 +60279,7 @@ async function gatherSources(deps, options) {
   if (selfModificationSources !== void 0) out.selfModificationSources = selfModificationSources;
   const staleInstructionSources = await gatherStaleInstructionSources(deps, options);
   if (staleInstructionSources !== void 0) out.staleInstructionSources = staleInstructionSources;
-  const dependencySources = await gatherDependencySources(deps, options);
+  const dependencySources = await gatherDependencySources(deps, options, links);
   if (dependencySources !== void 0) out.dependencySources = dependencySources;
   const baseGitattributes = await gatherBaseGitattributes(deps, options);
   if (baseGitattributes !== void 0) out.baseGitattributes = baseGitattributes;
@@ -60030,15 +60457,18 @@ async function gatherSelfModificationSources(deps, options) {
     effect: "rule P13 could not compare them"
   });
 }
-async function gatherDependencySources(deps, options) {
+async function gatherDependencySources(deps, options, links) {
   if (resolveDependencySettings(options.dependencySettings).mode === "never") return void 0;
-  return readChangedSources(deps, options, {
+  const sources = await readChangedSources(deps, options, {
     select: (files) => selectDependencyPaths(files, options.repoFiles),
     what: "the manifests and lockfiles",
     effect: "dependency safety could not compare them",
     limits: DEPENDENCY_SOURCE_LIMITS,
     besideLimits: DEPENDENCY_BESIDE_LIMITS
   });
+  const { diff, revisions, repoFiles } = options;
+  if (revisions === void 0 || !("parsed" in diff)) return sources;
+  return readRequirementIncludes(deps, { revisions, diff: diff.parsed, repoFiles, links, sources });
 }
 async function readChangedSources(deps, options, read2) {
   const { diff, revisions } = options;

@@ -1,0 +1,2 @@
+-r /etc/kept.txt
+requests==2.32.3

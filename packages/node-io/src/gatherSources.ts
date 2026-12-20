@@ -44,6 +44,7 @@ import { readConfigFileAt } from "./configFile.js";
 import { firstLine } from "./gitBlobs.js";
 import { readPolicyFileAt } from "./policyFile.js";
 import { defaultPythonIndexer, indexPythonSources, type PythonIndexer } from "./pythonSources.js";
+import { readRequirementIncludes } from "./requirementIncludes.js";
 import { diffEnds, type RunRevisions } from "./revisions.js";
 import { readStaleInstructionSources } from "./staleInstructions.js";
 import { readTestSources } from "./testSources.js";
@@ -149,11 +150,9 @@ export interface GatheredSources {
 export async function gatherSources(deps: GatherSourcesDeps, options: GatherSourcesOptions): Promise<GatheredSources> {
   const out: GatheredSources = {};
   const lsTree = options.checkout === "pr-number" ? null : await readHeadTree(deps, options.warn);
-  if (lsTree !== null) {
-    out.repoFileBytes = parseLsTreeSizes(lsTree);
-    const links = parseLsTreeLinks(lsTree);
-    if (links.size > 0) out.repoLinks = links;
-  }
+  const links = lsTree === null ? null : parseLsTreeLinks(lsTree);
+  if (lsTree !== null) out.repoFileBytes = parseLsTreeSizes(lsTree);
+  if (links !== null && links.size > 0) out.repoLinks = links;
 
   const testSources = await gatherTestSources(deps, options);
   if (testSources !== undefined) {
@@ -193,7 +192,7 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   if (selfModificationSources !== undefined) out.selfModificationSources = selfModificationSources;
   const staleInstructionSources = await gatherStaleInstructionSources(deps, options);
   if (staleInstructionSources !== undefined) out.staleInstructionSources = staleInstructionSources;
-  const dependencySources = await gatherDependencySources(deps, options);
+  const dependencySources = await gatherDependencySources(deps, options, links);
   if (dependencySources !== undefined) out.dependencySources = dependencySources;
   const baseGitattributes = await gatherBaseGitattributes(deps, options);
   if (baseGitattributes !== undefined) out.baseGitattributes = baseGitattributes;
@@ -498,20 +497,25 @@ async function gatherSelfModificationSources(
 
 /**
  * The base and head text of the manifests and lockfiles the change touches, for dependency safety (A13), with the
- * dependency caps; undefined when the effective mode is `never`.
+ * dependency caps, and the files that requirements files include (`readRequirementIncludes`); undefined when the
+ * effective mode is `never`.
  */
 async function gatherDependencySources(
   deps: GatherSourcesDeps,
   options: GatherSourcesOptions,
+  links: ReadonlyMap<string, DiffLinkMode> | null,
 ): Promise<TestSources | undefined> {
   if (resolveDependencySettings(options.dependencySettings).mode === "never") return undefined;
-  return readChangedSources(deps, options, {
+  const sources = await readChangedSources(deps, options, {
     select: (files) => selectDependencyPaths(files, options.repoFiles),
     what: "the manifests and lockfiles",
     effect: "dependency safety could not compare them",
     limits: DEPENDENCY_SOURCE_LIMITS,
     besideLimits: DEPENDENCY_BESIDE_LIMITS,
   });
+  const { diff, revisions, repoFiles } = options;
+  if (revisions === undefined || !("parsed" in diff)) return sources;
+  return readRequirementIncludes(deps, { revisions, diff: diff.parsed, repoFiles, links, sources });
 }
 
 /** The selected files of a local diff at the base and at HEAD; empty sources, and no git call, when none is selected. */

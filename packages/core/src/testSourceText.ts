@@ -62,3 +62,33 @@ export function decodeTestSourceText(bytes: Uint8Array): string | null {
   parts.push(String.fromCharCode(...units));
   return parts.join("");
 }
+
+/**
+ * The text of a requirements file's bytes as far as its includes go, where `decodeTestSourceText` has none: pip and uv
+ * read UTF-16 with a byte order mark (PowerShell writes it), and a path is plain ASCII whatever surrounds it. So UTF-16 is
+ * decoded, and of a file that is neither that nor UTF-8 each byte past ASCII is U+FFFD. Null only for UTF-32, which pip
+ * reads and this does not.
+ */
+export function decodeRequirementsText(bytes: Uint8Array): string | null {
+  const [a, b, c, d] = bytes;
+  const little = a === 0xff && b === 0xfe;
+  if ((little && c === 0 && d === 0) || (a === 0 && b === 0 && c === 0xfe && d === 0xff)) return null;
+  const wide = little || (a === 0xfe && b === 0xff);
+  if (!wide) {
+    const text = decodeTestSourceText(bytes);
+    if (text !== null) return text;
+  }
+  const size = wide ? 2 : 1;
+  const parts: string[] = [];
+  for (let from = 0; from + size <= bytes.length; from += CHUNK_UNITS * size) {
+    const units: number[] = [];
+    for (let i = from; i + size <= Math.min(bytes.length, from + CHUNK_UNITS * size); i += size) {
+      const first = bytes[i] as number;
+      const second = bytes[i + 1] as number;
+      if (wide) units.push(little ? first | (second << 8) : (first << 8) | second);
+      else units.push(first < 0x80 ? first : 0xfffd);
+    }
+    parts.push(String.fromCharCode(...units));
+  }
+  return parts.join("");
+}

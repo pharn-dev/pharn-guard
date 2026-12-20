@@ -67,8 +67,9 @@ export interface ManifestDependency {
   /** For a `jsr:` spec: names the registry in the D05 detail. */
   registry?: "jsr";
   /**
-   * For a requirements file: the whole text, when it holds an environment variable pip or uv fills in (`${NAME}`), so the
-   * file does not say what is installed. D05 whatever `kind` is, and any change of the text is a change of the dependency.
+   * The whole text, when it holds something filled in before it is read, so the file does not say what is installed: in a
+   * requirements file an environment variable (`${NAME}`), in a pyproject.toml a field of the build backend
+   * (`{env:NAME}`). D05 whatever `kind` is, and any change of the text is a change of the dependency.
    */
   variable?: string;
 }
@@ -90,11 +91,23 @@ export interface IndexOption {
   variable?: true;
 }
 
+/** A file a requirements file includes by its path, with `-r` (`requirements`) or `-c`. */
+export interface RequirementInclude {
+  /** The path as written, relative to the file that has it. */
+  file: string;
+  include: "requirements" | "constraints";
+  line: number;
+}
+
 /** A parsed manifest. `peer` sections are declared but never installed, so the lockfile checks skip them. */
 export interface ParsedManifest {
   ecosystem: DependencyEcosystem;
   deps: ManifestDependency[];
   indexes: IndexOption[];
+  /** For a requirements file: the files it includes by their path. */
+  includes?: RequirementInclude[];
+  /** For a requirements file: it has a line that pip takes for no requirement (`KEY=value`), so pip installs none of it. */
+  refused?: true;
 }
 
 /**
