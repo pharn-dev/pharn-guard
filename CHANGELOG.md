@@ -244,6 +244,13 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `npm:^1.0.0` is no longer skipped, and in a project with only a berry lockfile a `resolutions` entry such as
   `"lodash": "npm:4.17.21"` no longer gives a false D01 for a package called `4.17.21`. `docs/checks/dependencies.md`
   has the table.
+- With `dependencies: lookup`, an existing dependency that a pull request points at another package is now looked up
+  (D01 to D03). Only a dependency with a new name counted as added, so a change of `"chalk": "^1.0.0"` to `"chalk":
+  "npm:evil@^1.0.0"`, or to a direct registry URL of `evil`, installed `evil` with no lookup; the same held for the
+  value of an override. A version change of the same package still causes no lookup. The dependency's own name may be
+  private after a change from an alias, `workspace:`, git, a path or a private URL to a plain range, so it is sent only
+  when the lockfile has an explicit public registry URL for it. `docs/checks/dependencies.md` has the table of cases,
+  and `docs/LIMITS.md` lists what is still not looked up.
 - A URL on a public registry that a `package.json`, requirements file or `pyproject.toml` declares must be spelled plainly,
   or it is D05 (a block, also without lookups). `name @ https://files.pythonhosted.org;@host/x.whl` in `pyproject.toml`
   passed as a PyPI URL, while pip downloads it from `host`; a `%00`, a backslash, `//../` or an unusual space could name

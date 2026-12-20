@@ -2709,8 +2709,9 @@ What the check does read, and how it judges it:
 - **Only npm and Python.** `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` (lockfile
   versions 5 to 9), `yarn.lock` (classic and berry), requirements files, `pyproject.toml`, `poetry.lock` and `uv.lock`.
 - **Only what is added or changed.** A dependency already in the base is never judged again, however old its risk; a
-  version change of an existing package is not looked up (the package was there before). Removed dependencies are only
-  counted for D04's "the lockfile did not change" case.
+  version change of an existing package is not looked up (the package was there before), and a changed spec that
+  installs another package is (the item on changed specs below). Removed dependencies are only counted for D04's "the
+  lockfile did not change" case.
 - **Declared sources only.** A yarn berry `npm:` resolution is trusted as the configured registry. A private registry
   or mirror that a lockfile does record (Artifactory, Verdaccio, GitHub Packages, a private PyPI index) is reported as
   off the registry (D05) unless its host is on the allowed list: the `dependency-allowed-hosts` input, the CLI's
@@ -2902,8 +2903,30 @@ What the check does read, and how it judges it:
   someone declares by hand with that host is looked up. A URL of the other ecosystem's host (an npm dependency on
   `files.pythonhosted.org`, a Python one on `registry.npmjs.org`) gives no lookup, and no D05 in a manifest or an npm
   lockfile, because the four public hosts are one list.
-- **A changed spec that installs another package.** Only an added dependency is looked up. A change of an existing one
-  from `^4.0.0` to `npm:evil@^1` or to a direct URL of `evil` counts as a version change, so `evil` is not looked up.
+- **A changed spec that installs another package.** It is looked up like an added dependency when the new spec names the
+  package (`^4.0.0` to `npm:evil@^1`, or to a direct URL of `evil`; [Dependency safety](checks/dependencies.md) has the
+  table). Not looked up:
+  - **The dependency's own name, when the lockfile names no registry host for it.** A change from an alias,
+    `workspace:`, git, a path or a private URL to a range of the key (`^1` or `npm:ui@^1` for `ui`) installs the package
+    it names. The old spec shows that this name may be private, so it is sent only when a lockfile that governs the
+    manifest has an explicit public registry URL for it; so is `bar` when pnpm's `workspace:bar@*` becomes `npm:bar@^1`.
+    pnpm, yarn berry, a `package-lock.json` entry with no `resolved`, a `poetry.lock` package with no source and a
+    requirements file have none, and the pull request writes the lockfile, so it can leave the URL out. So in a pnpm or
+    yarn berry repository, a change of `"ui": "workspace:*"` to `"ui": "^9.0.0"` that installs a public `ui` someone
+    else published gets no D01 to D03. Review such a change by hand.
+  - **A change the manifest does not show.** The specs are compared, not what the lockfile installs for them: an unchanged
+    spec, or a new version of the same name, whose lockfile entry now comes from another registry is not looked up (D05
+    judges a source off the public registries).
+  - **A package manager that changes in the same pull request.** Both specs are read as the package managers of the HEAD
+    lockfiles read them. A `npm:` spec with no version (`npm:beta`) is a tag in yarn berry and a package in yarn classic,
+    so when a change turns a berry `yarn.lock` into a classic one, a package of that name counts as one that was there.
+
+  In the other direction, a dependency that moves to another section, manifest or spelling, or from a local directory in
+  a `pyproject.toml` or a requirements file to a version, counts as added, so its own name is sent. A range or alias
+  changed to a direct public registry URL of the same package is looked up, so an established package can get a D02 or
+  D03 warning there, and so is `2.0.0` when `npm:1.0.0` becomes `npm:2.0.0` outside yarn berry. The target of a new
+  alias is looked up like that of an added one, so a private unscoped target that pnpm or yarn berry installs is sent
+  (the item on aliases above).
 - **No per-signal severities.** D01, D04 and D05 always block and D02 and D03 always warn; the org policy cannot change
   a dependency signal's severity yet (it can turn the whole check on, and raise the minimums).
 

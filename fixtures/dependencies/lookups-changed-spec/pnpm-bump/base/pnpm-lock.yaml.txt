@@ -1,0 +1,53 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+overrides:
+  ms: ^2.0.0
+
+importers:
+
+  .:
+    dependencies:
+      corp-link:
+        specifier: workspace:corp-bar@*
+        version: link:packages/bar
+      corp-ui:
+        specifier: workspace:*
+        version: link:packages/ui
+      corp-utils:
+        specifier: ^1.0.0
+        version: 1.0.0
+      debug:
+        specifier: ^4.3.0
+        version: 4.3.4
+      kleur:
+        specifier: npm:picocolors@^1.0.0
+        version: picocolors@1.0.0
+      left-pad:
+        specifier: https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz
+        version: https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz
+
+  packages/bar: {}
+
+  packages/ui: {}
+
+packages:
+
+  corp-utils@1.0.0:
+    resolution: {integrity: sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH==}
+
+  debug@4.3.4:
+    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
+
+  left-pad@https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz:
+    resolution: {integrity: sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF==, tarball: https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz}
+    version: 1.2.0
+
+  ms@2.0.0:
+    resolution: {integrity: sha512-MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM==}
+
+  picocolors@1.0.0:
+    resolution: {integrity: sha512-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG==}
