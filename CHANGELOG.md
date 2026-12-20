@@ -9,6 +9,12 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- The Action input `upload-codeowners` (default `false`) lets the upload carry the CODEOWNERS rules of the default branch
+  (CORE-1163). With `true`, and only on a `push` run of the default branch, `meta.json` gets a `codeowners` section: path
+  patterns and `@user` or `@org/team` owners from the pushed commit, never a comment, an e-mail address or other text of
+  the file, at most 1,000 rules and 192 KiB, with counts of what was left out. A pull request run never sends it, and
+  neither `.pharn/ci.yml` nor an org policy can turn it on. `schema/upload-meta.v1.json` gains the optional field. With
+  the input unset nothing changes (`docs/upload.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` D10).
 - `schema/fix-task.v1.json` defines the fix task once, for a production incident (written by pharn-app) and for a
   finding of a report (written by pharn-loop's converter); pharn-loop reads both. `source` decides which closed
   variant applies, every string has a grammar or a length cap, free text appears only in a nonce-fenced `untrusted`
