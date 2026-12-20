@@ -34487,10 +34487,17 @@ function unavailableTestSources(reason) {
 var NAMED = 10;
 var plural = (n, one, many) => n === 1 ? one : many;
 function locations(signals) {
-  const places = [...new Set(signals.map((s) => codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`)))];
-  const named = places.slice(0, NAMED).join(", ");
-  const more = places.length - NAMED;
-  return more > 0 ? `${named}, +${more} more` : named;
+  const named = [];
+  let places = 0;
+  let last;
+  for (const s of signals) {
+    if (last !== void 0 && s.path === last.path && s.line === last.line) continue;
+    last = s;
+    places++;
+    if (places <= NAMED) named.push(codeSpan(s.line === null ? s.path : `${s.path}:${s.line}`));
+  }
+  const more = places - NAMED;
+  return more > 0 ? `${named.join(", ")}, +${more} more` : named.join(", ");
 }
 function signalText(id, signals, min) {
   const n = signals.length;
