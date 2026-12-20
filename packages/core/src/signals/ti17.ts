@@ -4,7 +4,7 @@ import { isTestFile } from "../testFiles.js";
 import { byCodeUnit } from "../text.js";
 import { alwaysTrueHelperLines, alwaysTrueMatcherLines } from "./alwaysTrue.js";
 import { shadowBindingLines } from "./runnerShadow.js";
-import { selfComparisonLines } from "./selfComparison.js";
+import { newSelfComparisonLines, selfComparisonLines } from "./selfComparison.js";
 import { testLanguage } from "./testLines.js";
 import type { TouchedTests } from "./testPairs.js";
 import { wildcardReplacementLines } from "./wildcardExpected.js";
@@ -43,7 +43,7 @@ const SHADOW_DETAIL =
 export function detectTI17(
   diff: readonly DiffFile[],
   mode: "block" | "warn",
-  touched?: Pick<TouchedTests, "pairs">,
+  touched?: Pick<TouchedTests, "pairs" | "selfComparisons">,
 ): TestIntegritySignal[] {
   const signals: TestIntegritySignal[] = [];
   const shadowNames = new Map<string, ReadonlySet<string>>();
@@ -63,10 +63,16 @@ export function detectTI17(
     const language = testLanguage(file.path);
     if (language !== "jsts" && language !== "python") continue;
 
+    const indexedSelf = touched?.selfComparisons?.get(file.path);
+    const selfLines =
+      indexedSelf !== undefined
+        ? newSelfComparisonLines(indexedSelf.base, indexedSelf.head, file)
+        : selfComparisonLines(file, language);
+
     const lines = new Set<number>([
       ...(language === "jsts" ? alwaysTrueMatcherLines(file) : alwaysTrueHelperLines(file)),
       ...wildcardReplacementLines(file, language),
-      ...selfComparisonLines(file, language),
+      ...selfLines,
     ]);
     if (lines.size === 0) continue;
     let first = Number.POSITIVE_INFINITY;

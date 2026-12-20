@@ -113,11 +113,6 @@ describe("TI17: the nested-opener example lines of docs/LIMITS.md behave as the 
     [PY, `    self.${AE}a, self.${AE}c, c))`],
     [TS, `    ${["assert", ".", "equal", "("].join("")}a, ${["assert", ".", "equal", "("].join("")}c, c))`],
     [PY, `    self.${AI}a, self.${AI}c, c))`],
-  ])("a self-comparison in the second argument of the same opener is not read: %s, case %$", async (path, line) => {
-    expect(await count(path, line)).toBe(0);
-  });
-
-  it.each([
     [PY, `    self.${AE}a, self.${AI}c, c))`],
     [TS, `    foo(${E}x).toBe(x))`],
     [TS, `    ${E}a).toBe(b.${E}c).toBe(c))`],

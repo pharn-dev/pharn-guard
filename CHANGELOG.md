@@ -18,6 +18,17 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Changed
 
+### Fixed
+
+- TI17 now compares the two sides of positive equality assertions as parsed AST expressions for indexed JS/TS and
+  Python test files (with an upgraded single-line diff fallback when a file is unindexed), so replacing an expected
+  value with the call under test (`assert.strictEqual(sub(3, 2), sub(3, 2))`, `expect(f(x)).toBe(f(x))`,
+  `assert f(x) == f(x)`, `self.assertEqual(f(x), f(x))`) blocks in `block` mode (CORE-1245). Whitespace, comments,
+  grouping parentheses, trailing commas, TypeScript type wrappers and multi-line formatting do not hide a match, while
+  honest oracle tests (`expect(fast(x)).toEqual(reference(x))`) and negated or mutating expressions are not flagged.
+  `docs/checks/test-integrity.md` and `docs/LIMITS.md` record the decision not to report arbitrary literal-to-expression
+  replacements as TI07.
+
 ### Security
 
 ## [0.17.0] - 2026-12-20

@@ -80,6 +80,15 @@ SKIP_MODIFIERS = ("skip", "skipIf", "runIf", "fails")
 MAX_NAME = 500
 # The most distinct module names the index writes per file, as core's MAX_TEST_IMPORTS for the TS index's imports.
 MAX_IMPORTS = 1000
+# The most AST nodes read per operand expression of a self-comparison, and the most records kept per file.
+MAX_SELF_COMPARISON_NODES = 256
+MAX_SELF_COMPARISON_RECORDS = 1000
+UNITTEST_EQUAL_METHODS = (
+    "assertEqual", "assertEquals", "assertIs",
+    "assertListEqual", "assertDictEqual", "assertTupleEqual",
+    "assertSetEqual", "assertSequenceEqual", "assertMultiLineEqual",
+    "assertCountEqual", "assertAlmostEqual",
+)
 # The most bytes of output the script means to write, counted in UTF-8 bytes as core's cap (utf8ByteLength in
 # pythonOutcome.ts) and the spawn's maxBuffer are, as core's PYTHON_INDEX_MAX_STDOUT_BYTES. Best effort: it only turns a
 # source into a too-large refusal; a test entry is never refused for it.
@@ -138,6 +147,135 @@ def dotted(node):
 
 def is_string(node):
     return isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes))
+
+
+def fnv1a32_hex(text):
+    h = 0x811C9DC5
+    for ch in text:
+        h = ((h ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
+    return "{:08x}".format(h)
+
+
+def self_cmp_key(kind, canonical):
+    payload = kind + chr(0) + canonical
+    return fnv1a32_hex(payload) + fnv1a32_hex("#" + payload)
+
+
+def is_bare_scalar_py(node):
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return isinstance(node.operand, ast.Constant)
+    return False
+
+
+def canonical_py_expr(root):
+    """Iterative bounded structural serialization of a Python expression; None for bare literals, top-level lambdas,
+    mutating/stateful expressions (walrus, yield), or expressions past MAX_SELF_COMPARISON_NODES."""
+    if is_bare_scalar_py(root) or isinstance(root, ast.Lambda):
+        return None
+    parts = []
+    stack = [root]
+    nodes = 0
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            parts.append(item)
+            continue
+        if isinstance(item, ast.expr_context):
+            continue
+        if isinstance(item, (ast.NamedExpr, ast.Yield, ast.YieldFrom)):
+            return None
+        nodes += 1
+        if nodes > MAX_SELF_COMPARISON_NODES:
+            return None
+        if isinstance(item, ast.Constant):
+            parts.append("Const:" + type(item.value).__name__ + ":" + repr(item.value))
+            continue
+        parts.append(type(item).__name__ + "(")
+        stack.append(")")
+        fields = item._fields
+        for i in range(len(fields) - 1, -1, -1):
+            field = fields[i]
+            if field in ("ctx", "type_comment"):
+                continue
+            value = getattr(item, field)
+            if isinstance(value, ast.AST):
+                if isinstance(value, ast.expr_context):
+                    continue
+                stack.append(",")
+                stack.append(value)
+                stack.append(field + "=")
+            elif isinstance(value, list):
+                stack.append("],")
+                for j in range(len(value) - 1, -1, -1):
+                    elem = value[j]
+                    if j < len(value) - 1:
+                        stack.append(",")
+                    if isinstance(elem, ast.AST):
+                        stack.append(elem)
+                    else:
+                        stack.append(repr(elem))
+                stack.append(field + "=[")
+            else:
+                stack.append(field + "=" + repr(value) + ",")
+    return "".join(parts)
+
+
+def assert_self_comparison(node, aliases):
+    test = node.test
+    if not isinstance(test, ast.Compare) or len(test.ops) != 1:
+        return None
+    if not isinstance(test.ops[0], (ast.Eq, ast.Is)):
+        return None
+    left = test.left
+    right = test.comparators[0]
+    if (
+        isinstance(right, ast.Call)
+        and canonical(dotted(right.func), APPROX, aliases) is not None
+        and len(right.args) == 1
+        and not isinstance(right.args[0], ast.Starred)
+        and not right.keywords
+    ):
+        right = right.args[0]
+    a = canonical_py_expr(left)
+    if a is None:
+        return None
+    b = canonical_py_expr(right)
+    if b is None or a != b:
+        return None
+    return self_cmp_key("assert", a)
+
+
+def call_self_comparison(node):
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        method = func.attr
+    elif isinstance(func, ast.Name):
+        method = func.id
+    else:
+        return None
+    if method not in UNITTEST_EQUAL_METHODS:
+        return None
+    if any(isinstance(arg, ast.Starred) for arg in node.args[:2]):
+        return None
+    first = node.args[0] if len(node.args) >= 1 else None
+    second = node.args[1] if len(node.args) >= 2 else None
+    if first is None or second is None:
+        for kw in node.keywords:
+            if kw.arg == "first" and first is None:
+                first = kw.value
+            elif kw.arg == "second" and second is None:
+                second = kw.value
+    if first is None or second is None:
+        return None
+    a = canonical_py_expr(first)
+    if a is None:
+        return None
+    b = canonical_py_expr(second)
+    if b is None or a != b:
+        return None
+    return self_cmp_key("unittest", a)
 
 
 def import_aliases(tree):
@@ -640,6 +778,7 @@ def build(text):
     blocks = []
     mocks = []
     assertions = []
+    self_comparisons = []
     ranges = []
     awaited = set()
     removed = {}
@@ -755,6 +894,12 @@ def build(text):
             block = ctx[BLOCK]
             if block is not None:
                 assertions.append((block, node.lineno, node.col_offset, assert_chain(node.test, aliases), False, ctx))
+            sc_key = assert_self_comparison(node, aliases)
+            if sc_key is not None:
+                if len(self_comparisons) >= MAX_SELF_COMPARISON_RECORDS:
+                    return {"parsed": False, "reason": "too-large"}
+                end_line = node.end_lineno if getattr(node, "end_lineno", None) is not None else node.lineno
+                self_comparisons.append((node.lineno, max(end_line, node.lineno), sc_key))
         elif kind_of is ast.Raise:
             block = ctx[BLOCK]
             if block is not None and block["kind"] != "describe" and not ctx[NESTED] and node.exc is not None:
@@ -763,6 +908,12 @@ def build(text):
                     block["mods"].append("skipIf" if ctx[COND] else "skip")
         elif kind_of is ast.Call:
             callee = dotted(node.func)
+            sc_key = call_self_comparison(node)
+            if sc_key is not None:
+                if len(self_comparisons) >= MAX_SELF_COMPARISON_RECORDS:
+                    return {"parsed": False, "reason": "too-large"}
+                end_line = node.end_lineno if getattr(node, "end_lineno", None) is not None else node.lineno
+                self_comparisons.append((node.lineno, max(end_line, node.lineno), sc_key))
             block = ctx[BLOCK]
             if block is None and ctx[SCOPE] == 0 and not ctx[NESTED]:
                 module_call = canonical(callee, MODULE_SKIPS, aliases)
@@ -836,6 +987,11 @@ def build(text):
         out["imports"] = imports
     if pairs:
         out["aliases"] = pairs
+    if self_comparisons:
+        self_comparisons.sort()
+        out["selfComparisons"] = [
+            {"line": r[0], "endLine": r[1], "key": r[2]} for r in self_comparisons
+        ]
     return out
 
 
