@@ -1,4 +1,5 @@
 import type { Report, ReportMeta } from "../report.js";
+import type { UploadCodeowners } from "./codeowners.js";
 
 /**
  * The `meta.json` of an upload: the run metadata of the report plus the tool, the time and the comment link. The
@@ -25,6 +26,7 @@ export interface UploadMeta {
   agentHint?: string | null;
   isAgentPr?: boolean;
   fixes?: string[];
+  codeowners?: UploadCodeowners;
   commentUrl: string | null;
 }
 
@@ -33,12 +35,14 @@ export interface UploadMetaExtra {
   version: string;
   createdAt: string;
   commentUrl: string | null;
+  /** The CODEOWNERS rules of the default branch, only when the workflow asked for them (`upload-codeowners`). */
+  codeowners?: UploadCodeowners;
 }
 
 /**
  * The upload metadata of a report: null when the report carries no run metadata. The optional fields are copied only
  * when the report's meta has them, with the value it holds (a `null` stays `null`); `prNumber`, `baseSha` and
- * `mergeBase` default to `null`. The report's `upload` field is never copied. Nothing is shared with the report.
+ * `mergeBase` default to `null`. The report's `upload` field is never copied. `codeowners` is there only when given. Nothing is shared with the report.
  */
 export function buildUploadMeta(report: Report, extra: UploadMetaExtra): UploadMeta | null {
   const m = report.meta;
@@ -67,6 +71,14 @@ export function buildUploadMeta(report: Report, extra: UploadMetaExtra): UploadM
     ...(has("agentHint") ? { agentHint: m.agentHint ?? null } : {}),
     ...(has("isAgentPr") ? { isAgentPr: m.isAgentPr as boolean } : {}),
     ...(has("fixes") ? { fixes: [...(m.fixes as string[])] } : {}),
+    ...(extra.codeowners === undefined
+      ? {}
+      : {
+          codeowners: {
+            ...extra.codeowners,
+            rules: extra.codeowners.rules.map(({ pattern, owners }) => ({ pattern, owners: [...owners] })),
+          },
+        }),
     commentUrl: extra.commentUrl,
   };
 }

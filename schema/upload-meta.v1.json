@@ -82,6 +82,58 @@
       "maxItems": 10,
       "uniqueItems": true
     },
+    "codeowners": {
+      "description": "The rules of the repository's CODEOWNERS file: path patterns and owners, never its comments or any other text of it. Opt-in: present only when the workflow sets the input upload-codeowners to true, and only from a push run of the default branch, read from the commit headSha (the first of .github/CODEOWNERS, CODEOWNERS and docs/CODEOWNERS that is there, as GitHub does). Absent in every other run, and when the file is missing or could not be read. The patterns are untrusted text. rules, droppedLines and droppedRules together count every rule line of the file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rules", "droppedRules", "droppedLines", "droppedOwners"],
+      "properties": {
+        "rules": {
+          "description": "The rules in file order: as on GitHub, the last one whose pattern matches a path decides its owners. At most 1000 rules, and at most 196608 bytes for this section.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pattern", "owners"],
+            "properties": {
+              "pattern": {
+                "description": "The path pattern as the file writes it, escapes included. Untrusted text.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+              },
+              "owners": {
+                "description": "The owners as the file writes them, @user or @org/team, each once; compare them without letter case. An empty list means that no owner is known for the paths of this rule (the file names none, or none that can be sent, such as an e-mail address): it does not mean that an earlier rule applies.",
+                "type": "array",
+                "maxItems": 50,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^@(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_-]{1,100})?|(?=[A-Za-z0-9_-]{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})$"
+                }
+              }
+            }
+          }
+        },
+        "droppedRules": {
+          "description": "Rule lines left out to keep the section within its limits. They are cut from the start of the file, because the last match wins: a path whose rule was cut has no owner here, never the owner of a rule that a later line overrules.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "droppedLines": {
+          "description": "Rule lines, other than those in droppedRules, that could not be sent as written: the pattern is too long, holds a control, invisible or bidirectional character or looks like a secret, or the line has white space that GitHub may read differently.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "droppedOwners": {
+          "description": "Owners left out of the rules above: an e-mail address, any other text that is not @user or @org/team, one that looks like a secret, or one past the 50th of its rule. A repeated owner is not counted.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "commentUrl": {
       "description": "The link to the pull request comment of this run, or null when the run has none.",
       "type": ["string", "null"]
