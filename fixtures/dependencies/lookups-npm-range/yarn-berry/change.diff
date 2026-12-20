@@ -1,0 +1,65 @@
+diff --git a/packages/app/package.json b/packages/app/package.json
+index 5be6b2c..9b7ad45 100644
+--- a/packages/app/package.json
++++ b/packages/app/package.json
+@@ -2,6 +2,10 @@
+   "name": "app",
+   "version": "1.0.0",
+   "dependencies": {
+-    "chalk": "^5.3.0"
++    "chalk": "^5.3.0",
++    "corp-ui": "npm:^1.0.0",
++    "fresh-range": "npm:^1.0.0",
++    "fresh-tag": "npm:latest",
++    "fresh-version": "npm:1.0.0"
+   }
+ }
+diff --git a/yarn.lock b/yarn.lock
+index 49fda5d..63f51a2 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -10,6 +10,10 @@ __metadata:
+   resolution: "app@workspace:packages/app"
+   dependencies:
+     chalk: "npm:^5.3.0"
++    corp-ui: "npm:^1.0.0"
++    fresh-range: "npm:^1.0.0"
++    fresh-tag: "npm:latest"
++    fresh-version: "npm:1.0.0"
+   languageName: unknown
+   linkType: soft
+ 
+@@ -20,7 +24,7 @@ __metadata:
+   languageName: node
+   linkType: hard
+ 
+-"corp-ui@workspace:packages/ui":
++"corp-ui@npm:^1.0.0, corp-ui@workspace:packages/ui":
+   version: 0.0.0-use.local
+   resolution: "corp-ui@workspace:packages/ui"
+   languageName: unknown
+@@ -31,3 +35,24 @@ __metadata:
+   resolution: "demo@workspace:."
+   languageName: unknown
+   linkType: soft
++
++"fresh-range@npm:^1.0.0":
++  version: 1.0.0
++  resolution: "fresh-range@npm:1.0.0"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
++"fresh-tag@npm:latest":
++  version: 1.0.0
++  resolution: "fresh-tag@npm:1.0.0"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++
++"fresh-version@npm:1.0.0":
++  version: 1.0.0
++  resolution: "fresh-version@npm:1.0.0"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard

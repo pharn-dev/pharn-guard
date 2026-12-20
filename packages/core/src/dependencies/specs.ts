@@ -1,5 +1,5 @@
 import type { LockSource, SourceKind } from "./types.js";
-import { isAllowedRegistryUrl } from "./urls.js";
+import { isAllowedRegistryUrl, isPlainRegistryUrl } from "./urls.js";
 
 const GIT_PREFIXES = ["git+", "git:", "git@", "github:", "gitlab:", "bitbucket:", "gist:"];
 const FILE_PREFIXES = ["file:", "link:", "portal:", "./", "../", "/", "~/", "exec:"];
@@ -26,6 +26,23 @@ export function npmAliasTarget(spec: string): string | null {
   return at === -1 ? target : target.slice(0, at);
 }
 
+/**
+ * What follows `npm:` when the spec names no package with a version (`npm:^1.0.0`, `npm:latest`, `npm:bar`); null for an
+ * alias with a version (`npm:bar@^1`), a scoped target and any other spec. Package managers do not agree on what it
+ * means (see `lookupNames`).
+ */
+export function npmBareSelector(spec: string): string | null {
+  const text = spec.trim();
+  if (!text.toLowerCase().startsWith("npm:")) return null;
+  const selector = text.slice(4).trim();
+  return selector.includes("@") ? null : selector;
+}
+
+/** Whether a text with no operator is one semver version or x-range: `1`, `v1.2`, `1.x`, `x`, `1.2.3-beta.1`. */
+export function isVersionLike(text: string): boolean {
+  return /^v?(?:\d+|x)(?:\.(?:\d+|x)(?:\.(?:\d+|x)(?:-[\da-z.-]+)?)?)?$/i.test(text);
+}
+
 const isAsciiLetter = (c: number) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 
 /**
@@ -41,7 +58,7 @@ export function classifyNpmSpec(spec: string): NpmSpecClass {
   const lower = text.toLowerCase();
   if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
   if (lower.startsWith("http://") || lower.startsWith("https://")) {
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
+    return { kind: "url", allowedUrl: isPlainRegistryUrl(text) };
   }
   if (FILE_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "file" };
   if (lower.startsWith("npm:") || lower.startsWith("workspace:") || lower.startsWith("catalog:")) {
@@ -60,7 +77,7 @@ export function classifyNpmSpec(spec: string): NpmSpecClass {
     // `ssh://…`, and `user@host:path` (git's scp-like form): an `@` before the first `:`.
     if (lower.startsWith("ssh:") || text.slice(0, colon).includes("@")) return { kind: "git" };
     // `https:host/x`, `http:host/x` and every other scheme: a URL, never on an allowed registry (no `//`).
-    return { kind: "url", allowedUrl: isAllowedRegistryUrl(text) };
+    return { kind: "url", allowedUrl: false };
   }
   if (text.includes("/")) {
     // `@scope/x` as a spec is a local path to npm; `owner/repo` and `owner/repo#ref` are GitHub.

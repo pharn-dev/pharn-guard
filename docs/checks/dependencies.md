@@ -42,7 +42,8 @@ added: one `GET https://registry.npmjs.org/<name>` (the full document: the abbre
 one `GET https://api.npmjs.org/downloads/point/last-week/<name>` per npm package, one
 `GET https://pypi.org/pypi/<name>/json` per PyPI package. Only the name is sent: no token, no repository name, no
 query, `User-Agent: pharn-guard`, no redirect, 5 s per request, at most 50 packages and 60 s per run. Scoped npm names
-(`@org/x`), `workspace:` packages, and git, URL and path specs are never looked up, and neither is a name that a
+(`@org/x`), `workspace:` packages, git and path specs, and URL specs off the public registry (see the spellings below)
+are never looked up, and neither is a name that a
 lockfile read at HEAD (a touched one, or the workspace root lockfile of a touched `package.json` whose dependencies
 changed, peer dependencies included) resolves anywhere but the public registries: a git repository, a local path, a URL
 off the four public hosts (an allowed private host included) or, in `uv.lock`, a file URL off its registry's hosts and
@@ -55,6 +56,32 @@ install already asks that registry for the name, and D01 to D03 then judge the p
 (pnpm, yarn berry's `npm:`, a `package-lock.json` entry with no `resolved`, a `poetry.lock` package with no source)
 proves nothing, so the name stays out. For an alias (`"foo": "npm:bar@^1"`) the name is the target, `bar`, which is also
 how a yarn classic lockfile and a version 1 `package-lock.json` are read.
+
+**The name that is looked up** is the one the install asks the public registry for, which is not always the dependency
+key. The key of an alias or a URL is a local name, may be private, and is not sent. It is sent only where the spec may be
+a range, version or tag of the dependency itself.
+
+- **A direct URL on the public registry** is looked up by the package the URL names: `"x":
+  "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz"` (or `registry.yarnpkg.com`) is `evil`. For PyPI the host is
+  `files.pythonhosted.org` (or `pypi.org`, which redirects there) and the name is the project of the wheel's or sdist's
+  file name, in a requirements file, `pyproject.toml` or `[tool.uv.sources]`. The install fetches that URL, so the name
+  is looked up even when a lockfile also resolves it from a private host. A URL on an allowed private host is not looked
+  up.
+- **`npm:` with a name and a version** (`npm:bar@^1`) is an alias, and `bar` is looked up.
+- **`npm:` with no version** means different things to different package managers, so the lockfile that governs the
+  manifest decides:
+
+  | Spec of `foo` | yarn berry | npm, yarn classic | pnpm | no lockfile |
+  | --- | --- | --- | --- | --- |
+  | `npm:^1.0.0`, `npm:*` (no package can be called that) | `foo` | `foo` | `foo` | `foo` |
+  | `npm:1.0.0`, `npm:1.x` (a version, but also a possible package name) | `foo` | `1.0.0` | both | both |
+  | `npm:latest`, `npm:bar` (a word) | `foo`: the word is a dist-tag | `latest`, `bar` | `latest`, `bar` | `latest`, `bar` |
+
+  In yarn berry `npm:latest` is the `latest` tag of `foo` itself, like a plain `latest`. Two lockfiles in one directory
+  that read the spec differently give both names. pnpm 10 reads a package called `1.0.0`, and later versions read a
+  version of `foo`; the pull request writes the lockfile, so nothing in it settles which. A yarn berry lockfile that was
+  not one at the merge base (the pull request adds it, or turns a yarn classic one into berry) is read as "no lockfile" as
+  well. Where `1.0.0` is only one of two readings under pnpm or with no lockfile, a 404 for it is no D01.
 
 An unscoped package of the repository's own workspace that a member declares with a version range (`"ui": "^1.0.0"`) is
 not looked up when the check can prove the install links it. The pull request writes the lockfile, so a link is not
@@ -70,11 +97,19 @@ keeps such a name in the job.
 An untouched lockfile beside the manifest is not read, so while D04 blocks the manifest because that
 lockfile did not change, none of the names the manifest adds is looked up; the lookups run once the lockfile is updated. A
 version change of a package already there is not looked up either. An added `package.json`
-override names a package already in the tree, so it is looked up only when its value is an `npm:` alias (the alias
-target is new). A lookup that fails is
+override names a package already in the tree, so it is looked up only when its value brings in another one: the target
+of an `npm:` alias or the package of a direct public registry URL. A lookup that fails is
 fail-open: `DEPENDENCY_LOOKUP_UNAVAILABLE` (warn) counts what was not checked and `dependencies.lookups` says
 `unavailable`. D02 compares with the head commit's time from git, never the clock. The CLI never makes a network call,
 so it runs D04 and D05 only and reports `lookups: off`.
+
+**A declared URL on a public registry must be spelled plainly**, or it is D05: `https`, the host, a path of letters,
+digits and `. _ ~ ! * ' ( ) @ + -` (`%21`, `%2B`, `%40` and `%2F` are read too) with no empty, `.` or `..` segment, and an
+optional query or fragment, in all at most 8192 characters. An environment marker after a Python URL is not part of it
+(put a space before its `;`: without one the marker may hold no `/`, `\` or `%`). Package managers, URL clients and
+the registries read other spellings differently (`//../`, a backslash, a `%00`, `https://pypi.org;@host/`), so the check
+cannot say which host or package such a URL means. No registry writes one. This is judged in every mode but `never`, for
+the specs in a `package.json`, a requirements file and a `pyproject.toml`; a lockfile's URLs are judged by their host.
 
 **Who decides.** The `dependencies` input is the base. `.pharn/ci.yml` is carried by the pull request, so it may only
 tighten: `lookup: true` turns lookups on over `auto` but never over the workflow's `never` (a file the pull request

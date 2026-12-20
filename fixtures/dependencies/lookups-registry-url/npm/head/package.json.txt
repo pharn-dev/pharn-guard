@@ -1,0 +1,11 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "@corp/kit": "https://registry.npmjs.org/@corp/kit/-/kit-1.0.0.tgz",
+    "corp-alias": "https://registry.npmjs.org/fresh-target/-/fresh-target-1.0.0.tgz",
+    "corp-utils": "https://npm.corp.example/corp-utils/-/corp-utils-2.0.0.tgz",
+    "fresh-pkg": "https://registry.npmjs.org/fresh-pkg/-/fresh-pkg-1.0.0.tgz"
+  }
+}

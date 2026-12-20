@@ -2728,7 +2728,7 @@ What the check does read, and how it judges it:
   dependency, which is judged in its own section, so it is not a source. Like any dependency, an
   override already at the merge base is not judged again: a git or tarball override a repository already has gets its
   D05 from the first pull request that adds or changes that override. An override is looked up (D01 to D03) only when its
-  value is an `npm:` alias.
+  value is an `npm:` alias or a direct URL on the public registry.
 - **Spec forms.** After the registry protocols (`npm:`, `workspace:`, `catalog:`, `patch:`), any npm spec that holds a
   `:` or a `/` is off the registry: `ssh://…` and `user@host:x.git` are git, `https:host/x` and any other scheme a URL
   (never on an allowed host, since it has no `//`), `@scope/x` and a Windows path a local path. A semver range and a
@@ -2805,7 +2805,8 @@ What the check does read, and how it judges it:
   know makes an honest file `unparsable`, and so an error: the fix is to keep the file in the shape the package manager
   writes. At most 200 findings are listed (`truncated` counts the rest).
 - **Lookups (D01 to D03) are opt-in, Action-only and fail-open.** Scoped npm names (`@scope/x`) are never looked up, so
-  a slopsquatted scoped name is not caught; nor are `workspace:`, git, URL and path specs, or names a lockfile read at
+  a slopsquatted scoped name is not caught; nor are `workspace:`, git and path specs, URL specs off the public registry
+  (the item on direct URLs below), or names a lockfile read at
   HEAD resolves off the public registries, in a new entry or an old one. Only the lockfiles the check reads count: a
   touched one, and the workspace root lockfile of a touched `package.json` whose dependencies changed, peer dependencies
   included. An untouched lockfile beside the manifest is not read, so while D04 blocks the manifest because that
@@ -2818,7 +2819,7 @@ What the check does read, and how it judges it:
   private registry set in `.npmrc` or `.yarnrc.yml` is looked up like a public one, and so is a name added to a
   requirements file. A name only the merge base resolved off the registries is looked up when HEAD resolves it from a
   public registry. What the lookups miss or still send for a name with two copies, a workspace package and an alias is in
-  the three items below. At most 50 packages, 4 at once, 5 s each and 60 s per run; a timeout, an error status, a
+  the items below. At most 50 packages, 4 at once, 5 s each and 60 s per run; a timeout, an error status, a
   redirect, a body that is not JSON or the cap leaves the package unchecked (`DEPENDENCY_LOOKUP_UNAVAILABLE`). A
   registry document over 2 MiB counts as an established package (only long histories are that large), so D02 is not
   judged for it. D02 compares the first publish with the head commit's time, which a commit can set; with no readable
@@ -2853,6 +2854,27 @@ What the check does read, and how it judges it:
   that name.
 - **Aliases.** An `npm:` alias is judged by its target. yarn berry records the target with no registry host
   (`bar@npm:1.0.0`), so a private target there is looked up like any other berry package.
+- **`npm:` with no version** (`npm:1.0.0`, `npm:latest`, `npm:bar`). Yarn berry reads a version or tag of the dependency,
+  npm and yarn classic a package of that name, pnpm one or the other by its own version; the lockfile that governs the manifest
+  decides ([Dependency safety](checks/dependencies.md)). With no lockfile, or a `yarn.lock` that was not read, a word is
+  read as an alias, so in a yarn berry project that commits no `yarn.lock`, `"foo": "npm:latest"` looks up the package
+  called `latest` and D01 to D03 do not judge `foo`. The same holds when the pull request adds a lockfile that is not
+  berry's in a workspace member's directory of a yarn berry repository (the nearest lockfile decides), when the root `yarn.lock` does
+  not list the member (`yarn install --immutable` refuses that), and when it turns a berry `yarn.lock` into a classic one.
+  Sending `foo` there would send the key of every alias with no version, which may be private. In the other direction, a
+  `package-lock.json` left beside a berry `yarn.lock` still makes `npm:1.0.0` a package called `1.0.0` for npm, and a 404
+  for it is a D01.
+- **Direct URLs on the public registry.** One that is not spelled plainly is D05, so a harmless odd one
+  (`https://registry.npmjs.org//chalk/-/chalk-5.3.0.tgz`) is a false positive: write the URL the registry gives. The
+  package is read from the URL: for npm the start of the path, for PyPI the file name. An old sdist whose version holds a `-` before a digit (`foo-1.0-1.tar.gz`) reads as `foo-1.0`, which can be
+  a false D01: a project may be called `foo-1.0`, so the shorter name is not assumed. A bare URL in a requirements file
+  has no name of its own, so a new file URL of the same project counts as added and is looked up again. npm reads
+  `registry.npmjs.org` in such a URL as "the configured registry" too (`replace-registry-host`), so a private package
+  someone declares by hand with that host is looked up. A URL of the other ecosystem's host (an npm dependency on
+  `files.pythonhosted.org`, a Python one on `registry.npmjs.org`) gives no lookup, and no D05 in a manifest or an npm
+  lockfile, because the four public hosts are one list.
+- **A changed spec that installs another package.** Only an added dependency is looked up. A change of an existing one
+  from `^4.0.0` to `npm:evil@^1` or to a direct URL of `evil` counts as a version change, so `evil` is not looked up.
 - **No per-signal severities.** D01, D04 and D05 always block and D02 and D03 always warn; the org policy cannot change
   a dependency signal's severity yet (it can turn the whole check on, and raise the minimums).
 

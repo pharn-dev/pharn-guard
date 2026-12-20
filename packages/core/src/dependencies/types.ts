@@ -57,7 +57,10 @@ export interface ManifestDependency {
   kind: SourceKind;
   /** For kind `url`: whether the URL is https on an allowed registry host. */
   allowedUrl?: boolean;
-  /** For kind `url`: the URL as written (for `jsr:`, `https://npm.jsr.io/`), so a host the run allows can be applied to it later. */
+  /**
+   * For kind `url`: the URL as written (for `jsr:`, `https://npm.jsr.io/`), so a host the run allows can be applied to it
+   * later. For a Python requirement, with what follows it unless it is a plain public registry URL (`requirementUrl`).
+   */
   url?: string;
   /** For a `jsr:` spec: names the registry in the D05 detail. */
   registry?: "jsr";

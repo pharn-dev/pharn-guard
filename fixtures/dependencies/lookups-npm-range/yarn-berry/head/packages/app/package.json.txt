@@ -1,0 +1,11 @@
+{
+  "name": "app",
+  "version": "1.0.0",
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "corp-ui": "npm:^1.0.0",
+    "fresh-range": "npm:^1.0.0",
+    "fresh-tag": "npm:latest",
+    "fresh-version": "npm:1.0.0"
+  }
+}

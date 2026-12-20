@@ -2,8 +2,10 @@ import type { PolicyRegistry } from "../policy/types.js";
 import type { TestSourceSide } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { isReportableNpmName, isReportablePypiName, isScopedNpmName, normalizePypiName } from "./names.js";
-import { npmAliasTarget } from "./specs.js";
-import type { DependencyEcosystem, ManifestDependency } from "./types.js";
+import { isOverrideSection } from "./npmManifest.js";
+import { isVersionLike, npmAliasTarget, npmBareSelector } from "./specs.js";
+import type { DependencyEcosystem, ManifestDependency, ParsedLockfile } from "./types.js";
+import { publicUrlPackage } from "./urls.js";
 
 /** The most packages one run looks up (each npm package is one or two requests, a PyPI package one). */
 export const MAX_LOOKUPS = 50;
@@ -36,17 +38,122 @@ export interface DependencyLookups {
   siblings?: TestSourceSide | undefined;
 }
 
+/** One name a package manager may ask a public registry for when it installs a dependency. */
+export interface LookupName {
+  name: string;
+  /**
+   * `own`: the dependency's own name, with a range, version or tag; `alias`: the target of an npm alias; `url`: the
+   * package a direct URL on the public registry names, which the install asks that registry for.
+   */
+  from: "own" | "alias" | "url";
+  /** Only some package managers read the spec this way and nothing says which one is used: a 404 is then no D01. */
+  tentative?: true;
+}
+
 /**
- * The name a registry knows an added dependency by, or null when it is not looked up: npm `npm:` aliases are looked up
- * by their target; `workspace:` packages, scoped npm names (they may name a private package), non-registry specs and
- * names that fail the allow-list are never looked up. PyPI names are normalized.
+ * The format of a lockfile that governs a manifest, for `npm:` specs with no package name; null when it was not read and
+ * its file name does not tell, or stands for no lockfile.
  */
-export function lookupName(ecosystem: DependencyEcosystem, dep: ManifestDependency): string | null {
-  if (!dep.named || dep.kind !== "registry") return null;
-  if (ecosystem === "pypi") return isReportablePypiName(dep.name) ? normalizePypiName(dep.name) : null;
-  if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return null;
-  const name = npmAliasTarget(dep.spec) ?? dep.name;
-  return isReportableNpmName(name) && !isScopedNpmName(name) ? name : null;
+export type GoverningLock = ParsedLockfile["format"] | null;
+
+/**
+ * The readings of `npm:<selector>` with no package name and version. Yarn berry reads a range, a version or a tag of the
+ * dependency itself. npm, yarn classic and pnpm read a package called `<selector>` (`1.0.0` and `latest` are packages on
+ * registry.npmjs.org), but a later pnpm reads a range or version as berry does. Its lockfile could tell which one it was,
+ * but the pull request writes it, so a version is looked up both ways there, as with no lockfile. A
+ * selector no package can be called is the dependency's own in every one. With no lockfile to tell, a word is an alias,
+ * as documented, so that the key, which may be private, is not sent.
+ */
+function bareSelectorNames(dep: ManifestDependency, selector: string, locks: readonly GoverningLock[]): LookupName[] {
+  // npm accepts no new name with a `~`, and `~1.2` is a range.
+  if (!isReportableNpmName(selector) || selector.includes("~")) return [{ name: dep.name, from: "own" }];
+  const version = isVersionLike(selector);
+  let own = false;
+  let target: "certain" | "tentative" | null = null;
+  for (const format of locks.length === 0 ? [null] : locks) {
+    if (format === "yarn-berry") own = true;
+    else if (version && (format === null || format === "pnpm")) {
+      own = true;
+      target ??= "tentative";
+    } else target = "certain";
+  }
+  return [
+    ...(own ? [{ name: dep.name, from: "own" as const }] : []),
+    ...(target === null
+      ? []
+      : [{ name: selector, from: "alias" as const, ...(target === "tentative" ? { tentative: true as const } : {}) }]),
+  ];
+}
+
+/**
+ * The names the public registry is asked for when an added dependency is installed, less those never looked up: a scoped
+ * npm name (it may name a private package) and a name that fails the allow-list. An `npm:` alias is its target and a
+ * direct URL on the public registry the package it names, never the key, which is a local name and may be private.
+ * `workspace:` packages and every other git, URL and path spec have none. An override names a package already in the
+ * tree, so only a package its value brings in counts. PyPI names are normalized. `locks` are the lockfiles that govern
+ * the manifest. More than one name only when the tools in question read the spec differently; each name once.
+ */
+export function lookupNames(
+  ecosystem: DependencyEcosystem,
+  dep: ManifestDependency,
+  locks: readonly GoverningLock[] = [],
+): LookupName[] {
+  const asked = specNames(ecosystem, dep, locks).flatMap((found) => {
+    if (found.from === "own" && (!dep.named || isOverrideSection(dep.section))) return [];
+    if (ecosystem === "pypi") {
+      return isReportablePypiName(found.name) ? [{ ...found, name: normalizePypiName(found.name) }] : [];
+    }
+    return isReportableNpmName(found.name) && !isScopedNpmName(found.name) ? [found] : [];
+  });
+  return asked.filter((found, i) => asked.findIndex(({ name }) => name === found.name) === i);
+}
+
+/** An added dependency and the lockfiles that govern its manifest. */
+export interface AddedDependency {
+  ecosystem: DependencyEcosystem;
+  dep: ManifestDependency;
+  locks?: readonly GoverningLock[];
+}
+
+/**
+ * The added dependencies by the name (`ecosystem:name`) each is looked up by, less the names in `offRegistry`, except
+ * where the dependency is a URL on the public registry: the install asks that registry for it by that URL.
+ */
+export function dependenciesByLookup<T extends AddedDependency>(
+  added: readonly T[],
+  offRegistry: ReadonlySet<string>,
+): Map<string, Array<{ added: T; name: LookupName }>> {
+  const byKey = new Map<string, Array<{ added: T; name: LookupName }>>();
+  for (const each of added) {
+    for (const name of lookupNames(each.ecosystem, each.dep, each.locks)) {
+      const key = `${each.ecosystem}:${name.name}`;
+      if (name.from !== "url" && offRegistry.has(key)) continue;
+      const known = byKey.get(key);
+      if (known === undefined) byKey.set(key, [{ added: each, name }]);
+      else known.push({ added: each, name });
+    }
+  }
+  return byKey;
+}
+
+function specNames(
+  ecosystem: DependencyEcosystem,
+  dep: ManifestDependency,
+  locks: readonly GoverningLock[],
+): LookupName[] {
+  if (dep.kind === "url") {
+    const name = dep.url === undefined ? null : publicUrlPackage(ecosystem, dep.url);
+    return name === null ? [] : [{ name, from: "url" }];
+  }
+  if (dep.kind !== "registry") return [];
+  if (ecosystem === "npm") {
+    if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return [];
+    const selector = npmBareSelector(dep.spec);
+    if (selector !== null) return bareSelectorNames(dep, selector, locks);
+    const target = npmAliasTarget(dep.spec);
+    if (target !== null) return [{ name: target, from: "alias" }];
+  }
+  return [{ name: dep.name, from: "own" }];
 }
 
 /**
@@ -54,23 +161,19 @@ export function lookupName(ecosystem: DependencyEcosystem, dep: ManifestDependen
  * `added` are the dependencies the pull request added (a version change of a package already there is not looked up: the
  * package was there before) and that no lockfile links to a workspace package of the repository; `offRegistry` names
  * (`ecosystem:name`) a lockfile read at HEAD resolves outside the public registries and not also, by an explicit URL, on
- * one, are left out (a private package name must not reach a public registry; D05 judges the new and moved entries); so
- * are ecosystems the org policy's `dependencies.registries` leaves out.
+ * one, are left out (a private package name must not reach a public registry; D05 judges the new and moved entries),
+ * except the package a declared URL names on the public registry, which the install asks for by that URL; so are
+ * ecosystems the org policy's `dependencies.registries` leaves out.
  */
 export function planLookups(
-  added: readonly { ecosystem: DependencyEcosystem; dep: ManifestDependency }[],
+  added: readonly AddedDependency[],
   offRegistry: ReadonlySet<string>,
   registries: readonly PolicyRegistry[],
 ): { planned: PlannedLookup[]; overCap: number } {
-  const keys = new Map<string, PlannedLookup>();
-  for (const { ecosystem, dep } of added) {
-    if (!registries.includes(ecosystem)) continue;
-    const name = lookupName(ecosystem, dep);
-    if (name === null) continue;
-    const key = `${ecosystem}:${name}`;
-    if (offRegistry.has(key) || keys.has(key)) continue;
-    keys.set(key, { ecosystem, name });
-  }
-  const all = [...keys.values()].sort((a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name));
+  const all = [...dependenciesByLookup(added, offRegistry).values()]
+    .map((found) => found[0] as (typeof found)[number])
+    .map(({ added: { ecosystem }, name: { name } }): PlannedLookup => ({ ecosystem, name }))
+    .filter(({ ecosystem }) => registries.includes(ecosystem))
+    .sort((a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name));
   return { planned: all.slice(0, MAX_LOOKUPS), overCap: Math.max(0, all.length - MAX_LOOKUPS) };
 }

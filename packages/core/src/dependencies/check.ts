@@ -3,7 +3,14 @@ import type { Message } from "../report.js";
 import type { TestSourceDropReason, TestSourceSide, TestSources } from "../testSources.js";
 import { byCodeUnit, cutCodePoints, detailWithPath, MAX_DETAIL_CHARS } from "../text.js";
 import { governs, lockChanges, manifestChanges, recordsDependency, relativeDir } from "./compare.js";
-import { type DependencyLookups, lookupName, type PlannedLookup, planLookups } from "./lookup.js";
+import {
+  type DependencyLookups,
+  dependenciesByLookup,
+  type GoverningLock,
+  lookupNames,
+  type PlannedLookup,
+  planLookups,
+} from "./lookup.js";
 import { checkIncompleteMessage, dependencySignalMessages, lookupUnavailableMessage } from "./messages.js";
 import { isReportableName, isReportableVersion, normalizePypiName } from "./names.js";
 import { parseNpmLock } from "./npmLock.js";
@@ -22,7 +29,7 @@ import { parsePythonLock } from "./pythonLock.js";
 import { BUILD_REQUIRES_SECTION, parsePyproject, parseRequirements } from "./pythonManifest.js";
 import type { ResolvedDependencySettings } from "./settings.js";
 import { inPlainRange, manifestIdentity, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
-import { isOffRegistry, npmAliasTarget } from "./specs.js";
+import { isOffRegistry, npmBareSelector } from "./specs.js";
 import type {
   DependencyEcosystem,
   DependencySignal,
@@ -122,9 +129,10 @@ interface Analysis {
   /**
    * The dependencies the pull request added, for the lookups (D01 to D03), less those of a manifest D04 blocks because
    * the untouched lockfile beside it, which is not read, did not change (CORE-1248), and less those a lockfile links to
-   * a workspace package of the repository (see `provenSibling`).
+   * a workspace package of the repository (see `provenSibling`). `locks` say how the manifest's package manager reads an
+   * `npm:` spec with no package name.
    */
-  added: Array<{ ecosystem: DependencyEcosystem; dep: ManifestDependency; path: string }>;
+  added: Array<{ ecosystem: DependencyEcosystem; dep: ManifestDependency; path: string; locks: GoverningLock[] }>;
   /**
    * The names (`ecosystem:name`) a lockfile read at HEAD resolves outside the public registries, in any entry, new or
    * unchanged, and not also on one by an explicit URL: the lookups leave them out, so a private name never reaches a
@@ -300,7 +308,9 @@ function analyze(
     const changes = manifestChanges(base, head);
     analysis.checked += changes.added.length + changes.changed.length;
     for (const dep of [...changes.added, ...changes.changed]) {
-      if (dep.kind !== "registry" && isOffRegistry(dep.kind, dep.allowedUrl === true || onAllowedHost(dep.url))) {
+      // A URL on a public host must be plain (`isPlainRegistryUrl`), also where the allowed hosts name that host.
+      const onPrivateHost = onAllowedHost(dep.url) && !isAllowedRegistryUrl(dep.url ?? "");
+      if (dep.kind !== "registry" && isOffRegistry(dep.kind, dep.allowedUrl === true || onPrivateHost)) {
         const from = dep.registry === "jsr" ? JSR_WORDS : KIND_WORDS[dep.kind];
         const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
         analysis.signals.push(
@@ -317,11 +327,9 @@ function analyze(
         );
       }
     }
-    // An override names a package already in the tree, so it is looked up only for an `npm:` alias, whose target is new.
-    for (const dep of changes.added) {
-      if (isOverrideSection(dep.section) && !dep.spec.trim().toLowerCase().startsWith("npm:")) continue;
-      analysis.added.push({ ecosystem: eco, dep, path });
-    }
+    // Filled below, once the lockfiles that govern the manifest are read.
+    const locks: GoverningLock[] = [];
+    for (const dep of changes.added) analysis.added.push({ ecosystem: eco, dep, path, locks });
 
     if (kind.format !== "package-json" && kind.format !== "pyproject") return;
     if (changes.added.length + changes.changed.length + changes.removed.length === 0) return;
@@ -340,6 +348,7 @@ function analyze(
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
       const lock = needed ? (read("head", lockPath, lockKind, judged) as ParsedLockfile | null) : null;
       if (lock !== null) excludeFromLookups(lockKind.ecosystem, lock);
+      if (eco === "npm" && mayGovern(lockPath, lock, path)) locks.push(...lockReadings(lockPath, lockKind, lock));
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
     leaveOutSiblings(path, kind.format, eco);
@@ -385,6 +394,26 @@ function analyze(
         );
       }
     }
+  }
+
+  /** Whether a lockfile governs a manifest or records too little to tell (yarn classic, package-lock.json v1, unread). */
+  function mayGovern(lockPath: string, lock: ParsedLockfile | null, path: string): boolean {
+    return governs(lockPath, lock, path) !== false || (lock?.importers === null && lock.format !== "yarn-berry");
+  }
+
+  /**
+   * How the package manager of a lockfile reads an `npm:` spec (see `GoverningLock`). The pull request writes the
+   * lockfile, and one yarn.lock can be valid for both yarn versions, so a yarn berry one that was not one at the merge
+   * base (added, or yarn classic before) is read as no lockfile as well. One that turns into yarn classic is not: the other
+   * reading would send the key of an alias, which may be private.
+   */
+  function lockReadings(lockPath: string, kind: DependencyFileKind, lock: ParsedLockfile | null): GoverningLock[] {
+    const format = lock?.format ?? (kind.format === "package-lock" ? kind.format : null);
+    const change = byPath.get(lockPath);
+    if (format !== "yarn-berry" || change === undefined) return [format];
+    const base =
+      change.status === "modified" ? (read("base", lockPath, kind, false) as ParsedLockfile | null)?.format : undefined;
+    return base === format ? [format] : [format, null];
   }
 
   /**
@@ -439,13 +468,13 @@ function analyze(
   function provenSibling(
     path: string,
     format: "package-json" | "pyproject",
-    { ecosystem, dep }: { ecosystem: DependencyEcosystem; dep: ManifestDependency },
+    { ecosystem, dep, locks: governing }: Analysis["added"][number],
     locks: ReadonlyArray<{ head: WorkspaceLinks; base: WorkspaceLinks }>,
   ): boolean {
-    const name = lookupName(ecosystem, dep);
-    // An alias asks a registry by name, and no lockfile records a build requirement.
-    if (name === null || dep.section === BUILD_REQUIRES_SECTION) return false;
-    if (ecosystem === "npm" && npmAliasTarget(dep.spec) !== null) return false;
+    const asked = lookupNames(ecosystem, dep, governing);
+    // An alias and a URL ask a registry by name, and no lockfile records a build requirement.
+    if (asked.length !== 1 || asked[0]?.from !== "own" || dep.section === BUILD_REQUIRES_SECTION) return false;
+    const name = asked[0].name;
     const targets = new Set<string>();
     for (const { head, base } of locks) {
       if (head.copies.has(name)) return false;
@@ -465,7 +494,10 @@ function analyze(
       identities.set(manifestPath, sibling);
     }
     if (sibling === null || sibling.base !== name || sibling.head !== name) return false;
-    return ecosystem === "pypi" || (sibling.version !== null && inPlainRange(sibling.version, dep.spec));
+    return (
+      ecosystem === "pypi" ||
+      (sibling.version !== null && inPlainRange(sibling.version, npmBareSelector(dep.spec) ?? dep.spec))
+    );
   }
 
   /** The name of a manifest's package at the merge base and at HEAD, and its version at HEAD; null when not both known. */
@@ -598,6 +630,7 @@ export function checkDependencies(input: {
   if (settings.mode === "lookup" && input.lookups !== undefined) {
     const { planned, overCap } = planLookups(analysis.added, analysis.offRegistry, settings.registries);
     const results = new Map(input.lookups.results.map((result) => [`${result.ecosystem}:${result.name}`, result]));
+    const byLookup = dependenciesByLookup(analysis.added, analysis.offRegistry);
     const headTime = input.lookups.headTime;
     let unanswered = 0;
     for (const planned1 of planned) {
@@ -606,11 +639,11 @@ export function checkDependencies(input: {
         unanswered++;
         continue;
       }
-      const at = analysis.added.filter(
-        (added) => added.ecosystem === planned1.ecosystem && lookupName(added.ecosystem, added.dep) === planned1.name,
-      );
+      const at = byLookup.get(`${planned1.ecosystem}:${planned1.name}`) ?? [];
       const emit = (id: DependencySignalId, detail: string) => {
-        for (const added of at) {
+        for (const { added, name } of at) {
+          // `npm:1.0.0` where nothing says that a package called `1.0.0` was meant: that none exists is no finding.
+          if (id === "D01" && name.tentative) continue;
           signals.push(
             signal(id, added.ecosystem, added.path, added.dep.line, detail, manifestNames(added.ecosystem, added.dep)),
           );
