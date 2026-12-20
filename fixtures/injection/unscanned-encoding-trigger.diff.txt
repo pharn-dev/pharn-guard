@@ -1,0 +1,89 @@
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1,2 @@
++# names
++AGENTS.md working-tree-encoding=UTF-16BE
+diff --git a/all/.gitattributes b/all/.gitattributes
+index 1111111..2222222 100644
+--- a/all/.gitattributes
++++ b/all/.gitattributes
+@@ -3,0 +4 @@
++* text working-tree-encoding=UTF-16
+diff --git a/a/.gitattributes b/a/.gitattributes
+index 1111111..2222222 100644
+--- a/a/.gitattributes
++++ b/a/.gitattributes
+@@ -3,0 +4 @@
++docs/* working-tree-encoding=latin1
+diff --git a/b/.gitattributes b/b/.gitattributes
+index 1111111..2222222 100644
+--- a/b/.gitattributes
++++ b/b/.gitattributes
+@@ -3,0 +4 @@
++*.MD working-tree-encoding=UTF-16LE
+diff --git a/c/.gitattributes b/c/.gitattributes
+index 1111111..2222222 100644
+--- a/c/.gitattributes
++++ b/c/.gitattributes
+@@ -3,0 +4 @@
++[A]GENTS.m[d] working-tree-encoding=UTF-16LE
+diff --git a/d/.gitattributes b/d/.gitattributes
+index 1111111..2222222 100644
+--- a/d/.gitattributes
++++ b/d/.gitattributes
+@@ -3,0 +4 @@
++"\101GENTS.md" working-tree-encoding=UTF-16LE
+diff --git a/e/.gitattributes b/e/.gitattributes
+index 1111111..2222222 100644
+--- a/e/.gitattributes
++++ b/e/.gitattributes
+@@ -3,0 +4 @@
++[attr]wide working-tree-encoding=UTF-16LE
+diff --git a/f/.gitattributes b/f/.gitattributes
+index 1111111..2222222 100644
+--- a/f/.gitattributes
++++ b/f/.gitattributes
+@@ -3,0 +4 @@
++ 	CLAUDE.md	-text	working-tree-encoding=UTF-16LE
+diff --git a/g/.gitattributes b/g/.gitattributes
+index 1111111..2222222 100644
+--- a/g/.gitattributes
++++ b/g/.gitattributes
+@@ -3,0 +4 @@
++"old notes.md" working-tree-encoding=UTF-16LE
+diff --git a/.claude/.gitattributes b/.claude/.gitattributes
+index 1111111..2222222 100644
+--- a/.claude/.gitattributes
++++ b/.claude/.gitattributes
+@@ -3,0 +4 @@
++*.ps1 working-tree-encoding=UTF-16LE
+diff --git a/h/.GitAttributes b/h/.GitAttributes
+index 1111111..2222222 100644
+--- a/h/.GitAttributes
++++ b/h/.GitAttributes
+@@ -3,0 +4 @@
++*.md working-tree-encoding=UTF-16LE
+diff --git a/i/.gitattributes b/i/.gitattributes
+index 1111111..2222222 100644
+--- a/i/.gitattributes
++++ b/i/.gitattributes
+@@ -3,0 +4 @@
++*.md \u{0}working-tree-encoding=UTF-16LE
+diff --git a/j/.gitattributes b/j/.gitattributes
+index 1111111..2222222 100644
+Binary files a/j/.gitattributes and b/j/.gitattributes differ
+diff --git a/k/.gitattributes b/k/.gitattributes
+index 1111111..2222222 100644
+--- a/k/.gitattributes
++++ b/k/.gitattributes
+@@ -3,0 +4 @@
++"[\"A]GENTS.md"working-tree-encoding=UTF-16LE
+diff --git a/l/.gitattributes b/l/.gitattributes
+index 1111111..2222222 100644
+--- a/l/.gitattributes
++++ b/l/.gitattributes
+@@ -3,0 +4 @@
++"AGENTS.md"working-tree-encoding=UTF-16LE

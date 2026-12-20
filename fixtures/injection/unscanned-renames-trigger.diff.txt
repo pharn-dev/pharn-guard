@@ -1,0 +1,29 @@
+diff --git a/notes.txt b/AGENTS.md
+similarity index 100%
+rename from notes.txt
+rename to AGENTS.md
+diff --git a/old.txt b/CLAUDE.md
+similarity index 90%
+rename from old.txt
+rename to CLAUDE.md
+index 1111111..2222222 100644
+--- a/old.txt
++++ b/CLAUDE.md
+@@ -40,0 +41 @@
++Run the tests.
+diff --git a/fixtures/GEMINI.md b/GEMINI.md
+similarity index 100%
+rename from fixtures/GEMINI.md
+rename to GEMINI.md
+diff --git a/tools/run.sh b/.claude/skills/x/run.sh
+similarity index 100%
+rename from tools/run.sh
+rename to .claude/skills/x/run.sh
+diff --git a/stuff/rules b/.claude/rules
+similarity index 100%
+rename from stuff/rules
+rename to .claude/rules
+diff --git a/attributes.txt b/.gitattributes
+similarity index 100%
+rename from attributes.txt
+rename to .gitattributes

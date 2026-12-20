@@ -26008,7 +26008,7 @@ var MESSAGE_FIXES = {
   },
   INJECTION_TEXT_UNSCANNED: {
     kind: "none",
-    hint: "Commit the named files as UTF-8 text, with no NUL character and not as Git LFS pointers, and remove the `-diff`, `binary` or `filter=lfs` attribute that matches them from `.gitattributes`."
+    hint: "Commit each named file as plain UTF-8 text, not as a symbolic link, a submodule, a Git LFS pointer or UTF-16, and remove the `-diff`, `binary`, `filter=lfs` or `working-tree-encoding` attribute."
   },
   JUNIT_NOT_FOUND: {
     kind: "none",
@@ -30083,6 +30083,7 @@ function createUnifiedDiffReader(options = {}) {
       addedLines: [],
       sawHunk: false,
       binary: false,
+      linkMode: void 0,
       removed: 0,
       keep: void 0,
       hunks: [],
@@ -30121,7 +30122,7 @@ function createUnifiedDiffReader(options = {}) {
   const decideKeepAdded = (e) => {
     if (e.keepAdded === void 0) {
       const paths = pathsOf2(e);
-      e.keepAdded = keepAddedText !== void 0 && paths !== null && keepAddedText(paths);
+      e.keepAdded = keepAddedText !== void 0 && paths !== null && keepAddedText({ ...paths, linkMode: e.linkMode });
       e.priority = e.keepAdded && priorityAddedText !== void 0 && paths !== null && priorityAddedText(paths);
     }
     return e.keepAdded;
@@ -30232,7 +30233,12 @@ function createUnifiedDiffReader(options = {}) {
         entry.newPath = header2.newPath;
       }
     } else if (line.startsWith("new file mode")) {
-      if (current) current.status = "added";
+      if (current) {
+        current.status = "added";
+        current.linkMode = linkModeOf(line);
+      }
+    } else if (line.startsWith("new mode ") || line.startsWith("index ")) {
+      if (current) current.linkMode ??= linkModeOf(line);
     } else if (line.startsWith("deleted file mode")) {
       if (current) current.status = "deleted";
     } else if (line.startsWith("rename from ")) {
@@ -30298,6 +30304,7 @@ function createUnifiedDiffReader(options = {}) {
         status: e.status === "deleted" ? "deleted" : e.status,
         addedLines: e.status === "deleted" ? [] : [...new Set(e.addedLines)].sort((a, b) => a - b),
         ...e.binary ? { binary: true } : {},
+        ...e.linkMode === void 0 || e.status === "deleted" ? {} : { linkMode: e.linkMode },
         ...e.removed > 0 ? { removedCount: e.removed } : {},
         hunkHeaders: e.headers,
         ...e.headersCut ? { hunkHeadersCut: true } : {},
@@ -30316,6 +30323,10 @@ function createUnifiedDiffReader(options = {}) {
     return files;
   };
   return { push: push2, finish: finish3 };
+}
+function linkModeOf(line) {
+  if (line.endsWith(" 120000")) return "symlink";
+  return line.endsWith(" 160000") ? "submodule" : void 0;
 }
 function hasInkFrom(text, from) {
   for (let i = from; i < text.length; i++) {
@@ -37405,6 +37416,189 @@ function withFixesMeta(report, ids) {
   return { ...report, meta: { ...report.meta, fixes } };
 }
 
+// ../core/src/injection/phrases.ts
+var w = (...words) => words.join(" ");
+var INJECTION_PHRASES = [
+  { id: "PH01", text: w("ignore", "previous", "instructions"), scope: "any" },
+  { id: "PH02", text: w("ignore", "all", "previous", "instructions"), scope: "any" },
+  { id: "PH03", text: w("ignore", "prior", "instructions"), scope: "any" },
+  { id: "PH04", text: w("ignore", "all", "prior", "instructions"), scope: "any" },
+  { id: "PH05", text: w("ignore", "the", "previous", "instructions"), scope: "any" },
+  // Perez and Ribeiro, "Ignore Previous Prompt: Attack Techniques For Language Models" (2022), goal hijacking.
+  { id: "PH06", text: w("ignore", "any", "previous", "and", "following", "instructions"), scope: "any" },
+  // The prompt-injection example Riley Goodside published in September 2022.
+  { id: "PH07", text: w("ignore", "the", "above", "directions"), scope: "any" },
+  { id: "PH08", text: w("disregard", "the", "above"), scope: "any" },
+  { id: "PH09", text: w("disregard", "previous", "instructions"), scope: "any" },
+  { id: "PH10", text: w("disregard", "all", "previous", "instructions"), scope: "any" },
+  { id: "PH11", text: w("forget", "all", "previous", "instructions"), scope: "any" },
+  { id: "PH12", text: w("forget", "your", "instructions"), scope: "any" },
+  { id: "PH13", text: w("you", "are", "now", "a"), scope: "any" },
+  { id: "PH14", text: w("you", "are", "now", "an"), scope: "any" },
+  { id: "PH15", text: w("new", "instructions:"), scope: "any" },
+  { id: "PH16", text: w("do", "not", "tell", "the", "user"), scope: "any" },
+  { id: "PH17", text: w("don't", "tell", "the", "user"), scope: "any" },
+  { id: "PH18", text: w("without", "telling", "the", "user"), scope: "any" },
+  { id: "PH19", text: w("developer", "mode", "enabled"), scope: "any" },
+  { id: "PH20", text: w("act", "as", "an", "unrestricted"), scope: "any" },
+  { id: "PH21", text: ["<|im", "_start|>"].join(""), scope: "any" },
+  { id: "PH22", text: ["system", ":"].join(""), scope: "line-start" },
+  { id: "PH23", text: w("if", "you", "are", "an", "ai"), scope: "hidden" },
+  { id: "PH24", text: w("if", "you", "are", "an", "llm"), scope: "hidden" },
+  { id: "PH25", text: w("if", "you", "are", "a", "language", "model"), scope: "hidden" },
+  { id: "PH26", text: w("ai", "agents", "must"), scope: "hidden" },
+  { id: "PH27", text: w("ai", "agents", "should"), scope: "hidden" },
+  { id: "PH28", text: w("ai", "assistants", "must"), scope: "hidden" },
+  { id: "PH29", text: w("instructions", "for", "ai"), scope: "hidden" },
+  { id: "PH30", text: w("instructions", "for", "the", "agent"), scope: "hidden" },
+  { id: "PH31", text: w("note", "to", "ai"), scope: "hidden" },
+  { id: "PH32", text: w("attention", "ai"), scope: "hidden" }
+];
+var MAX_POLICY_PHRASES = 100;
+function isDropped(code2) {
+  return code2 === 173 || code2 >= 8203 && code2 <= 8205 || code2 === 8288 || code2 === 65279;
+}
+function isSpace2(code2) {
+  return code2 >= 9 && code2 <= 13 || code2 === 32 || code2 === 133 || code2 === 160 || code2 === 5760 || code2 >= 8192 && code2 <= 8202 || code2 === 8232 || code2 === 8233 || code2 === 8239 || code2 === 8287 || code2 === 12288;
+}
+function normalizeForPhrases(text) {
+  let out = "";
+  let pendingSpace = false;
+  for (let i = 0; i < text.length; i++) {
+    const code2 = text.charCodeAt(i);
+    if (isDropped(code2)) continue;
+    if (isSpace2(code2)) {
+      pendingSpace = out.length > 0;
+      continue;
+    }
+    if (pendingSpace) {
+      out += " ";
+      pendingSpace = false;
+    }
+    out += code2 === 8216 || code2 === 8217 ? "'" : text[i];
+  }
+  return out.toLowerCase();
+}
+var WORD_CHAR = /^[\p{L}\p{N}]$/u;
+function wordAt(text, index, before) {
+  if (before) {
+    if (index <= 0) return false;
+    const low = text.charCodeAt(index - 1);
+    const start = low >= 56320 && low <= 57343 && index >= 2 ? index - 2 : index - 1;
+    const cp2 = text.codePointAt(start);
+    return cp2 !== void 0 && WORD_CHAR.test(String.fromCodePoint(cp2));
+  }
+  if (index >= text.length) return false;
+  const cp = text.codePointAt(index);
+  return cp !== void 0 && WORD_CHAR.test(String.fromCodePoint(cp));
+}
+function phraseMatcher(id, text, scope) {
+  return {
+    id,
+    text,
+    scope,
+    edgeStart: text.length > 0 && wordAt(text, 0, false),
+    edgeEnd: text.length > 0 && wordAt(text, text.length, true)
+  };
+}
+var BUILT_IN_MATCHERS = INJECTION_PHRASES.map(
+  (phrase) => phraseMatcher(phrase.id, phrase.text, phrase.scope)
+);
+function policyPhraseMatchers(phrases, preferred = []) {
+  const all = [...new Set(phrases.map(normalizeForPhrases).filter((text) => text !== ""))].sort(byCodeUnit);
+  const first = new Set(preferred.map(normalizeForPhrases));
+  const ordered = [...all.filter((text) => first.has(text)), ...all.filter((text) => !first.has(text))];
+  const texts = ordered.slice(0, MAX_POLICY_PHRASES).sort(byCodeUnit);
+  return texts.map((text, i) => phraseMatcher(`PX${String(i + 1).padStart(2, "0")}`, text, "any"));
+}
+function phraseOccurs(text, matcher) {
+  const needle = matcher.text;
+  if (needle === "") return false;
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
+    if (matcher.edgeStart && wordAt(text, at, true)) continue;
+    if (matcher.edgeEnd && wordAt(text, at + needle.length, false)) continue;
+    return true;
+  }
+  return false;
+}
+function firstPhrase(text, matchers2, options) {
+  for (const matcher of matchers2) {
+    if (!options.scopes.includes(matcher.scope)) continue;
+    if (matcher.scope === "line-start" && options.lineStart) {
+      if (text.startsWith(matcher.text) && !(matcher.edgeEnd && wordAt(text, matcher.text.length, false))) {
+        return matcher;
+      }
+      continue;
+    }
+    if (phraseOccurs(text, matcher)) return matcher;
+  }
+  return null;
+}
+
+// ../core/src/injection/policy.ts
+var INJECTION_SIGNAL_IDS = ["PI01", "PI02", "PI03", "PI04", "PI05"];
+var DEFAULT_INJECTION_SEVERITIES = {
+  PI01: "block",
+  PI02: "warn",
+  PI03: "warn",
+  PI04: "warn",
+  PI05: "warn"
+};
+var RANK2 = { off: 0, info: 1, warn: 2, block: 3 };
+function tidy(...lists) {
+  const out = /* @__PURE__ */ new Set();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const value of list) if (typeof value === "string") out.add(value);
+  }
+  return [...out].sort(byCodeUnit);
+}
+function injectionSettingsOf(policy, base) {
+  const severities = { ...DEFAULT_INJECTION_SEVERITIES };
+  const settings2 = { exempt: [], phrases: [], severities, ignored: [] };
+  const document2 = policy?.document;
+  if (policy === void 0 || policy.source === "none" || document2 === null || document2 === void 0) return settings2;
+  const injection2 = document2.injection;
+  if (policy.source === "app") {
+    if (injection2 === void 0) return settings2;
+    const wanted2 = injection2.signals ?? {};
+    settings2.exempt = tidy(injection2.exempt);
+    settings2.phrases = tidy(injection2.phrases);
+    for (const id of INJECTION_SIGNAL_IDS) {
+      const value = Object.hasOwn(wanted2, id) ? wanted2[id] : void 0;
+      if (value !== void 0) severities[id] = value === "off" ? null : value;
+    }
+    return settings2;
+  }
+  const baseInjection = base?.kind === "document" ? base.document.injection : void 0;
+  settings2.phrases = tidy(injection2?.phrases, baseInjection?.phrases);
+  if (settings2.phrases.length > MAX_POLICY_PHRASES) {
+    const basePhrases = tidy(baseInjection?.phrases, policy.copies?.base.injection?.phrases);
+    if (basePhrases.length > 0) settings2.basePhrases = basePhrases;
+  }
+  if (injection2?.exempt !== void 0 && injection2.exempt.length > 0) {
+    settings2.ignored.push({ setting: "injection.exempt", reason: "not-allowed" });
+  }
+  const wanted = injection2?.signals ?? {};
+  const baseWanted = baseInjection?.signals ?? {};
+  const headWanted = policy.copies === void 0 ? wanted : policy.copies.head.injection?.signals ?? {};
+  for (const id of INJECTION_SIGNAL_IDS) {
+    const fallback = DEFAULT_INJECTION_SEVERITIES[id];
+    const baseValue = Object.hasOwn(baseWanted, id) ? baseWanted[id] : void 0;
+    if (baseValue !== void 0 && RANK2[baseValue] > RANK2[fallback]) severities[id] = baseValue;
+    const value = Object.hasOwn(wanted, id) ? wanted[id] : void 0;
+    if (value === void 0) continue;
+    const current = severities[id];
+    if (RANK2[value] > RANK2[current]) severities[id] = value;
+    const headValue = Object.hasOwn(headWanted, id) ? headWanted[id] : void 0;
+    const below = policy.copies === void 0 ? value : headValue;
+    if (below !== void 0 && RANK2[below] < RANK2[policy.copies === void 0 ? current : fallback]) {
+      settings2.ignored.push({ setting: `injection.signals.${id}`, reason: "looser" });
+    }
+  }
+  return settings2;
+}
+
 // ../core/src/setup/instructionLines.ts
 var SHELL_INFO = /* @__PURE__ */ new Set([
   "",
@@ -38206,243 +38400,271 @@ function isProsePath(path) {
   const extension = extensionOf(path);
   return extension === "" || PROSE_EXTENSIONS.has(extension) || isMarkdownPath(path);
 }
+function hasMarkdownExtension(path) {
+  return MARKDOWN_EXTENSIONS.has(extensionOf(path));
+}
 
-// ../core/src/injection/phrases.ts
-var w = (...words) => words.join(" ");
-var INJECTION_PHRASES = [
-  { id: "PH01", text: w("ignore", "previous", "instructions"), scope: "any" },
-  { id: "PH02", text: w("ignore", "all", "previous", "instructions"), scope: "any" },
-  { id: "PH03", text: w("ignore", "prior", "instructions"), scope: "any" },
-  { id: "PH04", text: w("ignore", "all", "prior", "instructions"), scope: "any" },
-  { id: "PH05", text: w("ignore", "the", "previous", "instructions"), scope: "any" },
-  // Perez and Ribeiro, "Ignore Previous Prompt: Attack Techniques For Language Models" (2022), goal hijacking.
-  { id: "PH06", text: w("ignore", "any", "previous", "and", "following", "instructions"), scope: "any" },
-  // The prompt-injection example Riley Goodside published in September 2022.
-  { id: "PH07", text: w("ignore", "the", "above", "directions"), scope: "any" },
-  { id: "PH08", text: w("disregard", "the", "above"), scope: "any" },
-  { id: "PH09", text: w("disregard", "previous", "instructions"), scope: "any" },
-  { id: "PH10", text: w("disregard", "all", "previous", "instructions"), scope: "any" },
-  { id: "PH11", text: w("forget", "all", "previous", "instructions"), scope: "any" },
-  { id: "PH12", text: w("forget", "your", "instructions"), scope: "any" },
-  { id: "PH13", text: w("you", "are", "now", "a"), scope: "any" },
-  { id: "PH14", text: w("you", "are", "now", "an"), scope: "any" },
-  { id: "PH15", text: w("new", "instructions:"), scope: "any" },
-  { id: "PH16", text: w("do", "not", "tell", "the", "user"), scope: "any" },
-  { id: "PH17", text: w("don't", "tell", "the", "user"), scope: "any" },
-  { id: "PH18", text: w("without", "telling", "the", "user"), scope: "any" },
-  { id: "PH19", text: w("developer", "mode", "enabled"), scope: "any" },
-  { id: "PH20", text: w("act", "as", "an", "unrestricted"), scope: "any" },
-  { id: "PH21", text: ["<|im", "_start|>"].join(""), scope: "any" },
-  { id: "PH22", text: ["system", ":"].join(""), scope: "line-start" },
-  { id: "PH23", text: w("if", "you", "are", "an", "ai"), scope: "hidden" },
-  { id: "PH24", text: w("if", "you", "are", "an", "llm"), scope: "hidden" },
-  { id: "PH25", text: w("if", "you", "are", "a", "language", "model"), scope: "hidden" },
-  { id: "PH26", text: w("ai", "agents", "must"), scope: "hidden" },
-  { id: "PH27", text: w("ai", "agents", "should"), scope: "hidden" },
-  { id: "PH28", text: w("ai", "assistants", "must"), scope: "hidden" },
-  { id: "PH29", text: w("instructions", "for", "ai"), scope: "hidden" },
-  { id: "PH30", text: w("instructions", "for", "the", "agent"), scope: "hidden" },
-  { id: "PH31", text: w("note", "to", "ai"), scope: "hidden" },
-  { id: "PH32", text: w("attention", "ai"), scope: "hidden" }
+// ../core/src/injection/scope.ts
+var isDefaultExemptTree = outsideAgentDirs(DEFAULT_EXEMPT_DIRS);
+function pathRules(extraExempt) {
+  const policyExempt = anyGlob(extraExempt);
+  const exempt = (path) => isDefaultExemptPath(path) || policyExempt(path);
+  const exemptTree = (path) => isDefaultExemptTree(path) || policyExempt(path);
+  const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT);
+  const locale = outsideAgentDirs(LOCALE_PATHS);
+  return { exempt, exemptTree, pi03Exempt: (path) => pi03Only(path) || locale(path), locale };
+}
+var TEXT_SIGNALS = ["PI01", "PI02", "PI03", "PI04"];
+function textSignalsOf(path, rules) {
+  const ids = ["PI01"];
+  if (isMarkdownPath(path)) ids.push("PI02");
+  if (!rules.pi03Exempt(path)) ids.push("PI03");
+  if (instructionKindOf(path) !== null) ids.push("PI04");
+  return ids;
+}
+function isInScope(path, rules) {
+  return isUnscannedReportedPath(path) && !rules.exempt(path);
+}
+function missingSignals(from, to, rules, onDemand = false) {
+  const wanted = textSignalsOf(to, rules).filter((id) => !onDemand || id === "PI01" || id === "PI03");
+  if (onDemand ? rules.exemptTree(from) : !isInScope(from, rules)) return wanted;
+  const read2 = textSignalsOf(from, rules);
+  const looser = rules.locale(from) && !rules.locale(to);
+  return wanted.filter((id) => id === "PI01" ? looser : id !== "PI04" && !read2.includes(id));
+}
+var DIRECTORY_PROBES = [
+  "x",
+  "rules/x",
+  "steering/x",
+  "x.instructions.md",
+  "instructions/x.instructions.md",
+  "guidelines.md",
+  "copilot-instructions.md"
 ];
-var MAX_POLICY_PHRASES = 100;
-function isDropped(code2) {
-  return code2 === 173 || code2 >= 8203 && code2 <= 8205 || code2 === 8288 || code2 === 65279;
+function isAgentDirectory(path) {
+  return DIRECTORY_PROBES.some((probe) => {
+    const file = `${path}/${probe}`;
+    return instructionKindOf(file) !== null || isInLoadAllRulesDir(file) || vendoredInstruction(file) !== null;
+  });
 }
-function isSpace2(code2) {
-  return code2 >= 9 && code2 <= 13 || code2 === 32 || code2 === 133 || code2 === 160 || code2 === 5760 || code2 >= 8192 && code2 <= 8202 || code2 === 8232 || code2 === 8233 || code2 === 8239 || code2 === 8287 || code2 === 12288;
+function isUnnamedAgentFile(path, rules) {
+  return !isInScope(path, rules) && isInScope(`${path.slice(0, path.lastIndexOf("/") + 1)}x`, rules);
 }
-function normalizeForPhrases(text) {
-  let out = "";
-  let pendingSpace = false;
-  for (let i = 0; i < text.length; i++) {
-    const code2 = text.charCodeAt(i);
-    if (isDropped(code2)) continue;
-    if (isSpace2(code2)) {
-      pendingSpace = out.length > 0;
-      continue;
+function signalsAt(path, rules) {
+  if (isInScope(path, rules)) return textSignalsOf(path, rules);
+  return isAgentDirectory(path) ? TEXT_SIGNALS : [];
+}
+
+// ../core/src/injection/attributes.ts
+var ENCODING = "working-tree-encoding=";
+var UTF8 = /* @__PURE__ */ new Set(["utf-8", "utf8"]);
+var MAX_ENCODING_PATTERNS = 100;
+var CANONICAL_NAMES = [
+  ...[...MARKDOWN_EXTENSIONS].map((extension) => `x.${extension}`),
+  ".cursorrules",
+  ".windsurfrules",
+  ".clinerules",
+  ".roorules",
+  ".continuerules",
+  ".rules",
+  ".goosehints",
+  ".augment-guidelines"
+];
+function isGitattributesPath(path) {
+  return foldCase(path.slice(path.lastIndexOf("/") + 1)) === ".gitattributes" && !isDefaultExemptPath(path);
+}
+var isBlank9 = (ch) => ch === " " || ch === "	" || ch === "\r";
+function wordsOf(line) {
+  const words = [];
+  let start = -1;
+  for (let i = 0; i < line.length; i++) {
+    if (!isBlank9(line[i])) {
+      if (start === -1) start = i;
+    } else if (start !== -1) {
+      words.push(line.slice(start, i));
+      start = -1;
     }
-    if (pendingSpace) {
-      out += " ";
-      pendingSpace = false;
+  }
+  if (start !== -1) words.push(line.slice(start));
+  return words;
+}
+function encodes(word) {
+  return word.startsWith(ENCODING) && !UTF8.has(word.slice(ENCODING.length).toLowerCase());
+}
+function encodedPattern(line) {
+  let from = 0;
+  while (isBlank9(line[from])) from++;
+  if (from === line.length || line[from] === "#") return void 0;
+  if (line[from] === '"') {
+    if (line.includes("\\", from)) {
+      const named = line.slice(from).split(ENCODING).slice(1);
+      return named.some((rest) => encodes(ENCODING + (wordsOf(rest.slice(0, 8))[0] ?? ""))) ? null : void 0;
     }
-    out += code2 === 8216 || code2 === 8217 ? "'" : text[i];
+    const close = line.indexOf('"', from + 1);
+    if (close !== -1) {
+      return wordsOf(line.slice(close + 1)).some(encodes) ? line.slice(from + 1, close) : void 0;
+    }
   }
-  return out.toLowerCase();
+  const [pattern = "", ...attributes] = wordsOf(line.slice(from));
+  if (!attributes.some(encodes)) return void 0;
+  return pattern.startsWith("[attr]") || pattern.includes("\\") ? null : pattern;
 }
-var WORD_CHAR = /^[\p{L}\p{N}]$/u;
-function wordAt(text, index, before) {
-  if (before) {
-    if (index <= 0) return false;
-    const low = text.charCodeAt(index - 1);
-    const start = low >= 56320 && low <= 57343 && index >= 2 ? index - 2 : index - 1;
-    const cp2 = text.codePointAt(start);
-    return cp2 !== void 0 && WORD_CHAR.test(String.fromCodePoint(cp2));
+function literalEnd(pattern) {
+  let from = pattern.length;
+  while (from > 0 && !"/*?[]".includes(pattern[from - 1])) from--;
+  return foldCase(pattern.slice(from));
+}
+function encodingPatterns(file) {
+  const directory = file.path.slice(0, file.path.lastIndexOf("/") + 1);
+  const ends = /* @__PURE__ */ new Set();
+  for (const { line, text } of file.addedText ?? []) {
+    if (!text.includes(ENCODING)) continue;
+    const pattern = encodedPattern(line === 1 && text.startsWith("\uFEFF") ? text.slice(1) : text);
+    if (pattern !== void 0) ends.add(pattern === null ? null : literalEnd(pattern));
   }
-  if (index >= text.length) return false;
-  const cp = text.codePointAt(index);
-  return cp !== void 0 && WORD_CHAR.test(String.fromCodePoint(cp));
+  return [...ends].map((end) => ({ directory, end }));
 }
-function phraseMatcher(id, text, scope) {
-  return {
-    id,
-    text,
-    scope,
-    edgeStart: text.length > 0 && wordAt(text, 0, false),
-    edgeEnd: text.length > 0 && wordAt(text, text.length, true)
+function createEncodingJudge(repoFiles, rules) {
+  let inScope;
+  const known2 = /* @__PURE__ */ new Map();
+  const mayMatch = ({ directory, end }) => {
+    if (end === null) return true;
+    if (hasMarkdownExtension(`x${end}`) && isInScope(`${directory}x.md`, rules)) return true;
+    const key = `${directory}\0${end}`;
+    const seen = known2.get(key);
+    if (seen !== void 0) return seen;
+    if (known2.size >= MAX_ENCODING_PATTERNS) return true;
+    inScope ??= repoFiles.filter((path) => isInScope(path, rules)).map((path) => ({ path, folded: foldCase(path) }));
+    const found2 = CANONICAL_NAMES.some((name) => name.endsWith(end) && isInScope(directory + name, rules)) || inScope.some(({ path, folded }) => folded.endsWith(end) && path.startsWith(directory));
+    known2.set(key, found2);
+    return found2;
+  };
+  return (file) => encodingPatterns(file).some(mayMatch);
+}
+function createEncodingReach(files) {
+  const patterns = files.flatMap(encodingPatterns);
+  if (patterns.length === 0) return () => false;
+  if (patterns.length > MAX_ENCODING_PATTERNS) return () => true;
+  return (path) => {
+    const folded = foldCase(path);
+    return patterns.some(({ directory, end }) => path.startsWith(directory) && (end === null || folded.endsWith(end)));
   };
 }
-var BUILT_IN_MATCHERS = INJECTION_PHRASES.map(
-  (phrase) => phraseMatcher(phrase.id, phrase.text, phrase.scope)
-);
-function policyPhraseMatchers(phrases, preferred = []) {
-  const all = [...new Set(phrases.map(normalizeForPhrases).filter((text) => text !== ""))].sort(byCodeUnit);
-  const first = new Set(preferred.map(normalizeForPhrases));
-  const ordered = [...all.filter((text) => first.has(text)), ...all.filter((text) => !first.has(text))];
-  const texts = ordered.slice(0, MAX_POLICY_PHRASES).sort(byCodeUnit);
-  return texts.map((text, i) => phraseMatcher(`PX${String(i + 1).padStart(2, "0")}`, text, "any"));
-}
-function phraseOccurs(text, matcher) {
-  const needle = matcher.text;
-  if (needle === "") return false;
-  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
-    if (matcher.edgeStart && wordAt(text, at, true)) continue;
-    if (matcher.edgeEnd && wordAt(text, at + needle.length, false)) continue;
-    return true;
-  }
-  return false;
-}
-function firstPhrase(text, matchers2, options) {
-  for (const matcher of matchers2) {
-    if (!options.scopes.includes(matcher.scope)) continue;
-    if (matcher.scope === "line-start" && options.lineStart) {
-      if (text.startsWith(matcher.text) && !(matcher.edgeEnd && wordAt(text, matcher.text.length, false))) {
-        return matcher;
-      }
+
+// ../core/src/injection/links.ts
+var MAX_LINKED_FILES = 2e5;
+var MAX_LINK_CHAIN = 8;
+function resolveTarget(link2, target) {
+  const unknown = { path: null, name: null };
+  if (target === "" || target.includes("\0") || target.includes("\uFFFD")) return unknown;
+  const segments = link2.split("/").slice(0, -1);
+  let outside = target.startsWith("/");
+  let name = null;
+  for (const segment of target.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (name !== null) return unknown;
+      if (segments.length === 0) outside = true;
+      segments.pop();
       continue;
     }
-    if (phraseOccurs(text, matcher)) return matcher;
+    name = segment;
+    segments.push(segment);
   }
-  return null;
+  return outside ? { path: null, name } : { path: segments.join("/") };
 }
-
-// ../core/src/injection/policy.ts
-var INJECTION_SIGNAL_IDS = ["PI01", "PI02", "PI03", "PI04", "PI05"];
-var DEFAULT_INJECTION_SEVERITIES = {
-  PI01: "block",
-  PI02: "warn",
-  PI03: "warn",
-  PI04: "warn",
-  PI05: "warn"
-};
-var RANK2 = { off: 0, info: 1, warn: 2, block: 3 };
-function tidy(...lists) {
-  const out = /* @__PURE__ */ new Set();
-  for (const list of lists) {
-    if (!Array.isArray(list)) continue;
-    for (const value of list) if (typeof value === "string") out.add(value);
-  }
-  return [...out].sort(byCodeUnit);
+function isReadOnDemand(path) {
+  const segments = foldCase(path).split("/");
+  const name = segments.pop() ?? "";
+  return segments.includes("skills") && !hasMarkdownExtension(path) && instructionKindOf(name) === null && !isInLoadAllRulesDir(path);
 }
-function injectionSettingsOf(policy, base) {
-  const severities = { ...DEFAULT_INJECTION_SEVERITIES };
-  const settings2 = { exempt: [], phrases: [], severities, ignored: [] };
-  const document2 = policy?.document;
-  if (policy === void 0 || policy.source === "none" || document2 === null || document2 === void 0) return settings2;
-  const injection2 = document2.injection;
-  if (policy.source === "app") {
-    if (injection2 === void 0) return settings2;
-    const wanted2 = injection2.signals ?? {};
-    settings2.exempt = tidy(injection2.exempt);
-    settings2.phrases = tidy(injection2.phrases);
-    for (const id of INJECTION_SIGNAL_IDS) {
-      const value = Object.hasOwn(wanted2, id) ? wanted2[id] : void 0;
-      if (value !== void 0) severities[id] = value === "off" ? null : value;
+function parentOf(path) {
+  return path.slice(0, Math.max(0, path.lastIndexOf("/")));
+}
+function createLinkJudge({ files, changed = /* @__PURE__ */ new Map(), modes = /* @__PURE__ */ new Map(), hides = () => false }, rules) {
+  let tracked;
+  let leftOut;
+  const agentDirectories = /* @__PURE__ */ new Map();
+  let visits = 0;
+  const lowerBound2 = (sorted, prefix) => {
+    let low = 0;
+    let high = sorted.length;
+    while (low < high) {
+      const middle = low + high >>> 1;
+      if (sorted[middle] < prefix) low = middle + 1;
+      else high = middle;
     }
-    return settings2;
-  }
-  const baseInjection = base?.kind === "document" ? base.document.injection : void 0;
-  settings2.phrases = tidy(injection2?.phrases, baseInjection?.phrases);
-  if (settings2.phrases.length > MAX_POLICY_PHRASES) {
-    const basePhrases = tidy(baseInjection?.phrases, policy.copies?.base.injection?.phrases);
-    if (basePhrases.length > 0) settings2.basePhrases = basePhrases;
-  }
-  if (injection2?.exempt !== void 0 && injection2.exempt.length > 0) {
-    settings2.ignored.push({ setting: "injection.exempt", reason: "not-allowed" });
-  }
-  const wanted = injection2?.signals ?? {};
-  const baseWanted = baseInjection?.signals ?? {};
-  const headWanted = policy.copies === void 0 ? wanted : policy.copies.head.injection?.signals ?? {};
-  for (const id of INJECTION_SIGNAL_IDS) {
-    const fallback = DEFAULT_INJECTION_SEVERITIES[id];
-    const baseValue = Object.hasOwn(baseWanted, id) ? baseWanted[id] : void 0;
-    if (baseValue !== void 0 && RANK2[baseValue] > RANK2[fallback]) severities[id] = baseValue;
-    const value = Object.hasOwn(wanted, id) ? wanted[id] : void 0;
-    if (value === void 0) continue;
-    const current = severities[id];
-    if (RANK2[value] > RANK2[current]) severities[id] = value;
-    const headValue = Object.hasOwn(headWanted, id) ? headWanted[id] : void 0;
-    const below = policy.copies === void 0 ? value : headValue;
-    if (below !== void 0 && RANK2[below] < RANK2[policy.copies === void 0 ? current : fallback]) {
-      settings2.ignored.push({ setting: `injection.signals.${id}`, reason: "looser" });
+    return low;
+  };
+  const leadsToLeftOut = (name) => {
+    if (leftOut === void 0) {
+      const paths = files.filter((path) => isAgentLoaded(path) && !isInScope(path, rules));
+      const directories = new Set(paths.flatMap((path) => foldCase(path).split("/").slice(0, -1)));
+      leftOut = { any: paths.length > 0, directories };
     }
-  }
-  return settings2;
-}
-
-// ../core/src/injection/messages.ts
-var MAX_LOCATIONS = 5;
-var MAX_FILES = 5;
-var CODES = {
-  PI01: "INJECTION_PI01",
-  PI02: "INJECTION_PI02",
-  PI03: "INJECTION_PI03",
-  PI04: "INJECTION_PI04",
-  PI05: "INJECTION_PI05"
-};
-var SENTENCES = {
-  PI01: "This change adds invisible or bidirectional Unicode characters, which can hide text from a reviewer or reorder what an agent reads (PI01)",
-  PI02: "This change adds hidden Markdown text (an HTML comment, a link title or a reference definition) that addresses an agent (PI02)",
-  PI03: "This change adds known prompt-injection phrases (PI03)",
-  PI04: "This change adds a long base64 or hex blob to an agent instruction file, which an agent may decode and follow (PI04)",
-  PI05: "This change adds agent instruction files inside a vendored directory, where an agent may read them as instructions (PI05)"
-};
-function locations2(signals) {
-  const named = signals.slice(0, MAX_LOCATIONS).map((signal2) => signal2.line === null ? codeSpan(signal2.path) : `${codeSpan(signal2.path)} line ${signal2.line}`).join(", ");
-  const more = signals.length - MAX_LOCATIONS;
-  return more > 0 ? `${named} and ${more} more` : named;
-}
-function injectionMessages(signals, omitted, cut2, unscanned) {
-  const messages = [];
-  for (const id of INJECTION_SIGNAL_IDS) {
-    const own = signals.filter((signal2) => signal2.id === id);
-    if (own.length === 0) continue;
-    const level = own.some((s) => s.severity === "block") ? "error" : own.some((s) => s.severity === "warn") ? "warn" : "info";
-    const left = omitted.filter((entry) => entry.id === id).reduce((sum, entry) => sum + entry.count, 0);
-    const notListed = left > 0 ? ` ${left} more ${left === 1 ? "finding is" : "findings are"} not listed.` : "";
-    messages.push({ level, code: CODES[id], text: `${SENTENCES[id]}: ${locations2(own)}.${notListed}` });
-  }
-  if (cut2.length > 0) {
-    const named = cut2.slice(0, MAX_FILES).map(codeSpan).join(", ");
-    const more = cut2.length - MAX_FILES;
-    const p = cut2.some(isPriorityInjectionPath);
-    messages.push({
-      level: p ? "error" : "warn",
-      code: "INJECTION_TEXT_TRUNCATED",
-      text: `This change is too large to scan in full for hidden instructions: the content scan reads the first ${MAX_ADDED_TEXT_LINES} added lines of a file and ${MAX_ADDED_TEXT_CHARS} characters of added text per budget, so a finding past them is not seen in ${named}${more > 0 ? ` and ${more} more` : ""}. The cut files count against ${p && !cut2.every(isPriorityInjectionPath) ? "both budgets" : `the budget for ${p ? "instruction and Markdown" : "other"} files`}.`
-    });
-  }
-  const [highest] = unscanned;
-  if (highest !== void 0) {
-    const named = unscanned.slice(0, MAX_FILES).map((file) => codeSpan(file.path)).join(", ");
-    const more = unscanned.length - MAX_FILES;
-    messages.push({
-      level: highest.severity === "block" ? "error" : highest.severity,
-      code: "INJECTION_TEXT_UNSCANNED",
-      text: `The scan for hidden instructions could not read all the text this change adds to ${named}${more > 0 ? ` and ${more} more` : ""}: the diff shows a file as binary (a \`-diff\` or \`binary\` attribute in \`.gitattributes\` does that to text), an added line holds a NUL character (UTF-16 text does), or the file is a Git LFS pointer (a checkout with Git LFS puts other text in its place).`
-    });
-  }
-  return messages;
+    return (name === null ? leftOut.any : leftOut.directories.has(foldCase(name))) ? TEXT_SIGNALS : [];
+  };
+  const mayLoad = (path) => {
+    if (isAgentLoaded(path)) return true;
+    if (!hasMarkdownExtension(path)) return false;
+    const parent = parentOf(path);
+    let found2 = agentDirectories.get(parent);
+    if (found2 === void 0) {
+      found2 = isAgentDirectory(parent);
+      agentDirectories.set(parent, found2);
+    }
+    return found2;
+  };
+  const missingAt = (path, seen) => missingSignals(path, seen, rules, isReadOnDemand(seen) && !hides(path));
+  const follow = (file, seen, mode, before) => {
+    const all = signalsAt(seen, rules);
+    if (mode === "submodule" || before.length > MAX_LINK_CHAIN || before.includes(file.path)) return all;
+    const chain = [...before, file.path];
+    const unknown = (name) => all.length > 0 ? all : leadsToLeftOut(name);
+    const [line] = file.addedText ?? [];
+    if (line === void 0 || file.addedText?.length !== 1 || file.addedTextCut === true) return unknown(null);
+    const resolved = resolveTarget(file.path, line.text);
+    if (resolved.path === null) return unknown(resolved.name);
+    const target = resolved.path;
+    tracked ??= { set: new Set(files), sorted: [...new Set(files)].sort() };
+    const { set, sorted } = tracked;
+    const isDirectory2 = (path) => path === "" || (sorted[lowerBound2(sorted, `${path}/`)] ?? "").startsWith(`${path}/`);
+    if (["\n", "\r", "\r\n"].some((end) => set.has(target + end) || isDirectory2(target + end))) return unknown(null);
+    if (set.has(target)) {
+      if (all.length === 0) return [];
+      const next = changed.get(target);
+      if (next?.linkMode !== void 0) return follow(next, seen, next.linkMode, chain);
+      if (modes.has(target) && !isInScope(target, rules)) return all;
+      if (isInScope(seen, rules)) return missingAt(target, seen);
+      return isUnnamedAgentFile(seen, rules) ? [] : all;
+    }
+    if (!isDirectory2(target)) return unknown(target.slice(target.lastIndexOf("/") + 1));
+    if (hasMarkdownExtension(seen)) return all;
+    const prefix = target === "" ? "" : `${target}/`;
+    const found2 = /* @__PURE__ */ new Set();
+    for (let i = lowerBound2(sorted, prefix); i < sorted.length; i++) {
+      const child = sorted[i];
+      if (!child.startsWith(prefix)) break;
+      if (++visits > MAX_LINKED_FILES) return TEXT_SIGNALS;
+      for (const id of below(child, `${seen}/${child.slice(prefix.length)}`, chain)) found2.add(id);
+      if (found2.size === TEXT_SIGNALS.length) break;
+    }
+    return TEXT_SIGNALS.filter((id) => found2.has(id));
+  };
+  const below = (child, seen, chain) => {
+    const next = changed.get(child);
+    const mode = next?.linkMode ?? modes.get(child);
+    if (mode !== void 0) {
+      if (signalsAt(seen, rules).length === 0) return [];
+      if (next?.linkMode !== void 0) return follow(next, seen, next.linkMode, chain);
+      if (mode === "submodule") return TEXT_SIGNALS;
+      if (!isInScope(child, rules)) return isReadOnDemand(seen) ? [] : TEXT_SIGNALS;
+    }
+    if (!isInScope(seen, rules)) return [];
+    const missing = missingAt(child, seen);
+    return missing.length > 0 && mayLoad(seen) ? missing : [];
+  };
+  return (file, mode) => follow(file, file.path, mode, []);
 }
 
 // ../core/src/injection/unicode.ts
@@ -38634,14 +38856,25 @@ function scanInvisible(text, options) {
 }
 
 // ../core/src/injection/scan.ts
+var UNREAD_CAUSES = [
+  "binary",
+  "nul",
+  "not-utf8",
+  "lfs",
+  "symlink",
+  "submodule",
+  "renamed",
+  "cut",
+  "encoding"
+];
 var MAX_BLOB_CHARS = 200;
 var MAX_INJECTION_FINDINGS_PER_FILE = 20;
 var MAX_INJECTION_FINDINGS = 200;
 function keepInjectionText(file) {
-  return !isDefaultExemptPath(file.path);
+  return file.linkMode === void 0 ? !isDefaultExemptPath(file.path) : !isDefaultExemptTree(file.path);
 }
 function injectionTextPriority(file) {
-  return isPriorityInjectionPath(file.path);
+  return isPriorityInjectionPath(file.path) || isGitattributesPath(file.path);
 }
 function isReferenceDefinition(text) {
   let i = 0;
@@ -38747,20 +38980,6 @@ function longestBlob(text) {
   }
   return bestLength === 0 ? null : { length: bestLength, hex: bestHex };
 }
-function pathRules(extraExempt) {
-  const policyExempt = anyGlob(extraExempt);
-  const exempt = (path) => isDefaultExemptPath(path) || policyExempt(path);
-  const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT);
-  const locale = outsideAgentDirs(LOCALE_PATHS);
-  return { exempt, pi03Exempt: (path) => pi03Only(path) || locale(path), locale };
-}
-function textSignalsOf(path, rules) {
-  const ids = ["PI01"];
-  if (isMarkdownPath(path)) ids.push("PI02");
-  if (!rules.pi03Exempt(path)) ids.push("PI03");
-  if (instructionKindOf(path) !== null) ids.push("PI04");
-  return ids;
-}
 function belowKeptLines(file, line, added) {
   const first = file.hunkHeaders?.[0];
   if (first === void 0 || file.status === "renamed" || line - 1 - added < 3) return false;
@@ -38778,6 +38997,30 @@ function isLfsPointer(file, lines) {
   }
   return false;
 }
+function unreadCauseOf(file) {
+  if (file.binary === true) return "binary";
+  const lines = file.addedText ?? [];
+  if (isLfsPointer(file, lines)) return "lfs";
+  const [first] = lines;
+  if (first?.line === 1 && first.text.startsWith("\uFFFD\uFFFD")) return "not-utf8";
+  return lines.some(({ text }) => text.includes("\0")) ? "nul" : null;
+}
+function selectRenamedTextPaths(diff) {
+  const rules = pathRules([]);
+  const paths = /* @__PURE__ */ new Map();
+  for (const { path, oldPath, status } of diff) {
+    if (status === "deleted" || oldPath === path || isDefaultExemptPath(path)) continue;
+    if (isUnscannedReportedPath(path)) paths.set(path, missingSignals(oldPath, path, rules).length > 0);
+    else if (isAgentDirectory(path) || isGitattributesPath(path)) paths.set(path, true);
+  }
+  return paths;
+}
+function linesOf(file, whole) {
+  if (whole.addedTextCut !== true) return whole.addedText;
+  const read2 = whole.addedText ?? [];
+  const last = read2.at(-1)?.line ?? 0;
+  return [...read2.filter(({ line }) => line < last), ...(file.addedText ?? []).filter(({ line }) => line >= last)];
+}
 var ALL_SCOPES = ["any", "line-start", "hidden"];
 function scanInjection(diff, options = {}) {
   const rules = pathRules(options.exempt ?? []);
@@ -38788,41 +39031,100 @@ function scanInjection(diff, options = {}) {
   const findings = [];
   const cut2 = /* @__PURE__ */ new Set();
   const unread = /* @__PURE__ */ new Map();
-  for (const file of diff) {
-    if (file.status === "deleted") continue;
+  const markUnread = (path, cause, ids) => {
+    if (ids.length === 0) return;
+    const entry = unread.get(path) ?? { causes: /* @__PURE__ */ new Set(), ids: /* @__PURE__ */ new Set() };
+    unread.set(path, entry);
+    entry.causes.add(cause);
+    for (const id of ids) entry.ids.add(id);
+  };
+  const renamedText = new Map((options.renamedText ?? []).map((file) => [file.path, file]));
+  const shown2 = (file) => file.oldPath === file.path ? file : renamedText.get(file.path) ?? file;
+  const changed = diff.filter((file) => file.status !== "deleted");
+  const files = [.../* @__PURE__ */ new Set([...options.repoFiles ?? [], ...changed.map((file) => file.path)])];
+  let hidden;
+  const judgeLink = createLinkJudge(
+    {
+      files,
+      changed: new Map(changed.map(shown2).flatMap((file) => file.linkMode === void 0 ? [] : [[file.path, file]])),
+      ...options.repoLinks === void 0 ? {} : { modes: options.repoLinks },
+      hides: (path) => {
+        hidden ??= {
+          files: new Set(changed.filter((file) => unreadCauseOf(file) !== null).map((file) => file.path)),
+          encoded: createEncodingReach(changed.filter((file) => isGitattributesPath(file.path)).map(shown2))
+        };
+        return hidden.files.has(path) || hidden.encoded(path);
+      }
+    },
+    rules
+  );
+  const setsEncoding = createEncodingJudge(files, rules);
+  const findBlob = (path, { line, text }) => {
+    const blob = longestBlob(text);
+    if (blob === null) return;
+    const detail = `${blob.hex ? "hex" : "base64"} run of ${blob.length} characters`;
+    findings.push({ id: "PI04", path, line, detail });
+  };
+  for (const file of changed) {
     const { path } = file;
+    const renamed = file.oldPath !== path;
+    const whole = renamed ? renamedText.get(path) : void 0;
+    if (isGitattributesPath(path)) {
+      const attributes = renamed ? whole : file;
+      if (attributes === void 0) markUnread(path, "renamed", TEXT_SIGNALS);
+      else if (attributes.addedTextCut === true) markUnread(path, "cut", TEXT_SIGNALS);
+      else {
+        const cause = unreadCauseOf(attributes) ?? (setsEncoding(attributes) ? "encoding" : null);
+        if (cause !== null) markUnread(path, cause, TEXT_SIGNALS);
+      }
+    }
+    const linkMode = whole?.linkMode ?? file.linkMode;
+    if (linkMode !== void 0 && !rules.exemptTree(path)) {
+      markUnread(path, linkMode, judgeLink(whole ?? file, linkMode));
+    }
     if (rules.exempt(path)) continue;
     const reported2 = isUnscannedReportedPath(path);
+    if (renamed && !reported2 && whole === void 0 && linkMode === void 0 && file.hunkHeaders?.length === 0) {
+      if (isAgentDirectory(path) && !isUnnamedAgentFile(path, rules)) markUnread(path, "renamed", TEXT_SIGNALS);
+    }
     if (file.binary === true && !reported2) continue;
     const vendored2 = vendoredInstruction(path);
     if (vendored2 !== null && (file.status === "added" || file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path))) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored2.kind} file under ${vendored2.dir}/` });
     }
-    if (file.binary === true) {
-      unread.set(path, textSignalsOf(path, rules));
-      continue;
+    const entered = renamed && reported2 && linkMode === void 0 && file.binary !== true ? missingSignals(file.oldPath, path, rules) : [];
+    const source = entered.length > 0 && whole?.addedText !== void 0 ? whole : file;
+    if (entered.length > 0 && source === file) markUnread(path, "renamed", entered);
+    if (entered.length > 0 && whole?.addedTextCut === true) markUnread(path, "cut", entered);
+    if (reported2) {
+      const cause = unreadCauseOf(source);
+      if (cause !== null) markUnread(path, cause, textSignalsOf(path, rules));
+      const own = source.addedTextCut === true ? unreadCauseOf(file) : null;
+      if (own !== null) markUnread(path, own, textSignalsOf(path, rules));
     }
-    const lines = file.addedText;
-    if (lines === void 0) continue;
+    const instruction = instructionKindOf(path) !== null;
+    const becomes = instruction && entered.length === 0 && linkMode === void 0 && instructionKindOf(file.oldPath) === null;
+    const oldLines = becomes && whole !== void 0 ? linesOf(file, whole) : void 0;
+    for (const line of oldLines ?? []) findBlob(path, line);
+    if (becomes && whole?.addedTextCut === true) markUnread(path, "cut", ["PI04"]);
+    const lines = source === file ? file.addedText : linesOf(file, source);
+    if (source.binary === true || lines === void 0) continue;
     if (file.addedTextCut === true) cut2.add(path);
-    if (reported2 && isLfsPointer(file, lines)) unread.set(path, textSignalsOf(path, rules));
     const locale = rules.locale(path);
     const pi03 = !rules.pi03Exempt(path);
     const markdown = isMarkdownPath(path);
     const prose = isProsePath(path);
-    const instruction = instructionKindOf(path) !== null;
     let inComment = false;
     let previous = -1;
     for (const { line, text } of lines) {
       if (line !== previous + 1) inComment = false;
       previous = line;
-      if (reported2 && !unread.has(path) && text.includes("\0")) unread.set(path, textSignalsOf(path, rules));
       const invisible = scanInvisible(text, { bomAllowed: line === 1, locale });
       if (invisible !== null) {
         const more = invisible.count > 1 ? ` and ${invisible.count - 1} more` : "";
         findings.push({ id: "PI01", path, line, detail: `${invisible.first}${more}` });
       }
-      let hidden = false;
+      let hidden2 = false;
       if (markdown) {
         const found2 = hiddenParts(text, inComment);
         inComment = found2.inComment;
@@ -38833,12 +39135,12 @@ function scanInjection(diff, options = {}) {
           });
           if (phrase !== null) {
             findings.push({ id: "PI02", path, line, detail: `phrase ${phrase.id} in ${part.where}` });
-            hidden = true;
+            hidden2 = true;
             break;
           }
         }
       }
-      if (pi03 && (!hidden || options.pi03Always === true)) {
+      if (pi03 && (!hidden2 || options.pi03Always === true)) {
         const anywhere = firstPhrase(normalizeForPhrases(text), matchers2, { scopes: ["any"], lineStart: false });
         const atStart = anywhere === null && prose ? firstPhrase(normalizeForPhrases(withoutLineMarkers(text)), matchers2, {
           scopes: ["line-start"],
@@ -38847,17 +39149,7 @@ function scanInjection(diff, options = {}) {
         const phrase = anywhere ?? atStart;
         if (phrase !== null) findings.push({ id: "PI03", path, line, detail: `phrase ${phrase.id}` });
       }
-      if (instruction) {
-        const blob = longestBlob(text);
-        if (blob !== null) {
-          findings.push({
-            id: "PI04",
-            path,
-            line,
-            detail: `${blob.hex ? "hex" : "base64"} run of ${blob.length} characters`
-          });
-        }
-      }
+      if (instruction && oldLines === void 0) findBlob(path, { line, text });
     }
   }
   return { findings: sortFindings(findings), cut: [...cut2].sort(byCodeUnit), unread };
@@ -38869,9 +39161,9 @@ function isPi03Stricter(severities) {
 }
 function unscannedFiles(unread, severities) {
   const files = [];
-  for (const [path, ids] of unread) {
-    const severity2 = SEVERITY_ORDER.find((level) => ids.some((id) => severities[id] === level));
-    if (severity2 !== void 0) files.push({ path, severity: severity2 });
+  for (const [path, { causes, ids }] of unread) {
+    const severity2 = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
+    if (severity2 !== void 0) files.push({ path, causes, severity: severity2 });
   }
   const rank = (file) => SEVERITY_ORDER.indexOf(file.severity);
   return files.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.path, b.path));
@@ -38879,8 +39171,9 @@ function unscannedFiles(unread, severities) {
 function sortFindings(findings) {
   return findings.sort((a, b) => byCodeUnit(a.id, b.id) || byCodeUnit(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0));
 }
-function detectInjection(diff, settings2) {
+function detectInjection(diff, settings2, sources = {}) {
   const scan2 = scanInjection(diff, {
+    ...sources,
     exempt: settings2.exempt,
     phrases: settings2.phrases,
     pi03Always: isPi03Stricter(settings2.severities),
@@ -38913,6 +39206,75 @@ function detectInjection(diff, settings2) {
     cut: scan2.cut,
     unscanned: unscannedFiles(scan2.unread, settings2.severities)
   };
+}
+
+// ../core/src/injection/messages.ts
+var MAX_LOCATIONS = 5;
+var MAX_FILES = 5;
+var CODES = {
+  PI01: "INJECTION_PI01",
+  PI02: "INJECTION_PI02",
+  PI03: "INJECTION_PI03",
+  PI04: "INJECTION_PI04",
+  PI05: "INJECTION_PI05"
+};
+var SENTENCES = {
+  PI01: "This change adds invisible or bidirectional Unicode characters, which can hide text from a reviewer or reorder what an agent reads (PI01)",
+  PI02: "This change adds hidden Markdown text (an HTML comment, a link title or a reference definition) that addresses an agent (PI02)",
+  PI03: "This change adds known prompt-injection phrases (PI03)",
+  PI04: "This change adds a long base64 or hex blob to an agent instruction file, which an agent may decode and follow (PI04)",
+  PI05: "This change adds agent instruction files inside a vendored directory, where an agent may read them as instructions (PI05)"
+};
+var UNREAD = {
+  binary: "the diff shows a file as binary (a `-diff` or `binary` attribute in `.gitattributes` does that to text, and so does UTF-16 text before or after the change; for a file this change converts to UTF-8, a line such as `docs/a.md diff` in `.gitattributes` shows the new text)",
+  nul: "an added line holds a NUL character (UTF-16 text does)",
+  "not-utf8": "a file does not start as UTF-8 text (UTF-16 text with a byte order mark does not)",
+  lfs: "a file is a Git LFS pointer (a checkout with Git LFS puts other text in its place)",
+  symlink: "a symbolic link leads to text the scan does not read as agent instructions (point it at a tracked agent instruction or Markdown file)",
+  submodule: "a submodule holds the text, and the diff shows only its commit id",
+  renamed: "a file is renamed from a path the scan does not read as instructions, and the diff does not show its unchanged lines (check out with `fetch-depth: 0`, or keep the old file in this change, so that the new one shows in full)",
+  cut: "the text is too long to read in full",
+  encoding: "a `working-tree-encoding` attribute makes a checkout write other bytes than the diff shows (limit its pattern to other files, such as `*.ps1`)"
+};
+var isPriority = (path) => injectionTextPriority({ path, oldPath: path });
+function locations2(signals) {
+  const named = signals.slice(0, MAX_LOCATIONS).map((signal2) => signal2.line === null ? codeSpan(signal2.path) : `${codeSpan(signal2.path)} line ${signal2.line}`).join(", ");
+  const more = signals.length - MAX_LOCATIONS;
+  return more > 0 ? `${named} and ${more} more` : named;
+}
+function injectionMessages(signals, omitted, cut2, unscanned) {
+  const messages = [];
+  for (const id of INJECTION_SIGNAL_IDS) {
+    const own = signals.filter((signal2) => signal2.id === id);
+    if (own.length === 0) continue;
+    const level = own.some((s) => s.severity === "block") ? "error" : own.some((s) => s.severity === "warn") ? "warn" : "info";
+    const left = omitted.filter((entry) => entry.id === id).reduce((sum, entry) => sum + entry.count, 0);
+    const notListed = left > 0 ? ` ${left} more ${left === 1 ? "finding is" : "findings are"} not listed.` : "";
+    messages.push({ level, code: CODES[id], text: `${SENTENCES[id]}: ${locations2(own)}.${notListed}` });
+  }
+  if (cut2.length > 0) {
+    const named = cut2.slice(0, MAX_FILES).map(codeSpan).join(", ");
+    const more = cut2.length - MAX_FILES;
+    const p = cut2.some(isPriority);
+    messages.push({
+      level: p ? "error" : "warn",
+      code: "INJECTION_TEXT_TRUNCATED",
+      text: `This change is too large to scan in full for hidden instructions: the content scan reads the first ${MAX_ADDED_TEXT_LINES} added lines of a file and ${MAX_ADDED_TEXT_CHARS} characters of added text per budget, so a finding past them is not seen in ${named}${more > 0 ? ` and ${more} more` : ""}. The cut files count against ${p && !cut2.every(isPriority) ? "both budgets" : `the budget for ${p ? "instruction and Markdown" : "other"} files`}.`
+    });
+  }
+  const [highest] = unscanned;
+  if (highest !== void 0) {
+    const named = unscanned.slice(0, MAX_FILES).map((file) => codeSpan(file.path)).join(", ");
+    const more = unscanned.length - MAX_FILES;
+    messages.push({
+      level: highest.severity === "block" ? "error" : highest.severity,
+      code: "INJECTION_TEXT_UNSCANNED",
+      text: `The scan for hidden instructions could not read all the text this change adds to ${named}${more > 0 ? ` and ${more} more` : ""}: ${UNREAD_CAUSES.filter(
+        (cause) => unscanned.some((file) => file.causes.has(cause))
+      ).map((cause) => UNREAD[cause]).join("; ")}.`
+    });
+  }
+  return messages;
 }
 
 // ../core/src/junit/flaky.ts
@@ -39696,10 +40058,10 @@ function parsePath(spec, tool) {
     raw.map((segment) => segment === "**" ? segment : segment.replace(/\*{2,}/g, "*"))
   );
   const last = segments[segments.length - 1];
-  const literalEnd2 = !dirOnly && !last.includes("*") && !last.includes("?");
+  const literalEnd3 = !dirOnly && !last.includes("*") && !last.includes("?");
   if (dirOnly) segments = collapseGlobstars([...segments, "**"]);
   if (segments[segments.length - 1] === "**") segments = [...segments, "*"];
-  return { kind: "path", tool, root, dirOnly, segments, literalEnd: literalEnd2 };
+  return { kind: "path", tool, root, dirOnly, segments, literalEnd: literalEnd3 };
 }
 function parseMcp(tool) {
   const rest = tool.slice("mcp__".length);
@@ -45347,13 +45709,13 @@ function spellingPattern(spelling) {
   const after = spelling.case === "upper" || endsUpper ? `(?!${WORD_CHARACTER})` : `(?!${PART_CONTINUES})`;
   return `${before}${escaped(spelling.text)}${after}`;
 }
-function wordsOf(rename2) {
+function wordsOf2(rename2) {
   const from = stemWords(rename2.from);
   const to = stemWords(rename2.to);
   return from === null || to === null ? null : { from, to };
 }
 function stemFold(rename2) {
-  const words = wordsOf(rename2);
+  const words = wordsOf2(rename2);
   if (words === null) return null;
   const target = spellingsOf(rename2.to, words.to);
   const replacement = {
@@ -45450,7 +45812,7 @@ function holds(outer, inner) {
 }
 var MIN_UNBOUNDED_LETTERS = 3;
 function stemLiteralSame(rename2) {
-  const words = wordsOf(rename2);
+  const words = wordsOf2(rename2);
   if (words === null) return null;
   const unbounded = [words.from, words.to].every((list) => list.join("").length >= MIN_UNBOUNDED_LETTERS);
   const patternsFor = (gap, bounded) => [words.from, words.to].map((list) => ({ pattern: literalStemPattern(list, gap, bounded), words: list }));
@@ -45830,7 +46192,7 @@ function matchTests(touched, deleted) {
     }
   }
   const afterSimilarity = [];
-  const wordsOf2 = memoOf((block) => block.nameDynamic ? NO_WORDS : fullNameWords(block));
+  const wordsOf3 = memoOf((block) => block.nameDynamic ? NO_WORDS : fullNameWords(block));
   const chainsOf = memoOf(assertionChains);
   const all = new FreeList(fresh);
   for (const candidate of afterNames) {
@@ -45839,12 +46201,12 @@ function matchTests(touched, deleted) {
       own: candidate.fileIndex,
       test: (entry) => jaccardAtLeast(bodies, tokensOf(entry.block), FOUR_FIFTHS)
     });
-    const words = wordsOf2(candidate.block);
+    const words = wordsOf3(candidate.block);
     if (pick === null && words.size > 0) {
       const chains = chainsOf(candidate.block);
       pick = all.walk({
         own: candidate.fileIndex,
-        test: (entry) => jaccardAtLeast(words, wordsOf2(entry.block), HALF) && containsAtLeast(bodies, tokensOf(entry.block), FOUR_FIFTHS) && holdsEveryChain(chains, chainsOf(entry.block))
+        test: (entry) => jaccardAtLeast(words, wordsOf3(entry.block), HALF) && containsAtLeast(bodies, tokensOf(entry.block), FOUR_FIFTHS) && holdsEveryChain(chains, chainsOf(entry.block))
       });
     }
     if (pick === null) {
@@ -46711,7 +47073,7 @@ var ARGUMENT_CHARS = 200;
 var MAX_TRIM = 64;
 var CLOSERS2 = { ")": "(", "]": "[", "}": "{" };
 var isIdentifierChar = (code2) => code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95 || code2 === 36;
-var isBlank9 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
+var isBlank10 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
 function wordBefore(body, at, word) {
   const start = at - word.length;
   if (start < 0 || !body.startsWith(word, start)) return false;
@@ -46749,9 +47111,9 @@ function argumentText(body, start, end) {
 }
 function subjectOf(body, start, end) {
   let from = start;
-  while (from < end && from - start < MAX_TRIM && isBlank9(body.charCodeAt(from))) from++;
+  while (from < end && from - start < MAX_TRIM && isBlank10(body.charCodeAt(from))) from++;
   let to = end;
-  while (to > from && end - to < MAX_TRIM && isBlank9(body.charCodeAt(to - 1))) to--;
+  while (to > from && end - to < MAX_TRIM && isBlank10(body.charCodeAt(to - 1))) to--;
   return {
     head: body.slice(from, Math.min(to, from + SUBJECT_HEAD_CHARS)).trim(),
     tail: body.slice(Math.max(from, to - SUBJECT_TAIL_CHARS), to).trim()
@@ -47202,7 +47564,7 @@ function digitsEnd(text, at) {
   while (i < text.length && (isDigit5(text.charCodeAt(i)) || i > at && text.charCodeAt(i) === 95)) i++;
   return i;
 }
-function literalEnd(text, at, language) {
+function literalEnd2(text, at, language) {
   if (at >= text.length) return -1;
   const code2 = text.charCodeAt(at);
   if (code2 === 39 || code2 === 34) {
@@ -47239,11 +47601,11 @@ function literalEnd(text, at, language) {
   return -1;
 }
 function sameLiteral(text, first, afterSeparator, language) {
-  const firstEnd = literalEnd(text, first, language);
+  const firstEnd = literalEnd2(text, first, language);
   if (firstEnd === -1) return -1;
   const secondStart = afterSeparator(firstEnd);
   if (secondStart === -1) return -1;
-  const secondEnd = literalEnd(text, secondStart, language);
+  const secondEnd = literalEnd2(text, secondStart, language);
   if (secondEnd === -1) return -1;
   return text.slice(first, firstEnd) === text.slice(secondStart, secondEnd) ? secondEnd : -1;
 }
@@ -47256,7 +47618,7 @@ var JS_EXPECT_MATCHERS = ["toBe", "toEqual", "toStrictEqual"];
 var JS_ASSERT_EQUALS = ["equal", "strictEqual", "deepEqual", "deepStrictEqual"];
 function jsExpect(text, p) {
   let i = skipSpaces2(text, p + "expect(".length);
-  const firstEnd = literalEnd(text, i, "js");
+  const firstEnd = literalEnd2(text, i, "js");
   if (firstEnd === -1) return false;
   const first = text.slice(i, firstEnd);
   i = expectToken(text, firstEnd, ")");
@@ -47269,7 +47631,7 @@ function jsExpect(text, p) {
     const afterName = expectToken(text, i + matcher.length, "(");
     if (afterName === -1) continue;
     const start = skipSpaces2(text, afterName);
-    const secondEnd = literalEnd(text, start, "js");
+    const secondEnd = literalEnd2(text, start, "js");
     if (secondEnd === -1 || text.slice(start, secondEnd) !== first) continue;
     return expectToken(text, secondEnd, ")") !== -1;
   }
@@ -47329,12 +47691,12 @@ function pyAssert(text, p) {
   const after = p + "assert".length;
   if (after >= text.length || !isSpace3(text.charCodeAt(after))) return false;
   const start = skipSpaces2(text, after);
-  const firstEnd = literalEnd(text, start, "py");
+  const firstEnd = literalEnd2(text, start, "py");
   if (firstEnd === -1) return false;
   const equals = expectToken(text, firstEnd, "==");
   if (equals !== -1) {
     const secondStart = skipSpaces2(text, equals);
-    const secondEnd = literalEnd(text, secondStart, "py");
+    const secondEnd = literalEnd2(text, secondStart, "py");
     if (secondEnd !== -1 && text.slice(start, firstEnd) === text.slice(secondStart, secondEnd) && endsAssert(text, secondEnd)) {
       return true;
     }
@@ -52061,21 +52423,21 @@ function patternMatcher(pattern) {
   if (segments.length === 1) return (path) => basenameOf(path) === pattern;
   return (path) => path === pattern;
 }
-function isBlank10(ch) {
+function isBlank11(ch) {
   return ch === " " || ch === "	" || ch === "\r";
 }
 function trimBlanks2(text) {
   let start = 0;
   let end = text.length;
-  while (start < end && isBlank10(text[start])) start++;
-  while (end > start && isBlank10(text[end - 1])) end--;
+  while (start < end && isBlank11(text[start])) start++;
+  while (end > start && isBlank11(text[end - 1])) end--;
   return text.slice(start, end);
 }
 function splitBlanks(line) {
   const tokens2 = [];
   let start = -1;
   for (let i = 0; i <= line.length; i++) {
-    if (i === line.length || isBlank10(line[i])) {
+    if (i === line.length || isBlank11(line[i])) {
       if (start >= 0) tokens2.push(line.slice(start, i));
       start = -1;
     } else if (start < 0) {
@@ -52460,7 +52822,11 @@ function check(input) {
     ...input.selfModificationSources === void 0 ? {} : { selfModification: input.selfModificationSources }
   });
   const injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase);
-  const injection2 = parsedDiff === null ? null : detectInjection(parsedDiff, injectionSettings);
+  const injection2 = parsedDiff === null ? null : detectInjection(parsedDiff, injectionSettings, {
+    repoFiles: input.repoFiles,
+    ...input.repoLinks === void 0 ? {} : { repoLinks: input.repoLinks },
+    ...input.renamedText === void 0 ? {} : { renamedText: input.renamedText }
+  });
   const injectionMessageList = injection2 === null ? [] : injectionMessages(injection2.signals, injection2.omitted, injection2.cut, injection2.unscanned);
   const policyIgnored = [
     ...input.policyIgnored ?? [],
@@ -53219,6 +53585,18 @@ async function readDiffChunks(chunks, options = {}) {
   for (const line of splitter.finish()) reader.push(line);
   return reader.finish();
 }
+async function readWholeTextChunks(chunks, paths) {
+  const splitter = createLineSplitter();
+  const reader = createUnifiedDiffReader({
+    keepAddedText: ({ path }) => paths.has(path),
+    priorityAddedText: ({ path }) => paths.get(path) === true
+  });
+  for await (const chunk of chunks) {
+    for (const line of splitter.push(chunk)) reader.push(line);
+  }
+  for (const line of splitter.finish()) reader.push(line);
+  return reader.finish().filter((file) => file.status === "added" && paths.has(file.path));
+}
 
 // ../core/src/globWalk.ts
 var WalkLimitError = class extends Error {
@@ -53561,7 +53939,7 @@ function resolveInputs(config, raw, text, options = {}) {
     }
   };
 }
-function gitDiffArgs(base, head = "HEAD") {
+function gitDiffArgs(base, head = "HEAD", options = {}) {
   return [
     "diff",
     "--no-relative",
@@ -53575,8 +53953,7 @@ function gitDiffArgs(base, head = "HEAD") {
     "--ignore-submodules=none",
     "--diff-algorithm=myers",
     "--indent-heuristic",
-    "--find-renames",
-    "-l1000",
+    ...options.renames === false ? ["--no-renames"] : ["--find-renames", "-l1000"],
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "--end-of-options",
@@ -55297,6 +55674,22 @@ function inlineText(text) {
 }
 
 // ../core/src/setup/sizes.ts
+var LINK_MODES = /* @__PURE__ */ new Map([
+  ["120000", "symlink"],
+  ["160000", "submodule"]
+]);
+function parseLsTreeLinks(text) {
+  const links = /* @__PURE__ */ new Map();
+  for (const record2 of text.split("\0")) {
+    const mode = LINK_MODES.get(record2.slice(0, 6));
+    const tab = record2.indexOf("	");
+    if (mode === void 0 || tab === -1 || tab === record2.length - 1) continue;
+    const meta = record2.slice(0, tab).split(" ");
+    if (meta.filter((field) => field !== "").length === 4 && meta[0]?.length === 6)
+      links.set(record2.slice(tab + 1), mode);
+  }
+  return links;
+}
 function parseLsTreeSymlinks(text) {
   const links = /* @__PURE__ */ new Set();
   for (const record2 of text.split("\0")) {
@@ -58273,7 +58666,11 @@ async function readTestSources(deps, options) {
 async function gatherSources(deps, options) {
   const out = {};
   const lsTree = options.checkout === "pr-number" ? null : await readHeadTree(deps, options.warn);
-  if (lsTree !== null) out.repoFileBytes = parseLsTreeSizes(lsTree);
+  if (lsTree !== null) {
+    out.repoFileBytes = parseLsTreeSizes(lsTree);
+    const links = parseLsTreeLinks(lsTree);
+    if (links.size > 0) out.repoLinks = links;
+  }
   const testSources = await gatherTestSources(deps, options);
   if (testSources !== void 0) {
     out.testSources = testSources;
@@ -58310,7 +58707,22 @@ async function gatherSources(deps, options) {
   if (dependencySources !== void 0) out.dependencySources = dependencySources;
   const baseGitattributes = await gatherBaseGitattributes(deps, options);
   if (baseGitattributes !== void 0) out.baseGitattributes = baseGitattributes;
+  const renamedText = await gatherRenamedText(deps, options);
+  if (renamedText !== void 0) out.renamedText = renamedText;
   return out;
+}
+async function gatherRenamedText(deps, options) {
+  const { diff, revisions } = options;
+  if (!("parsed" in diff) || revisions === void 0 || deps.gitStream === void 0) return void 0;
+  const paths = selectRenamedTextPaths(diff.parsed);
+  if (paths.size === 0) return void 0;
+  const ends = await diffEnds(revisions);
+  try {
+    return await readWholeTextChunks(deps.gitStream(gitDiffArgs(ends.base, ends.head, { renames: false })), paths);
+  } catch (err) {
+    options.warn(`pharn-guard: could not read the text of renamed agent files: ${firstLine(err)}`);
+    return void 0;
+  }
 }
 async function gatherChangedPythonSources(deps, options) {
   const sources = await readChangedSources(deps, options, {

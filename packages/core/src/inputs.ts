@@ -260,9 +260,11 @@ export function resolveInputs(
  *   TI01 and TI14 judge it apart from a rename;
  * - `--no-color`, `--src-prefix=a/`, `--dst-prefix=b/`: the plain text and prefixes the diff reader expects.
  * An attribute that shows a file as binary (`-diff`, `binary`) still hides its lines (docs/LIMITS.md §1).
+ * With `renames: false` (`--no-renames`) a renamed file is a delete and an add, so the diff shows its whole text: the
+ * prompt-injection scan reads that for a file renamed into its scope (`readWholeTextChunks`).
  * `GIT_DIFF_OPTS` in the environment wins over `--unified`, so the git runners remove it from git's environment.
  */
-export function gitDiffArgs(base: string, head = "HEAD"): string[] {
+export function gitDiffArgs(base: string, head = "HEAD", options: { renames?: boolean } = {}): string[] {
   return [
     "diff",
     "--no-relative",
@@ -276,8 +278,7 @@ export function gitDiffArgs(base: string, head = "HEAD"): string[] {
     "--ignore-submodules=none",
     "--diff-algorithm=myers",
     "--indent-heuristic",
-    "--find-renames",
-    "-l1000",
+    ...(options.renames === false ? ["--no-renames"] : ["--find-renames", "-l1000"]),
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "--end-of-options",

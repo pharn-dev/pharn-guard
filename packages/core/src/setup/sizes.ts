@@ -1,3 +1,29 @@
+import type { DiffLinkMode } from "../diff/unified.js";
+
+/** The modes of a tree entry that is not a regular file, as git writes them. */
+const LINK_MODES: ReadonlyMap<string, DiffLinkMode> = new Map([
+  ["120000", "symlink"],
+  ["160000", "submodule"],
+]);
+
+/**
+ * The tracked symbolic links and submodules of `git ls-tree -r -l -z --full-tree HEAD` output, by path. Records are
+ * parsed as `parseLsTreeSizes` parses them (four space-separated meta fields, the path verbatim after the first TAB); an
+ * empty path or a malformed record is skipped. The input is untrusted, so this never throws.
+ */
+export function parseLsTreeLinks(text: string): Map<string, DiffLinkMode> {
+  const links = new Map<string, DiffLinkMode>();
+  for (const record of text.split("\0")) {
+    const mode = LINK_MODES.get(record.slice(0, 6));
+    const tab = record.indexOf("\t");
+    if (mode === undefined || tab === -1 || tab === record.length - 1) continue;
+    const meta = record.slice(0, tab).split(" ");
+    if (meta.filter((field) => field !== "").length === 4 && meta[0]?.length === 6)
+      links.set(record.slice(tab + 1), mode);
+  }
+  return links;
+}
+
 /**
  * The tracked symbolic links of `git ls-tree -r -l -z --full-tree HEAD` output: the paths whose mode field is exactly
  * `120000`. Records are parsed as `parseLsTreeSizes` parses them (four space-separated meta fields, the path verbatim

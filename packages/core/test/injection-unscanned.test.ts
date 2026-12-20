@@ -61,10 +61,10 @@ describe("INJECTION_TEXT_UNSCANNED", () => {
       {
         level: "error",
         code: CODE,
-        text: "The scan for hidden instructions could not read all the text this change adds to `.claude/commands/x.spec.md`, `.claude/skills/x/run.sh`, `AGENTS.md`, `docs/guide.mdown`, `docs/moved.md` and 2 more: the diff shows a file as binary (a `-diff` or `binary` attribute in `.gitattributes` does that to text), an added line holds a NUL character (UTF-16 text does), or the file is a Git LFS pointer (a checkout with Git LFS puts other text in its place).",
+        text: "The scan for hidden instructions could not read all the text this change adds to `.claude/commands/x.spec.md`, `.claude/skills/x/run.sh`, `AGENTS.md`, `docs/guide.mdown`, `docs/moved.md` and 2 more: the diff shows a file as binary (a `-diff` or `binary` attribute in `.gitattributes` does that to text, and so does UTF-16 text before or after the change; for a file this change converts to UTF-8, a line such as `docs/a.md diff` in `.gitattributes` shows the new text).",
         fix: {
           kind: "none",
-          hint: "Commit the named files as UTF-8 text, with no NUL character and not as Git LFS pointers, and remove the `-diff`, `binary` or `filter=lfs` attribute that matches them from `.gitattributes`.",
+          hint: "Commit each named file as plain UTF-8 text, not as a symbolic link, a submodule, a Git LFS pointer or UTF-16, and remove the `-diff`, `binary`, `filter=lfs` or `working-tree-encoding` attribute.",
         },
       },
     ]);

@@ -116,3 +116,25 @@ export async function readDiffChunks(
   for (const line of splitter.finish()) reader.push(line);
   return reader.finish();
 }
+
+/**
+ * Read a diff made without rename detection (`gitDiffArgs` with `renames: false`) and keep the files it adds at one of
+ * `paths`, with all their text in `addedText`, within the per-file bound and the two diff-wide budgets: one for the paths
+ * whose value is true (`selectRenamedTextPaths`), one for the rest. It is how the prompt-injection scan reads a file
+ * renamed into its scope: the first diff shows none of its unchanged lines.
+ */
+export async function readWholeTextChunks(
+  chunks: AsyncIterable<string>,
+  paths: ReadonlyMap<string, boolean>,
+): Promise<DiffFile[]> {
+  const splitter = createLineSplitter();
+  const reader = createUnifiedDiffReader({
+    keepAddedText: ({ path }) => paths.has(path),
+    priorityAddedText: ({ path }) => paths.get(path) === true,
+  });
+  for await (const chunk of chunks) {
+    for (const line of splitter.push(chunk)) reader.push(line);
+  }
+  for (const line of splitter.finish()) reader.push(line);
+  return reader.finish().filter((file) => file.status === "added" && paths.has(file.path));
+}

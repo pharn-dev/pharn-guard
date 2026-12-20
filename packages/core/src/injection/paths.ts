@@ -349,3 +349,10 @@ export function isProsePath(path: string): boolean {
   const extension = extensionOf(path);
   return extension === "" || PROSE_EXTENSIONS.has(extension) || isMarkdownPath(path);
 }
+
+/** Whether the file name has a Markdown extension, in any letter case. */
+export function hasMarkdownExtension(path: string): boolean {
+  return MARKDOWN_EXTENSIONS.has(extensionOf(path));
+}
+
+export { foldCase, isAgentLoaded, isInLoadAllRulesDir, MARKDOWN_EXTENSIONS };

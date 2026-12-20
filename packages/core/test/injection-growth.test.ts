@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { createEncodingJudge, MAX_ENCODING_PATTERNS } from "../src/injection/attributes.js";
+import { createLinkJudge } from "../src/injection/links.js";
 import { instructionKindOf, isDefaultExemptPath, vendoredInstruction } from "../src/injection/paths.js";
 import { injectionSettingsOf } from "../src/injection/policy.js";
 import { detectInjection } from "../src/injection/scan.js";
+import { pathRules } from "../src/injection/scope.js";
 import { measureGrowth, threadCpuMs } from "./growth.js";
 import { addedFileDiff, parseForInjection } from "./injection-fixture.js";
 
@@ -78,6 +81,65 @@ describe("the prompt-injection scan reads a line in linear time", { timeout: 300
       expect(growth.ratio, `${label}: ${growth.detail}`).toBeLessThan(8);
     });
   }
+
+  // Text an agent reads that the diff does not show: the link and the encoding judge compare hostile lines and many
+  // entries with the tracked files. Each shape grows the lines or the entries, never both, to four times as many.
+  const FILES = Array.from({ length: 5_000 }, (_, i) => `docs/${i}.md`);
+  const link = (path: string, target: string) =>
+    addedFileDiff(path, [target]).replace("new file mode 100644", "new file mode 120000");
+  const JUDGED: [string, (size: number) => string][] = [
+    ["a link target of many segments", (n) => link("CLAUDE.md", "../".repeat(n * 25))],
+    ["a link target of many names", (n) => link("CLAUDE.md", "a/".repeat(n * 25))],
+    ["many links", (n) => Array.from({ length: n / 5 }, (_, i) => link(`l${i}`, `docs/${i % 5_000}.md`)).join("")],
+    [
+      "many links below one linked directory",
+      (n) =>
+        link(".claude/rules", "../l") +
+        Array.from({ length: n / 5 }, (_, i) => link(`l/${i}`, `../docs/${i % 5_000}.md`)).join(""),
+    ],
+    [
+      "a quoted pattern of many escapes",
+      (n) => addedFileDiff(".gitattributes", [`"${'\\"working-tree-encoding=utf-8 '.repeat(n * 4)}"`]),
+    ],
+    [
+      "many encoding patterns",
+      (n) =>
+        addedFileDiff(
+          ".gitattributes",
+          Array.from({ length: n * 4 }, (_, i) => `*.${i % (MAX_ENCODING_PATTERNS - 1)} working-tree-encoding=UTF-16`),
+        ),
+    ],
+    [
+      "one encoding line of many words",
+      (n) => addedFileDiff(".gitattributes", [`*.x ${"working-tree-encoding=utf-8 \t".repeat(n * 4)}`]),
+    ],
+    [
+      "one encoding line of many blanks",
+      (n) => addedFileDiff(".gitattributes", [`${" ".repeat(n * 25)}"*.x working-tree-encoding=x`]),
+    ],
+  ];
+  it.each(JUDGED)("%s: four times as many take under 8 times as long", async (label, make) => {
+    const judge = (diff: ReturnType<typeof parseForInjection>) => {
+      const changed = new Map(diff.map((file) => [file.path, file]));
+      const links = createLinkJudge({ files: [...FILES, ...changed.keys()], changed }, pathRules([]));
+      const encodes = createEncodingJudge(FILES, pathRules([]));
+      for (const file of diff) {
+        if (file.linkMode === undefined) encodes(file);
+        else links(file, file.linkMode);
+      }
+    };
+    const small = parseForInjection(make(4_000));
+    const large = parseForInjection(make(16_000));
+    let slowest = 0;
+    const timed = (diff: typeof small) => () => {
+      const start = threadCpuMs();
+      judge(diff);
+      slowest = Math.max(slowest, threadCpuMs() - start);
+    };
+    const growth = await measureGrowth(timed(small), timed(large));
+    expect(slowest, `${label}: the slowest call finishes within 15 s of CPU time`).toBeLessThan(15_000);
+    expect(growth.ratio, `${label}: ${growth.detail}`).toBeLessThan(8);
+  });
 
   // PI05 tries each segment below a vendored directory as the start of an agent file's path and looks at two of them at
   // a time (CORE-43), so a path of many segments is read in linear time: 20,000 segments must take under 8 times as
