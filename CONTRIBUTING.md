@@ -145,6 +145,7 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
 - `packages/action/src/agent-pr.ts`: which pull requests count as agent PRs for the agent policy rules.
 - `packages/core/src/policy/**`: the org policy, its rules (P01 to P15), their severities, and how a policy is
   validated and merged over the settings.
+- `packages/core/src/codeowners.ts`: the CODEOWNERS reader rule P13 compares with; the upload uses it too.
 - Any change elsewhere that lowers a level: a `block` finding or an `error` message that becomes a warning, a note or
   nothing, or a check that stops running.
 

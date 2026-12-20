@@ -1,3 +1,4 @@
+import { CODEOWNERS_PATHS } from "../../codeowners.js";
 import type { DiffFile } from "../../diff/unified.js";
 import { isWorkflowFile } from "../../signals/signalFiles.js";
 import { byCodeUnit } from "../../text.js";
@@ -6,8 +7,7 @@ import { isPolicyMcpPath, isPolicySettingsPath } from "../settings/paths.js";
 /** The kinds of file rule P13 compares: agent settings, MCP configs, workflows and CODEOWNERS. */
 export type SelfModificationClass = "settings" | "mcp" | "workflow" | "codeowners";
 
-/** The three places GitHub looks for a CODEOWNERS file. */
-const CODEOWNERS_PATHS: ReadonlySet<string> = new Set(["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"]);
+const CODEOWNERS: ReadonlySet<string> = new Set(CODEOWNERS_PATHS);
 
 /**
  * The P13 class of a repo-relative path, by name only: `.claude/settings.json` or `.claude/settings.local.json` at any
@@ -18,7 +18,7 @@ export function selfModificationClass(path: string): SelfModificationClass | nul
   if (isPolicySettingsPath(path)) return "settings";
   if (isPolicyMcpPath(path)) return "mcp";
   if (isWorkflowFile(path)) return "workflow";
-  if (CODEOWNERS_PATHS.has(path)) return "codeowners";
+  if (CODEOWNERS.has(path)) return "codeowners";
   return null;
 }
 
