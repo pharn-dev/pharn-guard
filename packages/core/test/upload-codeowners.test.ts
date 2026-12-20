@@ -81,11 +81,8 @@ describe("buildUploadCodeowners", () => {
     expect(buildUploadCodeowners("# only a comment\n\n")).toEqual(none);
   });
 
-  it("drops and counts an owner or a line it cannot use, and keeps a rule left with no owner", () => {
-    const text = read("fixtures/upload/codeowners/unusable.txt")
-      .replaceAll("<SECRET>", SECRET)
-      .replaceAll("<LONG>", "x".repeat(UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS))
-      .replace(/\\u\{([0-9a-f]+)\}/g, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)));
+  it("drops and counts an owner it cannot use, and keeps a rule left with no owner", () => {
+    const text = read("fixtures/upload/codeowners/unusable-owners.txt").replaceAll("<SECRET>", SECRET);
     const section = buildUploadCodeowners(text);
     expect(section).toEqual({
       rules: [
@@ -97,15 +94,73 @@ describe("buildUploadCodeowners", () => {
         { pattern: "/secret-owner/", owners: [] },
         { pattern: "/forms/", owners: ["@mona_acme"] },
         { pattern: "/repeated/", owners: ["@octocat"] },
+        { pattern: "/wrapped/", owners: ["@octocat"] },
+        { pattern: "@acme/web", owners: [] },
         { pattern: "/last/", owners: ["@acme/web"] },
       ],
       droppedRules: 0,
-      droppedLines: 8,
+      droppedLines: 0,
       // 1 e-mail, 1 word, 1 bot, 1 long login, 1 secret, 5 forms and 1 repeated e-mail counted once.
       droppedOwners: 11,
     });
     expect(JSON.stringify(section)).not.toContain(SECRET);
     expectAllCounted(text, section);
+  });
+
+  // The line may be the rule in force for the paths of any rule above it, so those rules are cut with it.
+  const CASES = read("fixtures/upload/codeowners/unusable-lines.txt")
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("#"))
+    .map((line): [string, string] => [line.slice(0, line.indexOf(": ")), line.slice(line.indexOf(": ") + 2)]);
+
+  it("has the cases of the fixture", () => {
+    expect(CASES).toHaveLength(23);
+  });
+
+  it.each(CASES)("stops at a line it cannot send, and cuts every rule above it: %s", (_label, written) => {
+    const line = written
+      .replaceAll("<SECRET>", SECRET)
+      .replaceAll("<LONG>", "x".repeat(UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS))
+      .replace(/\\u\{([0-9a-f]+)\}/g, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)));
+    const above = "/above/ @acme/old-team dev@example.com\n* @acme/old-team\n";
+    const text = `${above}${line}\n/below/ @acme/web\n/last/ @octocat\n`;
+    const section = buildUploadCodeowners(text);
+    expect(section).toEqual({
+      rules: [
+        { pattern: "/below/", owners: ["@acme/web"] },
+        { pattern: "/last/", owners: ["@octocat"] },
+      ],
+      droppedRules: parseCodeowners(text).length - 3,
+      droppedLines: 1,
+      droppedOwners: 0,
+    });
+    expect(section.droppedRules).toBeGreaterThanOrEqual(2);
+    expectAllCounted(text, section);
+
+    // As the last line of the file it leaves nothing to send.
+    expect(buildUploadCodeowners(`${above}${line}\n`)).toMatchObject({ rules: [], droppedLines: 1 });
+  });
+
+  it("sends a path that has an @ in it, with the rules above it", () => {
+    const patterns = [
+      "patches/react@18.2.0.patch",
+      "/types@2/",
+      "*@2x.png",
+      "icons/logo@2x.png",
+      "@types/node/",
+      "/packages/@acme/ui/",
+      "/a/\\#b@c",
+    ];
+    const text = ["* @octocat", ...patterns.map((pattern) => `${pattern} @acme/web`)].join("\r\n");
+    expect(buildUploadCodeowners(text)).toEqual({
+      rules: [
+        { pattern: "*", owners: ["@octocat"] },
+        ...patterns.map((pattern) => ({ pattern, owners: ["@acme/web"] })),
+      ],
+      droppedRules: 0,
+      droppedLines: 0,
+      droppedOwners: 0,
+    });
   });
 
   it("keeps a pattern of exactly the limit, and the first 50 owners of a rule", () => {
@@ -132,9 +187,9 @@ describe("buildUploadCodeowners", () => {
 
   it("counts every line before the cut as a dropped rule, and none of its owners", () => {
     const filler = Array.from({ length: UPLOAD_CODEOWNERS_MAX_RULES }, (_, i) => `/dir-${i}/ @octocat\n`).join("");
-    const text = `/a\u00a0b/ @octocat\n/mail/ dev@example.com\n${filler}/c\u00a0d/ @octocat\n`;
+    const text = `/a\u00a0b/ @octocat\n/mail/ dev@example.com\n${filler}`;
     const section = buildUploadCodeowners(text);
-    expect(section).toMatchObject({ droppedRules: 2, droppedLines: 1, droppedOwners: 0 });
+    expect(section).toMatchObject({ droppedRules: 2, droppedLines: 0, droppedOwners: 0 });
     expect(section.rules).toHaveLength(UPLOAD_CODEOWNERS_MAX_RULES);
     expectAllCounted(text, section);
   });

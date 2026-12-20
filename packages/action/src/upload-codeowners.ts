@@ -21,7 +21,7 @@ const unusableLine = (reason: string) =>
   `pharn-guard: the CODEOWNERS file could not be used (${reason}), so the upload carries no rules`;
 
 const sentLine = ({ rules, droppedRules, droppedLines, droppedOwners }: UploadCodeowners) =>
-  `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedRules} over the limit, ${droppedLines} line(s) and ${droppedOwners} owner(s) that could not be used`;
+  `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedLines} line(s) that could not be used, ${droppedRules} rule(s) above such a line or over the limit, ${droppedOwners} owner(s) that could not be used`;
 
 /**
  * Whether the event is a push of the repository's default branch, by the event's own payload. Anything missing or of

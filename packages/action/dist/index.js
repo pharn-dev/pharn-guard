@@ -42368,17 +42368,23 @@ var OTHER_SPACE = /[^\S \t]/;
 var OTHER_LINE_BREAK = /[\x85\u{2028}\u{2029}]/u;
 function parseCodeowners(text) {
   const rules = [];
-  for (const line of text.split(/\r\n|\n|\r/)) {
-    if (OTHER_LINE_BREAK.test(line)) {
-      rules.push({ pattern: "", owners: [], raw: line, opaque: true });
-      continue;
+  for (const whole of text.split(/\r\n|\n/)) {
+    const lines = whole.split("\r");
+    const cut2 = lines.length > 1;
+    for (const line of lines) {
+      if (OTHER_LINE_BREAK.test(line)) {
+        rules.push({ pattern: "", owners: [], raw: line, opaque: true, unclear: cut2 });
+        continue;
+      }
+      const at = commentStart(line);
+      const raw = at === -1 ? line : line.slice(0, at);
+      const bare = raw.trim();
+      if (bare === "") continue;
+      const tokens2 = bare.split(/(?<!\\)\s+/);
+      const unclear = cut2 || at !== -1 && !/\s$/.test(raw);
+      const opaque = OTHER_SPACE.test(raw);
+      rules.push({ pattern: tokens2[0], owners: tokens2.slice(1), raw, opaque, unclear });
     }
-    const at = commentStart(line);
-    const raw = at === -1 ? line : line.slice(0, at);
-    const bare = raw.trim();
-    if (bare === "") continue;
-    const tokens2 = bare.split(/(?<!\\)\s+/);
-    rules.push({ pattern: tokens2[0], owners: tokens2.slice(1), raw, opaque: OTHER_SPACE.test(raw) });
   }
   return rules;
 }
@@ -57914,8 +57920,9 @@ var OWNER = new RegExp(UPLOAD_CODEOWNERS_OWNER_PATTERN);
 var FRAME_BYTES = 256;
 var RULE_INDENT_BYTES = 6;
 var RULE_SEPARATOR_BYTES = 2;
-function isUsable({ opaque, pattern }) {
-  return !opaque && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
+var ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
+function isUsable({ opaque, unclear, pattern }) {
+  return !opaque && !unclear && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !ADDRESS.test(pattern) && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
 }
 function usableOwners(owners) {
   const seen = /* @__PURE__ */ new Set();
@@ -57944,8 +57951,9 @@ function buildUploadCodeowners(text) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (!isUsable(line)) {
-      droppedLines++;
-      continue;
+      droppedLines = 1;
+      droppedRules = i;
+      break;
     }
     const { owners, dropped } = usableOwners(line.owners);
     const rule2 = { pattern: line.pattern, owners };
@@ -61922,7 +61930,7 @@ var CODEOWNERS_NOT_DEFAULT_BRANCH_LINE = "pharn-guard: upload-codeowners is set,
 var CODEOWNERS_UPLOAD_NEVER_LINE = "pharn-guard: upload-codeowners is set, but upload is never, so no CODEOWNERS rules are sent";
 var CODEOWNERS_ABSENT_LINE = "pharn-guard: no CODEOWNERS file at the pushed commit, so the upload carries no rules";
 var unusableLine = (reason) => `pharn-guard: the CODEOWNERS file could not be used (${reason}), so the upload carries no rules`;
-var sentLine = ({ rules, droppedRules, droppedLines, droppedOwners }) => `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedRules} over the limit, ${droppedLines} line(s) and ${droppedOwners} owner(s) that could not be used`;
+var sentLine = ({ rules, droppedRules, droppedLines, droppedOwners }) => `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedLines} line(s) that could not be used, ${droppedRules} rule(s) above such a line or over the limit, ${droppedOwners} owner(s) that could not be used`;
 function isDefaultBranchPush({ eventName, payload }) {
   const branch = payload.repository?.default_branch;
   return eventName === "push" && typeof branch === "string" && branch !== "" && payload.ref === `refs/heads/${branch}`;

@@ -15,6 +15,7 @@ describe("parseCodeowners", () => {
         owners: ["@Octo-Cat", "@org/Team", "@octo-cat"],
         raw: "*.ts @Octo-Cat @org/Team @octo-cat",
         opaque: false,
+        unclear: false,
       },
     ]);
   });
@@ -36,5 +37,22 @@ describe("parseCodeowners", () => {
     const rules = parseCodeowners("/a\u00a0@a\n# note\u2028/b @b\n/c @c\u0085\n/d @d\n");
     expect(rules.map((r) => r.opaque)).toEqual([true, true, true, false]);
     expect(rules[1]).toMatchObject({ pattern: "", owners: [], raw: "# note\u2028/b @b" });
+  });
+
+  it("marks a line cut at a lone CR, or with a comment right after other text, unclear and not opaque", () => {
+    const of = (text: string) => parseCodeowners(text).map((r) => [r.pattern, r.unclear, r.opaque]);
+    expect(of("# a\r/b @b\n/c @c\r# d\n/e @e\r\n/f @f\n")).toEqual([
+      ["/b", true, false],
+      ["/c", true, false],
+      ["/e", false, false],
+      ["/f", false, false],
+    ]);
+    expect(of("/C#/ @a\n/d @a#b\n/e @a # b\n/f @a\t#b\n/g\\#h @a\n#/i @a\n")).toEqual([
+      ["/C", true, false],
+      ["/d", true, false],
+      ["/e", false, false],
+      ["/f", false, false],
+      ["/g\\#h", false, false],
+    ]);
   });
 });

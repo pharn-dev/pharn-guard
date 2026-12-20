@@ -62,7 +62,7 @@ inputs:
     required: false
     default: auto
   upload-codeowners:
-    description: 'Whether the upload also carries the rules of the CODEOWNERS file, as path patterns and owners (@user or @org/team), never its comments, e-mail addresses or other text. "true" sends them only from a push run of the default branch, read from the pushed commit, so a workflow with no push trigger for that branch never sends them; "false" never does. A file that is missing or cannot be read never fails the check or the upload. Not read from .pharn/ci.yml or an org policy, so a pull request cannot change it; see docs/upload.md.'
+    description: 'Whether the upload also carries the rules of the CODEOWNERS file, as path patterns and owners (@user or @org/team), never its comments, or an e-mail address as either. "true" sends them only from a push run of the default branch, read from the pushed commit, so a workflow with no push trigger for that branch never sends them; "false" never does. A file that is missing or cannot be read never fails the check or the upload. Not read from .pharn/ci.yml or an org policy, so a pull request cannot change it; see docs/upload.md.'
     required: false
     default: "false"
   junit-paths:

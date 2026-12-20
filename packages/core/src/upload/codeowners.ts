@@ -39,23 +39,32 @@ export interface UploadCodeownersRule {
  */
 export interface UploadCodeowners {
   rules: UploadCodeownersRule[];
-  /** Rule lines cut from the start of the file to keep the section within its limits. */
+  /** Rule lines cut from the start of the file: every one above a dropped line, or over a limit of the section. */
   droppedRules: number;
-  /** Rule lines that could not be sent as they are written. */
+  /** Rule lines that could not be sent as they are written: 0 or 1, since the section stops at the first from the end. */
   droppedLines: number;
   /** Owners left out of the rules that are sent. */
   droppedOwners: number;
 }
 
 /**
- * Whether a line can be sent as written. A changed pattern would be a different rule, so a line whose pattern is too
- * long, hides a character or holds a secret (which the upload redacts) is left out whole, like one that GitHub may
- * split into other tokens than this reader.
+ * An e-mail address where the pattern stands, as when the owners of a rule wrap onto a line of their own: text on both
+ * sides of an `@` before any slash. A path such as `patches/react@18.2.0.patch` or `@types/node/`, or a glob such as
+ * `*@2x.png`, is not one. A file name with no directory, such as `logo@2x.png`, cannot be told from one, so it counts.
  */
-function isUsable({ opaque, pattern }: CodeownersRule): boolean {
+const ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
+
+/**
+ * Whether a line can be sent as written. A changed pattern would be a different rule, so a line whose pattern is too
+ * long, hides a character, holds a secret (which the upload redacts) or is an e-mail address is not sent, like one that
+ * GitHub may read in another way than this reader.
+ */
+function isUsable({ opaque, unclear, pattern }: CodeownersRule): boolean {
   return (
     !opaque &&
+    !unclear &&
     codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS &&
+    !ADDRESS.test(pattern) &&
     !hasUnsafeChar(pattern) &&
     redactSecrets(pattern) === pattern
   );
@@ -83,10 +92,11 @@ function ruleBytes(rule: UploadCodeownersRule): number {
 }
 
 /**
- * The section for a CODEOWNERS text. The file is read from its end, and the first rule that would pass a limit is cut
- * with every line before it: the last matching line wins, so the rules in force are the last ones. A path whose rule was
- * cut then has no owner here, never the owner of a rule that a later line overrules. For the same reason a rule whose
- * owners cannot be sent stays, with none. No comment, e-mail address or other text of the file is in the result.
+ * The section for a CODEOWNERS text. The file is read from its end, and the first line that cannot be sent, or rule that
+ * would pass a limit, is cut with every line before it: the last matching line wins, so the rules in force are the last
+ * ones. A path whose rule was cut then has no owner here, never the owner of a rule that a later line overrules. For the
+ * same reason a rule whose owners cannot be sent stays, with none. No comment and no e-mail address that stands as an
+ * owner or a pattern is in the result; the first word of any other line is, since that is what a pattern is.
  */
 export function buildUploadCodeowners(text: string): UploadCodeowners {
   const lines = parseCodeowners(text);
@@ -98,8 +108,9 @@ export function buildUploadCodeowners(text: string): UploadCodeowners {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i] as CodeownersRule;
     if (!isUsable(line)) {
-      droppedLines++;
-      continue;
+      droppedLines = 1;
+      droppedRules = i;
+      break;
     }
     const { owners, dropped } = usableOwners(line.owners);
     const rule = { pattern: line.pattern, owners };

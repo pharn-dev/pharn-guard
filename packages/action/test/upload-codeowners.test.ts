@@ -8,6 +8,7 @@ import {
   CODEOWNERS_ABSENT_LINE,
   CODEOWNERS_NOT_DEFAULT_BRANCH_LINE,
   CODEOWNERS_UPLOAD_NEVER_LINE,
+  gatherUploadCodeowners,
   isDefaultBranchPush,
 } from "../src/upload-codeowners.js";
 import { fixture, harness, WORKSPACE } from "./harness.js";
@@ -192,7 +193,7 @@ describe("the upload-codeowners input", { timeout: 120_000 }, () => {
     );
     expect(validate(r.meta), JSON.stringify(validate.errors)).toBe(true);
     expect(ownersLines(r)).toEqual([
-      "pharn-guard: the upload carries 30 CODEOWNERS rule(s); left out: 0 over the limit, 0 line(s) and 0 owner(s) that could not be used",
+      "pharn-guard: the upload carries 30 CODEOWNERS rule(s); left out: 0 line(s) that could not be used, 0 rule(s) above such a line or over the limit, 0 owner(s) that could not be used",
     ]);
 
     expect(THIRTY, "control").toContain(COMMENT_WORD);
@@ -291,6 +292,24 @@ describe("the upload-codeowners input", { timeout: 120_000 }, () => {
     }
   });
 
+  it("never sends an e-mail address or comment text that stands where a pattern does, and cuts the rules above", async () => {
+    const texts = [
+      "/above/ @acme/pay\n    zanzibar@example.com\n/last/ @octocat\n",
+      "/above/ @acme/pay\n# call\rzanzibar@example.com for access\n/last/ @octocat\n",
+      "/above/ @acme/pay\n# call\rzanzibar for access\n/last/ @octocat\n",
+    ];
+    for (const owners of texts) {
+      const r = await ownersRun({ inputs: { "upload-codeowners": "true" }, owners });
+      const rules = [{ pattern: "/last/", owners: ["@octocat"] }];
+      expect(r.meta?.codeowners, owners).toEqual({ rules, droppedRules: 1, droppedLines: 1, droppedOwners: 0 });
+      const all = [r.bundle, ...r.posts, ...Object.values(r.h.written), ...r.h.infos, ...r.h.warnings].join("\n");
+      expect(all, owners).not.toContain(COMMENT_WORD);
+      expect(ownersLines(r), owners).toEqual([
+        "pharn-guard: the upload carries 1 CODEOWNERS rule(s); left out: 1 line(s) that could not be used, 1 rule(s) above such a line or over the limit, 0 owner(s) that could not be used",
+      ]);
+    }
+  });
+
   it("sends a section with no rules for a file that has none", async () => {
     const r = await ownersRun({ inputs: { "upload-codeowners": "true" }, owners: "# nobody yet\n" });
     expect(r.meta?.codeowners).toEqual({ rules: [], droppedRules: 0, droppedLines: 0, droppedOwners: 0 });
@@ -323,5 +342,23 @@ describe("isDefaultBranchPush", () => {
     expect(at("refs/heads/release/1.x", "release/1.x")).toBe(true);
     expect(at("refs/heads/Main", "main")).toBe(false);
     expect(isDefaultBranchPush({ ...PUSH, payload: {} })).toBe(false);
+  });
+});
+
+describe("gatherUploadCodeowners", () => {
+  it("gives no section and one fixed line when a step fails that should not", async () => {
+    const infos: string[] = [];
+    const deps = {
+      git: async () => `100644 blob ${OWNERS_OID} 4\tCODEOWNERS\0`,
+      gitBatch: async () => Buffer.from(`${OWNERS_OID} blob 4\n* @a\n`),
+      info: (line: string) => {
+        if (line.includes("carries 1 ")) throw new Error("zanzibar");
+        infos.push(line);
+      },
+    };
+    expect(await gatherUploadCodeowners(deps, PUSHED)).toBeUndefined();
+    expect(infos).toEqual([
+      "pharn-guard: the CODEOWNERS file could not be used (internal), so the upload carries no rules",
+    ]);
   });
 });

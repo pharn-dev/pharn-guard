@@ -3502,6 +3502,12 @@ run. What it does not do:
 - **The CODEOWNERS rules are cut, not complete, over the limits.** With [`upload-codeowners`](upload.md#codeowners-rules)
   the section holds at most 1,000 rules, 50 owners a rule and 192 KiB. What is over is cut from the start of the file and
   counted, so a path whose rule was cut has no owner in the upload. A pattern is at most 512 characters.
+- **One line that cannot be sent cuts every CODEOWNERS rule above it.** An invisible character, a `#` inside a path or an
+  e-mail address on a line of its own near the end of the file leaves few rules or none, so that no path gets an owner
+  that line overrules. The info line and the counts say so ([which lines](upload.md#codeowners-rules)).
+- **An e-mail address inside a CODEOWNERS path is sent.** Only an address that stands as an owner or as the first word of a
+  line is kept back; in `/people/dev@example.com/` it is part of the path. A line that is neither a comment nor a rule
+  sends its first word as a pattern.
 - **The CODEOWNERS rules are a reading of the file, not GitHub's answer.** A line that GitHub skips because it is not valid
   (an owner that does not exist or has no write access, a pattern form it does not support) can be sent, with fewer or
   no owners; Pharn Guard asks GitHub nothing about owners. An owner named by e-mail address is never sent, so a path

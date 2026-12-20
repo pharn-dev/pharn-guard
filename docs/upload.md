@@ -72,8 +72,9 @@ has no list) is not uploaded and adds one `UPLOAD_TOO_LARGE` warning (the check 
 
 <a id="codeowners-rules"></a>
 **CODEOWNERS rules (opt-in).** With `upload-codeowners: true` (default `false`), `meta.json` also carries a `codeowners`
-section: the rules of the repository's CODEOWNERS file, each a path pattern and its owners. Nothing else of the file is
-sent: no comment, no e-mail address.
+section: the rules of the repository's CODEOWNERS file, each a path pattern and its owners. No comment is sent, and no
+e-mail address that stands as an owner or as a line's first word. The first word of any other line is its pattern, as on
+GitHub, so text that is not a comment and not a rule sends its first word too.
 
 - **When.** Only from a `push` run of the default branch, and only when the run is uploaded. A pull request run, a push to
   another branch or of a tag, a merge queue run and a run with `pr-number` never send the rules, so a pull request
@@ -94,9 +95,16 @@ sent: no comment, no e-mail address.
   GitHub, read from git and never from the working tree.
 - **What is left out.** An owner is sent only as `@user` or `@org/team`; any other owner, such as an e-mail address, is
   dropped and counted in `droppedOwners`. A rule left with no owner is still sent, with an empty list: no owner is known
-  for its paths, and an earlier rule must not take them over. A line that cannot be sent as written is dropped and counted
-  in `droppedLines`: a pattern over 512 characters, with a control, invisible or bidirectional character or with
-  secret-shaped text, or a line with white space that GitHub may read differently.
+  for its paths, and an earlier rule must not take them over.
+- **A line that cannot be sent cuts the rules above it.** It may be the rule in force for their paths, and an overruled
+  owner must not be sent for them, so only the rules below it are. The line is counted in `droppedLines` (0 or 1) and the
+  rules above it in `droppedRules`. Such a line has:
+  - a pattern over 512 characters, with a control, invisible or bidirectional character, or with secret-shaped text;
+  - a pattern that is an e-mail address, as when owners wrap onto a line of their own: text on both sides of an `@`
+    before any slash. `patches/react@18.2.0.patch`, `@types/node/` and `*@2x.png` are paths and are sent; `logo@2x.png`
+    with no directory counts as an address, so write `**/logo@2x.png`;
+  - or something GitHub may read differently: white space other than a space or a tab, a carriage return with no line
+    feed, or a `#` right after other text (`/src/C#/`, `@acme/web#note`).
 - **Limits.** At most 1,000 rules, 50 owners a rule and 192 KiB for the section. Over a limit, rules are dropped from the
   start of the file and counted in `droppedRules`: the last matching rule wins, so the ones kept are the ones in force.
 - **The log.** One info line says how many rules were sent and left out, or why none were; it never holds a pattern or an

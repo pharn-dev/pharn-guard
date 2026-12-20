@@ -26,6 +26,8 @@ const SHAPES: [string, (size: number) => string][] = [
   ["one owner as long as the file", (size) => repeated("* @", () => "a", size)],
   ["one pattern as long as the file", (size) => repeated("/", () => "a\\ ", size)],
   ["many lines that cannot be used", (size) => repeated("", (i) => `/a\u00a0${i} @octocat\n`, size)],
+  ["many lines that end in a lone carriage return", (size) => repeated("", (i) => `/${i} @octocat\r`, size)],
+  ["one name as long as the file, before an @", (size) => repeated("", () => "a@*", size)],
   ["many rules", (size) => repeated("", (i) => `/${i} @octocat\n`, size)],
 ];
 
@@ -39,7 +41,7 @@ describe("the CODEOWNERS section is built in linear time", { timeout: 300_000 },
       // Warm-up runs, checked.
       for (const text of [small, large]) {
         const { rules, droppedLines, droppedRules } = buildUploadCodeowners(text);
-        expect(rules.length + droppedLines + droppedRules).toBe(text.replace(/\n$/, "").split("\n").length);
+        expect(rules.length + droppedLines + droppedRules).toBe(text.replace(/[\r\n]$/, "").split(/[\r\n]/).length);
       }
       let slowest = 0;
       const timed = (text: string) => () => {

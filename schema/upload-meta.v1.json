@@ -83,7 +83,7 @@
       "uniqueItems": true
     },
     "codeowners": {
-      "description": "The rules of the repository's CODEOWNERS file: path patterns and owners, never its comments or any other text of it. Opt-in: present only when the workflow sets the input upload-codeowners to true, and only from a push run of the default branch, read from the commit headSha (the first of .github/CODEOWNERS, CODEOWNERS and docs/CODEOWNERS that is there, as GitHub does). Absent in every other run, and when the file is missing or could not be read. The patterns are untrusted text. rules, droppedLines and droppedRules together count every rule line of the file.",
+      "description": "The rules of the repository's CODEOWNERS file: path patterns and owners, never its comments, or an e-mail address as either. Opt-in: present only when the workflow sets the input upload-codeowners to true, and only from a push run of the default branch, read from the commit headSha (the first of .github/CODEOWNERS, CODEOWNERS and docs/CODEOWNERS that is there, as GitHub does). Absent in every other run, and when the file is missing or could not be read. The bundle does not prove the branch: a workflow on another branch can send a section of its own, so a consumer takes the branch from the verified OIDC token and ignores the section when it is not the default one. The patterns are untrusted text. rules, droppedLines and droppedRules together count every rule line of the file.",
       "type": "object",
       "additionalProperties": false,
       "required": ["rules", "droppedRules", "droppedLines", "droppedOwners"],
@@ -98,7 +98,7 @@
             "required": ["pattern", "owners"],
             "properties": {
               "pattern": {
-                "description": "The path pattern as the file writes it, escapes included. Untrusted text.",
+                "description": "The path pattern as the file writes it, escapes included: the first word of the line, whatever it is. Untrusted text.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 512,
@@ -118,12 +118,12 @@
           }
         },
         "droppedRules": {
-          "description": "Rule lines left out to keep the section within its limits. They are cut from the start of the file, because the last match wins: a path whose rule was cut has no owner here, never the owner of a rule that a later line overrules.",
+          "description": "Rule lines cut from the start of the file: every one above the line droppedLines counts, or over a limit of the section. The last match wins, so a path whose rule was cut has no owner here, never the owner of a rule that a later line overrules.",
           "type": "integer",
           "minimum": 0
         },
         "droppedLines": {
-          "description": "Rule lines, other than those in droppedRules, that could not be sent as written: the pattern is too long, holds a control, invisible or bidirectional character or looks like a secret, or the line has white space that GitHub may read differently.",
+          "description": "1 when a rule line could not be sent as written, which also cuts every rule line above it (droppedRules): the pattern is too long, holds a control, invisible or bidirectional character, looks like a secret or is an e-mail address, or GitHub may read the line differently (other white space, a lone carriage return, a # right after other text). Otherwise 0.",
           "type": "integer",
           "minimum": 0
         },
