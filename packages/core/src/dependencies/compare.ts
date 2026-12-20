@@ -46,7 +46,10 @@ export interface LockChanges {
   changed: LockEntry[];
   /** Entries whose source or uv artifact URLs changed (a subset of `changed`) or that are new: the ones D05 judges. */
   sourceNew: LockEntry[];
-  /** Entries with the same key and version and an integrity of the same algorithm that differs: D04. */
+  /**
+   * Entries with the same key and version and an integrity of the same algorithm that differs, or with a file URL whose
+   * integrity does (an archive of a tool pnpm downloads itself): D04.
+   */
   integrityChanged: LockEntry[];
 }
 
@@ -66,6 +69,17 @@ function algorithms(integrity: string): string {
     .join(" ");
 }
 
+/** Whether two integrity values of the same algorithms differ; false when one is missing. */
+const integrityMoved = (old: string | null | undefined, now: string | null | undefined): boolean =>
+  typeof old === "string" && typeof now === "string" && old !== now && algorithms(old) === algorithms(now);
+
+/** Whether a file URL both entries record has another integrity. */
+function artifactMoved(old: LockEntry, entry: LockEntry): boolean {
+  if (old.artifacts === undefined || entry.artifacts === undefined) return false;
+  const before = new Map(old.artifacts.map((artifact) => [artifact.url, artifact.integrity]));
+  return entry.artifacts.some((artifact) => integrityMoved(before.get(artifact.url), artifact.integrity));
+}
+
 /** The changes from the base lockfile (null for an added file) to the head one. */
 export function lockChanges(base: ParsedLockfile | null, head: ParsedLockfile): LockChanges {
   const before = new Map<string, LockEntry>();
@@ -79,15 +93,15 @@ export function lockChanges(base: ParsedLockfile | null, head: ParsedLockfile): 
       continue;
     }
     const sourceMoved = sourceText(old) !== sourceText(entry);
-    if (old.version !== entry.version || old.integrity !== entry.integrity || sourceMoved) out.changed.push(entry);
+    const archiveMoved = artifactMoved(old, entry);
+    if (old.version !== entry.version || old.integrity !== entry.integrity || sourceMoved || archiveMoved) {
+      out.changed.push(entry);
+    }
     if (sourceMoved) out.sourceNew.push(entry);
     if (
       old.version !== null &&
       old.version === entry.version &&
-      old.integrity !== null &&
-      entry.integrity !== null &&
-      old.integrity !== entry.integrity &&
-      algorithms(old.integrity) === algorithms(entry.integrity)
+      (archiveMoved || integrityMoved(old.integrity, entry.integrity))
     ) {
       out.integrityChanged.push(entry);
     }
@@ -122,6 +136,9 @@ export function governs(lockPath: string, lock: ParsedLockfile | null, manifestP
   return false;
 }
 
+/** A specifier with `tool:` spelled `runtime:`: the same request, and pnpm writes the second in the lockfile. */
+const runtimeSpelled = (spec: string | undefined): string | undefined => spec?.trim().replace(/^tool:/, "runtime:");
+
 /**
  * Whether the head lockfile records a manifest dependency as declared: the importer's specifier equals the spec
  * (package-lock.json v2+, pnpm), a header names `name@spec` (yarn; berry also `name@npm:spec`), or the normalized name
@@ -132,7 +149,7 @@ export function recordsDependency(lock: ParsedLockfile, rel: string, dep: Manife
   if (lock.importers !== null) {
     const importer = lock.importers.get(rel);
     if (importer === undefined) return null;
-    return importer.get(dep.name)?.trim() === dep.spec.trim();
+    return runtimeSpelled(importer.get(dep.name)) === runtimeSpelled(dep.spec);
   }
   if (lock.specs !== null) {
     const spec = dep.spec.trim();

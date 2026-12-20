@@ -65,6 +65,12 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Fixed
 
+- A `pnpm-lock.yaml` with a package whose deprecation message has several lines is no longer reported unreadable, which
+  failed the check. The name in an old lockfile's key with peers (`/foo/1.0.0_react@17.0.2`) is read as `foo`, so a
+  private package is kept out of the public lookups there too.
+- `"node": "runtime:24"` in a `package.json` is no longer D05: pnpm downloads `node`, `deno` and `bun` itself when their
+  spec starts with `runtime:` (`tool:` in pnpm 12), and the lockfile's archive URLs are judged instead. The same spec
+  under any other name is still D05.
 - The tests-exercise check (`TESTS_NOT_EXERCISING_CHANGES`, and P15, which reads it) resolves the bare `.` and `..`:
   a test that imports its directory's `index.ts` with `from '.'` or `from '..'` now counts as exercising it. A
   specifier whose last segment is `.`, `..` or empty names a directory, as Node and TypeScript read it, so only its
@@ -188,6 +194,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   (`DEPENDENCY_CHECK_INCOMPLETE`). A package whose key holds a `file:` path is D05, and so is one whose resolution has a
   `type`, a `url` or a `registry` that points outside the allowed registries. `docs/LIMITS.md` lists what is refused and
   which sources are still not judged.
+- `pnpm-lock.yaml`: a tool that pnpm downloads itself is judged by its name and archive URLs (D05), and the hash of each
+  archive is compared with the merge base (D04). `node`, `deno` and `bun` pass with the URLs pnpm writes; another tool or
+  a mirror needs its host on the allowed list. A dependency linked to a local directory is D05 unless that directory is a
+  project of the lockfile or the very one the manifest or an override asks for, and a lockfile that hides what a project
+  or a package depends on from the reader is unread, which fails the check.
 - The prompt-injection scan now says so when it cannot read the text a change adds to an agent instruction or Markdown
   file. Before, it passed over such a file and said nothing; the new message code `INJECTION_TEXT_UNSCANNED` names it,
   at the highest severity of the signals that would have read it: an `error` (verdict `fail`) unless an app policy

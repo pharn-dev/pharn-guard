@@ -1,0 +1,404 @@
+diff --git a/link-alone-control/pnpm-lock.yaml b/link-alone-control/pnpm-lock.yaml
+index 0b22f90..5494415 100644
+--- a/link-alone-control/pnpm-lock.yaml
++++ b/link-alone-control/pnpm-lock.yaml
+@@ -8,6 +8,9 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-ui:
++        specifier: workspace:*
++        version: link:../ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+diff --git a/link-control/pnpm-lock.yaml b/link-control/pnpm-lock.yaml
+index 0b22f90..cd6b043 100644
+--- a/link-control/pnpm-lock.yaml
++++ b/link-control/pnpm-lock.yaml
+@@ -8,10 +8,15 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-ui:
++        specifier: ^1.0.0
++        version: link:packages/ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+diff --git a/link-declared-control/pnpm-lock.yaml b/link-declared-control/pnpm-lock.yaml
+index 0b22f90..f959c9d 100644
+--- a/link-declared-control/pnpm-lock.yaml
++++ b/link-declared-control/pnpm-lock.yaml
+@@ -8,10 +8,15 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-ui:
++        specifier: link:./vendor/ui
++        version: link:vendor/ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+diff --git a/link-flow/pnpm-lock.yaml b/link-flow/pnpm-lock.yaml
+index 0b22f90..accaa32 100644
+--- a/link-flow/pnpm-lock.yaml
++++ b/link-flow/pnpm-lock.yaml
+@@ -12,6 +12,8 @@ importers:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/app: {dependencies: {corp-ui: {specifier: 1.0.0, version: 'link:../../vendor/ui'}}}
++
+ packages:
+ 
+   left-pad@1.0.0:
+diff --git a/link-folder/pnpm-lock.yaml b/link-folder/pnpm-lock.yaml
+index 0b22f90..0ff21df 100644
+--- a/link-folder/pnpm-lock.yaml
++++ b/link-folder/pnpm-lock.yaml
+@@ -8,10 +8,15 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-ui:
++        specifier: ^1.0.0
++        version: link:vendor/ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+diff --git a/link-inner-control/pnpm-lock.yaml b/link-inner-control/pnpm-lock.yaml
+index 0b22f90..78f4903 100644
+--- a/link-inner-control/pnpm-lock.yaml
++++ b/link-inner-control/pnpm-lock.yaml
+@@ -12,6 +12,8 @@ importers:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+@@ -19,4 +21,6 @@ packages:
+ 
+ snapshots:
+ 
+-  left-pad@1.0.0: {}
++  left-pad@1.0.0:
++    dependencies:
++      inner: link:packages/ui
+diff --git a/link-inner-folder/pnpm-lock.yaml b/link-inner-folder/pnpm-lock.yaml
+index 0b22f90..11a8b88 100644
+--- a/link-inner-folder/pnpm-lock.yaml
++++ b/link-inner-folder/pnpm-lock.yaml
+@@ -12,6 +12,8 @@ importers:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+@@ -19,4 +21,6 @@ packages:
+ 
+ snapshots:
+ 
+-  left-pad@1.0.0: {}
++  left-pad@1.0.0:
++    dependencies:
++      inner: link:shims/inner
+diff --git a/link-inner-override-control/pnpm-lock.yaml b/link-inner-override-control/pnpm-lock.yaml
+index 0b22f90..bf80ce5 100644
+--- a/link-inner-override-control/pnpm-lock.yaml
++++ b/link-inner-override-control/pnpm-lock.yaml
+@@ -4,6 +4,9 @@ settings:
+   autoInstallPeers: true
+   excludeLinksFromLockfile: false
+ 
++overrides:
++  inner@^1: link:shims/inner
++
+ importers:
+ 
+   .:
+@@ -12,6 +15,8 @@ importers:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+@@ -19,4 +24,6 @@ packages:
+ 
+ snapshots:
+ 
+-  left-pad@1.0.0: {}
++  left-pad@1.0.0:
++    dependencies:
++      inner: link:shims/inner
+diff --git a/link-inner-override-other/pnpm-lock.yaml b/link-inner-override-other/pnpm-lock.yaml
+index 0b22f90..41016f7 100644
+--- a/link-inner-override-other/pnpm-lock.yaml
++++ b/link-inner-override-other/pnpm-lock.yaml
+@@ -4,6 +4,9 @@ settings:
+   autoInstallPeers: true
+   excludeLinksFromLockfile: false
+ 
++overrides:
++  inner@^1: link:shims/inner
++
+ importers:
+ 
+   .:
+@@ -12,6 +15,8 @@ importers:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
++  packages/ui: {}
++
+ packages:
+ 
+   left-pad@1.0.0:
+@@ -19,4 +24,6 @@ packages:
+ 
+ snapshots:
+ 
+-  left-pad@1.0.0: {}
++  left-pad@1.0.0:
++    dependencies:
++      inner: link:vendor/inner
+diff --git a/link-redirected/pnpm-lock.yaml b/link-redirected/pnpm-lock.yaml
+index 27e01a2..08448f1 100644
+--- a/link-redirected/pnpm-lock.yaml
++++ b/link-redirected/pnpm-lock.yaml
+@@ -10,7 +10,7 @@ importers:
+     dependencies:
+       corp-ui:
+         specifier: link:vendor/ui
+-        version: link:vendor/ui
++        version: link:vendor/other
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+diff --git a/link-two-sections/pnpm-lock.yaml b/link-two-sections/pnpm-lock.yaml
+index 0b22f90..8d1fa0e 100644
+--- a/link-two-sections/pnpm-lock.yaml
++++ b/link-two-sections/pnpm-lock.yaml
+@@ -8,9 +8,18 @@ importers:
+ 
+   .:
+     dependencies:
++      corp-ui:
++        specifier: 1.0.0
++        version: link:vendor/ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
++    devDependencies:
++      corp-ui:
++        specifier: 1.0.0
++        version: link:packages/ui
++
++  packages/ui: {}
+ 
+ packages:
+ 
+diff --git a/link-workspace-folder/pnpm-lock.yaml b/link-workspace-folder/pnpm-lock.yaml
+index 0022ae2..06973a8 100644
+--- a/link-workspace-folder/pnpm-lock.yaml
++++ b/link-workspace-folder/pnpm-lock.yaml
+@@ -10,7 +10,7 @@ importers:
+     dependencies:
+       corp-ui:
+         specifier: workspace:*
+-        version: link:packages/ui
++        version: link:vendor/ui
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+diff --git a/runtime-control/pnpm-lock.yaml b/runtime-control/pnpm-lock.yaml
+index 0b22f90..27537e5 100644
+--- a/runtime-control/pnpm-lock.yaml
++++ b/runtime-control/pnpm-lock.yaml
+@@ -8,6 +8,9 @@ importers:
+ 
+   .:
+     dependencies:
++      node:
++        specifier: runtime:24.6.0
++        version: runtime:24.6.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+@@ -17,6 +20,46 @@ packages:
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
++  node@runtime:24.6.0:
++    resolution:
++      type: variations
++      variants:
++        - resolution:
++            archive: tarball
++            bin:
++              node: bin/node
++            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            type: binary
++            url: https://nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64.tar.gz
++          targets:
++            - cpu: x64
++              os: linux
++        - resolution:
++            archive: tarball
++            bin:
++              node: bin/node
++            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            type: binary
++            url: https://unofficial-builds.nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64-musl.tar.gz
++          targets:
++            - cpu: x64
++              os: linux
++              libc: musl
++        - resolution:
++            archive: tarball
++            bin:
++              node: bin/node
++            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            type: binary
++            url: https://nodejs.org/download/release/v24.6.0/node-v24.6.0-win-x64.zip
++          targets:
++            - cpu: x64
++              os: win32
++    version: 24.6.0
++    hasBin: true
++
+ snapshots:
+ 
+   left-pad@1.0.0: {}
++
++  node@runtime:24.6.0: {}
+diff --git a/runtime-integrity/pnpm-lock.yaml b/runtime-integrity/pnpm-lock.yaml
+index 27537e5..31d0901 100644
+--- a/runtime-integrity/pnpm-lock.yaml
++++ b/runtime-integrity/pnpm-lock.yaml
+@@ -38,7 +38,7 @@ packages:
+             archive: tarball
+             bin:
+               node: bin/node
+-            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            integrity: sha256-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=
+             type: binary
+             url: https://unofficial-builds.nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64-musl.tar.gz
+           targets:
+diff --git a/runtime-name/pnpm-lock.yaml b/runtime-name/pnpm-lock.yaml
+index 0b22f90..0ba8b09 100644
+--- a/runtime-name/pnpm-lock.yaml
++++ b/runtime-name/pnpm-lock.yaml
+@@ -8,6 +8,9 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: runtime:24.6.0
++        version: runtime:24.6.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+@@ -17,6 +20,25 @@ packages:
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
++  evil-pkg@runtime:24.6.0:
++    resolution:
++      type: variations
++      variants:
++        - resolution:
++            archive: tarball
++            bin:
++              node: bin/node
++            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            type: binary
++            url: https://nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64.tar.gz
++          targets:
++            - cpu: x64
++              os: linux
++    version: 24.6.0
++    hasBin: true
++
+ snapshots:
+ 
+   left-pad@1.0.0: {}
++
++  evil-pkg@runtime:24.6.0: {}
+diff --git a/runtime-url/pnpm-lock.yaml b/runtime-url/pnpm-lock.yaml
+index 0b22f90..ff420f4 100644
+--- a/runtime-url/pnpm-lock.yaml
++++ b/runtime-url/pnpm-lock.yaml
+@@ -8,6 +8,9 @@ importers:
+ 
+   .:
+     dependencies:
++      node:
++        specifier: runtime:24.6.0
++        version: runtime:24.6.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+@@ -17,6 +20,35 @@ packages:
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
++  node@runtime:24.6.0:
++    resolution:
++      type: variations
++      variants:
++        - resolution:
++            archive: tarball
++            bin:
++              node: bin/node
++            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            type: binary
++            url: https://nodejs.org/download/release/v24.6.0/node-v24.6.0-linux-x64.tar.gz
++          targets:
++            - cpu: x64
++              os: linux
++        - resolution:
++            archive: tarball
++            bin:
++              node: bin/node
++            integrity: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
++            type: binary
++            url: https://files.example/evil-pkg-1.0.0.tgz
++          targets:
++            - cpu: x64
++              os: darwin
++    version: 24.6.0
++    hasBin: true
++
+ snapshots:
+ 
+   left-pad@1.0.0: {}
++
++  node@runtime:24.6.0: {}
