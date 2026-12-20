@@ -40,7 +40,9 @@ async function runPythonCheck(base: string, head: string, mode: "block" | "warn"
 describe("CORE-1245: Python AST self-comparison in TI17", () => {
   it.each([
     ["pytest assert f(x) == f(x)", "def test_sub():\n    assert sub(3, 2) == sub(3, 2)"],
-    ["pytest assert is", "def test_sub():\n    assert get_item(x) is get_item(x)"],
+    ["pytest assert is on an attribute", "def test_sub():\n    assert cfg.value is cfg.value"],
+    ["pytest assert is on a subscript", "def test_sub():\n    assert items[0] is items[0]"],
+    ["unittest assertIs on a name", "def test_sub(self):\n    self.assertIs(result, result)"],
     [
       "pytest with parens and comments",
       "def test_sub():\n    assert (sub((3), (2))) == (\n        # expected\n        sub(3, 2)\n    )",
@@ -68,6 +70,10 @@ describe("CORE-1245: Python AST self-comparison in TI17", () => {
     ["negated is not", "def test_sub():\n    assert sub(3, 2) is not sub(3, 2)"],
     ["walrus operator", "def test_sub():\n    assert (v := next(it)) == (v := next(it))"],
     ["bare scalar literal (left to TI06)", "def test_sub():\n    assert 1 == 1"],
+    ["singleton identity test (assert is on a call)", "def test_sub():\n    assert get_config() is get_config()"],
+    ["identity on a call (assertIs)", "def test_sub(self):\n    self.assertIs(make(), make())"],
+    ["identity on an operator (assert is)", "def test_sub():\n    assert a + 0 is a + 0"],
+    ["identity on a list literal (assert is)", "def test_sub():\n    assert [a] is [a]"],
   ])("does not emit TI17 for %s", async (_name, head) => {
     const base = "def test_sub():\n    assert sub(3, 2) == 1";
     const report = await runPythonCheck(base, head, "block");

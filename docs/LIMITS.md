@@ -924,7 +924,7 @@ measured cases are in [`precision/core-618/TI07.md`](precision/core-618/TI07.md)
   [`docs/checks/test-integrity.md`](checks/test-integrity.md#expected-literal-replaced-by-an-expression-ti07-vs-ti17)),
   replacing an expected literal with an arbitrary expression next to a source edit is not reported as TI07, so honest
   oracle tests, named constants and fixture helpers are not blocked; wildcards and expressions compared with themselves
-  block under TI17 instead.
+  by value block under TI17 instead (an identity form on a call is a TI17 miss, see "What TI17 misses").
 - **Matchers outside the fixed lists.** Only the Jest and Vitest matchers that take an expected value (`toBe`, `toEqual`,
   `toStrictEqual`, `toMatchObject`, `toHaveLength`, `toContain`, `toMatch`, `toBeCloseTo`, `toThrow`, the
   `toHaveBeenCalledWith` family, the `toBeGreaterThan` and `toBeLessThan` families and the others the code lists), chai's
@@ -1996,20 +1996,33 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   `.to.deep.equal`, plus `assert.strictEqual`, `assert.deepStrictEqual`, `assert.equal`, `assert.deepEqual`,
   `assert.strict.equal`, `assert(E === E)` and `assert.ok(E === E)`; in Python, `assert E == E`, `assert E is E` (and
   `pytest.approx`), and `unittest` `assertEqual`, `assertEquals`, `assertIs` and `assert*Equal` (including
-  `first=`/`second=` keywords). Nested openers such as `self.assertEqual(a, self.assertEqual(c, c))` in the second
+  `first=`/`second=` keywords). The identity forms (`.toBe`, chai's `.to.equal` and its `.to.equals`, `.to.eq` and
+  `.to.be.equal` spellings, `assert.strictEqual`, `assert.equal`, `assert(E === E)`, `assert(E == E)`, `assert.ok(...)`
+  and `Object.is`; Python `is` and `assertIs`) are read only when neither operand can make a fresh value: in JS/TS, an
+  operand with no call, `new`, tagged template, or array, object or arrow literal; in Python, a name, an attribute chain
+  or a subscript keyed by a constant or a name. The value forms (`.toEqual`, `.toStrictEqual`, `.toBeCloseTo`, chai's
+  `.to.eql` and `.to.deep.*`, `deepStrictEqual`, `deepEqual`, Python `==` and the `assert*Equal` family) read calls.
+  Nested openers such as `self.assertEqual(a, self.assertEqual(c, c))` in the second
   argument are also read. Honest oracle tests such as `expect(fast(x)).toEqual(reference(x))` are not flagged,
   pre-existing self-comparisons kept from the base are accounted for by canonical key count, and commented-out lines or
   string literals are not flagged on indexed files. Never reported: a literal on both sides (left to `TI06`); the
   negated forms (`.not.toBe`, `.to.not.equal`, `.not.to.equal`, `notStrictEqual`, `notDeepStrictEqual`, `notEqual`,
   `notDeepEqual`, `assertIsNot`, `assertNotEqual`, `assertNotEquals`, `is not` and `!=`); `.resolves` and `.rejects`;
   state-mutating expressions (`++`, `--`, assignments, `delete`, `yield`, Python `:=`); top-level
-  function/class/lambda expressions; and expressions larger than 256 AST nodes. Still missed: an indirect local alias
-  (`const expected = sub(3, 2); assert.strictEqual(sub(3, 2), expected)`) and custom assertion wrappers. Still wrong
+  function/class/lambda expressions; and expressions larger than 256 AST nodes. Still missed: an identity form on an
+  operand that can make a fresh value (`assert.strictEqual(sub(3, 2), sub(3, 2))`, `expect(f(x)).toBe(f(x))`,
+  `assert f(x) is f(x)`, `self.assertIs(make(), make())`), because the same spelling is an honest singleton or cache
+  test (`expect(getInstance()).toBe(getInstance())`, `assert get_config() is get_config()`) that fails when the cache
+  breaks; `pharn-guard test --swap-check` catches such a test when it still passes on the base code. Also missed: an
+  indirect local alias (`const expected = sub(3, 2); assert.deepStrictEqual(sub(3, 2), expected)`) and custom assertion
+  wrappers. Still wrong
   rather than missed: a comparison that can fail at run time (`NaN` with `==`, a custom `__eq__`, a stateful getter or a
   nondeterministic function called twice), which is still reported at TI17's level (cleared with the accept label). For
   an unindexed file (compare-API diff, `pr-number` mode, shallow checkout, refused or dropped file), TI17 falls back to
-  a single-line diff reader (at most 400 characters) that still reads calls, grouping parentheses and inline JS
-  `/* ... */` comments on one line, but misses a template literal and an assertion written over more than one line.
+  a single-line diff reader (at most 400 characters) that still reads calls, Python keyword arguments (`f(n=3)`) and
+  inline JS `/* ... */` comments on one line, and applies the same identity rule. It drops grouping parentheses only
+  around the whole operand or around a single primary (`sub((3), (2))`), so `(a + b) * c` and `a + b * c` stay distinct.
+  It misses a template literal and an assertion written over more than one line.
 - **A local binding that shadows the runner's name.** A fifth form, read for a JS/TS test file the change modifies or
   renames, from the already-parsed test index and the added lines. The index gives the runner names of the file: a
   local name bound by an import (default, namespace or named, not type-only) from `vitest`, `@jest/globals`,

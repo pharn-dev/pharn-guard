@@ -27446,10 +27446,12 @@ var EXPECT_OPEN = ["expect", "("].join("");
 var ASSERT_EQUAL_OPEN = ["assertEqual", "("].join("");
 var ASSERT_IS_OPEN = ["assertIs", "("].join("");
 var ASSERT_EQUALS_OPEN = ["assertEquals", "("].join("");
-var JS_ASSERT_OPENS = ["strictEqual", "deepStrictEqual", "equal", "deepEqual"].map(
-  (m) => ["assert", ".", m, "("].join("")
-);
+var jsAssertOpen = (method) => ["assert", ".", method, "("].join("");
+var JS_ASSERT_IDENTITY_OPENS = ["strictEqual", "equal"].map(jsAssertOpen);
+var JS_ASSERT_VALUE_OPENS = ["deepStrictEqual", "deepEqual"].map(jsAssertOpen);
+var JS_ASSERT_OPENS = [...JS_ASSERT_IDENTITY_OPENS, ...JS_ASSERT_VALUE_OPENS];
 var JS_MATCHERS = [".toBe(", ".toEqual(", ".toStrictEqual(", ".to.equal(", ".to.eql(", ".to.deep.equal("];
+var JS_IDENTITY_MATCHERS = /* @__PURE__ */ new Set([".toBe(", ".to.equal("]);
 var SELF_COMPARISON_TAIL_TRIGGERS = [
   {
     files: "test",
@@ -27525,6 +27527,7 @@ var MULTI_OPS = [
   "||",
   "??"
 ];
+var NO_OPERAND = (end) => ({ end, key: null, fresh: false });
 var isDigit = (c) => c >= "0" && c <= "9";
 function hasInRange(sorted, low, high) {
   let lo = 0;
@@ -27567,6 +27570,7 @@ function newSelfComparisonLines(base, head, file) {
 function tokenizeOperand(raw, language) {
   const tokens2 = [];
   const refusedWords = language === "jsts" ? REFUSED_WORDS_JS : REFUSED_WORDS_PY;
+  let depth = 0;
   let i = 0;
   while (i < raw.length) {
     const c = raw.charAt(i);
@@ -27624,7 +27628,14 @@ function tokenizeOperand(raw, language) {
       i += multi.length;
       continue;
     }
+    if (c === "=" && language === "python" && depth > 0) {
+      tokens2.push({ kind: "punct", text: c });
+      i++;
+      continue;
+    }
     if (REFUSED_OPS.has(c)) return null;
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
     tokens2.push({ kind: "punct", text: c });
     i++;
   }
@@ -27635,32 +27646,120 @@ function canBeCalleeEnd(prev) {
   if (prev.kind === "word") return prev.text !== "return" && prev.text !== "typeof" && prev.text !== "await";
   return prev.kind === "punct" && (prev.text === ")" || prev.text === "]" || prev.text === "}");
 }
-function stripGroupingParens(tokens2, language) {
-  const drop = new Array(tokens2.length).fill(false);
-  const stack = [];
+var OPEN_BRACKETS = { "(": ")", "[": "]", "{": "}" };
+var CLOSE_BRACKETS = /* @__PURE__ */ new Set([")", "]", "}"]);
+var OPERATOR_WORDS_JS = /* @__PURE__ */ new Set([
+  "typeof",
+  "void",
+  "delete",
+  "await",
+  "new",
+  "in",
+  "instanceof",
+  "yield"
+]);
+var OPERATOR_WORDS_PY = /* @__PURE__ */ new Set([
+  "not",
+  "and",
+  "or",
+  "in",
+  "is",
+  "if",
+  "else",
+  "lambda",
+  "await"
+]);
+var isPunct = (tok, text) => tok !== void 0 && tok.kind === "punct" && tok.text === text;
+function matchBrackets(tokens2) {
+  const partner = new Array(tokens2.length).fill(-1);
+  const opens = [];
   for (let i = 0; i < tokens2.length; i++) {
     const tok = tokens2[i];
-    const top = stack[stack.length - 1];
-    if (tok.kind === "punct" && tok.text === "(") {
-      if (top !== void 0) top.innerCount++;
-      stack.push({ open: i, isCall: canBeCalleeEnd(tokens2[i - 1]), hasComma: false, innerCount: 0 });
-    } else if (tok.kind === "punct" && tok.text === ")") {
-      const frame = stack.pop();
-      if (frame === void 0) return null;
-      if (!frame.isCall && frame.innerCount > 0 && !(language === "python" && frame.hasComma)) {
-        drop[frame.open] = true;
-        drop[i] = true;
-      }
-    } else if (tok.kind === "punct" && tok.text === ",") {
-      if (top !== void 0) top.hasComma = true;
-    } else if (top !== void 0) {
-      top.innerCount++;
+    if (tok.kind !== "punct") continue;
+    if (OPEN_BRACKETS[tok.text] !== void 0) opens.push(i);
+    else if (CLOSE_BRACKETS.has(tok.text)) {
+      const open3 = opens.pop();
+      if (open3 === void 0 || OPEN_BRACKETS[tokens2[open3].text] !== tok.text) return null;
+      partner[open3] = i;
+      partner[i] = open3;
     }
   }
-  if (stack.length > 0) return null;
+  return opens.length > 0 ? null : partner;
+}
+function isSinglePrimary(tokens2, partner, from, to, language) {
+  const operatorWords = language === "jsts" ? OPERATOR_WORDS_JS : OPERATOR_WORDS_PY;
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens2[k];
+    if (tok.kind === "punct") {
+      if (OPEN_BRACKETS[tok.text] !== void 0) {
+        k = partner[k];
+        continue;
+      }
+      if (tok.text !== "." && tok.text !== "?.") return false;
+    } else if (tok.kind === "word" && operatorWords.has(tok.text)) {
+      return false;
+    }
+  }
+  return true;
+}
+function hasOwnComma(tokens2, partner, from, to) {
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens2[k];
+    if (tok.kind === "punct" && OPEN_BRACKETS[tok.text] !== void 0) k = partner[k];
+    else if (isPunct(tok, ",")) return true;
+  }
+  return false;
+}
+function stripGroupingParens(tokens2, language) {
+  const partner = matchBrackets(tokens2);
+  if (partner === null) return null;
+  let lo = 0;
+  let hi = tokens2.length - 1;
+  while (lo < hi && isPunct(tokens2[lo], "(") && partner[lo] === hi && !(language === "python" && hasOwnComma(tokens2, partner, lo, hi))) {
+    lo++;
+    hi--;
+  }
+  const drop = new Array(tokens2.length).fill(false);
+  for (let i = lo; i <= hi; i++) {
+    if (!isPunct(tokens2[i], "(")) continue;
+    const close = partner[i];
+    if (close - i <= 1) continue;
+    if (i > lo && canBeCalleeEnd(tokens2[i - 1])) continue;
+    if (language === "python" && hasOwnComma(tokens2, partner, i, close)) continue;
+    if (!isSinglePrimary(tokens2, partner, i, close, language)) continue;
+    drop[i] = true;
+    drop[close] = true;
+  }
   const out = [];
-  for (let i = 0; i < tokens2.length; i++) if (!drop[i]) out.push(tokens2[i]);
+  for (let i = lo; i <= hi; i++) if (!drop[i]) out.push(tokens2[i]);
   return out;
+}
+function holdsFreshTokens(tokens2, language) {
+  if (language === "jsts") {
+    for (let i2 = 0; i2 < tokens2.length; i2++) {
+      const tok = tokens2[i2];
+      const prev = tokens2[i2 - 1];
+      if (tok.kind === "word" && (tok.text === "new" || tok.text === "function" || tok.text === "class")) return true;
+      if (tok.kind !== "punct") continue;
+      if (tok.text === "=>" || tok.text === "{") return true;
+      if (tok.text === "(" && canBeCalleeEnd(prev)) return true;
+      if (tok.text === "[" && !canBeCalleeEnd(prev) && !isPunct(prev, "?.")) return true;
+    }
+    return false;
+  }
+  if (tokens2[0]?.kind !== "word") return true;
+  let i = 1;
+  while (i < tokens2.length) {
+    const tok = tokens2[i];
+    if (isPunct(tok, ".") && tokens2[i + 1]?.kind === "word") {
+      i += 2;
+    } else if (isPunct(tok, "[") && tokens2[i + 1]?.kind !== "punct" && isPunct(tokens2[i + 2], "]")) {
+      i += 3;
+    } else {
+      return true;
+    }
+  }
+  return false;
 }
 function isBareScalarTokens(tokens2, language) {
   const literals = language === "jsts" ? JS_LITERALS : PY_LITERALS;
@@ -27689,7 +27788,7 @@ function canonicalFallbackKey(raw, language) {
     }
     out += tok.text;
   }
-  return out;
+  return { key: out, fresh: holdsFreshTokens(stripped, language) };
 }
 function readOperand(text, from, language, stops, stopAtPyOp = false) {
   const start = skipBlanks(text, from);
@@ -27708,7 +27807,7 @@ function readOperand(text, from, language, stops, stopAtPyOp = false) {
     }
     if (language === "jsts" && c === "/" && text.charAt(i + 1) === "*") {
       const close = text.indexOf("*/", i + 2);
-      if (close === -1) return { end: text.length, key: null };
+      if (close === -1) return NO_OPERAND(text.length);
       i = close + 2;
       continue;
     }
@@ -27719,7 +27818,7 @@ function readOperand(text, from, language, stops, stopAtPyOp = false) {
       i++;
       continue;
     }
-    if (c === "`") return { end: i + 1, key: null };
+    if (c === "`") return NO_OPERAND(i + 1);
     if (c === "(" || c === "[" || c === "{") {
       depth++;
       i++;
@@ -27728,7 +27827,7 @@ function readOperand(text, from, language, stops, stopAtPyOp = false) {
     if (c === ")" || c === "]" || c === "}") {
       if (depth === 0) {
         if (stops.has(c)) break;
-        return { end: i, key: null };
+        return NO_OPERAND(i);
       }
       depth--;
       i++;
@@ -27745,10 +27844,11 @@ function readOperand(text, from, language, stops, stopAtPyOp = false) {
     }
     i++;
   }
-  if (quote !== "" || depth !== 0) return { end: i, key: null };
+  if (quote !== "" || depth !== 0) return NO_OPERAND(i);
   const raw = text.slice(start, i).trim();
-  if (raw === "") return { end: i, key: null };
-  return { end: i, key: canonicalFallbackKey(raw, language) };
+  if (raw === "") return NO_OPERAND(i);
+  const canonical = canonicalFallbackKey(raw, language);
+  return canonical === null ? NO_OPERAND(i) : { end: i, key: canonical.key, fresh: canonical.fresh };
 }
 var STOP_CLOSE = /* @__PURE__ */ new Set([")"]);
 var STOP_COMMA_OR_CLOSE = /* @__PURE__ */ new Set([",", ")"]);
@@ -27766,9 +27866,10 @@ function jsAttempt(text, from) {
   if (second.key === null) return { hit: false, end: second.end };
   k = skipBlanks(text, second.end);
   if (text.charAt(k) !== ")") return { hit: false, end: k };
+  if (JS_IDENTITY_MATCHERS.has(matcher) && (first.fresh || second.fresh)) return { hit: false, end: k + 1 };
   return { hit: first.key === second.key, end: k + 1 };
 }
-function pairAttempt(language) {
+function pairAttempt(language, identity) {
   return (text, from) => {
     const first = readOperand(text, from, language, STOP_COMMA);
     if (first.key === null) return { hit: false, end: first.end };
@@ -27778,11 +27879,14 @@ function pairAttempt(language) {
     if (second.key === null) return { hit: false, end: second.end };
     k = skipBlanks(text, second.end);
     const after = text.charAt(k);
+    if (identity && (first.fresh || second.fresh)) return { hit: false, end: k + 1 };
     return { hit: first.key === second.key && (after === ")" || after === ","), end: k + 1 };
   };
 }
-var jsPairAttempt = pairAttempt("jsts");
-var pythonPairAttempt = pairAttempt("python");
+var jsIdentityPairAttempt = pairAttempt("jsts", true);
+var jsValuePairAttempt = pairAttempt("jsts", false);
+var pythonValuePairAttempt = pairAttempt("python", false);
+var pythonIdentityPairAttempt = pairAttempt("python", true);
 function openerHit(text, opener, attempt2) {
   const length = opener.length;
   const firstChar = opener.charAt(0);
@@ -27813,6 +27917,7 @@ function pythonAssertHit(text) {
   if (first.key === null) return false;
   const k = skipBlanks(text, first.end);
   let operandsAt;
+  let identity = false;
   if (text.startsWith("==", k)) {
     if (text.charAt(k + 2) === "=") return false;
     operandsAt = k + 2;
@@ -27820,11 +27925,13 @@ function pythonAssertHit(text) {
     const next = skipBlanks(text, k + 2);
     if (text.slice(next, wordEnd(text, next)) === "not") return false;
     operandsAt = k + 2;
+    identity = true;
   } else {
     return false;
   }
   const second = readOperand(text, operandsAt, "python", STOP_PY_END);
   if (second.key === null || second.key !== first.key) return false;
+  if (identity && (first.fresh || second.fresh)) return false;
   const end = skipBlanks(text, second.end);
   if (end >= text.length) return true;
   const after = text.charAt(end);
@@ -27833,9 +27940,9 @@ function pythonAssertHit(text) {
 function isSelfComparison(entry, language) {
   const text = entry.text.length > MAX_LINE ? entry.text.slice(0, MAX_LINE) : entry.text;
   if (language === "jsts") {
-    return openerHit(text, EXPECT_OPEN, jsAttempt) || JS_ASSERT_OPENS.some((opener) => openerHit(text, opener, jsPairAttempt));
+    return openerHit(text, EXPECT_OPEN, jsAttempt) || JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt)) || JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt));
   }
-  return pythonAssertHit(text) || openerHit(text, ASSERT_EQUAL_OPEN, pythonPairAttempt) || openerHit(text, ASSERT_IS_OPEN, pythonPairAttempt) || openerHit(text, ASSERT_EQUALS_OPEN, pythonPairAttempt);
+  return pythonAssertHit(text) || openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt) || openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt) || openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt);
 }
 var WHITE_SPACE = /\s/;
 function withoutWhiteSpace(text) {
@@ -45865,22 +45972,19 @@ function importSpecifier(node) {
 // ../core/src/testIndex/selfComparison.ts
 var MAX_SELF_COMPARISON_NODES = 256;
 var MAX_SELF_COMPARISON_RECORDS = 1e3;
-var EXPECT_MATCHER_CHAINS = /* @__PURE__ */ new Set([
-  "toBe",
+var EXPECT_IDENTITY_CHAINS = /* @__PURE__ */ new Set(["toBe", "to.equal", "to.equals", "to.eq", "to.be.equal"]);
+var EXPECT_VALUE_CHAINS = /* @__PURE__ */ new Set([
   "toEqual",
   "toStrictEqual",
   "toBeCloseTo",
-  "to.equal",
-  "to.equals",
-  "to.eq",
   "to.eql",
   "to.deep.equal",
   "to.deep.equals",
   "to.deep.eql",
-  "to.be.equal",
   "to.be.eql"
 ]);
-var ASSERT_EQUAL_METHODS = /* @__PURE__ */ new Set(["strictEqual", "deepStrictEqual", "equal", "deepEqual"]);
+var ASSERT_IDENTITY_METHODS = /* @__PURE__ */ new Set(["strictEqual", "equal"]);
+var ASSERT_VALUE_METHODS = /* @__PURE__ */ new Set(["deepStrictEqual", "deepEqual"]);
 function hashKey(kind, canonical) {
   const payload = `${kind}\0${canonical}`;
   return `${fnv1a32Hex(payload)}${fnv1a32Hex(`#${payload}`)}`;
@@ -45924,9 +46028,10 @@ function isBareScalarLiteral(expression) {
 function isTopLevelFunctionOrClass(expression) {
   return expression.kind === ts.SyntaxKind.ArrowFunction || expression.kind === ts.SyntaxKind.FunctionExpression || expression.kind === ts.SyntaxKind.ClassExpression;
 }
-function canonicalizeJsExpression(root) {
+function canonicalizeJs(root) {
   const start = unwrap2(root);
   if (isBareScalarLiteral(start) || isTopLevelFunctionOrClass(start)) return null;
+  let fresh = false;
   const parts = [];
   const stack = [{ kind: "node", node: start }];
   let nodes = 0;
@@ -45994,6 +46099,7 @@ function canonicalizeJsExpression(root) {
         break;
       }
       case ts.SyntaxKind.CallExpression: {
+        fresh = true;
         const call = node;
         stack.push({ kind: "tok", text: "))" });
         for (let i = call.arguments.length - 1; i >= 0; i--) {
@@ -46006,6 +46112,7 @@ function canonicalizeJsExpression(root) {
         break;
       }
       case ts.SyntaxKind.NewExpression: {
+        fresh = true;
         const expr = node;
         const args = expr.arguments ?? [];
         stack.push({ kind: "tok", text: "))" });
@@ -46061,6 +46168,7 @@ function canonicalizeJsExpression(root) {
         break;
       }
       case ts.SyntaxKind.ArrayLiteralExpression: {
+        fresh = true;
         const arr = node;
         stack.push({ kind: "tok", text: "]" });
         for (let i = arr.elements.length - 1; i >= 0; i--) {
@@ -46071,6 +46179,7 @@ function canonicalizeJsExpression(root) {
         break;
       }
       case ts.SyntaxKind.ObjectLiteralExpression: {
+        fresh = true;
         const obj = node;
         stack.push({ kind: "tok", text: "}" });
         for (let i = obj.properties.length - 1; i >= 0; i--) {
@@ -46147,6 +46256,7 @@ function canonicalizeJsExpression(root) {
         break;
       }
       case ts.SyntaxKind.TaggedTemplateExpression: {
+        fresh = true;
         const tagged = node;
         stack.push({ kind: "tok", text: ")" });
         stack.push({ kind: "node", node: tagged.template });
@@ -46156,6 +46266,7 @@ function canonicalizeJsExpression(root) {
         break;
       }
       case ts.SyntaxKind.ArrowFunction: {
+        fresh = true;
         const arrow = node;
         if (ts.isBlock(arrow.body)) return null;
         const paramNames = [];
@@ -46173,7 +46284,7 @@ function canonicalizeJsExpression(root) {
         return null;
     }
   }
-  return parts.join("");
+  return { text: parts.join(""), fresh };
 }
 function isExpectCallee(callee) {
   const expr = unwrap2(callee);
@@ -46195,14 +46306,14 @@ function isAssertReceiver(expr) {
   if (ts.isIdentifier(current)) return current.text === "assert";
   return ts.isPropertyAccessExpression(current) && current.name.text === "assert";
 }
-function matchPair(kind, left, right) {
+function matchPair(kind, left, right, identity) {
   if (left === void 0 || right === void 0) return null;
   if (ts.isSpreadElement(left) || ts.isSpreadElement(right)) return null;
-  const a = canonicalizeJsExpression(left);
-  if (a === null) return null;
-  const b = canonicalizeJsExpression(right);
-  if (b === null || a !== b) return null;
-  return hashKey(kind, a);
+  const a = canonicalizeJs(left);
+  if (a === null || identity && a.fresh) return null;
+  const b = canonicalizeJs(right);
+  if (b === null || identity && b.fresh || a.text !== b.text) return null;
+  return hashKey(kind, a.text);
 }
 function selfComparisonKey(call) {
   const callee = unwrap2(call.expression);
@@ -46217,12 +46328,13 @@ function selfComparisonKey(call) {
     if (members.length > 0 && ts.isCallExpression(current) && isExpectCallee(current.expression)) {
       members.reverse();
       const chain = members.join(".");
-      if (EXPECT_MATCHER_CHAINS.has(chain)) {
-        return matchPair("expect", current.arguments[0], call.arguments[0]);
+      if (EXPECT_IDENTITY_CHAINS.has(chain) || EXPECT_VALUE_CHAINS.has(chain)) {
+        return matchPair("expect", current.arguments[0], call.arguments[0], EXPECT_IDENTITY_CHAINS.has(chain));
       }
     }
-    if (ASSERT_EQUAL_METHODS.has(callee.name.text) && isAssertReceiver(callee.expression)) {
-      return matchPair("assert", call.arguments[0], call.arguments[1]);
+    const method = callee.name.text;
+    if ((ASSERT_IDENTITY_METHODS.has(method) || ASSERT_VALUE_METHODS.has(method)) && isAssertReceiver(callee.expression)) {
+      return matchPair("assert", call.arguments[0], call.arguments[1], ASSERT_IDENTITY_METHODS.has(method));
     }
     if (callee.name.text === "ok" && isAssertReceiver(callee.expression)) {
       return matchSingleAssertArg(call.arguments[0]);
@@ -46239,14 +46351,14 @@ function matchSingleAssertArg(arg) {
   if (ts.isBinaryExpression(inner)) {
     const op = inner.operatorToken.kind;
     if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) {
-      return matchPair("assert-eq", inner.left, inner.right);
+      return matchPair("assert-eq", inner.left, inner.right, true);
     }
     return null;
   }
   if (ts.isCallExpression(inner)) {
     const fn = unwrap2(inner.expression);
     if (ts.isPropertyAccessExpression(fn) && fn.name.text === "is" && ts.isIdentifier(unwrap2(fn.expression)) && unwrap2(fn.expression).text === "Object") {
-      return matchPair("assert-eq", inner.arguments[0], inner.arguments[1]);
+      return matchPair("assert-eq", inner.arguments[0], inner.arguments[1], true);
     }
   }
   return null;
@@ -59640,6 +59752,31 @@ def canonical_py_expr(root):
     return "".join(parts)
 
 
+_INDEX = getattr(ast, "Index", None)
+
+
+def is_reference_py(node):
+    """True for a name, an attribute chain, or a subscript keyed by a constant or a name (a, a.b, a["k"], a[i]): the
+    operands an identity form (is, assertIs) is read with. Anything computed (a call, an operator, a literal, a
+    comprehension, an f-string) can make a fresh object each time, so f(x) is f(x) is an honest identity test, not an
+    always-true one (CORE-1245). Iterative."""
+    while True:
+        if isinstance(node, ast.Name):
+            return True
+        if isinstance(node, ast.Attribute):
+            node = node.value
+            continue
+        if isinstance(node, ast.Subscript):
+            key = node.slice
+            if _INDEX is not None and isinstance(key, _INDEX):
+                key = key.value
+            if not isinstance(key, (ast.Constant, ast.Name)):
+                return False
+            node = node.value
+            continue
+        return False
+
+
 def assert_self_comparison(node, aliases):
     test = node.test
     if not isinstance(test, ast.Compare) or len(test.ops) != 1:
@@ -59648,7 +59785,10 @@ def assert_self_comparison(node, aliases):
         return None
     left = test.left
     right = test.comparators[0]
-    if (
+    if isinstance(test.ops[0], ast.Is):
+        if not (is_reference_py(left) and is_reference_py(right)):
+            return None
+    elif (
         isinstance(right, ast.Call)
         and canonical(dotted(right.func), APPROX, aliases) is not None
         and len(right.args) == 1
@@ -59686,6 +59826,8 @@ def call_self_comparison(node):
             elif kw.arg == "second" and second is None:
                 second = kw.value
     if first is None or second is None:
+        return None
+    if method == "assertIs" and not (is_reference_py(first) and is_reference_py(second)):
         return None
     a = canonical_py_expr(first)
     if a is None:

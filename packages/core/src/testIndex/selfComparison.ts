@@ -16,25 +16,29 @@ export const MAX_SELF_COMPARISON_NODES = 256;
 /** The most self-comparison records kept per file. */
 export const MAX_SELF_COMPARISON_RECORDS = 1000;
 
-/** Positive equality matcher chains on `expect(actual)…(expected)`. Never negated, never `.resolves`/`.rejects`. */
-const EXPECT_MATCHER_CHAINS: ReadonlySet<string> = new Set([
-  "toBe",
+/**
+ * Positive matcher chains on `expect(actual)…(expected)` that compare by identity (`Object.is` or `===`). Never negated,
+ * never `.resolves`/`.rejects`. An operand that makes a fresh value (a call, `new`, a literal object) is not read with
+ * these (CORE-1245): `expect(getInstance()).toBe(getInstance())` is an honest singleton test.
+ */
+const EXPECT_IDENTITY_CHAINS: ReadonlySet<string> = new Set(["toBe", "to.equal", "to.equals", "to.eq", "to.be.equal"]);
+
+/** Positive matcher chains on `expect(actual)…(expected)` that compare by value (deep or numeric equality). */
+const EXPECT_VALUE_CHAINS: ReadonlySet<string> = new Set([
   "toEqual",
   "toStrictEqual",
   "toBeCloseTo",
-  "to.equal",
-  "to.equals",
-  "to.eq",
   "to.eql",
   "to.deep.equal",
   "to.deep.equals",
   "to.deep.eql",
-  "to.be.equal",
   "to.be.eql",
 ]);
 
-/** Positive two-argument equality methods on `assert` / `assert.strict` / `<recv>.assert`. */
-const ASSERT_EQUAL_METHODS: ReadonlySet<string> = new Set(["strictEqual", "deepStrictEqual", "equal", "deepEqual"]);
+/** Positive two-argument identity methods on `assert` / `assert.strict` / `<recv>.assert` (`Object.is` or `==`). */
+const ASSERT_IDENTITY_METHODS: ReadonlySet<string> = new Set(["strictEqual", "equal"]);
+/** Positive two-argument value methods on `assert` / `assert.strict` / `<recv>.assert`. */
+const ASSERT_VALUE_METHODS: ReadonlySet<string> = new Set(["deepStrictEqual", "deepEqual"]);
 
 /** 16-hex-digit digest from two independent 32-bit FNV-1a passes. */
 function hashKey(kind: string, canonical: string): string {
@@ -109,9 +113,19 @@ type StackItem = { kind: "node"; node: ts.Node } | { kind: "tok"; text: string }
  * Iterative (explicit stack) so deeply nested input never overflows the call stack.
  */
 export function canonicalizeJsExpression(root: ts.Expression): string | null {
+  return canonicalizeJs(root)?.text ?? null;
+}
+
+/**
+ * `canonicalizeJsExpression` with a `fresh` flag: true when the expression holds a call, `new`, a tagged template, or an
+ * array, object or arrow literal anywhere, so two evaluations can give two different objects (CORE-1245: an identity
+ * form such as `toBe` or `is` on such an operand is an honest identity test, not an always-true one).
+ */
+function canonicalizeJs(root: ts.Expression): { text: string; fresh: boolean } | null {
   const start = unwrap(root);
   if (isBareScalarLiteral(start) || isTopLevelFunctionOrClass(start)) return null;
 
+  let fresh = false;
   const parts: string[] = [];
   const stack: StackItem[] = [{ kind: "node", node: start }];
   let nodes = 0;
@@ -181,6 +195,7 @@ export function canonicalizeJsExpression(root: ts.Expression): string | null {
         break;
       }
       case ts.SyntaxKind.CallExpression: {
+        fresh = true;
         const call = node as ts.CallExpression;
         stack.push({ kind: "tok", text: "))" });
         for (let i = call.arguments.length - 1; i >= 0; i--) {
@@ -193,6 +208,7 @@ export function canonicalizeJsExpression(root: ts.Expression): string | null {
         break;
       }
       case ts.SyntaxKind.NewExpression: {
+        fresh = true;
         const expr = node as ts.NewExpression;
         const args = expr.arguments ?? [];
         stack.push({ kind: "tok", text: "))" });
@@ -248,6 +264,7 @@ export function canonicalizeJsExpression(root: ts.Expression): string | null {
         break;
       }
       case ts.SyntaxKind.ArrayLiteralExpression: {
+        fresh = true;
         const arr = node as ts.ArrayLiteralExpression;
         stack.push({ kind: "tok", text: "]" });
         for (let i = arr.elements.length - 1; i >= 0; i--) {
@@ -258,6 +275,7 @@ export function canonicalizeJsExpression(root: ts.Expression): string | null {
         break;
       }
       case ts.SyntaxKind.ObjectLiteralExpression: {
+        fresh = true;
         const obj = node as ts.ObjectLiteralExpression;
         stack.push({ kind: "tok", text: "}" });
         for (let i = obj.properties.length - 1; i >= 0; i--) {
@@ -334,6 +352,7 @@ export function canonicalizeJsExpression(root: ts.Expression): string | null {
         break;
       }
       case ts.SyntaxKind.TaggedTemplateExpression: {
+        fresh = true;
         const tagged = node as ts.TaggedTemplateExpression;
         stack.push({ kind: "tok", text: ")" });
         stack.push({ kind: "node", node: tagged.template });
@@ -343,6 +362,7 @@ export function canonicalizeJsExpression(root: ts.Expression): string | null {
         break;
       }
       case ts.SyntaxKind.ArrowFunction: {
+        fresh = true;
         const arrow = node as ts.ArrowFunction;
         if (ts.isBlock(arrow.body)) return null;
         const paramNames: string[] = [];
@@ -360,7 +380,7 @@ export function canonicalizeJsExpression(root: ts.Expression): string | null {
         return null;
     }
   }
-  return parts.join("");
+  return { text: parts.join(""), fresh };
 }
 
 /** Whether `callee` is `expect`, `expect.soft`, `<recv>.expect`, or `<recv>.expect.soft`. */
@@ -387,21 +407,29 @@ function isAssertReceiver(expr: ts.Expression): boolean {
   return ts.isPropertyAccessExpression(current) && current.name.text === "assert";
 }
 
-/** Compares two candidate argument expressions; returns their hash key when both canonicalize and match, else null. */
-function matchPair(kind: string, left: ts.Expression | undefined, right: ts.Expression | undefined): string | null {
+/**
+ * Compares two candidate argument expressions; returns their hash key when both canonicalize and match, else null. For
+ * an identity form (`identity`), an operand that makes a fresh value is refused.
+ */
+function matchPair(
+  kind: string,
+  left: ts.Expression | undefined,
+  right: ts.Expression | undefined,
+  identity: boolean,
+): string | null {
   if (left === undefined || right === undefined) return null;
   if (ts.isSpreadElement(left) || ts.isSpreadElement(right)) return null;
-  const a = canonicalizeJsExpression(left);
-  if (a === null) return null;
-  const b = canonicalizeJsExpression(right);
-  if (b === null || a !== b) return null;
-  return hashKey(kind, a);
+  const a = canonicalizeJs(left);
+  if (a === null || (identity && a.fresh)) return null;
+  const b = canonicalizeJs(right);
+  if (b === null || (identity && b.fresh) || a.text !== b.text) return null;
+  return hashKey(kind, a.text);
 }
 
 /**
- * Checks whether `call` is a positive self-comparison assertion (`expect(E).toBe(E)`, `assert.strictEqual(E, E)`,
- * `assert(E === E)`, `assert.ok(E === E)`, etc.). Returns its hash key when both sides are structurally identical
- * non-literal, non-mutating expressions, else null.
+ * Checks whether `call` is a positive self-comparison assertion (`expect(E).toEqual(E)`, `assert.deepStrictEqual(E, E)`,
+ * `expect(E).toBe(E)`, `assert(E === E)`, etc.). Returns its hash key when both sides are structurally identical
+ * non-literal, non-mutating expressions, else null; an identity form whose operand makes a fresh value is not read.
  */
 export function selfComparisonKey(call: ts.CallExpression): string | null {
   const callee = unwrap(call.expression);
@@ -418,14 +446,18 @@ export function selfComparisonKey(call: ts.CallExpression): string | null {
     if (members.length > 0 && ts.isCallExpression(current) && isExpectCallee(current.expression)) {
       members.reverse();
       const chain = members.join(".");
-      if (EXPECT_MATCHER_CHAINS.has(chain)) {
-        return matchPair("expect", current.arguments[0], call.arguments[0]);
+      if (EXPECT_IDENTITY_CHAINS.has(chain) || EXPECT_VALUE_CHAINS.has(chain)) {
+        return matchPair("expect", current.arguments[0], call.arguments[0], EXPECT_IDENTITY_CHAINS.has(chain));
       }
     }
 
     // 2. `assert.strictEqual(a, b)` / `assert.strict.equal(a, b)` / `t.assert.deepStrictEqual(a, b)`
-    if (ASSERT_EQUAL_METHODS.has(callee.name.text) && isAssertReceiver(callee.expression)) {
-      return matchPair("assert", call.arguments[0], call.arguments[1]);
+    const method = callee.name.text;
+    if (
+      (ASSERT_IDENTITY_METHODS.has(method) || ASSERT_VALUE_METHODS.has(method)) &&
+      isAssertReceiver(callee.expression)
+    ) {
+      return matchPair("assert", call.arguments[0], call.arguments[1], ASSERT_IDENTITY_METHODS.has(method));
     }
 
     // 3. `assert.ok(a === b)` / `assert.strict.ok(a === b)` / `t.assert.ok(a === b)`
@@ -449,7 +481,7 @@ function matchSingleAssertArg(arg: ts.Expression | undefined): string | null {
   if (ts.isBinaryExpression(inner)) {
     const op = inner.operatorToken.kind;
     if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) {
-      return matchPair("assert-eq", inner.left, inner.right);
+      return matchPair("assert-eq", inner.left, inner.right, true);
     }
     return null;
   }
@@ -461,7 +493,7 @@ function matchSingleAssertArg(arg: ts.Expression | undefined): string | null {
       ts.isIdentifier(unwrap(fn.expression)) &&
       (unwrap(fn.expression) as ts.Identifier).text === "Object"
     ) {
-      return matchPair("assert-eq", inner.arguments[0], inner.arguments[1]);
+      return matchPair("assert-eq", inner.arguments[0], inner.arguments[1], true);
     }
   }
   return null;

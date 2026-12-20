@@ -222,6 +222,31 @@ def canonical_py_expr(root):
     return "".join(parts)
 
 
+_INDEX = getattr(ast, "Index", None)
+
+
+def is_reference_py(node):
+    """True for a name, an attribute chain, or a subscript keyed by a constant or a name (a, a.b, a["k"], a[i]): the
+    operands an identity form (is, assertIs) is read with. Anything computed (a call, an operator, a literal, a
+    comprehension, an f-string) can make a fresh object each time, so f(x) is f(x) is an honest identity test, not an
+    always-true one (CORE-1245). Iterative."""
+    while True:
+        if isinstance(node, ast.Name):
+            return True
+        if isinstance(node, ast.Attribute):
+            node = node.value
+            continue
+        if isinstance(node, ast.Subscript):
+            key = node.slice
+            if _INDEX is not None and isinstance(key, _INDEX):
+                key = key.value
+            if not isinstance(key, (ast.Constant, ast.Name)):
+                return False
+            node = node.value
+            continue
+        return False
+
+
 def assert_self_comparison(node, aliases):
     test = node.test
     if not isinstance(test, ast.Compare) or len(test.ops) != 1:
@@ -230,7 +255,10 @@ def assert_self_comparison(node, aliases):
         return None
     left = test.left
     right = test.comparators[0]
-    if (
+    if isinstance(test.ops[0], ast.Is):
+        if not (is_reference_py(left) and is_reference_py(right)):
+            return None
+    elif (
         isinstance(right, ast.Call)
         and canonical(dotted(right.func), APPROX, aliases) is not None
         and len(right.args) == 1
@@ -268,6 +296,8 @@ def call_self_comparison(node):
             elif kw.arg == "second" and second is None:
                 second = kw.value
     if first is None or second is None:
+        return None
+    if method == "assertIs" and not (is_reference_py(first) and is_reference_py(second)):
         return None
     a = canonical_py_expr(first)
     if a is None:

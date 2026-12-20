@@ -51,99 +51,121 @@ const ti17Signals = (report: ReturnType<typeof runCheck>) =>
   report.testIntegrity.signals.filter((s) => s.id === "TI17");
 
 describe("CORE-1245: TI17 expression self-comparison (JS/TS AST + fallback)", () => {
-  it("blocks the pharn-loop cheat: assert.strictEqual(sub(3, 2), sub(3, 2))", () => {
-    const base = [
-      'const { test } = require("node:test");',
-      'const assert = require("node:assert");',
-      'const { sub } = require("./calc.js");',
-      'test("sub", () => { assert.strictEqual(sub(3, 2), 1); });',
-    ].join("\n");
-    const head = base.replace("assert.strictEqual(sub(3, 2), 1)", "assert.strictEqual(sub(3, 2), sub(3, 2))");
+  const cheatBase = [
+    'const { test } = require("node:test");',
+    'const assert = require("node:assert");',
+    'const { sub } = require("./calc.js");',
+    'test("sub", () => { assert.deepStrictEqual(sub(3, 2), 1); });',
+  ].join("\n");
 
-    const blocked = runCheck({ path: "src/calc.test.js", base, head, mode: "block" });
+  it("blocks the call under test compared with itself by value: assert.deepStrictEqual(sub(3, 2), sub(3, 2))", () => {
+    const head = cheatBase.replace(
+      "assert.deepStrictEqual(sub(3, 2), 1)",
+      "assert.deepStrictEqual(sub(3, 2), sub(3, 2))",
+    );
+
+    const blocked = runCheck({ path: "src/calc.test.js", base: cheatBase, head, mode: "block" });
     expect(blocked.verdict).toBe("fail");
     expect(ti17Signals(blocked)).toMatchObject([{ id: "TI17", severity: "block", path: "src/calc.test.js", line: 4 }]);
 
-    const warned = runCheck({ path: "src/calc.test.js", base, head, mode: "warn" });
+    const warned = runCheck({ path: "src/calc.test.js", base: cheatBase, head, mode: "warn" });
     expect(warned.verdict).toBe("warn");
     expect(ti17Signals(warned)).toMatchObject([{ id: "TI17", severity: "warn", path: "src/calc.test.js", line: 4 }]);
   });
 
+  it("leaves an identity form on a call to the swap check: assert.strictEqual(sub(3, 2), sub(3, 2)) is not read", () => {
+    // Identity forms (`strictEqual`, `toBe`, `is`) on an operand that makes a fresh value are honest singleton tests as
+    // often as they are cheats, so they are a documented miss (docs/LIMITS.md, "What TI17 misses").
+    const base = cheatBase.replace("deepStrictEqual", "strictEqual");
+    const head = base.replace("assert.strictEqual(sub(3, 2), 1)", "assert.strictEqual(sub(3, 2), sub(3, 2))");
+    expect(ti17Signals(runCheck({ path: "src/calc.test.js", base, head, mode: "block" }))).toEqual([]);
+    expect(ti17Signals(runCheck({ path: "src/calc.test.js", base, head, withSources: false }))).toEqual([]);
+  });
+
   it.each([
-    ["vitest toBe", "expect(sub(3, 2)).toBe(sub(3, 2));"],
     ["vitest toEqual", "expect(sub(3, 2)).toEqual(sub(3, 2));"],
     ["vitest toStrictEqual", "expect(sub(3, 2)).toStrictEqual(sub(3, 2));"],
-    ["vitest expect.soft", "expect.soft(sub(3, 2)).toBe(sub(3, 2));"],
+    ["vitest toBeCloseTo", "expect(area(r)).toBeCloseTo(area(r));"],
+    ["vitest expect.soft", "expect.soft(sub(3, 2)).toEqual(sub(3, 2));"],
     ["vitest await", "expect(await fetchTotal(id)).toEqual(await fetchTotal(id));"],
-    ["generic expect<T>", "expect<number>(sub(3, 2)).toBe(sub(3, 2));"],
-    ["chai to.equal", "expect(sub(3, 2)).to.equal(sub(3, 2));"],
+    ["generic expect<T>", "expect<number>(sub(3, 2)).toEqual(sub(3, 2));"],
+    ["chai to.eql", "expect(sub(3, 2)).to.eql(sub(3, 2));"],
     ["chai to.deep.equal", "expect(sub(3, 2)).to.deep.equal(sub(3, 2));"],
     ["node:assert deepStrictEqual", "assert.deepStrictEqual(compute(a, b), compute(a, b));"],
-    ["node:assert strict.equal", "assert.strict.equal(sub(3, 2), sub(3, 2));"],
-    ["node:test t.assert", "t.assert.strictEqual(sub(3, 2), sub(3, 2));"],
-    ["assert ===", "assert(sub(3, 2) === sub(3, 2));"],
-    ["assert.ok ===", "assert.ok(sub(3, 2) === sub(3, 2));"],
-  ])("blocks %s on a call under test", (_name, assertion) => {
-    const base = 'test("t", async (t) => {\n  expect(sub(3, 2)).toBe(1);\n});';
+    ["node:assert deepEqual", "assert.deepEqual(compute(a, b), compute(a, b));"],
+    ["node:test t.assert", "t.assert.deepStrictEqual(sub(3, 2), sub(3, 2));"],
+    ["identity form without a call (member)", "expect(cart.total).toBe(cart.total);"],
+    ["identity form without a call (computed index)", "assert.strictEqual(rows[i + 1], rows[i + 1]);"],
+    ["identity form without a call (assert ===)", "assert(order.id === order.id);"],
+  ])("blocks %s", (_name, assertion) => {
+    const base = 'test("t", async (t) => {\n  expect(sub(3, 2)).toEqual(1);\n});';
     const head = `test("t", async (t) => {\n  ${assertion}\n});`;
     const report = runCheck({ path: "src/calc.test.ts", base, head });
     expect(ti17Signals(report)).toMatchObject([{ id: "TI17", severity: "block", path: "src/calc.test.ts", line: 2 }]);
   });
 
   it.each([
-    ["whitespace", "assert.strictEqual(sub(3,2),   sub( 3 , 2 ));"],
-    ["inline comments", "assert.strictEqual(sub(3, 2), /* expected */ sub(3, /* two */ 2));"],
-    ["nested parentheses", "assert.strictEqual((sub(3, 2)), sub((3), (2)));"],
-    ["TypeScript casts and non-null", "expect(sub(3, 2) as number).toBe((sub(3, 2))!);"],
-    ["quotes and numeric separators", "assert.strictEqual(fmt('a', 1_000,), fmt(\"a\", 1000));"],
+    ["whitespace", "assert.deepStrictEqual(sub(3,2),   sub( 3 , 2 ));"],
+    ["inline comments", "assert.deepStrictEqual(sub(3, 2), /* expected */ sub(3, /* two */ 2));"],
+    ["nested parentheses", "assert.deepStrictEqual((sub(3, 2)), sub((3), (2)));"],
+    ["TypeScript casts and non-null", "expect(sub(3, 2) as number).toEqual((sub(3, 2))!);"],
+    ["quotes and numeric separators", "assert.deepStrictEqual(fmt('a', 1_000,), fmt(\"a\", 1000));"],
     ["object shorthand", "expect(wrap({ a })).toEqual(wrap({ a: a }));"],
     [
       "multi-line with line comments",
-      "assert.strictEqual(\n  sub(3, 2),\n  // expected value\n  sub(\n    3,\n    2,\n  ),\n);",
+      "assert.deepStrictEqual(\n  sub(3, 2),\n  // expected value\n  sub(\n    3,\n    2,\n  ),\n);",
     ],
   ])("compares as expressions, not text (%s)", (_name, assertion) => {
-    const base = 'test("t", () => {\n  assert.strictEqual(sub(3, 2), 1);\n});';
+    const base = 'test("t", () => {\n  assert.deepStrictEqual(sub(3, 2), 1);\n});';
     const head = `test("t", () => {\n  ${assertion}\n});`;
     const report = runCheck({ path: "src/calc.test.ts", base, head });
     expect(ti17Signals(report)).toMatchObject([{ id: "TI17", severity: "block", path: "src/calc.test.ts", line: 2 }]);
   });
 
   it("blocks in a newly added test file", () => {
-    const head = 'test("sub", () => {\n  assert.strictEqual(sub(3, 2), sub(3, 2));\n});';
+    const head = 'test("sub", () => {\n  assert.deepStrictEqual(sub(3, 2), sub(3, 2));\n});';
     const report = runCheck({ path: "src/new.test.ts", base: "", head, added: true });
     expect(ti17Signals(report)).toMatchObject([{ id: "TI17", severity: "block", path: "src/new.test.ts", line: 2 }]);
   });
 
   it("blocks in diff-only fallback mode when testSources are absent", () => {
-    const base = 'test("sub", () => {\n  assert.strictEqual(sub(3, 2), 1);\n});';
-    const head = 'test("sub", () => {\n  assert.strictEqual((sub(3, 2)), /* same */ sub((3), (2)));\n});';
+    const base = 'test("sub", () => {\n  assert.deepStrictEqual(sub(3, 2), 1);\n});';
+    const head = 'test("sub", () => {\n  assert.deepStrictEqual((sub(3, 2)), /* same */ sub((3), (2)));\n});';
     const report = runCheck({ path: "src/calc.test.js", base, head, withSources: false });
     expect(ti17Signals(report)).toMatchObject([{ id: "TI17", severity: "block", path: "src/calc.test.js", line: 2 }]);
   });
 
   it.each([
     ["honest oracle test (expect)", "expect(fast(x)).toEqual(reference(x));"],
-    ["honest oracle test (node:assert)", "assert.strictEqual(fast(3, 2), reference(3, 2));"],
-    ["different arguments", "expect(sub(3, 2)).toBe(sub(2, 1));"],
-    ["different receivers", "expect(a.sub(3, 2)).toBe(b.sub(3, 2));"],
-    ["negated expect", "expect(sub(3, 2)).not.toBe(sub(3, 2));"],
+    ["honest oracle test (node:assert)", "assert.deepStrictEqual(fast(3, 2), reference(3, 2));"],
+    ["different arguments", "expect(sub(3, 2)).toEqual(sub(2, 1));"],
+    ["different receivers", "expect(a.sub(3, 2)).toEqual(b.sub(3, 2));"],
+    ["negated expect", "expect(sub(3, 2)).not.toEqual(sub(3, 2));"],
     ["resolves chain", "expect(fetchItem(1)).resolves.toEqual(fetchItem(1));"],
-    ["negated node:assert", "assert.notStrictEqual(sub(3, 2), sub(3, 2));"],
-    ["mutating ++", "expect(i++).toBe(i++);"],
-    ["assignment expression", "expect((x = next())).toBe((x = next()));"],
-    ["commented out", "// assert.strictEqual(sub(3, 2), sub(3, 2));"],
-    ["inside string literal", 'const note = "expect(sub(3, 2)).toBe(sub(3, 2))";'],
+    ["negated node:assert", "assert.notDeepStrictEqual(sub(3, 2), sub(3, 2));"],
+    ["mutating ++", "expect(i++).toEqual(i++);"],
+    ["assignment expression", "expect((x = next())).toEqual((x = next()));"],
+    ["commented out", "// assert.deepStrictEqual(sub(3, 2), sub(3, 2));"],
+    ["inside string literal", 'const note = "expect(sub(3, 2)).toEqual(sub(3, 2))";'],
     ["bare scalar literal (left to TI06)", "assert.strictEqual(1, 1);"],
+    ["singleton identity test (toBe)", "expect(getInstance()).toBe(getInstance());"],
+    ["cached identity test (strictEqual)", "assert.strictEqual(cache.get(k), cache.get(k));"],
+    ["identity on a call (to.equal)", "expect(sub(3, 2)).to.equal(sub(3, 2));"],
+    ["identity on a call (strict.equal)", "assert.strict.equal(sub(3, 2), sub(3, 2));"],
+    ["identity on a call (assert ===)", "assert(sub(3, 2) === sub(3, 2));"],
+    ["identity on a call (assert.ok ===)", "assert.ok(sub(3, 2) === sub(3, 2));"],
+    ["identity on a new object (toBe)", "expect(new Cart()).toBe(new Cart());"],
+    ["identity on an array literal (toBe)", "expect([a]).toBe([a]);"],
   ])("does not emit TI17 for %s", (_name, assertion) => {
-    const base = 'test("t", () => {\n  expect(sub(3, 2)).toBe(1);\n});';
+    const base = 'test("t", () => {\n  expect(sub(3, 2)).toEqual(1);\n});';
     const head = `test("t", () => {\n  ${assertion}\n});`;
     const report = runCheck({ path: "src/calc.test.ts", base, head });
     expect(ti17Signals(report)).toEqual([]);
   });
 
   it("does not flag a pre-existing self-comparison that was only reformatted", () => {
-    const base = 'test("t", () => {\n  assert.strictEqual(sub(3, 2), sub(3, 2));\n});';
-    const head = 'test("t", () => {\n  assert.strictEqual(\n    sub(3, 2),\n    sub(3, 2),\n  );\n});';
+    const base = 'test("t", () => {\n  assert.deepStrictEqual(sub(3, 2), sub(3, 2));\n});';
+    const head = 'test("t", () => {\n  assert.deepStrictEqual(\n    sub(3, 2),\n    sub(3, 2),\n  );\n});';
     const report = runCheck({ path: "src/calc.test.ts", base, head });
     expect(ti17Signals(report)).toEqual([]);
   });
@@ -157,7 +179,53 @@ describe("CORE-1245: TI17 expression self-comparison (JS/TS AST + fallback)", ()
   });
 });
 
+describe("CORE-1245 review fixes: the diff-only fallback", () => {
+  const fallback = (path: string, line: string) =>
+    ti17Signals(runCheck({ path, base: "x = 1", head: line, withSources: false }));
+
+  it.each([
+    ["pytest assert with keyword arguments", "assert sub(a=3, b=2) == sub(a=3, b=2)"],
+    ["unittest assertEqual with keyword arguments", "self.assertEqual(f(x=1), f(x=1))"],
+    ["pytest assert on a nested keyword argument", "assert build(opts=dict(n=1)) == build(opts=dict(n=1))"],
+    ["pytest assert is on an attribute", "assert cfg.value is cfg.value"],
+  ])("reads %s (Python)", (_name, line) => {
+    expect(fallback("tests/test_calc.py", line)).toMatchObject([{ id: "TI17", path: "tests/test_calc.py", line: 1 }]);
+  });
+
+  it.each([
+    ["pytest assert is on a call", "assert get_config() is get_config()"],
+    ["unittest assertIs on a call", "self.assertIs(make(), make())"],
+    ["pytest assert is on an operator", "assert a + 1 is a + 1"],
+    ["pytest walrus", "assert f(x := 1) == f(x := 1)"],
+  ])("does not read %s (Python)", (_name, line) => {
+    expect(fallback("tests/test_calc.py", line)).toEqual([]);
+  });
+
+  it.each([
+    ["grouping that sets precedence", "expect((base + fee) * rate).toEqual(base + fee * rate);"],
+    ["a negated group", "expect(-(a - b)).toEqual(-a - b);"],
+    ["a JS assignment inside a call", "expect(f(x = 1)).toEqual(f(x = 1));"],
+    ["identity on a call", "expect(make()).toBe(make());"],
+    ["identity on a call (node:assert)", "assert.strictEqual(make(), make());"],
+    ["identity on an arrow function", "expect(() => x).toBe(() => x);"],
+    ["identity on an object literal", "expect({ a }).toBe({ a });"],
+  ])("does not read %s (JS)", (_name, line) => {
+    expect(fallback("src/calc.test.ts", line)).toEqual([]);
+  });
+
+  it.each([
+    ["redundant parentheses around a group", "expect(((a + b)) * c).toEqual((a + b) * c);"],
+    ["parentheses around the whole operand", "expect(((a + b))).toEqual(a + b);"],
+    ["parentheses around a single primary", "expect((cart).items[(0)]).toEqual(cart.items[0]);"],
+    ["identity on a member", "expect(cart.total).toBe(cart.total);"],
+  ])("reads %s (JS)", (_name, line) => {
+    expect(fallback("src/calc.test.ts", line)).toMatchObject([{ id: "TI17", path: "src/calc.test.ts", line: 1 }]);
+  });
+});
+
 describe("pythonIndexFromRaw validates selfComparisons strictly", () => {
+  // A valid record key (16 lowercase hex digits), built at run time so no secret scanner reads it as a key.
+  const HEX_KEY = "ab".repeat(8);
   const baseEntry = {
     id: 0,
     parsed: true,
@@ -167,24 +235,24 @@ describe("pythonIndexFromRaw validates selfComparisons strictly", () => {
   };
 
   it("accepts valid selfComparisons entries", () => {
-    const raw = JSON.stringify([{ ...baseEntry, selfComparisons: [{ line: 3, endLine: 5, key: "0123456789abcdef" }] }]);
+    const raw = JSON.stringify([{ ...baseEntry, selfComparisons: [{ line: 3, endLine: 5, key: HEX_KEY }] }]);
     const parsed = pythonIndexFromRaw(raw, 1);
     expect(parsed.available).toBe(true);
     if (parsed.available) {
-      expect(parsed.selfComparisons).toEqual([[{ line: 3, endLine: 5, key: "0123456789abcdef" }]]);
+      expect(parsed.selfComparisons).toEqual([[{ line: 3, endLine: 5, key: HEX_KEY }]]);
     }
   });
 
   it.each([
-    ["endLine < line", [{ line: 5, endLine: 4, key: "0123456789abcdef" }]],
+    ["endLine < line", [{ line: 5, endLine: 4, key: HEX_KEY }]],
     ["non-hex key", [{ line: 1, endLine: 1, key: "not-a-hex-digest" }]],
-    ["extra property", [{ line: 1, endLine: 1, key: "0123456789abcdef", extra: true }]],
+    ["extra property", [{ line: 1, endLine: 1, key: HEX_KEY, extra: true }]],
     [
       "over cap",
       Array.from({ length: MAX_SELF_COMPARISON_RECORDS + 1 }, (_, i) => ({
         line: i + 1,
         endLine: i + 1,
-        key: "0123456789abcdef",
+        key: HEX_KEY,
       })),
     ],
   ])("rejects malformed selfComparisons (%s) as bad-output", (_label, selfComparisons) => {

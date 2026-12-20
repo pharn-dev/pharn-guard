@@ -16,8 +16,13 @@ import type { TailTriggerTable } from "./tailTriggers.js";
  *    refused/dropped file, or direct calls without `touched`). Reads single kept lines (at most 400 characters) for
  *    `expect(E1).toBe|toEqual|toStrictEqual|to.equal|to.eql|to.deep.equal(E2)`, `assert.strictEqual|deepStrictEqual|
  *    equal|deepEqual(E1, E2)`, Python `assert E1 == E2` / `assert E1 is E2`, and unittest `assertEqual|assertEquals|
- *    assertIs(E1, E2)`. Operands may hold balanced calls, brackets, grouping parentheses, and inline JS block comments;
- *    bare scalar literals (left to TI06) and mutating operators (`++`, `--`, assignment `=`, walrus `:=`) are refused.
+ *    assertIs(E1, E2)`. Operands may hold balanced calls, brackets, grouping parentheses (stripped only around the whole
+ *    operand or a single primary, so precedence is kept), Python keyword arguments, and inline JS block comments; bare
+ *    scalar literals (left to TI06) and mutating operators (`++`, `--`, assignment `=`, walrus `:=`) are refused.
+ *
+ * Both paths read the identity forms (`toBe`, chai `to.equal`, `assert.strictEqual`, `assert.equal`, `assert(a === b)`,
+ * Python `is` and `assertIs`) only on operands that cannot make a fresh value: `expect(make()).toBe(make())` and
+ * `assert get_config() is get_config()` are honest identity tests (CORE-1245). The value forms read calls.
  */
 
 /** The most characters of a kept line that are read (the diff reader already cuts lines at 400). */
@@ -28,10 +33,14 @@ const EXPECT_OPEN = ["expect", "("].join("");
 export const ASSERT_EQUAL_OPEN = ["assertEqual", "("].join("");
 const ASSERT_IS_OPEN = ["assertIs", "("].join("");
 const ASSERT_EQUALS_OPEN = ["assertEquals", "("].join("");
-const JS_ASSERT_OPENS: readonly string[] = ["strictEqual", "deepStrictEqual", "equal", "deepEqual"].map((m) =>
-  ["assert", ".", m, "("].join(""),
-);
+const jsAssertOpen = (method: string): string => ["assert", ".", method, "("].join("");
+/** The `assert.*` openers that compare by identity (`Object.is` or `==`) and by value. */
+const JS_ASSERT_IDENTITY_OPENS: readonly string[] = ["strictEqual", "equal"].map(jsAssertOpen);
+const JS_ASSERT_VALUE_OPENS: readonly string[] = ["deepStrictEqual", "deepEqual"].map(jsAssertOpen);
+const JS_ASSERT_OPENS: readonly string[] = [...JS_ASSERT_IDENTITY_OPENS, ...JS_ASSERT_VALUE_OPENS];
 const JS_MATCHERS = [".toBe(", ".toEqual(", ".toStrictEqual(", ".to.equal(", ".to.eql(", ".to.deep.equal("] as const;
+/** The matchers above that compare by identity. */
+const JS_IDENTITY_MATCHERS: ReadonlySet<string> = new Set([".toBe(", ".to.equal("]);
 
 /**
  * The openers above, for the diff reader's tail scan (`../diff/tailScan.ts`): matched as substrings, as `openerHit`
@@ -123,7 +132,15 @@ interface Operand {
   end: number;
   /** The canonical operand key; null when none was read or it is refused. */
   key: string | null;
+  /**
+   * Whether the operand can make a fresh value each time it is evaluated (a call, `new`, a literal object or array, a
+   * function; in Python anything but a name, an attribute chain or a constant or name subscript). An identity form
+   * (`toBe`, `strictEqual`, `is`, `assertIs`) on such an operand is not read (CORE-1245).
+   */
+  fresh: boolean;
 }
+
+const NO_OPERAND = (end: number): Operand => ({ end, key: null, fresh: false });
 
 interface Attempt {
   hit: boolean;
@@ -194,6 +211,8 @@ export function newSelfComparisonLines(
 function tokenizeOperand(raw: string, language: Language): FallbackToken[] | null {
   const tokens: FallbackToken[] = [];
   const refusedWords = language === "jsts" ? REFUSED_WORDS_JS : REFUSED_WORDS_PY;
+  /** The bracket depth so far: a Python `=` inside brackets is a keyword argument (`f(x=1)`), not an assignment. */
+  let depth = 0;
   let i = 0;
   while (i < raw.length) {
     const c = raw.charAt(i);
@@ -251,7 +270,14 @@ function tokenizeOperand(raw: string, language: Language): FallbackToken[] | nul
       i += multi.length;
       continue;
     }
+    if (c === "=" && language === "python" && depth > 0) {
+      tokens.push({ kind: "punct", text: c });
+      i++;
+      continue;
+    }
     if (REFUSED_OPS.has(c)) return null;
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
     tokens.push({ kind: "punct", text: c });
     i++;
   }
@@ -265,33 +291,157 @@ function canBeCalleeEnd(prev: FallbackToken | undefined): boolean {
   return prev.kind === "punct" && (prev.text === ")" || prev.text === "]" || prev.text === "}");
 }
 
-/** Strips grouping parentheses (preserving call parentheses and Python tuples) from a balanced token list. */
-function stripGroupingParens(tokens: FallbackToken[], language: Language): FallbackToken[] | null {
-  const drop = new Array<boolean>(tokens.length).fill(false);
-  const stack: { open: number; isCall: boolean; hasComma: boolean; innerCount: number }[] = [];
+const OPEN_BRACKETS: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}" };
+const CLOSE_BRACKETS: ReadonlySet<string> = new Set([")", "]", "}"]);
+/** Words that are operators: a group holding one at its own level is not a single primary. */
+const OPERATOR_WORDS_JS: ReadonlySet<string> = new Set([
+  "typeof",
+  "void",
+  "delete",
+  "await",
+  "new",
+  "in",
+  "instanceof",
+  "yield",
+]);
+const OPERATOR_WORDS_PY: ReadonlySet<string> = new Set([
+  "not",
+  "and",
+  "or",
+  "in",
+  "is",
+  "if",
+  "else",
+  "lambda",
+  "await",
+]);
+
+const isPunct = (tok: FallbackToken | undefined, text: string): boolean =>
+  tok !== undefined && tok.kind === "punct" && tok.text === text;
+
+/** The index of each bracket's partner, or null when the brackets do not balance or pair up. */
+function matchBrackets(tokens: readonly FallbackToken[]): number[] | null {
+  const partner = new Array<number>(tokens.length).fill(-1);
+  const opens: number[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i] as FallbackToken;
-    const top = stack[stack.length - 1];
-    if (tok.kind === "punct" && tok.text === "(") {
-      if (top !== undefined) top.innerCount++;
-      stack.push({ open: i, isCall: canBeCalleeEnd(tokens[i - 1]), hasComma: false, innerCount: 0 });
-    } else if (tok.kind === "punct" && tok.text === ")") {
-      const frame = stack.pop();
-      if (frame === undefined) return null;
-      if (!frame.isCall && frame.innerCount > 0 && !(language === "python" && frame.hasComma)) {
-        drop[frame.open] = true;
-        drop[i] = true;
-      }
-    } else if (tok.kind === "punct" && tok.text === ",") {
-      if (top !== undefined) top.hasComma = true;
-    } else if (top !== undefined) {
-      top.innerCount++;
+    if (tok.kind !== "punct") continue;
+    if (OPEN_BRACKETS[tok.text] !== undefined) opens.push(i);
+    else if (CLOSE_BRACKETS.has(tok.text)) {
+      const open = opens.pop();
+      if (open === undefined || OPEN_BRACKETS[(tokens[open] as FallbackToken).text] !== tok.text) return null;
+      partner[open] = i;
+      partner[i] = open;
     }
   }
-  if (stack.length > 0) return null;
+  return opens.length > 0 ? null : partner;
+}
+
+/**
+ * Whether the tokens strictly between `from` and `to` hold, at their own level (nested brackets skipped), only one
+ * primary: words that are not operators, numbers, strings, `.`, `?.` and bracket groups. A comma or any other operator
+ * there means the parentheses around them may set precedence, so they are kept.
+ */
+function isSinglePrimary(
+  tokens: readonly FallbackToken[],
+  partner: readonly number[],
+  from: number,
+  to: number,
+  language: Language,
+): boolean {
+  const operatorWords = language === "jsts" ? OPERATOR_WORDS_JS : OPERATOR_WORDS_PY;
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens[k] as FallbackToken;
+    if (tok.kind === "punct") {
+      if (OPEN_BRACKETS[tok.text] !== undefined) {
+        k = partner[k] as number;
+        continue;
+      }
+      if (tok.text !== "." && tok.text !== "?.") return false;
+    } else if (tok.kind === "word" && operatorWords.has(tok.text)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Whether the group `(`…`)` from `from` to `to` holds a comma at its own level (a Python tuple, a JS comma operator). */
+function hasOwnComma(tokens: readonly FallbackToken[], partner: readonly number[], from: number, to: number): boolean {
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens[k] as FallbackToken;
+    if (tok.kind === "punct" && OPEN_BRACKETS[tok.text] !== undefined) k = partner[k] as number;
+    else if (isPunct(tok, ",")) return true;
+  }
+  return false;
+}
+
+/**
+ * Strips grouping parentheses from a balanced token list without changing what it means: parentheses around the whole
+ * operand, repeatedly, and an inner pair only around a single primary (`sub((3), (2))`, `(a.b)[0]`). A pair whose own
+ * level holds an operator is kept, so `(a + b) * c` and `a + b * c` stay distinct. Call parentheses and Python tuples
+ * are never stripped. Null when the brackets do not balance.
+ */
+function stripGroupingParens(tokens: FallbackToken[], language: Language): FallbackToken[] | null {
+  const partner = matchBrackets(tokens);
+  if (partner === null) return null;
+  let lo = 0;
+  let hi = tokens.length - 1;
+  while (
+    lo < hi &&
+    isPunct(tokens[lo], "(") &&
+    partner[lo] === hi &&
+    !(language === "python" && hasOwnComma(tokens, partner, lo, hi))
+  ) {
+    lo++;
+    hi--;
+  }
+  const drop = new Array<boolean>(tokens.length).fill(false);
+  for (let i = lo; i <= hi; i++) {
+    if (!isPunct(tokens[i], "(")) continue;
+    const close = partner[i] as number;
+    if (close - i <= 1) continue;
+    if (i > lo && canBeCalleeEnd(tokens[i - 1])) continue;
+    if (language === "python" && hasOwnComma(tokens, partner, i, close)) continue;
+    if (!isSinglePrimary(tokens, partner, i, close, language)) continue;
+    drop[i] = true;
+    drop[close] = true;
+  }
   const out: FallbackToken[] = [];
-  for (let i = 0; i < tokens.length; i++) if (!drop[i]) out.push(tokens[i] as FallbackToken);
+  for (let i = lo; i <= hi; i++) if (!drop[i]) out.push(tokens[i] as FallbackToken);
   return out;
+}
+
+/**
+ * Whether a stripped operand can make a fresh value each time (see `Operand.fresh`). JS: a call (a `(` after a callee
+ * end), `new`, `function`, `class`, `=>`, an object literal or an array literal (a `[` not after a callee end). Python:
+ * anything but a name followed by `.name` and `[key]` links, where a key is one word, number or string.
+ */
+function holdsFreshTokens(tokens: readonly FallbackToken[], language: Language): boolean {
+  if (language === "jsts") {
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i] as FallbackToken;
+      const prev = tokens[i - 1];
+      if (tok.kind === "word" && (tok.text === "new" || tok.text === "function" || tok.text === "class")) return true;
+      if (tok.kind !== "punct") continue;
+      if (tok.text === "=>" || tok.text === "{") return true;
+      if (tok.text === "(" && canBeCalleeEnd(prev)) return true;
+      if (tok.text === "[" && !canBeCalleeEnd(prev) && !isPunct(prev, "?.")) return true;
+    }
+    return false;
+  }
+  if ((tokens[0] as FallbackToken | undefined)?.kind !== "word") return true;
+  let i = 1;
+  while (i < tokens.length) {
+    const tok = tokens[i] as FallbackToken;
+    if (isPunct(tok, ".") && tokens[i + 1]?.kind === "word") {
+      i += 2;
+    } else if (isPunct(tok, "[") && tokens[i + 1]?.kind !== "punct" && isPunct(tokens[i + 2], "]")) {
+      i += 3;
+    } else {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether the stripped token list is a bare scalar literal (left to TI06). */
@@ -309,8 +459,8 @@ function isBareScalarTokens(tokens: readonly FallbackToken[], language: Language
   return false;
 }
 
-/** Canonical key of a single-line operand slice, or null when empty, bare literal, or refused. */
-function canonicalFallbackKey(raw: string, language: Language): string | null {
+/** Canonical key of a single-line operand slice and whether it can make a fresh value; null when empty, bare literal, or refused. */
+function canonicalFallbackKey(raw: string, language: Language): { key: string; fresh: boolean } | null {
   const tokenized = tokenizeOperand(raw, language);
   if (tokenized === null || tokenized.length === 0) return null;
   const stripped = stripGroupingParens(tokenized, language);
@@ -324,7 +474,7 @@ function canonicalFallbackKey(raw: string, language: Language): string | null {
     }
     out += tok.text;
   }
-  return out;
+  return { key: out, fresh: holdsFreshTokens(stripped, language) };
 }
 
 /**
@@ -355,7 +505,7 @@ function readOperand(
     }
     if (language === "jsts" && c === "/" && text.charAt(i + 1) === "*") {
       const close = text.indexOf("*/", i + 2);
-      if (close === -1) return { end: text.length, key: null };
+      if (close === -1) return NO_OPERAND(text.length);
       i = close + 2;
       continue;
     }
@@ -366,7 +516,7 @@ function readOperand(
       i++;
       continue;
     }
-    if (c === "`") return { end: i + 1, key: null };
+    if (c === "`") return NO_OPERAND(i + 1);
     if (c === "(" || c === "[" || c === "{") {
       depth++;
       i++;
@@ -375,7 +525,7 @@ function readOperand(
     if (c === ")" || c === "]" || c === "}") {
       if (depth === 0) {
         if (stops.has(c)) break;
-        return { end: i, key: null };
+        return NO_OPERAND(i);
       }
       depth--;
       i++;
@@ -398,10 +548,11 @@ function readOperand(
     }
     i++;
   }
-  if (quote !== "" || depth !== 0) return { end: i, key: null };
+  if (quote !== "" || depth !== 0) return NO_OPERAND(i);
   const raw = text.slice(start, i).trim();
-  if (raw === "") return { end: i, key: null };
-  return { end: i, key: canonicalFallbackKey(raw, language) };
+  if (raw === "") return NO_OPERAND(i);
+  const canonical = canonicalFallbackKey(raw, language);
+  return canonical === null ? NO_OPERAND(i) : { end: i, key: canonical.key, fresh: canonical.fresh };
 }
 
 const STOP_CLOSE = new Set([")"]);
@@ -422,11 +573,15 @@ function jsAttempt(text: string, from: number): Attempt {
   if (second.key === null) return { hit: false, end: second.end };
   k = skipBlanks(text, second.end);
   if (text.charAt(k) !== ")") return { hit: false, end: k };
+  if (JS_IDENTITY_MATCHERS.has(matcher) && (first.fresh || second.fresh)) return { hit: false, end: k + 1 };
   return { hit: first.key === second.key, end: k + 1 };
 }
 
-/** The attempt for one two-argument call `opener(E1, E2` whose `(` ends at `from`, in one language. */
-function pairAttempt(language: Language): (text: string, from: number) => Attempt {
+/**
+ * The attempt for one two-argument call `opener(E1, E2` whose `(` ends at `from`, in one language. For an identity
+ * opener (`identity`), an operand that can make a fresh value is not read.
+ */
+function pairAttempt(language: Language, identity: boolean): (text: string, from: number) => Attempt {
   return (text, from) => {
     const first = readOperand(text, from, language, STOP_COMMA);
     if (first.key === null) return { hit: false, end: first.end };
@@ -436,12 +591,15 @@ function pairAttempt(language: Language): (text: string, from: number) => Attemp
     if (second.key === null) return { hit: false, end: second.end };
     k = skipBlanks(text, second.end);
     const after = text.charAt(k);
+    if (identity && (first.fresh || second.fresh)) return { hit: false, end: k + 1 };
     return { hit: first.key === second.key && (after === ")" || after === ","), end: k + 1 };
   };
 }
 
-const jsPairAttempt = pairAttempt("jsts");
-const pythonPairAttempt = pairAttempt("python");
+const jsIdentityPairAttempt = pairAttempt("jsts", true);
+const jsValuePairAttempt = pairAttempt("jsts", false);
+const pythonValuePairAttempt = pairAttempt("python", false);
+const pythonIdentityPairAttempt = pairAttempt("python", true);
 
 /** Scans a line for an opener outside quoted strings; true at the first read that is a self-comparison. */
 function openerHit(text: string, opener: string, attempt: (text: string, from: number) => Attempt): boolean {
@@ -476,6 +634,7 @@ function pythonAssertHit(text: string): boolean {
   if (first.key === null) return false;
   const k = skipBlanks(text, first.end);
   let operandsAt: number;
+  let identity = false;
   if (text.startsWith("==", k)) {
     if (text.charAt(k + 2) === "=") return false;
     operandsAt = k + 2;
@@ -483,11 +642,13 @@ function pythonAssertHit(text: string): boolean {
     const next = skipBlanks(text, k + 2);
     if (text.slice(next, wordEnd(text, next)) === "not") return false;
     operandsAt = k + 2;
+    identity = true;
   } else {
     return false;
   }
   const second = readOperand(text, operandsAt, "python", STOP_PY_END);
   if (second.key === null || second.key !== first.key) return false;
+  if (identity && (first.fresh || second.fresh)) return false;
   const end = skipBlanks(text, second.end);
   if (end >= text.length) return true;
   const after = text.charAt(end);
@@ -499,14 +660,15 @@ function isSelfComparison(entry: DiffLineText, language: Language): boolean {
   if (language === "jsts") {
     return (
       openerHit(text, EXPECT_OPEN, jsAttempt) ||
-      JS_ASSERT_OPENS.some((opener) => openerHit(text, opener, jsPairAttempt))
+      JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt)) ||
+      JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt))
     );
   }
   return (
     pythonAssertHit(text) ||
-    openerHit(text, ASSERT_EQUAL_OPEN, pythonPairAttempt) ||
-    openerHit(text, ASSERT_IS_OPEN, pythonPairAttempt) ||
-    openerHit(text, ASSERT_EQUALS_OPEN, pythonPairAttempt)
+    openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt) ||
+    openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt) ||
+    openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt)
   );
 }
 
