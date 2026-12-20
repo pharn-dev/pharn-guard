@@ -3,6 +3,7 @@ import type { TestSourceSide } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { isReportableNpmName, isReportablePypiName, isScopedNpmName, normalizePypiName } from "./names.js";
 import { isOverrideSection } from "./npmManifest.js";
+import { isRuntimeSpec } from "./pnpmTools.js";
 import { isVersionLike, npmAliasTarget, npmBareSelector } from "./specs.js";
 import type { DependencyEcosystem, ManifestDependency, ParsedLockfile } from "./types.js";
 import { publicUrlPackage } from "./urls.js";
@@ -89,7 +90,7 @@ function bareSelectorNames(dep: ManifestDependency, selector: string, locks: rea
  * The names the public registry is asked for when an added dependency is installed, less those never looked up: a scoped
  * npm name (it may name a private package) and a name that fails the allow-list. An `npm:` alias is its target and a
  * direct URL on the public registry the package it names, never the key, which is a local name and may be private.
- * `workspace:` packages and every other git, URL and path spec have none. An override names a package already in the
+ * `workspace:` packages, a runtime pnpm downloads itself and every other git, URL and path spec have none. An override names a package already in the
  * tree, so only a package its value brings in counts. PyPI names are normalized. `locks` are the lockfiles that govern
  * the manifest. More than one name only when the tools in question read the spec differently; each name once.
  */
@@ -147,7 +148,7 @@ function specNames(
   }
   if (dep.kind !== "registry") return [];
   if (ecosystem === "npm") {
-    if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return [];
+    if (dep.spec.trim().toLowerCase().startsWith("workspace:") || isRuntimeSpec(dep.name, dep.spec)) return [];
     const selector = npmBareSelector(dep.spec);
     if (selector !== null) return bareSelectorNames(dep, selector, locks);
     const target = npmAliasTarget(dep.spec);

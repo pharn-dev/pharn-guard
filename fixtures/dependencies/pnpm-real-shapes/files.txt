@@ -1,0 +1,4 @@
+deprecated-before/pnpm-lock.yaml
+deprecated-control/pnpm-lock.yaml
+deprecated-folded-control/pnpm-lock.yaml
+deprecated-tarball/pnpm-lock.yaml

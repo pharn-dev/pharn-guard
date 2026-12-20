@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { check } from "../src/check.js";
 import { planDependencyLookups } from "../src/dependencies/check.js";
+import { lockChanges } from "../src/dependencies/compare.js";
 import { parseNpmLock } from "../src/dependencies/npmLock.js";
 import { parseNpmManifest } from "../src/dependencies/npmManifest.js";
 import { parsePnpmLock } from "../src/dependencies/pnpmLock.js";
@@ -71,6 +72,44 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
     await linear("pnpm-lock.yaml", make, parsePnpmLock);
     await linear("pnpm hostile", (size) => `lockfileVersion: 9\n'${sized("':", size)}`, parsePnpmLock);
     await linear("pnpm flow", (size) => `lockfileVersion: 9\na: {${sized("k: 'v,', ", size)}}`, parsePnpmLock);
+  });
+
+  it("pnpm-lock.yaml tools, links, overrides, messages and old keys", async () => {
+    const head = "lockfileVersion: '9.0'\n\n";
+    const key = (size: number) => `node@runtime:1.0.0-${"a".repeat(size / 4)}`;
+    const archives = (size: number) =>
+      entries(
+        size / 2,
+        (i) => `        - resolution:\n            type: binary\n            url: https://x/${i}\n`,
+      ).join("");
+    const tool = (size: number) =>
+      `${head}packages:\n\n  ${key(size)}:\n    resolution:\n      type: variations\n      variants:\n${archives(size)}`;
+    await linear("a long tool key and many archives", tool, parsePnpmLock);
+    const links = (size: number) => {
+      const deps = entries(size / 2, (i) => `      p${i}:\n        specifier: 1.0.0\n        version: link:../x${i}\n`);
+      return `${head}importers:\n\n  ${"a/".repeat(size / 4)}b:\n    dependencies:\n${deps.join("")}`;
+    };
+    const compared = (text: string) => {
+      const lock = parsePnpmLock(text);
+      return lock === null ? null : lockChanges(lock, lock);
+    };
+    await linear("many links from a deep directory", links, compared);
+    const message = (size: number) =>
+      `${head}packages:\n\n  a@1.0.0:\n    deprecated: |-\n${sized("      x\n\n", size)}`;
+    await linear("a long message", message, parsePnpmLock);
+    await linear("an old key", (size) => `${head}packages:\n\n  /a${sized("/1.0.0x", size)}: {}\n`, parsePnpmLock);
+    const asked = (size: number) =>
+      links(size)
+        .replaceAll(/specifier: 1\.0\.0/g, "specifier: link:../y")
+        .replace("importers:", "importers:\n\n  z: {}\n");
+    await linear("many declared links from a deep directory", asked, compared);
+    const overridden = (size: number) =>
+      `${head}overrides:\n${entries(size / 2, (i) => `  a@${i}: link:shims/${i}\n`).join("")}\npackages: {}\n\nsnapshots:\n\n${entries(
+        size / 2,
+        (i) => `  p${i}@1.0.0:\n    dependencies:\n      a: link:x/${i}\n`,
+      ).join("")}`;
+    await linear("many overrides of one name and many links to it", overridden, parsePnpmLock);
+    await linear("many archives on both sides", tool, compared);
   });
 
   it("pnpm-lock.yaml snapshots, their peer suffixes and quoted keys", async () => {

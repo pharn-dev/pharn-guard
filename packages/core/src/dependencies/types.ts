@@ -97,14 +97,17 @@ export type LockSource =
   | { kind: "link"; target?: string };
 
 /**
- * A file URL a lockfile records for a package, which the package manager downloads it from (uv.lock's `sdist` and
- * `wheels`). `allowed`: https on the host of the package's registry or source URL, or on a file host of that registry
- * (`REGISTRY_FILE_HOSTS`), with no user name, password or port. A host the run allows is applied in check.ts.
+ * A file URL a lockfile records for a package, which the package manager downloads it from: uv.lock's `sdist` and
+ * `wheels`, and each archive of a tool in a pnpm-lock.yaml. `allowed`: for uv, https on the host of the package's registry
+ * or source URL, or on a file host of that registry (`REGISTRY_FILE_HOSTS`), with no user name, password or port; for a
+ * tool, the URL pnpm writes (`toolArchive`). A host the run allows is applied in check.ts.
  */
 export interface LockArtifact {
-  kind: "sdist" | "wheel";
+  kind: "sdist" | "wheel" | "archive";
   url: string;
   allowed: boolean;
+  /** For an archive of a tool: the integrity beside its URL, which D04 compares. Absent when there is none, and for uv. */
+  integrity?: string;
   /** 1-based line of the URL. */
   line: number;
 }
@@ -122,8 +125,9 @@ export interface LockEntry {
   integrity: string | null;
   source: LockSource;
   /**
-   * uv.lock only, for a registry or URL source: the `url` of its `sdist` and of each `wheels` item, in file order.
-   * Absent for every other format and source; D05 judges them with the source (CORE-9 R4.8).
+   * uv.lock, for a registry or URL source: the `url` of its `sdist` and of each `wheels` item, in file order;
+   * pnpm-lock.yaml, for a tool pnpm downloads itself: the `url` of each archive. Absent for every other format and
+   * source; D05 judges them with the source (CORE-9 R4.8).
    */
   artifacts?: LockArtifact[];
   line: number;
@@ -135,9 +139,9 @@ export interface LockEntry {
  * specifiers (package-lock.json v1). `specs` holds every `name@spec` a yarn.lock header names; `names` every package
  * name a Python lockfile resolves (normalized). `links` (pnpm only, which has no entry for them) maps an importer's
  * directory to the `link:` path, relative to that directory, of each package it links. `unlinked` (pnpm only) holds every
- * name an importer resolves to anything but a `link:` path, a missing version included. `unfollowed` (pnpm and yarn berry)
- * is set when a line or an importer is written in a form the reader does not follow, so the package manager may install
- * something the other fields do not show.
+ * name an importer resolves to anything but one `link:` path, a missing version included. `unfollowed` (yarn berry) is set
+ * when a line is written in a form the reader does not follow, so the package manager may install something the other
+ * fields do not show.
  */
 export interface ParsedLockfile {
   ecosystem: DependencyEcosystem;

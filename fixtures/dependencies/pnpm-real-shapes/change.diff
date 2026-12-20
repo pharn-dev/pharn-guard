@@ -1,0 +1,138 @@
+diff --git a/deprecated-before/pnpm-lock.yaml b/deprecated-before/pnpm-lock.yaml
+index 0b22f90..ade4c40 100644
+--- a/deprecated-before/pnpm-lock.yaml
++++ b/deprecated-before/pnpm-lock.yaml
+@@ -8,15 +8,34 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: ^1.0.0
++        version: 1.0.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  a-old@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++    engines: {node: '>=18'}
++    deprecated: |-
++      This package is no longer kept up: use another one.
++
++        resolution: {tarball: https://old.example/x.tgz}
++      # See https://old.example/notes
++
++  evil-pkg@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==, tarball: https://files.example/evil-pkg-1.0.0.tgz}
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  a-old@1.0.0: {}
++
++  evil-pkg@1.0.0: {}
++
+   left-pad@1.0.0: {}
+diff --git a/deprecated-control/pnpm-lock.yaml b/deprecated-control/pnpm-lock.yaml
+index 0b22f90..b90360d 100644
+--- a/deprecated-control/pnpm-lock.yaml
++++ b/deprecated-control/pnpm-lock.yaml
+@@ -8,15 +8,29 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: ^1.0.0
++        version: 1.0.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  evil-pkg@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++    engines: {node: '>=18'}
++    deprecated: |-
++      This package is no longer kept up: use another one.
++
++        resolution: {tarball: https://old.example/x.tgz}
++      # See https://old.example/notes
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  evil-pkg@1.0.0: {}
++
+   left-pad@1.0.0: {}
+diff --git a/deprecated-folded-control/pnpm-lock.yaml b/deprecated-folded-control/pnpm-lock.yaml
+index 0b22f90..809740e 100644
+--- a/deprecated-folded-control/pnpm-lock.yaml
++++ b/deprecated-folded-control/pnpm-lock.yaml
+@@ -8,15 +8,26 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: ^1.0.0
++        version: 1.0.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  evil-pkg@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==}
++    deprecated: >-
++      A long message that an older pnpm folded over
++      two lines.
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  evil-pkg@1.0.0: {}
++
+   left-pad@1.0.0: {}
+diff --git a/deprecated-tarball/pnpm-lock.yaml b/deprecated-tarball/pnpm-lock.yaml
+index 0b22f90..35d8daa 100644
+--- a/deprecated-tarball/pnpm-lock.yaml
++++ b/deprecated-tarball/pnpm-lock.yaml
+@@ -8,15 +8,29 @@ importers:
+ 
+   .:
+     dependencies:
++      evil-pkg:
++        specifier: ^1.0.0
++        version: 1.0.0
+       left-pad:
+         specifier: ^1.0.0
+         version: 1.0.0
+ 
+ packages:
+ 
++  evil-pkg@1.0.0:
++    resolution: {integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==, tarball: https://files.example/evil-pkg-1.0.0.tgz}
++    engines: {node: '>=18'}
++    deprecated: |-
++      This package is no longer kept up: use another one.
++
++        resolution: {tarball: https://old.example/x.tgz}
++      # See https://old.example/notes
++
+   left-pad@1.0.0:
+     resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}
+ 
+ snapshots:
+ 
++  evil-pkg@1.0.0: {}
++
+   left-pad@1.0.0: {}

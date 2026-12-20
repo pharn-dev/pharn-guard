@@ -33625,6 +33625,12 @@ function algorithms(integrity) {
     return "";
   }).sort().join(" ");
 }
+var integrityMoved = (old, now) => typeof old === "string" && typeof now === "string" && old !== now && algorithms(old) === algorithms(now);
+function artifactMoved(old, entry) {
+  if (old.artifacts === void 0 || entry.artifacts === void 0) return false;
+  const before = new Map(old.artifacts.map((artifact) => [artifact.url, artifact.integrity]));
+  return entry.artifacts.some((artifact) => integrityMoved(before.get(artifact.url), artifact.integrity));
+}
 function lockChanges(base, head) {
   const before = /* @__PURE__ */ new Map();
   for (const entry of base?.entries ?? []) if (!before.has(entry.key)) before.set(entry.key, entry);
@@ -33637,9 +33643,12 @@ function lockChanges(base, head) {
       continue;
     }
     const sourceMoved = sourceText(old) !== sourceText(entry);
-    if (old.version !== entry.version || old.integrity !== entry.integrity || sourceMoved) out.changed.push(entry);
+    const archiveMoved = artifactMoved(old, entry);
+    if (old.version !== entry.version || old.integrity !== entry.integrity || sourceMoved || archiveMoved) {
+      out.changed.push(entry);
+    }
     if (sourceMoved) out.sourceNew.push(entry);
-    if (old.version !== null && old.version === entry.version && old.integrity !== null && entry.integrity !== null && old.integrity !== entry.integrity && algorithms(old.integrity) === algorithms(entry.integrity)) {
+    if (old.version !== null && old.version === entry.version && (archiveMoved || integrityMoved(old.integrity, entry.integrity))) {
       out.integrityChanged.push(entry);
     }
   }
@@ -33663,12 +33672,13 @@ function governs(lockPath, lock, manifestPath) {
   }
   return false;
 }
+var runtimeSpelled = (spec) => spec?.trim().replace(/^tool:/, "runtime:");
 function recordsDependency(lock, rel, dep) {
   if (lock.ecosystem === "pypi") return lock.names === null ? null : lock.names.has(normalizePypiName(dep.name));
   if (lock.importers !== null) {
     const importer = lock.importers.get(rel);
     if (importer === void 0) return null;
-    return importer.get(dep.name)?.trim() === dep.spec.trim();
+    return runtimeSpelled(importer.get(dep.name)) === runtimeSpelled(dep.spec);
   }
   if (lock.specs !== null) {
     const spec = dep.spec.trim();
@@ -33874,6 +33884,41 @@ function parseSettingsJson(text, options) {
   if (pos < end) return notJson();
   return { ok: true, value: root, duplicates };
 }
+
+// ../core/src/dependencies/pnpmTools.ts
+var TOOL_KEY = /^(?:@[^/@]+\/)?[^/@]+@(?:runtime|tool|aqua|gh-release|crate):/;
+function isToolKey(key) {
+  return TOOL_KEY.test(key);
+}
+var RUNTIMES = {
+  node: (version2) => [
+    ...["release", "rc", "nightly", "test", "v8-canary"].map((channel) => ({
+      start: `https://nodejs.org/download/${channel}/v${version2}/node-v${version2}-`,
+      end: [".tar.gz", ".zip"]
+    })),
+    {
+      start: `https://unofficial-builds.nodejs.org/download/release/v${version2}/node-v${version2}-`,
+      end: ["-musl.tar.gz"]
+    }
+  ],
+  deno: (version2) => [{ start: `https://github.com/denoland/deno/releases/download/v${version2}/deno-`, end: [".zip"] }],
+  bun: (version2) => [{ start: `https://github.com/oven-sh/bun/releases/download/bun-v${version2}/bun-`, end: [".zip"] }]
+};
+var RUNTIME_KEY = /^(node|deno|bun)@(?:runtime|tool):(\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[\dA-Za-z.-]{1,100})?)$/;
+function toolArchive(key, url, line) {
+  const [, name, version2] = RUNTIME_KEY.exec(key) ?? [];
+  const places = name === void 0 || version2 === void 0 ? [] : RUNTIMES[name]?.(version2) ?? [];
+  const allowed = places.some(({ start, end }) => {
+    const suffix = end.find((text) => url.endsWith(text));
+    return suffix !== void 0 && url.startsWith(start) && /^[\w-]+$/.test(url.slice(start.length, -suffix.length));
+  });
+  return { kind: "archive", url, allowed, line };
+}
+function isRuntimeSpec(name, spec) {
+  return /^(?:node|deno|bun)$/.test(name) && RUNTIME_SPEC.test(spec);
+}
+var RUNTIME_SPEC = /^(?:runtime|tool):(?:(?:release|rc|nightly|test|v8-canary)\/)?[^:/@#]*$/;
+var CRATES_URL = "https://crates.io/";
 
 // ../core/src/dependencies/urls.ts
 var ALLOWED_RESOLVE_HOSTS = [
@@ -34103,7 +34148,7 @@ function parseNpmManifest(text) {
   const add = (name, member, section, key) => {
     if (member.value.type !== "string") return;
     const spec = member.value.value;
-    const kind = classifyNpmSpec(spec);
+    const kind = isRuntimeSpec(name, spec) ? { kind: "registry" } : classifyNpmSpec(spec);
     deps.push({
       name,
       named: name !== "",
@@ -34191,7 +34236,7 @@ function specNames(ecosystem, dep, locks) {
   }
   if (dep.kind !== "registry") return [];
   if (ecosystem === "npm") {
-    if (dep.spec.trim().toLowerCase().startsWith("workspace:")) return [];
+    if (dep.spec.trim().toLowerCase().startsWith("workspace:") || isRuntimeSpec(dep.name, dep.spec)) return [];
     const selector = npmBareSelector(dep.spec);
     if (selector !== null) return bareSelectorNames(dep, selector, locks);
     const target = npmAliasTarget(dep.spec);
@@ -34548,8 +34593,16 @@ function decodeEscapes(text) {
   );
   return known2 ? decoded : null;
 }
+var isBlank7 = (ch) => ch === " " || ch === "	";
+function trimBlanks(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isBlank7(text[start])) start++;
+  while (end > start && isBlank7(text[end - 1])) end--;
+  return text.slice(start, end);
+}
 function unquoteScalar(text) {
-  const value = text.trim();
+  const value = trimBlanks(text);
   if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
   if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
     const inner = value.slice(1, -1);
@@ -34570,7 +34623,6 @@ function closingQuote2(text, open3) {
   }
   return -1;
 }
-var isBlank7 = (ch) => ch === " " || ch === "	";
 function commentAt(text) {
   const space = text.indexOf(" #");
   const tab = text.indexOf("	#");
@@ -34587,13 +34639,13 @@ function splitKey(content) {
     let colon = end + 1;
     while (isBlank7(content[colon])) colon++;
     if (content[colon] !== ":") return null;
-    return { key: unquoteScalar(content.slice(0, end + 1)), value: content.slice(colon + 1).trim() };
+    return { key: unquoteScalar(content.slice(0, end + 1)), value: trimBlanks(content.slice(colon + 1)) };
   }
   const comment = commentAt(content);
   for (let i = content.indexOf(":"); i !== -1 && i < comment; i = content.indexOf(":", i + 1)) {
     if (i + 1 === content.length || isBlank7(content[i + 1])) {
-      const key = content.slice(0, i).trim();
-      return key === "" ? null : { key, value: content.slice(i + 1).trim() };
+      const key = trimBlanks(content.slice(0, i));
+      return key === "" ? null : { key, value: trimBlanks(content.slice(i + 1)) };
     }
   }
   return null;
@@ -34674,7 +34726,7 @@ function flowMap(text, end, commas, line) {
   const children = /* @__PURE__ */ new Map();
   const bounds = [0, ...commas, end - 1];
   for (let k = 0; k + 1 < bounds.length; k++) {
-    const part = text.slice(bounds[k] + 1, bounds[k + 1]).trim();
+    const part = trimBlanks(text.slice(bounds[k] + 1, bounds[k + 1]));
     if (part === "") {
       if (k + 2 === bounds.length && (k > 0 || commas.length === 0)) continue;
       return null;
@@ -34704,8 +34756,28 @@ function blockValue(text, line) {
     const children = flowMap(text, end, commas, line);
     return children === null ? null : { value: "", children, closed: true };
   }
-  const value = text.slice(0, commentAt(text)).trimEnd();
+  const value = trimBlanks(text.slice(0, commentAt(text)));
   return hasMappingColon(value) ? null : { value, children: null, closed: true };
+}
+var BLOCK_HEADER = /^[|>]2?[-+]?$/;
+var BLOCK_TEXT = "|";
+function blockTextEnd(lines, header2, indent, named) {
+  const text = indent + 2;
+  let started = false;
+  let n = header2 + 1;
+  for (; n < lines.length; n++) {
+    const raw = lines[n];
+    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (line === "") continue;
+    if (line.includes("\r")) return -1;
+    let spaces = 0;
+    while (spaces < line.length && line[spaces] === " ") spaces++;
+    if (!started && !named && spaces >= text && (spaces > text || spaces === line.length)) return -1;
+    if (spaces === line.length && spaces < text) continue;
+    if (spaces < text) break;
+    started = true;
+  }
+  return started ? n : -1;
 }
 function parseYamlTree(text, lineOffset = 0) {
   const root = { value: "", line: 0, children: /* @__PURE__ */ new Map() };
@@ -34725,9 +34797,10 @@ function parseYamlTree(text, lineOffset = 0) {
     if (line.includes("\r")) return null;
     let indent = 0;
     while (indent < line.length && line[indent] === " ") indent++;
-    const content = line.slice(indent).trimEnd();
-    if (content === "" || content.startsWith("#")) continue;
-    if (content.startsWith("	")) return null;
+    const tabbed = line[indent] === "	";
+    const content = trimBlanks(line.slice(indent));
+    if (content === "" || content.startsWith("#") && !tabbed) continue;
+    if (tabbed) return null;
     if (indent === 0 && content === "---" && !started) {
       started = true;
       continue;
@@ -34736,8 +34809,12 @@ function parseYamlTree(text, lineOffset = 0) {
     let at = 0;
     let itemIndent = indent;
     while (content[at] === "-" && (at + 1 === content.length || content[at + 1] === " ")) {
-      if (parentAt(itemIndent) === null) return null;
-      stack.push({ indent: itemIndent, node: { value: "", line: i + 1, children: null }, closed: false });
+      const list = parentAt(itemIndent);
+      if (list === null) return null;
+      const item = { value: "", line: i + 1, children: null };
+      if (list.items === void 0) list.items = [item];
+      else list.items.push(item);
+      stack.push({ indent: itemIndent, node: item, closed: false });
       let next = at + 1;
       while (content[next] === " ") next++;
       itemIndent += next - at;
@@ -34771,7 +34848,7 @@ function parseYamlTree(text, lineOffset = 0) {
       itemIndent += next;
       rest = after;
     } else if (rest === "?" || rest.startsWith("? ")) {
-      const key = explicitKey(rest.slice(1).trim());
+      const key = explicitKey(trimBlanks(rest.slice(1)));
       if (key === null) return null;
       explicit = { key, indent: itemIndent, line: i + 1 };
       continue;
@@ -34788,6 +34865,16 @@ function parseYamlTree(text, lineOffset = 0) {
     if (parent === null) return null;
     if (parent.children === null) parent.children = /* @__PURE__ */ new Map();
     if (parent.children.has(pair.key)) return null;
+    const inPackage = stack.length === 3 && stack[1]?.node === root.children?.get("packages");
+    if (inPackage && rest.startsWith("deprecated:") && BLOCK_HEADER.test(pair.value)) {
+      const end = blockTextEnd(lines, n, itemIndent, pair.value.includes("2"));
+      if (end === -1) return null;
+      const node2 = { value: BLOCK_TEXT, line: i + 1, children: null };
+      parent.children.set(pair.key, node2);
+      stack.push({ indent: itemIndent, node: node2, closed: true });
+      n = end - 1;
+      continue;
+    }
     const value = blockValue(pair.value, i + 1);
     if (value === null) return null;
     const node = { value: value.value, line: i + 1, children: value.children };
@@ -34796,38 +34883,38 @@ function parseYamlTree(text, lineOffset = 0) {
   }
   return explicit === null ? root : null;
 }
-function importerSpecs(node) {
-  const specs = /* @__PURE__ */ new Map();
-  const legacy = node.get("specifiers")?.children ?? null;
-  for (const section of INSTALLED_SECTIONS) {
-    const deps = node.get(section)?.children;
-    if (deps === void 0 || deps === null) continue;
-    for (const [name, dep] of deps) {
-      const spec = dep.children?.get("specifier")?.value ?? legacy?.get(name)?.value;
-      if (spec !== void 0) specs.set(name, spec);
-    }
-  }
-  return specs;
-}
 var LINK = "link:";
 var FILE = "file:";
 var isUnread = (node) => node !== void 0 && node.children === null && node.value !== "";
-function importerLinks(node, unlinked) {
-  const links = /* @__PURE__ */ new Map();
-  for (const section of INSTALLED_SECTIONS) {
-    if (isUnread(node.get(section))) return null;
-    for (const [name, dep] of node.get(section)?.children ?? []) {
-      const version2 = dep.children === null ? dep.value : dep.children.get("version")?.value;
-      if (version2?.startsWith(LINK)) links.set(name, version2.slice(LINK.length));
-      else unlinked.add(name);
+var isCollection = (node) => node !== void 0 && (node.children !== null || node.value.startsWith("{") || node.value.startsWith("["));
+function listedDependencies(node, sections) {
+  const specifiers = node?.get("specifiers")?.children;
+  const listed2 = [];
+  for (const section of sections) {
+    const dependencies2 = node?.get(section);
+    if (isUnread(dependencies2)) return null;
+    for (const [name, dependency] of dependencies2?.children ?? []) {
+      const version2 = dependency.children === null ? dependency : dependency.children.get("version");
+      const specifier = dependency.children?.get("specifier") ?? specifiers?.get(name);
+      if (isCollection(version2) || isCollection(specifier)) return null;
+      const { line } = dependency;
+      listed2.push({ name, version: version2?.value ?? null, specifier: specifier?.value ?? null, line });
     }
   }
-  return links;
+  return listed2;
 }
+var V5_KEY = /^(@?[^@/]+(?:\/@?[^@/]+)*?)\/(\d+\.\d+\.\d+[^/_]*)(?:_|$)/;
 function pnpmKeyParts(key) {
   let text = key.startsWith("/") ? key.slice(1) : key;
   const paren = text.indexOf("(");
   if (paren !== -1) text = text.slice(0, paren);
+  const v5 = V5_KEY.exec(text);
+  if (v5 !== null) {
+    const path = v5[1].split("/");
+    const scope = path.at(-2) ?? "";
+    const name = path.at(-1);
+    return { name: scope.startsWith("@") ? `${scope}/${name}` : name, version: v5[2] };
+  }
   const at = text.indexOf("@", 1);
   if (at !== -1) return { name: text.slice(0, at), version: text.slice(at + 1) };
   const slash = text.lastIndexOf("/");
@@ -34867,14 +34954,82 @@ function resolutionSource(key, resolution) {
   const directory = field("directory");
   if (type === "directory" || directory !== void 0) return { kind: "file", text: directory ?? "" };
   if (type === "binary" && !isToolKey(key)) return sourceOfResolved(field("url") ?? "");
+  if (type === "binary" || type === "variations") return { kind: "registry" };
+  if (type === "crate") return sourceOfResolved(CRATES_URL);
   const archive = field("tarball") ?? field("registry");
   return archive === void 0 ? { kind: "registry" } : sourceOfResolved(archive);
 }
-function isToolKey(key) {
-  return /^(?:runtime|tool|aqua|gh-release|crate):/.test(pnpmKeyParts(key).version ?? "");
-}
 function typeReadable(key, type) {
-  return ["git", "directory", "binary"].includes(type) || type.startsWith("custom:") || isToolKey(key);
+  if (["git", "directory", "binary"].includes(type) || type.startsWith("custom:")) return true;
+  return (type === "variations" || type === "crate") && isToolKey(key);
+}
+function toolArchives(key, resolution) {
+  const type = resolution?.get("type")?.value;
+  if (resolution === null || !isToolKey(key) || type !== "binary" && type !== "variations") return [];
+  const listed2 = type === "binary" ? [resolution] : resolution.get("variants")?.items?.map((item) => item.children?.get("resolution"));
+  if (listed2 === void 0) return null;
+  const tool = packageKeyOf(key);
+  const archives = [];
+  for (const one of listed2) {
+    const fields = one instanceof Map ? one : one?.children;
+    const url = fields?.get("url");
+    const integrity = fields?.get("integrity");
+    if (fields?.get("type")?.value !== "binary" || url === void 0 || isCollection(url) || url.value === "") {
+      return null;
+    }
+    if (isCollection(integrity)) return null;
+    const archive = toolArchive(tool, url.value, url.line);
+    archives.push(integrity === void 0 ? archive : { ...archive, integrity: integrity.value });
+  }
+  return archives;
+}
+var MAX_DIRECTORY = 4096;
+function plainDirectory(from, path) {
+  const parts = [];
+  for (const part of `${from}/${path}`.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === ".." && parts.length > 0 && parts.at(-1) !== "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+var directoryAt = (from, path) => path.startsWith("/") ? `/${plainDirectory("", path)}` : plainDirectory(from, path);
+var DIRECTORY_SPEC = /^(?:(?:link|file):|(?:workspace:)?(?=\.\.?(?:\/|$)))(.*)$/s;
+function askedBy(from, specs) {
+  const directories = /* @__PURE__ */ new Set();
+  let workspace2 = false;
+  for (const written of specs) {
+    const spec = written.replaceAll("\\", "/");
+    const path = DIRECTORY_SPEC.exec(spec)?.[1];
+    if (path === void 0) workspace2 ||= spec.startsWith("workspace:");
+    else if (from.length <= MAX_DIRECTORY) directories.add(directoryAt(from, path));
+  }
+  return { directories, workspace: workspace2 };
+}
+var ASKED_NOTHING = askedBy("", []);
+function askedByOverrides(overrides) {
+  const specs = /* @__PURE__ */ new Map();
+  for (const [selector, { value }] of overrides) {
+    const name = pnpmTarget(selector);
+    const known2 = specs.get(name);
+    if (known2 === void 0) specs.set(name, [value]);
+    else known2.push(value);
+  }
+  return new Map([...specs].map(([name, values]) => [name, askedBy("", values)]));
+}
+function strayLinks(links, projects, alone) {
+  const stray = /* @__PURE__ */ new Map();
+  for (const { from, path, name, asked, line } of links) {
+    if (from.length <= MAX_DIRECTORY) {
+      const directory = directoryAt(from, path);
+      if (projects.has(directory) || asked.directories.has(directory) || alone && asked.workspace) continue;
+    }
+    const text = `${LINK}${path}`;
+    const key = `${from.slice(0, MAX_DIRECTORY)}>${name}@${text}`;
+    if (stray.has(key)) continue;
+    stray.set(key, { key, name, version: null, integrity: null, source: { kind: "file", text }, line });
+  }
+  return [...stray.values()];
 }
 var RESOLUTION_KEYS = ["tarball", "type", "repo", "directory", "url", "registry", "integrity"];
 function readableResolution(key, node) {
@@ -34916,6 +35071,7 @@ function sectionOf(root, name) {
   return entries === null || [...entries.values()].some((entry) => entry.children === null) ? null : entries;
 }
 var KNOWN_VERSION = /^[5-9](?!\d)/;
+var PACKAGE_SECTIONS = ["dependencies", "optionalDependencies"];
 function parsePnpmLock(text) {
   const documents = [];
   for (const document2 of pnpmDocuments(text)) {
@@ -34927,66 +35083,94 @@ function parsePnpmLock(text) {
   const importers = /* @__PURE__ */ new Map();
   const links = /* @__PURE__ */ new Map();
   const unlinked = /* @__PURE__ */ new Set();
-  let followed = true;
+  const projects = /* @__PURE__ */ new Set();
+  const linked = [];
   const addImporter = (dir, node) => {
-    const linked = importerLinks(node, unlinked);
-    if (linked === null) followed = false;
-    else if (linked.size > 0) links.set(dir, new Map([...linked, ...links.get(dir) ?? []]));
-    const specs = importerSpecs(node);
+    const listed2 = listedDependencies(node, INSTALLED_SECTIONS);
+    if (listed2 === null) return false;
+    const specs = /* @__PURE__ */ new Map();
+    const found2 = /* @__PURE__ */ new Map();
+    for (const { name, version: version2, specifier, line } of listed2) {
+      if (specifier !== null) specs.set(name, specifier);
+      if (version2 === null || !version2.startsWith(LINK)) {
+        unlinked.add(name);
+        continue;
+      }
+      const path = version2.slice(LINK.length);
+      if ((found2.get(name) ?? path) !== path) unlinked.add(name);
+      found2.set(name, path);
+      linked.push({ from: dir, path, name, asked: askedBy(dir, specifier === null ? [] : [specifier]), line });
+    }
+    if (found2.size > 0) links.set(dir, new Map([...found2, ...links.get(dir) ?? []]));
     const known2 = importers.get(dir);
     if (known2 === void 0) importers.set(dir, specs);
     else for (const [name, spec] of specs) if (!known2.has(name)) known2.set(name, spec);
+    const own = plainDirectory(dir, "");
+    projects.add(own);
+    const published = node.get("publishDirectory")?.value;
+    if (published) {
+      const directory = plainDirectory(dir, published);
+      if (own === "" ? !directory.startsWith("..") : directory.startsWith(`${own}/`)) projects.add(directory);
+    }
+    return true;
   };
   const entries = [];
   for (const root of documents) {
     const version2 = root.get("lockfileVersion");
     if (version2 !== void 0 && !KNOWN_VERSION.test(version2.value)) return null;
-    const listed2 = root.get("importers")?.children;
-    if (listed2 !== void 0 && listed2 !== null) {
-      for (const [dir, node] of listed2) {
-        if (isUnread(node)) followed = false;
-        addImporter(dir === "." ? "" : dir, node.children ?? /* @__PURE__ */ new Map());
+    const listed2 = root.get("importers");
+    if (isUnread(listed2)) return null;
+    if (listed2 !== void 0 && listed2.children !== null) {
+      for (const [dir, node] of listed2.children) {
+        if (isUnread(node) || !addImporter(dir === "." ? "" : dir, node.children ?? /* @__PURE__ */ new Map())) return null;
       }
-    } else {
-      addImporter("", root);
-    }
+    } else if (!addImporter("", root)) return null;
     const packages = sectionOf(root, "packages");
     const snapshots = sectionOf(root, "snapshots");
     if (packages === null || snapshots === null) return null;
+    const overrides = askedByOverrides(root.get("overrides")?.children ?? /* @__PURE__ */ new Map());
+    const addLinks = (node) => {
+      const dependencies2 = listedDependencies(node.children, PACKAGE_SECTIONS);
+      for (const { name, version: version3, line } of dependencies2 ?? []) {
+        if (!version3?.startsWith(LINK)) continue;
+        linked.push({
+          from: "",
+          path: version3.slice(LINK.length),
+          name,
+          asked: overrides.get(name) ?? ASKED_NOTHING,
+          line
+        });
+      }
+      return dependencies2 !== null;
+    };
     for (const [key, node] of packages) {
       const fields = node.children;
       const parts = pnpmKeyParts(key);
       const resolution = readableResolution(key, fields?.get("resolution"));
       const version3 = fields?.get("version")?.value;
-      if (resolution === void 0 || contradictsKey(key, version3)) return null;
+      if (resolution === void 0 || contradictsKey(key, version3) || !addLinks(node)) return null;
+      const artifacts = toolArchives(key, resolution);
+      if (artifacts === null) return null;
       entries.push({
         key,
         name: fields?.get("name")?.value ?? parts.name,
         version: version3 ?? parts.version,
         integrity: resolution?.get("integrity")?.value ?? null,
         source: pnpmSource(key, resolution),
+        ...artifacts.length === 0 ? {} : { artifacts },
         line: node.line
       });
     }
     for (const [key, node] of snapshots) {
-      if (node.children?.has("resolution") || node.children?.has("version")) return null;
+      if (node.children?.has("resolution") || node.children?.has("version") || !addLinks(node)) return null;
       const packageKey = packageKeyOf(key);
       if (packages.has(packageKey)) continue;
       const source = pnpmSource(packageKey, null);
       entries.push({ key, ...pnpmKeyParts(packageKey), integrity: null, source, line: node.line });
     }
   }
-  return {
-    ecosystem: "npm",
-    format: "pnpm",
-    entries,
-    importers,
-    specs: null,
-    names: null,
-    links,
-    unlinked,
-    ...followed ? {} : { unfollowed: true }
-  };
+  entries.push(...strayLinks(linked, projects, importers.size === 1));
+  return { ecosystem: "npm", format: "pnpm", entries, importers, specs: null, names: null, links, unlinked };
 }
 
 // ../core/src/dependencies/toml.ts
@@ -35890,10 +36074,10 @@ function parseYarnLock(text) {
 }
 
 // ../core/src/dependencies/siblings.ts
-var MAX_DIRECTORY = 4096;
+var MAX_DIRECTORY2 = 4096;
 function siblingDirectory(from, link2) {
   if (link2 === "" || link2.startsWith("/") || link2.includes("\\") || link2.includes(":")) return null;
-  if (from.length > MAX_DIRECTORY) return null;
+  if (from.length > MAX_DIRECTORY2) return null;
   let ups = 0;
   const parts = [];
   for (const part of link2.split("/")) {
@@ -36079,7 +36263,8 @@ var KIND_WORDS = {
 };
 var ARTIFACT_WORDS = {
   sdist: "an sdist URL outside the allowed registries",
-  wheel: "a wheel URL outside the allowed registries"
+  wheel: "a wheel URL outside the allowed registries",
+  archive: "a tool archive URL outside the allowed registries"
 };
 var JSR_WORDS = "the JSR registry, outside the allowed registries";
 function nameFields(ecosystem, name, version2) {
@@ -51626,7 +51811,7 @@ function patternMatcher(pattern) {
 function isBlank10(ch) {
   return ch === " " || ch === "	" || ch === "\r";
 }
-function trimBlanks(text) {
+function trimBlanks2(text) {
   let start = 0;
   let end = text.length;
   while (start < end && isBlank10(text[start])) start++;
@@ -51661,7 +51846,7 @@ function parseVendoredAttributes(text) {
   const rules = [];
   let poisoned = false;
   for (const rawLine of text.split("\n")) {
-    const line = trimBlanks(rawLine);
+    const line = trimBlanks2(rawLine);
     if (line === "" || line.startsWith("#")) continue;
     const tokens2 = splitBlanks(line);
     const pattern = tokens2[0] ?? "";

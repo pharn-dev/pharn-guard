@@ -2701,10 +2701,8 @@ A change in one of these is not checked. Review it by hand.
   `pip.conf` and `PIP_INDEX_URL`. pnpm records no registry host for a registry package, so a private registry set only
   in `.npmrc` is invisible to D05.
 - **`pnpm-workspace.yaml` overrides** (pnpm 10) and **`package.json` `bundleDependencies`.**
-- **A pnpm resolution of a tool or a custom type.** A tool pnpm downloads itself, such as Node.js (a package key with
-  `runtime:`, `tool:`, `aqua:`, `gh-release:` or `crate:`), is taken as the registry when its resolution is a `binary` or
-  `variations`, and its `url` is not judged. So is a `custom:` type, which only a fetcher in the repository's
-  `.pnpmfile.cjs` installs. For any other package the `url` of a `binary` is judged like a `tarball`.
+- **A pnpm resolution of a `custom:` type**, which only a fetcher in the repository's `.pnpmfile.cjs` installs, is taken
+  as the registry.
 
 What the check does read, and how it judges it:
 
@@ -2730,8 +2728,9 @@ What the check does read, and how it judges it:
   override already at the merge base is not judged again: a git or tarball override a repository already has gets its
   D05 from the first pull request that adds or changes that override. An override is looked up (D01 to D03) only when its
   value is an `npm:` alias or a direct URL on the public registry.
-- **Spec forms.** After the registry protocols (`npm:`, `workspace:`, `catalog:`, `patch:`), any npm spec that holds a
-  `:` or a `/` is off the registry: `ssh://…` and `user@host:x.git` are git, `https:host/x` and any other scheme a URL
+- **Spec forms.** After the registry protocols (`npm:`, `workspace:`, `catalog:`, `patch:`) and the runtimes pnpm
+  downloads itself (`runtime:` or `tool:` under the name `node`, `deno` or `bun`), any npm spec that holds a `:` or a `/`
+  is off the registry: `ssh://…` and `user@host:x.git` are git, `https:host/x` and any other scheme a URL
   (never on an allowed host, since it has no `//`), `@scope/x` and a Windows path a local path. A semver range and a
   dist-tag hold neither. `jsr:` installs from `npm.jsr.io`, so it is D05 unless that host is on the allowed list; the
   lockfile's `npm.jsr.io` tarball URLs are judged the same way.
@@ -2792,17 +2791,40 @@ What the check does read, and how it judges it:
   records them.
 - **pnpm-lock.yaml is read as the YAML pnpm writes.** Block mappings, one-line flow mappings and sequences, block
   sequences, plain and quoted scalars and comments are read, with any spaces or tabs before or after a key's colon, as
-  js-yaml (which pnpm loads the lockfile with) reads them. An anchor, alias, tag, block scalar or `<<` merge key, a
+  js-yaml (which pnpm loads the lockfile with) reads them, and so is the `deprecated` message of an entry of `packages` on
+  several lines (a block scalar, with pnpm's own indentation). An anchor, alias, tag, any other block scalar or `<<` merge key, a
   value on the line after its key, a flow collection across lines, a plain key in a one-line mapping with no space
   after its colon, an explicit `?` key of 1024 characters or less, a `__proto__` key, a key given twice in one mapping,
   a tab in the indentation, a document marker past pnpm 10's env document, a double-quoted key with an escape YAML does
-  not have, a `packages` or `snapshots` section or entry that is not a mapping of its own lines, a `resolution` or a
+  not have, a `packages` or `snapshots` section or entry that is not a mapping of its own lines, an importer or a list of
+  dependencies inside a one-line mapping, a `resolution` or a
   `version` under `snapshots`, a `version` that differs from the one in a registry package's key, a `resolution` whose
   `tarball`, `type`, `repo`, `directory`, `url`, `registry` or `integrity` is not a plain string or whose `type` pnpm
   does not write for that package, or a `lockfileVersion` other than 5 to 9 makes the file unread (`unparsable`), even
   where pnpm would install from it: pnpm never writes these in a version the reader knows, so a lockfile that has one was
   edited by hand. A `type` is judged before a `tarball` beside it, as pnpm goes by it. A `snapshots` key with no
   `packages` entry counts as a package of its own, and a `file:` path in a package's key as its source.
+- **pnpm lockfile version 13.0 is not read.** pnpm 12 writes it, as JSON, only when the `lockfile.format` setting asks for
+  it, and calls it experimental: a dependency's source can stand in more places there, and they still change between
+  releases. Such a lockfile is unread (`unparsable`), so the check fails on a change that touches it; the way out is
+  pnpm's default format.
+- **Tools pnpm downloads itself.** A package with a `runtime:` or `tool:` key is accepted only when it is `node`, `deno` or
+  `bun` and each of its archives has the URL pnpm writes for that name and exact version: `nodejs.org/download/` (and
+  `unofficial-builds.nodejs.org` for musl builds), or the GitHub releases of `denoland/deno` and `oven-sh/bun`. Any other
+  tool (`aqua:`, `gh-release:`, `crate:`), or a mirror, is D05 unless every host is on the allowed list; allowing
+  `github.com` allows every repository there. In a `package.json`, a `runtime:` or `tool:` spec is no source of its own for
+  these three names, and D05 for any other. The archive's content is not checked: D04 compares its hash with the one the
+  merge base had beside the same URL, so a hash that is new, or was removed, is not reported. The commands an archive
+  provides (`bin`) are not judged.
+- **pnpm links.** A dependency that the lockfile links to a directory is normal when that is another project of the same
+  lockfile (or a directory inside such a project that it publishes), or the very directory that the manifest, or for a
+  package's own dependency an `overrides` entry of the lockfile, asks for (`link:`, `file:` or a relative path). Any other
+  link is D05 (`a local file`), also under `workspace:*`. A workspace with a lockfile for each project
+  (`shared-workspace-lockfile: false`) lists only one project in each, so there a `workspace:` link may lead anywhere, and
+  one under a plain version range is D05: ask for `workspace:` in the manifest. A directory that only
+  `packageExtensions` asks for is D05 too. **A pull request that adds the directory as a project of the lockfile is not
+  told from one that adds a workspace package**, whatever `pnpm-workspace.yaml` says, so review a new project like any new
+  code.
 - **Caps.** A manifest or lockfile over 32 MiB (the cap for one file, the same as the cap for one side), past 100 files
   or 32 MiB a side is not read and is named in `dependencies.unread`, never guessed; a TOML syntax error makes the whole
   file unread. `DEPENDENCY_CHECK_INCOMPLETE` is an error (verdict `fail`) when any unread file's reason is one the pull

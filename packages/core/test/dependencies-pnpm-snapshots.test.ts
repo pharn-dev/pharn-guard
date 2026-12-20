@@ -197,9 +197,12 @@ describe("pnpm-lock.yaml entries the reader cannot take as written", () => {
     for (const type of ["variations", "localTarball", "remoteTarball", "gitHostedTarball", "other"]) {
       expect(judged(typed(`{type: ${type}, tarball: '${REGISTRY}'}`)), type).toBe("unread");
     }
-    // What a tool pnpm downloads itself or a custom fetcher installs is not judged (docs/LIMITS.md).
-    expect(judged(typed("{type: variations}", "node@runtime:24.6.0"))).toEqual([]);
-    expect(judged(typed(binary(OUT), "node@runtime:24.6.0"))).toEqual([]);
+    // A tool's key alone makes no source right: dependencies-pnpm-sources.test.ts has the archives pnpm writes.
+    expect(judged(typed("{type: variations}", "node@runtime:24.6.0"))).toBe("unread");
+    expect(judged(typed(binary(OUT), "node@runtime:24.6.0"))).toEqual([
+      "resolved from a tool archive URL outside the allowed registries",
+    ]);
+    // What a custom fetcher installs is not judged (docs/LIMITS.md).
     expect(judged(typed("{type: 'custom:cdn', path: x}"))).toEqual([]);
   });
 

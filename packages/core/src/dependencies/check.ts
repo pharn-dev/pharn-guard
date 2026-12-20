@@ -112,10 +112,11 @@ const KIND_WORDS: Readonly<Record<Exclude<SourceKind, "registry">, string>> = {
   file: "a local file",
 };
 
-/** The D05 words of a uv.lock file URL off the registry of a package whose source is on one (CORE-9 R4.8). */
+/** The D05 words of a file URL a lockfile records off the registry of a package whose source is on one (CORE-9 R4.8). */
 const ARTIFACT_WORDS: Readonly<Record<LockArtifact["kind"], string>> = {
   sdist: "an sdist URL outside the allowed registries",
   wheel: "a wheel URL outside the allowed registries",
+  archive: "a tool archive URL outside the allowed registries",
 };
 
 /** The D05 words of a `jsr:` spec: JSR is a registry, but not one the run allows unless `npm.jsr.io` is an allowed host. */
