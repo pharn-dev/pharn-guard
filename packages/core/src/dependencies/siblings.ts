@@ -72,7 +72,6 @@ function isWrittenSpec(spec: string): boolean {
 
 /** Whether every key that says what the lockfile installs was read for what its package manager takes it for. */
 function isReadAsWritten(lock: ParsedLockfile): boolean {
-  if (lock.unfollowed === true) return false;
   if (lock.format === "package-lock") {
     return (
       lock.entries.every((entry) => isWrittenKey(entry.key)) && [...(lock.importers?.keys() ?? [])].every(isWrittenKey)
@@ -83,8 +82,8 @@ function isReadAsWritten(lock: ParsedLockfile): boolean {
 
 /**
  * The workspace links of a lockfile at `lockPath`, read once so a lookup by name costs the same for any lockfile. Null
- * when a package-lock.json key, a yarn berry header or field, or a pnpm importer is spelled in a way the reader does not
- * follow: the package manager may then install something the links do not show, so the lockfile proves no link.
+ * when a package-lock.json key or a yarn berry header is spelled in a way the reader does not follow: the package
+ * manager may then install something the links do not show, so the lockfile proves no link.
  */
 export function workspaceLinks(lockPath: string, lock: ParsedLockfile): WorkspaceLinks | null {
   if (!isReadAsWritten(lock)) return null;

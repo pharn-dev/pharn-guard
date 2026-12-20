@@ -1,0 +1,254 @@
+diff --git a/archive-url-moved/yarn.lock b/archive-url-moved/yarn.lock
+index 48dfcbf..4423bbe 100644
+--- a/archive-url-moved/yarn.lock
++++ b/archive-url-moved/yarn.lock
+@@ -6,8 +6,8 @@ __metadata:
+   cacheKey: 10c0
+ 
+ "corp-kit@npm:^1.0.0":
+-  version: 1.0.0
+-  resolution: "corp-kit@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fdownload%2Fcorp-kit%2F1.0.0%2F0123abcd"
++  version: 1.1.0
++  resolution: "corp-kit@npm:1.1.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fdownload%2Fcorp-kit%2F1.1.0%2F0123abcd"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/archive-url-other-name/yarn.lock b/archive-url-other-name/yarn.lock
+index 580d0cf..344b20c 100644
+--- a/archive-url-other-name/yarn.lock
++++ b/archive-url-other-name/yarn.lock
+@@ -5,7 +5,7 @@ __metadata:
+   version: 8
+   cacheKey: 10c0
+ 
+-"corp-kit@npm:^1.2.0":
++"corp-kit@npm:^1.2.0, left-pad@npm:^1.3.0":
+   version: 1.2.0
+   resolution: "corp-kit@npm:1.2.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fdownload%2Fcorp-kit%2F1.2.0%2F0123abcd"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+diff --git a/archive-url/yarn.lock b/archive-url/yarn.lock
+index 5f7d60a..ff8545a 100644
+--- a/archive-url/yarn.lock
++++ b/archive-url/yarn.lock
+@@ -13,7 +13,7 @@ __metadata:
+ 
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+-  resolution: "left-pad@npm:1.3.0"
++  resolution: "left-pad@npm:1.3.0::__archiveUrl=https%3A%2F%2Ffiles.example%2Fleft-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/control-archive-url/yarn.lock b/control-archive-url/yarn.lock
+index 48dfcbf..dc83693 100644
+--- a/control-archive-url/yarn.lock
++++ b/control-archive-url/yarn.lock
+@@ -17,3 +17,10 @@ __metadata:
+   resolution: "demo@workspace:."
+   languageName: unknown
+   linkType: soft
++
++"odd-pad@npm:^1.3.0":
++  version: 1.3.0
++  resolution: "odd-pad@npm:1.3.0::__archiveUrl=https%3A%2F%2Fregistry.npmjs.org%2Fodd-pad%2F-%2Fodd-pad-v1.3.0.tgz"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
+diff --git a/control-links/yarn.lock b/control-links/yarn.lock
+index b5b3bc5..2e04746 100644
+--- a/control-links/yarn.lock
++++ b/control-links/yarn.lock
+@@ -10,3 +10,21 @@ __metadata:
+   resolution: "demo@workspace:."
+   languageName: unknown
+   linkType: soft
++
++"kit@link:./vendor/kit::locator=demo%40workspace%3A.":
++  version: 0.0.0-use.local
++  resolution: "kit@link:./vendor/kit::locator=demo%40workspace%3A."
++  languageName: node
++  linkType: soft
++
++"port@portal:./vendor/port::locator=demo%40workspace%3A.":
++  version: 0.0.0-use.local
++  resolution: "port@portal:./vendor/port::locator=demo%40workspace%3A."
++  languageName: node
++  linkType: soft
++
++"ui@npm:^1.0.0, ui@workspace:packages/ui":
++  version: 0.0.0-use.local
++  resolution: "ui@workspace:packages/ui"
++  languageName: unknown
++  linkType: soft
+diff --git a/control-long-header/yarn.lock b/control-long-header/yarn.lock
+index b5b3bc5..eabd80f 100644
+--- a/control-long-header/yarn.lock
++++ b/control-long-header/yarn.lock
+@@ -10,3 +10,11 @@ __metadata:
+   resolution: "demo@workspace:."
+   languageName: unknown
+   linkType: soft
++
++? "left-pad@npm:^1.3.0 || ^1.0.0, left-pad@npm:^1.3.0 || ^1.1.0, left-pad@npm:^1.3.0 || ^1.2.0, left-pad@npm:^1.3.0 || ^1.3.0, left-pad@npm:^1.3.0 || ^1.4.0, left-pad@npm:^1.3.0 || ^1.5.0, left-pad@npm:^1.3.0 || ^1.6.0, left-pad@npm:^1.3.0 || ^1.7.0, left-pad@npm:^1.3.0 || ^1.8.0, left-pad@npm:^1.3.0 || ^1.9.0, left-pad@npm:^1.3.0 || ^1.10.0, left-pad@npm:^1.3.0 || ^1.11.0, left-pad@npm:^1.3.0 || ^1.12.0, left-pad@npm:^1.3.0 || ^1.13.0, left-pad@npm:^1.3.0 || ^1.14.0, left-pad@npm:^1.3.0 || ^1.15.0, left-pad@npm:^1.3.0 || ^1.16.0, left-pad@npm:^1.3.0 || ^1.17.0, left-pad@npm:^1.3.0 || ^1.18.0, left-pad@npm:^1.3.0 || ^1.19.0, left-pad@npm:^1.3.0 || ^1.20.0, left-pad@npm:^1.3.0 || ^1.21.0, left-pad@npm:^1.3.0 || ^1.22.0, left-pad@npm:^1.3.0 || ^1.23.0, left-pad@npm:^1.3.0 || ^1.24.0, left-pad@npm:^1.3.0 || ^1.25.0, left-pad@npm:^1.3.0 || ^1.26.0, left-pad@npm:^1.3.0 || ^1.27.0, left-pad@npm:^1.3.0 || ^1.28.0, left-pad@npm:^1.3.0 || ^1.29.0, left-pad@npm:^1.3.0 || ^1.30.0, left-pad@npm:^1.3.0 || ^1.31.0, left-pad@npm:^1.3.0 || ^1.32.0, left-pad@npm:^1.3.0 || ^1.33.0, left-pad@npm:^1.3.0 || ^1.34.0, left-pad@npm:^1.3.0 || ^1.35.0, left-pad@npm:^1.3.0 || ^1.36.0, left-pad@npm:^1.3.0 || ^1.37.0, left-pad@npm:^1.3.0 || ^1.38.0, left-pad@npm:^1.3.0 || ^1.39.0"
++:
++  version: 1.3.0
++  resolution: "left-pad@npm:1.3.0"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
+diff --git a/control-range/yarn.lock b/control-range/yarn.lock
+index 77fae90..4476c11 100644
+--- a/control-range/yarn.lock
++++ b/control-range/yarn.lock
+@@ -5,7 +5,7 @@ __metadata:
+   version: 8
+   cacheKey: 10c0
+ 
+-"corp-kit@npm:^1.0.0, corp-kit@npm:^1.2.0":
++"corp-kit@npm:^1.0.0":
+   version: 1.2.0
+   resolution: "corp-kit@npm:1.2.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fdownload%2Fcorp-kit%2F1.2.0%2F0123abcd"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+diff --git a/hidden-classic-comment/yarn.lock b/hidden-classic-comment/yarn.lock
+index 74e774f..373add9 100644
+--- a/hidden-classic-comment/yarn.lock
++++ b/hidden-classic-comment/yarn.lock
+@@ -4,4 +4,6 @@
+ 
+ left-pad@^1.3.0:
+   version "1.3.0"
++  resolved "https://files.example/left-pad-1.3.0.tgz"
++# kept
+   resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#5b8a3a7765dfe001261dde915589e782f8c94d1e"
+diff --git a/hidden-escaped-key/yarn.lock b/hidden-escaped-key/yarn.lock
+index 5f7d60a..80e1a8a 100644
+--- a/hidden-escaped-key/yarn.lock
++++ b/hidden-escaped-key/yarn.lock
+@@ -14,6 +14,7 @@ __metadata:
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
++  "resol\x75tion": "left-pad@https://files.example/left-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/hidden-explicit-key/yarn.lock b/hidden-explicit-key/yarn.lock
+index 5f7d60a..36ad63d 100644
+--- a/hidden-explicit-key/yarn.lock
++++ b/hidden-explicit-key/yarn.lock
+@@ -14,6 +14,8 @@ __metadata:
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
++  ? resolution
++  : "left-pad@https://files.example/left-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/hidden-line-end/yarn.lock b/hidden-line-end/yarn.lock
+index 5f7d60a..e728991 100644
+--- a/hidden-line-end/yarn.lock
++++ b/hidden-line-end/yarn.lock
+@@ -14,6 +14,7 @@ __metadata:
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+   resolution: "left-pad@npm:1.3.0"
++  # x  resolution: "left-pad@https://files.example/left-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/hidden-metadata-late/yarn.lock b/hidden-metadata-late/yarn.lock
+index 5f7d60a..729de22 100644
+--- a/hidden-metadata-late/yarn.lock
++++ b/hidden-metadata-late/yarn.lock
+@@ -1,6 +1,16 @@
+ # This file is generated by running "yarn install" inside your project.
+ # Manual changes might be lost - proceed with caution!
+ 
++"left-pad@npm:^1.3.0":
++  version: 1.3.0
++  resolution: "left-pad@npm:1.3.0"
++  resolved: "https://files.example/left-pad-1.3.0.tgz"
++  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  languageName: node
++  linkType: hard
++# end
++  bin: x
++
+ __metadata:
+   version: 8
+   cacheKey: 10c0
+@@ -10,10 +20,3 @@ __metadata:
+   resolution: "demo@workspace:."
+   languageName: unknown
+   linkType: soft
+-
+-"left-pad@npm:^1.3.0":
+-  version: 1.3.0
+-  resolution: "left-pad@npm:1.3.0"
+-  checksum: 10c0/abababababababababababababababababababababababababababababababab
+-  languageName: node
+-  linkType: hard
+diff --git a/hidden-metadata/yarn.lock b/hidden-metadata/yarn.lock
+index 5f7d60a..eb1daca 100644
+--- a/hidden-metadata/yarn.lock
++++ b/hidden-metadata/yarn.lock
+@@ -1,7 +1,7 @@
+ # This file is generated by running "yarn install" inside your project.
+ # Manual changes might be lost - proceed with caution!
+ 
+-__metadata:
++"__metadata":
+   version: 8
+   cacheKey: 10c0
+ 
+@@ -13,7 +13,7 @@ __metadata:
+ 
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+-  resolution: "left-pad@npm:1.3.0"
++  resolution: "left-pad@https://files.example/left-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/hidden-no-resolution/yarn.lock b/hidden-no-resolution/yarn.lock
+index 5f7d60a..ba16285 100644
+--- a/hidden-no-resolution/yarn.lock
++++ b/hidden-no-resolution/yarn.lock
+@@ -13,7 +13,8 @@ __metadata:
+ 
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+-  resolution: "left-pad@npm:1.3.0"
++  __proto__:
++    resolution: "left-pad@https://files.example/left-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/scope-url/yarn.lock b/scope-url/yarn.lock
+index 5f7d60a..063e489 100644
+--- a/scope-url/yarn.lock
++++ b/scope-url/yarn.lock
+@@ -13,7 +13,7 @@ __metadata:
+ 
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+-  resolution: "left-pad@npm:1.3.0"
++  resolution: "@x@npm:1.3.0/left-pad@https://files.example/left-pad-1.3.0.tgz"
+   checksum: 10c0/abababababababababababababababababababababababababababababababab
+   languageName: node
+   linkType: hard
+diff --git a/soft-url/yarn.lock b/soft-url/yarn.lock
+index 5f7d60a..c6237b2 100644
+--- a/soft-url/yarn.lock
++++ b/soft-url/yarn.lock
+@@ -13,7 +13,6 @@ __metadata:
+ 
+ "left-pad@npm:^1.3.0":
+   version: 1.3.0
+-  resolution: "left-pad@npm:1.3.0"
+-  checksum: 10c0/abababababababababababababababababababababababababababababababab
++  resolution: "left-pad@https://files.example/left-pad-1.3.0.tgz"
+   languageName: node
+-  linkType: hard
++  linkType: soft

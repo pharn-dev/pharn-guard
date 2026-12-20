@@ -1,0 +1,15 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "dependencies": {
+    "al": "npm:@corp/kit@^1.0.0",
+    "chalk": "^5.3.0",
+    "left-pad": "patch:left-pad@npm%3A^1.3.0#~/.yarn/patches/left-pad.patch",
+    "member-file": "patch:corp-member@workspace%3Apackages/member#~/.yarn/patches/member.patch",
+    "member-old": "npm:corp-member@workspace:packages/member",
+    "ms-file": "npm:ms@https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"
+  },
+  "resolutions": {
+    "chalk@npm:^5.3.0": "patch:chalk@npm%3A5.3.0#~/.yarn/patches/chalk.patch"
+  }
+}

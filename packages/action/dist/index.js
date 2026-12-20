@@ -33638,10 +33638,14 @@ function artifactMoved(old, entry) {
 }
 function lockChanges(base, head) {
   const before = /* @__PURE__ */ new Map();
-  for (const entry of base?.entries ?? []) if (!before.has(entry.key)) before.set(entry.key, entry);
+  const located = /* @__PURE__ */ new Map();
+  for (const entry of base?.entries ?? []) {
+    if (!before.has(entry.key)) before.set(entry.key, entry);
+    if (entry.locator !== void 0) located.set(entry.locator, entry);
+  }
   const out = { added: [], changed: [], sourceNew: [], integrityChanged: [] };
   for (const entry of head.entries) {
-    const old = before.get(entry.key);
+    const old = before.get(entry.key) ?? (entry.locator === void 0 ? void 0 : located.get(entry.locator));
     if (old === void 0) {
       out.added.push(entry);
       out.sourceNew.push(entry);
@@ -33649,9 +33653,8 @@ function lockChanges(base, head) {
     }
     const sourceMoved = sourceText(old) !== sourceText(entry);
     const archiveMoved = artifactMoved(old, entry);
-    if (old.version !== entry.version || old.integrity !== entry.integrity || sourceMoved || archiveMoved) {
-      out.changed.push(entry);
-    }
+    const same = old.key === entry.key && old.version === entry.version && old.integrity === entry.integrity;
+    if (!same || sourceMoved || archiveMoved) out.changed.push(entry);
     if (sourceMoved) out.sourceNew.push(entry);
     if (old.version !== null && old.version === entry.version && (archiveMoved || integrityMoved(old.integrity, entry.integrity))) {
       out.integrityChanged.push(entry);
@@ -34044,12 +34047,62 @@ function artifactHosts(registryUrl) {
 var GIT_PREFIXES = ["git+", "git:", "git@", "github:", "gitlab:", "bitbucket:", "gist:"];
 var FILE_PREFIXES = ["file:", "link:", "portal:", "./", "../", "/", "~/", "exec:"];
 var JSR_REGISTRY_URL = "https://npm.jsr.io/";
+var MAX_WRAPPERS = 8;
+function splitSpec(text) {
+  const match = /^((?:@[^/]+\/)?[^@/]+)@(.*)$/s.exec(text);
+  return match === null ? null : { name: match[1], spec: match[2] };
+}
+function wrappedSpec(spec) {
+  const text = spec.trim();
+  let target;
+  if (text.slice(0, 4).toLowerCase() === "npm:") target = text.slice(4);
+  else if (text.slice(0, 6).toLowerCase() === "patch:") {
+    const end = /#|::/.exec(text)?.index ?? text.length;
+    try {
+      target = decodeURIComponent(text.slice(6, end));
+    } catch {
+      return "unread";
+    }
+  } else return null;
+  return splitSpec(target) ?? (target.includes("@", 1) ? "unread" : null);
+}
+function innermostSpec(spec) {
+  let at = { name: null, spec };
+  for (let i = 0; i <= MAX_WRAPPERS; i++) {
+    const inner = wrappedSpec(at.spec);
+    if (inner === "unread") return inner;
+    if (inner === null) return at;
+    at = inner;
+  }
+  return "unread";
+}
 function npmAliasTarget(spec) {
   const text = spec.trim();
   if (!text.toLowerCase().startsWith("npm:")) return null;
-  const target = text.slice(4);
-  const at = target.indexOf("@", 1);
-  return at === -1 ? target : target.slice(0, at);
+  const inner = innermostSpec(text);
+  return (inner === "unread" ? null : inner.name) ?? text.slice(4);
+}
+function npmPatchTarget(spec, name) {
+  const text = spec.trim();
+  if (!text.toLowerCase().startsWith("patch:")) return null;
+  const inner = innermostSpec(text);
+  return inner === "unread" || inner.name === name ? null : inner.name;
+}
+function isWorkspaceSpec(spec) {
+  const inner = innermostSpec(spec);
+  return inner !== "unread" && inner.spec.trim().toLowerCase().startsWith("workspace:");
+}
+function wrappedPackages(spec) {
+  const names = [];
+  let at = spec;
+  for (let i = 0; i <= MAX_WRAPPERS; i++) {
+    const inner = wrappedSpec(at);
+    if (inner === null || inner === "unread") break;
+    names.push(inner.name);
+    at = inner.spec;
+  }
+  const linked = /^workspace:([^@]+)@/i.exec(at.trim())?.[1];
+  return linked === void 0 ? names : [...names, linked];
 }
 function npmBareSelector(spec) {
   const text = spec.trim();
@@ -34061,6 +34114,13 @@ function isVersionLike(text) {
   return /^v?(?:\d+|x)(?:\.(?:\d+|x)(?:\.(?:\d+|x)(?:-[\da-z.-]+)?)?)?$/i.test(text);
 }
 var isAsciiLetter2 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
+function classifyWrapped(spec) {
+  const inner = innermostSpec(spec);
+  if (inner === "unread") return { kind: "url", allowedUrl: false };
+  if (inner.name === null) return { kind: "registry" };
+  const inside = classifyNpmSpec(inner.spec);
+  return inside.kind === "url" ? { url: inner.spec.trim(), ...inside } : inside;
+}
 function classifyNpmSpec(spec) {
   const text = spec.trim();
   const lower = text.toLowerCase();
@@ -34069,10 +34129,8 @@ function classifyNpmSpec(spec) {
     return { kind: "url", allowedUrl: isPlainRegistryUrl(text) };
   }
   if (FILE_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "file" };
-  if (lower.startsWith("npm:") || lower.startsWith("workspace:") || lower.startsWith("catalog:")) {
-    return { kind: "registry" };
-  }
-  if (lower.startsWith("patch:")) return { kind: "registry" };
+  if (lower.startsWith("workspace:") || lower.startsWith("catalog:")) return { kind: "registry" };
+  if (lower.startsWith("npm:") || lower.startsWith("patch:")) return classifyWrapped(text);
   if (lower.startsWith("jsr:")) return { kind: "url", allowedUrl: false, url: JSR_REGISTRY_URL, registry: "jsr" };
   const hash = text.indexOf("#");
   const colon = (hash === -1 ? text : text.slice(0, hash)).indexOf(":");
@@ -34224,13 +34282,14 @@ function lookupNames(ecosystem, dep, locks = []) {
 function newLookupNames({ ecosystem, dep, locks = [], changed }) {
   const names = lookupNames(ecosystem, dep, locks);
   if (changed === void 0) return names;
+  const { was } = changed;
   const nameOf2 = (name) => ecosystem === "pypi" ? normalizePypiName(name) : name;
   const same = (old, found2) => nameOf2(old.name) === found2.name && old.tentative !== true && (found2.from !== "url" || old.from === "url");
   const isNew = (found2) => (locks.length === 0 ? [null] : locks).some(
-    (lock) => lookupNames(ecosystem, dep, [lock]).some(({ name }) => name === found2.name) && !specNames(ecosystem, changed.was, [lock]).some((old) => same(old, found2))
+    (lock) => lookupNames(ecosystem, dep, [lock]).some(({ name }) => name === found2.name) && !specNames(ecosystem, was, [lock]).some((old) => same(old, found2))
   );
-  const linked = /^workspace:([^@]+)@/i.exec(changed.was.spec.trim())?.[1];
-  const maySend = ({ name, from }) => from === "url" || name !== nameOf2(dep.name) && name !== linked || changed.onRegistry.some((installed) => installed.has(name));
+  const held = was.kind === "registry" && !isWorkspaceSpec(was.spec) ? [] : wrappedPackages(was.spec);
+  const maySend = ({ name, from }) => from === "url" || name !== nameOf2(dep.name) && !held.includes(name) || changed.onRegistry.some((installed) => installed.has(name));
   return names.filter((found2) => maySend(found2) && isNew(found2));
 }
 function dependenciesByLookup(added, offRegistry) {
@@ -34253,10 +34312,10 @@ function specNames(ecosystem, dep, locks) {
   }
   if (dep.kind !== "registry") return [];
   if (ecosystem === "npm") {
-    if (dep.spec.trim().toLowerCase().startsWith("workspace:") || isRuntimeSpec(dep.name, dep.spec)) return [];
+    if (isWorkspaceSpec(dep.spec) || isRuntimeSpec(dep.name, dep.spec)) return [];
     const selector = npmBareSelector(dep.spec);
     if (selector !== null) return bareSelectorNames(dep, selector, locks);
-    const target = npmAliasTarget(dep.spec);
+    const target = npmAliasTarget(dep.spec) ?? npmPatchTarget(dep.spec, dep.name);
     if (target !== null) return [{ name: target, from: "alias" }];
   }
   return [{ name: dep.name, from: "own" }];
@@ -35217,12 +35276,12 @@ function parseTomlDocument(text, origins) {
   const fail2 = () => {
     throw new TomlError();
   };
-  const skipSpaces2 = () => {
+  const skipSpaces3 = () => {
     while (pos < end && (src[pos] === " " || src[pos] === "	")) pos++;
   };
   const skipAll = () => {
     for (; ; ) {
-      skipSpaces2();
+      skipSpaces3();
       if (src[pos] === "\r" || src[pos] === "\n") pos++;
       else if (src[pos] === "#") {
         while (pos < end && src[pos] !== "\n") pos++;
@@ -35230,7 +35289,7 @@ function parseTomlDocument(text, origins) {
     }
   };
   const endOfLine = () => {
-    skipSpaces2();
+    skipSpaces3();
     if (src[pos] === "#") while (pos < end && src[pos] !== "\n") pos++;
     if (src[pos] === "\r") pos++;
     if (pos < end && src[pos] !== "\n") fail2();
@@ -35337,11 +35396,11 @@ function parseTomlDocument(text, origins) {
   const dottedKey = () => {
     const parts = [keyPart()];
     for (; ; ) {
-      skipSpaces2();
+      skipSpaces3();
       if (src[pos] !== ".") return parts;
       if (parts.length >= MAX_DEPTH2) fail2();
       pos++;
-      skipSpaces2();
+      skipSpaces3();
       parts.push(keyPart());
     }
   };
@@ -35406,10 +35465,10 @@ function parseTomlDocument(text, origins) {
         }
         const keyLine = lineAt(pos);
         const parts = dottedKey();
-        skipSpaces2();
+        skipSpaces3();
         if (src[pos] !== "=") fail2();
         pos++;
-        skipSpaces2();
+        skipSpaces3();
         assign(
           table,
           parts,
@@ -35491,9 +35550,9 @@ function parseTomlDocument(text, origins) {
       if (src[pos] === "[") {
         const array = src[pos + 1] === "[";
         pos += array ? 2 : 1;
-        skipSpaces2();
+        skipSpaces3();
         const path = dottedKey();
-        skipSpaces2();
+        skipSpaces3();
         if (array ? !src.startsWith("]]", pos) : src[pos] !== "]") fail2();
         pos += array ? 2 : 1;
         endOfLine();
@@ -35504,10 +35563,10 @@ function parseTomlDocument(text, origins) {
         continue;
       }
       const parts = dottedKey();
-      skipSpaces2();
+      skipSpaces3();
       if (src[pos] !== "=") fail2();
       pos++;
-      skipSpaces2();
+      skipSpaces3();
       const parsed = value(0);
       endOfLine();
       if (parsed.type === "table" || parsed.type === "array") origin.set(parsed, "frozen");
@@ -35983,19 +36042,30 @@ function parsePyproject(text) {
 }
 
 // ../core/src/dependencies/yarnLock.ts
-function headerSpecs(header2) {
-  return header2.split(",").map((part) => {
-    let spec = part.trim();
-    if (spec.startsWith('"')) spec = spec.slice(1);
-    if (spec.endsWith('"')) spec = spec.slice(0, -1);
-    return spec.trim();
-  }).filter((spec) => spec !== "");
-}
 function nameOfSpec(spec) {
-  const at = spec.indexOf("@", 1);
-  return at <= 0 ? null : spec.slice(0, at);
+  return splitSpec(spec)?.name ?? null;
 }
-function berrySource(resolution) {
+function decodeBinding(text) {
+  try {
+    return decodeURIComponent(text.replaceAll("+", " "));
+  } catch {
+    return null;
+  }
+}
+function npmSource(reference) {
+  const at = reference.indexOf("::");
+  if (at === -1) return { kind: "registry" };
+  const urls = [];
+  for (const binding of reference.slice(at + 2).split("&")) {
+    const equals = binding.indexOf("=");
+    const key = equals === -1 ? binding : binding.slice(0, equals);
+    if (decodeBinding(key) === "__archiveUrl") urls.push(equals === -1 ? "" : decodeBinding(binding.slice(equals + 1)));
+  }
+  if (urls.length === 0) return { kind: "registry" };
+  const url = urls.length === 1 ? urls[0] : null;
+  return url === null ? { kind: "url", allowed: false, text: reference } : { kind: "url", allowed: isAllowedRegistryUrl(url), text: url };
+}
+function berrySource(resolution, soft) {
   const name = nameOfSpec(resolution);
   let rest = name === null ? resolution : resolution.slice(name.length + 1);
   if (rest.startsWith("virtual:")) {
@@ -36003,8 +36073,10 @@ function berrySource(resolution) {
     rest = hash === -1 ? rest : rest.slice(hash + 1);
   }
   const lower = rest.toLowerCase();
-  if (lower.startsWith("npm:") || lower.startsWith("patch:")) return { kind: "registry" };
+  if (lower.startsWith("npm:")) return npmSource(rest);
+  if (lower.startsWith("patch:")) return { kind: "registry" };
   if (lower.startsWith("workspace:")) return { kind: "link", target: rest.slice("workspace:".length) };
+  if (soft && (lower.startsWith("link:") || lower.startsWith("portal:"))) return { kind: "link" };
   return sourceOfResolved(rest);
 }
 function entryNames(specs, resolution) {
@@ -36016,78 +36088,147 @@ function entryNames(specs, resolution) {
   const aliases = [...new Set(names)].filter((other) => other !== name);
   return { name, ...aliases.length === 0 ? {} : { aliases } };
 }
-function isPlainField(content) {
-  for (let i = 0; i < content.length; i++) {
-    const c = content.charCodeAt(i);
-    if (c === 58) return i > 0;
-    if (!(c >= 65 && c <= 90 || c >= 97 && c <= 122)) return false;
-  }
-  return false;
-}
-function parseYarnLock(text) {
+var METADATA = "__metadata";
+var MAX_INLINE_HEADER = 1024;
+var JSON_ESCAPE = /\\(?:["\\/bfnrt]|u[\dA-Fa-f]{4})/g;
+function parseBerry(text, before) {
+  if (/#\s+yarn\s+lockfile\s+v1/i.test(before)) return null;
+  const root = parseYamlTree(text)?.children ?? null;
+  const first = root === null ? void 0 : [...root.keys()][0];
+  if (root === null || first !== METADATA || !root.get(METADATA)?.children) return null;
   const lines = text.split("\n");
-  const berry = lines.some((line) => line.startsWith("__metadata:"));
+  const lineOf3 = (node) => lines[node.line - 1];
+  const hasOtherEscape = (node) => lineOf3(node).replace(JSON_ESCAPE, "").includes("\\");
   const entries = [];
   const specs = /* @__PURE__ */ new Set();
-  let followed = true;
+  for (const [key, node] of root) {
+    const header2 = key.split(",").map((spec) => spec.trim()).filter((spec) => spec !== "");
+    for (const spec of header2) specs.add(spec);
+    if (key === METADATA) continue;
+    const fields = node.children ?? /* @__PURE__ */ new Map();
+    const field = (name) => fields.get(name)?.value || null;
+    const recorded = fields.get("resolution");
+    if (lineOf3(node).startsWith("?") && lineOf3(node).length <= MAX_INLINE_HEADER + 2) return null;
+    if (recorded === void 0 || hasOtherEscape(node) || hasOtherEscape(recorded)) return null;
+    const resolution = recorded.value;
+    if (resolution === "" || resolution.includes("\\")) return null;
+    for (const name of fields.keys()) if (!/^[A-Za-z]+$/.test(name)) return null;
+    const source = berrySource(resolution, field("linkType") === "soft");
+    const archive = source.kind === "url" && resolution.startsWith(`${nameOfSpec(resolution)}@npm:`);
+    const names = [...new Set(header2.map(nameOfSpec))].sort();
+    entries.push({
+      key,
+      ...entryNames(header2, resolution),
+      version: field("version"),
+      integrity: field("checksum"),
+      source,
+      ...archive ? { locator: `${names.join()} ${resolution}` } : {},
+      line: node.line
+    });
+  }
+  return { ecosystem: "npm", format: "yarn-berry", entries, importers: null, specs, names: null };
+}
+var CLASSIC_PLAIN = /(?!true|false)[A-Za-z][^\s:",\\[\]]*/y;
+function classicToken(text, from) {
+  if (text[from] !== '"') {
+    CLASSIC_PLAIN.lastIndex = from;
+    const value = CLASSIC_PLAIN.exec(text)?.[0];
+    return value === void 0 ? null : { value, end: from + value.length };
+  }
+  let end = from + 1;
+  while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+  try {
+    return { value: JSON.parse(text.slice(from, end + 1)), end: end + 1 };
+  } catch {
+    return null;
+  }
+}
+function skipSpaces(text, from) {
+  let at = from;
+  while (text[at] === " ") at++;
+  return at;
+}
+function classicHeader(text) {
+  const specs = [];
+  for (let from = 0; ; ) {
+    const token = classicToken(text, skipSpaces(text, from));
+    if (token === null) return null;
+    specs.push(token.value);
+    const next = skipSpaces(text, token.end);
+    if (next === text.length) return specs;
+    if (text[next] !== ",") return null;
+    from = next + 1;
+  }
+}
+function classicValue(text) {
+  const key = classicToken(text, 0);
+  if (key === null || text[key.end] !== " ") return null;
+  const value = classicToken(text, skipSpaces(text, key.end));
+  return value?.end === text.length ? value.value : null;
+}
+var CLASSIC_BLOCKS = /* @__PURE__ */ new Set(["dependencies", "optionalDependencies", "permissions", "prebuiltVariants"]);
+function parseClassic(text) {
+  const entries = [];
+  const specs = /* @__PURE__ */ new Set();
   let current = null;
+  let open3 = null;
   const finish3 = () => {
-    if (current === null || current.key === "__metadata") return;
-    const fields = current.fields;
-    let source;
-    if (berry) {
-      const resolution = fields.get("resolution");
-      source = resolution === void 0 ? { kind: "registry" } : berrySource(resolution);
-      if (fields.get("linkType") === "soft" && source.kind !== "link") source = { kind: "link" };
-    } else {
-      const resolved = fields.get("resolved");
-      source = resolved === void 0 ? { kind: "registry" } : sourceOfResolved(resolved);
-    }
+    if (current === null) return;
+    const resolved = current.fields.get("resolved");
     entries.push({
       key: current.key,
-      ...entryNames(headerSpecs(current.key), berry ? fields.get("resolution") ?? null : null),
-      version: fields.get("version") ?? null,
-      integrity: fields.get(berry ? "checksum" : "integrity") ?? null,
-      source,
+      ...entryNames(current.specs, null),
+      version: current.fields.get("version") ?? null,
+      integrity: current.fields.get("integrity") ?? null,
+      source: resolved === void 0 ? { kind: "registry" } : sourceOfResolved(resolved),
       line: current.line
     });
   };
+  const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
-    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    if (berry && line.includes("\r")) followed = false;
-    if (line.trim() === "" || line.startsWith("#")) continue;
-    if (!line.startsWith(" ")) {
-      finish3();
-      const header2 = line.trimEnd().endsWith(":") ? line.trimEnd().slice(0, -1) : line.trimEnd();
-      current = { key: header2, line: i + 1, fields: /* @__PURE__ */ new Map() };
-      for (const spec of headerSpecs(header2)) specs.add(spec);
+    let end = raw.endsWith("\r") ? raw.length - 1 : raw.length;
+    while (raw[end - 1] === " ") end--;
+    const line = raw.slice(0, end);
+    if (line.includes("\r")) return null;
+    if (line === "" || line.startsWith("#")) {
+      open3 = null;
       continue;
     }
-    if (berry && !line.startsWith("  ")) followed = false;
-    if (current === null || !line.startsWith("  ") || line.startsWith("   ")) continue;
-    const content = line.slice(2).trimEnd();
-    if (berry) {
-      if (!isPlainField(content)) followed = false;
-      const pair = splitKey(content);
-      if (pair !== null && pair.value !== "") current.fields.set(pair.key, unquoteScalar(pair.value));
-    } else {
-      const space = content.indexOf(" ");
-      if (space > 0)
-        current.fields.set(unquoteScalar(content.slice(0, space)), unquoteScalar(content.slice(space + 1)));
+    const indent = skipSpaces(line, 0);
+    const content = line.slice(indent);
+    if (indent === 0) {
+      finish3();
+      const header2 = content.endsWith(":") ? classicHeader(content.slice(0, -1)) : null;
+      if (header2 === null || header2.includes(METADATA)) return null;
+      for (const spec of header2) specs.add(spec);
+      current = { key: content.slice(0, -1), specs: header2, line: i + 1, fields: /* @__PURE__ */ new Map() };
+      open3 = "fields";
+      continue;
     }
+    if (indent === 4 && open3 === "block") {
+      if (classicValue(content) === null) return null;
+      continue;
+    }
+    const name = /^[A-Za-z]+/.exec(content)?.[0];
+    if (current === null || open3 === null || indent !== 2 || name === void 0) return null;
+    if (name === "resolution" || current.fields.has(name)) return null;
+    const block = CLASSIC_BLOCKS.has(name) && content === `${name}:`;
+    const value = block ? "" : content[name.length] === " " ? classicValue(content) : null;
+    if (value === null) return null;
+    current.fields.set(name, value);
+    open3 = block ? "block" : "fields";
   }
   finish3();
-  if (entries.length === 0 && text.trim() !== "" && !berry && !text.includes("yarn lockfile")) return null;
-  return {
-    ecosystem: "npm",
-    format: berry ? "yarn-berry" : "yarn",
-    entries,
-    importers: null,
-    specs,
-    names: null,
-    ...followed ? {} : { unfollowed: true }
-  };
+  if (entries.length === 0 && text.trim() !== "" && !text.includes("yarn lockfile")) return null;
+  return { ecosystem: "npm", format: "yarn", entries, importers: null, specs, names: null };
+}
+function parseYarnLock(text) {
+  const body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
+  const at = `
+${body}`.indexOf(`
+${METADATA}:`);
+  return at === -1 ? parseClassic(body) : parseBerry(body, body.slice(0, at));
 }
 
 // ../core/src/dependencies/siblings.ts
@@ -36127,7 +36268,6 @@ function isWrittenSpec(spec) {
   return name !== null && isReportableNpmName(name);
 }
 function isReadAsWritten(lock) {
-  if (lock.unfollowed === true) return false;
   if (lock.format === "package-lock") {
     return lock.entries.every((entry) => isWrittenKey(entry.key)) && [...lock.importers?.keys() ?? []].every(isWrittenKey);
   }
@@ -47052,7 +47192,7 @@ var MAX_LITERAL = 200;
 var isWord = (code2) => code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95 || code2 === 36;
 var isDigit5 = (code2) => code2 >= 48 && code2 <= 57;
 var isSpace3 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
-function skipSpaces(text, at) {
+function skipSpaces2(text, at) {
   let i = at;
   while (i < text.length && isSpace3(text.charCodeAt(i))) i++;
   return i;
@@ -47109,13 +47249,13 @@ function sameLiteral(text, first, afterSeparator, language) {
 }
 var atBoundary = (text, at) => at === 0 || !isWord(text.charCodeAt(at - 1));
 function expectToken(text, at, token) {
-  const i = skipSpaces(text, at);
+  const i = skipSpaces2(text, at);
   return text.startsWith(token, i) ? i + token.length : -1;
 }
 var JS_EXPECT_MATCHERS = ["toBe", "toEqual", "toStrictEqual"];
 var JS_ASSERT_EQUALS = ["equal", "strictEqual", "deepEqual", "deepStrictEqual"];
 function jsExpect(text, p) {
-  let i = skipSpaces(text, p + "expect(".length);
+  let i = skipSpaces2(text, p + "expect(".length);
   const firstEnd = literalEnd(text, i, "js");
   if (firstEnd === -1) return false;
   const first = text.slice(i, firstEnd);
@@ -47123,12 +47263,12 @@ function jsExpect(text, p) {
   if (i === -1) return false;
   i = expectToken(text, i, ".");
   if (i === -1) return false;
-  i = skipSpaces(text, i);
+  i = skipSpaces2(text, i);
   for (const matcher of JS_EXPECT_MATCHERS) {
     if (!text.startsWith(matcher, i)) continue;
     const afterName = expectToken(text, i + matcher.length, "(");
     if (afterName === -1) continue;
-    const start = skipSpaces(text, afterName);
+    const start = skipSpaces2(text, afterName);
     const secondEnd = literalEnd(text, start, "js");
     if (secondEnd === -1 || text.slice(start, secondEnd) !== first) continue;
     return expectToken(text, secondEnd, ")") !== -1;
@@ -47141,7 +47281,7 @@ function jsAssert(text, p) {
   if (open3 !== -1) return jsTrueCall(text, open3);
   const dot = expectToken(text, i, ".");
   if (dot === -1) return false;
-  const nameAt = skipSpaces(text, dot);
+  const nameAt = skipSpaces2(text, dot);
   if (text.startsWith("ok", nameAt)) {
     const afterOk = expectToken(text, nameAt + 2, "(");
     return afterOk !== -1 && jsTrueCall(text, afterOk);
@@ -47152,10 +47292,10 @@ function jsAssert(text, p) {
     if (afterName === -1) continue;
     const end = sameLiteral(
       text,
-      skipSpaces(text, afterName),
+      skipSpaces2(text, afterName),
       (e) => {
         const comma = expectToken(text, e, ",");
-        return comma === -1 ? -1 : skipSpaces(text, comma);
+        return comma === -1 ? -1 : skipSpaces2(text, comma);
       },
       "js"
     );
@@ -47164,7 +47304,7 @@ function jsAssert(text, p) {
   return false;
 }
 function jsTrueCall(text, afterOpen) {
-  const start = skipSpaces(text, afterOpen);
+  const start = skipSpaces2(text, afterOpen);
   if (!text.startsWith("true", start)) return false;
   const end = start + 4;
   if (end < text.length && isWord(text.charCodeAt(end))) return false;
@@ -47173,7 +47313,7 @@ function jsTrueCall(text, afterOpen) {
 var NOT_CONTINUATION_WORDS = /* @__PURE__ */ new Set(["and", "or", "if", "else", "in", "is", "not", "for"]);
 var OPERATOR_START = "+-*/%<>=!&|^~@.([:{";
 function endsAssert(text, at) {
-  const i = skipSpaces(text, at);
+  const i = skipSpaces2(text, at);
   if (i >= text.length) return true;
   const ch = text[i];
   if (ch === "," || ch === ";") return true;
@@ -47188,12 +47328,12 @@ function endsAssert(text, at) {
 function pyAssert(text, p) {
   const after = p + "assert".length;
   if (after >= text.length || !isSpace3(text.charCodeAt(after))) return false;
-  const start = skipSpaces(text, after);
+  const start = skipSpaces2(text, after);
   const firstEnd = literalEnd(text, start, "py");
   if (firstEnd === -1) return false;
   const equals = expectToken(text, firstEnd, "==");
   if (equals !== -1) {
-    const secondStart = skipSpaces(text, equals);
+    const secondStart = skipSpaces2(text, equals);
     const secondEnd = literalEnd(text, secondStart, "py");
     if (secondEnd !== -1 && text.slice(start, firstEnd) === text.slice(secondStart, secondEnd) && endsAssert(text, secondEnd)) {
       return true;
@@ -47206,7 +47346,7 @@ function pySelf(text, p) {
   if (text.startsWith("assertTrue", nameAt)) {
     const open3 = expectToken(text, nameAt + "assertTrue".length, "(");
     if (open3 === -1) return false;
-    const start = skipSpaces(text, open3);
+    const start = skipSpaces2(text, open3);
     return text.startsWith("True", start) && expectToken(text, start + 4, ")") !== -1;
   }
   if (text.startsWith("assertEqual", nameAt)) {
@@ -47214,10 +47354,10 @@ function pySelf(text, p) {
     if (open3 === -1) return false;
     const end = sameLiteral(
       text,
-      skipSpaces(text, open3),
+      skipSpaces2(text, open3),
       (e) => {
         const comma = expectToken(text, e, ",");
-        return comma === -1 ? -1 : skipSpaces(text, comma);
+        return comma === -1 ? -1 : skipSpaces2(text, comma);
       },
       "py"
     );

@@ -52,7 +52,7 @@ const sourceText = (entry: LockEntry) => {
 export interface LockChanges {
   /** Entries whose key is new at HEAD. */
   added: LockEntry[];
-  /** Entries whose key was there and whose version, integrity or source changed. */
+  /** Entries that were there and whose version, integrity, source or yarn berry header changed. */
   changed: LockEntry[];
   /** Entries whose source or uv artifact URLs changed (a subset of `changed`) or that are new: the ones D05 judges. */
   sourceNew: LockEntry[];
@@ -90,13 +90,20 @@ function artifactMoved(old: LockEntry, entry: LockEntry): boolean {
   return entry.artifacts.some((artifact) => integrityMoved(before.get(artifact.url), artifact.integrity));
 }
 
-/** The changes from the base lockfile (null for an added file) to the head one. */
+/**
+ * The changes from the base lockfile (null for an added file) to the head one. An entry is compared with the base entry
+ * of its key, or else of its `locator`: a yarn berry package whose header gained or lost a range was there already.
+ */
 export function lockChanges(base: ParsedLockfile | null, head: ParsedLockfile): LockChanges {
   const before = new Map<string, LockEntry>();
-  for (const entry of base?.entries ?? []) if (!before.has(entry.key)) before.set(entry.key, entry);
+  const located = new Map<string, LockEntry>();
+  for (const entry of base?.entries ?? []) {
+    if (!before.has(entry.key)) before.set(entry.key, entry);
+    if (entry.locator !== undefined) located.set(entry.locator, entry);
+  }
   const out: LockChanges = { added: [], changed: [], sourceNew: [], integrityChanged: [] };
   for (const entry of head.entries) {
-    const old = before.get(entry.key);
+    const old = before.get(entry.key) ?? (entry.locator === undefined ? undefined : located.get(entry.locator));
     if (old === undefined) {
       out.added.push(entry);
       out.sourceNew.push(entry);
@@ -104,9 +111,8 @@ export function lockChanges(base: ParsedLockfile | null, head: ParsedLockfile): 
     }
     const sourceMoved = sourceText(old) !== sourceText(entry);
     const archiveMoved = artifactMoved(old, entry);
-    if (old.version !== entry.version || old.integrity !== entry.integrity || sourceMoved || archiveMoved) {
-      out.changed.push(entry);
-    }
+    const same = old.key === entry.key && old.version === entry.version && old.integrity === entry.integrity;
+    if (!same || sourceMoved || archiveMoved) out.changed.push(entry);
     if (sourceMoved) out.sourceNew.push(entry);
     if (
       old.version !== null &&

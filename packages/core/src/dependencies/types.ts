@@ -58,8 +58,9 @@ export interface ManifestDependency {
   /** For kind `url`: whether the URL is https on an allowed registry host. */
   allowedUrl?: boolean;
   /**
-   * For kind `url`: the URL as written (for `jsr:`, `https://npm.jsr.io/`), so a host the run allows can be applied to it
-   * later. For a Python requirement, with what follows it unless it is a plain public registry URL (`requirementUrl`).
+   * For kind `url`: the URL as written (for `jsr:`, `https://npm.jsr.io/`; for an alias or a patch of a URL, the URL in
+   * it), so a host the run allows can be applied to it later. For a Python requirement, with what follows it unless it is
+   * a plain public registry URL (`requirementUrl`).
    */
   url?: string;
   /** For a `jsr:` spec: names the registry in the D05 detail. */
@@ -130,6 +131,11 @@ export interface LockEntry {
    * source; D05 judges them with the source (CORE-9 R4.8).
    */
   artifacts?: LockArtifact[];
+  /**
+   * Yarn berry only, for an entry that records an archive URL: the names in its header and its resolution. Its key lists
+   * every range that asks for the package, so a range added or dropped elsewhere changes the key and nothing it installs.
+   */
+  locator?: string;
   line: number;
 }
 
@@ -139,9 +145,7 @@ export interface LockEntry {
  * specifiers (package-lock.json v1). `specs` holds every `name@spec` a yarn.lock header names; `names` every package
  * name a Python lockfile resolves (normalized). `links` (pnpm only, which has no entry for them) maps an importer's
  * directory to the `link:` path, relative to that directory, of each package it links. `unlinked` (pnpm only) holds every
- * name an importer resolves to anything but one `link:` path, a missing version included. `unfollowed` (yarn berry) is set
- * when a line is written in a form the reader does not follow, so the package manager may install something the other
- * fields do not show.
+ * name an importer resolves to anything but one `link:` path, a missing version included.
  */
 export interface ParsedLockfile {
   ecosystem: DependencyEcosystem;
@@ -152,5 +156,4 @@ export interface ParsedLockfile {
   names: Set<string> | null;
   links?: Map<string, Map<string, string>>;
   unlinked?: Set<string>;
-  unfollowed?: true;
 }

@@ -566,16 +566,16 @@ describe("an unscoped workspace sibling declared with a version range", () => {
           ? `${text}\n${header}\n  version: 1.0.0\n  resolution: "evil@npm:1.0.0"\n  linkType: hard\n`
           : text,
       );
-    for (const header of [
-      "'corp-ui@npm:^1.0.0':",
-      '? "corp-ui@npm:^1.0.0"\n:',
-      '"corp-ui\\u0040npm:^1.0.0":',
-      '"corp\\x2dui@npm:^1.0.0":',
-      '"corp-ui":',
-    ]) {
+    for (const header of ['? "corp-ui@npm:^1.0.0"\n:', '"corp\\x2dui@npm:^1.0.0":', '"corp-ui":']) {
       for (const side of ["head", "base"] as const) {
         expect(plannedWithSiblings(add(header, side)), `${side} ${header}`).toEqual(["corp-ui", "left-pad"]);
       }
+    }
+    // YAML spellings of one header, read as the first one is: a copy from the registry at HEAD is looked up, and one only
+    // the merge base had is gone.
+    for (const header of ['"corp-ui@npm:^1.0.0":', "'corp-ui@npm:^1.0.0':", '"corp-ui\\u0040npm:^1.0.0":']) {
+      expect(plannedWithSiblings(add(header, "head")), `head ${header}`).toEqual(["corp-ui", "left-pad"]);
+      expect(plannedWithSiblings(add(header, "base")), `base ${header}`).toEqual(["left-pad"]);
     }
     expect(plannedWithSiblings(add('"evil@npm:^1.0.0, @s/evil@npm:^1.0.0":', "head"))).toEqual(["left-pad"]);
   });

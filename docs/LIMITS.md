@@ -2717,12 +2717,17 @@ What the check does read, and how it judges it:
   version change of an existing package is not looked up (the package was there before), and a changed spec that
   installs another package is (the item on changed specs below). Removed dependencies are only counted for D04's "the
   lockfile did not change" case.
-- **Declared sources only.** A yarn berry `npm:` resolution is trusted as the configured registry. A private registry
+- **Declared sources only.** A yarn berry `npm:` resolution is trusted as the configured registry, unless it records the
+  archive URL yarn downloads instead. yarn writes one for a registry with its own tarball paths (GitHub Packages, some
+  Artifactory setups), and it is judged like any other resolved URL. A private registry
   or mirror that a lockfile does record (Artifactory, Verdaccio, GitHub Packages, a private PyPI index) is reported as
   off the registry (D05) unless its host is on the allowed list: the `dependency-allowed-hosts` input, the CLI's
   `--dependency-allowed-host` flag or an app policy's `dependencies.allowed_hosts` ([Dependency
-  safety](checks/dependencies.md)). The list is host names only, so a registry that is allowed is trusted as a whole: D05 does not look
-  at a path, a port or a token, and a package on an allowed host is not looked up (whether the pull request added that
+  safety](checks/dependencies.md)). That holds for a host the lockfile already uses too, as in a `package-lock.json`: an
+  entry the change does not touch is not judged, nor a berry one whose header only gains or loses a range, but a new one
+  on that host, or a new version of an old one, is D05 until the host is allowed. The list is host names only, so a
+  registry that is allowed is trusted as a whole: D05 does not look at a path, a port or a token, and a package on an
+  allowed host is not looked up (whether the pull request added that
   lockfile entry or not), so D01 to D03 do not judge it unless the same lockfile also has a copy with an explicit public
   registry URL.
 - **Override fields.** In `package.json`, npm's `overrides` (walked through nested objects to every string leaf, a `.`
@@ -2734,7 +2739,18 @@ What the check does read, and how it judges it:
   override already at the merge base is not judged again: a git or tarball override a repository already has gets its
   D05 from the first pull request that adds or changes that override. An override is looked up (D01 to D03) only when its
   value is an `npm:` alias or a direct URL on the public registry.
-- **Spec forms.** After the registry protocols (`npm:`, `workspace:`, `catalog:`, `patch:`) and the runtimes pnpm
+- **A `yarn.lock` is read only as yarn writes it.** Berry is read as YAML and classic line by line. Text that one of the
+  yarn versions would read and the check would not show makes the file unread and fails the check. In a berry file that
+  is a key on a line of its own, a key or resolution with an escape JSON does not have, a lone carriage return, a value
+  on the next line, an entry with no `resolution`, and a `__metadata` that is empty or not the first key. In a classic
+  file it is every line yarn classic does not write, a field given twice, a comment or blank line inside an entry, and a
+  berry file that does not look like one. A lockfile someone edited by hand into such a form must be written again by
+  `yarn install`. The pull request that does so fails too, as for every other lockfile format, because its copy at the
+  merge base cannot be read: merge it over the check once, after reading it. The `?` line yarn writes before a header over
+  1,024 characters is read. In a berry file `linkType: soft` is a link for `workspace:`, `link:` and `portal:` entries
+  only.
+- **Spec forms.** An `npm:` alias and yarn's `patch:` are judged by the spec inside them, through at most eight; more,
+  or one that cannot be read, is D05. After the registry protocols (`workspace:`, `catalog:`) and the runtimes pnpm
   downloads itself (`runtime:` or `tool:` under the name `node`, `deno` or `bun`), any npm spec that holds a `:` or a `/`
   is off the registry: `ssh://…` and `user@host:x.git` are git, `https:host/x` and any other scheme a URL
   (never on an allowed host, since it has no `//`), `@scope/x` and a Windows path a local path. A semver range and a
@@ -2879,15 +2895,17 @@ What the check does read, and how it judges it:
   declared with `"*"`) or one that is not semver; the range is not a plain one (`1.x`, `||`, a tag, `catalog:`) or the
   version is a prerelease other than the declared one; a lockfile above the manifest was not read (an untouched
   `uv.lock` above a member's `pyproject.toml`, a second lockfile beside the root one), was added or renamed by the
-  change, or is spelled in a way the package manager does not write (a yarn berry `?` header key, which yarn writes only
-  for a very long one, counts as such); the lockfile also installs the name from anywhere but that link; the package's
-  manifest could not be read (past 100 files, 1 MiB a file or 8 MiB); it is a Python build requirement; or the manifest
+  change, or is spelled in a way the package manager does not write; the lockfile also installs the name from anywhere
+  but that link; the package's manifest could not be read (past 100 files, 1 MiB a file or 8 MiB); it is a Python build
+  requirement; or the manifest
   is outside the workspace. For npm packages, the `workspace:` protocol or a scope keeps the name in the job. In the
   other direction, the committed lockfile is trusted to say what is installed: for a package that is already a member, a
   change can write the link by hand where the package manager would fetch it (pnpm with `link-workspace-packages` off,
   yarn berry with `enableTransparentWorkspaces: false`, `pip install` of a uv member), and D01 to D03 then do not judge
   that name.
-- **Aliases.** An `npm:` alias is judged by its target. yarn berry records the target with no registry host
+- **Aliases and patches.** An `npm:` alias is judged by its target, the last one when aliases are nested (only yarn berry
+  installs those), and a yarn `patch:` by the package it patches; a patch of the dependency's own package is judged as
+  that package. What the patch file changes is not read. yarn berry records the target with no registry host
   (`bar@npm:1.0.0`), so a private target there is looked up like any other berry package.
 - **`npm:` with no version** (`npm:1.0.0`, `npm:latest`, `npm:bar`). Yarn berry reads a version or tag of the dependency,
   npm and yarn classic a package of that name, pnpm one or the other by its own version; the lockfile that governs the manifest
@@ -2914,7 +2932,8 @@ What the check does read, and how it judges it:
   - **The dependency's own name, when the lockfile names no registry host for it.** A change from an alias,
     `workspace:`, git, a path or a private URL to a range of the key (`^1` or `npm:ui@^1` for `ui`) installs the package
     it names. The old spec shows that this name may be private, so it is sent only when a lockfile that governs the
-    manifest has an explicit public registry URL for it; so is `bar` when pnpm's `workspace:bar@*` becomes `npm:bar@^1`.
+    manifest has an explicit public registry URL for it; so is `bar` when pnpm's `workspace:bar@*`, or an alias or patch
+    of `bar` from a `workspace:`, git, path or private URL source, becomes `npm:bar@^1`.
     pnpm, yarn berry, a `package-lock.json` entry with no `resolved`, a `poetry.lock` package with no source and a
     requirements file have none, and the pull request writes the lockfile, so it can leave the URL out. So in a pnpm or
     yarn berry repository, a change of `"ui": "workspace:*"` to `"ui": "^9.0.0"` that installs a public `ui` someone

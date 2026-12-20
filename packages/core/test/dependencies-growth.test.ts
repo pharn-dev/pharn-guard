@@ -10,6 +10,7 @@ import { parseRequirements } from "../src/dependencies/pythonManifest.js";
 import { parseIsoTime } from "../src/dependencies/registry.js";
 import { resolveDependencySettings } from "../src/dependencies/settings.js";
 import { workspaceLinks } from "../src/dependencies/siblings.js";
+import { classifyNpmSpec } from "../src/dependencies/specs.js";
 import { parseYarnLock } from "../src/dependencies/yarnLock.js";
 import { parseUnifiedDiff } from "../src/diff/unified.js";
 import { measureGrowth, threadCpuMs } from "./growth.js";
@@ -160,6 +161,43 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
       ).join("");
     await linear("yarn.lock", make, parseYarnLock);
     await linear("yarn hostile", (size) => `${sized('"a@1",', size)}:\n`, parseYarnLock);
+  });
+
+  it("a berry yarn.lock, its headers, escapes and archive URLs, and nested aliases and patches", async () => {
+    const berry = (body: string) => `__metadata:\n  version: 8\n\n${body}`;
+    const read = (text: string) => expect(parseYarnLock(text)).not.toBeNull();
+    const one = (header: string, resolution: string) => berry(`${header}\n  resolution: "${resolution}"\n`);
+    await linear(
+      "berry yarn.lock",
+      (size) =>
+        berry(
+          entries(size, (i) => `"p${i}@npm:^1.0.0":\n  version: 1.0.${i}\n  resolution: "p${i}@npm:1.0.${i}"\n\n`).join(
+            "",
+          ),
+        ),
+      read,
+    );
+    await linear("a long explicit header", (size) => one(`? "${sized("a@npm:1, ", size)}"\n:`, "a@npm:1.0.0"), read);
+    await linear("many bindings", (size) => one('"a@npm:1":', `a@npm:1.0.0::${sized("a%61=%62&", size)}`), read);
+    await linear("escapes", (size) => `"${sized("\\u0061", size)}":\n  version "1"\n`, parseYarnLock);
+    await linear("nested aliases", (size) => sized("npm:a@", size), classifyNpmSpec);
+    await linear("nested patches", (size) => `${sized("patch:a@", size)}#x`, classifyNpmSpec);
+    await linear("a long scope", (size) => `npm:@${sized("a", size / 2)}/${sized("b", size / 2)}`, classifyNpmSpec);
+    await linear(
+      "a berry header of escapes",
+      (size) => one(`"${"\\u0061".repeat(size / 5)}@npm:1":`, "a@npm:1.0.0"),
+      read,
+    );
+    await linear(
+      "a comment of blanks",
+      (size) => `# ${sized("# \t", size)}\n${one('"a@npm:1":', "a@npm:1.0.0")}`,
+      read,
+    );
+    await linear(
+      "classic blocks",
+      (size) => `"a@1":\n  dependencies:\n${'    "@s/x" "^1.0.0"\n'.repeat(size / 20)}`,
+      (text: string) => expect(parseYarnLock(text)).not.toBeNull(),
+    );
   });
 
   it("uv.lock, and TOML strings and arrays", async () => {
