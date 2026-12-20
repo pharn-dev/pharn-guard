@@ -307,12 +307,15 @@ export function governs(lockPath: string, lock: ParsedLockfile | null, manifestP
   return false;
 }
 
+/** The override that removes a dependency. */
+const REMOVED = "-";
+
 /** A specifier with `tool:` spelled `runtime:`: the same request, and pnpm writes the second in the lockfile. */
 const runtimeSpelled = (spec: string | undefined): string | undefined => spec?.trim().replace(/^tool:/, "runtime:");
 
 /**
  * Whether the head lockfile records a manifest dependency as declared: the importer's specifier equals the spec
- * (package-lock.json v2+, pnpm), a header names `name@spec` (yarn; berry also `name@npm:spec`, and a relative path bound
+ * (package-lock.json v2+, pnpm) or that of a pnpm override of the dependency, a header names `name@spec` (yarn; berry also `name@npm:spec`, and a relative path bound
  * to this manifest's own workspace), or the normalized name is resolved (poetry, uv). Null when the format cannot tell (package-lock.json v1, a missing importer).
  */
 export function recordsDependency(lock: ParsedLockfile, rel: string, dep: ManifestDependency): boolean | null {
@@ -320,7 +323,9 @@ export function recordsDependency(lock: ParsedLockfile, rel: string, dep: Manife
   if (lock.importers !== null) {
     const importer = lock.importers.get(rel);
     if (importer === undefined) return null;
-    return runtimeSpelled(importer.get(dep.name)) === runtimeSpelled(dep.spec);
+    const recorded = importer.get(dep.name);
+    if (runtimeSpelled(recorded) === runtimeSpelled(dep.spec)) return true;
+    return lock.overrideSpecs?.get(dep.name)?.has(recorded?.trim() ?? REMOVED) === true;
   }
   if (lock.specs !== null) {
     const spec = dep.spec.trim();

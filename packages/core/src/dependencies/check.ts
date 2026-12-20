@@ -39,6 +39,7 @@ import {
   dirOf,
   joinPath,
   lockfilesAbove,
+  newPaths,
   PNPM_LOCKFILE,
   touchedPaths,
 } from "./paths.js";
@@ -60,6 +61,7 @@ import type {
   ParsedLockfile,
   ParsedManifest,
   SourceKind,
+  SwappedDependency,
 } from "./types.js";
 import { isAllowedRegistryUrl, isPlainRegistryUrl, publicPackageOf, REGISTRY_HOSTS } from "./urls.js";
 import { parseYarnLock } from "./yarnLock.js";
@@ -267,6 +269,7 @@ function analyze(
   if (found.every((list) => list.length === 0)) return null;
   const tracked = new Set(repoFiles);
   const touched = touchedPaths(diff);
+  const isNew = newPaths(diff);
   const sides = { base: indexSide(sources.base), head: indexSide(sources.head) };
   const cache = {
     base: new Map<string, Parsed | DependencyUnreadReason>(),
@@ -506,9 +509,13 @@ function analyze(
     if (judged && eco === "npm") {
       for (const rc of renamed) if (appliesTo(rc.path, path)) analysis.unread.set(rc.path, rc.reason);
     }
-    const governing: Array<{ path: string; lock: ParsedLockfile | null }> = [];
+    let governing: Array<{ path: string; lock: ParsedLockfile | null }> = [];
     const above: Array<{ path: string; lock: ParsedLockfile }> = [];
-    for (const lockPath of candidateLockfiles(path, eco, kind.format, tracked)) {
+    const candidates = candidateLockfiles(path, eco, kind.format, tracked, isNew);
+    // The directory of the lockfiles that were there: nearer ones are new with the change.
+    const standing = dirOf(candidates.at(-1) ?? "");
+    const isStanding = (lock: { path: string }) => dirOf(lock.path) === standing;
+    for (const lockPath of candidates) {
       const lockKind = classifyDependencyFile(lockPath);
       if (lockKind === null) continue;
       const needed = touched.has(lockPath) || relativeDir(lockPath, path) !== "";
@@ -521,6 +528,8 @@ function analyze(
       }
       if (judged && governs(lockPath, lock, path) === true) governing.push({ path: lockPath, lock });
     }
+    // A lockfile put beside the manifest of a project that another one lists takes nothing from that one.
+    if (governing.some(isStanding)) governing = governing.filter(isStanding);
     if (eco === "npm") {
       addCatalogTargets(path);
       // As where D04 blocks (below): an unchanged lockfile beside the manifest was not read, and may resolve the packages
@@ -537,7 +546,12 @@ function analyze(
       const field = isOverrideSection(dep.section) ? ` in ${dep.section}` : "";
       analysis.signals.push(signal("D05", eco, path, dep.line, `${NESTED_WORDS}${field}`, manifestNames(eco, dep)));
     }
-    if (eco === "npm") workspacePaths(path, declared, governing, above);
+    if (eco === "npm") {
+      // pnpm may install the project from the workspace above a new lockfile, which then says nothing of its links.
+      const isPnpmAbove = above.some((entry) => isStanding(entry) && entry.lock.format === "pnpm");
+      const judging = <T extends { path: string }>(locks: T[]) => (isPnpmAbove ? locks.filter(isStanding) : locks);
+      workspacePaths(path, declared, judging(governing), judging(above));
+    }
     if (governing.length === 0) return;
     const updated = governing.filter((entry) => touched.has(entry.path));
     if (updated.length === 0) {
@@ -688,7 +702,8 @@ function analyze(
           const before =
             changed && isCatalogSpec(changed.was.spec) ? shownFor(changed.was, base as ParsedLockfile | null, dir) : [];
           const was = changed && { ...changed, was: samePackage(before, shown) ?? changed.was };
-          targets.push({ ...added, dep: asShown(dep, shown), ...(was === undefined ? {} : { changed: was }) });
+          const target = { ...added, dep: asShown(dep, shown), shown: true as const };
+          targets.push({ ...target, ...(was === undefined ? {} : { changed: was }) });
         }
       }
     }
@@ -719,6 +734,7 @@ function analyze(
           dep,
           path,
           locks: ["pnpm"],
+          shown: true,
           ...(was === null ? {} : { changed: { was, onRegistry } }),
         };
         const names = keys(added).filter((name) => !asked.has(name));
@@ -934,6 +950,12 @@ function analyze(
         ),
       );
     }
+    const swappedBefore = new Set((base?.swapped ?? []).map(swapKey));
+    for (const swap of head.swapped ?? []) {
+      if (swappedBefore.has(swapKey(swap))) continue;
+      const detail = "the lockfile installs another package than the one the project asks for";
+      analysis.signals.push(signal("D04", eco, path, swap.line, detail, nameFields(eco, swap.name, null)));
+    }
     const notChecked: Array<[LockEntry[], string]> = [
       [changes.integrityLost, "the same version had an integrity hash at the merge base and has none now"],
       [changes.integrityWeaker, "the same version has an integrity hash of a weaker algorithm than at the merge base"],
@@ -945,6 +967,8 @@ function analyze(
     }
   }
 }
+
+const swapKey = ({ dir, name, installed }: SwappedDependency) => JSON.stringify([dir, name, installed]);
 
 function entryNames(ecosystem: DependencyEcosystem, entry: LockEntry) {
   return nameFields(ecosystem, entry.name, entry.version);

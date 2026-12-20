@@ -217,4 +217,19 @@ export interface ParsedLockfile {
    */
   catalogued?: Map<string, Map<string, ManifestDependency[]>>;
   overrides?: Map<string, ManifestDependency>;
+  /**
+   * pnpm only: the specs of the overrides that replace a project's own dependency, by its name. The importer records such
+   * a spec in place of the manifest's, and nothing at all for `-`, which removes the dependency.
+   */
+  overrideSpecs?: Map<string, Set<string>>;
+  /** pnpm only: the dependencies an importer asks for by a range or tag of their own name and resolves to another package. */
+  swapped?: SwappedDependency[];
+}
+
+/** A dependency `name` of the importer in `dir` that the lockfile installs as `installed`, another package. */
+export interface SwappedDependency {
+  dir: string;
+  name: string;
+  installed: string;
+  line: number;
 }

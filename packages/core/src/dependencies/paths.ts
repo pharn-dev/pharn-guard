@@ -66,7 +66,8 @@ export function classifyDependencyFile(path: string): DependencyFileKind | null 
 
 /**
  * The tracked lockfiles that may govern a manifest, nearest directory first: for package.json, the lockfiles of the
- * nearest directory (its own or an ancestor) that has one; for pyproject.toml, the poetry.lock and uv.lock beside it; a
+ * nearest directory (its own or an ancestor) that has one, and above a directory whose lockfiles are all new with the
+ * change (`isNew`) those of the next one too, since the new ones do not show that no other governs it; for pyproject.toml, the poetry.lock and uv.lock beside it; a
  * requirements file has none.
  */
 export function candidateLockfiles(
@@ -74,18 +75,21 @@ export function candidateLockfiles(
   ecosystem: DependencyEcosystem,
   format: string,
   tracked: ReadonlySet<string>,
+  isNew: (path: string) => boolean = () => false,
 ): string[] {
   if (ecosystem === "pypi") {
     if (format !== "pyproject") return [];
     return PYTHON_LOCKFILES.map((name) => joinPath(dirOf(manifest), name)).filter((path) => tracked.has(path));
   }
+  const found: string[] = [];
   let dir: string | null = dirOf(manifest);
   while (dir !== null) {
     const here = NPM_LOCKFILES.map((name) => joinPath(dir as string, name)).filter((path) => tracked.has(path));
-    if (here.length > 0) return here;
+    found.push(...here);
+    if (!here.every(isNew)) return found;
     dir = dir === "" ? null : dirOf(dir);
   }
-  return [];
+  return found;
 }
 
 /** Every tracked lockfile of an ecosystem in a manifest's directory or above it, nearest first. */
@@ -117,6 +121,14 @@ export function isYarnRc(path: string): boolean {
 export const isWithin = (dir: string, above: string): boolean =>
   above === "" || dir === above || dir.startsWith(`${above}/`);
 
+/** Whether a change puts a file at a path where the merge base had none: it adds the file, or renames one to it. */
+export function newPaths(diff: readonly DiffFile[]): (path: string) => boolean {
+  const added = new Set(
+    diff.filter(({ status }) => status === "added" || status === "renamed").map(({ path }) => path),
+  );
+  return (path) => added.has(path);
+}
+
 /** Every path a diff touches, as a new or an old path. */
 export function touchedPaths(diff: readonly DiffFile[]): Set<string> {
   const touched = new Set<string>();
@@ -143,6 +155,7 @@ export function selectDependencyPaths(
   const head = new Set<string>();
   const beside = new Set<string>(diff.length === 0 ? [] : repoFiles.filter(isYarnRc));
   const tracked = new Set(repoFiles);
+  const isNew = newPaths(diff);
   for (const file of diff) {
     if (file.status !== "deleted" && isYarnRc(file.path)) beside.add(file.path);
     if (
@@ -162,7 +175,7 @@ export function selectDependencyPaths(
         if (main !== file.path && tracked.has(main)) base.add(main);
       }
       if (kind.role === "manifest" && kind.ecosystem === "npm") {
-        for (const lock of candidateLockfiles(file.path, "npm", kind.format, tracked)) {
+        for (const lock of candidateLockfiles(file.path, "npm", kind.format, tracked, isNew)) {
           if (dirOf(lock) !== dirOf(file.path)) head.add(lock);
         }
       }

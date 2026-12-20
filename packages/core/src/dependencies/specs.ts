@@ -8,13 +8,19 @@ const FILE_PREFIXES = ["file:", "link:", "portal:", ".", "/", "~/", "exec:"];
 /** The registry `jsr:` specs install from (npm, pnpm and yarn fetch them as `@jsr/…` packages there). */
 export const JSR_REGISTRY_URL = "https://npm.jsr.io/";
 
+/** The registry pnpm 11 and later ask for a `gh:` spec, as for a `gh:` key of their lockfile. */
+export const GITHUB_REGISTRY_URL = "https://npm.pkg.github.com/";
+
+/** `gh:` with a range or tag, or a package and one: what pnpm reads from that registry. `gh:owner/repo` is none. */
+const GITHUB_PACKAGE = /^gh:(?:(?:@[^/@:#]+\/)?[^/@:#]+@)?[^/@:#]*$/i;
+
 /** Where an npm spec points; `registry` is set for `jsr:` only. */
 export interface NpmSpecClass {
   kind: SourceKind;
   allowedUrl?: boolean;
   /**
-   * The URL, when it is not the spec as written: for `jsr:`, the registry URL, so an allowed host `npm.jsr.io` can accept
-   * it; for an alias or a patch of a URL, the URL inside.
+   * The URL, when it is not the spec as written: for `jsr:` and pnpm's `gh:`, the registry URL, so that an allowed host
+   * (`npm.jsr.io`, `npm.pkg.github.com`) can accept it; for an alias or a patch of a URL, the URL inside.
    */
   url?: string;
   /** For `jsr:`: names the registry in the D05 detail. */
@@ -181,6 +187,7 @@ export function classifyNpmSpec(spec: string): NpmSpecClass {
   if (lower.startsWith("workspace:") || lower.startsWith("catalog:")) return { kind: "registry" };
   if (lower.startsWith("npm:") || lower.startsWith("patch:")) return classifyWrapped(text);
   if (lower.startsWith("jsr:")) return { kind: "url", allowedUrl: false, url: JSR_REGISTRY_URL, registry: "jsr" };
+  if (GITHUB_PACKAGE.test(text)) return { kind: "url", allowedUrl: false, url: GITHUB_REGISTRY_URL };
   // A `#ref` (`owner/repo#semver:^1`) is a git committish; the `:` and `/` that matter come before it.
   const hash = text.indexOf("#");
   const colon = (hash === -1 ? text : text.slice(0, hash)).indexOf(":");
