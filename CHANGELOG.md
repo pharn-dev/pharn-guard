@@ -15,10 +15,40 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   most 1,000 rules and 192 KiB, with counts of what was left out. A line that cannot be sent cuts the rules above it, so
   no path gets an overruled owner. A pull request run never sends it, and neither `.pharn/ci.yml` nor an org policy can turn it on. `schema/upload-meta.v1.json` gains the optional field. With
   the input unset nothing changes (`docs/upload.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` D10).
+- The prompt-injection scan reads the instruction folders of Factory Droid, JetBrains AI Assistant, Kilo Code, OpenHands
+  and Tabnine (`docs/checks/prompt-injection.md` lists them, each with its source in `agentDirs.ts`). A change to one can
+  now give a finding it did not give before.
 
 ### Changed
 
+- The hint of D05 says what to do with a git dependency a team means to keep: a maintainer reviews the new commit and
+  merges over the check. The check itself is as strict as before.
+- Over the limit of 50 registry lookups, the packages a manifest declares are looked up before those only a lockfile shows.
+- Requirements files are read faster, above all the ones a change does not touch.
+
+### Fixed
+
+- D04 no longer reports a direct dependency that a pnpm override replaces: the lockfile then records the override's value.
+- D04 no longer reports a `catalog:` dependency of yarn berry, whose lockfile records the range the catalog holds.
+- D05 accepts `gh:^1.0.0` in a `package.json` when `npm.pkg.github.com` is in `dependency-allowed-hosts`, as it does the
+  lockfile's entry.
+- A link to a directory that holds a link from an earlier change no longer fails the prompt-injection scan when that link
+  leads to text the scan has read (with a local diff).
+
 ### Security
+
+- D04 compares the hash of a package wherever a lockfile installs it, and reports one that is gone or is replaced by one of
+  a weaker algorithm. Formats and cases where the package manager leaves the hash out itself are in `docs/LIMITS.md`.
+- `pnpm-lock.yaml`: another package under a declared name, a new lockfile beside a member of a workspace and a key that
+  names two registries no longer go without a finding. In a `yarn.lock`, D05 judges an entry off the registries that takes
+  over a range from a public one.
+- The catalogs of a `.yarnrc.yml` and the `packageExtensions` of a `pnpm-workspace.yaml` are judged like the dependencies of
+  a `package.json` (D01 to D03 and D05). One the check cannot read fails it.
+- A change behind a lockfile that is a symbolic link is named in `dependencies.unread` and fails the check. Commit the
+  lockfile itself under its own name.
+- The requirements lists that `[tool.setuptools.dynamic]` names in a `pyproject.toml` are judged, and a requirements file in
+  an encoding that can hide what it includes is unread.
+- The prompt-injection scan follows links of an earlier change by their targets when a new link leads to them.
 
 ## [0.17.0] - 2026-12-20
 

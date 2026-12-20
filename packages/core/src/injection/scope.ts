@@ -107,6 +107,8 @@ const DIRECTORY_PROBES: readonly string[] = [
   "steering/x",
   "agents/x",
   "commands/x",
+  "droids/x",
+  "guidelines/x",
   "skills/x",
   "x.md",
   "x.instructions.md",

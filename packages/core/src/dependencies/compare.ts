@@ -315,8 +315,8 @@ const runtimeSpelled = (spec: string | undefined): string | undefined => spec?.t
 
 /**
  * Whether the head lockfile records a manifest dependency as declared: the importer's specifier equals the spec
- * (package-lock.json v2+, pnpm) or that of a pnpm override of the dependency, a header names `name@spec` (yarn; berry also `name@npm:spec`, and a relative path bound
- * to this manifest's own workspace), or the normalized name is resolved (poetry, uv). Null when the format cannot tell (package-lock.json v1, a missing importer).
+ * (package-lock.json v2+, pnpm) or that of a pnpm override of the dependency, a header names `name@spec` (yarn; berry
+ * also `name@npm:spec`, and a relative path bound to this manifest's own workspace), or the normalized name is resolved (poetry, uv). Null when the format cannot tell (package-lock.json v1, a missing importer).
  */
 export function recordsDependency(lock: ParsedLockfile, rel: string, dep: ManifestDependency): boolean | null {
   if (lock.ecosystem === "pypi") return lock.names === null ? null : lock.names.has(normalizePypiName(dep.name));

@@ -270,8 +270,8 @@ function manifestNames(ecosystem: DependencyEcosystem, dep: ManifestDependency) 
 
 /**
  * The offline part of dependency safety over the manifests and lockfiles the diff touches and the files its requirements
- * files include, or null when there is none, no settings file it touches declares a dependency, no `.yarnrc.yml` points yarn at another lockfile it touches
- * (`renamedLockfiles`) and it adds no path named like a URL (`urlNamedPaths`). Each touched file is read on the side(s) it
+ * files include, or null when there is none, no settings file it touches declares a dependency, no `.yarnrc.yml` points
+ * yarn at another lockfile it touches (`renamedLockfiles`), it changes nothing behind a lockfile that is a link and it adds no path named like a URL (`urlNamedPaths`). Each touched file is read on the side(s) it
  * exists on and parsed; a file that could not be read or parsed is
  * named in `unread` and judged no further. `allowedHosts` are the private registry hosts the run allows besides the
  * four public ones: a URL on one (https, no user name, password or port) is no D05 signal. D05 judges only the lockfile

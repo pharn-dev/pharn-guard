@@ -361,6 +361,7 @@ export function scanInjection(
     preferredPhrases?: readonly string[];
     repoFiles?: readonly string[];
     repoLinks?: ReadonlyMap<string, DiffLinkMode>;
+    repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
     pi03Always?: boolean;
   } = {},
@@ -395,6 +396,7 @@ export function scanInjection(
       files,
       changed: new Map(changed.map(shown).flatMap((file) => (file.linkMode === undefined ? [] : [[file.path, file]]))),
       ...(options.repoLinks === undefined ? {} : { modes: options.repoLinks }),
+      ...(options.repoLinkTargets === undefined ? {} : { targets: options.repoLinkTargets }),
       hides: (path) => {
         hidden ??= {
           files: new Set(changed.filter((file) => unreadCauseOf(file) !== null).map((file) => file.path)),
@@ -593,6 +595,7 @@ export function detectInjection(
   sources: {
     repoFiles?: readonly string[];
     repoLinks?: ReadonlyMap<string, DiffLinkMode>;
+    repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
   } = {},
 ): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[]; unscanned: UnscannedFile[] } {
