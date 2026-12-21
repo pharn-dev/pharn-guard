@@ -622,6 +622,63 @@ function flakyOf(report: Report): ReportFlaky | null {
   return f;
 }
 
+const SPEC_SOURCE_WORDS = {
+  app: "pharn.dev",
+  description: "the pull request description",
+  file: "the file the caller named",
+} as const;
+
+/** Why the contract of a description is the author's and not the app's. */
+const SPEC_APP_WORDS = {
+  unknown: "pharn.dev has no contract for this id in this repository.",
+  "not-asked": "pharn.dev was not asked for this id.",
+  "no-answer": "pharn.dev gave no usable answer for this id.",
+} as const;
+
+const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The Spec section: which task contract was read and from where, with counts, or that none was. Fixed words, counts and
+ * the task id only. A hand-built report is untrusted, so a `spec` this code does not know gives no section.
+ */
+function specLines(report: Report): string[] {
+  const spec: unknown = report.spec;
+  if (typeof spec !== "object" || spec === null) return [];
+  const { source, taskId, reason, app, counts } = spec as NonNullable<Report["spec"]>;
+  const heading = ["### 📋 Spec", ""];
+  if (source === "none") {
+    const words =
+      reason === "no-block"
+        ? "No task contract block in the pull request description."
+        : reason === "no-pull-request"
+          ? "Not checked: this run is not for a pull request."
+          : "No task contract was read: see the messages below.";
+    return [...heading, `_${words}_`, ""];
+  }
+  if (!Object.hasOwn(SPEC_SOURCE_WORDS, source) || typeof taskId !== "string" || !TASK_ID.test(taskId)) return [];
+  const listed = [
+    countOf(count(counts?.criteria), "criterion", "criteria"),
+    countOf(count(counts?.tests), "test", "tests"),
+    countOf(count(counts?.allowedPaths), "allowed path", "allowed paths"),
+    countOf(count(counts?.protectedPaths), "protected path", "protected paths"),
+  ].join(", ");
+  const own =
+    source === "app"
+      ? ""
+      : ` It is the author's own statement${
+          app !== undefined && Object.hasOwn(SPEC_APP_WORDS, app)
+            ? `: ${SPEC_APP_WORDS[app as keyof typeof SPEC_APP_WORDS]}`
+            : "."
+        }`;
+  return [
+    ...heading,
+    `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed}.${own}`,
+    "",
+    "_This version reads the contract and checks nothing against it._",
+    "",
+  ];
+}
+
 /** Most ids the not-quarantined block lists; the rest are counted. */
 const UNQUARANTINED_ROWS = 20;
 
@@ -817,6 +874,7 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
   );
   out.push(...injectionLines(report));
   if (hasPolicy(report)) out.push(...policyLines(report, maxRows));
+  out.push(...specLines(report));
   const stale = staleLines(report, maxRows);
   out.push(...stale);
   const dependencySection = hasDependencySection(report);

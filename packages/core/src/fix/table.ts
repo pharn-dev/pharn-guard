@@ -373,6 +373,14 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
     kind: "none",
     hint: "Check that `pharn-guard test --swap-check` ran before this step and wrote the file `swap-report` or `--swap-report` names.",
   },
+  TASK_CONTRACT_UNUSABLE: {
+    kind: "none",
+    hint: "Keep one valid `pharn-task-contract` block, first in the description where nothing above can hide it, or pass a valid file (docs/checks/spec.md).",
+  },
+  TASK_CONTRACT_UNAVAILABLE: {
+    kind: "none",
+    hint: "Check the task id, and that the job has `pull-requests: read`, `id-token: write` and `policy: auto`; or give the whole contract (docs/checks/spec.md).",
+  },
   DEPENDENCY_D01: S.D01,
   DEPENDENCY_D02: S.D02,
   DEPENDENCY_D03: S.D03,

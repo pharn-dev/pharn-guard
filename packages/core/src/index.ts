@@ -81,6 +81,15 @@ export { selectPythonSourcePaths } from "./signals/pythonSourceFiles.js";
 export { modifiedTestSourcePaths, pythonNotFoundStopsComparison } from "./signals/testPairs.js";
 export { diffHasJsTsTestFile } from "./signals/tsPathAliases.js";
 export { SOURCE_COPY_LIMITS, selectSourceCopyPaths } from "./sourceCopies.js";
+export { readDescriptionContract } from "./spec/block.js";
+export { parseTaskContract } from "./spec/parse.js";
+export {
+  TASK_CONTRACT_MAX_BYTES,
+  type TaskContract,
+  type TaskContractAppAnswer,
+  type TaskContractInput,
+  type TaskContractProblem,
+} from "./spec/types.js";
 export { selectSubjectSourcePaths } from "./subjectSources.js";
 export type { SwapTreeRoots } from "./swap/classify.js";
 export { parseRawDiffZ } from "./swap/files.js";

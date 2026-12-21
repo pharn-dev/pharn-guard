@@ -57,6 +57,26 @@ export interface Report {
    * wrote it; present only when a swap report was named and could be used.
    */
   swapCheck?: SwapCheck;
+  /**
+   * The task contract the pull request was read for (since the release after 0.17.0); present only when the Action's
+   * `spec` input or the CLI's `--task-contract` asked for one. It holds no text of the contract.
+   */
+  spec?: ReportSpec;
+}
+
+/** The `spec` object of the report. */
+export interface ReportSpec {
+  /** Where the contract in use came from; `none` when there is none, and `reason` then says why. */
+  source: "app" | "description" | "file" | "none";
+  /** The task's id. With `none`, the id of a task pharn.dev gave no contract for, else null. */
+  taskId: string | null;
+  reason?: "no-pull-request" | "no-block" | "description-unreadable" | "unusable" | "reference-only";
+  /** What pharn.dev said about the id a block names; absent when no usable block was read, and for the CLI's file. */
+  app?: "found" | "unknown" | "not-asked" | "no-answer";
+  /** Present only when a contract is in use. `tests` counts the distinct test ids its criteria name. */
+  counts?: { criteria: number; tests: number; allowedPaths: number; protectedPaths: number };
+  /** Always empty: no check reads the contract yet. */
+  signals: never[];
 }
 
 /**
@@ -358,6 +378,8 @@ export type MessageCode =
   | "POLICY_KEYS_UNKNOWN"
   | "SWAP_CHECK_RESULT"
   | "SWAP_REPORT_UNUSABLE"
+  | "TASK_CONTRACT_UNUSABLE"
+  | "TASK_CONTRACT_UNAVAILABLE"
   | "POLICY_P15";
 
 export interface Message {
@@ -581,8 +603,12 @@ export interface BuildReportInput {
   flakyMessages?: readonly Message[] | undefined;
   /** The swap check, copied into the report's `swapCheck` as given; absent adds no key. */
   swapCheck?: SwapCheck | undefined;
-  /** The swap check's message (see `swapCheckMessages`), appended last as given. Absent or empty adds nothing. */
+  /** The swap check's message (see `swapCheckMessages`), appended after the JUnit messages as given. Absent or empty adds nothing. */
   swapMessages?: readonly Message[] | undefined;
+  /** The task contract's object (see `reportSpec`), copied into the report's `spec` as given; absent adds no key. */
+  spec?: ReportSpec | undefined;
+  /** The task contract's message (see `specMessages`), appended last as given. Absent or empty adds nothing. */
+  specMessages?: readonly Message[] | undefined;
 }
 
 /** The one message of each emitted signal id, from the registry, in its order (TI15 has none: not emitted). */
@@ -940,6 +966,7 @@ export function buildReport(input: BuildReportInput): Report {
   messages.push(...(input.policyMessages ?? []));
   messages.push(...(input.flakyMessages ?? []));
   messages.push(...(input.swapMessages ?? []));
+  messages.push(...(input.specMessages ?? []));
   const injectionSignals = input.injectionSignals ?? [];
 
   return withFixHints({
@@ -1009,6 +1036,7 @@ export function buildReport(input: BuildReportInput): Report {
     ...(input.dependencies === undefined ? {} : { dependencies: input.dependencies.report }),
     ...(input.meta === undefined ? {} : { meta: input.meta }),
     ...(input.swapCheck === undefined ? {} : { swapCheck: input.swapCheck }),
+    ...(input.spec === undefined ? {} : { spec: input.spec }),
   });
 }
 

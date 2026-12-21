@@ -347,7 +347,7 @@ function findBlock(description: string): FoundBlock {
 function hidesText(text: string): boolean {
   // An empty block hides nothing: it is no JSON.
   if (text === "") return false;
-  for (const escape of text.matchAll(/\\[\s\S]/g)) if (escape[0] === "\\u") return true;
+  for (const pair of text.matchAll(/\\[\s\S]/g)) if (pair[0] === "\\u") return true;
   let run = 0;
   for (let i = 0; i < text.length; i++) {
     run = text[i] === " " || text[i] === "\t" ? run + 1 : 0;
