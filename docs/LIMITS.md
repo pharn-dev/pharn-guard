@@ -1223,13 +1223,17 @@ to a later line or appear where none was given before. Everything the lookup can
   or root-escaping targets, or keys/targets over 1,000 code units are skipped. Still missed: nested or per-package
   `tsconfig.json` files, `jsconfig.json`, `extends` chains; runner aliases (`vitest.config` `resolve.alias`, jest
   `moduleNameMapper`), `#` subpath imports and workspace packages; substitutions after the first (only the first
-  substitution of the winning pattern is tried); a `tsconfig.json` the change itself adds; and `baseUrl`-only bare
-  resolution without `paths`.
+  substitution of the winning pattern is tried); a `tsconfig.json` the change itself adds, and an alias the change
+  adds or repoints in an existing one (its mocks resolve through the merge-base mapping, so a repointed alias can name
+  a file the head config no longer maps, or miss the one it does); and `baseUrl`-only bare resolution without `paths`.
+  Rooted specifiers (`/x`, `\x`, `C:x`) are never mapped, as in TypeScript.
 - **Mock callees.** For JS/TS, TI12 reads `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`,
   `jest.unstable_mockModule`, `mock.module` and `<identifier>.mock.module` (as in `node:test` `t.mock.module`), with a
   string literal, a dynamic `import("<literal>")` or a single-argument `require.resolve("<literal>")`. Not seen: an
   aliased import (`import { mock as m } from "node:test"`), deeper chains such as `a.b.mock.module`, and
-  `import.meta.resolve(…)`.
+  `import.meta.resolve(…)`. The callee is read by its name alone: any `<identifier>.mock.module(…)` counts, also one
+  that is not `node:test`'s. At head that can only add a finding; at the merge base such a call counts as a base mock
+  of its target, so a later mock of that target is not new, as for any base mock.
 - **Mocks in setup files.** A setup file whose path counts as a test file (e.g. `test/setup.js`) is read when the diff
   touches it; a root setup file outside test directories (e.g. `vitest.setup.js`), any file the diff does not show as a
   test file, and a test file the change does not touch are not read.
