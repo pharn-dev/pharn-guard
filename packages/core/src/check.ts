@@ -310,17 +310,26 @@ export interface CheckInput {
    */
   renamedText?: readonly DiffFile[] | undefined;
   /**
-   * Non-Markdown UTF-8 text files that an attribute marked binary in the diff (`selectBinaryInjectionPaths`), each with
-   * its added lines read by the adapters through `git diff --text` (`readBinaryTextChunks`) after verifying valid UTF-8
-   * without NUL bytes. Absent means none were read (diff-only callers or no verified binary-marked text files).
+   * Non-Markdown text files that an attribute marked binary in the diff (`selectBinaryInjectionPaths`), each with its
+   * added lines read by the adapters through `git diff --text` (`readBinaryTextChunks`) after verifying the HEAD copy
+   * holds no NUL byte (text that is not valid UTF-8 is read with replacement characters). Absent means none were read
+   * (diff-only callers or no verified binary-marked text files).
    */
   binaryText?: readonly DiffFile[] | undefined;
   /**
    * The paths `selectBinaryInjectionPaths` selected whose text the adapters could not verify or read: a HEAD copy over a
-   * cap, unsafe or unreadable, or a `git diff --text` that failed or did not show it. A copy dropped as binary (a NUL
-   * byte, not UTF-8) is not named: that is no text. Each is named in `INJECTION_TEXT_UNSCANNED`, as a warning at most.
+   * cap, unsafe or unreadable, a `git diff --text` that failed or did not show it, or a diff that did not come from local
+   * git. A copy dropped as binary (a NUL byte) is not named: that is no text. Each is named in
+   * `INJECTION_TEXT_UNSCANNED` at the severity of the signals it hides (an error in mode block), unless
+   * `binaryTextUnreadAtMostWarn` holds it.
    */
   binaryTextUnread?: readonly string[] | undefined;
+  /**
+   * The paths of `binaryTextUnread` named at most as a warning: those the merge base's own attributes already mark
+   * binary, and every one when the diff did not come from local git (a real binary file cannot then be told apart). An
+   * attribute the pull request itself adds never puts a path here, so it cannot lower its own check.
+   */
+  binaryTextUnreadAtMostWarn?: readonly string[] | undefined;
   /**
    * The text of the agent config files (the machine-readable agent setup kinds) as committed at HEAD, gathered by the
    * CLI and the Action for the secret scan of check A7: the files read and the files dropped with a reason, or why
@@ -818,6 +827,9 @@ export function check(input: CheckInput): Report {
           ...(input.renamedText === undefined ? {} : { renamedText: input.renamedText }),
           ...(input.binaryText === undefined ? {} : { binaryText: input.binaryText }),
           ...(input.binaryTextUnread === undefined ? {} : { binaryTextUnread: input.binaryTextUnread }),
+          ...(input.binaryTextUnreadAtMostWarn === undefined
+            ? {}
+            : { binaryTextUnreadAtMostWarn: input.binaryTextUnreadAtMostWarn }),
         });
   const injectionMessageList =
     injection === null

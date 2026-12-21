@@ -231,7 +231,7 @@ describe("CORE-1347: added binary test files and binary source files outside cov
     expect(codes).toEqual(["INJECTION_PI01", "INJECTION_PI03"]);
   });
 
-  it("names a selected file the adapters could not read in INJECTION_TEXT_UNSCANNED as a warning, never a fail", () => {
+  it("names a selected file the adapters could not read in INJECTION_TEXT_UNSCANNED as an error, a warning only when the base marked it", () => {
     const diffText = [
       "diff --git a/big.txt b/big.txt",
       "new file mode 100644",
@@ -243,19 +243,30 @@ describe("CORE-1347: added binary test files and binary source files outside cov
       "Binary files /dev/null and b/raw.bin differ",
       "",
     ].join("\n");
-    const report = run({
-      diff: { text: diffText },
-      repoFiles: ["src/math.ts", "big.txt", "raw.bin"],
-      binaryTextUnread: ["big.txt"],
-    });
-    const unscanned = report.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED");
-    expect(unscanned).toHaveLength(1);
-    expect(unscanned[0]?.level).toBe("warn");
-    expect(unscanned[0]?.text).toContain("`big.txt`");
-    expect(unscanned[0]?.text, "a file the adapters did not name stays unnamed").not.toContain("raw.bin");
-    expect(report.verdict).not.toBe("fail");
+    const repoFiles = ["src/math.ts", "big.txt", "raw.bin"];
+    // An attribute the pull request adds: the unread file keeps its signals' severity, so padding cannot lower it.
+    const added = run({ diff: { text: diffText }, repoFiles, binaryTextUnread: ["big.txt"] });
+    const addedUnscanned = added.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED");
+    expect(addedUnscanned).toHaveLength(1);
+    expect(addedUnscanned[0]?.level).toBe("error");
+    expect(addedUnscanned[0]?.text).toContain("`big.txt`");
+    expect(addedUnscanned[0]?.text, "a file the adapters did not name stays unnamed").not.toContain("raw.bin");
+    expect(added.verdict).toBe("fail");
 
-    const without = run({ diff: { text: diffText }, repoFiles: ["src/math.ts", "big.txt", "raw.bin"] });
+    // The merge base already marked it (or the diff came from the compare API): a warning, never a fail.
+    const marked = run({
+      diff: { text: diffText },
+      repoFiles,
+      binaryTextUnread: ["big.txt"],
+      binaryTextUnreadAtMostWarn: ["big.txt"],
+    });
+    const markedUnscanned = marked.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED");
+    expect(markedUnscanned).toHaveLength(1);
+    expect(markedUnscanned[0]?.level).toBe("warn");
+    expect(markedUnscanned[0]?.text).toContain("`big.txt`");
+    expect(marked.verdict).not.toBe("fail");
+
+    const without = run({ diff: { text: diffText }, repoFiles });
     expect(without.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED")).toEqual([]);
   });
 
@@ -275,6 +286,7 @@ describe("CORE-1347: added binary test files and binary source files outside cov
       diff: { text: diffText },
       repoFiles: ["src/math.ts", "big.txt", "AGENTS.md"],
       binaryTextUnread: ["big.txt"],
+      binaryTextUnreadAtMostWarn: ["big.txt"],
     });
     const unscanned = report.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED");
     expect(unscanned).toHaveLength(1);

@@ -82,13 +82,17 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `-c core.attributesFile=/dev/null`, and `-c core.bigFileThreshold=512m`, and on git 2.40+ pin attribute lookup to the
   committed head tree (`GIT_ATTR_SOURCE=<head>` and `-c attr.tree=<head>`), so an untracked `.gitattributes` listed in
   `.gitignore` (with clean `git status`) can no longer hide `AGENTS.md` or other files from the diff or injection scan.
-- **Scan attribute-hidden non-Markdown UTF-8 text files for prompt injection (CORE-1347).** When an attribute (`-diff`
-  or `binary`) hides a non-Markdown file outside known non-text extensions, `gatherSources` verifies its HEAD blob is
-  valid UTF-8 without NUL bytes and streams `git diff --text` for verified paths so PI01 and PI03 still scan its added
-  lines (clean base-marked files keep passing; Markdown and agent instruction files continue to fail closed with
-  `INJECTION_TEXT_UNSCANNED`). Such a file whose committed copy could not be read (over a cap of the read, an unsafe path,
-  git could not read it) or that the `git diff --text` failed or did not show is named in `INJECTION_TEXT_UNSCANNED` as a
-  warning, so padding the read cannot push a planted file out unseen.
+- **Scan attribute-hidden non-Markdown text files for prompt injection (CORE-1347).** When an attribute (`-diff`
+  or `binary`) hides a non-Markdown file outside known non-text extensions, `gatherSources` verifies its HEAD blob holds
+  no NUL byte and streams `git diff --text` for verified paths so PI01 and PI03 still scan its added lines; bytes that
+  are not valid UTF-8 are read as replacement characters, so one stray byte cannot hide the file (clean base-marked
+  files keep passing; Markdown and agent instruction files continue to fail closed with `INJECTION_TEXT_UNSCANNED`).
+  Such a file whose committed copy could not be read (over a cap of the read, an unsafe path, git could not read it),
+  that the `git diff --text` failed or did not show, or that a diff from the compare API or PR-number mode hides is
+  named in `INJECTION_TEXT_UNSCANNED`, so padding the read cannot push a planted file out unseen. The message is an
+  error, as for an agent file, unless the merge base's own attributes already mark the file (asked of
+  `git check-attr --source=<merge base>`, which needs git 2.40 or later) or the diff did not come from local git: then it
+  is a warning. An attribute the pull request adds cannot lower its own check.
 
 ## [0.17.0] - 2026-12-20
 

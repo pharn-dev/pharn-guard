@@ -118,14 +118,17 @@ convert from UTF-16 to UTF-8 is still shown as binary, because git looks at both
 
 **Other files an attribute hides.** Since CORE-1347, a file that is neither Markdown nor an agent instruction file, that
 the diff shows as binary and whose extension is not a known non-text format (images, fonts, audio, video, archives,
-office documents) is read from its committed copy at `HEAD`: when that copy is UTF-8 with no NUL byte, the CLI and the
-Action read its added lines from a second `git diff --text` of those paths, and PI01 and PI03 scan them. A copy with a NUL
-byte or that is not UTF-8 is not text and is not named. A file whose copy could not be read for another reason (over
-512 KiB, past 200 files or 16 MiB in all, an unsafe path, git could not read it) or that the second diff did not show,
-and every such file when that diff failed, is named in `INJECTION_TEXT_UNSCANNED` as a `warn` at most, so a pull request
-cannot pad the read to push a planted file out unseen, and a large generated file marked `-diff` (a lockfile, a data
-file) does not fail the check. A diff from the compare API or PR-number mode reads no copies, and those files are not
-scanned or named there.
+office documents) is read from its committed copy at `HEAD`: when that copy holds no NUL byte, the CLI and the Action
+read its added lines from a second `git diff --text` of those paths, and PI01 and PI03 scan them. Bytes that are not
+valid UTF-8 are read as replacement characters, so one stray byte does not hide the rest. A copy with a NUL byte is not
+text and is not named. A file whose copy could not be read for another reason (over 512 KiB, past 200 files or 16 MiB
+in all, an unsafe path, git could not read it) or that the second diff did not show, and every such file when that diff
+failed, is named in `INJECTION_TEXT_UNSCANNED`, so a pull request cannot pad the read to push a planted file out unseen.
+The message comes at the severity of the signals it hides (an `error` in the default settings) unless the merge base's
+own attributes already mark the file binary, as git reads them with `git check-attr` at the merge base: then it is a
+`warn`, so a large generated file the repository marks `-diff` (a lockfile, a data file) does not fail the check, while an
+attribute the pull request adds cannot lower it. A diff from the compare API or PR-number mode reads no copies: those
+files are named there as a `warn`, because a real binary file cannot be told apart from text without them.
 
 **Text that is not in the diff.** The same message names a file whose text the diff does not hold at all:
 

@@ -390,6 +390,7 @@ export function scanInjection(
     renamedText?: readonly DiffFile[];
     binaryText?: readonly DiffFile[];
     binaryTextUnread?: readonly string[];
+    binaryTextUnreadAtMostWarn?: readonly string[];
     pi03Always?: boolean;
   } = {},
 ): { findings: InjectionFinding[]; cut: string[]; unread: Map<string, UnreadFile> } {
@@ -421,6 +422,7 @@ export function scanInjection(
       .map((file) => [file.path, file]),
   );
   const binaryTextUnread = new Set(options.binaryTextUnread ?? []);
+  const binaryTextUnreadAtMostWarn = new Set(options.binaryTextUnreadAtMostWarn ?? []);
   /** The entry that shows a changed file as it is now: for a renamed one that of the second diff, when there is one. */
   const shown = (file: DiffFile): DiffFile =>
     file.oldPath === file.path ? file : (renamedText.get(file.path) ?? file);
@@ -484,10 +486,13 @@ export function scanInjection(
     const binarySource = file.binary === true && !reported ? binaryText.get(path) : undefined;
     if (file.binary === true && !reported && binarySource === undefined) {
       // A non-Markdown file an attribute hides whose committed text the adapters selected but could not verify or read
-      // (a cap, an unreadable side, a failed `git diff --text`): named, as a warning, so a pull request cannot pad the
-      // read to push a planted file out unseen (CORE-1347).
+      // (a cap, an unreadable side, a failed `git diff --text`, a compare-API diff): named, so a pull request cannot pad
+      // the read to push a planted file out unseen. At its signals' severity, unless the merge base already marked it
+      // or the diff did not come from local git: an attribute the pull request adds cannot lower its own check
+      // (CORE-1347).
       if (binaryTextUnread.has(path)) {
-        markUnread(path, "binary", rules.pi03Exempt(path) ? ["PI01"] : ["PI01", "PI03"], true);
+        const ids: InjectionSignalId[] = rules.pi03Exempt(path) ? ["PI01"] : ["PI01", "PI03"];
+        markUnread(path, "binary", ids, binaryTextUnreadAtMostWarn.has(path));
       }
       continue;
     }
@@ -650,6 +655,7 @@ export function detectInjection(
     renamedText?: readonly DiffFile[];
     binaryText?: readonly DiffFile[];
     binaryTextUnread?: readonly string[];
+    binaryTextUnreadAtMostWarn?: readonly string[];
   } = {},
 ): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[]; unscanned: UnscannedFile[] } {
   const scan = scanInjection(diff, {

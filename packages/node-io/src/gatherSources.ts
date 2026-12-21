@@ -46,7 +46,7 @@ import {
 } from "@pharn-guard/core";
 import { readAgentConfigSources, readPolicySettingsSources } from "./agentConfigSources.js";
 import { readConfigFileAt } from "./configFile.js";
-import { firstLine } from "./gitBlobs.js";
+import { firstLine, OBJECT_ID } from "./gitBlobs.js";
 import { readLockfileLinks } from "./lockfileLinks.js";
 import { readPolicyFileAt } from "./policyFile.js";
 import { defaultPythonIndexer, indexPythonSources, type PythonIndexer } from "./pythonSources.js";
@@ -115,6 +115,7 @@ export interface GatheredSources {
   renamedText?: DiffFile[];
   binaryText?: DiffFile[];
   binaryTextUnread?: string[];
+  binaryTextUnreadAtMostWarn?: string[];
 }
 
 /**
@@ -214,33 +215,57 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   const binary = await gatherBinaryText(deps, options);
   if (binary.text !== undefined) out.binaryText = binary.text;
   if (binary.unread !== undefined) out.binaryTextUnread = binary.unread;
+  if (binary.unreadAtMostWarn !== undefined) out.binaryTextUnreadAtMostWarn = binary.unreadAtMostWarn;
   return out;
+}
+
+/** What `gatherBinaryText` gives `check()`: the text it read, and the paths it could not read. */
+interface BinaryTextSources {
+  text?: DiffFile[];
+  unread?: string[];
+  unreadAtMostWarn?: string[];
+}
+
+/**
+ * A blob's text for the binary-marked read, or null when it holds a NUL byte: git's own test for binary content. A file
+ * of text that is not valid UTF-8 is still read (the diff is decoded with replacement characters), so one stray byte
+ * cannot hide the characters around it from the scan (CORE-1347). Only its verification needs it: the text itself comes
+ * from `git diff --text`.
+ */
+function nulFreeText(bytes: Uint8Array): string | null {
+  return bytes.includes(0) ? null : "";
 }
 
 /**
  * The added text of non-Markdown files that an attribute marked binary in the diff, for the prompt-injection scan
  * (CORE-1347). Reads HEAD blobs first through `readTestSources` (bounded by `TEST_SOURCE_LIMITS`) so real binary files
- * (NUL bytes or invalid UTF-8) are dropped before `git diff --text` runs. `text` is undefined when none is selected or
- * verified, the diff did not come from local git, or git failed. `unread` names, in code-unit order, every selected path
- * whose text was not read for another reason than being binary (a cap, an unsafe path, an unreadable side, a failed or
- * silent `git diff --text`), so the scan names it instead of passing it unseen; undefined when there is none.
+ * (a NUL byte) are dropped before `git diff --text` runs. `text` is undefined when none is selected or read, or git
+ * failed. `unread` names, in code-unit order, every selected path whose text was not read for another reason than a NUL
+ * byte (a cap, an unsafe path, an unreadable side, a failed or silent `git diff --text`, or a diff that did not come
+ * from local git), so the scan names it instead of passing it unseen; undefined when there is none.
+ * `unreadAtMostWarn` holds the ones the scan names at most as a warning: those the merge base's own attributes already
+ * mark binary (`baseMarkedBinary`), and all of them when the diff did not come from local git (a compare-API diff, where
+ * a real binary file cannot be told apart). An attribute the pull request adds never lowers the severity.
  */
-async function gatherBinaryText(
-  deps: GatherSourcesDeps,
-  options: GatherSourcesOptions,
-): Promise<{ text?: DiffFile[]; unread?: string[] }> {
+async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesOptions): Promise<BinaryTextSources> {
   const { diff, revisions } = options;
-  if (!("parsed" in diff) || revisions === undefined || deps.gitStream === undefined) return {};
+  if (!("parsed" in diff)) return {};
   const selected = selectBinaryInjectionPaths(diff.parsed);
   if (selected.length === 0) return {};
-  const unreadOf = (paths: Iterable<string>): { unread?: string[] } => {
+  if (revisions === undefined || deps.gitStream === undefined) {
+    return { unread: selected, unreadAtMostWarn: selected };
+  }
+  const unreadOf = async (paths: Iterable<string>): Promise<Pick<BinaryTextSources, "unread" | "unreadAtMostWarn">> => {
     const sorted = [...new Set(paths)].sort(byCodeUnit);
-    return sorted.length === 0 ? {} : { unread: sorted };
+    if (sorted.length === 0) return {};
+    const marked = await baseMarkedBinary(deps, options, sorted);
+    return { unread: sorted, ...(marked.length === 0 ? {} : { unreadAtMostWarn: marked }) };
   };
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
     select: () => ({ base: [], head: selected }),
+    decode: nulFreeText,
   });
   if ("unavailable" in sources.head) return unreadOf(selected);
   const verified = new Set(sources.head.files.map((file) => file.path));
@@ -264,11 +289,48 @@ async function gatherBinaryText(
     );
     return {
       ...(text.length === 0 ? {} : { text }),
-      ...unreadOf([...notVerified, ...[...verified].filter((path) => !shown.has(path))]),
+      ...(await unreadOf([...notVerified, ...[...verified].filter((path) => !shown.has(path))])),
     };
   } catch (err) {
     options.warn(`pharn-guard: could not read the text of binary-marked text files: ${firstLine(err)}`);
     return unreadOf([...notVerified, ...verified]);
+  }
+}
+
+/**
+ * Which of `paths` (sorted) the merge base's committed attributes already mark binary (`-diff`, or the `binary` macro),
+ * asked of `git check-attr --source=<merge base>` so git applies its own rules, every `.gitattributes` of that tree
+ * included, and no file of the checkout or the pull request counts. Empty (every path keeps its full severity) when the
+ * merge base does not resolve or git cannot answer, as git before 2.40 cannot: fail closed.
+ */
+async function baseMarkedBinary(
+  deps: GatherSourcesDeps,
+  options: GatherSourcesOptions,
+  paths: readonly string[],
+): Promise<string[]> {
+  const { revisions } = options;
+  const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
+  if (revisions === undefined || safe.length === 0) return [];
+  try {
+    const resolved = await revisions.resolve();
+    if ("unresolved" in resolved || !OBJECT_ID.test(resolved.mergeBase)) return [];
+    const out = await deps.gitBatch(
+      ["check-attr", "-z", "--stdin", `--source=${resolved.mergeBase}`, "diff"],
+      safe.map((path) => `${path}\0`).join(""),
+    );
+    const fields = new TextDecoder().decode(out).split("\0");
+    const wanted = new Set(safe);
+    const marked = new Set<string>();
+    for (let i = 0; i + 2 < fields.length; i += 3) {
+      const path = fields[i] ?? "";
+      if (fields[i + 1] === "diff" && fields[i + 2] === "unset" && wanted.has(path)) marked.add(path);
+    }
+    return [...marked].sort(byCodeUnit);
+  } catch (err) {
+    options.log(
+      `pharn-guard: could not read the merge base's attributes (${firstLine(err)}), so no binary-marked file is named only as a warning`,
+    );
+    return [];
   }
 }
 

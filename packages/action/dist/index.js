@@ -41300,6 +41300,7 @@ function scanInjection(diff, options = {}) {
     (options.binaryText ?? []).filter((file) => file.status !== "deleted" && file.binary !== true && file.addedText !== void 0).map((file) => [file.path, file])
   );
   const binaryTextUnread = new Set(options.binaryTextUnread ?? []);
+  const binaryTextUnreadAtMostWarn = new Set(options.binaryTextUnreadAtMostWarn ?? []);
   const shown2 = (file) => file.oldPath === file.path ? file : renamedText.get(file.path) ?? file;
   const changed = diff.filter((file) => file.status !== "deleted");
   const links = options.repoLinks?.keys() ?? [];
@@ -41354,7 +41355,8 @@ function scanInjection(diff, options = {}) {
     const binarySource = file.binary === true && !reported2 ? binaryText.get(path) : void 0;
     if (file.binary === true && !reported2 && binarySource === void 0) {
       if (binaryTextUnread.has(path)) {
-        markUnread(path, "binary", rules.pi03Exempt(path) ? ["PI01"] : ["PI01", "PI03"], true);
+        const ids = rules.pi03Exempt(path) ? ["PI01"] : ["PI01", "PI03"];
+        markUnread(path, "binary", ids, binaryTextUnreadAtMostWarn.has(path));
       }
       continue;
     }
@@ -55542,7 +55544,8 @@ function check(input) {
     ...input.repoLinkTargets === void 0 ? {} : { repoLinkTargets: input.repoLinkTargets },
     ...input.renamedText === void 0 ? {} : { renamedText: input.renamedText },
     ...input.binaryText === void 0 ? {} : { binaryText: input.binaryText },
-    ...input.binaryTextUnread === void 0 ? {} : { binaryTextUnread: input.binaryTextUnread }
+    ...input.binaryTextUnread === void 0 ? {} : { binaryTextUnread: input.binaryTextUnread },
+    ...input.binaryTextUnreadAtMostWarn === void 0 ? {} : { binaryTextUnreadAtMostWarn: input.binaryTextUnreadAtMostWarn }
   });
   const injectionMessageList = injection2 === null ? [] : injectionMessages(injection2.signals, injection2.omitted, injection2.cut, injection2.unscanned);
   const policyIgnored = [
@@ -62003,21 +62006,31 @@ async function gatherSources(deps, options) {
   const binary = await gatherBinaryText(deps, options);
   if (binary.text !== void 0) out.binaryText = binary.text;
   if (binary.unread !== void 0) out.binaryTextUnread = binary.unread;
+  if (binary.unreadAtMostWarn !== void 0) out.binaryTextUnreadAtMostWarn = binary.unreadAtMostWarn;
   return out;
+}
+function nulFreeText(bytes) {
+  return bytes.includes(0) ? null : "";
 }
 async function gatherBinaryText(deps, options) {
   const { diff, revisions } = options;
-  if (!("parsed" in diff) || revisions === void 0 || deps.gitStream === void 0) return {};
+  if (!("parsed" in diff)) return {};
   const selected = selectBinaryInjectionPaths(diff.parsed);
   if (selected.length === 0) return {};
-  const unreadOf = (paths) => {
+  if (revisions === void 0 || deps.gitStream === void 0) {
+    return { unread: selected, unreadAtMostWarn: selected };
+  }
+  const unreadOf = async (paths) => {
     const sorted = [...new Set(paths)].sort(byCodeUnit);
-    return sorted.length === 0 ? {} : { unread: sorted };
+    if (sorted.length === 0) return {};
+    const marked = await baseMarkedBinary(deps, options, sorted);
+    return { unread: sorted, ...marked.length === 0 ? {} : { unreadAtMostWarn: marked } };
   };
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
-    select: () => ({ base: [], head: selected })
+    select: () => ({ base: [], head: selected }),
+    decode: nulFreeText
   });
   if ("unavailable" in sources.head) return unreadOf(selected);
   const verified = new Set(sources.head.files.map((file) => file.path));
@@ -62041,11 +62054,37 @@ async function gatherBinaryText(deps, options) {
     );
     return {
       ...text.length === 0 ? {} : { text },
-      ...unreadOf([...notVerified, ...[...verified].filter((path) => !shown2.has(path))])
+      ...await unreadOf([...notVerified, ...[...verified].filter((path) => !shown2.has(path))])
     };
   } catch (err) {
     options.warn(`pharn-guard: could not read the text of binary-marked text files: ${firstLine(err)}`);
     return unreadOf([...notVerified, ...verified]);
+  }
+}
+async function baseMarkedBinary(deps, options, paths) {
+  const { revisions } = options;
+  const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
+  if (revisions === void 0 || safe.length === 0) return [];
+  try {
+    const resolved = await revisions.resolve();
+    if ("unresolved" in resolved || !OBJECT_ID2.test(resolved.mergeBase)) return [];
+    const out = await deps.gitBatch(
+      ["check-attr", "-z", "--stdin", `--source=${resolved.mergeBase}`, "diff"],
+      safe.map((path) => `${path}\0`).join("")
+    );
+    const fields = new TextDecoder().decode(out).split("\0");
+    const wanted = new Set(safe);
+    const marked = /* @__PURE__ */ new Set();
+    for (let i = 0; i + 2 < fields.length; i += 3) {
+      const path = fields[i] ?? "";
+      if (fields[i + 1] === "diff" && fields[i + 2] === "unset" && wanted.has(path)) marked.add(path);
+    }
+    return [...marked].sort(byCodeUnit);
+  } catch (err) {
+    options.log(
+      `pharn-guard: could not read the merge base's attributes (${firstLine(err)}), so no binary-marked file is named only as a warning`
+    );
+    return [];
   }
 }
 async function gatherRenamedText(deps, options) {
@@ -62330,6 +62369,7 @@ import { open as open2, readdir as readdir2, readFile as readFileText } from "no
 var GIT_TIMEOUT_MS = 12e4;
 var LOCAL_GIT_SUBCOMMANDS = [
   "cat-file",
+  "check-attr",
   "diff",
   "hash-object",
   "log",
@@ -62384,16 +62424,29 @@ function diffAttrHead(args) {
   const head = parts[1] ?? "";
   return SAFE_ATTR_HEAD.test(head) ? head : void 0;
 }
-function gitExecution(safeArgs) {
-  if (safeArgs[0] !== "diff") return { args: safeArgs, env: gitEnv() };
+var SAFE_ATTR_SOURCE = /^--source=(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+function gitExecution(safeArgs, extra = {}) {
+  if (safeArgs[0] === "check-attr") {
+    const stop = safeArgs.findIndex((arg) => arg === "--" || arg === "--end-of-options");
+    const optionArgs = stop === -1 ? safeArgs : safeArgs.slice(0, stop);
+    const sources = optionArgs.filter((arg) => arg.startsWith("--source"));
+    if (sources.length === 0 || !sources.every((arg) => SAFE_ATTR_SOURCE.test(arg))) {
+      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>");
+    }
+    return {
+      args: ["-c", "core.attributesFile=/dev/null", ...safeArgs],
+      env: gitEnv({ ...extra, GIT_ATTR_NOSYSTEM: "1" })
+    };
+  }
+  if (safeArgs[0] !== "diff") return { args: safeArgs, env: gitEnv(extra) };
   const head = diffAttrHead(safeArgs);
   const config = ["-c", "core.attributesFile=/dev/null", "-c", "core.bigFileThreshold=512m"];
-  const extra = { GIT_ATTR_NOSYSTEM: "1" };
+  const attrs = { ...extra, GIT_ATTR_NOSYSTEM: "1" };
   if (head !== void 0) {
     config.push("-c", `attr.tree=${head}`);
-    extra.GIT_ATTR_SOURCE = head;
+    attrs.GIT_ATTR_SOURCE = head;
   }
-  return { args: [...config, ...safeArgs], env: gitEnv(extra) };
+  return { args: [...config, ...safeArgs], env: gitEnv(attrs) };
 }
 async function* streamGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
   const safe = localGitArgs(gitArgs);
@@ -62429,12 +62482,14 @@ async function* streamGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
 }
 function runGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
   let safe;
+  let execution;
   try {
     safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe);
   } catch (err) {
     return Promise.reject(err);
   }
-  const { args, env } = gitExecution(safe);
+  const { args, env } = execution;
   return new Promise((ok, fail2) => {
     execFile2(
       "git",
@@ -62450,12 +62505,15 @@ function runGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
 }
 var GIT_BATCH_MAX_BUFFER = 64 * 1024 * 1024;
 function runGitBatch(cwd, gitArgs, input, timeoutMs = GIT_TIMEOUT_MS) {
-  let args;
+  let safe;
+  let execution;
   try {
-    args = localGitArgs(gitArgs);
+    safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe, { GIT_NO_LAZY_FETCH: "1" });
   } catch (err) {
     return Promise.reject(err);
   }
+  const { args, env } = execution;
   return new Promise((ok, fail2) => {
     const child = execFile2(
       "git",
@@ -62465,10 +62523,10 @@ function runGitBatch(cwd, gitArgs, input, timeoutMs = GIT_TIMEOUT_MS) {
         maxBuffer: GIT_BATCH_MAX_BUFFER,
         encoding: "buffer",
         timeout: timeoutMs,
-        env: gitEnv({ GIT_NO_LAZY_FETCH: "1" })
+        env
       },
       (err, stdout, stderr) => {
-        if (err?.killed) fail2(new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1e3} s`));
+        if (err?.killed) fail2(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1e3} s`));
         else if (err) fail2(new Error(stderr.toString("utf8") || err.message));
         else ok(stdout);
       }

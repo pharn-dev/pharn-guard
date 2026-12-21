@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gitDiffArgs } from "../../core/src/index.js";
-import { LOCAL_GIT_SUBCOMMANDS, localGitArgs, runGit, streamGit } from "../src/io.js";
+import { LOCAL_GIT_SUBCOMMANDS, localGitArgs, runGit, runGitBatch, streamGit } from "../src/io.js";
 
 // The shared git runners run only local, read-only git subcommands, and refuse options that make git run another
 // program or write a file. A refused call never starts git.
@@ -47,6 +47,7 @@ describe("@pharn-guard/node-io git allowlist", () => {
   it("allows exactly the local subcommands Pharn Guard and the runner tests use", () => {
     expect([...LOCAL_GIT_SUBCOMMANDS]).toEqual([
       "cat-file",
+      "check-attr",
       "diff",
       "hash-object",
       "log",
@@ -70,13 +71,14 @@ describe("@pharn-guard/node-io git allowlist", () => {
       ["cat-file", "--batch-check"],
       ["cat-file", "--batch"],
       ["merge-base", "a", "b"],
+      ["check-attr", "-z", "--stdin", `--source=${"a".repeat(40)}`, "diff"],
     ]) {
       expect(localGitArgs(args), args.join(" ")).toEqual(args);
     }
   });
 
   it("refuses a subcommand outside the allowlist, remote ones included", async () => {
-    const allowed = "cat-file, diff, hash-object, log, ls-files, ls-tree, merge-base, rev-parse";
+    const allowed = "cat-file, check-attr, diff, hash-object, log, ls-files, ls-tree, merge-base, rev-parse";
     for (const sub of ["clone", "fetch", "pull", "ls-remote", "push", "config", "-c", "--upload-pack=touch x", ""]) {
       await expectRefused(
         [sub, "--upload-pack=touch pwned", "origin"],
@@ -103,6 +105,26 @@ describe("@pharn-guard/node-io git allowlist", () => {
       await expectRefused(["cat-file", option, "HEAD:x"], `git cat-file: the option "${option}" is not allowed`);
     }
     expect(existsSync(join(dir, "pwned"))).toBe(false);
+  });
+
+  it("runs check-attr only with --source at a commit id, so no working-tree attribute file is read (CORE-1347)", async () => {
+    const message = "git check-attr: Pharn Guard runs it only with --source=<commit id>";
+    for (const args of [
+      ["check-attr", "-z", "--stdin", "diff"],
+      ["check-attr", "-z", "--stdin", "--source=HEAD", "diff"],
+      ["check-attr", "-z", "--stdin", "--source=main", "diff"],
+      ["check-attr", "-z", "--stdin", `--source=${"a".repeat(40)}`, "--source", "main", "diff"],
+      ["check-attr", "diff", "--", `--source=${"a".repeat(40)}`],
+    ]) {
+      if (args.includes("--")) {
+        // After `--` the argument is a path, so the call has no --source of its own.
+        expect(localGitArgs(args)).toEqual(args);
+      }
+      const whole = await caught(runGit(dir, args));
+      expect(whole.message, `runGit ${args.join(" ")}`).toBe(message);
+      const batch = await caught(runGitBatch(dir, args, "x\0"));
+      expect(batch.message, `runGitBatch ${args.join(" ")}`).toBe(message);
+    }
   });
 
   it("does not read an argument after --end-of-options or -- as an option", async () => {

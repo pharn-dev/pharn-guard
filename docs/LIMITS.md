@@ -2490,9 +2490,12 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   `INJECTION_TEXT_UNSCANNED` fails the check when a `-diff` or `binary` attribute (a line the change adds to
   `.gitattributes`, such as `AGENTS.md -diff`, included; [section 1](#1-what-diff-coverage-measures)) or non-text
   content hides its added lines, when an added line holds a NUL character, as UTF-16 text does where a `diff`
-  attribute makes git print it, and when the file is a Git LFS pointer (next entry). For any other file no message
-  says so: a change can hide text in `notes.txt`, or in a file of an agent directory named like an image
-  (`.claude/skills/x/data.png`), and point to it from a line that is scanned. A README or a dot-file without a
+  attribute makes git print it, and when the file is a Git LFS pointer (next entry). Since CORE-1347 any other file
+  an attribute hides is read from its committed copy (see "Other files an attribute hides" in
+  [the prompt-injection check](checks/prompt-injection.md)); still not read is a file whose copy holds a NUL byte, or
+  whose extension is a known non-text format, with no message: a change can hide text in `notes.dat` with one NUL byte
+  in it, or in a file of an agent directory named like an image (`.claude/skills/x/data.png`), and point to it from a
+  line that is scanned. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
   `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's
@@ -3645,13 +3648,14 @@ that added it. What those numbers cannot tell:
   test file, `package.json`, workflow file, test-runner config or Pharn Guard config, so these are reported too, at the
   mode's level (error in mode `block`, warn in mode `warn`): a deleted or renamed-away JS/TS, Python or Go test file
   that git shows as binary is TI01; a modified or renamed JS/TS or Python test file that git shows as binary makes
-  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block` (an added one is named there as a warning); a binary
+  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block`, and since CORE-1347 an added one does too; a binary
   `package.json` is judged by TI10 from its base and head text when both are in the test sources and read as JSON,
   otherwise it is one TI10 finding; a binary workflow file is one TI11 finding; a binary Pharn Guard config that the
   change modifies, renames or deletes is one TI14 finding; a binary test-runner config is judged by TI09 from its
   base and head text, as a text one is. A finding on a binary file has a fixed sentence and no line number, because
   no file text reaches it. The accept label lowers each of them. An agent instruction or Markdown file hidden this way
-  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. Still missed: TI13 in a binary source file,
+  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. TI13 reads a binary source file from its
+  committed copies or fails closed ("A source file git shows as binary", below). Still missed:
   TI08 in a binary `package.json` or pytest config, a modified or added binary test file in a language the index does
   not read (only JS/TS and Python are indexed), snapshot files, and a deleted or renamed binary file that is not a test
   file. Pharn Guard does not read the base branch's copies of these files and does not detect changes to

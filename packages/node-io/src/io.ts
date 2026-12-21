@@ -8,12 +8,14 @@ export const GIT_TIMEOUT_MS = 120_000;
 /**
  * The only git subcommands the shared runners run. All are local and read-only: none contacts a remote, so none
  * takes `--upload-pack` or `--receive-pack`. Pharn Guard runs `cat-file` (without `--textconv` or `--filters`, which can
- * run a configured program), `diff`, `ls-files`, `ls-tree`, `merge-base` and `rev-parse`; `log` and `hash-object`
+ * run a configured program), `check-attr` (only with `--source` at a commit id, CORE-1347), `diff`, `ls-files`,
+ * `ls-tree`, `merge-base` and `rev-parse`; `log` and `hash-object`
  * (without `-w`, it writes nothing) are what the tests of these runners use. Each runs with the environment without
  * `GIT_ENV_REMOVED` (`gitEnv`).
  */
 export const LOCAL_GIT_SUBCOMMANDS = [
   "cat-file",
+  "check-attr",
   "diff",
   "hash-object",
   "log",
@@ -103,22 +105,41 @@ function diffAttrHead(args: readonly string[]): string | undefined {
   return SAFE_ATTR_HEAD.test(head) ? head : undefined;
 }
 
+const SAFE_ATTR_SOURCE = /^--source=(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
 /**
- * Hardened arguments and environment for a validated local git call. For `diff` (CORE-1347), isolates attribute lookup
- * from `/etc/gitattributes`, user/repo `core.attributesFile`, low `core.bigFileThreshold`, and — on git 2.40+ when
- * `base...head` names a commit id or `HEAD` — untracked or gitignored working-tree `.gitattributes` files via
- * `GIT_ATTR_SOURCE` (git 2.40+) and `-c attr.tree=<head>` (git 2.42+).
+ * Hardened arguments and environment for a validated local git call, with `extra` set in its environment. For `diff`
+ * (CORE-1347), isolates attribute lookup from `/etc/gitattributes`, user/repo `core.attributesFile`, low
+ * `core.bigFileThreshold`, and — on git 2.40+ when `base...head` names a commit id or `HEAD` — untracked or gitignored
+ * working-tree `.gitattributes` files via `GIT_ATTR_SOURCE` (git 2.40+) and `-c attr.tree=<head>` (git 2.42+). For
+ * `check-attr`, which must name the tree it reads with `--source=<commit id>` (git 2.40+, else the call is refused before
+ * git starts), the same isolation from `/etc/gitattributes` and `core.attributesFile`.
  */
-function gitExecution(safeArgs: string[]): { args: string[]; env: NodeJS.ProcessEnv } {
-  if (safeArgs[0] !== "diff") return { args: safeArgs, env: gitEnv() };
+function gitExecution(
+  safeArgs: string[],
+  extra: Readonly<Record<string, string>> = {},
+): { args: string[]; env: NodeJS.ProcessEnv } {
+  if (safeArgs[0] === "check-attr") {
+    const stop = safeArgs.findIndex((arg) => arg === "--" || arg === "--end-of-options");
+    const optionArgs = stop === -1 ? safeArgs : safeArgs.slice(0, stop);
+    const sources = optionArgs.filter((arg) => arg.startsWith("--source"));
+    if (sources.length === 0 || !sources.every((arg) => SAFE_ATTR_SOURCE.test(arg))) {
+      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>");
+    }
+    return {
+      args: ["-c", "core.attributesFile=/dev/null", ...safeArgs],
+      env: gitEnv({ ...extra, GIT_ATTR_NOSYSTEM: "1" }),
+    };
+  }
+  if (safeArgs[0] !== "diff") return { args: safeArgs, env: gitEnv(extra) };
   const head = diffAttrHead(safeArgs);
   const config = ["-c", "core.attributesFile=/dev/null", "-c", "core.bigFileThreshold=512m"];
-  const extra: Record<string, string> = { GIT_ATTR_NOSYSTEM: "1" };
+  const attrs: Record<string, string> = { ...extra, GIT_ATTR_NOSYSTEM: "1" };
   if (head !== undefined) {
     config.push("-c", `attr.tree=${head}`);
-    extra.GIT_ATTR_SOURCE = head;
+    attrs.GIT_ATTR_SOURCE = head;
   }
-  return { args: [...config, ...safeArgs], env: gitEnv(extra) };
+  return { args: [...config, ...safeArgs], env: gitEnv(attrs) };
 }
 
 /**
@@ -172,12 +193,14 @@ export async function* streamGit(
  */
 export function runGit(cwd: string, gitArgs: string[], timeoutMs: number = GIT_TIMEOUT_MS): Promise<string> {
   let safe: string[];
+  let execution: { args: string[]; env: NodeJS.ProcessEnv };
   try {
     safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe);
   } catch (err) {
     return Promise.reject(err);
   }
-  const { args, env } = gitExecution(safe);
+  const { args, env } = execution;
   return new Promise((ok, fail) => {
     execFile(
       "git",
@@ -208,12 +231,15 @@ export function runGitBatch(
   input: string,
   timeoutMs: number = GIT_TIMEOUT_MS,
 ): Promise<Buffer> {
-  let args: string[];
+  let safe: string[];
+  let execution: { args: string[]; env: NodeJS.ProcessEnv };
   try {
-    args = localGitArgs(gitArgs);
+    safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe, { GIT_NO_LAZY_FETCH: "1" });
   } catch (err) {
     return Promise.reject(err);
   }
+  const { args, env } = execution;
   return new Promise((ok, fail) => {
     const child = execFile(
       "git",
@@ -223,10 +249,10 @@ export function runGitBatch(
         maxBuffer: GIT_BATCH_MAX_BUFFER,
         encoding: "buffer",
         timeout: timeoutMs,
-        env: gitEnv({ GIT_NO_LAZY_FETCH: "1" }),
+        env,
       },
       (err, stdout, stderr) => {
-        if (err?.killed) fail(new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
+        if (err?.killed) fail(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
         else if (err) fail(new Error(stderr.toString("utf8") || err.message));
         else ok(stdout);
       },
