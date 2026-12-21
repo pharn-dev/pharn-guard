@@ -9,6 +9,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- `pharn-guard check --agent-pr` declares the change an agent pull request, so org-policy rules P11, P13 and P14 run
+  under `--policy-file` (CORE-811). The flag only adds findings. The report names the evidence as a declaration by the
+  caller. The Action has no such input. A policy still comes only from a file inside the repository (`docs/policy.md`).
 - The Action input `upload-codeowners` (default `false`) lets the upload carry the CODEOWNERS rules of the default branch
   (CORE-1163). With `true`, and only on a `push` run of the default branch, `meta.json` gets a `codeowners` section: path
   patterns and `@user` or `@org/team` owners from the pushed commit, never a comment, or an e-mail address as either, at
@@ -46,6 +49,13 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `assert.strictEqual(sub(3, 2), sub(3, 2))` is left to `pharn-guard test --swap-check` (`docs/LIMITS.md`).
   `docs/checks/test-integrity.md` and `docs/LIMITS.md` record the decision not to report arbitrary literal-to-expression
   replacements as TI07.
+- TI13 now reports Node.js's own `node:coverage` comments that take lines out of the coverage report
+  (`/* node:coverage disable */`, `/* node:coverage ignore next */`, and counted `/* node:coverage ignore next <count> */`)
+  with a fixed Node.js detail sentence, while leaving `/* node:coverage enable */` quiet (CORE-1346). Only the spelling
+  Node.js reads is reported (a lower-case block comment with single spaces); a line comment, another letter case or
+  spacing, and `ignore next 0` leave nothing out of Node's report and stay quiet. In a new file, `node:coverage ignore
+  next` without a count is `warn`, while `node:coverage disable` and a counted `ignore next` keep the mode's level; `TI13_TAIL_TRIGGERS` includes `node:coverage` for the diff reader's long-line tail scan
+  (`docs/checks/test-integrity.md`, `docs/LIMITS.md`, `docs/output.md`).
 - Registry lookups no longer send the name of a dependency again when a `package.json` moves it onto an entry of yarn
   berry's `catalog` and the `yarn.lock` is updated: a registry entry is judged as that dependency with another spec
   (CORE-1364).

@@ -110,7 +110,7 @@ following a symbolic link:
   inline code spans and shell blocks);
 - from 0.6.0, for an agent pull request, the agent settings, MCP, workflow and
   CODEOWNERS files the diff touches, at the merge base and at `HEAD`, for P13
-  (the CLI never runs P13).
+  (the CLI runs P13 only with `--agent-pr`).
 
 Nothing it reads leaves the job: a finding carries only the rule id, the path,
 the line, fixed words and the policy's own text, never a value from a file. An
