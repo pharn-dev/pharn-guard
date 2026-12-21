@@ -165,8 +165,13 @@ interface PyField {
 
 type PyContext = PyString | PyField;
 
+/** A character of a Python name. U+FEFF is not one: CPython drops a leading byte order mark, so `f"` after it is a prefix. */
 const isPyWordChar = (c: string): boolean =>
-  (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === "_" || c > "\u007f";
+  (c >= "a" && c <= "z") ||
+  (c >= "A" && c <= "Z") ||
+  (c >= "0" && c <= "9") ||
+  c === "_" ||
+  (c > "\u007f" && c !== "\uFEFF");
 
 const isAsciiLetter = (c: string): boolean => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z");
 

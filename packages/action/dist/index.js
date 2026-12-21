@@ -26536,7 +26536,7 @@ function projectRangesToLines(text, ranges, added) {
   }
   return result;
 }
-var isPyWordChar = (c) => c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c >= "0" && c <= "9" || c === "_" || c > "\x7F";
+var isPyWordChar = (c) => c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c >= "0" && c <= "9" || c === "_" || c > "\x7F" && c !== "\uFEFF";
 var isAsciiLetter2 = (c) => c >= "a" && c <= "z" || c >= "A" && c <= "Z";
 var PY_PREFIXES = /* @__PURE__ */ new Set(["r", "u", "b", "f", "t", "rb", "br", "rf", "fr", "rt", "tr"]);
 function pyStringOpen(line, at) {
@@ -27722,16 +27722,24 @@ function shadowBindingLines(file, names, addedSpans = NO_STRING_SPANS) {
       if (key !== null) removed.set(key, (removed.get(key) ?? 0) + 1);
     }
   }
-  const lines = [];
+  const real = [];
   for (const hunk of hunks) {
     for (const entry of hunk.added) {
-      if (startsInSpan(addedSpans.get(entry.line), entry.text)) continue;
       const key = bindingKey(entry.text, names);
       if (key === null) continue;
-      const room = removed.get(key) ?? 0;
-      if (room > 0) removed.set(key, room - 1);
-      else lines.push(entry.line);
+      if (startsInSpan(addedSpans.get(entry.line), entry.text)) {
+        const room = removed.get(key) ?? 0;
+        if (room > 0) removed.set(key, room - 1);
+      } else {
+        real.push({ line: entry.line, key });
+      }
     }
+  }
+  const lines = [];
+  for (const { line, key } of real) {
+    const room = removed.get(key) ?? 0;
+    if (room > 0) removed.set(key, room - 1);
+    else lines.push(line);
   }
   return lines.sort((a, b) => a - b);
 }
@@ -30573,28 +30581,29 @@ function hunkFindings(hunk, language, addedSpans, out) {
     if (equalityOf(entry, language, addedSpans.get(entry.line))?.wildcard === true) wildcards.push(entry);
   }
   if (wildcards.length === 0) return;
-  const removedWildcards = /* @__PURE__ */ new Map();
+  const movable = /* @__PURE__ */ new Map();
   let replaceable = 0;
   for (const entry of hunk.removed) {
     const equality = equalityOf(entry, language, void 0);
     if (equality === null) continue;
+    if (equality.plain) replaceable++;
     if (equality.wildcard) {
       const key = normalize2(entry.text);
-      removedWildcards.set(key, (removedWildcards.get(key) ?? 0) + 1);
+      const plains = movable.get(key);
+      if (plains === void 0) movable.set(key, [equality.plain]);
+      else plains.push(equality.plain);
     }
-    if (equality.plain) replaceable++;
   }
+  const unmatched = [];
   for (const entry of wildcards) {
-    const key = normalize2(entry.text);
-    const left = removedWildcards.get(key) ?? 0;
-    if (left > 0) {
-      removedWildcards.set(key, left - 1);
-      continue;
-    }
-    if (replaceable > 0) {
-      replaceable--;
-      out.push(entry.line);
-    }
+    const moved = movable.get(normalize2(entry.text))?.pop();
+    if (moved === void 0) unmatched.push(entry);
+    else if (moved) replaceable--;
+  }
+  for (const entry of unmatched) {
+    if (replaceable <= 0) break;
+    replaceable--;
+    out.push(entry.line);
   }
 }
 function wildcardReplacementLines(file, language, addedSpans = NO_STRING_SPANS) {

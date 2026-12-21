@@ -151,16 +151,26 @@ export function shadowBindingLines(
       if (key !== null) removed.set(key, (removed.get(key) ?? 0) + 1);
     }
   }
-  const lines: number[] = [];
+  // CORE-1350: an added line that starts inside a string is never a binding, but it still spends a removed line's credit
+  // first, so an edit inside a template cannot leave the credit to excuse a real binding elsewhere in the file.
+  const real: Array<{ line: number; key: string }> = [];
   for (const hunk of hunks) {
     for (const entry of hunk.added) {
-      if (startsInSpan(addedSpans.get(entry.line), entry.text)) continue;
       const key = bindingKey(entry.text, names);
       if (key === null) continue;
-      const room = removed.get(key) ?? 0;
-      if (room > 0) removed.set(key, room - 1);
-      else lines.push(entry.line);
+      if (startsInSpan(addedSpans.get(entry.line), entry.text)) {
+        const room = removed.get(key) ?? 0;
+        if (room > 0) removed.set(key, room - 1);
+      } else {
+        real.push({ line: entry.line, key });
+      }
     }
+  }
+  const lines: number[] = [];
+  for (const { line, key } of real) {
+    const room = removed.get(key) ?? 0;
+    if (room > 0) removed.set(key, room - 1);
+    else lines.push(line);
   }
   return lines.sort((a, b) => a - b);
 }

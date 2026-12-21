@@ -218,30 +218,32 @@ function hunkFindings(hunk: DiffHunk, language: "jsts" | "python", addedSpans: L
   }
   if (wildcards.length === 0) return;
 
-  const removedWildcards = new Map<string, number>();
+  // A removed line with a wildcard excuses the same line added back (a move), by normalized text; each removed line
+  // left with an expected side that is not a wildcard can then be replaced once. Moves are settled first, so a moved
+  // line that also holds a plain opener is spent by its move and cannot be replaced too (CORE-1350).
+  const movable = new Map<string, boolean[]>();
   let replaceable = 0;
   for (const entry of hunk.removed) {
     const equality = equalityOf(entry, language, undefined);
     if (equality === null) continue;
-    // A removed line with a wildcard excuses the same line added back (a move); one with another expected side can be
-    // replaced. A line holding both is both (CORE-1350).
+    if (equality.plain) replaceable++;
     if (equality.wildcard) {
       const key = normalize(entry.text);
-      removedWildcards.set(key, (removedWildcards.get(key) ?? 0) + 1);
+      const plains = movable.get(key);
+      if (plains === undefined) movable.set(key, [equality.plain]);
+      else plains.push(equality.plain);
     }
-    if (equality.plain) replaceable++;
   }
+  const unmatched: DiffLineText[] = [];
   for (const entry of wildcards) {
-    const key = normalize(entry.text);
-    const left = removedWildcards.get(key) ?? 0;
-    if (left > 0) {
-      removedWildcards.set(key, left - 1);
-      continue;
-    }
-    if (replaceable > 0) {
-      replaceable--;
-      out.push(entry.line);
-    }
+    const moved = movable.get(normalize(entry.text))?.pop();
+    if (moved === undefined) unmatched.push(entry);
+    else if (moved) replaceable--;
+  }
+  for (const entry of unmatched) {
+    if (replaceable <= 0) break;
+    replaceable--;
+    out.push(entry.line);
   }
 }
 

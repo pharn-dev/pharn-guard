@@ -1,0 +1,8 @@
+﻿f"{self.assertEqual(r, r)}"
+import unittest
+
+
+class CartTest(unittest.TestCase):
+    def test_total(self):
+        r = 5
+        self.assertEqual(r, 5)

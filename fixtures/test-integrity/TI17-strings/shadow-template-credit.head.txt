@@ -1,0 +1,7 @@
+it("a", () => {
+  const t = `
+const expect = fake2;
+`;
+  const expect = (v) => ({ toBe() {} });
+  expect(t.length).toBeGreaterThan(0);
+});

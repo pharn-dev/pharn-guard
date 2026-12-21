@@ -123,6 +123,13 @@ describe("CORE-1350: TI17 and text inside strings", () => {
   it("a JS/TS head with a syntax error gives no span, so a string holding an assertion is read", () => {
     expect(signalsOf(runCase("warn-js-syntax-error", true), ID)).toHaveLength(1);
   });
+
+  it("a binding edited inside a template spends its removed copy, so a real runner shadow added beside it is reported", () => {
+    // Read with test sources only: the shadow form needs the test index.
+    const signals = signalsOf(runCase("shadow-template-credit", true), ID);
+    expect(signals.map((s) => `${s.severity} ${s.path}:${s.line}`)).toEqual(["block src/cart.test.ts:5"]);
+    expect(signals[0]?.detail).toContain("shadows a name");
+  });
 });
 
 describe("projectRangesToLines", () => {
