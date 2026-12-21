@@ -19,8 +19,6 @@ export interface PackageScripts {
   lines: Map<string, number | null>;
   /** Every string value of each key across every top-level `scripts` object, in source order. */
   entries: Map<string, PackageScriptEntry[]>;
-  /** The key set of each top-level `scripts` object, in source order. */
-  scriptsObjects: Set<string>[];
   /** True when `scripts` appears more than once at top level, or any key repeats inside a `scripts` object. */
   hasDuplicates: boolean;
 }
@@ -30,19 +28,16 @@ const isJsonSpace = (ch: string | undefined) => ch === " " || ch === "\t" || ch 
 interface ScannedScripts {
   lines: Map<string, number | null>;
   entries: Map<string, PackageScriptEntry[]>;
-  scriptsObjects: Set<string>[];
   hasDuplicates: boolean;
 }
 
 /**
  * One linear scan of a well-formed `package.json` text: records the line of each key of the last top-level `scripts`
- * object, every string value and key line across every top-level `scripts` object, each `scripts` object's key set,
- * and whether `scripts` or any member key inside it was repeated. Keys and string values are decoded as JSON does.
+ * object, every string value and key line across every top-level `scripts` object, and whether `scripts` or any member key inside it was repeated. Keys and string values are decoded as JSON does.
  */
 function scanPackageScripts(text: string): ScannedScripts {
   let lines = new Map<string, number | null>();
   const entries = new Map<string, PackageScriptEntry[]>();
-  const scriptsObjects: Set<string>[] = [];
   let currentKeys: Set<string> | null = null;
   let scriptsKeyCount = 0;
   let hasDuplicates = false;
@@ -102,7 +97,6 @@ function scanPackageScripts(text: string): ScannedScripts {
       if (afterScriptsKey && ch === "{" && stack.length === 2) {
         scriptsDepth = 2;
         currentKeys = new Set<string>();
-        scriptsObjects.push(currentKeys);
       }
       afterScriptsKey = false;
       pendingScriptKey = null;
@@ -123,7 +117,7 @@ function scanPackageScripts(text: string): ScannedScripts {
       i++;
     }
   }
-  return { lines, entries, scriptsObjects, hasDuplicates };
+  return { lines, entries, hasDuplicates };
 }
 
 /**
@@ -137,7 +131,7 @@ export function readPackageScripts(text: string): PackageScripts | null {
   if (!read.ok || read.root === null || read.root.type !== "object") return null;
   const values = new Map<string, string>();
   if (!read.root.entries.has("scripts")) {
-    return { values, lines: new Map(), entries: new Map(), scriptsObjects: [], hasDuplicates: false };
+    return { values, lines: new Map(), entries: new Map(), hasDuplicates: false };
   }
   const scanned = scanPackageScripts(text);
   const scripts = read.root.entries.get("scripts")?.value;
@@ -152,7 +146,6 @@ export function readPackageScripts(text: string): PackageScripts | null {
     values,
     lines,
     entries: scanned.entries,
-    scriptsObjects: scanned.scriptsObjects,
     hasDuplicates: scanned.hasDuplicates,
   };
 }

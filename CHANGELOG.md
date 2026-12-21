@@ -28,8 +28,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   or a single-bound same-file `const` holding one) as a conditional skip (`warn`), both when wrapping an existing test
   and when added on a new line (`CORE-1291`; `fixtures/test-integrity/TI03/warn-filtered-loop/`, `docs/LIMITS.md` "What
   TI03 misses").
-- TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json` so a first-key weakening that
-  `node --run` executes is not hidden behind the last key, and TI11 declines to resolve scripts from a `package.json`
+- TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json`, each against the base copy of
+  the same role (the first, which `node --run` runs, and the last, which npm and pnpm run), so a weakening of either is
+  not hidden behind the other, and TI11 declines to resolve scripts from a `package.json`
   with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses").
 
 ## [0.17.0] - 2026-12-20

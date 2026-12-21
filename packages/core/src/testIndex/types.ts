@@ -73,18 +73,18 @@ export interface TestBlock {
   guards: TestAssertionGuard[];
   /**
    * Present when something between the block and its owner can keep it from being declared: an `if` statement
-   * (`"if"`), a loop or table call over a filtered or conditionally-emptied table (`"filtered-loop"`), or a function
-   * that is not a test callback and that nothing in the file calls by name (`"uncalled-function"`). An unfiltered loop,
-   * a `describe` callback and a helper the file calls are not guards. Absent otherwise.
+   * (`"if"`), or a function that is not a test callback and that nothing in the file calls by name
+   * (`"uncalled-function"`). A loop, a `describe` callback and a helper the file calls are not guards. Absent otherwise.
    * The Python index sets only `"if"`: a def or class under an `if` of its module or test class.
    */
   guarded?: TestGuard;
   /**
-   * JS/TS only: for `guarded: "filtered-loop"`, the 1-based line of the `.filter(...)` call or empty/conditional
-   * iterable that guards the block, so TI03 places the finding on that line and merges tests of one loop into one
-   * finding. Absent otherwise.
+   * JS/TS only (CORE-1291): the 1-based lines of the `.filter(...)` calls or empty or conditional iterables of the loops
+   * and table calls over a filtered table between the block and its owner, the block's own `.each`/`.for` table
+   * included, outermost first. Kept apart from `guarded`: TI03 reports a filtered table only where one of these lines
+   * is added, so a filtered loop that was already at the merge base never hides an `if` added later. Absent when none.
    */
-  guardLine?: number;
+  filteredLoops?: number[];
   /**
    * Present, and `true`, when the block's `.each` or `.for` table is an empty array literal: it declares no test. The
    * Python index sets it for a `parametrize` decorator whose argument values are an empty list or tuple literal.
@@ -115,7 +115,7 @@ export interface TestBlock {
 }
 
 /** What sits between a block and its owner and can keep the block from being declared. */
-export type TestGuard = "if" | "uncalled-function" | "filtered-loop";
+export type TestGuard = "if" | "uncalled-function";
 
 /** The callees of the Python mock calls the Python test index records. */
 export const PYTHON_MOCK_CALLEES = [

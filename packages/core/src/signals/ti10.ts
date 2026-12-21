@@ -554,10 +554,32 @@ function scriptsOf(sources: TestSources, file: DiffFile): { base: PackageScripts
   return base === null || head === null ? null : { base, head };
 }
 
+/** One string copy of a script key: its value and its 1-based line, null when the line scan did not find it. */
+interface ScriptCopy {
+  value: string;
+  line: number | null;
+}
+
 /**
- * The signals of two `scripts` objects: the kinds any copy of a head test script has beyond its base values (so a
- * repeated key in `package.json`, which `node --run` reads by its first value while `JSON.parse` takes the last, is
- * checked too), and a removed hook (including when a repeated `scripts` object drops it).
+ * Every string copy of `key` in source order: the copies the line scan recorded, and the value `JSON.parse` keeps (the
+ * last copy) when the scan did not record it, so a key the scan missed is still judged, at a null line.
+ */
+function copiesOf(scripts: PackageScripts, key: string): ScriptCopy[] {
+  const copies: ScriptCopy[] = [...(scripts.entries.get(key) ?? [])];
+  const last = scripts.values.get(key);
+  if (last !== undefined && copies[copies.length - 1]?.value !== last) {
+    copies.push({ value: last, line: scripts.lines.get(key) ?? null });
+  }
+  return copies;
+}
+
+/**
+ * The signals of two `scripts` objects: the kinds a head test script has beyond its base value, and a removed hook.
+ * A repeated key is read by its first copy by `node --run` and by its last by `JSON.parse`, npm and pnpm (CORE-1291),
+ * so each head copy is compared with the base copy of the same role: the first with the first, the last with the last
+ * (a single copy is both, and gives a signal when either comparison does), and a copy in between, which no runner
+ * reads, with every base copy. A hook is removed when the `scripts` object the runners read, the last, lost it:
+ * `node --run` runs no `pretest` or `posttest`.
  */
 function scriptsObjectFindings(
   base: PackageScripts,
@@ -567,31 +589,39 @@ function scriptsObjectFindings(
 ): Array<{ line: number | null; kind: Kind }> {
   const found = new Map<string, { line: number | null; kind: Kind }>();
   const add = (line: number | null, kind: Kind) => found.set(`${line}\0${kind}`, { line, kind });
-  for (const [key, headList] of head.entries) {
+  for (const key of new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
-    const baseList = base.entries.get(key) ?? [];
-    const before = NO_KINDS();
-    for (const entry of baseList) {
-      const read = kindsOf(entry.value, tests, true);
-      for (const kind of read.now) before.now.add(kind);
-      for (const kind of read.old) before.old.add(kind);
+    const baseCopies = copiesOf(base, key);
+    const baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests, true));
+    const baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value));
+    const merged = NO_KINDS();
+    for (const read of baseKinds) {
+      for (const kind of read.now) merged.now.add(kind);
+      for (const kind of read.old) merged.old.add(kind);
     }
-    const baseScopes = baseList.map((entry) => scriptCoverage(entry.value));
-    for (const { value, line } of headList) {
-      const now = kindsOf(value, tests, baseList.length > 0);
+    const headCopies = copiesOf(head, key);
+    headCopies.forEach(({ value, line }, index) => {
+      const roles: number[] = [];
+      if (baseCopies.length > 0 && index === 0) roles.push(0);
+      if (baseCopies.length > 0 && index === headCopies.length - 1) roles.push(baseCopies.length - 1);
+      const befores = roles.length > 0 ? roles.map((at) => baseKinds[at] as KindReadings) : [merged];
+      const now = kindsOf(value, tests, baseCopies.length > 0);
       for (const kind of now.now) {
-        if (!reported(kind, now, before)) continue;
+        if (!befores.some((before) => reported(kind, now, before))) continue;
         if (kind === "pass-with-no-tests" && noTestFiles) continue;
         add(line, kind);
       }
-      if (baseScopes.length > 0 && baseScopes.every((scope) => scriptCoverageNarrowed(scope, scriptCoverage(value)))) {
-        add(line, "coverage-narrowed");
-      }
-    }
+      if (baseScopes.length === 0) return;
+      const scope = scriptCoverage(value);
+      const narrowed =
+        roles.length > 0
+          ? roles.some((at) => scriptCoverageNarrowed(baseScopes[at] as ScriptCoverage, scope))
+          : baseScopes.every((base) => scriptCoverageNarrowed(base, scope));
+      if (narrowed) add(line, "coverage-narrowed");
+    });
   }
   for (const key of ["pretest", "posttest"]) {
-    const dropped = !head.lines.has(key) || head.scriptsObjects.some((keys) => !keys.has(key));
-    if (base.values.has(key) && dropped) add(base.lines.get(key) ?? null, "hook-removed");
+    if (base.values.has(key) && !head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
   }
   return [...found.values()];
 }

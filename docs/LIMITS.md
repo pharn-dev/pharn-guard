@@ -644,16 +644,19 @@ Both readings give one finding per line, the stronger one kept.
   skip, read like `it.skip`; set to any other expression (a variable, a call, a reason string such as node:test's
   `skip: "flaky"`) it is a conditional skip; `false`, other keys (`timeout`, `retry`) and spread properties are
   nothing. An `.each([])` or `.for([])` whose table is an empty array literal is an unconditional skip. A test is
-  guarded, a conditional skip, when an `if` statement, a loop or table call over a filtered or conditionally-emptied
-  table (`for...of`, `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`,
-  `.forEach`/`.map`/`.flatMap` on a `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or
-  ternary `cond ? a : b` loop iterable, or a single-bound same-file `const` holding one, CORE-1291), or a function that
-  is not a test callback and that nothing in the file calls by name, sits between it and the `describe` or test that
-  holds it (or the file); an unfiltered `for` or `for…of` loop (including `rows ?? []`), a `describe` callback, a
-  function passed as an argument or called where it stands, and a helper the file calls are not guards. A `describe`
-  that is guarded, or has an empty table, passes that on to its tests. For `if` and uncalled-function guards, only a
-  test that gains one between the merge base and HEAD is reported; a filtered-table loop is also reported when added on
-  a new line in a modified or added JS/TS test file, while one already present at base and untouched gives nothing new.
+  guarded, a conditional skip, when an `if` statement, or a function that is not a test callback and that nothing in
+  the file calls by name, sits between it and the `describe` or test that holds it (or the file); a `for` or `for…of`
+  loop, a `describe` callback, a function passed as an argument or called where it stands, and a helper the file calls
+  are not guards. A `describe` that is guarded, or has an empty table, passes that on to its tests. Only a test that
+  gains one of these between the merge base and HEAD is reported; one it already had at base gives nothing new. A JS/TS
+  test registered in a loop or table call over a filtered or conditionally-emptied table (`for...of`,
+  `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`, `.forEach`/`.map`/`.flatMap` on a
+  `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or ternary `cond ? a : b` loop
+  iterable, or a single-bound same-file `const` holding one; not `rows ?? []`) is a conditional skip too (CORE-1291),
+  but it is not a guard: it is reported at an added filter line around the test, the innermost first, and for a test
+  that is new in a modified or added file also when the test's line or the line of the block in the loop is added. A
+  filtered loop already at the merge base that the change leaves alone gives nothing, and it does not hide an `if`
+  the test gains inside it. A test already skipped at base gives nothing new for a filter added around it.
   Still missed: an `if (...) continue;` inside a loop body, a filter hidden inside a helper function or another file,
   "a function nobody calls" is judged within the file only, and by name: a function counts as
   called when its name appears anywhere else in the file (a call, a value passed on, a property or a variable of the
@@ -1465,8 +1468,11 @@ the text and never runs or imports it.
 ### What TI10 misses
 
 TI10 compares the `scripts` objects of a modified or renamed `package.json` when both its text at the merge base and
-its text at `HEAD` are in the test sources and parse as JSON (checking every copy of a repeated `scripts` or script key
-so a first-key weakening that `node --run` executes is not hidden behind the last key, CORE-1291). Otherwise (no test sources, a side unavailable, a text
+its text at `HEAD` are in the test sources and parse as JSON. A repeated `scripts` or script key is read by its first
+copy by `node --run` and by its last by `JSON.parse`, npm and pnpm, so each copy of a head test script is compared with
+the base copy of the same role, first with first and last with last, and a copy in between with every base copy; a
+`pretest` or `posttest` is removed only when the last `scripts` object lost it, since `node --run` runs neither
+(CORE-1291). Otherwise (no test sources, a side unavailable, a text
 dropped as too large, or text that is not JSON) it reads the added and removed lines of the diff, with no context lines
 and no JSON parser.
 

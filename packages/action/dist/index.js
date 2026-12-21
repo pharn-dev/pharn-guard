@@ -28198,7 +28198,6 @@ var isJsonSpace = (ch) => ch === " " || ch === "	" || ch === "\n" || ch === "\r"
 function scanPackageScripts(text) {
   let lines = /* @__PURE__ */ new Map();
   const entries = /* @__PURE__ */ new Map();
-  const scriptsObjects = [];
   let currentKeys = null;
   let scriptsKeyCount = 0;
   let hasDuplicates = false;
@@ -28257,7 +28256,6 @@ function scanPackageScripts(text) {
       if (afterScriptsKey && ch === "{" && stack.length === 2) {
         scriptsDepth = 2;
         currentKeys = /* @__PURE__ */ new Set();
-        scriptsObjects.push(currentKeys);
       }
       afterScriptsKey = false;
       pendingScriptKey = null;
@@ -28278,14 +28276,14 @@ function scanPackageScripts(text) {
       i++;
     }
   }
-  return { lines, entries, scriptsObjects, hasDuplicates };
+  return { lines, entries, hasDuplicates };
 }
 function readPackageScripts(text) {
   const read2 = readJson(text);
   if (!read2.ok || read2.root === null || read2.root.type !== "object") return null;
   const values = /* @__PURE__ */ new Map();
   if (!read2.root.entries.has("scripts")) {
-    return { values, lines: /* @__PURE__ */ new Map(), entries: /* @__PURE__ */ new Map(), scriptsObjects: [], hasDuplicates: false };
+    return { values, lines: /* @__PURE__ */ new Map(), entries: /* @__PURE__ */ new Map(), hasDuplicates: false };
   }
   const scanned = scanPackageScripts(text);
   const scripts = read2.root.entries.get("scripts")?.value;
@@ -28300,7 +28298,6 @@ function readPackageScripts(text) {
     values,
     lines,
     entries: scanned.entries,
-    scriptsObjects: scanned.scriptsObjects,
     hasDuplicates: scanned.hasDuplicates
   };
 }
@@ -28943,34 +28940,47 @@ function scriptsOf(sources, file) {
   const head = readPackageScripts(headText);
   return base === null || head === null ? null : { base, head };
 }
+function copiesOf(scripts, key) {
+  const copies = [...scripts.entries.get(key) ?? []];
+  const last = scripts.values.get(key);
+  if (last !== void 0 && copies[copies.length - 1]?.value !== last) {
+    copies.push({ value: last, line: scripts.lines.get(key) ?? null });
+  }
+  return copies;
+}
 function scriptsObjectFindings(base, head, noTestFiles, tests2) {
   const found2 = /* @__PURE__ */ new Map();
   const add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind });
-  for (const [key, headList] of head.entries) {
+  for (const key of /* @__PURE__ */ new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
-    const baseList = base.entries.get(key) ?? [];
-    const before = NO_KINDS();
-    for (const entry of baseList) {
-      const read2 = kindsOf(entry.value, tests2, true);
-      for (const kind of read2.now) before.now.add(kind);
-      for (const kind of read2.old) before.old.add(kind);
+    const baseCopies = copiesOf(base, key);
+    const baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests2, true));
+    const baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value));
+    const merged = NO_KINDS();
+    for (const read2 of baseKinds) {
+      for (const kind of read2.now) merged.now.add(kind);
+      for (const kind of read2.old) merged.old.add(kind);
     }
-    const baseScopes = baseList.map((entry) => scriptCoverage(entry.value));
-    for (const { value, line } of headList) {
-      const now = kindsOf(value, tests2, baseList.length > 0);
+    const headCopies = copiesOf(head, key);
+    headCopies.forEach(({ value, line }, index) => {
+      const roles = [];
+      if (baseCopies.length > 0 && index === 0) roles.push(0);
+      if (baseCopies.length > 0 && index === headCopies.length - 1) roles.push(baseCopies.length - 1);
+      const befores = roles.length > 0 ? roles.map((at) => baseKinds[at]) : [merged];
+      const now = kindsOf(value, tests2, baseCopies.length > 0);
       for (const kind of now.now) {
-        if (!reported(kind, now, before)) continue;
+        if (!befores.some((before) => reported(kind, now, before))) continue;
         if (kind === "pass-with-no-tests" && noTestFiles) continue;
         add(line, kind);
       }
-      if (baseScopes.length > 0 && baseScopes.every((scope) => scriptCoverageNarrowed(scope, scriptCoverage(value)))) {
-        add(line, "coverage-narrowed");
-      }
-    }
+      if (baseScopes.length === 0) return;
+      const scope = scriptCoverage(value);
+      const narrowed2 = roles.length > 0 ? roles.some((at) => scriptCoverageNarrowed(baseScopes[at], scope)) : baseScopes.every((base2) => scriptCoverageNarrowed(base2, scope));
+      if (narrowed2) add(line, "coverage-narrowed");
+    });
   }
   for (const key of ["pretest", "posttest"]) {
-    const dropped = !head.lines.has(key) || head.scriptsObjects.some((keys) => !keys.has(key));
-    if (base.values.has(key) && dropped) add(base.lines.get(key) ?? null, "hook-removed");
+    if (base.values.has(key) && !head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
   }
   return [...found2.values()];
 }
@@ -45912,11 +45922,18 @@ function importSpecifier(node) {
 // ../core/src/testIndex/walk.ts
 function extend(trail, inIf, name, filteredLoopLine = null) {
   const up = trail?.functions ?? null;
+  const filters = trail?.filters ?? null;
   return {
     inIf: inIf || trail?.inIf === true,
-    filteredLoopLine: trail?.filteredLoopLine ?? filteredLoopLine,
+    filters: filteredLoopLine === null ? filters : { line: filteredLoopLine, up: filters },
     functions: name === null ? up : { name, up }
   };
+}
+function filterLines(link2) {
+  if (link2 === null) return null;
+  const lines = [];
+  for (let at = link2; at !== null; at = at.up) lines.push(at.line);
+  return lines.reverse();
 }
 function anyUncalled(link2, counts2) {
   const pending = [];
@@ -46072,7 +46089,7 @@ function walkTestFile(sourceFile, aliases) {
           assertions: [],
           guards: [],
           guarded: null,
-          guardLine: null,
+          filteredLoops: null,
           emptyTable: found2.emptyTable,
           bodySkip: found2.kind === "test" && callbackFunction !== null ? bodySkipLine(
             callbackFunction,
@@ -46127,12 +46144,9 @@ function walkTestFile(sourceFile, aliases) {
     }
   }
   for (const [draft, trail] of trails) {
-    if (trail.filteredLoopLine !== null) {
-      draft.guarded = "filtered-loop";
-      draft.guardLine = trail.filteredLoopLine;
-    } else if (trail.inIf) {
-      draft.guarded = "if";
-    } else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
+    draft.filteredLoops = filterLines(trail.filters);
+    if (trail.inIf) draft.guarded = "if";
+    else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
       draft.guarded = "uncalled-function";
     }
   }
@@ -46166,7 +46180,7 @@ function buildBlocks(text, walked) {
       assertions: d.assertions,
       guards: d.guards,
       ...d.guarded === null ? {} : { guarded: d.guarded },
-      ...d.guardLine === null ? {} : { guardLine: d.guardLine },
+      ...d.filteredLoops === null ? {} : { filteredLoops: d.filteredLoops },
       ...d.emptyTable ? { emptyTable: true } : {},
       ...d.bodySkip === null ? {} : { bodySkip: d.bodySkip }
     };
@@ -48466,9 +48480,6 @@ function detectTI03Pairs(input) {
       return at < lines.length && lines[at] === line;
     };
     let best = isAdded(carrier.line) ? carrier.line : null;
-    if (target === CONDITIONAL && carrier.guardLine !== void 0 && isAdded(carrier.guardLine)) {
-      return carrier.guardLine;
-    }
     const text = headView.lines;
     if (!headView.python || text === null) return best;
     const take = (line) => {
@@ -48565,6 +48576,22 @@ function detectTI03Pairs(input) {
     const at = lowerBound(lines, line);
     return at < lines.length && lines[at] === line;
   };
+  const chainOf = (headView, test2) => {
+    const chain = [test2];
+    for (let at = innermost(headView, test2); at !== -1; at = headView.parent[at]) {
+      chain.push(headView.groups[at]);
+    }
+    return chain;
+  };
+  const addedFilter = (path, chain) => {
+    for (const block of chain) {
+      const lines = block.filteredLoops ?? [];
+      for (let k = lines.length - 1; k >= 0; k--) {
+        if (isAddedLine(path, lines[k])) return lines[k];
+      }
+    }
+    return null;
+  };
   const judgedHeads = /* @__PURE__ */ new Set();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     judgedHeads.add(pair.head);
@@ -48582,22 +48609,19 @@ function detectTI03Pairs(input) {
         findings.push({ path: file.headPath, line, category: "body-adds" });
       }
       if (judgedHeads.has(test2) || effective(headView, test2) === UNCONDITIONAL) continue;
-      const chain = [test2];
-      for (let at = innermost(headView, test2); at !== -1; at = headView.parent[at]) {
-        chain.push(headView.groups[at]);
-      }
-      const carrier = chain.find((block) => block.guarded === "filtered-loop" && block.guardLine !== void 0);
-      if (carrier === void 0 || carrier.guardLine === void 0) continue;
-      const filterAdded = isAddedLine(file.headPath, carrier.guardLine);
-      if (!filterAdded && !isAddedLine(file.headPath, test2.line) && !isAddedLine(file.headPath, carrier.line)) {
-        continue;
-      }
-      findings.push({
-        path: file.headPath,
-        line: filterAdded ? carrier.guardLine : isAddedLine(file.headPath, carrier.line) ? carrier.line : test2.line,
-        category: "conditional"
-      });
+      const chain = chainOf(headView, test2);
+      const carrier = chain.find((block) => block.filteredLoops !== void 0);
+      if (carrier === void 0) continue;
+      const site = addedFilter(file.headPath, chain) ?? (isAddedLine(file.headPath, carrier.line) ? carrier.line : isAddedLine(file.headPath, test2.line) ? test2.line : null);
+      if (site !== null) findings.push({ path: file.headPath, line: site, category: "conditional" });
     }
+  }
+  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
+    const headView = view("head", pair.headPath);
+    if (effective(headView, pair.head) !== NONE) continue;
+    if (effective(view("base", pair.basePath), pair.base) !== NONE) continue;
+    const line = addedFilter(pair.headPath, chainOf(headView, pair.head));
+    if (line !== null) findings.push({ path: pair.headPath, line, category: "conditional" });
   }
   return findings;
 }
@@ -53198,15 +53222,15 @@ function detectTI11Filters(diff, mode, sources) {
       continue;
     }
     if (baseFilters !== null) {
-      const filterLines = /* @__PURE__ */ new Set();
+      const filterLines2 = /* @__PURE__ */ new Set();
       for (const trigger of TRIGGERS2) {
         for (const filter of baseFilters[trigger]) {
-          filterLines.add(filter.keyLine);
-          for (const line of filter.itemLines) filterLines.add(line);
+          filterLines2.add(filter.keyLine);
+          for (const line of filter.itemLines) filterLines2.add(line);
         }
       }
       const removed = (file.hunks ?? []).flatMap((hunk) => hunk.removed).sort((a, b) => a.line - b.line);
-      const lost = removed.find((entry) => filterLines.has(entry.line));
+      const lost = removed.find((entry) => filterLines2.has(entry.line));
       if (lost !== void 0) emit(lost.line, FALLBACK);
     }
   }

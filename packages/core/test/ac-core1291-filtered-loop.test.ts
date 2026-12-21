@@ -261,7 +261,90 @@ describe("CORE-1291: TI03 reports tests registered in loops over filtered tables
     expect(indexed.parsed).toBe(true);
     if (indexed.parsed) {
       expect(indexed.tests[0]?.guarded).toBeUndefined();
+      expect(indexed.tests[0]?.filteredLoops).toBeUndefined();
     }
     expect(ti03Of(runCheck({ path: "src/shadow.test.ts", head }))).toEqual([]);
+  });
+
+  /** Base and head of one test in a loop over `iterable`; the head wraps the test in `if (!process.env.CI)`. */
+  const ifAdded = (iterable: string) => {
+    const base = [
+      'const rows = [{ name: "a", on: true }];',
+      `for (const r of ${iterable}) {`,
+      '  test("a", () => { expect(r.on).toBe(true); });',
+      "}",
+      "",
+    ].join("\n");
+    const head = base.replace('  test("a"', '  if (!process.env.CI) test("a"');
+    const diff = [
+      "diff --git a/src/a.test.ts b/src/a.test.ts",
+      "--- a/src/a.test.ts",
+      "+++ b/src/a.test.ts",
+      "@@ -3 +3 @@",
+      '-  test("a", () => { expect(r.on).toBe(true); });',
+      '+  if (!process.env.CI) test("a", () => { expect(r.on).toBe(true); });',
+      "",
+    ].join("\n");
+    return ti03Of(runCheck({ path: "src/a.test.ts", base, head, diff }));
+  };
+
+  it.each(["rows", "rows.filter((r) => r.on)"])(
+    "an if added around a test in an existing loop over %s is still a conditional skip (review of #447)",
+    (iterable) => {
+      const signals = ifAdded(iterable);
+      expect(signals).toHaveLength(1);
+      expect(signals[0]?.line).toBe(3);
+      expect(signals[0]?.severity).toBe("warn");
+      expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+    },
+  );
+
+  it("a changed filter of an existing filtered loop is a conditional skip at the filter line", () => {
+    const base = [
+      'const rows = [{ name: "a", on: true }];',
+      "for (const r of rows.filter((x) => x.on)) {",
+      "  test(r.name, () => { expect(r.on).toBe(true); });",
+      "}",
+      "",
+    ].join("\n");
+    const head = base.replace("rows.filter((x) => x.on)", "rows.filter(() => false)");
+    const diff = [
+      "diff --git a/src/c.test.ts b/src/c.test.ts",
+      "--- a/src/c.test.ts",
+      "+++ b/src/c.test.ts",
+      "@@ -2 +2 @@",
+      "-for (const r of rows.filter((x) => x.on)) {",
+      "+for (const r of rows.filter(() => false)) {",
+      "",
+    ].join("\n");
+    const signals = ti03Of(runCheck({ path: "src/c.test.ts", base, head, diff }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(2);
+    expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+  });
+
+  it("an added filter inside an existing filtered loop is reported at the inner filter line", () => {
+    const base = [
+      'const groups = [{ on: true, rows: [{ name: "a" }] }];',
+      "for (const g of groups.filter((x) => x.on)) {",
+      "  for (const r of g.rows) {",
+      "    test(r.name, () => { expect(r).toBeTruthy(); });",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    const head = base.replace("for (const r of g.rows)", "for (const r of g.rows.filter(() => false))");
+    const diff = [
+      "diff --git a/src/n.test.ts b/src/n.test.ts",
+      "--- a/src/n.test.ts",
+      "+++ b/src/n.test.ts",
+      "@@ -3 +3 @@",
+      "-  for (const r of g.rows) {",
+      "+  for (const r of g.rows.filter(() => false)) {",
+      "",
+    ].join("\n");
+    const signals = ti03Of(runCheck({ path: "src/n.test.ts", base, head, diff }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(3);
   });
 });

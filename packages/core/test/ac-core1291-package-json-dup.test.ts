@@ -54,7 +54,7 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
     expect(report.verdict).toBe("fail");
   });
 
-  it("reports TI10 block when a repeated top-level scripts object weakens test or drops pretest", () => {
+  it("reports TI10 block when the first of two top-level scripts objects weakens test, and no hook-removed while the last keeps pretest", () => {
     const base = '{\n  "scripts": {\n    "pretest": "pnpm lint",\n    "test": "vitest run --coverage"\n  }\n}\n';
     const head = [
       "{",
@@ -71,10 +71,66 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
 
     const report = runPackageJsonCheck(base, head);
     const ti10 = (report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10");
-    expect(ti10.length).toBeGreaterThanOrEqual(2);
+    expect(ti10.length).toBeGreaterThanOrEqual(1);
     expect(ti10.every((s) => s.severity === "block")).toBe(true);
     expect(ti10.some((s) => s.line === 3 && s.detail.includes("successful exit status"))).toBe(true);
-    expect(ti10.some((s) => s.detail.includes("before or after the tests was removed"))).toBe(true);
+    // The last `scripts` object, the one npm and pnpm read, keeps `pretest`, and `node --run` runs no hooks.
+    expect(ti10.some((s) => s.detail.includes("before or after the tests was removed"))).toBe(false);
+    expect(report.verdict).toBe("fail");
+  });
+
+  it("reports hook-removed when the last of two top-level scripts objects drops pretest", () => {
+    const base = '{\n  "scripts": {\n    "pretest": "pnpm lint",\n    "test": "vitest run"\n  }\n}\n';
+    const head = [
+      "{",
+      '  "scripts": {',
+      '    "pretest": "pnpm lint",',
+      '    "test": "vitest run"',
+      "  },",
+      '  "scripts": {',
+      '    "test": "vitest run"',
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+
+    const ti10 = (runPackageJsonCheck(base, head).testIntegrity?.signals ?? []).filter((s) => s.id === "TI10");
+    expect(ti10).toHaveLength(1);
+    expect(ti10[0]?.severity).toBe("block");
+    expect(ti10[0]?.line).toBe(3);
+    expect(ti10[0]?.detail).toContain("before or after the tests was removed");
+  });
+
+  it("gives no TI10 signal when a package.json that already held two scripts objects only bumps its version", () => {
+    const at = (version: string) =>
+      [
+        "{",
+        `  "version": "${version}",`,
+        '  "scripts": {',
+        '    "test": "vitest run"',
+        "  },",
+        '  "scripts": {',
+        '    "pretest": "pnpm lint",',
+        '    "test": "vitest run"',
+        "  }",
+        "}",
+        "",
+      ].join("\n");
+
+    const report = runPackageJsonCheck(at("1.0.0"), at("1.0.1"));
+    expect((report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10")).toEqual([]);
+    expect(report.verdict).not.toBe("fail");
+  });
+
+  it("reports TI10 block when a weak first copy at base is kept and the strong last copy is removed", () => {
+    const base = '{\n  "scripts": {\n    "test": "exit 0",\n    "test": "vitest run"\n  }\n}\n';
+    const head = '{\n  "scripts": {\n    "test": "exit 0"\n  }\n}\n';
+
+    const report = runPackageJsonCheck(base, head);
+    const ti10 = (report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10");
+    expect(
+      ti10.some((s) => s.severity === "block" && s.line === 3 && s.detail.includes("successful exit status")),
+    ).toBe(true);
     expect(report.verdict).toBe("fail");
   });
 

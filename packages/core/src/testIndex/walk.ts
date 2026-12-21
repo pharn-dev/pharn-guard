@@ -39,8 +39,8 @@ export interface BlockDraft {
   guards: TestAssertionGuard[];
   /** What sits between the block and its owner, worked out once the whole file is walked; `null` for nothing. */
   guarded: TestGuard | null;
-  /** For `guarded: "filtered-loop"`, the 1-based line of the `.filter(...)` or empty/conditional iterable; else `null`. */
-  guardLine: number | null;
+  /** The filter lines of the filtered loops and tables around the block, outermost first (`TestBlock.filteredLoops`). */
+  filteredLoops: number[] | null;
   emptyTable: boolean;
   /** The line of an unconditional skip call at the top of a test callback's body, else `null`. */
   bodySkip: number | null;
@@ -54,10 +54,19 @@ interface FunctionLink {
   uncalled?: boolean;
 }
 
-/** The `if` statements, filtered loops and named functions passed between a node and its owner (see `TestBlock.guarded`). */
+/** A filtered loop or table passed between a node and its owner, innermost first; the tail is shared. */
+interface FilterLink {
+  line: number;
+  up: FilterLink | null;
+}
+
+/**
+ * The `if` statements and named functions passed between a node and its owner (see `TestBlock.guarded`), and the
+ * filtered loops (see `TestBlock.filteredLoops`), which are not guards.
+ */
 interface GuardTrail {
   inIf: boolean;
-  filteredLoopLine: number | null;
+  filters: FilterLink | null;
   functions: FunctionLink | null;
 }
 
@@ -102,11 +111,20 @@ function extend(
   filteredLoopLine: number | null = null,
 ): GuardTrail {
   const up = trail?.functions ?? null;
+  const filters = trail?.filters ?? null;
   return {
     inIf: inIf || trail?.inIf === true,
-    filteredLoopLine: trail?.filteredLoopLine ?? filteredLoopLine,
+    filters: filteredLoopLine === null ? filters : { line: filteredLoopLine, up: filters },
     functions: name === null ? up : { name, up },
   };
+}
+
+/** The lines of a filter chain, outermost first. */
+function filterLines(link: FilterLink | null): number[] | null {
+  if (link === null) return null;
+  const lines: number[] = [];
+  for (let at: FilterLink | null = link; at !== null; at = at.up) lines.push(at.line);
+  return lines.reverse();
 }
 
 /** Whether any function of the chain is named only once in the file (by its own declaration). Each link is judged once. */
@@ -283,7 +301,7 @@ export function walkTestFile(
           assertions: [],
           guards: [],
           guarded: null,
-          guardLine: null,
+          filteredLoops: null,
           emptyTable: found.emptyTable,
           bodySkip:
             found.kind === "test" && callbackFunction !== null
@@ -360,12 +378,9 @@ export function walkTestFile(
     }
   }
   for (const [draft, trail] of trails) {
-    if (trail.filteredLoopLine !== null) {
-      draft.guarded = "filtered-loop";
-      draft.guardLine = trail.filteredLoopLine;
-    } else if (trail.inIf) {
-      draft.guarded = "if";
-    } else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
+    draft.filteredLoops = filterLines(trail.filters);
+    if (trail.inIf) draft.guarded = "if";
+    else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
       draft.guarded = "uncalled-function";
     }
   }
