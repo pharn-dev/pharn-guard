@@ -1,0 +1,8 @@
+import { expect, it } from "vitest";
+
+const helpers = { expect: (v: number) => ({ toBe(_: number) {} }) };
+
+it("adds", () => {
+  const { expect } = helpers; // shadow
+  expect(1).toBe(1);
+});

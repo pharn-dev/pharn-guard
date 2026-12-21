@@ -1,0 +1,8 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -11 +11,2 @@ function reg(r: { name: string; on: boolean }) {
+-for (const r of rows) reg(r);
++for (const r of rows.filter((x) => x.on)) reg(r);
++export const helpers = [String(reg)];

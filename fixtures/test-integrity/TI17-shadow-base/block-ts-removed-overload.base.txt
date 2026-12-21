@@ -1,0 +1,7 @@
+import { assert, it } from "vitest";
+
+it("adds", async () => {
+  function assert(v: number): void;
+  function assert(v: unknown): void {}
+  assert(1);
+});

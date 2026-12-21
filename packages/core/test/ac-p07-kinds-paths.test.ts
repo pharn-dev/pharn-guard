@@ -15,6 +15,7 @@ describe("org policy rule P07: instruction kinds, scopes and the paths it reads"
       "claude-md",
       "claude-local-md",
       "agents-md",
+      "agents-override-md",
       "gemini-md",
       "goosehints",
       "cursor-rules",
@@ -46,6 +47,7 @@ describe("org policy rule P07: instruction kinds, scopes and the paths it reads"
     }
     for (const path of [
       "packages/web/AGENTS.md",
+      "packages/web/AGENTS.override.md",
       "packages/web/.cursor/rules/a.mdc",
       "packages/web/.claude/rules/b.md",
     ]) {

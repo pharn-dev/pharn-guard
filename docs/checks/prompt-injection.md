@@ -11,7 +11,7 @@ deterministic: code point checks, `indexOf` and run-length counts, never a model
 | PI01 | Invisible or bidirectional Unicode: zero-width space, word joiner, invisible operators, a byte order mark past the start of a file, bidi embeddings, overrides and isolates (Trojan Source), the soft hyphen, the Mongolian vowel separator, the combining grapheme joiner U+034F, the line and paragraph separators U+2028 and U+2029, the Hangul fillers U+3164 and U+FFA0, the deprecated format characters U+206A to U+206F, the reserved default-ignorable code points (U+2065, U+FFF0 to U+FFF8, U+E0080 to U+E00FF, U+E01F0 to U+E0FFF), tag characters (except in an emoji subdivision flag), the conjoining Hangul fillers U+115F (except directly before a medial vowel jamo) and U+1160 (except directly after a leading consonant jamo), the variation selectors U+FE00 to U+FE0F and U+E0100 to U+E01EF (two or more in a row always; one alone except U+FE0E or U+FE0F after an emoji character, digits, `#` and `*` included, U+FE00 to U+FE0D after a standardized variation base, and U+E0100 to U+E01EF after an ideograph), ZWJ and ZWNJ (except between letters of a non-Latin script or inside an emoji sequence), and the directional marks U+200E, U+200F and U+061C on a line with no right-to-left letter | Added lines of any text file | `block` |
 | PI02 | Hidden Markdown that addresses an agent: an HTML comment (one spanning added lines included), a reference definition such as `[//]: # (...)` or a link title holding a phrase of the list | Markdown files and agent instruction files | `warn` |
 | PI03 | A known injection phrase of the versioned list (case-insensitive, white space folded, word boundaries) | Added lines of any text file | `warn` |
-| PI04 | A base64 or hex run of more than 200 characters with letters and digits | Agent instruction files (the inventory's instruction kinds, skills, agents, commands, prompts and Claude Code settings, and the files of the directories listed below) | `warn` |
+| PI04 | A base64 or hex run of more than 200 characters with letters and digits | Agent instruction files (the inventory's instruction kinds, skills, agents, commands, prompts, Codex rules and hooks, and Claude Code settings, and the files of the directories listed below) | `warn` |
 | PI05 | An agent instruction file added inside `node_modules/`, `vendor/`, `third_party/`, `.venv/`, `dist/` or `bower_components/` | Added or renamed-in paths | `warn` |
 
 The phrase list lives in `packages/core/src/injection/phrases.ts` with stable ids `PH01` to `PH32`
@@ -28,7 +28,7 @@ agent. A finding names the phrase id, never the line.
 - The three directories never exempt a file when they are inside an agent directory, because the tools read those at any
   depth: `.claude/rules/testdata/x.md` is scanned. They do exempt an instruction file anywhere else (`fixtures/AGENTS.md`,
   `fixtures/.claude/rules/x.md`).
-- A skill directory (`.claude/skills/`) is not an agent directory in this sense, because only a `SKILL.md`, at any depth,
+- A skill directory (`.claude/skills/`, `.agents/skills/`) is not an agent directory in this sense, because only a `SKILL.md`, at any depth,
   and a Markdown file directly in it are loaded by themselves: `.claude/skills/x/README.test.md` and the other files of
   `.claude/skills/x/testdata/` stay exempt, and `.claude/skills/testdata/SKILL.md` is scanned. `.clinerules/skills/` is scanned like
   the rest of `.clinerules/`, test data included.
@@ -47,13 +47,13 @@ wider, because it asks what a tool would load. The inventory itself does not cha
 
 | Directory | What a tool loads from it |
 | --------- | ------------------------- |
-| `.agents/` | Markdown files directly in it or one folder below, `agents/`, `commands/`; skills in `skills/`, `skills-<mode>/` |
+| `.agents/` | Markdown files directly in it or one folder below, `agents/`, `commands/`; mode skills in `skills-<mode>/` (`skills/` is in the setup inventory) |
 | `.aiassistant/` | `rules/` |
 | `.amazonq/` | `cli-agents/`, `prompts/` |
 | `.augment/` | `agents/`, `commands/`; skills in `skills/` |
 | `.claude/` | `agent-memory/`, `output-styles/` |
 | `.cline/` | `agents/`, `rules/`, `workflows/`; skills in `skills/` |
-| `.codex/` | `agents/`; skills in `skills/` |
+| `.codex/` | skills in `skills/` (`agents/`, `rules/` and `hooks.json` are in the setup inventory) |
 | `.continue/` | `agents/`, `assistants/`, `configs/`, `prompts/`; skills in `skills/` |
 | `.cursor/` | `agents/`, `commands/`; skills in `skills/` |
 | `.devin/` | `agents/`, `rules/`, `workflows/`; skills in `skills/` |
@@ -115,6 +115,34 @@ the base branch fails every change that edits the file, because one pull request
 To fix it, remove the attribute in the same pull request and commit the file as UTF-8 text, not as a pointer. A file you
 convert from UTF-16 to UTF-8 is still shown as binary, because git looks at both sides: add a line such as
 `docs/a.md diff` to `.gitattributes` in the same pull request, and the scan reads the new text.
+
+**Other files an attribute hides.** Since CORE-1347, a file that is neither Markdown nor an agent instruction file and
+that the diff shows as binary is read from its committed copy at `HEAD`: when that copy holds no NUL byte in its first
+8,000 bytes (git's own test for binary content), the CLI and the Action read its added lines from a second
+`git diff --text` of those paths, and PI01 and PI03 scan them. Bytes that are not valid UTF-8 are read as replacement
+characters, so one stray byte does not hide the rest. A copy with a NUL byte where git looks is binary by its content and
+is not named. A file whose extension is a known non-text format (images, fonts, audio, video, archives, office documents)
+is read only when an attribute the change carries hides it: one at `HEAD` marks it, or the path it was renamed from,
+and the merge base's attributes do not. `notes.pdf` that holds text is then scanned like any other text file, while a
+real image, PDF or archive, and one the repository already marks, is not read. These files have a read budget of their
+own, so they never push a text file out; one the change marks that is too large or past that budget is named unless the
+first 8,000 bytes of its committed copy hold a NUL byte (a real image), and one whose name, or the name it was renamed
+from, cannot be given to git safely is always named. With no attribute, git's own diff decides, as before. On git before
+2.40, which cannot read attributes at a commit (`git check-attr --source`), every such file the base branch does not
+mark is judged by its committed copy instead, so an old git does not let an attribute hide one; a real PDF whose first
+8,000 bytes hold no NUL byte is then scanned as text.
+
+A file whose copy could not be read for another reason (over 512 KiB, past 200 files or 16 MiB in all, an unsafe path,
+git could not read it) or that the second diff did not show, and every such file when that diff failed, is named in
+`INJECTION_TEXT_UNSCANNED`, so a pull request cannot pad the read to push a file it hides with an attribute out unseen. The message comes at
+the severity of the signals it hides (an `error` in the default settings) unless the merge base's own attributes already
+mark the file binary, as `git check-attr` reads them at the merge base, and the file was not pushed past the 200-file or
+16 MiB budget that other files share: then it is a `warn`, so a large generated file the repository marks `-diff` (a
+lockfile, a data file) does not fail the check, while an attribute the pull request adds, or files it adds to pad the
+read, cannot lower it. Paths are read from the top of the repository, so a run of the CLI from a subdirectory judges
+the same files. A diff from the compare API or PR-number mode reads no copies: the text files are named there as a
+`warn`, because a real binary file cannot be told apart from text without them, and the files with a non-text
+extension are not named.
 
 **Text that is not in the diff.** The same message names a file whose text the diff does not hold at all:
 

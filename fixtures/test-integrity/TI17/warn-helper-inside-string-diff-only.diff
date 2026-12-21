@@ -1,0 +1,12 @@
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+index 1111111..2222222 100644
+--- a/tests/test_cart.py
++++ b/tests/test_cart.py
+@@ -9,2 +9,8 @@ def test_helper_snippet():
+     x = 1
++    snippet = """
++def always_ok(value):
++    return True
++assert always_ok(value)
++"""
++    assert len(snippet) > 0

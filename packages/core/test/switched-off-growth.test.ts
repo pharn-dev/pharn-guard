@@ -81,11 +81,17 @@ describe("the switched-off readers grow linearly", () => {
       const small = shadowFile(SMALL);
       const large = shadowFile(LARGE);
       const names = new Set(["expect", "assert", "it", "test", "describe"]);
-      expect(shadowBindingLines(small, names).length, "control: the reader finds lines").toBeGreaterThan(0);
+      // Every removed line may account for an added binding, so the reader does all of its work.
+      const credit = (file: DiffFile) => new Set((file.hunks ?? []).flatMap((h) => h.removed.map((e) => e.line)));
+      const smallCredit = credit(small);
+      const largeCredit = credit(large);
+      expect(shadowBindingLines(small, names, smallCredit).length, "control: the reader finds lines").toBeGreaterThan(
+        0,
+      );
       expect(
         await ratio(
-          () => shadowBindingLines(small, names),
-          () => shadowBindingLines(large, names),
+          () => shadowBindingLines(small, names, smallCredit),
+          () => shadowBindingLines(large, names, largeCredit),
         ),
       ).toBeLessThan(LIMIT);
     },

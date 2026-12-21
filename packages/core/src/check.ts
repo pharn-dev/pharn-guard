@@ -89,6 +89,7 @@ import { detectTI13 } from "./signals/ti13.js";
 import { detectTI14 } from "./signals/ti14.js";
 import { detectTI16 } from "./signals/ti16.js";
 import { detectTI17 } from "./signals/ti17.js";
+import { parseTsPathAliases } from "./signals/tsPathAliases.js";
 import { splitVendoredFiles } from "./signals/vendoredFiles.js";
 import { type SwapCheckInput, swapCheckMessages } from "./swap/messages.js";
 import { deletedTestFiles } from "./testFiles.js";
@@ -241,8 +242,8 @@ export interface CheckInput {
    * `pythonTestIndex`). A file already unreadable at the merge base for another reason, a drop that hit both sides, and
    * an added JS/TS test file stay a warning. A renamed file whose new path is a test file and whose old path is not one
    * counts as an added test file. A modified or added JS/TS or Python test file whose diff entry git shows as binary is
-   * named with the reason `binary` even with no sources for it (a modified one is an error in mode `block` whatever the
-   * merge base held, an added one a warning); it is still compared when both its sides index. It also holds the
+   * named with the reason `binary` even with no sources for it (both modified and added fail closed as an error in mode
+   * `block` whatever the merge base held, CORE-50 / CORE-1347); it is still compared when both its sides index. It also holds the
    * copies of the changed workflow files, for TI11's path-filter rule, read with a budget of their own. That read also
    * carries the root `package.json` at HEAD, for TI11's in-place rule (a test command respelled in place). TI02's
    * subject-gone rule reads the test files' imports and the removed tests' calls from it, beside `subjectSources`.
@@ -290,6 +291,13 @@ export interface CheckInput {
    */
   baseGitattributes?: string | undefined;
   /**
+   * The text of the root `tsconfig.json` at the merge base, read by the adapters (never at `HEAD` or in the working
+   * tree, so a change cannot steer TI12 through its own config). Used by TI12 alone to resolve `compilerOptions.paths`
+   * aliases; never reported or logged. Absent means that copy was not read, is not there or could not be read: TI12
+   * then resolves no path alias.
+   */
+  baseTsconfig?: string | undefined;
+  /**
    * The tracked symbolic links and submodules at HEAD (`parseLsTreeLinks` of the same `git ls-tree` as `repoFileBytes`),
    * so the prompt-injection scan knows that a path below a linked directory is no regular file. In PR-number mode they
    * come from the tree of the head that the GitHub API lists. Absent means there is none, or they are not known (a failed
@@ -309,6 +317,30 @@ export interface CheckInput {
    * the scope is then named in `INJECTION_TEXT_UNSCANNED`.
    */
   renamedText?: readonly DiffFile[] | undefined;
+  /**
+   * Non-Markdown text files that an attribute marked binary in the diff (`selectBinaryInjectionPaths`), each with its
+   * added lines read by the adapters through `git diff --text` (`readBinaryTextChunks`) after verifying the HEAD copy
+   * holds no NUL byte in its first 8,000 bytes (text that is not valid UTF-8 is read with replacement characters); a
+   * file with a known non-text extension only when an attribute at `HEAD` marks it or the path it was renamed from and
+   * the merge base's attributes do not. Absent means none were read
+   * (diff-only callers or no verified binary-marked text files).
+   */
+  binaryText?: readonly DiffFile[] | undefined;
+  /**
+   * The paths `selectBinaryInjectionPaths` selected whose text the adapters could not verify or read: a HEAD copy over a
+   * cap, unsafe or unreadable, a `git diff --text` that failed or did not show it, or a diff that did not come from local
+   * git. A copy dropped as binary (a NUL byte) is not named: that is no text. Each is named in
+   * `INJECTION_TEXT_UNSCANNED` at the severity of the signals it hides (an error in mode block), unless
+   * `binaryTextUnreadAtMostWarn` holds it.
+   */
+  binaryTextUnread?: readonly string[] | undefined;
+  /**
+   * The paths of `binaryTextUnread` named at most as a warning: those the merge base's own attributes already mark
+   * binary that the read's shared file or byte budget did not push out, and every one when the diff did not come from
+   * local git (a real binary file cannot then be told apart). An
+   * attribute the pull request itself adds never puts a path here, so it cannot lower its own check.
+   */
+  binaryTextUnreadAtMostWarn?: readonly string[] | undefined;
   /**
    * The text of the agent config files (the machine-readable agent setup kinds) as committed at HEAD, gathered by the
    * CLI and the Action for the secret scan of check A7: the files read and the files dropped with a reason, or why
@@ -350,10 +382,11 @@ export interface CheckInput {
    */
   signalOverrides?: SignalOverrides | undefined;
   /**
-   * What the Action read of the pull request (see `AgentPrFacts`). Absent means no facts were gathered: no agent PR
-   * detection runs, so there is no P11, no AGENT_PR_DETECTION_INCOMPLETE message and `meta` is left as it was.
-   * `{ pr: null }` means a run with no pull request. With facts, one detection (the default lists united with the org
-   * policy's `agents.labels` and `agents.extra_logins`) feeds the agent fields of `meta`, rule P11 and the message.
+   * What the Action read of the pull request (see `AgentPrFacts`), or the CLI's caller declaration
+   * (`declaredByCaller`). Absent means no facts were gathered: no agent PR detection runs, so there is no P11, no
+   * AGENT_PR_DETECTION_INCOMPLETE message and `meta` is left as it was. `{ pr: null }` means a run with no pull
+   * request. With facts, one detection (the default lists united with the org policy's `agents.labels` and
+   * `agents.extra_logins`) feeds the agent fields of `meta`, rule P11 and the message.
    */
   agentPrFacts?: AgentPrFacts | undefined;
   /**
@@ -374,8 +407,8 @@ export interface CheckInput {
   /**
    * The text of the agent settings, MCP, workflow and CODEOWNERS files the change touches, at the merge base and at
    * HEAD (`selectSelfModificationPaths`), gathered by the CLI and the Action (node-io `gatherSources`) under a policy in
-   * force for org-policy rule P13. P13 judges only an agent pull request, so without the Action's `agentPrFacts` it adds
-   * nothing. Absent means P13 adds nothing and the report is the one it was.
+   * force for org-policy rule P13. P13 judges only an agent pull request, so without `agentPrFacts` (the Action's facts
+   * or the CLI's caller declaration) it adds nothing. Absent means P13 adds nothing and the report is the one it was.
    */
   selfModificationSources?: TestSources | undefined;
   /**
@@ -550,7 +583,7 @@ export function check(input: CheckInput): Report {
             ...(input.committedConfigCopies === undefined ? {} : { committed: input.committedConfigCopies }),
           }),
           ...detectTI16(signalDiff),
-          ...detectTI17(signalDiff, testIntegrity.mode, touched ?? undefined),
+          ...detectTI17(signalDiff, testIntegrity.mode, touched ?? undefined, input.testSources),
         ]);
   // The base-and-head signals: the touched test files are compared between the merge base and HEAD. Only with the
   // sources, a diff and a mode that is not off; otherwise nothing runs and the report is the one it was.
@@ -623,6 +656,7 @@ export function check(input: CheckInput): Report {
           touched,
           signalDiff,
           input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : undefined,
+          parseTsPathAliases(input.baseTsconfig),
         ),
         ...configs.signals,
       ]);
@@ -804,6 +838,11 @@ export function check(input: CheckInput): Report {
           ...(input.repoLinks === undefined ? {} : { repoLinks: input.repoLinks }),
           ...(input.repoLinkTargets === undefined ? {} : { repoLinkTargets: input.repoLinkTargets }),
           ...(input.renamedText === undefined ? {} : { renamedText: input.renamedText }),
+          ...(input.binaryText === undefined ? {} : { binaryText: input.binaryText }),
+          ...(input.binaryTextUnread === undefined ? {} : { binaryTextUnread: input.binaryTextUnread }),
+          ...(input.binaryTextUnreadAtMostWarn === undefined
+            ? {}
+            : { binaryTextUnreadAtMostWarn: input.binaryTextUnreadAtMostWarn }),
         });
   const injectionMessageList =
     injection === null

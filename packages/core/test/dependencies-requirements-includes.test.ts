@@ -367,7 +367,10 @@ describe("where an include leads", () => {
     expect(leads("requirements.txt", "x.in", files)).toBe("unread");
   });
 
-  it("is followed up to a bound where links make a few files lead to any number of places", () => {
+  // The search runs to its bound (`MAX_STEPS`, 4,000,000 parts of include paths) before it reports the file, about a
+  // second of work, and up to 2 s under coverage on a quiet machine. The timeout is a hang ceiling, not a measure, as in
+  // the other growth tests: a coverage-instrumented CI runner with every test file running went past the default 5 s.
+  it("is followed up to a bound where links make a few files lead to any number of places", { timeout: 60_000 }, () => {
     const loops = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`l${i}`, { link: "." }]));
     const includes = Object.keys(loops)
       .map((name) => `-r ${name}/x.in\n`)

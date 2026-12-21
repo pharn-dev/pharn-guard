@@ -1,0 +1,10 @@
+import { describe, expect, it } from "@jest/globals";
+
+const name = "./calc.js";
+jest.mock(require.resolve(name));
+
+describe("calc", () => {
+  it("computes", () => {
+    expect(1).toBe(1);
+  });
+});

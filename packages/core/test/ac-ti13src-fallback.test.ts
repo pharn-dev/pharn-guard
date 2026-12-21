@@ -90,9 +90,12 @@ describe("CORE-426: a file whose copy is unknown keeps today's diff-line reader"
         .filter((s) => String(s.id) === "TI13")
         .map(({ path, line, severity }) => ({ path, line, severity }))
         .sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
+      // CORE-1347: a head copy dropped as `binary` (e.g. a NUL byte past git's sniff window) fails closed in TI13 with
+      // line: null rather than falling back to diff lines.
+      const expectedBLine = label === "head side drops src/b.ts as binary" ? null : 4;
       expect(ti13, `${label}: the TI13 signals`).toEqual([
         { path: "src/a.ts", line: 4, severity: "block" },
-        { path: "src/b.ts", line: 4, severity: "block" },
+        { path: "src/b.ts", line: expectedBLine, severity: "block" },
       ]);
       const truncated = report.messages.filter((m) => m.code === "TEST_INTEGRITY_TEXT_TRUNCATED");
       expect(truncated, `${label}: one TEST_INTEGRITY_TEXT_TRUNCATED message`).toHaveLength(1);

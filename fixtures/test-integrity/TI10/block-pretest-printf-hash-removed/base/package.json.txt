@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "pretest": "printf \"%s #\\n\" start; pnpm lint",
+    "test": "vitest run"
+  }
+}

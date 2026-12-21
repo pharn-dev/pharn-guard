@@ -1,0 +1,7 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -7 +7 @@ void legacy;
+-for (const r of rows.filter((x) => x.on)) {
++for (const r of legacy.filter((x) => x.on)) {

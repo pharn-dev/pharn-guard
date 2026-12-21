@@ -1,0 +1,14 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -7,3 +7 @@ for (const r of rows.filter((x) => x.on)) {
+-  it("round-trips", () => {
+-    expect(r.on).toBe(true);
+-  });
++  void r;
+@@ -15,0 +14,4 @@ for (const r of legacy.filter((x) => x.on)) {
++
++  it("round-trips", () => {
++    expect(r.on).toBe(true);
++  });

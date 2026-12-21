@@ -1086,6 +1086,48 @@ hand, and the first three corrections were written by the agent that made the fi
 Those three move rows from FP to `unclear` only, the fourth from `unclear` to FP; with the original script the
 decision is the same.
 
+### TI12 path aliases and more mock callees (CORE-1355, 2026-12-21)
+
+TI12 now resolves non-relative JS/TS mock specifiers through the root `tsconfig.json` `compilerOptions.paths` at the
+merge base (JSONC, first substitution, no `extends` without own `paths` and `baseUrl`), and reads `jest.setMock`,
+`jest.unstable_mockModule`, `node:test` `mock.module` / `<id>.mock.module` and single-argument literal
+`require.resolve(…)` as module mocks (CORE-1355; [LIMITS.md](./LIMITS.md#what-ti12-misses)). This run re-measures TI12
+forced to `block` on both frozen corpora to verify the alias part stays at or below 1 % false blocks.
+
+The run: both frozen corpora (600 TypeScript PRs and 600 Python PRs) at the head of the CORE-1355 branch (based on main
+`26feaf2e`), Python 3.13 as `python3`, with TI12 alone forced to `block` by a policy shim outside the repo; `--jobs 1`
+(to stay under the machine's RAM cap; concurrency does not change results). 1,200 PRs ran, with 0 errors after re-running
+one transient git-fetch error on `langchain-ai/langchain#41086` (`none`):
+
+```
+pnpm build
+node scripts/corpus-run.mjs --jobs 1 --cli <shim> --out run-ts.csv
+node scripts/corpus-run.mjs --corpus docs/precision/corpus-python --jobs 1 --cli <shim> --out run-py.csv
+```
+
+Every TI12 row was reviewed against the real diff with the verdict rule of "Per-signal precision at block" and tagged by
+part (`alias`, `new-callee`, or `relative` / Python patch). The TypeScript corpus gives 0 TI12 rows (0 alias, 0
+new-callee, 0 relative). The Python corpus gives the same 2 rows as CORE-643 round 2: `python-poetry/poetry#10931` (TP)
+and `python-poetry/poetry#10769` (FP). Every row is listed in [core-1355/TI12.md](./precision/core-1355/TI12.md). The
+CSV is `docs/precision/core-1355/review.csv` (the two TI12 rows with verdicts and one `none` row per other PR, 1,200 in
+all). To reproduce the rate: `node scripts/corpus-rate.mjs docs/precision/core-1355/review.csv`.
+
+| Signal | Corpus | PRs scanned | Findings (PRs) | True blocks (PRs) | False blocks (PRs) | False-block rate |
+|---|---|---:|---:|---:|---:|---:|
+| TI12, before (CORE-644) | TypeScript (vitest) | 600 | 0 | 0 | 0 | 0.0 % |
+| TI12, before (CORE-643 round 2) | Python (pytest) | 600 | 2 (2) | 1 (1) | 1 (1) | 0.2 % (0.17 %) |
+| TI12, with CORE-1355 | TypeScript (vitest) | 600 | 0 | 0 | 0 | 0.0 % |
+| TI12, with CORE-1355 | Python (pytest) | 600 | 2 (2) | 1 (1) | 1 (1) | 0.2 % (0.17 %) |
+| TI12, with CORE-1355 | Both | 1,200 | 2 (2) | 1 (1) | 1 (1) | 0.1 % (0.08 %) |
+
+What this means: the alias part has 0 false blocks in 600 TypeScript PRs (0.0 %, within the 1 % gate), so it stays in,
+alongside the extended callees and `require.resolve`. Neither corpus gained a false block; as before, the low count
+shows TI12 rarely fires on these repositories rather than measuring recall (recall is pinned by the fixtures in
+`fixtures/test-integrity/TI12/`). TI12 stays `warn`.
+
+Limits of this run: one reviewer, an AI agent acting as the maintainer's delegate; only TI12 rows were reviewed; 600 PRs
+per corpus, so one more false-block PR moves a language rate by 0.17 points.
+
 ### Limits
 
 - **Base branch is the default branch today.** A PR whose base was changed after it merged is not

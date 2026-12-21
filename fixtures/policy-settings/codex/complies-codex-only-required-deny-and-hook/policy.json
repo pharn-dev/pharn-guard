@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "setup": {
+    "required_permissions_deny": ["Bash(rm -rf:*)", "Read(.env)"],
+    "required_hooks": [{ "event": "PreToolUse", "matcher": "Write|Edit" }],
+    "allowed_mcp_servers": ["docs"]
+  }
+}

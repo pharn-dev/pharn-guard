@@ -38,6 +38,8 @@ const KIND_TOOLS: Record<AgentSetupKind, readonly AgentTool[]> = {
   "claude-agent": ["claude-code"],
   "claude-command": ["claude-code"],
   "agents-md": ["amp", "codex", "copilot", "cursor", "jules", "opencode", "zed"],
+  "agents-override-md": ["codex"],
+  "agents-skill": ["codex"],
   "cursor-rules": ["cursor"],
   "cursor-mcp": ["cursor", "mcp"],
   "copilot-instructions": ["copilot"],
@@ -46,6 +48,9 @@ const KIND_TOOLS: Record<AgentSetupKind, readonly AgentTool[]> = {
   "copilot-prompts": ["copilot"],
   "vscode-mcp": ["copilot", "mcp"],
   "codex-config": ["codex"],
+  "codex-hooks": ["codex"],
+  "codex-agent": ["codex"],
+  "codex-rule": ["codex"],
   "gemini-md": ["gemini"],
   "windsurf-rules": ["windsurf"],
   "cline-rules": ["cline"],
@@ -64,6 +69,11 @@ const KIND_TOOLS: Record<AgentSetupKind, readonly AgentTool[]> = {
   "opencode-config": ["opencode"],
   "gemini-settings": ["gemini"],
 };
+
+/** True when `kind` configures `tool` (per `KIND_TOOLS`). Pure. */
+export function setupKindConfigures(kind: AgentSetupKind, tool: AgentTool): boolean {
+  return KIND_TOOLS[kind].includes(tool);
+}
 
 export interface AgentSetupSummary {
   /** File count per kind; only kinds that are present, in sorted key order. */

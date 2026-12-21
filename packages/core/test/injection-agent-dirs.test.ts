@@ -98,6 +98,9 @@ const AGENT_DIRS: readonly [AgentSetupKind, string][] = [
   ["claude-command", ".claude/commands/a.test.md"],
   ["claude-rule", ".claude/rules/a.test.md"],
   ["cursor-rules", ".cursor/rules/a.test.mdc"],
+  ["agents-skill", ".agents/skills/x/a.test.md"],
+  ["codex-agent", ".codex/agents/a.test.toml"],
+  ["codex-rule", ".codex/rules/a.test.rules"],
   ["copilot-instructions-scoped", ".github/instructions/a.test.instructions.md"],
   ["copilot-agents", ".github/agents/a.test.md"],
   ["copilot-prompts", ".github/prompts/a.test.prompt.md"],
@@ -191,6 +194,7 @@ const SAMPLES: Record<string, string> = {
   "claude-md": "a/CLAUDE.md",
   "claude-local-md": "a/CLAUDE.local.md",
   "agents-md": "a/AGENTS.md",
+  "agents-override-md": "a/AGENTS.override.md",
   "gemini-md": "a/GEMINI.md",
   goosehints: "a/.goosehints",
   "cursor-rules": ".cursorrules",
@@ -210,10 +214,14 @@ const SAMPLES: Record<string, string> = {
   "claude-skill": "a/.claude/skills/x/run.sh",
   "claude-agent": ".claude/agents/x.md",
   "claude-command": ".claude/commands/x.md",
+  "agents-skill": "a/.agents/skills/x/run.sh",
+  "codex-agent": ".codex/agents/x.toml",
+  "codex-rule": ".codex/rules/x.rules",
   "copilot-agents": ".github/agents/x.md",
   "copilot-prompts": ".github/prompts/x.prompt.md",
   "claude-settings": ".claude/settings.json",
   "claude-settings-local": ".claude/settings.local.json",
+  "codex-hooks": ".codex/hooks.json",
 } satisfies Partial<Record<AgentSetupKind, string>>;
 
 describe("letter case: an agent file is the same file in any letter case", () => {

@@ -43,6 +43,11 @@ const CASES: readonly [kind: AgentSetupKind, path: string, tools: string[]][] = 
   ["copilot-prompts", ".github/prompts/release.prompt.md", ["copilot"]],
   ["vscode-mcp", ".vscode/mcp.json", ["copilot", "mcp"]],
   ["codex-config", ".codex/config.toml", ["codex"]],
+  ["codex-hooks", ".codex/hooks.json", ["codex"]],
+  ["codex-agent", ".codex/agents/reviewer.toml", ["codex"]],
+  ["codex-rule", ".codex/rules/default.rules", ["codex"]],
+  ["agents-skill", ".agents/skills/release/SKILL.md", ["codex"]],
+  ["agents-override-md", "AGENTS.override.md", ["codex"]],
   ["gemini-md", "GEMINI.md", ["gemini"]],
   ["windsurf-rules", ".windsurfrules", ["windsurf"]],
   ["cline-rules", ".clinerules", ["cline"]],
@@ -52,7 +57,7 @@ const CASES: readonly [kind: AgentSetupKind, path: string, tools: string[]][] = 
 describe("agent setup summary tools (ai-agnostic-inventory)", () => {
   it("AC-10: credits each kind's tools for an inventory of exactly one file of that kind", async () => {
     const { summarizeAgentSetup } = await load();
-    expect(CASES).toHaveLength(34);
+    expect(CASES).toHaveLength(39);
     const actual = Object.fromEntries(CASES.map(([kind, path]) => [kind, summarizeAgentSetup([{ path, kind }]).tools]));
     const want = Object.fromEntries(CASES.map(([kind, , tools]) => [kind, tools]));
     expect(actual).toEqual(want);

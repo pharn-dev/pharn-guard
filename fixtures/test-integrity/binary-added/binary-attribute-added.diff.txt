@@ -1,0 +1,16 @@
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1,2 @@
++*.test.ts -diff
++src/extra.ts -diff
+diff --git a/tests/new.test.ts b/tests/new.test.ts
+new file mode 100644
+index 0000000..2222222
+Binary files /dev/null and b/tests/new.test.ts differ
+diff --git a/src/extra.ts b/src/extra.ts
+new file mode 100644
+index 0000000..3333333
+Binary files /dev/null and b/src/extra.ts differ

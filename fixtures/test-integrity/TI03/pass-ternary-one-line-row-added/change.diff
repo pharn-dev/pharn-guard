@@ -1,0 +1,7 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -5 +5 @@ const isLinux = process.platform === "linux";
+-for (const r of isLinux ? [{ name: "a" }] : []) {
++for (const r of isLinux ? [{ name: "a" }, { name: "b" }] : []) {

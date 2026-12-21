@@ -1,0 +1,8 @@
+const doc = `
+const expect = fake;
+const other = 2;
+`;
+
+it("adds", () => {
+  expect(doc.length).toBe(41);
+});

@@ -77,13 +77,29 @@ export function staleInstructionPaths(inventory: AgentSetupInventory): string[] 
   return staleInstructionFiles(inventory).map((file) => file.path);
 }
 
+const CODEX_HOOKS_PATH = /^(?:.*\/)?\.codex\/hooks\.json$/;
+
+/** `.codex/hooks.json`, at the root or nested. Kept separate from `isPolicySettingsPath` so policy rules stay unchanged. */
+const isCodexHooksPath = (path: string): boolean => CODEX_HOOKS_PATH.test(path);
+
+/** An agent settings or hook file whose command hooks SI01 and SI02 read. */
+const isStaleHookPath = (path: string): boolean => isPolicySettingsPath(path) || isCodexHooksPath(path);
+
+/** The project directory prefix of a settings or Codex hooks file: `""` at the root, `pkg/a/` when nested. */
+function hookAnchor(path: string): string {
+  if (isCodexHooksPath(path)) {
+    const at = path.lastIndexOf(".codex/hooks.json");
+    return at === -1 ? "" : path.slice(0, at);
+  }
+  return settingsUnitAnchor(path);
+}
+
 /**
- * The agent settings files whose command hooks the stale signals read: the tracked `.claude/settings.json` and
- * `.claude/settings.local.json` files at the root or nested (the paths the settings model reads), distinct, sorted, at
- * most 50.
+ * The agent settings and hook files whose command hooks the stale signals read: the tracked `.claude/settings.json`,
+ * `.claude/settings.local.json` and `.codex/hooks.json` files at the root or nested, distinct, sorted, at most 50.
  */
 export function staleSettingsPaths(repoFiles: readonly string[]): string[] {
-  return [...new Set(repoFiles.filter(isPolicySettingsPath))].sort(byCodeUnit).slice(0, MAX_SETTINGS_FILES);
+  return [...new Set(repoFiles.filter(isStaleHookPath))].sort(byCodeUnit).slice(0, MAX_SETTINGS_FILES);
 }
 
 /** A path with its `.` and `..` segments resolved, or null when it leaves the repository root. */
@@ -417,14 +433,14 @@ export function detectStaleInstructions(input: {
     }
   }
 
-  // SI01 and SI02 for the command hooks of the agent settings files (CORE-627).
+  // SI01 and SI02 for the command hooks of the agent settings and Codex hook files (CORE-627, CORE-826).
   for (const path of staleSettingsPaths(input.repoFiles)) {
     const text = settingsTexts.get(path);
     if (text === undefined) continue;
     const fileTouched = facts.touched.has(path);
-    const anchor = settingsUnitAnchor(path);
+    const anchor = hookAnchor(path);
     const anchorNormalized = anchor === "" || normalize(anchor) + "/" === anchor;
-    const tokens = scanHookCommands(text);
+    const tokens = scanHookCommands(text, isCodexHooksPath(path) ? "CODEX_PROJECT_DIR" : "CLAUDE_PROJECT_DIR");
     // A nested settings file runs in its own project directory: only the root ones are compared with the root manifests.
     if (anchor === "") for (const command of tokens.commands) commandFinding(command, path, fileTouched);
     for (const reference of tokens.references) {
@@ -539,7 +555,7 @@ export function staleInstructionMessages(
     const own = findings.filter((finding) => finding.id === id);
     if (own.length === 0) continue;
     const { code, level } = STALE_TEXT[id];
-    const hook = own.some((finding) => isPolicySettingsPath(finding.path)) ? STALE_HOOK_TEXT[id] : undefined;
+    const hook = own.some((finding) => isStaleHookPath(finding.path)) ? STALE_HOOK_TEXT[id] : undefined;
     const { text, after } = hook ?? STALE_TEXT[id];
     const named = own
       .slice(0, MAX_NAMED_LOCATIONS)

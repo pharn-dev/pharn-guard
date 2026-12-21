@@ -31,8 +31,8 @@ async function run(diff: string, extra: Partial<TextCheckInput>): Promise<Report
   return report;
 }
 
-describe("CORE-50: an added test file that git shows as binary is named as a warning", () => {
-  it("AC-8: a binary src/new.test.ts, with head sources that index it and without, gives a TEST_INTEGRITY_INDEX_UNAVAILABLE warning naming it with `binary`, and no fail from it", async () => {
+describe("CORE-50 / CORE-1347: an added test file that git shows as binary fails closed in block mode", () => {
+  it("AC-8 (updated by CORE-1347): a binary src/new.test.ts, with head sources that index it and without, gives a TEST_INTEGRITY_INDEX_UNAVAILABLE error naming it with `binary`, and fails in block mode", async () => {
     const dir = `${FIXTURES}test-integrity/index-unavailable/binary-added`;
     const diff = readFileSync(join(dir, "change.diff"), "utf8");
     const lines = diff.split("\n");
@@ -57,15 +57,15 @@ describe("CORE-50: an added test file that git shows as binary is named as a war
       const report = await run(diff, extra);
       const messages = report.messages.filter((m) => m.code === CODE);
       expect(messages, `${name}: one ${CODE} message`).toHaveLength(1);
-      expect(messages[0]?.level, `${name}: a warning`).toBe("warn");
+      expect(messages[0]?.level, `${name}: an error in block mode (CORE-1347)`).toBe("error");
       expect(messages[0]?.text, `${name}: names the added file with the reason binary`).toContain(
         `\`${PATH}\` (\`binary\`)`,
       );
       expect(
-        report.messages.filter((m) => m.level === "error"),
-        `${name}: no error`,
-      ).toEqual([]);
-      expect(report.verdict, `${name}: not fail`).not.toBe("fail");
+        report.messages.filter((m) => m.level === "error").map((m) => m.code),
+        `${name}: the index error`,
+      ).toEqual([CODE]);
+      expect(report.verdict, `${name}: fails in block mode`).toBe("fail");
     }
   });
 });

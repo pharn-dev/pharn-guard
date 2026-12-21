@@ -569,6 +569,29 @@ describe("the diff of the change does not depend on the git settings of the mach
     },
     TIMEOUT_MS,
   );
+
+  it(
+    "F11 (CORE-1291): a configured core.fsmonitor command does not run during pharn-guard check, and the report equals the baseline",
+    async () => {
+      const repo = mRepo("fsmonitor");
+      const marker = join(tempDir("fsmonitor-marker"), "ran");
+      const baseline = await check(repo);
+      expectMeasuredM(baseline);
+
+      repo.sh("config", "core.fsmonitorHookVersion", "1");
+      repo.sh("config", "core.fsmonitor", `touch '${marker}'`);
+      // Control: git as configured runs the fsmonitor command on ls-files.
+      repo.sh("ls-files", "-z", "--full-name", "--", ":/");
+      expect(existsSync(marker), "git as configured ran core.fsmonitor").toBe(true);
+      rmSync(marker);
+
+      const run = await check(repo);
+      expect(existsSync(marker), "the gate ran core.fsmonitor").toBe(false);
+      expectMeasuredM(run);
+      expectSame(run, baseline, "core.fsmonitor");
+    },
+    TIMEOUT_MS,
+  );
 });
 
 describe("the swap check's raw diff keeps a submodule change, whatever diff.ignoreSubmodules says (review of #413)", () => {

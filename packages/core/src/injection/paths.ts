@@ -49,21 +49,38 @@ export const VENDORED_DIRS: readonly string[] = [
 
 /**
  * The agent setup kinds whose files an agent reads as instructions: the Markdown instruction kinds, skills, agents,
- * commands and prompts, and the Claude Code settings files. PI04 reads their added lines and PI05 flags them under a
- * vendored directory.
+ * commands, prompts, rules, and the Claude Code settings and Codex hook files. PI04 reads their added lines and PI05
+ * flags them under a vendored directory.
  */
 export const INJECTION_INSTRUCTION_KINDS: readonly AgentSetupKind[] = [
   ...INSTRUCTION_KINDS,
   "claude-skill",
   "claude-agent",
   "claude-command",
+  "agents-skill",
+  "codex-agent",
+  "codex-rule",
   "copilot-agents",
   "copilot-prompts",
   "claude-settings",
   "claude-settings-local",
+  "codex-hooks",
 ];
 
 const INSTRUCTION_KIND_SET: ReadonlySet<AgentSetupKind> = new Set(INJECTION_INSTRUCTION_KINDS);
+const SKILL_KINDS: ReadonlySet<AgentSetupKind> = new Set(["claude-skill", "agents-skill"]);
+/**
+ * Inventory kinds added after the scan's `before` baseline (CORE-826): an earlier run of Pharn Guard did not guard them
+ * as inventory kinds, so a link or rename bringing older text from them into a previously guarded file is still judged
+ * against what the earlier run read.
+ */
+const ADDED_AFTER_BEFORE_KINDS: ReadonlySet<AgentSetupKind> = new Set([
+  "agents-override-md",
+  "agents-skill",
+  "codex-agent",
+  "codex-rule",
+  "codex-hooks",
+]);
 
 /** A predicate that is true when any of the globs matches the path. */
 export function anyGlob(patterns: readonly string[]): (path: string) => boolean {
@@ -106,9 +123,18 @@ function agentDirAt(segments: readonly string[], at: number, known: Knowledge): 
   // Every agent directory's name starts with a dot, so most segments need no more than this look.
   if (at >= last || !(segments[at] as string).startsWith(".")) return null;
   const dir = at + 1 < last ? `${segments[at]}/${segments[at + 1]}` : (segments[at] as string);
-  const file = (segments[last] as string).endsWith(".instructions.md") ? "x.instructions.md" : "x";
+  const lastName = segments[last] as string;
+  const file = lastName.endsWith(".instructions.md")
+    ? "x.instructions.md"
+    : lastName.endsWith(".toml")
+      ? "x.toml"
+      : lastName.endsWith(".rules")
+        ? "x.rules"
+        : "x";
   const kind = AGENT_DIR_RULES.find((rule) => rule.matches(`${dir}/${file}`))?.kind;
-  if (kind !== undefined) return { kind, skills: kind === "claude-skill" };
+  if (kind !== undefined && (known === "now" || !ADDED_AFTER_BEFORE_KINDS.has(kind))) {
+    return { kind, skills: SKILL_KINDS.has(kind) };
+  }
   if (known === "before") return null;
   // Of a tool's directory itself (`.agents/`), only the Markdown files directly in it or in a folder of it are loaded.
   const own = at + 2 >= last && MARKDOWN_EXTENSIONS.has(extensionOf(segments[last] as string));
@@ -168,9 +194,11 @@ function isAgentLoaded(path: string, known: Knowledge = "now"): boolean {
 }
 
 /** The instruction kind of a path spelled exactly as the inventory knows it, or null. */
-function exactInstructionKindOf(path: string): AgentSetupKind | null {
+function exactInstructionKindOf(path: string, known: Knowledge): AgentSetupKind | null {
   const kind = classifySetupPath(path);
-  return kind !== null && INSTRUCTION_KIND_SET.has(kind) ? kind : null;
+  if (kind === null || !INSTRUCTION_KIND_SET.has(kind)) return null;
+  if (known === "before" && ADDED_AFTER_BEFORE_KINDS.has(kind)) return null;
+  return kind;
 }
 
 /**
@@ -190,8 +218,8 @@ export function instructionKindOf(path: string, known: Knowledge = "now"): strin
   const usual = usualSpelling(path);
   const segments = usual.split("/");
   const kind =
-    exactInstructionKindOf(path) ??
-    exactInstructionKindOf(usual) ??
+    exactInstructionKindOf(path, known) ??
+    exactInstructionKindOf(usual, known) ??
     (known === "before" ? null : NESTED_FILES.get(segments[segments.length - 1] as string)) ??
     null;
   if (kind !== null) return kind;
@@ -261,7 +289,8 @@ function findVendored(
       continue;
     }
     if (dir === null) continue;
-    const kind = heldKindAt(file, at) ?? (at >= last - 1 ? exactInstructionKindOf(segments.slice(at).join("/")) : null);
+    const kind =
+      heldKindAt(file, at) ?? (at >= last - 1 ? exactInstructionKindOf(segments.slice(at).join("/"), known) : null);
     if (kind !== null) return { dir, kind };
   }
   return null;
@@ -350,10 +379,9 @@ function foldCase(path: string): string {
 
 /** The agent file names the scan knows that are not all lower case, by their lower-case form. */
 const MIXED_CASE_NAMES: ReadonlyMap<string, string> = new Map(
-  ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", "CONVENTIONS.md", "SKILL.md"].map((name) => [
-    foldCase(name),
-    name,
-  ]),
+  ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", "CONVENTIONS.md", "SKILL.md"].map(
+    (name) => [foldCase(name), name],
+  ),
 );
 
 /** The path as the inventory's rules spell it: in lower case, except a file name such as `AGENTS.md`. */
@@ -415,6 +443,11 @@ export function isInSkillDir(path: string): boolean {
 /** Whether the file name has a Markdown extension, in any letter case. */
 export function hasMarkdownExtension(path: string): boolean {
   return MARKDOWN_EXTENSIONS.has(extensionOf(path));
+}
+
+/** Whether the file's extension names a known non-text format (images, fonts, audio, video, archives, office docs). */
+export function isNonTextExtension(path: string): boolean {
+  return NON_TEXT_EXTENSIONS.has(extensionOf(path));
 }
 
 export { foldCase, isAgentLoaded, isInLoadAllRulesDir, MARKDOWN_EXTENSIONS };

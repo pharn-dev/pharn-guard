@@ -117,6 +117,20 @@
         "newStart": { "type": "integer", "minimum": 0 },
         "newLines": { "type": "integer", "minimum": 0 }
       }
+    },
+    "agentSetupFile": {
+      "description": "A v1 agent setup file (schema/report.v1.json#/$defs/agentSetupFile) with the same fields and constraints. v2 lists kinds added in v2 here so report.v1.json stays unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "kind": {
+          "description": "Known kinds: claude-md, agents-md, agents-override-md, agents-skill, claude-settings, claude-settings-local, claude-skill, claude-hook, claude-agent, claude-command, cursor-rules, copilot-instructions, mcp-config, claude-local-md, gemini-md, copilot-instructions-scoped, copilot-agents, copilot-prompts, cursor-mcp, vscode-mcp, codex-config, codex-hooks, codex-agent, codex-rule, windsurf-rules, cline-rules, claude-rule, aider-config, conventions-md, continue-rules, roo-rules, amazonq-rules, junie-guidelines, zed-rules, augment-rules, kiro-steering, goosehints, opencode-config, gemini-settings. New kinds may be added within v2; consumers must tolerate unknown kinds.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        }
+      }
     }
   },
   "properties": {
@@ -135,7 +149,28 @@
     },
     "verdict": { "enum": ["pass", "warn", "fail"] },
     "diffCoverage": { "$ref": "report.v1.json#/properties/diffCoverage" },
-    "agentSetup": { "$ref": "report.v1.json#/properties/agentSetup" },
+    "agentSetup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files"],
+      "properties": {
+        "files": {
+          "description": "Agent setup files tracked in the repo, sorted by path.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/agentSetupFile" }
+        },
+        "summary": {
+          "description": "Optional. Counts and tools derived from files; consumers can recompute it.",
+          "$ref": "report.v1.json#/$defs/agentSetupSummary"
+        },
+        "missing": {
+          "description": "Optional. The agent tools named in setup.expect, the expect-agent-setup input or the --expect-agent-setup flag that no setup file configures (a tool counts as configured when it is in summary.tools), sorted. Present whenever at least one tool is expected, so an empty array means every expected tool has a setup file; absent when nothing is expected. Drawn from the same fixed list as summary.tools.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+        }
+      }
+    },
     "messages": { "type": "array", "items": { "$ref": "#/$defs/message" } },
     "testIntegrity": {
       "description": "Test-integrity findings for the change under review. mode: the effective mode (block | warn | off); source: where it came from; verdict: from the signals and the mode; languages: which detectors ran; accepted: set by the Action when a reviewer who is not the PR author applied the accept label to a pull request run in mode block; acceptLabel: the Action's accept-label input when it is not the default.",

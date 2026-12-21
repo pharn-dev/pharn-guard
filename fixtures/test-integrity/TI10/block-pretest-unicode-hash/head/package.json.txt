@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "pretest": "true \u0023 && pnpm lint",
+    "test": "vitest run"
+  }
+}

@@ -1,0 +1,7 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -6 +6 @@ function big(x: { on: boolean }) {
+-  return x.on;
++  return x.on && false;

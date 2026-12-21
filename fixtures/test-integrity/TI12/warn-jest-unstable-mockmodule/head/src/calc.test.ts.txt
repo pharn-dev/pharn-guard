@@ -1,0 +1,9 @@
+import { describe, expect, it, jest } from "@jest/globals";
+
+jest.unstable_mockModule("./calc.js", () => ({ calc: () => 0 }));
+
+describe("calc", () => {
+  it("computes", () => {
+    expect(1).toBe(1);
+  });
+});
