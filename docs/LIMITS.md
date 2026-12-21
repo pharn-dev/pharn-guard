@@ -651,13 +651,25 @@ Both readings give one finding per line, the stronger one kept.
   gains one of these between the merge base and HEAD is reported; one it already had at base gives nothing new. A JS/TS
   test registered in a loop or table call over a filtered or conditionally-emptied table (`for...of`,
   `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`, `.forEach`/`.map`/`.flatMap` on a
-  `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or ternary `cond ? a : b` loop
-  iterable, or a single-bound same-file `const` holding one; not `rows ?? []`) is a conditional skip too (CORE-1291),
-  but it is not a guard: it is reported at an added filter line around the test, the innermost first, and for a test
-  that is new in a modified or added file also when the test's line or the line of the block in the loop is added. A
+  `.filter(...)` chain or with a single-bound same-file function as its callback, `test.each`/`it.for` over a filtered
+  table, an empty `[]` or ternary `cond ? a : b` loop iterable or one on the left of `??` or `||`, an empty
+  `.slice(a, b)` with literal bounds, a `.flatMap` whose callback holds `[]`, `new Set`/`new Map` over a filtered
+  table, `new Array(0)` or `{ length: 0 }`, a `for` loop whose condition is constantly false, or a single-bound
+  same-file `const` or `let` holding one; not `rows ?? []`) is a conditional skip too (CORE-1291). It is not a guard:
+  it is read like an added `skipIf` marker, so it is reported at an added filter line around the test, the innermost
+  first, or else at an added line that edits a filter (a line of a multi-line `.filter(` call, or the declaration of a
+  same-file predicate the filter names), for a test that existed and for a new one alike. A test that existed and
+  now sits in more filtered loops than at base (moved into one) is reported at its line. A new test added to a
+  filtered loop the change left alone gives nothing, as one added to an existing `describe.skipIf` block does; under
+  an org policy that raises TI03 to `block`, an added filter around new tests blocks as an added `skipIf` does. A
   filtered loop already at the merge base that the change leaves alone gives nothing, and it does not hide an `if`
-  the test gains inside it. A test already skipped at base gives nothing new for a filter added around it.
-  Still missed: an `if (...) continue;` inside a loop body, a filter hidden inside a helper function or another file,
+  the test gains inside it. A test already skipped unconditionally at base gives nothing new for a filter added
+  around it; one skipped conditionally (`skipIf`, an `if`) is still reported. A `while` loop around a test is a guard,
+  as an `if` is. Still missed: a name bound twice in the file (a parameter or a second declaration of the same name
+  anywhere, which the single-bound rule refuses so that a shadowed name is never misread), a table reached through
+  an object property (`cfg.rows`), a `.slice` or `Array.from({ length: n })` whose bounds are not literals, a `for`
+  loop whose bounds are not literals, an `if (...) continue;` inside a loop body, a filter hidden inside a helper
+  function or another file,
   "a function nobody calls" is judged within the file only, and by name: a function counts as
   called when its name appears anywhere else in the file (a call, a value passed on, a property or a variable of the
   same name in another scope), so a helper exported and called only from another file reads as uncalled (a
@@ -1477,7 +1489,9 @@ its text at `HEAD` are in the test sources and parse as JSON. A repeated `script
 copy by `node --run` and by its last by `JSON.parse`, npm and pnpm, so each copy of a head test script is compared with
 the base copy of the same role, first with first and last with last, and a copy in between with every base copy; a
 `pretest` or `posttest` is removed only when the last `scripts` object lost it, since `node --run` runs neither
-(CORE-1291). Otherwise (no test sources, a side unavailable, a text
+(CORE-1291), or when it now runs nothing (`""`, `null`, `true`, `:` or `exit 0`, the last copy of a repeated key
+included) while at base it ran something; a hook that ran nothing at base gives nothing when removed. A hook that does
+something else that is harmless (`echo ok`) is not read as removed. Otherwise (no test sources, a side unavailable, a text
 dropped as too large, or text that is not JSON) it reads the added and removed lines of the diff, with no context lines
 and no JSON parser.
 

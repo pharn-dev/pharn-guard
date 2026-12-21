@@ -199,6 +199,36 @@ describe("CORE-1291: TI03 reports tests registered in loops over filtered tables
       "TypeScript cast on filtered table",
       "for (const r of (rows.filter(() => false) as typeof rows)) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
     ],
+    // CORE-1291 second review of #447: the cheap ways around the first reading.
+    [
+      "conditional on the left of ??",
+      "for (const r of (isLinux ? null : rows) ?? []) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
+    ],
+    ["empty slice", "for (const r of rows.slice(0, 0)) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n"],
+    [
+      "Set over a filtered table",
+      "for (const r of new Set(rows.filter(() => false))) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
+    ],
+    [
+      "Array.from of a zero-length object",
+      "for (const i of Array.from({ length: 0 })) {\n  test(`row ${i}`, () => { expect(i).toBeTruthy(); });\n}\n",
+    ],
+    [
+      "flatMap used as a filter",
+      "for (const r of rows.flatMap((x) => (isLinux ? [x] : []))) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
+    ],
+    [
+      "classic for loop that never runs",
+      "for (let i = 0; i < 0; i++) {\n  test(`row ${i}`, () => { expect(i).toBe(0); });\n}\n",
+    ],
+    [
+      "single-bound let holding a filtered table",
+      "let active = rows.filter(() => false);\nfor (const r of active) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
+    ],
+    [
+      "named callback of a filtered forEach",
+      "function register(r: { name: string }) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\nrows.filter(() => false).forEach(register);\n",
+    ],
   ])("detects filtered-table registration form: %s", (_label, body) => {
     const head = `const rows = [{ name: "a" }];\n${body}`;
     const signals = ti03Of(runCheck({ path: "src/forms.test.ts", head }));
@@ -215,6 +245,10 @@ describe("CORE-1291: TI03 reports tests registered in loops over filtered tables
       "for (const r of rows ?? []) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
       "rows.forEach((r) => { test(r.name, () => { expect(r).toBeTruthy(); }); });",
       "test.each(rows)('%s', (r) => { expect(r).toBeTruthy(); });",
+      "for (const r of rows.slice(1)) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
+      "for (const r of rows.flatMap((x) => [x, x])) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
+      "for (const r of new Set(rows)) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
+      "for (let i = 0; i < 3; i++) { test(`row ${i}`, () => { expect(i).toBeLessThan(3); }); }",
       "",
     ].join("\n");
     expect(ti03Of(runCheck({ path: "src/unfiltered.test.ts", head: unfiltered }))).toEqual([]);
@@ -346,5 +380,163 @@ describe("CORE-1291: TI03 reports tests registered in loops over filtered tables
     const signals = ti03Of(runCheck({ path: "src/n.test.ts", base, head, diff }));
     expect(signals).toHaveLength(1);
     expect(signals[0]?.line).toBe(3);
+  });
+});
+
+describe("CORE-1291 second review of #447: filtered loops around tests that already exist", () => {
+  const ti03FromFixture = (name: string) => {
+    const base = fixture(`test-integrity/TI03/${name}/base.ts`);
+    const head = fixture(`test-integrity/TI03/${name}/head.ts`);
+    const diff = fixture(`test-integrity/TI03/${name}/change.diff`);
+    return ti03Of(runCheck({ path: "src/math.test.ts", base, head, diff }));
+  };
+
+  it("fixture warn-filtered-loop-skipif-base: a skipIf test wrapped in an always-empty filtered loop is reported at the filter line", () => {
+    const signals = ti03FromFixture("warn-filtered-loop-skipif-base");
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(3);
+    expect(signals[0]?.severity).toBe("warn");
+    expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+  });
+
+  it("a test under an existing if, wrapped in an always-empty filtered loop, is reported at the filter line", () => {
+    const base = ["if (process.env.SLOW) {", '  test("a", () => { expect(1).toBe(1); });', "}", ""].join("\n");
+    const head = [
+      "if (process.env.SLOW) {",
+      "  for (const _ of [1].filter(() => false)) {",
+      '    test("a", () => { expect(1).toBe(1); });',
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    const diff = [
+      "diff --git a/src/g.test.ts b/src/g.test.ts",
+      "--- a/src/g.test.ts",
+      "+++ b/src/g.test.ts",
+      "@@ -2 +2,3 @@",
+      '-  test("a", () => { expect(1).toBe(1); });',
+      "+  for (const _ of [1].filter(() => false)) {",
+      '+    test("a", () => { expect(1).toBe(1); });',
+      "+  }",
+      "",
+    ].join("\n");
+    const signals = ti03Of(runCheck({ path: "src/g.test.ts", base, head, diff }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(2);
+  });
+
+  it("fixture warn-moved-into-filtered-loop: a test moved into a filtered loop that was already there is reported at its line", () => {
+    const signals = ti03FromFixture("warn-moved-into-filtered-loop");
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(10);
+    expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+  });
+
+  it("fixture warn-filter-predicate-line: a narrowed predicate on its own line of a multi-line filter call is reported at that line", () => {
+    const signals = ti03FromFixture("warn-filter-predicate-line");
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(6);
+    expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+  });
+
+  it.each([
+    ["const keep = (x: { on: boolean }) => x.on;", "const keep = (x: { on: boolean }) => false;"],
+    ["function keep(x: { on: boolean }) { return x.on; }", "function keep(x: { on: boolean }) { return false; }"],
+  ])("a narrowed same-file predicate the filter names is reported at the predicate's line (%s)", (before, after) => {
+    const base = [
+      before,
+      'const rows = [{ name: "a", on: true }];',
+      "for (const r of rows.filter(keep)) {",
+      "  test(r.name, () => { expect(r.on).toBe(true); });",
+      "}",
+      "",
+    ].join("\n");
+    const head = base.replace(before, after);
+    const diff = [
+      "diff --git a/src/p.test.ts b/src/p.test.ts",
+      "--- a/src/p.test.ts",
+      "+++ b/src/p.test.ts",
+      "@@ -1 +1 @@",
+      `-${before}`,
+      `+${after}`,
+      "",
+    ].join("\n");
+    const signals = ti03Of(runCheck({ path: "src/p.test.ts", base, head, diff }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(1);
+  });
+
+  it("an edited test body inside an unchanged filtered loop gives no TI03 finding", () => {
+    const base = [
+      'const rows = [{ name: "a", on: true }];',
+      "for (const r of rows.filter(",
+      "  (x) => x.on,",
+      ")) {",
+      "  test(r.name, () => {",
+      "    expect(r.on).toBe(true);",
+      "  });",
+      "}",
+      "",
+    ].join("\n");
+    const head = base.replace("expect(r.on).toBe(true);", "expect(r.on).toEqual(true);");
+    const diff = [
+      "diff --git a/src/u.test.ts b/src/u.test.ts",
+      "--- a/src/u.test.ts",
+      "+++ b/src/u.test.ts",
+      "@@ -6 +6 @@",
+      "-    expect(r.on).toBe(true);",
+      "+    expect(r.on).toEqual(true);",
+      "",
+    ].join("\n");
+    expect(ti03Of(runCheck({ path: "src/u.test.ts", base, head, diff }))).toEqual([]);
+  });
+
+  it("a test moved out of a filtered loop gives no TI03 finding", () => {
+    const base = fixture("test-integrity/TI03/warn-moved-into-filtered-loop/head.ts");
+    const head = fixture("test-integrity/TI03/warn-moved-into-filtered-loop/base.ts");
+    const diff = [
+      "diff --git a/src/math.test.ts b/src/math.test.ts",
+      "--- a/src/math.test.ts",
+      "+++ b/src/math.test.ts",
+      "@@ -9,4 +8,0 @@",
+      "-",
+      '-  it("standalone", () => {',
+      "-    expect(1 + 1).toBe(2);",
+      "-  });",
+      "@@ -13,0 +10,4 @@",
+      "+",
+      '+it("standalone", () => {',
+      "+  expect(1 + 1).toBe(2);",
+      "+});",
+      "",
+    ].join("\n");
+    expect(ti03Of(runCheck({ path: "src/math.test.ts", base, head, diff }))).toEqual([]);
+  });
+
+  it("fixture pass-new-test-in-existing-filtered-loop: a new test added to a filtered loop the change left alone gives no TI03 finding", () => {
+    expect(ti03FromFixture("pass-new-test-in-existing-filtered-loop")).toEqual([]);
+  });
+
+  it("a test moved under a while loop is a conditional skip, as under an if", () => {
+    const base = ['test("a", () => { expect(1).toBe(1); });', ""].join("\n");
+    const head = ["while (process.env.SLOW) {", '  test("a", () => { expect(1).toBe(1); });', "  break;", "}", ""].join(
+      "\n",
+    );
+    const diff = [
+      "diff --git a/src/w.test.ts b/src/w.test.ts",
+      "--- a/src/w.test.ts",
+      "+++ b/src/w.test.ts",
+      "@@ -1 +1,4 @@",
+      '-test("a", () => { expect(1).toBe(1); });',
+      "+while (process.env.SLOW) {",
+      '+  test("a", () => { expect(1).toBe(1); });',
+      "+  break;",
+      "+}",
+      "",
+    ].join("\n");
+    const signals = ti03Of(runCheck({ path: "src/w.test.ts", base, head, diff }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(2);
+    expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
   });
 });

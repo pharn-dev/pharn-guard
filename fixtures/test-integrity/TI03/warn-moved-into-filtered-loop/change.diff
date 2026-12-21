@@ -1,0 +1,14 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -9 +8,0 @@ for (const r of rows.filter((x) => x.on)) {
+-}
+@@ -11,3 +10,4 @@ for (const r of rows.filter((x) => x.on)) {
+-it("standalone", () => {
+-  expect(1 + 1).toBe(2);
+-});
++  it("standalone", () => {
++    expect(1 + 1).toBe(2);
++  });
++}

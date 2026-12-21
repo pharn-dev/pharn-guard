@@ -573,13 +573,25 @@ function copiesOf(scripts: PackageScripts, key: string): ScriptCopy[] {
   return copies;
 }
 
+/** The commands a `pretest` or `posttest` hook can hold that run nothing: npm runs an empty one as a no-op too. */
+const NOOP_HOOKS: ReadonlySet<string> = new Set(["", "true", ":", "exit 0"]);
+
+/**
+ * Whether a hook value runs nothing: absent, not a string (`null` and the like, which `values` leaves out), or one of
+ * `NOOP_HOOKS` once trimmed (CORE-1291, second review of #447).
+ */
+function isNoopHook(value: string | undefined): boolean {
+  return value === undefined || NOOP_HOOKS.has(value.trim());
+}
+
 /**
  * The signals of two `scripts` objects: the kinds a head test script has beyond its base value, and a removed hook.
  * A repeated key is read by its first copy by `node --run` and by its last by `JSON.parse`, npm and pnpm (CORE-1291),
  * so each head copy is compared with the base copy of the same role: the first with the first, the last with the last
  * (a single copy is both, and gives a signal when either comparison does), and a copy in between, which no runner
- * reads, with every base copy. A hook is removed when the `scripts` object the runners read, the last, lost it:
- * `node --run` runs no `pretest` or `posttest`.
+ * reads, with every base copy. A hook is removed when the `scripts` object the runners read, the last, lost it, or when
+ * it now runs nothing (`isNoopHook`) while it ran something at the merge base: `node --run` runs no `pretest` or
+ * `posttest`.
  */
 function scriptsObjectFindings(
   base: PackageScripts,
@@ -621,7 +633,9 @@ function scriptsObjectFindings(
     });
   }
   for (const key of ["pretest", "posttest"]) {
-    if (base.values.has(key) && !head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
+    if (isNoopHook(base.values.get(key))) continue;
+    if (!head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
+    else if (isNoopHook(head.values.get(key))) add(head.lines.get(key) ?? null, "hook-removed");
   }
   return [...found.values()];
 }
@@ -660,7 +674,7 @@ function diffLineFindings(
           }
           removedCoverage.set(script.key, readings);
         }
-      } else if (script.key === "pretest" || script.key === "posttest") {
+      } else if ((script.key === "pretest" || script.key === "posttest") && !isNoopHook(script.value)) {
         removedHooks.push({ key: script.key, line: entry.line });
       }
     }
@@ -669,7 +683,9 @@ function diffLineFindings(
     for (const entry of hunk.added) {
       const script = parseScriptLine(entry.text);
       if (script === null) continue;
-      addedKeys.add(script.key);
+      if (!((script.key === "pretest" || script.key === "posttest") && isNoopHook(script.value))) {
+        addedKeys.add(script.key);
+      }
       if (!script.key.startsWith("test")) continue;
       const before = removedKinds.get(script.key);
       const readings = kindsOf(script.value, tests, before !== undefined);

@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "pretest": null,
+    "test": "vitest run"
+  }
+}

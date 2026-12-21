@@ -213,9 +213,11 @@ export interface Ti03PairInput {
  * `body-existing` finding at that line; a head test of a touched file that heads no judged pair is `body-adds`.
  *
  * CORE-1291: a JS/TS test inside a loop or table call over a filtered table (`TestBlock.filteredLoops`) is a
- * `conditional` finding at an added filter line around it; a head test of a touched file that heads no judged pair is
- * also one when its own line or the line of the innermost block in such a loop is added. A judged pair is reported only
- * when neither side is skipped otherwise.
+ * `conditional` finding at an added filter line around it, or else an added line that edits one of those filters
+ * (`TestBlock.filterRanges`), whether or not the test heads a judged pair: a filter is read like an added `skipIf`
+ * marker. A judged pair whose head test sits in more filtered loops than its base test is one too, at the head test's
+ * line or its innermost carrier's when added. A judged pair is not reported when either side is skipped unconditionally, or when
+ * the pass above already reported it as gaining a conditional skip.
  */
 export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
   const groups = { base: new Map<string, readonly TestBlock[]>(), head: new Map<string, readonly TestBlock[]>() };
@@ -364,15 +366,19 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     const at = lowerBound(lines, line);
     return at < lines.length && lines[at] === line;
   };
-  /** The test and the groups around it in the head view, innermost first. */
-  const chainOf = (headView: FileView, test: TestBlock): TestBlock[] => {
+  /** The test and the groups around it in a view, innermost first. */
+  const chainOf = (fileView: FileView, test: TestBlock): TestBlock[] => {
     const chain: TestBlock[] = [test];
-    for (let at = innermost(headView, test); at !== -1; at = headView.parent[at] as number) {
-      chain.push(headView.groups[at] as TestBlock);
+    for (let at = innermost(fileView, test); at !== -1; at = fileView.parent[at] as number) {
+      chain.push(fileView.groups[at] as TestBlock);
     }
     return chain;
   };
-  /** The innermost added filter line of the filtered loops and tables around a head test, or null. */
+  /**
+   * The innermost added filter line of the filtered loops and tables around a head test; else the lowest added line
+   * that edits one of their filters (`TestBlock.filterRanges`: a predicate line of a multi-line `.filter(` call, or a
+   * same-file predicate the filter names); else null.
+   */
   const addedFilter = (path: string, chain: readonly TestBlock[]): number | null => {
     for (const block of chain) {
       const lines = block.filteredLoops ?? [];
@@ -380,8 +386,20 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
         if (isAddedLine(path, lines[k] as number)) return lines[k] as number;
       }
     }
-    return null;
+    const addedHere = added.get(path) ?? [];
+    let best: number | null = null;
+    for (const block of chain) {
+      for (const [from, to] of block.filterRanges ?? []) {
+        const at = lowerBound(addedHere, from);
+        const line = addedHere[at];
+        if (line !== undefined && line <= to && (best === null || line < best)) best = line;
+      }
+    }
+    return best;
   };
+  /** How many filtered loops and tables are around a test. */
+  const filterDepth = (chain: readonly TestBlock[]): number =>
+    chain.reduce((sum, block) => sum + (block.filteredLoops?.length ?? 0), 0);
   const judgedHeads = new Set<TestBlock>();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     judgedHeads.add(pair.head);
@@ -398,30 +416,37 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
       if (line !== undefined && !judgedHeads.has(test) && isAddedLine(file.headPath, line)) {
         findings.push({ path: file.headPath, line, category: "body-adds" });
       }
-      // CORE-1291: a test added in a loop or table call over a filtered table.
+      // CORE-1291: a test added in a loop or table call over a filtered table whose filter the change added or edited,
+      // as an added `skipIf` marker is read. A new test in a filtered loop the change left alone gives nothing, as a new
+      // test in an existing `describe.skipIf` block does (second review of #447).
       if (judgedHeads.has(test) || effective(headView, test) === UNCONDITIONAL) continue;
-      const chain = chainOf(headView, test);
-      const carrier = chain.find((block) => block.filteredLoops !== undefined);
-      if (carrier === undefined) continue;
-      const site =
-        addedFilter(file.headPath, chain) ??
-        (isAddedLine(file.headPath, carrier.line)
-          ? carrier.line
-          : isAddedLine(file.headPath, test.line)
-            ? test.line
-            : null);
+      const site = addedFilter(file.headPath, chainOf(headView, test));
       if (site !== null) findings.push({ path: file.headPath, line: site, category: "conditional" });
     }
   }
   // CORE-1291: a judged pair whose test the change put in a loop or table call over a filtered table, or whose filter
-  // it changed: an added filter line around a head test that neither side skips is a conditional skip at that line.
-  // A filtered loop is not a guard (`TestBlock.filteredLoops`), so one that was already at the merge base and that the
-  // change leaves alone gives nothing and does not hide an `if` the test gains.
+  // it changed, is a conditional skip: at an added filter line, or an added line that edits a filter, around the head
+  // test; else, when the head test sits in more filtered loops than the base test did (a test moved into a filtered
+  // loop that was already there), at the head test's line or the innermost carrier's line when added. A side that is
+  // skipped unconditionally gives nothing, and so does a pair the pass above already reported as gaining a
+  // conditional skip; a test that was conditionally skipped is still reported, so a filter emptied around a
+  // `skipIf` test is not hidden by that `skipIf`. A filtered loop is not a guard (`TestBlock.filteredLoops`), so one
+  // that was already at the merge base and that the change leaves alone gives nothing and does not hide an `if` the
+  // test gains.
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     const headView = view("head", pair.headPath);
-    if (effective(headView, pair.head) !== NONE) continue;
-    if (effective(view("base", pair.basePath), pair.base) !== NONE) continue;
-    const line = addedFilter(pair.headPath, chainOf(headView, pair.head));
+    const baseView = view("base", pair.basePath);
+    const now = effective(headView, pair.head);
+    const was = effective(baseView, pair.base);
+    if (now === UNCONDITIONAL || was === UNCONDITIONAL) continue;
+    if (now === CONDITIONAL && was === NONE) continue;
+    const chain = chainOf(headView, pair.head);
+    let line = addedFilter(pair.headPath, chain);
+    if (line === null && filterDepth(chain) > filterDepth(chainOf(baseView, pair.base))) {
+      const carrier = chain.find((block) => block.filteredLoops !== undefined);
+      if (isAddedLine(pair.headPath, pair.head.line)) line = pair.head.line;
+      else if (carrier !== undefined && isAddedLine(pair.headPath, carrier.line)) line = carrier.line;
+    }
     if (line !== null) findings.push({ path: pair.headPath, line, category: "conditional" });
   }
   return findings;

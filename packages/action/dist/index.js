@@ -29288,6 +29288,10 @@ function copiesOf(scripts, key) {
   }
   return copies;
 }
+var NOOP_HOOKS = /* @__PURE__ */ new Set(["", "true", ":", "exit 0"]);
+function isNoopHook(value) {
+  return value === void 0 || NOOP_HOOKS.has(value.trim());
+}
 function scriptsObjectFindings(base, head, noTestFiles, tests2) {
   const found2 = /* @__PURE__ */ new Map();
   const add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind });
@@ -29320,7 +29324,9 @@ function scriptsObjectFindings(base, head, noTestFiles, tests2) {
     });
   }
   for (const key of ["pretest", "posttest"]) {
-    if (base.values.has(key) && !head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
+    if (isNoopHook(base.values.get(key))) continue;
+    if (!head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
+    else if (isNoopHook(head.values.get(key))) add(head.lines.get(key) ?? null, "hook-removed");
   }
   return [...found2.values()];
 }
@@ -29350,7 +29356,7 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
           }
           removedCoverage.set(script.key, readings);
         }
-      } else if (script.key === "pretest" || script.key === "posttest") {
+      } else if ((script.key === "pretest" || script.key === "posttest") && !isNoopHook(script.value)) {
         removedHooks.push({ key: script.key, line: entry.line });
       }
     }
@@ -29359,7 +29365,9 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
     for (const entry of hunk.added) {
       const script = parseScriptLine(entry.text);
       if (script === null) continue;
-      addedKeys.add(script.key);
+      if (!((script.key === "pretest" || script.key === "posttest") && isNoopHook(script.value))) {
+        addedKeys.add(script.key);
+      }
       if (!script.key.startsWith("test")) continue;
       const before = removedKinds.get(script.key);
       const readings = kindsOf(script.value, tests2, before !== void 0);
@@ -45820,188 +45828,6 @@ function resolveMock(testPath, mock, changed) {
   return hit === null || hit === "exhausted" ? null : index.paths[hit.id];
 }
 
-// ../core/src/testIndex/filteredTable.ts
-var MAX_FILTER_CHAIN_HOPS = 32;
-var MAX_FILTER_VAR_HOPS = 4;
-var LOOP_METHODS = /* @__PURE__ */ new Set(["forEach", "map", "flatMap"]);
-function lineOf2(sourceFile, position) {
-  return sourceFile.getLineAndCharacterOfPosition(position).line + 1;
-}
-function unwrapExpression(expr) {
-  let current = expr;
-  for (let i = 0; i < MAX_FILTER_CHAIN_HOPS; i++) {
-    if (ts.isParenthesizedExpression(current)) current = current.expression;
-    else if (ts.isAsExpression(current)) current = current.expression;
-    else if (ts.isSatisfiesExpression(current)) current = current.expression;
-    else if (ts.isNonNullExpression(current)) current = current.expression;
-    else if (ts.isTypeAssertionExpression(current)) current = current.expression;
-    else if (ts.isAwaitExpression(current)) current = current.expression;
-    else break;
-  }
-  return current;
-}
-function accessMember(callee) {
-  if (ts.isPropertyAccessExpression(callee)) {
-    return { name: callee.name.text, node: callee.name, receiver: callee.expression };
-  }
-  if (ts.isElementAccessExpression(callee) && (ts.isStringLiteral(callee.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression))) {
-    return { name: callee.argumentExpression.text, node: callee.argumentExpression, receiver: callee.expression };
-  }
-  return null;
-}
-function isCollectionWrapper(callee) {
-  if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression)) return false;
-  const root = callee.expression.text;
-  const member = callee.name.text;
-  if (root === "Array") return member === "from";
-  if (root === "Object") return member === "values" || member === "entries" || member === "keys";
-  return false;
-}
-function filteredTableLine(expr, sourceFile, filteredVars) {
-  if (expr === void 0) return null;
-  const pending = [expr];
-  let visited = 0;
-  while (pending.length > 0 && visited < MAX_FILTER_CHAIN_HOPS) {
-    visited++;
-    const current = unwrapExpression(pending.pop());
-    if (ts.isIdentifier(current)) {
-      const found2 = filteredVars?.get(current.text);
-      if (found2 !== void 0) return found2;
-      continue;
-    }
-    if (ts.isConditionalExpression(current)) {
-      return lineOf2(sourceFile, current.getStart(sourceFile));
-    }
-    if (ts.isArrayLiteralExpression(current)) {
-      if (current.elements.length === 0) return lineOf2(sourceFile, current.getStart(sourceFile));
-      for (let i = current.elements.length - 1; i >= 0; i--) {
-        const element = current.elements[i];
-        if (ts.isSpreadElement(element)) pending.push(element.expression);
-      }
-      continue;
-    }
-    if (ts.isCallExpression(current)) {
-      const callee = unwrapExpression(current.expression);
-      const member = accessMember(callee);
-      if (member !== null && member.name === "filter") {
-        return lineOf2(sourceFile, member.node.getStart(sourceFile));
-      }
-      if (isCollectionWrapper(callee) && current.arguments[0] !== void 0) {
-        pending.push(current.arguments[0]);
-        continue;
-      }
-      if (member !== null) {
-        pending.push(member.receiver);
-      }
-    }
-  }
-  return null;
-}
-function filteredLoopCall(node, sourceFile, filteredVars) {
-  if (node.arguments.length === 0) return null;
-  const callee = unwrapExpression(node.expression);
-  const member = accessMember(callee);
-  if (member === null || !LOOP_METHODS.has(member.name)) return null;
-  const line = filteredTableLine(member.receiver, sourceFile, filteredVars);
-  return line === null ? null : { line, args: node.arguments };
-}
-function lengthReceiver(expr) {
-  const unwrapped = unwrapExpression(expr);
-  if (ts.isPropertyAccessExpression(unwrapped) && unwrapped.name.text === "length") return unwrapped.expression;
-  return null;
-}
-function forStatementFilterLine(node, sourceFile, filteredVars) {
-  if (node.condition === void 0) return null;
-  const cond = unwrapExpression(node.condition);
-  if (!ts.isBinaryExpression(cond)) return null;
-  const op = cond.operatorToken.kind;
-  const isCompare = op === ts.SyntaxKind.LessThanToken || op === ts.SyntaxKind.LessThanEqualsToken || op === ts.SyntaxKind.GreaterThanToken || op === ts.SyntaxKind.GreaterThanEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
-  if (!isCompare) return null;
-  const right = lengthReceiver(cond.right);
-  if (right !== null) {
-    const line = filteredTableLine(right, sourceFile, filteredVars);
-    if (line !== null) return line;
-  }
-  const left = lengthReceiver(cond.left);
-  return left === null ? null : filteredTableLine(left, sourceFile, filteredVars);
-}
-function isAssignmentOperator(kind) {
-  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
-}
-function readFilteredTableVars(sourceFile) {
-  const candidates = /* @__PURE__ */ new Map();
-  const counts2 = /* @__PURE__ */ new Map();
-  const bind2 = (name) => {
-    if (name === void 0 || !ts.isIdentifier(name)) return;
-    counts2.set(name.text, (counts2.get(name.text) ?? 0) + 1);
-  };
-  const stack = [{ node: sourceFile, depth: 0, target: false }];
-  const children = [];
-  for (let entry = stack.pop(); entry !== void 0; entry = stack.pop()) {
-    const { node, depth } = entry;
-    if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
-    let targetChild;
-    if (entry.target && ts.isIdentifier(node)) {
-      const parent = node.parent;
-      if (!(parent !== void 0 && ts.isPropertyAssignment(parent) && parent.name === node)) bind2(node);
-    }
-    if (ts.isVariableStatement(node)) {
-      const isConst = (node.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
-      const isDeclare = node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
-      if (isConst && !isDeclare) {
-        for (const declaration of node.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name) && declaration.initializer !== void 0) {
-            candidates.set(declaration.name.text, declaration.initializer);
-          }
-        }
-      }
-    }
-    if (ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) || ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) {
-      bind2(node.name);
-    } else if (ts.isBinaryExpression(node)) {
-      if (isAssignmentOperator(node.operatorToken.kind)) {
-        bind2(node.left);
-        if (ts.isArrayLiteralExpression(node.left) || ts.isObjectLiteralExpression(node.left)) targetChild = node.left;
-      }
-    } else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-      if (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) {
-        bind2(node.operand);
-      }
-    } else if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
-      bind2(node.initializer);
-      if (ts.isArrayLiteralExpression(node.initializer) || ts.isObjectLiteralExpression(node.initializer)) {
-        targetChild = node.initializer;
-      }
-    }
-    children.length = 0;
-    ts.forEachChild(node, (child) => {
-      children.push(child);
-    });
-    for (let i = children.length - 1; i >= 0; i--) {
-      const child = children[i];
-      stack.push({ node: child, depth: depth + 1, target: entry.target || child === targetChild });
-    }
-  }
-  const singleBound = /* @__PURE__ */ new Map();
-  for (const [name, init] of candidates) {
-    if (counts2.get(name) === 1) singleBound.set(name, init);
-  }
-  const resolved = /* @__PURE__ */ new Map();
-  for (let hop = 0; hop < MAX_FILTER_VAR_HOPS; hop++) {
-    let added = false;
-    for (const [name, init] of singleBound) {
-      if (resolved.has(name)) continue;
-      const line = filteredTableLine(init, sourceFile, resolved);
-      if (line !== null) {
-        resolved.set(name, line);
-        added = true;
-      }
-    }
-    if (!added) break;
-  }
-  return resolved;
-}
-
 // ../core/src/testIndex/switchOff.ts
 var OPTION_MODIFIERS = /* @__PURE__ */ new Map([
   ["skip", "skip"],
@@ -46191,7 +46017,7 @@ var MEMBER_MODIFIERS = /* @__PURE__ */ new Map([
 ]);
 var CALLABLE_MEMBERS = /* @__PURE__ */ new Set(["each", "for", "skipIf", "runIf"]);
 var TAGGABLE_MEMBERS = /* @__PURE__ */ new Set(["each", "for"]);
-function decompose(callee, sourceFile, filteredVars) {
+function decompose(callee) {
   const links = [];
   let current = callee;
   for (; ; ) {
@@ -46199,12 +46025,7 @@ function decompose(callee, sourceFile, filteredVars) {
       links.push({ type: "prop", name: current.name.text });
       current = current.expression;
     } else if (ts.isCallExpression(current)) {
-      const empty = isEmptyTable(current);
-      links.push({
-        type: "call",
-        emptyTable: empty,
-        filteredTableLine: empty ? null : filteredTableLine(current.arguments[0], sourceFile, filteredVars)
-      });
+      links.push({ type: "call", emptyTable: isEmptyTable(current), table: current.arguments[0] });
       current = current.expression;
     } else if (ts.isTaggedTemplateExpression(current)) {
       links.push({ type: "template" });
@@ -46247,7 +46068,7 @@ function finish(kind, hookWord, modifiers, args, sourceFile, emptyTable = false,
       modifiers: ordered2,
       callback,
       emptyTable,
-      filteredTableLine: filteredTable,
+      filteredTable,
       contextParam
     };
   }
@@ -46262,16 +46083,16 @@ function finish(kind, hookWord, modifiers, args, sourceFile, emptyTable = false,
     modifiers: ordered,
     callback,
     emptyTable,
-    filteredTableLine: filteredTable,
+    filteredTable,
     contextParam
   };
 }
-function blockCall(call, sourceFile, subtestParam, aliases, filteredVars) {
+function blockCall(call, sourceFile, subtestParam, aliases, filters) {
   const callee = call.expression;
   if (subtestParam !== null && ts.isPropertyAccessExpression(callee) && callee.name.text === "test" && ts.isIdentifier(callee.expression) && callee.expression.text === subtestParam) {
     return finish("test", null, /* @__PURE__ */ new Set(), call.arguments, sourceFile);
   }
-  const parts = decompose(callee, sourceFile, filteredVars);
+  const parts = decompose(callee);
   if (parts === null) return null;
   let root = parts.root;
   let links = parts.links;
@@ -46332,7 +46153,7 @@ function blockCall(call, sourceFile, subtestParam, aliases, filteredVars) {
       if (previous === null || !CALLABLE_MEMBERS.has(previous)) return null;
       if (TAGGABLE_MEMBERS.has(previous)) {
         if (link2.emptyTable) emptyTable = true;
-        else if (link2.filteredTableLine !== null) filteredTable = link2.filteredTableLine;
+        else filteredTable = filters?.table(link2.table) ?? filteredTable;
       }
       previous = null;
     } else {
@@ -46384,7 +46205,7 @@ function candidatesOf2(sourceFile) {
   }
   return candidates;
 }
-function isAssignmentOperator2(kind) {
+function isAssignmentOperator(kind) {
   return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
 }
 function readConstAliases(sourceFile) {
@@ -46408,7 +46229,7 @@ function readConstAliases(sourceFile) {
     if (ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) || ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) {
       bind2(node.name);
     } else if (ts.isBinaryExpression(node)) {
-      if (isAssignmentOperator2(node.operatorToken.kind)) {
+      if (isAssignmentOperator(node.operatorToken.kind)) {
         bind2(node.left);
         if (ts.isArrayLiteralExpression(node.left) || ts.isObjectLiteralExpression(node.left)) targetChild = node.left;
       }
@@ -46599,6 +46420,345 @@ function isLiteralFalse(expression) {
     default:
       return false;
   }
+}
+
+// ../core/src/testIndex/filteredTable.ts
+var MAX_FILTER_CHAIN_HOPS = 32;
+var MAX_NAMED_LOOP_CALLS = 1e3;
+var MAX_FILTER_VAR_HOPS = 4;
+var LOOP_METHODS = /* @__PURE__ */ new Set(["forEach", "map", "flatMap"]);
+var WRAPPING_CONSTRUCTORS = /* @__PURE__ */ new Set(["Set", "Map"]);
+var MAX_FLATMAP_NODES = 256;
+function lineOf2(sourceFile, position) {
+  return sourceFile.getLineAndCharacterOfPosition(position).line + 1;
+}
+function rangeOf(node, sourceFile) {
+  return [lineOf2(sourceFile, node.getStart(sourceFile)), lineOf2(sourceFile, node.end)];
+}
+function numberOf(expr) {
+  const unwrapped = unwrapExpression(expr);
+  if (ts.isNumericLiteral(unwrapped)) return Number(unwrapped.text);
+  if (ts.isPrefixUnaryExpression(unwrapped) && unwrapped.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(unwrapped.operand)) {
+    return -Number(unwrapped.operand.text);
+  }
+  return null;
+}
+function isZeroLengthObject(expr) {
+  if (!ts.isObjectLiteralExpression(expr)) return false;
+  return expr.properties.some(
+    (property) => ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) && property.name.text === "length" && numberOf(property.initializer) === 0
+  );
+}
+function isEmptySlice(call) {
+  const [start, end] = call.arguments;
+  if (start === void 0 || end === void 0) return false;
+  const from = numberOf(start);
+  const to = numberOf(end);
+  if (from === null || to === null) return false;
+  return to === 0 || from >= 0 && to >= 0 && to <= from;
+}
+function flatMapDrops(call) {
+  const callback = call.arguments[0];
+  if (callback === void 0) return false;
+  const pending = [callback];
+  let seen = 0;
+  while (pending.length > 0 && seen < MAX_FLATMAP_NODES) {
+    seen++;
+    const node = pending.pop();
+    if (ts.isArrayLiteralExpression(node) && node.elements.length === 0) return true;
+    ts.forEachChild(node, (child) => {
+      pending.push(child);
+    });
+  }
+  return false;
+}
+function unwrapExpression(expr) {
+  let current = expr;
+  for (let i = 0; i < MAX_FILTER_CHAIN_HOPS; i++) {
+    if (ts.isParenthesizedExpression(current)) current = current.expression;
+    else if (ts.isAsExpression(current)) current = current.expression;
+    else if (ts.isSatisfiesExpression(current)) current = current.expression;
+    else if (ts.isNonNullExpression(current)) current = current.expression;
+    else if (ts.isTypeAssertionExpression(current)) current = current.expression;
+    else if (ts.isAwaitExpression(current)) current = current.expression;
+    else break;
+  }
+  return current;
+}
+function accessMember(callee) {
+  if (ts.isPropertyAccessExpression(callee)) {
+    return { name: callee.name.text, node: callee.name, receiver: callee.expression };
+  }
+  if (ts.isElementAccessExpression(callee) && (ts.isStringLiteral(callee.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression))) {
+    return { name: callee.argumentExpression.text, node: callee.argumentExpression, receiver: callee.expression };
+  }
+  return null;
+}
+function isCollectionWrapper(callee) {
+  if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression)) return false;
+  const root = callee.expression.text;
+  const member = callee.name.text;
+  if (root === "Array") return member === "from";
+  if (root === "Object") return member === "values" || member === "entries" || member === "keys";
+  return false;
+}
+function filteredTableHit(expr, sourceFile, filters) {
+  if (expr === void 0) return null;
+  const pending = [expr];
+  let visited = 0;
+  while (pending.length > 0 && visited < MAX_FILTER_CHAIN_HOPS) {
+    visited++;
+    const current = unwrapExpression(pending.pop());
+    if (ts.isIdentifier(current)) {
+      const found2 = filters.vars.get(current.text);
+      if (found2 !== void 0) return found2;
+      continue;
+    }
+    if (ts.isConditionalExpression(current)) {
+      return { line: lineOf2(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+    }
+    if (ts.isBinaryExpression(current)) {
+      const op = current.operatorToken.kind;
+      if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.BarBarToken) pending.push(current.left);
+      continue;
+    }
+    if (isZeroLengthObject(current)) {
+      return { line: lineOf2(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+    }
+    if (ts.isNewExpression(current)) {
+      const ctor = unwrapExpression(current.expression);
+      if (ts.isIdentifier(ctor) && WRAPPING_CONSTRUCTORS.has(ctor.text) && current.arguments?.[0] !== void 0) {
+        pending.push(current.arguments[0]);
+      } else if (ts.isIdentifier(ctor) && ctor.text === "Array" && (current.arguments === void 0 || current.arguments.length === 0 || current.arguments.length === 1 && numberOf(current.arguments[0]) === 0)) {
+        return { line: lineOf2(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+      }
+      continue;
+    }
+    if (ts.isArrayLiteralExpression(current)) {
+      if (current.elements.length === 0) {
+        return { line: lineOf2(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+      }
+      for (let i = current.elements.length - 1; i >= 0; i--) {
+        const element = current.elements[i];
+        if (ts.isSpreadElement(element)) pending.push(element.expression);
+      }
+      continue;
+    }
+    if (ts.isCallExpression(current)) {
+      const callee = unwrapExpression(current.expression);
+      const member = accessMember(callee);
+      if (member !== null && (member.name === "filter" || member.name === "slice" && isEmptySlice(current) || member.name === "flatMap" && flatMapDrops(current))) {
+        const line = lineOf2(sourceFile, member.node.getStart(sourceFile));
+        const ranges = [[line, lineOf2(sourceFile, current.end)]];
+        const predicate = current.arguments[0] === void 0 ? void 0 : unwrapExpression(current.arguments[0]);
+        if (predicate !== void 0 && ts.isIdentifier(predicate)) {
+          const declared = filters.predicates.get(predicate.text);
+          if (declared !== void 0) ranges.push(declared);
+        }
+        return { line, ranges };
+      }
+      if (isCollectionWrapper(callee) && current.arguments[0] !== void 0) {
+        pending.push(current.arguments[0]);
+        continue;
+      }
+      if (member !== null) {
+        pending.push(member.receiver);
+      }
+    }
+  }
+  return null;
+}
+function filteredLoopCall(node, table) {
+  if (node.arguments.length === 0) return null;
+  const callee = unwrapExpression(node.expression);
+  const member = accessMember(callee);
+  if (member === null || !LOOP_METHODS.has(member.name)) return null;
+  const hit = table(member.receiver);
+  return hit === null ? null : { hit, args: node.arguments };
+}
+function neverRuns(node, cond) {
+  const init = node.initializer;
+  if (init === void 0 || !ts.isVariableDeclarationList(init) || init.declarations.length !== 1) return false;
+  const declaration = init.declarations[0];
+  if (!ts.isIdentifier(declaration.name) || declaration.initializer === void 0) return false;
+  const start = numberOf(declaration.initializer);
+  if (start === null) return false;
+  const name = declaration.name.text;
+  const left = unwrapExpression(cond.left);
+  const right = unwrapExpression(cond.right);
+  let value = null;
+  let flipped = false;
+  if (ts.isIdentifier(left) && left.text === name) value = numberOf(right);
+  else if (ts.isIdentifier(right) && right.text === name) {
+    value = numberOf(left);
+    flipped = true;
+  }
+  if (value === null) return false;
+  const [a, b] = flipped ? [value, start] : [start, value];
+  switch (cond.operatorToken.kind) {
+    case ts.SyntaxKind.LessThanToken:
+      return !(a < b);
+    case ts.SyntaxKind.LessThanEqualsToken:
+      return !(a <= b);
+    case ts.SyntaxKind.GreaterThanToken:
+      return !(a > b);
+    case ts.SyntaxKind.GreaterThanEqualsToken:
+      return !(a >= b);
+    case ts.SyntaxKind.ExclamationEqualsToken:
+    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+      return a === b;
+    default:
+      return false;
+  }
+}
+function lengthReceiver(expr) {
+  const unwrapped = unwrapExpression(expr);
+  if (ts.isPropertyAccessExpression(unwrapped) && unwrapped.name.text === "length") return unwrapped.expression;
+  return null;
+}
+function forStatementFilter(node, table, constantHit) {
+  if (node.condition === void 0) return null;
+  const cond = unwrapExpression(node.condition);
+  if (cond.kind === ts.SyntaxKind.FalseKeyword || numberOf(cond) === 0) return constantHit(cond);
+  if (!ts.isBinaryExpression(cond)) return null;
+  const never = neverRuns(node, cond);
+  if (never) return constantHit(cond);
+  const op = cond.operatorToken.kind;
+  const isCompare = op === ts.SyntaxKind.LessThanToken || op === ts.SyntaxKind.LessThanEqualsToken || op === ts.SyntaxKind.GreaterThanToken || op === ts.SyntaxKind.GreaterThanEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+  if (!isCompare) return null;
+  const right = lengthReceiver(cond.right);
+  if (right !== null) {
+    const hit = table(right);
+    if (hit !== null) return hit;
+  }
+  const left = lengthReceiver(cond.left);
+  return left === null ? null : table(left);
+}
+function isAssignmentOperator2(kind) {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
+function readFileFilters(sourceFile) {
+  const candidates = /* @__PURE__ */ new Map();
+  const declarations = /* @__PURE__ */ new Map();
+  const loopCalls = [];
+  const counts2 = /* @__PURE__ */ new Map();
+  const bind2 = (name) => {
+    if (name === void 0 || !ts.isIdentifier(name)) return;
+    counts2.set(name.text, (counts2.get(name.text) ?? 0) + 1);
+  };
+  const stack = [{ node: sourceFile, depth: 0, target: false }];
+  const children = [];
+  for (let entry = stack.pop(); entry !== void 0; entry = stack.pop()) {
+    const { node, depth } = entry;
+    if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
+    let targetChild;
+    if (entry.target && ts.isIdentifier(node)) {
+      const parent = node.parent;
+      if (!(parent !== void 0 && ts.isPropertyAssignment(parent) && parent.name === node)) bind2(node);
+    }
+    if (ts.isVariableStatement(node)) {
+      const isDeclare = node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
+      if (!isDeclare) {
+        for (const declaration of node.declarationList.declarations) {
+          if (ts.isIdentifier(declaration.name) && declaration.initializer !== void 0) {
+            candidates.set(declaration.name.text, declaration.initializer);
+            declarations.set(declaration.name.text, declaration);
+          }
+        }
+      }
+    }
+    if (ts.isFunctionDeclaration(node) && node.name !== void 0 && node.body !== void 0) {
+      declarations.set(node.name.text, node);
+    }
+    if (ts.isCallExpression(node) && loopCalls.length < MAX_NAMED_LOOP_CALLS) {
+      const member = accessMember(unwrapExpression(node.expression));
+      if (member !== null && LOOP_METHODS.has(member.name)) {
+        const named = node.arguments.find((argument) => ts.isIdentifier(unwrapExpression(argument)));
+        if (named !== void 0)
+          loopCalls.push({ receiver: member.receiver, name: unwrapExpression(named).text });
+      }
+    }
+    if (ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) || ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) {
+      bind2(node.name);
+    } else if (ts.isBinaryExpression(node)) {
+      if (isAssignmentOperator2(node.operatorToken.kind)) {
+        bind2(node.left);
+        if (ts.isArrayLiteralExpression(node.left) || ts.isObjectLiteralExpression(node.left)) targetChild = node.left;
+      }
+    } else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+      if (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) {
+        bind2(node.operand);
+      }
+    } else if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+      bind2(node.initializer);
+      if (ts.isArrayLiteralExpression(node.initializer) || ts.isObjectLiteralExpression(node.initializer)) {
+        targetChild = node.initializer;
+      }
+    }
+    children.length = 0;
+    ts.forEachChild(node, (child) => {
+      children.push(child);
+    });
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      stack.push({ node: child, depth: depth + 1, target: entry.target || child === targetChild });
+    }
+  }
+  const predicates = /* @__PURE__ */ new Map();
+  for (const [name, node] of declarations) {
+    if (counts2.get(name) === 1) predicates.set(name, rangeOf(node, sourceFile));
+  }
+  const singleBound = /* @__PURE__ */ new Map();
+  for (const [name, init] of candidates) {
+    if (counts2.get(name) === 1) singleBound.set(name, init);
+  }
+  const resolved = /* @__PURE__ */ new Map();
+  for (let hop = 0; hop < MAX_FILTER_VAR_HOPS; hop++) {
+    let added = false;
+    for (const [name, init] of singleBound) {
+      if (resolved.has(name)) continue;
+      const hit = filteredTableHit(init, sourceFile, { vars: resolved, predicates });
+      if (hit !== null) {
+        resolved.set(name, hit);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  const callbacks = /* @__PURE__ */ new Map();
+  const filters = { vars: resolved, predicates };
+  for (const { receiver, name } of loopCalls) {
+    const declaration = counts2.get(name) === 1 ? declarations.get(name) : void 0;
+    if (declaration === void 0) continue;
+    const fn = ts.isVariableDeclaration(declaration) ? declaration.initializer === void 0 ? void 0 : unwrapExpression(declaration.initializer) : declaration;
+    if (fn === void 0 || !ts.isFunctionLike(fn) || callbacks.has(fn)) continue;
+    const hit = filteredTableHit(receiver, sourceFile, filters);
+    if (hit !== null) callbacks.set(fn, hit);
+  }
+  return { ...filters, callbacks };
+}
+function createFilterReader(sourceFile) {
+  const filters = readFileFilters(sourceFile);
+  if (filters === "too-deep") return "too-deep";
+  const cache = /* @__PURE__ */ new Map();
+  const table = (expr) => {
+    if (expr === void 0) return null;
+    let hit = cache.get(expr);
+    if (hit === void 0) {
+      hit = filteredTableHit(expr, sourceFile, filters);
+      cache.set(expr, hit);
+    }
+    return hit;
+  };
+  return {
+    table,
+    loopCall: (node) => filteredLoopCall(node, table),
+    forStatement: (node) => forStatementFilter(node, table, (cond) => ({
+      line: lineOf2(sourceFile, cond.getStart(sourceFile)),
+      ranges: [rangeOf(node.initializer ?? cond, sourceFile), rangeOf(cond, sourceFile)]
+    })),
+    callback: (node) => filters.callbacks.get(node) ?? null
+  };
 }
 
 // ../core/src/testIndex/focus.ts
@@ -47163,20 +47323,24 @@ function matchSingleAssertArg(arg) {
 }
 
 // ../core/src/testIndex/walk.ts
-function extend(trail, inIf, name, filteredLoopLine = null) {
+function extend(trail, inIf, name, filter = null) {
   const up = trail?.functions ?? null;
   const filters = trail?.filters ?? null;
   return {
     inIf: inIf || trail?.inIf === true,
-    filters: filteredLoopLine === null ? filters : { line: filteredLoopLine, up: filters },
+    filters: filter === null ? filters : { hit: filter, up: filters },
     functions: name === null ? up : { name, up }
   };
 }
 function filterLines(link2) {
   if (link2 === null) return null;
   const lines = [];
-  for (let at = link2; at !== null; at = at.up) lines.push(at.line);
-  return lines.reverse();
+  const ranges = [];
+  for (let at = link2; at !== null; at = at.up) {
+    lines.push(at.hit.line);
+    ranges.push(...at.hit.ranges);
+  }
+  return { lines: lines.reverse(), ranges };
 }
 function anyUncalled(link2, counts2) {
   const pending = [];
@@ -47201,8 +47365,8 @@ function isChainTop(node) {
   return true;
 }
 function walkTestFile(sourceFile, aliases) {
-  const filteredVars = readFilteredTableVars(sourceFile);
-  if (filteredVars === "too-deep") return "too-deep";
+  const filters = createFilterReader(sourceFile);
+  if (filters === "too-deep") return "too-deep";
   const drafts = [];
   const mocks = [];
   const ranges = [];
@@ -47264,25 +47428,28 @@ function walkTestFile(sourceFile, aliases) {
     if (!entry.isCallback && ts.isFunctionLike(node)) {
       const name = guardName(node);
       if (name !== null) trail = extend(trail, false, name);
+      const named = filters.callback(node);
+      if (named !== null) trail = extend(trail, false, null, named);
     }
     const ifStatement = ts.isIfStatement(node) ? node : null;
+    const whileStatement = ts.isWhileStatement(node) ? node : null;
     let filteredLoopStatement = null;
-    let filteredLoopLine = null;
+    let filteredLoop = null;
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
-      const line = filteredTableLine(node.expression, sourceFile, filteredVars);
-      if (line !== null) {
+      const hit = filters.table(node.expression);
+      if (hit !== null) {
         filteredLoopStatement = node.statement;
-        filteredLoopLine = line;
+        filteredLoop = hit;
       }
     } else if (ts.isForStatement(node)) {
-      const line = forStatementFilterLine(node, sourceFile, filteredVars);
-      if (line !== null) {
+      const hit = filters.forStatement(node);
+      if (hit !== null) {
         filteredLoopStatement = node.statement;
-        filteredLoopLine = line;
+        filteredLoop = hit;
       }
     }
     let filteredCallArgs = null;
-    let filteredCallLine = null;
+    let filteredCall = null;
     if (imports.size < MAX_TEST_IMPORTS) {
       const specifier = importSpecifier(node);
       if (specifier !== null) imports.add(specifier);
@@ -47295,14 +47462,14 @@ function walkTestFile(sourceFile, aliases) {
       }
     }
     if (ts.isCallExpression(node)) {
-      const loopCall = filteredLoopCall(node, sourceFile, filteredVars);
+      const loopCall = filters.loopCall(node);
       if (loopCall !== null) {
         filteredCallArgs = loopCall.args;
-        filteredCallLine = loopCall.line;
+        filteredCall = loopCall.hit;
       }
       const parent = node.parent;
       const calleeOfCall = parent !== void 0 && ts.isCallExpression(parent) && parent.expression === node;
-      const found2 = calleeOfCall ? null : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases, filteredVars);
+      const found2 = calleeOfCall ? null : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases, filters);
       if (found2 !== null) {
         const callbackFunction = found2.callback;
         const first = callbackFunction?.parameters[0]?.name;
@@ -47334,6 +47501,7 @@ function walkTestFile(sourceFile, aliases) {
           guards: [],
           guarded: null,
           filteredLoops: null,
+          filterRanges: null,
           emptyTable: found2.emptyTable,
           bodySkip: found2.kind === "test" && callbackFunction !== null ? bodySkipLine(
             callbackFunction,
@@ -47342,7 +47510,7 @@ function walkTestFile(sourceFile, aliases) {
           ) : null
         };
         drafts.push(created);
-        const blockTrail = found2.filteredTableLine !== null ? extend(trail, false, null, found2.filteredTableLine) : trail;
+        const blockTrail = found2.filteredTable !== null ? extend(trail, false, null, found2.filteredTable) : trail;
         if (blockTrail !== null) trails.set(created, blockTrail);
         callback = callbackFunction;
       } else {
@@ -47393,12 +47561,14 @@ function walkTestFile(sourceFile, aliases) {
         inTry: isCallback ? false : child === tryBlock ? true : entry.inTry,
         inFalseIf: isCallback ? false : ifStatement !== null && child === ifStatement.thenStatement && isLiteralFalse(ifStatement.expression) ? true : entry.inFalseIf,
         isCallback,
-        trail: isCallback ? null : ifStatement !== null && child !== ifStatement.expression ? extend(trail, true, null) : filteredLoopStatement !== null && child === filteredLoopStatement ? extend(trail, false, null, filteredLoopLine) : filteredCallArgs !== null && filteredCallArgs.includes(child) ? extend(trail, false, null, filteredCallLine) : trail
+        trail: isCallback ? null : ifStatement !== null && child !== ifStatement.expression || whileStatement !== null && child === whileStatement.statement ? extend(trail, true, null) : filteredLoopStatement !== null && child === filteredLoopStatement ? extend(trail, false, null, filteredLoop) : filteredCallArgs !== null && filteredCallArgs.includes(child) ? extend(trail, false, null, filteredCall) : trail
       });
     }
   }
   for (const [draft, trail] of trails) {
-    draft.filteredLoops = filterLines(trail.filters);
+    const filtered = filterLines(trail.filters);
+    draft.filteredLoops = filtered?.lines ?? null;
+    draft.filterRanges = filtered?.ranges ?? null;
     if (trail.inIf) draft.guarded = "if";
     else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
       draft.guarded = "uncalled-function";
@@ -47444,6 +47614,7 @@ function buildBlocks(text, walked) {
       guards: d.guards,
       ...d.guarded === null ? {} : { guarded: d.guarded },
       ...d.filteredLoops === null ? {} : { filteredLoops: d.filteredLoops },
+      ...d.filterRanges === null ? {} : { filterRanges: d.filterRanges.map(([from, to]) => [from, to]) },
       ...d.emptyTable ? { emptyTable: true } : {},
       ...d.bodySkip === null ? {} : { bodySkip: d.bodySkip }
     };
@@ -49848,10 +50019,10 @@ function detectTI03Pairs(input) {
     const at = lowerBound(lines, line);
     return at < lines.length && lines[at] === line;
   };
-  const chainOf = (headView, test2) => {
+  const chainOf = (fileView, test2) => {
     const chain = [test2];
-    for (let at = innermost(headView, test2); at !== -1; at = headView.parent[at]) {
-      chain.push(headView.groups[at]);
+    for (let at = innermost(fileView, test2); at !== -1; at = fileView.parent[at]) {
+      chain.push(fileView.groups[at]);
     }
     return chain;
   };
@@ -49862,8 +50033,18 @@ function detectTI03Pairs(input) {
         if (isAddedLine(path, lines[k])) return lines[k];
       }
     }
-    return null;
+    const addedHere = added.get(path) ?? [];
+    let best = null;
+    for (const block of chain) {
+      for (const [from, to] of block.filterRanges ?? []) {
+        const at = lowerBound(addedHere, from);
+        const line = addedHere[at];
+        if (line !== void 0 && line <= to && (best === null || line < best)) best = line;
+      }
+    }
+    return best;
   };
+  const filterDepth = (chain) => chain.reduce((sum, block) => sum + (block.filteredLoops?.length ?? 0), 0);
   const judgedHeads = /* @__PURE__ */ new Set();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     judgedHeads.add(pair.head);
@@ -49881,18 +50062,24 @@ function detectTI03Pairs(input) {
         findings.push({ path: file.headPath, line, category: "body-adds" });
       }
       if (judgedHeads.has(test2) || effective(headView, test2) === UNCONDITIONAL) continue;
-      const chain = chainOf(headView, test2);
-      const carrier = chain.find((block) => block.filteredLoops !== void 0);
-      if (carrier === void 0) continue;
-      const site = addedFilter(file.headPath, chain) ?? (isAddedLine(file.headPath, carrier.line) ? carrier.line : isAddedLine(file.headPath, test2.line) ? test2.line : null);
+      const site = addedFilter(file.headPath, chainOf(headView, test2));
       if (site !== null) findings.push({ path: file.headPath, line: site, category: "conditional" });
     }
   }
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     const headView = view("head", pair.headPath);
-    if (effective(headView, pair.head) !== NONE) continue;
-    if (effective(view("base", pair.basePath), pair.base) !== NONE) continue;
-    const line = addedFilter(pair.headPath, chainOf(headView, pair.head));
+    const baseView = view("base", pair.basePath);
+    const now = effective(headView, pair.head);
+    const was = effective(baseView, pair.base);
+    if (now === UNCONDITIONAL || was === UNCONDITIONAL) continue;
+    if (now === CONDITIONAL && was === NONE) continue;
+    const chain = chainOf(headView, pair.head);
+    let line = addedFilter(pair.headPath, chain);
+    if (line === null && filterDepth(chain) > filterDepth(chainOf(baseView, pair.base))) {
+      const carrier = chain.find((block) => block.filteredLoops !== void 0);
+      if (isAddedLine(pair.headPath, pair.head.line)) line = pair.head.line;
+      else if (carrier !== void 0 && isAddedLine(pair.headPath, carrier.line)) line = carrier.line;
+    }
     if (line !== null) findings.push({ path: pair.headPath, line, category: "conditional" });
   }
   return findings;

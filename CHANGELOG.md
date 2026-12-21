@@ -69,11 +69,19 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `rows.filter(...).forEach(...)`, `test.each(rows.filter(...))`, an empty `[]` or ternary `cond ? a : b` loop iterable,
   or a single-bound same-file `const` holding one) as a conditional skip (`warn`), both when wrapping an existing test
   and when added on a new line (`CORE-1291`; `fixtures/test-integrity/TI03/warn-filtered-loop/`, `docs/LIMITS.md` "What
-  TI03 misses").
+  TI03 misses"). It also reports a test moved into a filtered loop that was already there, a filter narrowed on a
+  predicate line or in a same-file predicate it names, and a filter added around a test that was already conditionally
+  skipped; it reads `??`/`||`, empty `.slice`, `.flatMap` used as a filter, `new Set`/`new Map`, `{ length: 0 }`,
+  `for` loops that never run, single-bound `let` tables and named callbacks of a filtered `.forEach`, and a `while`
+  loop around a test is a guard like an `if`. A new test added to a filtered loop the change left alone is no longer
+  reported (`fixtures/test-integrity/TI03/warn-moved-into-filtered-loop/`, `warn-filter-predicate-line/`,
+  `warn-filtered-loop-skipif-base/`, `pass-new-test-in-existing-filtered-loop/`).
 - TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json`, each against the base copy of
   the same role (the first, which `node --run` runs, and the last, which npm and pnpm run), so a weakening of either is
   not hidden behind the other, and TI11 declines to resolve scripts from a `package.json`
-  with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses").
+  with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses"). TI10 also
+  reports a `pretest` or `posttest` emptied to `""`, `null`, `true`, `:` or `exit 0` as removed, and no longer reports
+  removing one that ran nothing (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`).
 
 ## [0.17.0] - 2026-12-20
 

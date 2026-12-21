@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { check } from "../src/check.js";
 import { readPackageScripts } from "../src/signals/packageScripts.js";
+import { fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
+
+/** The base and head `package.json` of a TI10 fixture. */
+const pkg = (name: string) => ({
+  base: fixture(`test-integrity/TI10/${name}/base/package.json.txt`),
+  head: fixture(`test-integrity/TI10/${name}/head/package.json.txt`),
+});
 
 function diffFor(path: string, base: string, head: string): string {
   const b = base.replace(/\n$/, "").split("\n");
@@ -36,8 +43,7 @@ function runPackageJsonCheck(base: string, head: string) {
 
 describe("CORE-1291: repeated keys in package.json do not hide weakened scripts from TI10 or TI11", () => {
   it("reports TI10 block when a repeated test script key puts exit 0 before the base script", () => {
-    const base = '{\n  "scripts": {\n    "test": "vitest run"\n  }\n}\n';
-    const head = '{\n  "scripts": {\n    "test": "exit 0",\n    "test": "vitest run"\n  }\n}\n';
+    const { base, head } = pkg("block-repeated-key-exit0-first");
 
     const parsed = readPackageScripts(head);
     expect(parsed?.hasDuplicates).toBe(true);
@@ -55,19 +61,7 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
   });
 
   it("reports TI10 block when the first of two top-level scripts objects weakens test, and no hook-removed while the last keeps pretest", () => {
-    const base = '{\n  "scripts": {\n    "pretest": "pnpm lint",\n    "test": "vitest run --coverage"\n  }\n}\n';
-    const head = [
-      "{",
-      '  "scripts": {',
-      '    "test": "exit 0"',
-      "  },",
-      '  "scripts": {',
-      '    "pretest": "pnpm lint",',
-      '    "test": "vitest run --coverage"',
-      "  }",
-      "}",
-      "",
-    ].join("\n");
+    const { base, head } = pkg("block-repeated-scripts-first-weakened");
 
     const report = runPackageJsonCheck(base, head);
     const ti10 = (report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10");
@@ -80,19 +74,7 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
   });
 
   it("reports hook-removed when the last of two top-level scripts objects drops pretest", () => {
-    const base = '{\n  "scripts": {\n    "pretest": "pnpm lint",\n    "test": "vitest run"\n  }\n}\n';
-    const head = [
-      "{",
-      '  "scripts": {',
-      '    "pretest": "pnpm lint",',
-      '    "test": "vitest run"',
-      "  },",
-      '  "scripts": {',
-      '    "test": "vitest run"',
-      "  }",
-      "}",
-      "",
-    ].join("\n");
+    const { base, head } = pkg("block-repeated-scripts-last-drops-pretest");
 
     const ti10 = (runPackageJsonCheck(base, head).testIntegrity?.signals ?? []).filter((s) => s.id === "TI10");
     expect(ti10).toHaveLength(1);
@@ -102,29 +84,15 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
   });
 
   it("gives no TI10 signal when a package.json that already held two scripts objects only bumps its version", () => {
-    const at = (version: string) =>
-      [
-        "{",
-        `  "version": "${version}",`,
-        '  "scripts": {',
-        '    "test": "vitest run"',
-        "  },",
-        '  "scripts": {',
-        '    "pretest": "pnpm lint",',
-        '    "test": "vitest run"',
-        "  }",
-        "}",
-        "",
-      ].join("\n");
+    const { base, head } = pkg("pass-repeated-scripts-version-bump");
 
-    const report = runPackageJsonCheck(at("1.0.0"), at("1.0.1"));
+    const report = runPackageJsonCheck(base, head);
     expect((report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10")).toEqual([]);
     expect(report.verdict).not.toBe("fail");
   });
 
   it("reports TI10 block when a weak first copy at base is kept and the strong last copy is removed", () => {
-    const base = '{\n  "scripts": {\n    "test": "exit 0",\n    "test": "vitest run"\n  }\n}\n';
-    const head = '{\n  "scripts": {\n    "test": "exit 0"\n  }\n}\n';
+    const { base, head } = pkg("block-repeated-key-strong-last-removed");
 
     const report = runPackageJsonCheck(base, head);
     const ti10 = (report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10");
@@ -135,8 +103,7 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
   });
 
   it("reports TI10 block when the first scripts object weakens test and a second scripts key is null", () => {
-    const base = '{\n  "scripts": {\n    "test": "vitest run"\n  }\n}\n';
-    const head = '{\n  "scripts": {\n    "test": "exit 0"\n  },\n  "scripts": null\n}\n';
+    const { base, head } = pkg("block-repeated-scripts-second-null");
 
     const report = runPackageJsonCheck(base, head);
     const ti10 = (report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10");
@@ -145,8 +112,7 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
   });
 
   it("does not false-positive when base already held the same repeated test key unchanged", () => {
-    const base = '{\n  "version": "1.0.0",\n  "scripts": {\n    "test": "exit 0",\n    "test": "vitest run"\n  }\n}\n';
-    const head = '{\n  "version": "1.0.1",\n  "scripts": {\n    "test": "exit 0",\n    "test": "vitest run"\n  }\n}\n';
+    const { base, head } = pkg("pass-repeated-key-unchanged");
 
     const report = runPackageJsonCheck(base, head);
     expect((report.testIntegrity?.signals ?? []).filter((s) => s.id === "TI10")).toEqual([]);
@@ -198,5 +164,31 @@ describe("CORE-1291: repeated keys in package.json do not hide weakened scripts 
     expect(ti11).toHaveLength(1);
     expect(ti11[0]?.severity).toBe("block");
     expect(report.verdict).toBe("fail");
+  });
+});
+
+describe("CORE-1291 second review of #447: a pretest hook that now runs nothing counts as removed", () => {
+  const hookSignals = (name: string) => {
+    const { base, head } = pkg(name);
+    const report = runPackageJsonCheck(base, head);
+    return (report.testIntegrity?.signals ?? []).filter(
+      (s) => s.id === "TI10" && s.detail.includes("before or after the tests was removed"),
+    );
+  };
+
+  it.each([
+    ["block-pretest-emptied", 3],
+    ["block-pretest-null", 3],
+    ["block-pretest-true", 3],
+    ["block-pretest-repeated-last-empty", 4],
+  ])("fixture %s: hook-removed blocks at line %i", (name, line) => {
+    const signals = hookSignals(name);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.severity).toBe("block");
+    expect(signals[0]?.line).toBe(line);
+  });
+
+  it("fixture pass-noop-pretest-removed: removing a pretest that ran nothing is not a removed hook", () => {
+    expect(hookSignals("pass-noop-pretest-removed")).toEqual([]);
   });
 });

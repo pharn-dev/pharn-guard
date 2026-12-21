@@ -72,8 +72,8 @@ export interface TestBlock {
   assertions: TestAssertion[];
   guards: TestAssertionGuard[];
   /**
-   * Present when something between the block and its owner can keep it from being declared: an `if` statement
-   * (`"if"`), or a function that is not a test callback and that nothing in the file calls by name
+   * Present when something between the block and its owner can keep it from being declared: an `if` statement or a
+   * `while` loop (`"if"`), or a function that is not a test callback and that nothing in the file calls by name
    * (`"uncalled-function"`). A loop, a `describe` callback and a helper the file calls are not guards. Absent otherwise.
    * The Python index sets only `"if"`: a def or class under an `if` of its module or test class.
    */
@@ -85,6 +85,13 @@ export interface TestBlock {
    * is added, so a filtered loop that was already at the merge base never hides an `if` added later. Absent when none.
    */
   filteredLoops?: number[];
+  /**
+   * JS/TS only (CORE-1291): the line ranges (first and last 1-based line, inclusive) whose edit changes one of the
+   * filters of `filteredLoops`: each whole `.filter(...)` call, conditional or empty iterable, and the declaration of a
+   * same-file predicate a filter names (`rows.filter(keep)`). TI03 reports a narrowed filter at an added line in one
+   * of them. Absent when `filteredLoops` is.
+   */
+  filterRanges?: Array<[number, number]>;
   /**
    * Present, and `true`, when the block's `.each` or `.for` table is an empty array literal: it declares no test. The
    * Python index sets it for a `parametrize` decorator whose argument values are an empty list or tuple literal.

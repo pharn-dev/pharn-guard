@@ -4,7 +4,7 @@ import { blockCall } from "./blocks.js";
 import { bodySkipLine } from "./bodySkip.js";
 import type { ConstAlias } from "./constAliases.js";
 import { isLiteralFalse } from "./falseCondition.js";
-import { filteredLoopCall, filteredTableLine, forStatementFilterLine, readFilteredTableVars } from "./filteredTable.js";
+import { createFilterReader, type FilterHit, type LineRange } from "./filteredTable.js";
 import { type FocusMove, focusCall, type TestFocus } from "./focus.js";
 import { importSpecifier, MAX_TEST_IMPORTS } from "./imports.js";
 import { mockCall } from "./mocks.js";
@@ -42,6 +42,8 @@ export interface BlockDraft {
   guarded: TestGuard | null;
   /** The filter lines of the filtered loops and tables around the block, outermost first (`TestBlock.filteredLoops`). */
   filteredLoops: number[] | null;
+  /** The lines whose edit changes one of those filters (`TestBlock.filterRanges`). */
+  filterRanges: LineRange[] | null;
   emptyTable: boolean;
   /** The line of an unconditional skip call at the top of a test callback's body, else `null`. */
   bodySkip: number | null;
@@ -57,7 +59,7 @@ interface FunctionLink {
 
 /** A filtered loop or table passed between a node and its owner, innermost first; the tail is shared. */
 interface FilterLink {
-  line: number;
+  hit: FilterHit;
   up: FilterLink | null;
 }
 
@@ -111,23 +113,27 @@ function extend(
   trail: GuardTrail | null,
   inIf: boolean,
   name: string | null,
-  filteredLoopLine: number | null = null,
+  filter: FilterHit | null = null,
 ): GuardTrail {
   const up = trail?.functions ?? null;
   const filters = trail?.filters ?? null;
   return {
     inIf: inIf || trail?.inIf === true,
-    filters: filteredLoopLine === null ? filters : { line: filteredLoopLine, up: filters },
+    filters: filter === null ? filters : { hit: filter, up: filters },
     functions: name === null ? up : { name, up },
   };
 }
 
-/** The lines of a filter chain, outermost first. */
-function filterLines(link: FilterLink | null): number[] | null {
+/** The report lines of a filter chain, outermost first, and the lines whose edit changes one of its filters. */
+function filterLines(link: FilterLink | null): { lines: number[]; ranges: LineRange[] } | null {
   if (link === null) return null;
   const lines: number[] = [];
-  for (let at: FilterLink | null = link; at !== null; at = at.up) lines.push(at.line);
-  return lines.reverse();
+  const ranges: LineRange[] = [];
+  for (let at: FilterLink | null = link; at !== null; at = at.up) {
+    lines.push(at.hit.line);
+    ranges.push(...at.hit.ranges);
+  }
+  return { lines: lines.reverse(), ranges };
 }
 
 /** Whether any function of the chain is named only once in the file (by its own declaration). Each link is judged once. */
@@ -165,8 +171,8 @@ export function walkTestFile(
   sourceFile: ts.SourceFile,
   aliases?: ReadonlyMap<string, ConstAlias>,
 ): WalkResult | "too-deep" {
-  const filteredVars = readFilteredTableVars(sourceFile);
-  if (filteredVars === "too-deep") return "too-deep";
+  const filters = createFilterReader(sourceFile);
+  if (filters === "too-deep") return "too-deep";
   const drafts: BlockDraft[] = [];
   const mocks: TestModuleMock[] = [];
   const ranges: LiteralRange[] = [];
@@ -232,25 +238,30 @@ export function walkTestFile(
     if (!entry.isCallback && ts.isFunctionLike(node)) {
       const name = guardName(node);
       if (name !== null) trail = extend(trail, false, name);
+      // A function a loop over a filtered table calls by name runs once per kept row (`.forEach(register)`).
+      const named = filters.callback(node);
+      if (named !== null) trail = extend(trail, false, null, named);
     }
     const ifStatement = ts.isIfStatement(node) ? node : null;
+    // A `while` loop decides whether its body runs at all, as an `if` does (CORE-1291, second review of #447).
+    const whileStatement = ts.isWhileStatement(node) ? node : null;
     let filteredLoopStatement: ts.Node | null = null;
-    let filteredLoopLine: number | null = null;
+    let filteredLoop: FilterHit | null = null;
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
-      const line = filteredTableLine(node.expression, sourceFile, filteredVars);
-      if (line !== null) {
+      const hit = filters.table(node.expression);
+      if (hit !== null) {
         filteredLoopStatement = node.statement;
-        filteredLoopLine = line;
+        filteredLoop = hit;
       }
     } else if (ts.isForStatement(node)) {
-      const line = forStatementFilterLine(node, sourceFile, filteredVars);
-      if (line !== null) {
+      const hit = filters.forStatement(node);
+      if (hit !== null) {
         filteredLoopStatement = node.statement;
-        filteredLoopLine = line;
+        filteredLoop = hit;
       }
     }
     let filteredCallArgs: readonly ts.Expression[] | null = null;
-    let filteredCallLine: number | null = null;
+    let filteredCall: FilterHit | null = null;
     if (imports.size < MAX_TEST_IMPORTS) {
       const specifier = importSpecifier(node);
       if (specifier !== null) imports.add(specifier);
@@ -264,16 +275,16 @@ export function walkTestFile(
       }
     }
     if (ts.isCallExpression(node)) {
-      const loopCall = filteredLoopCall(node, sourceFile, filteredVars);
+      const loopCall = filters.loopCall(node);
       if (loopCall !== null) {
         filteredCallArgs = loopCall.args;
-        filteredCallLine = loopCall.line;
+        filteredCall = loopCall.hit;
       }
       const parent = node.parent;
       const calleeOfCall = parent !== undefined && ts.isCallExpression(parent) && parent.expression === node;
       const found = calleeOfCall
         ? null
-        : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases, filteredVars);
+        : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases, filters);
       if (found !== null) {
         const callbackFunction = found.callback;
         const first = callbackFunction?.parameters[0]?.name;
@@ -306,6 +317,7 @@ export function walkTestFile(
           guards: [],
           guarded: null,
           filteredLoops: null,
+          filterRanges: null,
           emptyTable: found.emptyTable,
           bodySkip:
             found.kind === "test" && callbackFunction !== null
@@ -317,8 +329,7 @@ export function walkTestFile(
               : null,
         };
         drafts.push(created);
-        const blockTrail =
-          found.filteredTableLine !== null ? extend(trail, false, null, found.filteredTableLine) : trail;
+        const blockTrail = found.filteredTable !== null ? extend(trail, false, null, found.filteredTable) : trail;
         if (blockTrail !== null) trails.set(created, blockTrail);
         callback = callbackFunction;
       } else {
@@ -381,18 +392,21 @@ export function walkTestFile(
         isCallback,
         trail: isCallback
           ? null
-          : ifStatement !== null && child !== ifStatement.expression
+          : (ifStatement !== null && child !== ifStatement.expression) ||
+              (whileStatement !== null && child === whileStatement.statement)
             ? extend(trail, true, null)
             : filteredLoopStatement !== null && child === filteredLoopStatement
-              ? extend(trail, false, null, filteredLoopLine)
+              ? extend(trail, false, null, filteredLoop)
               : filteredCallArgs !== null && filteredCallArgs.includes(child as ts.Expression)
-                ? extend(trail, false, null, filteredCallLine)
+                ? extend(trail, false, null, filteredCall)
                 : trail,
       });
     }
   }
   for (const [draft, trail] of trails) {
-    draft.filteredLoops = filterLines(trail.filters);
+    const filtered = filterLines(trail.filters);
+    draft.filteredLoops = filtered?.lines ?? null;
+    draft.filterRanges = filtered?.ranges ?? null;
     if (trail.inIf) draft.guarded = "if";
     else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
       draft.guarded = "uncalled-function";

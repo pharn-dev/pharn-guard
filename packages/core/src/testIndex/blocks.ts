@@ -1,6 +1,6 @@
 import ts from "typescript5";
 import type { ConstAlias } from "./constAliases.js";
-import { filteredTableLine } from "./filteredTable.js";
+import type { FilterHit, FilterReader } from "./filteredTable.js";
 import { isEmptyTable, optionModifiers } from "./switchOff.js";
 import { collapseWhitespace, cutName } from "./text.js";
 import { TEST_MODIFIER_ORDER, type TestBlockKind, type TestModifier } from "./types.js";
@@ -63,7 +63,7 @@ const TAGGABLE_MEMBERS: ReadonlySet<string> = new Set(["each", "for"]);
 
 type Link =
   | { type: "prop"; name: string }
-  | { type: "call"; emptyTable: boolean; filteredTableLine: number | null }
+  | { type: "call"; emptyTable: boolean; table: ts.Expression | undefined }
   | { type: "template" };
 
 export interface BlockCall {
@@ -75,8 +75,8 @@ export interface BlockCall {
   callback: ts.ArrowFunction | ts.FunctionExpression | null;
   /** The `.each` or `.for` table is an empty array literal. */
   emptyTable: boolean;
-  /** The 1-based line of a filtered or conditional `.each`/`.for` table (when not an empty literal), else `null`. */
-  filteredTableLine: number | null;
+  /** The filtered or conditional `.each`/`.for` table (when not an empty literal), else `null` (CORE-1291). */
+  filteredTable: FilterHit | null;
   /**
    * The index of the callback parameter that is the test context: 0, or 1 under Vitest's `.for` (a table row comes
    * first), or `null` under `.each`, whose callback receives only table data.
@@ -85,11 +85,7 @@ export interface BlockCall {
 }
 
 /** The callee as its root identifier (and that node) and the links after it, or `null` when it is any other shape. */
-function decompose(
-  callee: ts.Expression,
-  sourceFile: ts.SourceFile,
-  filteredVars?: ReadonlyMap<string, number>,
-): { root: string; rootNode: ts.Identifier; links: Link[] } | null {
+function decompose(callee: ts.Expression): { root: string; rootNode: ts.Identifier; links: Link[] } | null {
   const links: Link[] = [];
   let current: ts.Expression = callee;
   for (;;) {
@@ -97,12 +93,7 @@ function decompose(
       links.push({ type: "prop", name: current.name.text });
       current = current.expression;
     } else if (ts.isCallExpression(current)) {
-      const empty = isEmptyTable(current);
-      links.push({
-        type: "call",
-        emptyTable: empty,
-        filteredTableLine: empty ? null : filteredTableLine(current.arguments[0], sourceFile, filteredVars),
-      });
+      links.push({ type: "call", emptyTable: isEmptyTable(current), table: current.arguments[0] });
       current = current.expression;
     } else if (ts.isTaggedTemplateExpression(current)) {
       links.push({ type: "template" });
@@ -154,7 +145,7 @@ function finish(
   sourceFile: ts.SourceFile,
   emptyTable = false,
   contextParam: number | null = 0,
-  filteredTable: number | null = null,
+  filteredTable: FilterHit | null = null,
 ): BlockCall | null {
   if (!hasBlockArguments(args)) return null;
   const callback = args.find(isFunctionLiteral) ?? null;
@@ -167,7 +158,7 @@ function finish(
       modifiers: ordered,
       callback,
       emptyTable,
-      filteredTableLine: filteredTable,
+      filteredTable,
       contextParam,
     };
   }
@@ -182,7 +173,7 @@ function finish(
     modifiers: ordered,
     callback,
     emptyTable,
-    filteredTableLine: filteredTable,
+    filteredTable,
     contextParam,
   };
 }
@@ -202,7 +193,7 @@ export function blockCall(
   sourceFile: ts.SourceFile,
   subtestParam: string | null,
   aliases?: ReadonlyMap<string, ConstAlias>,
-  filteredVars?: ReadonlyMap<string, number>,
+  filters?: FilterReader,
 ): BlockCall | null {
   const callee = call.expression;
   if (
@@ -215,7 +206,7 @@ export function blockCall(
     return finish("test", null, new Set(), call.arguments, sourceFile);
   }
 
-  const parts = decompose(callee, sourceFile, filteredVars);
+  const parts = decompose(callee);
   if (parts === null) return null;
   let root = parts.root;
   let links = parts.links;
@@ -265,7 +256,7 @@ export function blockCall(
 
   let previous: string | null = null;
   let emptyTable = false;
-  let filteredTable: number | null = null;
+  let filteredTable: FilterHit | null = null;
   let contextParam: number | null = 0;
   for (let i = from; i < links.length; i++) {
     const link = links[i] as Link;
@@ -280,7 +271,7 @@ export function blockCall(
       if (previous === null || !CALLABLE_MEMBERS.has(previous)) return null;
       if (TAGGABLE_MEMBERS.has(previous)) {
         if (link.emptyTable) emptyTable = true;
-        else if (link.filteredTableLine !== null) filteredTable = link.filteredTableLine;
+        else filteredTable = filters?.table(link.table) ?? filteredTable;
       }
       previous = null;
     } else {
