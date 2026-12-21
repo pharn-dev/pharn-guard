@@ -114,6 +114,7 @@ export interface GatheredSources {
   baseGitattributes?: string;
   renamedText?: DiffFile[];
   binaryText?: DiffFile[];
+  binaryTextUnread?: string[];
 }
 
 /**
@@ -210,48 +211,64 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   if (baseGitattributes !== undefined) out.baseGitattributes = baseGitattributes;
   const renamedText = await gatherRenamedText(deps, options);
   if (renamedText !== undefined) out.renamedText = renamedText;
-  const binaryText = await gatherBinaryText(deps, options);
-  if (binaryText !== undefined) out.binaryText = binaryText;
+  const binary = await gatherBinaryText(deps, options);
+  if (binary.text !== undefined) out.binaryText = binary.text;
+  if (binary.unread !== undefined) out.binaryTextUnread = binary.unread;
   return out;
 }
 
 /**
  * The added text of non-Markdown files that an attribute marked binary in the diff, for the prompt-injection scan
  * (CORE-1347). Reads HEAD blobs first through `readTestSources` (bounded by `TEST_SOURCE_LIMITS`) so real binary files
- * (NUL bytes or invalid UTF-8) are dropped before `git diff --text` runs. Undefined when none is selected or verified,
- * the diff did not come from local git, or git failed.
+ * (NUL bytes or invalid UTF-8) are dropped before `git diff --text` runs. `text` is undefined when none is selected or
+ * verified, the diff did not come from local git, or git failed. `unread` names, in code-unit order, every selected path
+ * whose text was not read for another reason than being binary (a cap, an unsafe path, an unreadable side, a failed or
+ * silent `git diff --text`), so the scan names it instead of passing it unseen; undefined when there is none.
  */
 async function gatherBinaryText(
   deps: GatherSourcesDeps,
   options: GatherSourcesOptions,
-): Promise<DiffFile[] | undefined> {
+): Promise<{ text?: DiffFile[]; unread?: string[] }> {
   const { diff, revisions } = options;
-  if (!("parsed" in diff) || revisions === undefined || deps.gitStream === undefined) return undefined;
+  if (!("parsed" in diff) || revisions === undefined || deps.gitStream === undefined) return {};
   const selected = selectBinaryInjectionPaths(diff.parsed);
-  if (selected.length === 0) return undefined;
+  if (selected.length === 0) return {};
+  const unreadOf = (paths: Iterable<string>): { unread?: string[] } => {
+    const sorted = [...new Set(paths)].sort(byCodeUnit);
+    return sorted.length === 0 ? {} : { unread: sorted };
+  };
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
     select: () => ({ base: [], head: selected }),
   });
-  if ("unavailable" in sources.head || sources.head.files.length === 0) return undefined;
+  if ("unavailable" in sources.head) return unreadOf(selected);
   const verified = new Set(sources.head.files.map((file) => file.path));
+  const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
+  const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
   const diffPaths = new Set<string>();
   for (const file of diff.parsed) {
     if (file.status === "deleted" || !verified.has(file.path)) continue;
     diffPaths.add(file.path);
     if (file.status === "renamed" && !isUnsafeTestSourcePath(file.oldPath)) diffPaths.add(file.oldPath);
   }
-  if (diffPaths.size === 0) return undefined;
+  if (diffPaths.size === 0) return unreadOf([...notVerified, ...verified]);
   const ends = await diffEnds(revisions);
   try {
-    return await readBinaryTextChunks(
+    const text = await readBinaryTextChunks(
       deps.gitStream(gitDiffArgs(ends.base, ends.head, { text: true, paths: [...diffPaths].sort(byCodeUnit) })),
       verified,
     );
+    const shown = new Set(
+      text.filter((file) => file.binary !== true && file.addedText !== undefined).map((file) => file.path),
+    );
+    return {
+      ...(text.length === 0 ? {} : { text }),
+      ...unreadOf([...notVerified, ...[...verified].filter((path) => !shown.has(path))]),
+    };
   } catch (err) {
     options.warn(`pharn-guard: could not read the text of binary-marked text files: ${firstLine(err)}`);
-    return undefined;
+    return unreadOf([...notVerified, ...verified]);
   }
 }
 

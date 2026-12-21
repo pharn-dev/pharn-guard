@@ -1696,7 +1696,12 @@ unknown it reads the added and removed lines of the diff instead.
   still selected for `sourceCopies` and judged from its committed UTF-8 blobs (ignoring `.gitattributes`), so clean
   source files marked `-diff` keep passing and ignore comments are caught. When a side cannot be read as UTF-8 (a NUL
   byte anywhere in the file, invalid UTF-8, over the copy caps, or a diff-only run with no copies), TI13 fails closed
-  at the mode's level (`BINARY_CHANGES_DETAIL`).
+  at the mode's level (`BINARY_CHANGES_DETAIL`). This holds for a file the base already marks: a `-diff` bundle over
+  524,288 bytes, or one past the read's 200 files or 16 MiB in all, fails every change that edits it, because a pull
+  request could pad such a file to hide an ignore comment. It holds for a real binary file with a source extension too:
+  an MPEG transport stream segment named `*.ts` (HLS video) fails as well, since a NUL byte in a comment is valid
+  JavaScript and the bytes alone cannot tell the two apart. Mark such files `linguist-vendored` in the base branch's
+  `.gitattributes` to leave them out of the test-integrity signals, or clear the run with the accept label.
 - **A file whose copy is unknown.** A file whose base or head copy is unknown (it passed a cap of the read, was not a
   blob or was not read, or git could not be read) is decided from the kept lines of the diff, as before: a removed marker
   of the same text accounts for one added marker of the same file, the text compared after lower-casing and collapsing

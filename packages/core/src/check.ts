@@ -316,6 +316,12 @@ export interface CheckInput {
    */
   binaryText?: readonly DiffFile[] | undefined;
   /**
+   * The paths `selectBinaryInjectionPaths` selected whose text the adapters could not verify or read: a HEAD copy over a
+   * cap, unsafe or unreadable, or a `git diff --text` that failed or did not show it. A copy dropped as binary (a NUL
+   * byte, not UTF-8) is not named: that is no text. Each is named in `INJECTION_TEXT_UNSCANNED`, as a warning at most.
+   */
+  binaryTextUnread?: readonly string[] | undefined;
+  /**
    * The text of the agent config files (the machine-readable agent setup kinds) as committed at HEAD, gathered by the
    * CLI and the Action for the secret scan of check A7: the files read and the files dropped with a reason, or why
    * none could be read. Absent means nothing is scanned and the report is the one it was: no message.
@@ -811,6 +817,7 @@ export function check(input: CheckInput): Report {
           ...(input.repoLinkTargets === undefined ? {} : { repoLinkTargets: input.repoLinkTargets }),
           ...(input.renamedText === undefined ? {} : { renamedText: input.renamedText }),
           ...(input.binaryText === undefined ? {} : { binaryText: input.binaryText }),
+          ...(input.binaryTextUnread === undefined ? {} : { binaryTextUnread: input.binaryTextUnread }),
         });
   const injectionMessageList =
     injection === null

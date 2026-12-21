@@ -34,9 +34,12 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   in `block` mode unless cleared or marked `linguist-vendored`.
 - **TI13 now checks binary-marked JS/TS/Python source files (CORE-1347).** `selectSourceCopyPaths` now includes
   binary-marked JS, TS and Python source files so `gatherSourceCopies` reads their committed git objects regardless of
-  `.gitattributes`: clean source files already marked `-diff` in base `.gitattributes` keep passing, ignore comments are
-  caught as TI13, and source files that contain NUL bytes or cannot be read as UTF-8 fail closed with TI13
-  (`BINARY_CHANGES_DETAIL`) at the mode's level.
+  `.gitattributes`: clean source files already marked `-diff` in base `.gitattributes` keep passing when their copies
+  can be read, ignore comments are caught as TI13, and source files that contain NUL bytes, cannot be read as UTF-8, or
+  pass the read's caps (524,288 bytes per file, 200 files or 16 MiB per side) fail closed with TI13
+  (`BINARY_CHANGES_DETAIL`) at the mode's level. So a large minified bundle marked `-diff`, or a real binary file with a
+  source extension such as an MPEG-TS video segment named `*.ts`, now fails TI13 in `block` mode on every change that
+  edits it: mark it `linguist-vendored` in the base `.gitattributes`, or clear the run with the accept label.
 
 ### Fixed
 
@@ -83,7 +86,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   or `binary`) hides a non-Markdown file outside known non-text extensions, `gatherSources` verifies its HEAD blob is
   valid UTF-8 without NUL bytes and streams `git diff --text` for verified paths so PI01 and PI03 still scan its added
   lines (clean base-marked files keep passing; Markdown and agent instruction files continue to fail closed with
-  `INJECTION_TEXT_UNSCANNED`).
+  `INJECTION_TEXT_UNSCANNED`). Such a file whose committed copy could not be read (over a cap of the read, an unsafe path,
+  git could not read it) or that the `git diff --text` failed or did not show is named in `INJECTION_TEXT_UNSCANNED` as a
+  warning, so padding the read cannot push a planted file out unseen.
 
 ## [0.17.0] - 2026-12-20
 

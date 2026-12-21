@@ -230,4 +230,57 @@ describe("CORE-1347: added binary test files and binary source files outside cov
     const codes = report.messages.map((m) => m.code).filter((c) => c.startsWith("INJECTION_"));
     expect(codes).toEqual(["INJECTION_PI01", "INJECTION_PI03"]);
   });
+
+  it("names a selected file the adapters could not read in INJECTION_TEXT_UNSCANNED as a warning, never a fail", () => {
+    const diffText = [
+      "diff --git a/big.txt b/big.txt",
+      "new file mode 100644",
+      "index 0000000..1111111",
+      "Binary files /dev/null and b/big.txt differ",
+      "diff --git a/raw.bin b/raw.bin",
+      "new file mode 100644",
+      "index 0000000..2222222",
+      "Binary files /dev/null and b/raw.bin differ",
+      "",
+    ].join("\n");
+    const report = run({
+      diff: { text: diffText },
+      repoFiles: ["src/math.ts", "big.txt", "raw.bin"],
+      binaryTextUnread: ["big.txt"],
+    });
+    const unscanned = report.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED");
+    expect(unscanned).toHaveLength(1);
+    expect(unscanned[0]?.level).toBe("warn");
+    expect(unscanned[0]?.text).toContain("`big.txt`");
+    expect(unscanned[0]?.text, "a file the adapters did not name stays unnamed").not.toContain("raw.bin");
+    expect(report.verdict).not.toBe("fail");
+
+    const without = run({ diff: { text: diffText }, repoFiles: ["src/math.ts", "big.txt", "raw.bin"] });
+    expect(without.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED")).toEqual([]);
+  });
+
+  it("keeps an agent or Markdown file an attribute hides an error when an unread non-Markdown file is also named", () => {
+    const diffText = [
+      "diff --git a/big.txt b/big.txt",
+      "new file mode 100644",
+      "index 0000000..1111111",
+      "Binary files /dev/null and b/big.txt differ",
+      "diff --git a/AGENTS.md b/AGENTS.md",
+      "new file mode 100644",
+      "index 0000000..3333333",
+      "Binary files /dev/null and b/AGENTS.md differ",
+      "",
+    ].join("\n");
+    const report = run({
+      diff: { text: diffText },
+      repoFiles: ["src/math.ts", "big.txt", "AGENTS.md"],
+      binaryTextUnread: ["big.txt"],
+    });
+    const unscanned = report.messages.filter((m) => m.code === "INJECTION_TEXT_UNSCANNED");
+    expect(unscanned).toHaveLength(1);
+    expect(unscanned[0]?.level).toBe("error");
+    expect(unscanned[0]?.text).toContain("`AGENTS.md`");
+    expect(unscanned[0]?.text).toContain("`big.txt`");
+    expect(report.verdict).toBe("fail");
+  });
 });

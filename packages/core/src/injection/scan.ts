@@ -78,10 +78,15 @@ export const UNREAD_CAUSES = [
 ] as const;
 export type UnreadCause = (typeof UNREAD_CAUSES)[number];
 
-/** A file whose text the scan could not read: each reason found, and every signal one of them kept from reading it. */
+/**
+ * A file whose text the scan could not read: each reason found, and every signal one of them kept from reading it.
+ * `warnOnly` is true when every reason was marked at most a warning (a non-Markdown file an attribute hides whose text
+ * the adapters could not verify or read, CORE-1347), so it never fails the check on its own.
+ */
 interface UnreadFile {
   causes: Set<UnreadCause>;
   ids: Set<InjectionSignalId>;
+  warnOnly: boolean;
 }
 
 /** A file whose text the scan could not read, and the highest severity among the signals that would have read it. */
@@ -384,6 +389,7 @@ export function scanInjection(
     repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
     binaryText?: readonly DiffFile[];
+    binaryTextUnread?: readonly string[];
     pi03Always?: boolean;
   } = {},
 ): { findings: InjectionFinding[]; cut: string[]; unread: Map<string, UnreadFile> } {
@@ -395,11 +401,17 @@ export function scanInjection(
   const findings: InjectionFinding[] = [];
   const cut = new Set<string>();
   const unread = new Map<string, UnreadFile>();
-  const markUnread = (path: string, cause: UnreadCause, ids: readonly InjectionSignalId[]): void => {
+  const markUnread = (
+    path: string,
+    cause: UnreadCause,
+    ids: readonly InjectionSignalId[],
+    atMostWarn = false,
+  ): void => {
     if (ids.length === 0) return;
-    const entry = unread.get(path) ?? { causes: new Set(), ids: new Set() };
+    const entry = unread.get(path) ?? { causes: new Set(), ids: new Set(), warnOnly: atMostWarn };
     unread.set(path, entry);
     entry.causes.add(cause);
+    if (!atMostWarn) entry.warnOnly = false;
     for (const id of ids) entry.ids.add(id);
   };
   const renamedText = new Map((options.renamedText ?? []).map((file) => [file.path, file]));
@@ -408,6 +420,7 @@ export function scanInjection(
       .filter((file) => file.status !== "deleted" && file.binary !== true && file.addedText !== undefined)
       .map((file) => [file.path, file]),
   );
+  const binaryTextUnread = new Set(options.binaryTextUnread ?? []);
   /** The entry that shows a changed file as it is now: for a renamed one that of the second diff, when there is one. */
   const shown = (file: DiffFile): DiffFile =>
     file.oldPath === file.path ? file : (renamedText.get(file.path) ?? file);
@@ -469,7 +482,15 @@ export function scanInjection(
       if (isAgentDirectory(path) && !isUnnamedAgentFile(path, rules)) markUnread(path, "renamed", TEXT_SIGNALS);
     }
     const binarySource = file.binary === true && !reported ? binaryText.get(path) : undefined;
-    if (file.binary === true && !reported && binarySource === undefined) continue;
+    if (file.binary === true && !reported && binarySource === undefined) {
+      // A non-Markdown file an attribute hides whose committed text the adapters selected but could not verify or read
+      // (a cap, an unreadable side, a failed `git diff --text`): named, as a warning, so a pull request cannot pad the
+      // read to push a planted file out unseen (CORE-1347).
+      if (binaryTextUnread.has(path)) {
+        markUnread(path, "binary", rules.pi03Exempt(path) ? ["PI01"] : ["PI01", "PI03"], true);
+      }
+      continue;
+    }
     const vendored = vendoredInstruction(path);
     if (
       vendored !== null &&
@@ -566,16 +587,18 @@ function isPi03Stricter(severities: InjectionSettings["severities"]): boolean {
 
 /**
  * The unread files with the severity each one has in this run: the highest among the signals that would have read it,
- * so a file only switched-off signals read is left out. Highest severity first, then by path.
+ * so a file only switched-off signals read is left out, and a `warnOnly` file is at most a warning. Highest severity
+ * first, then by path.
  */
 function unscannedFiles(
   unread: ReadonlyMap<string, UnreadFile>,
   severities: InjectionSettings["severities"],
 ): UnscannedFile[] {
   const files: UnscannedFile[] = [];
-  for (const [path, { causes, ids }] of unread) {
-    const severity = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
-    if (severity !== undefined) files.push({ path, causes, severity });
+  for (const [path, { causes, ids, warnOnly }] of unread) {
+    const highest = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
+    if (highest === undefined) continue;
+    files.push({ path, causes, severity: warnOnly && highest === "block" ? "warn" : highest });
   }
   const rank = (file: UnscannedFile): number => SEVERITY_ORDER.indexOf(file.severity);
   return files.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.path, b.path));
@@ -626,6 +649,7 @@ export function detectInjection(
     repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
     binaryText?: readonly DiffFile[];
+    binaryTextUnread?: readonly string[];
   } = {},
 ): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[]; unscanned: UnscannedFile[] } {
   const scan = scanInjection(diff, {

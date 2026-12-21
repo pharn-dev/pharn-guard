@@ -78,6 +78,9 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
     expect(calls[0]).not.toContain(":(literal)raw.bin");
     expect(calls[0]).not.toContain(":(literal)logo.png");
     expect(gathered.binaryText?.map((file) => [file.path, file.addedText?.length])).toEqual([["notes.txt", 2]]);
+    expect("binaryTextUnread" in gathered, "raw.bin is binary and logo.png is not selected: neither is unread").toBe(
+      false,
+    );
   });
 
   it("makes no git diff --text call when only known non-text extensions or NUL-byte blobs are binary", async () => {
@@ -87,14 +90,39 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
     );
     expect(calls).toEqual([]);
     expect("binaryText" in gathered).toBe(false);
+    expect("binaryTextUnread" in gathered).toBe(false);
+  });
+
+  it("names a selected file whose HEAD copy passes the per-file cap as unread, and still reads the others", async () => {
+    const big = `${"x".repeat(80)}\n`.repeat(7000); // 567,000 bytes, past the 524,288-byte cap
+    const { gathered, calls } = await gather(
+      { "big.txt": big, "notes.txt": "hello\nworld\n" },
+      { diff: { parsed: [binaryEntry("big.txt"), binaryEntry("notes.txt")] } },
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(":(literal)notes.txt");
+    expect(calls[0]).not.toContain(":(literal)big.txt");
+    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.txt"]);
+    expect(gathered.binaryTextUnread).toEqual(["big.txt"]);
+  });
+
+  it("names a verified file the git diff --text output does not show as unread", async () => {
+    const { gathered } = await gather(
+      { "notes.txt": "hello\nworld\n", "other.txt": "plain\n" },
+      { diff: { parsed: [binaryEntry("notes.txt"), binaryEntry("other.txt")] } },
+    );
+    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.txt"]);
+    expect(gathered.binaryTextUnread).toEqual(["other.txt"]);
   });
 
   it("leaves binaryText out and warns once when git diff --text fails", async () => {
-    const { gathered, warnings } = await gather({ "notes.txt": "hello\n" }, {}, async function* () {
+    const files = { "notes.txt": "hello\n", "raw.bin": Buffer.from([0x00, 0x01]) };
+    const { gathered, warnings } = await gather(files, {}, async function* () {
       yield TEXT_DIFF;
       throw new Error("fatal: diff failed\nmore");
     });
     expect("binaryText" in gathered).toBe(false);
+    expect(gathered.binaryTextUnread).toEqual(["notes.txt"]);
     expect(warnings).toContain("pharn-guard: could not read the text of binary-marked text files: fatal: diff failed");
   });
 });
