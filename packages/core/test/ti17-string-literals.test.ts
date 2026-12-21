@@ -34,6 +34,7 @@ function pathOf(name: string): string {
   if (name.includes("-py-")) return "tests/test_cart.py";
   if (name.includes("-tsx-")) return "src/view.test.tsx";
   if (name.includes("-cjs-")) return "src/cart.test.cjs";
+  if (name.includes("-cts-")) return "src/cart.test.cts";
   return "src/cart.test.ts";
 }
 
@@ -232,6 +233,13 @@ describe("pythonStringSpans", () => {
     for (const cookie of ["# coding: utf-7", "#!/usr/bin/env python\n# -*- coding: iso2022_jp -*-"]) {
       const line = cookie.split("\n").length + 1;
       expect(pythonStringSpans(`${cookie}\n${body}\n`, [{ line, text: body }]), cookie).toBeUndefined();
+    }
+    for (const cookie of [
+      `#${" ".repeat(3000)}coding: utf-7`,
+      `#!/usr/bin/env python${" ".repeat(3000)}\n# coding: utf-7`,
+    ]) {
+      const line = cookie.split("\n").length + 1;
+      expect(pythonStringSpans(`${cookie}\n${body}\n`, [{ line, text: body }]), "a padded declaration").toBeUndefined();
     }
     for (const cookie of ["# -*- coding: utf-8 -*-", "# vim: set fileencoding=latin_1 :"]) {
       expect(pythonStringSpans(`${cookie}\n${body}\n`, [{ line: 2, text: body }]), cookie).toBeDefined();

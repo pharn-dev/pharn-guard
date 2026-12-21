@@ -26683,9 +26683,12 @@ var ASCII_SAFE_ENCODINGS = /* @__PURE__ */ new Set([
   "iso8859-1"
 ]);
 function declaresOtherEncoding(text) {
-  const lines = text.slice(0, 2048).split("\n", 2);
-  for (const line of lines) {
-    const match = CODING_COOKIE.exec(line.slice(0, 1024));
+  const firstEnd = text.indexOf("\n");
+  const first = firstEnd === -1 ? text : text.slice(0, firstEnd);
+  const secondEnd = firstEnd === -1 ? -1 : text.indexOf("\n", firstEnd + 1);
+  const second = firstEnd === -1 ? "" : text.slice(firstEnd + 1, secondEnd === -1 ? text.length : secondEnd);
+  for (const line of [first, second]) {
+    const match = CODING_COOKIE.exec(line);
     if (match !== null && !ASCII_SAFE_ENCODINGS.has(match[1].toLowerCase().replace(/_/g, "-"))) return true;
   }
   return false;
@@ -48865,9 +48868,8 @@ function pythonNotFoundStopsComparison(diff, python) {
   }
   return false;
 }
-function holdsHtmlLikeComment(path, text) {
-  const kind = scriptKindOf(path);
-  return (kind === "js" || kind === "jsx") && (text.includes("<!--") || text.includes("-->"));
+function holdsHtmlLikeComment(text) {
+  return text.includes("<!--") || text.includes("-->");
 }
 function indexTouchedTestFiles(diff, sources, python) {
   const { compared: comparedPaths, added: addedPaths } = touchedTestEntries(diff);
@@ -48932,7 +48934,7 @@ function indexTouchedTestFiles(diff, sources, python) {
       selfComparisons2 = indexed2.selfComparisons ?? [];
       if (indexed2.aliases !== void 0 && indexed2.aliases.length > 0) aliases = new Map(indexed2.aliases);
       const added2 = side === "head" ? addedByPath.get(path) : void 0;
-      if (added2 !== void 0 && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(path, text)) {
+      if (added2 !== void 0 && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text)) {
         jsStringSpans.set(path, projectRangesToLines(text, indexed2.stringRanges ?? [], added2));
       }
     }

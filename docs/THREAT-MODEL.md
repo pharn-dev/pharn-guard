@@ -637,9 +637,9 @@ and the tests cite them.
     removed lines in one pass (`ti17-self-compare-growth.test.ts` and `ti17-assert-forms-growth.test.ts`). All five
     TI17 forms skip text inside a string or template literal of an added line only where a reading of the whole head
     file places it (CORE-1350): the test index's already-parsed `verbatim` ranges of a JS/TS head with no syntax error
-    (not for a `.js`, `.cjs`, `.mjs` or `.jsx` head holding `<!--` or `-->`, which Node reads as comments), and one
+    (not for a head holding `<!--` or `-->`, which Node reads as comments in a `.js`, `.cjs`, `.ts` or `.cts` script), and one
     linear pass of a hand-written Python lexer over a Python head (not for a head with a lone carriage return, an
-    encoding declaration other than UTF-8, ASCII or Latin-1, or strings and replacement fields nested past 64). Each of
+    encoding declaration other than UTF-8, ASCII or Latin-1 anywhere on its first two lines, or strings and replacement fields nested past 64). Each of
     those exceptions is a place where the runtime reads the file otherwise than the parser or the lexer; a loader that
     rewrites the source is outside them. A line whose head text is not its kept diff text, and every file read from
     the diff alone, are read whole: a reader of kept lines cannot know whether a hunk starts inside a string, a template

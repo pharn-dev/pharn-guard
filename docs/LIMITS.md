@@ -2167,9 +2167,10 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   field's brace) from the file's first line. A replacement field (`${...}`, `{...}`) is code, so an assertion in it is
   read, and so is one after a string on the same line. Read whole, so that an assertion spelled inside a string is
   reported (a false positive at TI17's level): a line whose head text is not the diff's kept text, a JS/TS head with a
-  syntax error, a `.js`, `.cjs`, `.mjs` or `.jsx` head holding `<!--` or `-->` (Node reads them as comments in a
-  script, TypeScript does not), a Python head with a carriage return not followed by a line feed (CPython ends a line
-  there), one that declares an encoding other than UTF-8, ASCII or Latin-1 (under UTF-7 `+ACc-` is a quote), one nested
+  syntax error, any JS/TS head holding `<!--` or `-->` (Node reads them as comments in a script, a `.ts` or `.cts`
+  file it runs with its types stripped included, where TypeScript does not), a Python head with a carriage return not followed by a line feed (CPython ends a line
+  there), one that declares an encoding other than UTF-8, ASCII or Latin-1 anywhere on its first two lines, however
+  long (under UTF-7 `+ACc-` is a quote), one nested
   more than 64 strings and fields deep, a removed line, and every file read from the diff alone (compare-API diff,
   `pr-number` mode, shallow checkout, a refused or dropped file). These readings follow the languages as written; a
   runtime or loader that reads a test file another way (a custom import hook, a source transform) is outside them. The diff alone cannot tell whether a hunk starts inside

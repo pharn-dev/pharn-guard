@@ -87,7 +87,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - TI17 no longer reports an always-true assertion that stands only inside a string or template literal of a test file
   read with test sources: a JS/TS file the test index parsed with no syntax error (the parser's own string tokens) or a
   Python file (a lexer over its head text that follows f- and t-strings and their format specifications; not for a head
-  with a lone carriage return or a non-UTF-8, non-Latin-1 encoding declaration, nor a `.js`/`.cjs`/`.jsx` head holding
+  with a lone carriage return or a non-UTF-8, non-Latin-1 encoding declaration, nor a JS/TS head holding
   Node's `<!--` or `-->` comments), while a real
   assertion on the same line after a string, or inside a `${...}` or `{...}` replacement field, is still reported. A file
   read from the diff alone (compare-API diff, `pr-number` mode, shallow checkout) is read whole, as before: a reader of

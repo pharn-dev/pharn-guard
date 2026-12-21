@@ -1,0 +1,7 @@
+import { test } from "node:test";
+import expect from "expect";
+
+test("adds up", () => {
+  let a = 5, x = 0, y = 0;
+  expect(a).toEqual(6);
+});

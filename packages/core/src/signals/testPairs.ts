@@ -7,7 +7,6 @@ import { indexTestFileWithImports } from "../testIndex/indexTestFile.js";
 import type { PythonTestIndex } from "../testIndex/pythonSides.js";
 import type { PythonIndexFile } from "../testIndex/pythonTypes.js";
 import type { RunnerNames } from "../testIndex/runnerNames.js";
-import { scriptKindOf } from "../testIndex/scriptKind.js";
 import type { SelfComparisonRecord } from "../testIndex/selfComparison.js";
 import type { TestBlock, TestIndexResult, TestModuleMock } from "../testIndex/types.js";
 import {
@@ -354,13 +353,12 @@ export function pythonNotFoundStopsComparison(diff: readonly DiffFile[], python:
 }
 
 /**
- * Whether a JavaScript test file (`.js`, `.cjs`, `.mjs`, `.jsx`) holds `<!--` or `-->` anywhere: Node reads them as the
- * start of a comment in a script (ECMAScript Annex B), TypeScript's parser does not, so its string ranges would not be
- * what runs (CORE-1350).
+ * Whether a JS/TS test file holds `<!--` or `-->` anywhere: Node reads them as the start of a comment in a script
+ * (ECMAScript Annex B), for a `.js` or `.cjs` file and for a `.ts` or `.cts` file it runs with its types stripped as
+ * well, while TypeScript's parser does not, so its string ranges would not be what runs (CORE-1350).
  */
-function holdsHtmlLikeComment(path: string, text: string): boolean {
-  const kind = scriptKindOf(path);
-  return (kind === "js" || kind === "jsx") && (text.includes("<!--") || text.includes("-->"));
+function holdsHtmlLikeComment(text: string): boolean {
+  return text.includes("<!--") || text.includes("-->");
 }
 
 /**
@@ -453,10 +451,10 @@ export function indexTouchedTestFiles(
       selfComparisons = indexed.selfComparisons ?? [];
       if (indexed.aliases !== undefined && indexed.aliases.length > 0) aliases = new Map(indexed.aliases);
       // CORE-1350: string spans only from a head the parser read with no syntax error, where they are exact, and not
-      // from a JavaScript head with `<!--` or `-->`: a script run by Node (CommonJS) reads them as comments (Annex B
-      // HTML-like comments), where TypeScript reads code or a template.
+      // from a head with `<!--` or `-->`: a script run by Node (CommonJS, or TypeScript with its types stripped) reads
+      // them as comments (Annex B HTML-like comments), where TypeScript reads code or a template.
       const added = side === "head" ? addedByPath.get(path) : undefined;
-      if (added !== undefined && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(path, text)) {
+      if (added !== undefined && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text)) {
         jsStringSpans.set(path, projectRangesToLines(text, indexed.stringRanges ?? [], added));
       }
     }

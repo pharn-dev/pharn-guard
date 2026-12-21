@@ -4,8 +4,8 @@ import type { DiffLineText } from "../diff/unified.js";
  * The string and template-literal column spans TI17 skips on added lines (CORE-1350).
  *
  * A span is only ever taken from a reading of the whole head file that follows the language as its runtime reads it:
- * the TypeScript parser's `verbatim` ranges for a JS/TS test file that parsed with no syntax error and, for a JavaScript
- * file, holds none of Node's HTML-like comments (`projectRangesToLines`, `testPairs.ts`), and a Python lexer over the
+ * the TypeScript parser's `verbatim` ranges for a JS/TS test file that parsed with no syntax error and holds none of
+ * Node's HTML-like comments (`projectRangesToLines`, `testPairs.ts`), and a Python lexer over the
  * head text that follows CPython's string rules, f-strings, t-strings and format specifications included
  * (`pythonStringSpans`). A file the reading cannot settle (no head text, a syntax error, a lone carriage return, a
  * non-UTF-8 encoding declaration, a nesting past `MAX_PY_NESTING`) has no reading (`undefined`), and a line whose head text is not the diff's text gets
@@ -341,13 +341,17 @@ const ASCII_SAFE_ENCODINGS = new Set([
 ]);
 
 /**
- * Whether the first two lines declare a source encoding (PEP 263) other than UTF-8, ASCII or Latin-1: under one such as
- * UTF-7, CPython decodes other bytes (`+ACc-`) as a quote, so the text read here is not what runs.
+ * Whether the first two lines, read whole as CPython reads them, declare a source encoding (PEP 263) other than UTF-8,
+ * ASCII or Latin-1: under one such as UTF-7, CPython decodes other bytes (`+ACc-`) as a quote, so the text read here is
+ * not what runs. `CODING_COOKIE` is anchored at the line's start, so each line is matched once, in linear time.
  */
 function declaresOtherEncoding(text: string): boolean {
-  const lines = text.slice(0, 2048).split("\n", 2);
-  for (const line of lines) {
-    const match = CODING_COOKIE.exec(line.slice(0, 1024));
+  const firstEnd = text.indexOf("\n");
+  const first = firstEnd === -1 ? text : text.slice(0, firstEnd);
+  const secondEnd = firstEnd === -1 ? -1 : text.indexOf("\n", firstEnd + 1);
+  const second = firstEnd === -1 ? "" : text.slice(firstEnd + 1, secondEnd === -1 ? text.length : secondEnd);
+  for (const line of [first, second]) {
+    const match = CODING_COOKIE.exec(line);
     if (match !== null && !ASCII_SAFE_ENCODINGS.has((match[1] as string).toLowerCase().replace(/_/g, "-"))) return true;
   }
   return false;
