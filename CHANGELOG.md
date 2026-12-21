@@ -46,6 +46,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Fixed
 
+- TI17's shadow form no longer lets a change delete a line that only looks like a binding of a runner name (inside a
+  template, a string, a comment or a regular expression at the merge base) to excuse a real `const expect = …` it adds
+  elsewhere in the test file. A removed binding now accounts for an added one only where the merge base, parsed with no
+  syntax error and no HTML-like comment, starts a declaration on that line; a binding moved in a merge base that cannot
+  be read so is now reported (`docs/LIMITS.md`, "What TI17 misses").
 - Org-policy rules P03 (`setup.required_permissions_deny`) and P06 (`setup.required_hooks`) no longer report a missing
   `.claude/settings.json` in a repository with no tracked Claude Code settings file (root or nested) and no tracked
   Claude Code setup file, while failing closed when the diff deletes or renames a Claude Code file or is unavailable

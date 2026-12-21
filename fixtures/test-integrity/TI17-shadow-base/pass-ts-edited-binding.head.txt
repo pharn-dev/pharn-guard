@@ -1,0 +1,6 @@
+import { expect, it } from "vitest";
+
+it("adds", () => {
+  const expect = other;
+  expect(1).toBe(1);
+});

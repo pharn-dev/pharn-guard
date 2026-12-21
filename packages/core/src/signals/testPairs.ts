@@ -1,4 +1,4 @@
-import type { DiffFile, DiffLineText } from "../diff/unified.js";
+import { type DiffFile, type DiffLineText, MAX_KEPT_LINE_CHARS } from "../diff/unified.js";
 import type { TestIndexUnavailable } from "../report.js";
 import { type SourceLanguage, sourceLanguage } from "../sourceLanguage.js";
 import { isTestFile } from "../testFiles.js";
@@ -52,6 +52,14 @@ export interface ComparedTestFile {
    * from a test runner. TI17's shadow form reads it.
    */
   runnerNames?: string[];
+  /**
+   * JavaScript and TypeScript pairs only, absent when empty: the removed lines of the file (base line numbers, sorted)
+   * whose text the base holds as is and on which, after spaces and tabs, a `const`, `let` or `var` declaration list or
+   * a function declaration starts in code, by an exact reading of the base (`exactDeclarationStarts`). Only these
+   * removed lines may account for an added binding in TI17's shadow form, so a line inside a string, a template, a
+   * comment or a regular expression at the base never excuses a real binding. A base with no exact reading has none.
+   */
+  baseBindingLines?: number[];
 }
 
 /** A test file the change adds: the tests and the module mocks it holds at head. */
@@ -165,6 +173,8 @@ type SideIndex =
       focus: readonly FocusRecord[] | undefined;
       /** The self-comparison assertions of a parsed JS/TS or Python file. */
       selfComparisons: readonly SelfComparisonRecord[];
+      /** `exactDeclarationStarts` of a parsed JS/TS file read exactly; undefined otherwise (Python, or no exact reading). */
+      declarationStarts: ReadonlySet<number> | undefined;
     }
   | { ok: false; reason: string; hadText: boolean; fromPythonIndex: boolean };
 
@@ -190,6 +200,7 @@ function testsOf(
   aliases: ReadonlyMap<string, string> | undefined,
   focus: readonly FocusRecord[] | undefined,
   selfComparisons: readonly SelfComparisonRecord[],
+  declarationStarts: ReadonlySet<number> | undefined,
 ): SideIndex {
   return result.parsed
     ? {
@@ -202,6 +213,7 @@ function testsOf(
         aliases,
         focus,
         selfComparisons,
+        declarationStarts,
       }
     : { ok: false, reason: result.reason, hadText: true, fromPythonIndex: false };
 }
@@ -355,10 +367,50 @@ export function pythonNotFoundStopsComparison(diff: readonly DiffFile[], python:
 /**
  * Whether a JS/TS test file holds `<!--` or `-->` anywhere: Node reads them as the start of a comment in a script
  * (ECMAScript Annex B), for a `.js` or `.cjs` file and for a `.ts` or `.cts` file it runs with its types stripped as
- * well, while TypeScript's parser does not, so its string ranges would not be what runs (CORE-1350).
+ * well, while TypeScript's parser does not, so its string ranges and declaration starts would not be what runs
+ * (CORE-1350).
  */
 function holdsHtmlLikeComment(text: string): boolean {
   return text.includes("<!--") || text.includes("-->");
+}
+
+/**
+ * The declaration starts (`WalkResult.declarationStarts`) of a JS/TS file whose parse is an exact reading of what runs:
+ * parsed with no syntax error (TypeScript's error recovery guesses) and with no HTML-like comment
+ * (`holdsHtmlLikeComment`). Undefined for any other file, so a caller that needs an exact reading gets none.
+ */
+function exactDeclarationStarts(
+  result: TestIndexResult,
+  text: string,
+  starts: readonly number[] | undefined,
+): ReadonlySet<number> | undefined {
+  const exact = result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
+  return exact && starts !== undefined ? new Set(starts) : undefined;
+}
+
+/**
+ * The removed lines (`ComparedTestFile.baseBindingLines`) on which a declaration starts in the base text, by git's line
+ * numbering (lines end at `\n`): the base line, less one trailing carriage return and cut as the diff reader cuts a kept
+ * line (`MAX_KEPT_LINE_CHARS`), must be the removed line's kept text, and the offset after its leading spaces and tabs
+ * must be in `starts`. One pass over the base text; sorted by line.
+ */
+function bindingLinesOf(text: string, removed: readonly DiffLineText[], starts: ReadonlySet<number>): number[] {
+  if (removed.length === 0 || starts.size === 0) return [];
+  const lineStarts: number[] = [0];
+  for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) lineStarts.push(at + 1);
+  const lines = new Set<number>();
+  for (const entry of removed) {
+    const start = lineStarts[entry.line - 1];
+    if (start === undefined || start >= text.length) continue;
+    const next = lineStarts[entry.line];
+    let end = next === undefined ? text.length : next - 1;
+    if (end > start && text[end - 1] === "\r") end--;
+    if (text.slice(start, Math.min(end, start + MAX_KEPT_LINE_CHARS)) !== entry.text) continue;
+    let ink = start;
+    while (ink < end && (text[ink] === " " || text[ink] === "\t")) ink++;
+    if (starts.has(ink)) lines.add(entry.line);
+  }
+  return [...lines].sort((a, b) => a - b);
 }
 
 /**
@@ -387,6 +439,17 @@ export function indexTouchedTestFiles(
   python: PythonTestIndex | undefined,
 ): TouchedTests {
   const { compared: comparedPaths, added: addedPaths } = touchedTestEntries(diff);
+  /** The removed lines of each compared file with kept text, by `oldPath` and `path`. */
+  const removedByPair = new Map<string, DiffLineText[]>();
+  for (const file of diff) {
+    if (file.hunks === undefined || file.binary === true) continue;
+    const key = `${file.oldPath}\0${file.path}`;
+    if (!comparedPaths.has(key)) continue;
+    removedByPair.set(
+      key,
+      file.hunks.flatMap((hunk) => hunk.removed),
+    );
+  }
 
   if (comparedPaths.size > 0) {
     const why = [
@@ -430,6 +493,7 @@ export function indexTouchedTestFiles(
     let aliases: ReadonlyMap<string, string> | undefined;
     let focus: readonly FocusRecord[] | undefined;
     let selfComparisons: readonly SelfComparisonRecord[] = [];
+    let declarationStarts: ReadonlySet<number> | undefined;
     let fromPython = false;
     if (language === "py") {
       if (pythonSide.unavailable !== null) {
@@ -457,8 +521,9 @@ export function indexTouchedTestFiles(
       if (added !== undefined && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text)) {
         jsStringSpans.set(path, projectRangesToLines(text, indexed.stringRanges ?? [], added));
       }
+      if (side === "base") declarationStarts = exactDeclarationStarts(result, text, indexed.declarationStarts);
     }
-    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons);
+    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons, declarationStarts);
     if (indexed.ok) languages.add(language);
     if (indexed.ok && aliases !== undefined) jsAliases[side].set(path, aliases);
     return indexed.ok ? indexed : { ...indexed, fromPythonIndex: fromPython };
@@ -490,6 +555,12 @@ export function indexTouchedTestFiles(
           ...(head.runner?.imported ?? []),
         ]),
       ].sort(byCodeUnit);
+      const baseText = baseSide.texts.get(file.basePath);
+      const removed = removedByPair.get(`${file.basePath}\0${file.headPath}`);
+      const baseBindingLines =
+        base.declarationStarts === undefined || baseText === undefined || removed === undefined
+          ? []
+          : bindingLinesOf(baseText, removed, base.declarationStarts);
       pairs.push({
         basePath: file.basePath,
         headPath: file.headPath,
@@ -501,6 +572,7 @@ export function indexTouchedTestFiles(
         headGroups: head.groups,
         ...(head.imports === undefined ? {} : { headImports: head.imports }),
         ...(runnerNames.length === 0 ? {} : { runnerNames }),
+        ...(baseBindingLines.length === 0 ? {} : { baseBindingLines }),
       });
     } else {
       const headReason = head.ok ? null : head.reason;

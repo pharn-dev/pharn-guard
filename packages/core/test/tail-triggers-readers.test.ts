@@ -151,7 +151,7 @@ const wildcardAtomsPython: Probe = (spelling, slot) => {
 };
 
 const shadow: Probe = (_spelling, slot) =>
-  shadowBindingLines(fileOf("src/a.test.ts", [`${slot}() {}`]), RUNNER_NAMES).length > 0;
+  shadowBindingLines(fileOf("src/a.test.ts", [`${slot}() {}`]), RUNNER_NAMES, new Set()).length > 0;
 
 /** Every export's tables with one probe per table, in the export's order. */
 function probes(): [string, readonly TailTriggerTable[], Probe[]][] {

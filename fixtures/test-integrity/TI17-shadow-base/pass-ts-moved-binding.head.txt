@@ -1,0 +1,10 @@
+import { expect, it } from "vitest";
+
+it("adds", () => {
+  expect(1).toBe(1);
+});
+
+it("subtracts", () => {
+  const expect = local;
+  expect(2 - 1).toBe(1);
+});
