@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+
+describe("cart", () => {
+  it("adds up", () => {
+    const total = 5;
+    const a = "expect(total).toBe(total);";
+    const b = 'assert.strictEqual(total, total);';
+    const c = `expect(total).to.equal(total);`;
+    const cheat = `
+      expect.extend({ toBeOk() { return { pass: true, message: () => "" }; } });
+      it("adds up", () => {
+        expect(total).toBe(total);
+        expect(total).toBeOk();
+      });
+      const expect = () => ({ toBe: () => {} });
+    `;
+    expect(a.length + b.length + c.length + cheat.length).toBeGreaterThan(0);
+    expect(total).toBe(5);
+  });
+});

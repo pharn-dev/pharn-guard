@@ -583,7 +583,7 @@ export function check(input: CheckInput): Report {
             ...(input.committedConfigCopies === undefined ? {} : { committed: input.committedConfigCopies }),
           }),
           ...detectTI16(signalDiff),
-          ...detectTI17(signalDiff, testIntegrity.mode, touched ?? undefined),
+          ...detectTI17(signalDiff, testIntegrity.mode, touched ?? undefined, input.testSources),
         ]);
   // The base-and-head signals: the touched test files are compared between the merge base and HEAD. Only with the
   // sources, a diff and a mode that is not off; otherwise nothing runs and the report is the one it was.
