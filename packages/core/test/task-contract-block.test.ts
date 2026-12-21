@@ -73,10 +73,11 @@ describe("the task contract block", () => {
   });
 
   it("refuses characters a reviewer cannot see, anywhere in the block", () => {
+    const [opening, ...rest] = REFERENCE.split("\n");
     for (const code of [0xad, 0x200b, 0x202e, 0xfe0f, 0xfeff]) {
       const char = String.fromCodePoint(code);
       expect(outcomeOf(WHOLE.replace("An expired", `An${char} expired`))).toBe("hidden-text");
-      expect(outcomeOf(REFERENCE.replace("\n", `\n${char}`))).toBe("hidden-text");
+      expect(outcomeOf(`${opening}\n${char}${rest.join("\n")}`)).toBe("hidden-text");
     }
   });
 
