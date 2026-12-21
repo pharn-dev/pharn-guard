@@ -1,11 +1,12 @@
 /**
- * Stale hook commands (CORE-627, signals SI01 and SI02): the command hooks of the agent settings files
- * (`.claude/settings.json` and `.claude/settings.local.json`, at the root or nested) that run a package-manager script,
- * a make target or a repository file. Only `type: "command"` handlers are read, in the shell form (`command`) and the
- * exec form (`command` plus `args`). A shell-form command is read only when it is one plain command: a pipe, `&&`, `||`,
- * `;`, a subshell, a redirect, a glob, a backslash, a backtick, a comment or any variable but `CLAUDE_PROJECT_DIR`
- * makes the whole command unreadable, so it names nothing. One pass over each command's characters, no regular
- * expression. Pure; never throws.
+ * Stale hook commands (CORE-627, CORE-826, signals SI01 and SI02): the command hooks of the agent settings and hook
+ * files (`.claude/settings.json`, `.claude/settings.local.json` and `.codex/hooks.json`, at the root or nested) that
+ * run a package-manager script, a make target or a repository file. Only `type: "command"` handlers are read, in the
+ * shell form (`command`) and the exec form (`command` plus `args`). A shell-form command is read only when it is one
+ * plain command: a pipe, `&&`, `||`, `;`, a subshell, a redirect, a glob, a backslash, a backtick, a comment or any
+ * variable but the file's project directory variable (`CLAUDE_PROJECT_DIR` or `CODEX_PROJECT_DIR`) makes the whole
+ * command unreadable, so it names nothing. One pass over each command's characters, no regular expression. Pure; never
+ * throws.
  */
 import { type JsonValue, parseSettingsJson } from "../policy/settings/json.js";
 import { commandWordAt } from "./instructionLines.js";
@@ -42,9 +43,12 @@ export interface HookTokens {
   references: HookReference[];
 }
 
+/** The project-directory environment variable accepted in a hook command for a given agent's hook file. */
+export type HookProjectVar = "CLAUDE_PROJECT_DIR" | "CODEX_PROJECT_DIR";
+
 /** Stands for the project directory in a word: a code point no read word holds (control characters are refused). */
 const PROJECT_DIR = "\u0000";
-const PROJECT_VAR = "CLAUDE_PROJECT_DIR";
+const DEFAULT_PROJECT_VAR: HookProjectVar = "CLAUDE_PROJECT_DIR";
 
 /** Characters that make a shell-form command unreadable outside quotes. */
 const SHELL_SPECIAL: ReadonlySet<string> = new Set([
@@ -84,11 +88,11 @@ const isNameCode = (code: number) =>
   (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 95;
 const isControlCode = (code: number) => code < 0x20 || code === 0x7f;
 
-/** The length of a `${CLAUDE_PROJECT_DIR}` or `$CLAUDE_PROJECT_DIR` reference at `at`, or 0 for any other `$`. */
-function projectVarAt(text: string, at: number): number {
-  if (text.startsWith(`\${${PROJECT_VAR}}`, at)) return PROJECT_VAR.length + 3;
-  if (text.startsWith(`$${PROJECT_VAR}`, at) && !isNameCode(text.charCodeAt(at + PROJECT_VAR.length + 1))) {
-    return PROJECT_VAR.length + 1;
+/** The length of a `${<projectVar>}` or `$<projectVar>` reference at `at`, or 0 for any other `$`. */
+function projectVarAt(text: string, at: number, projectVar: HookProjectVar): number {
+  if (text.startsWith(`\${${projectVar}}`, at)) return projectVar.length + 3;
+  if (text.startsWith(`$${projectVar}`, at) && !isNameCode(text.charCodeAt(at + projectVar.length + 1))) {
+    return projectVar.length + 1;
   }
   return 0;
 }
@@ -99,7 +103,7 @@ function projectVarAt(text: string, at: number): number {
  * `MAX_HOOK_COMMAND_CHARS` or `MAX_HOOK_WORDS` words. Single and double quotes are removed as `sh` removes them; inside
  * double quotes a backtick, a backslash or any variable but the project directory makes the command unreadable too.
  */
-export function hookShellWords(command: string): string[] | null {
+export function hookShellWords(command: string, projectVar: HookProjectVar = DEFAULT_PROJECT_VAR): string[] | null {
   if (command.length > MAX_HOOK_COMMAND_CHARS) return null;
   const words: string[] = [];
   let word = "";
@@ -142,7 +146,7 @@ export function hookShellWords(command: string): string[] | null {
         }
         if (inner === "`" || inner === "\\" || isControlCode(command.charCodeAt(i))) return null;
         if (inner === "$") {
-          const length = projectVarAt(command, i);
+          const length = projectVarAt(command, i, projectVar);
           if (length === 0) return null;
           word += PROJECT_DIR;
           i += length;
@@ -154,7 +158,7 @@ export function hookShellWords(command: string): string[] | null {
       continue;
     }
     if (char === "$") {
-      const length = projectVarAt(command, i);
+      const length = projectVarAt(command, i, projectVar);
       if (length === 0) return null;
       word += PROJECT_DIR;
       inWord = true;
@@ -172,9 +176,9 @@ export function hookShellWords(command: string): string[] | null {
 }
 
 /** An exec-form word: taken as it is (no shell), but a leading project directory variable becomes the marker. */
-function execWord(raw: string): string {
+function execWord(raw: string, projectVar: HookProjectVar): string {
   if (raw.length > MAX_HOOK_COMMAND_CHARS || raw.includes(PROJECT_DIR)) return "";
-  const length = projectVarAt(raw, 0);
+  const length = projectVarAt(raw, 0, projectVar);
   return length === 0 ? raw : PROJECT_DIR + raw.slice(length);
 }
 
@@ -225,7 +229,7 @@ interface HookWords {
 }
 
 /** The words of one handler, or null when it is not a readable command hook. */
-function handlerWords(handler: JsonValue): HookWords | null {
+function handlerWords(handler: JsonValue, projectVar: HookProjectVar): HookWords | null {
   if (handler.type !== "object") return null;
   const type = handler.members.get("type")?.value;
   const command = handler.members.get("command")?.value;
@@ -233,23 +237,23 @@ function handlerWords(handler: JsonValue): HookWords | null {
   if (command?.type !== "string" || command.value === "") return null;
   const args = handler.members.get("args")?.value;
   if (args === undefined) {
-    const words = hookShellWords(command.value);
+    const words = hookShellWords(command.value, projectVar);
     return words === null ? null : { words, lines: words.map(() => command.line) };
   }
   // The exec form: the program and its arguments, no shell.
   if (args.type !== "array" || args.items.length + 1 > MAX_HOOK_WORDS) return null;
-  const words = [execWord(command.value)];
+  const words = [execWord(command.value, projectVar)];
   const lines = [command.line];
   for (const item of args.items) {
     if (item.type !== "string") return null;
-    words.push(execWord(item.value));
+    words.push(execWord(item.value, projectVar));
     lines.push(item.line);
   }
   return { words, lines };
 }
 
 /** The command hooks of a parsed settings file, in file order, at most `MAX_HOOK_COMMANDS_PER_FILE`. */
-function commandHooks(root: JsonValue): HookWords[] {
+function commandHooks(root: JsonValue, projectVar: HookProjectVar): HookWords[] {
   const out: HookWords[] = [];
   if (root.type !== "object") return out;
   const hooks = root.members.get("hooks")?.value;
@@ -262,7 +266,7 @@ function commandHooks(root: JsonValue): HookWords[] {
       if (handlers?.type !== "array") continue;
       for (const handler of handlers.items) {
         if (out.length >= MAX_HOOK_COMMANDS_PER_FILE) return out;
-        const words = handlerWords(handler);
+        const words = handlerWords(handler, projectVar);
         if (words !== null) out.push(words);
       }
     }
@@ -271,18 +275,18 @@ function commandHooks(root: JsonValue): HookWords[] {
 }
 
 /**
- * The scripts, make targets and repository paths the command hooks of one agent settings file run, each at the line
- * of the word that names it (the `command` string, or the `args` element in the exec form). A file that is not a JSON
- * object, or that the settings reader refuses (not JSON, too deep), names nothing. The command word and the words
+ * The scripts, make targets and repository paths the command hooks of one agent settings or hook file run, each at the
+ * line of the word that names it (the `command` string, or the `args` element in the exec form). A file that is not a
+ * JSON object, or that the settings reader refuses (not JSON, too deep), names nothing. The command word and the words
  * after it are read as paths, except the script or target names; a command after `cd`, or whose command word creates,
  * moves, removes or prints files (`touch`, `mkdir`, `rm`, `cp`, `mv`, `ln`, `tee`, `echo`, `printf`), names no path.
  */
-export function scanHookCommands(text: string): HookTokens {
+export function scanHookCommands(text: string, projectVar: HookProjectVar = DEFAULT_PROJECT_VAR): HookTokens {
   const commands: HookCommand[] = [];
   const references: HookReference[] = [];
   const parsed = parseSettingsJson(text, { jsonc: false });
   if (!parsed.ok) return { commands, references };
-  for (const { words, lines } of commandHooks(parsed.value)) {
+  for (const { words, lines } of commandHooks(parsed.value, projectVar)) {
     const at = commandWordAt(words);
     const first = words[at];
     if (first === undefined || isDirectoryWord(first)) continue;

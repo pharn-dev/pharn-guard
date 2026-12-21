@@ -9,6 +9,13 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- Five Codex project setup kinds (CORE-826): `codex-hooks` (`.codex/hooks.json` at the repo root), `codex-agent`
+  (`*.toml` under `.codex/agents/`, any directory), `codex-rule` (`*.rules` under `.codex/rules/`, any directory),
+  `agents-skill` (files under `.agents/skills/`, any directory) and `agents-override-md` (`AGENTS.override.md`, any
+  directory). Check A7 scans `codex-hooks`, `codex-agent` and `codex-rule` for committed secrets; SI01 and SI02 check
+  command hooks in root and nested `.codex/hooks.json` (with `CODEX_PROJECT_DIR`); P07 and SI01–SI03 read
+  `AGENTS.override.md`; PI04 and PI05 cover all five kinds. `schema/report.v2.json` documents the additions while
+  leaving `schema/report.v1.json` unchanged (`docs/how-it-works.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` C4/C6/C8).
 - `pharn-guard check --agent-pr` declares the change an agent pull request, so org-policy rules P11, P13 and P14 run
   under `--policy-file` (CORE-811). The flag only adds findings. The report names the evidence as a declaration by the
   caller. The Action has no such input. A policy still comes only from a file inside the repository (`docs/policy.md`).

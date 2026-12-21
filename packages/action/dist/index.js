@@ -31603,6 +31603,8 @@ var KIND_TOOLS = {
   "claude-agent": ["claude-code"],
   "claude-command": ["claude-code"],
   "agents-md": ["amp", "codex", "copilot", "cursor", "jules", "opencode", "zed"],
+  "agents-override-md": ["codex"],
+  "agents-skill": ["codex"],
   "cursor-rules": ["cursor"],
   "cursor-mcp": ["cursor", "mcp"],
   "copilot-instructions": ["copilot"],
@@ -31611,6 +31613,9 @@ var KIND_TOOLS = {
   "copilot-prompts": ["copilot"],
   "vscode-mcp": ["copilot", "mcp"],
   "codex-config": ["codex"],
+  "codex-hooks": ["codex"],
+  "codex-agent": ["codex"],
+  "codex-rule": ["codex"],
   "gemini-md": ["gemini"],
   "windsurf-rules": ["windsurf"],
   "cline-rules": ["cline"],
@@ -40920,6 +40925,7 @@ var INSTRUCTION_KINDS = [
   "claude-md",
   "claude-local-md",
   "agents-md",
+  "agents-override-md",
   "gemini-md",
   "goosehints",
   "cursor-rules",
@@ -40942,6 +40948,7 @@ var DIRECTORY_KINDS = /* @__PURE__ */ new Set([
   "claude-md",
   "claude-local-md",
   "agents-md",
+  "agents-override-md",
   "gemini-md",
   "goosehints"
 ]);
@@ -41187,13 +41194,25 @@ function isPlaceholderName(name) {
 }
 var SETUP_RULES = [
   // Directory and full-path rules that also apply in nested directories (the .claude/ kinds, claude-rule
-  // among them, and cursor-rules). The settings and MCP files are not here: they count at the repo root only.
+  // among them, cursor-rules, and Codex's .agents/skills/, .codex/agents/ and .codex/rules/). The settings,
+  // hooks.json and MCP files are not here: they count at the repo root only.
   { kind: "claude-skill", matches: (p) => underNested(p, ".claude/skills/"), directory: true },
   { kind: "claude-hook", matches: (p) => underNested(p, ".claude/hooks/"), directory: true },
   { kind: "claude-agent", matches: (p) => underNested(p, ".claude/agents/"), directory: true },
   { kind: "claude-command", matches: (p) => underNested(p, ".claude/commands/"), directory: true },
   { kind: "claude-rule", matches: (p) => underNested(p, ".claude/rules/"), directory: true },
   { kind: "cursor-rules", matches: (p) => underNested(p, ".cursor/rules/"), directory: true },
+  { kind: "agents-skill", matches: (p) => underNested(p, ".agents/skills/"), directory: true },
+  {
+    kind: "codex-agent",
+    matches: (p) => underNested(p, ".codex/agents/") && baseName(p).endsWith(".toml"),
+    directory: true
+  },
+  {
+    kind: "codex-rule",
+    matches: (p) => underNested(p, ".codex/rules/") && baseName(p).endsWith(".rules"),
+    directory: true
+  },
   // Directory and full-path rules for the repo root only (including the claude-settings, claude-settings-local,
   // mcp-config, aider, continue, roo, amazonq, junie, zed, augment, kiro, opencode and gemini-settings kinds).
   { kind: "claude-settings", matches: (p) => p === ".claude/settings.json" },
@@ -41210,6 +41229,7 @@ var SETUP_RULES = [
   { kind: "cursor-mcp", matches: (p) => p === ".cursor/mcp.json" },
   { kind: "vscode-mcp", matches: (p) => p === ".vscode/mcp.json" },
   { kind: "codex-config", matches: (p) => p === ".codex/config.toml" },
+  { kind: "codex-hooks", matches: (p) => p === ".codex/hooks.json" },
   { kind: "windsurf-rules", matches: (p) => p === ".windsurfrules" },
   { kind: "windsurf-rules", matches: (p) => underRoot(p, ".windsurf/rules/"), directory: true },
   { kind: "cline-rules", matches: (p) => p === ".clinerules" },
@@ -41235,6 +41255,7 @@ var SETUP_RULES = [
   { kind: "claude-md", matches: (p) => baseName(p) === "CLAUDE.md" },
   { kind: "claude-local-md", matches: (p) => baseName(p) === "CLAUDE.local.md" },
   { kind: "agents-md", matches: (p) => baseName(p) === "AGENTS.md" },
+  { kind: "agents-override-md", matches: (p) => baseName(p) === "AGENTS.override.md" },
   { kind: "gemini-md", matches: (p) => baseName(p) === "GEMINI.md" },
   { kind: "goosehints", matches: (p) => baseName(p) === ".goosehints" }
 ];
@@ -41267,7 +41288,7 @@ var AGENT_DIRS = [
   // Augment (Auggie): custom commands, subagents and skills.
   { source: "https://docs.augmentcode.com/cli/custom-commands", files: [".agents/commands", ".augment/commands"] },
   { source: "https://docs.augmentcode.com/cli/subagents", files: [".augment/agents"] },
-  { source: "https://docs.augmentcode.com/cli/skills", skills: [".agents/skills", ".augment/skills"] },
+  { source: "https://docs.augmentcode.com/cli/skills", skills: [".augment/skills"] },
   // Claude Code: output styles, and the memory a subagent starts with.
   { source: "https://code.claude.com/docs/en/output-styles", files: [".claude/output-styles"] },
   { source: "https://code.claude.com/docs/en/sub-agents", files: [".claude/agent-memory"] },
@@ -41277,8 +41298,6 @@ var AGENT_DIRS = [
     files: [".cline/agents", ".cline/rules", ".cline/workflows"],
     skills: [".cline/skills"]
   },
-  // Codex: custom agents.
-  { source: "https://developers.openai.com/codex/subagents", files: [".codex/agents"] },
   // Continue: the folders of `.continue` whose Markdown and YAML files hold prompts and agents.
   {
     source: "https://github.com/continuedev/continue/blob/main/core/config/loadLocalAssistants.ts",
@@ -41357,9 +41376,13 @@ var AGENT_DIRS = [
   },
   // OpenHands: the older folders of skills, whose Markdown files are loaded by themselves.
   { source: "https://docs.openhands.dev/overview/skills", files: [".openhands/microagents", ".openhands/skills"] },
-  // Roo Code: slash commands; and skills, also once per mode.
+  // Roo Code: slash commands; and skills, also once per mode (`.agents/skills` itself is in `SETUP_RULES`).
   { source: "https://docs.roocode.com/features/slash-commands", files: [".roo/commands"] },
-  { source: "https://docs.roocode.com/features/skills", modeSkills: [".agents/skills", ".roo/skills"] },
+  {
+    source: "https://docs.roocode.com/features/skills",
+    modeSkills: [".roo/skills"],
+    modeOnlySkills: [".agents/skills"]
+  },
   // Tabnine: guidelines.
   {
     source: "https://docs.tabnine.com/main/getting-started/tabnine-agent/guidelines",
@@ -41373,11 +41396,20 @@ var BY_PATH = new Map(
     ...[...skills, ...modeSkills].map((dir) => [dir, { label: labelOf(dir), skills: true }])
   ])
 );
-var MODE_SKILLS = AGENT_DIRS.flatMap(({ modeSkills = [] }) => modeSkills);
+var MODE_BY_PATH = new Map(
+  AGENT_DIRS.flatMap(
+    ({ modeSkills = [], modeOnlySkills = [] }) => [...modeSkills, ...modeOnlySkills].map((dir) => [
+      dir,
+      { label: labelOf(dir), skills: true }
+    ])
+  )
+);
+var MODE_SKILLS = [...MODE_BY_PATH.keys()];
 var SCAN_ONLY_DIRS = [...BY_PATH.keys()].sort();
 function scanOnlyDir(path) {
   const mode = MODE_SKILLS.find((skills) => path.startsWith(`${skills}-`));
-  return BY_PATH.get(mode ?? path) ?? null;
+  if (mode !== void 0) return MODE_BY_PATH.get(mode) ?? null;
+  return BY_PATH.get(path) ?? null;
 }
 
 // ../core/src/injection/paths.ts
@@ -41405,12 +41437,24 @@ var INJECTION_INSTRUCTION_KINDS = [
   "claude-skill",
   "claude-agent",
   "claude-command",
+  "agents-skill",
+  "codex-agent",
+  "codex-rule",
   "copilot-agents",
   "copilot-prompts",
   "claude-settings",
-  "claude-settings-local"
+  "claude-settings-local",
+  "codex-hooks"
 ];
 var INSTRUCTION_KIND_SET2 = new Set(INJECTION_INSTRUCTION_KINDS);
+var SKILL_KINDS = /* @__PURE__ */ new Set(["claude-skill", "agents-skill"]);
+var ADDED_AFTER_BEFORE_KINDS = /* @__PURE__ */ new Set([
+  "agents-override-md",
+  "agents-skill",
+  "codex-agent",
+  "codex-rule",
+  "codex-hooks"
+]);
 function anyGlob(patterns) {
   const matchers2 = patterns.map(compileGlob);
   return (path) => matchers2.some((matches) => matches(path));
@@ -41422,9 +41466,12 @@ function agentDirAt(segments, at, known2) {
   const last = segments.length - 1;
   if (at >= last || !segments[at].startsWith(".")) return null;
   const dir = at + 1 < last ? `${segments[at]}/${segments[at + 1]}` : segments[at];
-  const file = segments[last].endsWith(".instructions.md") ? "x.instructions.md" : "x";
+  const lastName = segments[last];
+  const file = lastName.endsWith(".instructions.md") ? "x.instructions.md" : lastName.endsWith(".toml") ? "x.toml" : lastName.endsWith(".rules") ? "x.rules" : "x";
   const kind = AGENT_DIR_RULES.find((rule2) => rule2.matches(`${dir}/${file}`))?.kind;
-  if (kind !== void 0) return { kind, skills: kind === "claude-skill" };
+  if (kind !== void 0 && (known2 === "now" || !ADDED_AFTER_BEFORE_KINDS.has(kind))) {
+    return { kind, skills: SKILL_KINDS.has(kind) };
+  }
   if (known2 === "before") return null;
   const own = at + 2 >= last && MARKDOWN_EXTENSIONS.has(extensionOf(segments[last]));
   const listed2 = (at + 1 < last ? scanOnlyDir(dir) : null) ?? (own ? scanOnlyDir(segments[at]) : null);
@@ -41458,15 +41505,17 @@ function isDefaultExemptPath(path, known2 = "now") {
 function isAgentLoaded(path, known2 = "now") {
   return instructionKindOf(path, known2) !== null || isInLoadAllRulesDir(path);
 }
-function exactInstructionKindOf(path) {
+function exactInstructionKindOf(path, known2) {
   const kind = classifySetupPath(path);
-  return kind !== null && INSTRUCTION_KIND_SET2.has(kind) ? kind : null;
+  if (kind === null || !INSTRUCTION_KIND_SET2.has(kind)) return null;
+  if (known2 === "before" && ADDED_AFTER_BEFORE_KINDS.has(kind)) return null;
+  return kind;
 }
 var NESTED_FILES = /* @__PURE__ */ new Map([[".windsurfrules", "windsurf-rules"]]);
 function instructionKindOf(path, known2 = "now") {
   const usual = usualSpelling(path);
   const segments = usual.split("/");
-  const kind = exactInstructionKindOf(path) ?? exactInstructionKindOf(usual) ?? (known2 === "before" ? null : NESTED_FILES.get(segments[segments.length - 1])) ?? null;
+  const kind = exactInstructionKindOf(path, known2) ?? exactInstructionKindOf(usual, known2) ?? (known2 === "before" ? null : NESTED_FILES.get(segments[segments.length - 1])) ?? null;
   if (kind !== null) return kind;
   const file = agentFileOf(path, segments, known2);
   for (let at = 0; at < file.segments.length; at++) {
@@ -41502,7 +41551,7 @@ function findVendored(path, segments, known2) {
       continue;
     }
     if (dir === null) continue;
-    const kind = heldKindAt(file, at) ?? (at >= last - 1 ? exactInstructionKindOf(segments.slice(at).join("/")) : null);
+    const kind = heldKindAt(file, at) ?? (at >= last - 1 ? exactInstructionKindOf(segments.slice(at).join("/"), known2) : null);
     if (kind !== null) return { dir, kind };
   }
   return null;
@@ -41545,10 +41594,9 @@ function foldCase(path) {
   return path.toUpperCase().toLowerCase();
 }
 var MIXED_CASE_NAMES = new Map(
-  ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", "CONVENTIONS.md", "SKILL.md"].map((name) => [
-    foldCase(name),
-    name
-  ])
+  ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", "CONVENTIONS.md", "SKILL.md"].map(
+    (name) => [foldCase(name), name]
+  )
 );
 function usualSpelling(path) {
   const folded = foldCase(path);
@@ -41634,13 +41682,17 @@ function missingSignals(from, to, rules, onDemand = false) {
 var DIRECTORY_PROBES = [
   "x",
   "rules/x",
+  "rules/x.rules",
   "steering/x",
   "agents/x",
+  "agents/x.toml",
   "commands/x",
   "droids/x",
   "guidelines/x",
   "skills/x",
   "x.md",
+  "x.toml",
+  "x.rules",
   "x.instructions.md",
   "instructions/x.instructions.md",
   "guidelines.md",
@@ -45293,6 +45345,9 @@ var SECRET_SCAN_KINDS = [
   "claude-settings",
   "claude-settings-local",
   "codex-config",
+  "codex-hooks",
+  "codex-agent",
+  "codex-rule",
   "gemini-settings",
   "opencode-config",
   "aider-config",
@@ -46020,7 +46075,7 @@ var MAX_HOOK_COMMANDS_PER_FILE = 500;
 var MAX_HOOK_COMMAND_CHARS = 4096;
 var MAX_HOOK_WORDS = 64;
 var PROJECT_DIR = "\0";
-var PROJECT_VAR = "CLAUDE_PROJECT_DIR";
+var DEFAULT_PROJECT_VAR = "CLAUDE_PROJECT_DIR";
 var SHELL_SPECIAL = /* @__PURE__ */ new Set([
   "|",
   "&",
@@ -46053,14 +46108,14 @@ var NO_PATH_COMMANDS = /* @__PURE__ */ new Set([
 ]);
 var isNameCode = (code2) => code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 >= 48 && code2 <= 57 || code2 === 95;
 var isControlCode = (code2) => code2 < 32 || code2 === 127;
-function projectVarAt(text, at) {
-  if (text.startsWith(`\${${PROJECT_VAR}}`, at)) return PROJECT_VAR.length + 3;
-  if (text.startsWith(`$${PROJECT_VAR}`, at) && !isNameCode(text.charCodeAt(at + PROJECT_VAR.length + 1))) {
-    return PROJECT_VAR.length + 1;
+function projectVarAt(text, at, projectVar) {
+  if (text.startsWith(`\${${projectVar}}`, at)) return projectVar.length + 3;
+  if (text.startsWith(`$${projectVar}`, at) && !isNameCode(text.charCodeAt(at + projectVar.length + 1))) {
+    return projectVar.length + 1;
   }
   return 0;
 }
-function hookShellWords(command) {
+function hookShellWords(command, projectVar = DEFAULT_PROJECT_VAR) {
   if (command.length > MAX_HOOK_COMMAND_CHARS) return null;
   const words = [];
   let word = "";
@@ -46103,7 +46158,7 @@ function hookShellWords(command) {
         }
         if (inner === "`" || inner === "\\" || isControlCode(command.charCodeAt(i))) return null;
         if (inner === "$") {
-          const length = projectVarAt(command, i);
+          const length = projectVarAt(command, i, projectVar);
           if (length === 0) return null;
           word += PROJECT_DIR;
           i += length;
@@ -46115,7 +46170,7 @@ function hookShellWords(command) {
       continue;
     }
     if (char === "$") {
-      const length = projectVarAt(command, i);
+      const length = projectVarAt(command, i, projectVar);
       if (length === 0) return null;
       word += PROJECT_DIR;
       inWord = true;
@@ -46131,9 +46186,9 @@ function hookShellWords(command) {
   if (words.length === 0 || words.length > MAX_HOOK_WORDS) return null;
   return words;
 }
-function execWord(raw) {
+function execWord(raw, projectVar) {
   if (raw.length > MAX_HOOK_COMMAND_CHARS || raw.includes(PROJECT_DIR)) return "";
-  const length = projectVarAt(raw, 0);
+  const length = projectVarAt(raw, 0, projectVar);
   return length === 0 ? raw : PROJECT_DIR + raw.slice(length);
 }
 function hookReference(word, line) {
@@ -46167,7 +46222,7 @@ function withinProject(path) {
   }
   return out.length === 0 ? null : out.join("/");
 }
-function handlerWords(handler2) {
+function handlerWords(handler2, projectVar) {
   if (handler2.type !== "object") return null;
   const type = handler2.members.get("type")?.value;
   const command = handler2.members.get("command")?.value;
@@ -46175,20 +46230,20 @@ function handlerWords(handler2) {
   if (command?.type !== "string" || command.value === "") return null;
   const args = handler2.members.get("args")?.value;
   if (args === void 0) {
-    const words2 = hookShellWords(command.value);
+    const words2 = hookShellWords(command.value, projectVar);
     return words2 === null ? null : { words: words2, lines: words2.map(() => command.line) };
   }
   if (args.type !== "array" || args.items.length + 1 > MAX_HOOK_WORDS) return null;
-  const words = [execWord(command.value)];
+  const words = [execWord(command.value, projectVar)];
   const lines = [command.line];
   for (const item of args.items) {
     if (item.type !== "string") return null;
-    words.push(execWord(item.value));
+    words.push(execWord(item.value, projectVar));
     lines.push(item.line);
   }
   return { words, lines };
 }
-function commandHooks(root) {
+function commandHooks(root, projectVar) {
   const out = [];
   if (root.type !== "object") return out;
   const hooks = root.members.get("hooks")?.value;
@@ -46201,19 +46256,19 @@ function commandHooks(root) {
       if (handlers?.type !== "array") continue;
       for (const handler2 of handlers.items) {
         if (out.length >= MAX_HOOK_COMMANDS_PER_FILE) return out;
-        const words = handlerWords(handler2);
+        const words = handlerWords(handler2, projectVar);
         if (words !== null) out.push(words);
       }
     }
   }
   return out;
 }
-function scanHookCommands(text) {
+function scanHookCommands(text, projectVar = DEFAULT_PROJECT_VAR) {
   const commands = [];
   const references = [];
   const parsed = parseSettingsJson(text, { jsonc: false });
   if (!parsed.ok) return { commands, references };
-  for (const { words, lines } of commandHooks(parsed.value)) {
+  for (const { words, lines } of commandHooks(parsed.value, projectVar)) {
     const at = commandWordAt(words);
     const first = words[at];
     if (first === void 0 || isDirectoryWord(first)) continue;
@@ -46350,8 +46405,18 @@ function staleInstructionFiles(inventory) {
 function staleInstructionPaths(inventory) {
   return staleInstructionFiles(inventory).map((file) => file.path);
 }
+var CODEX_HOOKS_PATH = /^(?:.*\/)?\.codex\/hooks\.json$/;
+var isCodexHooksPath = (path) => CODEX_HOOKS_PATH.test(path);
+var isStaleHookPath = (path) => isPolicySettingsPath(path) || isCodexHooksPath(path);
+function hookAnchor(path) {
+  if (isCodexHooksPath(path)) {
+    const at = path.lastIndexOf(".codex/hooks.json");
+    return at === -1 ? "" : path.slice(0, at);
+  }
+  return settingsUnitAnchor(path);
+}
 function staleSettingsPaths(repoFiles) {
-  return [...new Set(repoFiles.filter(isPolicySettingsPath))].sort(byCodeUnit).slice(0, MAX_SETTINGS_FILES);
+  return [...new Set(repoFiles.filter(isStaleHookPath))].sort(byCodeUnit).slice(0, MAX_SETTINGS_FILES);
 }
 function normalize3(path) {
   const out = [];
@@ -46567,9 +46632,9 @@ function detectStaleInstructions(input) {
     const text = settingsTexts.get(path);
     if (text === void 0) continue;
     const fileTouched = facts.touched.has(path);
-    const anchor = settingsUnitAnchor(path);
+    const anchor = hookAnchor(path);
     const anchorNormalized = anchor === "" || normalize3(anchor) + "/" === anchor;
-    const tokens2 = scanHookCommands(text);
+    const tokens2 = scanHookCommands(text, isCodexHooksPath(path) ? "CODEX_PROJECT_DIR" : "CLAUDE_PROJECT_DIR");
     if (anchor === "") for (const command of tokens2.commands) commandFinding(command, path, fileTouched);
     for (const reference of tokens2.references) {
       const candidates = hookCandidates(reference, anchor, anchorNormalized);
@@ -46657,7 +46722,7 @@ function staleInstructionMessages(findings, omitted) {
     const own = findings.filter((finding2) => finding2.id === id);
     if (own.length === 0) continue;
     const { code: code2, level } = STALE_TEXT[id];
-    const hook2 = own.some((finding2) => isPolicySettingsPath(finding2.path)) ? STALE_HOOK_TEXT[id] : void 0;
+    const hook2 = own.some((finding2) => isStaleHookPath(finding2.path)) ? STALE_HOOK_TEXT[id] : void 0;
     const { text, after } = hook2 ?? STALE_TEXT[id];
     const named = own.slice(0, MAX_NAMED_LOCATIONS).map((finding2) => span(`${finding2.path}:${finding2.line}`)).join(", ");
     const more = own.length - Math.min(own.length, MAX_NAMED_LOCATIONS) + (omitted[id] ?? 0);

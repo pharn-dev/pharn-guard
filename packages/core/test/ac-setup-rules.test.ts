@@ -6,6 +6,8 @@ import { fixture } from "./helpers.js";
 
 const ALL_KINDS = [
   "agents-md",
+  "agents-override-md",
+  "agents-skill",
   "aider-config",
   "amazonq-rules",
   "augment-rules",
@@ -19,7 +21,10 @@ const ALL_KINDS = [
   "claude-settings-local",
   "claude-skill",
   "cline-rules",
+  "codex-agent",
   "codex-config",
+  "codex-hooks",
+  "codex-rule",
   "continue-rules",
   "conventions-md",
   "copilot-agents",
@@ -42,7 +47,7 @@ const ALL_KINDS = [
 ];
 
 describe("agent setup rule table (agent-setup-inventory)", () => {
-  it("AC-7: matches every fixture path with exactly one rule and scans all 34 kinds", async () => {
+  it("AC-7: matches every fixture path with exactly one rule and scans all 39 kinds", async () => {
     const mod = await import("../src/setup/scan.js");
     const paths = fixture("setup/all-kinds.txt").trim().split("\n");
     expect(paths.length).toBeGreaterThanOrEqual(ALL_KINDS.length);
@@ -59,9 +64,9 @@ describe("agent setup rule table (agent-setup-inventory)", () => {
     );
     expect(unreachable).toEqual([]);
 
-    // The scan returns all 34 kinds, each at least once.
+    // The scan returns all 39 kinds, each at least once.
     const kinds = [...new Set(mod.scanAgentSetup(paths).files.map((f) => f.kind))].sort();
     expect(kinds).toEqual(ALL_KINDS);
-    expect(kinds).toHaveLength(34);
+    expect(kinds).toHaveLength(39);
   });
 });

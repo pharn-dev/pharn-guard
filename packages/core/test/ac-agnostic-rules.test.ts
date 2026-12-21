@@ -4,9 +4,11 @@ import { fixture } from "./helpers.js";
 // AC test for ai-agnostic-inventory (AC-9): rule reachability and overlap over the per-kind fixture. The target
 // is imported inside the test body so the file loads before the build.
 
-// The 21 kinds that existed before this change plus the 13 it adds, sorted.
+// The 34 kinds plus the 5 Codex kinds (CORE-826), sorted.
 const ALL_KINDS = [
   "agents-md",
+  "agents-override-md",
+  "agents-skill",
   "aider-config",
   "amazonq-rules",
   "augment-rules",
@@ -20,7 +22,10 @@ const ALL_KINDS = [
   "claude-settings-local",
   "claude-skill",
   "cline-rules",
+  "codex-agent",
   "codex-config",
+  "codex-hooks",
+  "codex-rule",
   "continue-rules",
   "conventions-md",
   "copilot-agents",
@@ -43,13 +48,13 @@ const ALL_KINDS = [
 ];
 
 describe("agent setup rules over the per-kind fixture (ai-agnostic-inventory)", () => {
-  it("AC-9: each fixture path matches exactly one rule, every rule is reachable, and the scan finds all 34 kinds", async () => {
+  it("AC-9: each fixture path matches exactly one rule, every rule is reachable, and the scan finds all 39 kinds", async () => {
     const { SETUP_RULES, scanAgentSetup } = await import("../src/setup/scan.js");
     const paths = fixture("setup/all-kinds.txt")
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line !== "");
-    expect(ALL_KINDS).toHaveLength(34);
+    expect(ALL_KINDS).toHaveLength(39);
 
     // Each path is matched by exactly one rule.
     const ruleCount = Object.fromEntries(paths.map((p) => [p, SETUP_RULES.filter((rule) => rule.matches(p)).length]));
@@ -61,7 +66,7 @@ describe("agent setup rules over the per-kind fixture (ai-agnostic-inventory)", 
     );
     expect(unreachable.map(({ index, kind }) => `${index}:${kind}`)).toEqual([]);
 
-    // The scan returns all 34 kinds, each at least once.
+    // The scan returns all 39 kinds, each at least once.
     const { files } = scanAgentSetup(paths);
     expect([...new Set(files.map((file) => file.kind))].sort()).toEqual(ALL_KINDS);
   });

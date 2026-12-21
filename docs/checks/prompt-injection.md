@@ -11,7 +11,7 @@ deterministic: code point checks, `indexOf` and run-length counts, never a model
 | PI01 | Invisible or bidirectional Unicode: zero-width space, word joiner, invisible operators, a byte order mark past the start of a file, bidi embeddings, overrides and isolates (Trojan Source), the soft hyphen, the Mongolian vowel separator, the combining grapheme joiner U+034F, the line and paragraph separators U+2028 and U+2029, the Hangul fillers U+3164 and U+FFA0, the deprecated format characters U+206A to U+206F, the reserved default-ignorable code points (U+2065, U+FFF0 to U+FFF8, U+E0080 to U+E00FF, U+E01F0 to U+E0FFF), tag characters (except in an emoji subdivision flag), the conjoining Hangul fillers U+115F (except directly before a medial vowel jamo) and U+1160 (except directly after a leading consonant jamo), the variation selectors U+FE00 to U+FE0F and U+E0100 to U+E01EF (two or more in a row always; one alone except U+FE0E or U+FE0F after an emoji character, digits, `#` and `*` included, U+FE00 to U+FE0D after a standardized variation base, and U+E0100 to U+E01EF after an ideograph), ZWJ and ZWNJ (except between letters of a non-Latin script or inside an emoji sequence), and the directional marks U+200E, U+200F and U+061C on a line with no right-to-left letter | Added lines of any text file | `block` |
 | PI02 | Hidden Markdown that addresses an agent: an HTML comment (one spanning added lines included), a reference definition such as `[//]: # (...)` or a link title holding a phrase of the list | Markdown files and agent instruction files | `warn` |
 | PI03 | A known injection phrase of the versioned list (case-insensitive, white space folded, word boundaries) | Added lines of any text file | `warn` |
-| PI04 | A base64 or hex run of more than 200 characters with letters and digits | Agent instruction files (the inventory's instruction kinds, skills, agents, commands, prompts and Claude Code settings, and the files of the directories listed below) | `warn` |
+| PI04 | A base64 or hex run of more than 200 characters with letters and digits | Agent instruction files (the inventory's instruction kinds, skills, agents, commands, prompts, Codex rules and hooks, and Claude Code settings, and the files of the directories listed below) | `warn` |
 | PI05 | An agent instruction file added inside `node_modules/`, `vendor/`, `third_party/`, `.venv/`, `dist/` or `bower_components/` | Added or renamed-in paths | `warn` |
 
 The phrase list lives in `packages/core/src/injection/phrases.ts` with stable ids `PH01` to `PH32`
@@ -28,7 +28,7 @@ agent. A finding names the phrase id, never the line.
 - The three directories never exempt a file when they are inside an agent directory, because the tools read those at any
   depth: `.claude/rules/testdata/x.md` is scanned. They do exempt an instruction file anywhere else (`fixtures/AGENTS.md`,
   `fixtures/.claude/rules/x.md`).
-- A skill directory (`.claude/skills/`) is not an agent directory in this sense, because only a `SKILL.md`, at any depth,
+- A skill directory (`.claude/skills/`, `.agents/skills/`) is not an agent directory in this sense, because only a `SKILL.md`, at any depth,
   and a Markdown file directly in it are loaded by themselves: `.claude/skills/x/README.test.md` and the other files of
   `.claude/skills/x/testdata/` stay exempt, and `.claude/skills/testdata/SKILL.md` is scanned. `.clinerules/skills/` is scanned like
   the rest of `.clinerules/`, test data included.
@@ -47,13 +47,13 @@ wider, because it asks what a tool would load. The inventory itself does not cha
 
 | Directory | What a tool loads from it |
 | --------- | ------------------------- |
-| `.agents/` | Markdown files directly in it or one folder below, `agents/`, `commands/`; skills in `skills/`, `skills-<mode>/` |
+| `.agents/` | Markdown files directly in it or one folder below, `agents/`, `commands/`; mode skills in `skills-<mode>/` (`skills/` is in the setup inventory) |
 | `.aiassistant/` | `rules/` |
 | `.amazonq/` | `cli-agents/`, `prompts/` |
 | `.augment/` | `agents/`, `commands/`; skills in `skills/` |
 | `.claude/` | `agent-memory/`, `output-styles/` |
 | `.cline/` | `agents/`, `rules/`, `workflows/`; skills in `skills/` |
-| `.codex/` | `agents/`; skills in `skills/` |
+| `.codex/` | skills in `skills/` (`agents/`, `rules/` and `hooks.json` are in the setup inventory) |
 | `.continue/` | `agents/`, `assistants/`, `configs/`, `prompts/`; skills in `skills/` |
 | `.cursor/` | `agents/`, `commands/`; skills in `skills/` |
 | `.devin/` | `agents/`, `rules/`, `workflows/`; skills in `skills/` |

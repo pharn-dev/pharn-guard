@@ -2481,18 +2481,21 @@ run), an error the accept label never lowers. A head the index read, with a base
   content, or check them for prompt injection.
 - **Only tracked files are seen.** The list comes from `git ls-files`, so untracked or ignored
   files (a typical `.claude/settings.local.json`) are not listed.
-- **The kinds detected are fixed (34):** `claude-md`, `claude-local-md`, `agents-md`, `gemini-md`,
-  `claude-settings`, `claude-settings-local`, `claude-skill`, `claude-hook`, `claude-agent`,
-  `claude-command`, `claude-rule`, `cursor-rules`, `cursor-mcp`, `copilot-instructions`,
-  `copilot-instructions-scoped`, `copilot-agents`, `copilot-prompts`, `vscode-mcp`, `codex-config`,
+- **The kinds detected are fixed (39):** `claude-md`, `claude-local-md`, `agents-md`,
+  `agents-override-md`, `agents-skill`, `gemini-md`, `claude-settings`, `claude-settings-local`,
+  `claude-skill`, `claude-hook`, `claude-agent`, `claude-command`, `claude-rule`, `cursor-rules`,
+  `cursor-mcp`, `copilot-instructions`, `copilot-instructions-scoped`, `copilot-agents`,
+  `copilot-prompts`, `vscode-mcp`, `codex-config`, `codex-hooks`, `codex-agent`, `codex-rule`,
   `windsurf-rules`, `cline-rules`, `mcp-config`, `aider-config`, `conventions-md`,
   `continue-rules`, `roo-rules`, `amazonq-rules`, `junie-guidelines`, `zed-rules`,
   `augment-rules`, `kiro-steering`, `goosehints`, `opencode-config` and `gemini-settings`.
-- **Nested directories:** `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md` and
-  `.goosehints` match anywhere in the tree, as do files under `.claude/skills/`, `.claude/hooks/`,
-  `.claude/agents/`, `.claude/commands/`, `.claude/rules/` and `.cursor/rules/`. Everything else
-  matches at the repo root only: `.mcp.json`, `.claude/settings.json`, `.claude/settings.local.json`,
-  `.cursor/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml`,
+- **Nested directories:** `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`,
+  `GEMINI.md` and `.goosehints` match anywhere in the tree, as do files under `.claude/skills/`,
+  `.claude/hooks/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.cursor/rules/` and
+  `.agents/skills/`, `*.toml` files under `.codex/agents/`, and `*.rules` files under
+  `.codex/rules/`. Everything else matches at the repo root only: `.mcp.json`,
+  `.claude/settings.json`, `.claude/settings.local.json`, `.cursor/mcp.json`, `.vscode/mcp.json`,
+  `.codex/config.toml`, `.codex/hooks.json`,
   `.cursorrules`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules`, everything under `.github/`,
   `.aider.conf.yml`, `CONVENTIONS.md`, `.continue/rules/`, `.continuerules`, `.roorules`,
   `.roorules-<mode>`, `.roo/rules/`, `.roo/rules-<mode>/`, `.amazonq/rules/`,
@@ -2616,21 +2619,22 @@ instruction file that went old next to the code it describes is not reported. Wh
   reports nothing; a failed manifest read leaves SI01 out.
 - **The org policy does not set these levels yet.** `test_integrity.signals` and the policy rules do not name SI01 to
   SI03, so a policy cannot raise them to `error`.
-- **Hook commands are read only when plain.** SI01 and SI02 read the command hooks of `.claude/settings.json` and
-  `.claude/settings.local.json` (root or nested, at most 50 files, 500 hooks each), and a shell-form command only when
-  it is one plain command. A pipe, `&&`, `||`, `;`, a subshell, a redirect, a glob, a backtick, a backslash, a comment,
-  an open quote or any variable but `CLAUDE_PROJECT_DIR` makes the whole command name nothing, so `npm run tsc | tee
-  log` or `node $HOOKS/x.cjs` is missed; so is a command longer than 4096 characters or 64 words. A bare binary on the
-  `PATH` (`eslint --fix`, `missing-tool`) is never called missing: the `PATH` is not known. An absolute path
-  (`/Users/...`, `C:\...`) or a `~/` path in a hook is not read, so a hook pointing at a file outside the repository is
-  never reported. A word without a known extension counts only when anchored on `${CLAUDE_PROJECT_DIR}` or `./`
-  (`bin/run-hook` alone is missed), the arguments of `touch`, `mkdir`, `rm`, `cp`, `mv`, `ln`, `tee`, `echo` and
-  `printf` are not read, and paths under build output, `.env` files, `.local` names and paths through an untracked dot
-  directory are skipped as for instruction files. A script run from a subdirectory (`cd x && pnpm y`, `pnpm --filter`)
-  and a nested settings file's commands are not compared with any `package.json`. The command is never run, an `if`
-  condition is not evaluated (a guarded hook is read like any other), and the `http`, `mcp_tool`, `prompt` and
-  `agent` handlers, `statusLine` and Codex `.codex/hooks.json` hooks are not read (Codex hooks wait for the Codex
-  setup kinds, CORE-461). P06 is unchanged: a required hook whose command is stale still counts as present.
+- **Hook commands are read only when plain.** SI01 and SI02 read the command hooks of `.claude/settings.json`,
+  `.claude/settings.local.json` and `.codex/hooks.json` (root or nested, at most 50 files, 500 hooks each), and a
+  shell-form command only when it is one plain command. A pipe, `&&`, `||`, `;`, a subshell, a redirect, a glob, a
+  backtick, a backslash, a comment, an open quote or any variable but the file's project directory variable
+  (`CLAUDE_PROJECT_DIR` for Claude Code settings, `CODEX_PROJECT_DIR` for `.codex/hooks.json`) makes the whole command
+  name nothing, so `npm run tsc | tee log` or `node $HOOKS/x.cjs` is missed; so is a command longer than 4096
+  characters or 64 words. A bare binary on the `PATH` (`eslint --fix`, `missing-tool`) is never called missing: the
+  `PATH` is not known. An absolute path (`/Users/...`, `C:\...`) or a `~/` path in a hook is not read, so a hook
+  pointing at a file outside the repository is never reported. A word without a known extension counts only when
+  anchored on `${CLAUDE_PROJECT_DIR}` (or `${CODEX_PROJECT_DIR}` in `.codex/hooks.json`) or `./` (`bin/run-hook` alone
+  is missed), the arguments of `touch`, `mkdir`, `rm`, `cp`, `mv`, `ln`, `tee`, `echo` and `printf` are not read, and
+  paths under build output, `.env` files, `.local` names and paths through an untracked dot directory are skipped as
+  for instruction files. A script run from a subdirectory (`cd x && pnpm y`, `pnpm --filter`) and a nested settings or
+  hook file's commands are not compared with any `package.json`. The command is never run, an `if` condition is not
+  evaluated (a guarded hook is read like any other), and the `http`, `mcp_tool`, `prompt` and `agent` handlers and
+  `statusLine` are not read. P06 is unchanged: a required hook whose command is stale still counts as present.
 
 ## Prompt-injection scan
 
