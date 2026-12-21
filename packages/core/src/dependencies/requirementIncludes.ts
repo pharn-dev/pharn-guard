@@ -2,14 +2,15 @@ import type { DiffFile } from "../diff/unified.js";
 import { MAX_INCLUDE_DEPTH, type TestSourceDropReason, type TestSourceSide, type TestSources } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { classifyDependencyFile } from "./paths.js";
-import { includeIdentity, includesOf } from "./pythonManifest.js";
+import { canHideIncludes, includeIdentity, includesOf, setuptoolsIncludes } from "./pythonManifest.js";
 import type { RequirementInclude } from "./types.js";
 
 /**
  * The files a requirements file includes with `-r` or `-c`, which pip and uv read whatever they are called. A file whose
  * own name makes it a requirements file is judged by that name; one called anything else (`deps.in`) is judged here, when
  * a requirements file at HEAD reaches it. So is one with the name of another manifest or a lockfile: that name's reader
- * looks for other things in it. Pure: node-io reads the files `requirementGraph` asks for, from committed
+ * looks for other things in it. The lists a pyproject.toml has setuptools read (`setuptoolsIncludes`) count as files it
+ * includes. Pure: node-io reads the files `requirementGraph` asks for, from committed
  * objects, and puts them beside the touched manifests; the check then builds the same graph from the same texts.
  *
  * A path is followed in the tree of the tracked files as the system follows it on disk, symbolic links included, so it
@@ -32,6 +33,12 @@ const UNKNOWN_BYTES = "\ufffd";
 export function isRequirementsFile(path: string): boolean {
   return classifyDependencyFile(path)?.format === "requirements";
 }
+
+/** Whether a path's name makes it a pyproject.toml, which can have setuptools read lists of requirements. */
+const isPyproject = (path: string): boolean => classifyDependencyFile(path)?.format === "pyproject";
+
+/** The reader of a file's includes. */
+type ReadAs = "requirements" | "pyproject";
 
 /** A directory of the repository, or a tracked path in it: a file, a symbolic link or a submodule. */
 interface Entry {
@@ -123,13 +130,15 @@ interface Reached {
    * The files that were asked for and have no text: why, or null when nobody has read them yet. And the files with an
    * include that cannot be followed for certain.
    */
-  unread: Map<string, TestSourceDropReason | null>;
+  unread: Map<string, UnreadReason | null>;
 }
+
+type UnreadReason = TestSourceDropReason | "unparsable";
 
 const outsideKey = (path: string, include: RequirementInclude) => `${path}\u0000${includeIdentity(include)}`;
 
 /**
- * Follows the includes of one side from its requirements files. pip 26 opens an include by its path as text with the `..`
+ * Follows the includes of one side from its requirements files and the pyproject.toml files. pip 26 opens an include by its path as text with the `..`
  * taken out, older pips and uv by the path itself, so where the two lead to different places both are followed. A file
  * opened from two directories is read for its includes from each.
  */
@@ -137,7 +146,7 @@ function reach(
   tree: Entry,
   roots: readonly string[],
   read: (path: string) => Read,
-  includesIn: (text: string) => readonly RequirementInclude[],
+  includesIn: (text: string, as: ReadAs) => readonly RequirementInclude[] | null,
 ): Reached {
   const out: Reached = { files: new Map(), outside: new Map(), strayLinks: new Set(), unread: new Map() };
   let steps = 0;
@@ -209,6 +218,7 @@ function reach(
   /** A file as it was opened: from a directory by its path as text, as the system has it, or both when they agree. */
   interface Opened {
     file: Entry;
+    as: ReadAs;
     text: TextPath | null;
     place: Entry | null;
     depth: number;
@@ -216,7 +226,7 @@ function reach(
   const queue: Opened[] = [];
   const seen = new Set<string>();
   const open = (next: Opened) => {
-    const key = `${next.file.id}:${next.text?.id ?? ""}:${next.place?.id ?? ""}`;
+    const key = `${next.as}:${next.file.id}:${next.text?.id ?? ""}:${next.place?.id ?? ""}`;
     if (seen.has(key)) return;
     seen.add(key);
     if (next.depth <= MAX_INCLUDE_DEPTH) queue.push(next);
@@ -224,7 +234,7 @@ function reach(
   };
 
   /** Where an include of an opened file leads, and from where the file there is opened. */
-  const lead = (from: Opened, file: string): Array<Omit<Opened, "file" | "depth"> & { to: Place }> => {
+  const lead = (from: Opened, file: string): Array<Omit<Opened, "file" | "as" | "depth"> & { to: Place }> => {
     if (isElsewhere(file)) return [{ to: "outside", text: null, place: null }];
     const names = file.split("/");
     while (names.length > 0 && (names.at(-1) === "" || names.at(-1) === ".")) names.pop();
@@ -247,25 +257,32 @@ function reach(
   };
 
   for (const path of roots) {
+    const as: ReadAs = isPyproject(path) ? "pyproject" : "requirements";
+    // One that is no text holds no table; one past a cap may.
+    const got = as === "pyproject" ? read(path) : undefined;
+    if (got === "submodule" || (typeof got === "object" && "dropped" in got && !got.dropped.startsWith("over-")))
+      continue;
     let entry = tree;
     for (const name of path.split("/")) entry = entry.entries?.get(name) ?? entry;
     const to = entry.path === path ? opened(entry, 0) : "unknown";
     if (to === "unknown") out.unread.set(path, "unsafe-path");
     if (to === "unknown" || to === "unread") continue;
     if (typeof to === "string" || to.entries !== null) {
-      out.strayLinks.add(path);
+      if (as === "requirements") out.strayLinks.add(path);
       continue;
     }
-    if (to !== entry && !isRequirementsFile(to.path)) out.files.set(to.path, false);
+    if (to !== entry && as === "requirements" && !isRequirementsFile(to.path)) out.files.set(to.path, false);
     const directory = entry.up as Entry;
-    open({ file: to, text: textPathOf(directory), place: directory, depth: 0 });
+    open({ file: to, as, text: textPathOf(directory), place: directory, depth: 0 });
   }
   for (let i = 0; i < queue.length; i++) {
     const from = queue[i] as Opened;
     const { path } = from.file;
     const got = textOf(path);
     if (got === undefined) continue;
-    for (const include of includesIn(got.text)) {
+    const includes = includesIn(got.text, from.as);
+    if (includes === null) out.unread.set(path, "unparsable");
+    for (const include of includes ?? []) {
       if (steps > MAX_STEPS) {
         out.unread.set(path, "over-total-cap");
         return out;
@@ -282,7 +299,7 @@ function reach(
         if (!isRequirementsFile(to.path)) {
           out.files.set(to.path, (out.files.get(to.path) ?? true) && include.include === "constraints");
         }
-        open({ file: to, text, place, depth: from.depth + 1 });
+        open({ file: to, as: "requirements", text, place, depth: from.depth + 1 });
       }
     }
   }
@@ -305,9 +322,9 @@ export interface RequirementGraph {
   outside: Array<{ path: string; line: number }>;
   /**
    * The files reached at HEAD, touched or not, that have no text, so what they include is not known, and the requirements
-   * files that became a link to nothing in the repository.
+   * files that became a link to nothing in the repository. `unparsable` for one whose text does not show what it includes.
    */
-  unread: Array<{ path: string; reason: TestSourceDropReason }>;
+  unread: Array<{ path: string; reason: UnreadReason }>;
   /** The files whose text is not in the sources yet, by side. */
   base: string[];
   head: string[];
@@ -316,13 +333,15 @@ export interface RequirementGraph {
 /** What stays the same when a graph is built again with more texts: the trees, and the includes of each text. */
 export interface RequirementGraphMemo {
   trees?: { base: Entry; head: Entry };
-  includes: Map<string, readonly RequirementInclude[]>;
+  includes: Map<string, readonly RequirementInclude[] | null>;
+  /** The same for the texts of pyproject.toml files. */
+  projects?: Map<string, readonly RequirementInclude[] | null>;
 }
 
 const EMPTY: RequirementGraph = { included: [], outside: [], unread: [], base: [], head: [] };
 
 /**
- * The included files of a change. A side's graph starts at its requirements files, by name, and follows the includes of
+ * The included files of a change. A side's graph starts at its requirements files and pyproject.toml files, by name, and follows the includes of
  * every file reached. A file counts as a constraint only when every include of it is a `-c`: pip goes by the last
  * include, so an `-r` in a constraints file installs. The untouched requirements files matter only to a change that
  * touches a path that is no requirements file by name, or a link, or whose own requirements files include one; an
@@ -350,11 +369,15 @@ export function requirementGraph(
     if (change === undefined) return readAtHead(path);
     return change.linkMode === "submodule" && change.status === "modified" ? "submodule" : known.base.get(path);
   };
-  const includesIn = (text: string) => {
-    const parsed = memo.includes.get(text);
+  memo.projects ??= new Map();
+  const { includes, projects } = memo;
+  const includesIn = (text: string, as: ReadAs) => {
+    const kept = as === "pyproject" ? projects : includes;
+    const parsed = kept.get(text);
     if (parsed !== undefined) return parsed;
-    const found = [...new Map(includesOf(text).map((include) => [includeIdentity(include), include])).values()];
-    memo.includes.set(text, found);
+    const listed = as === "pyproject" ? setuptoolsIncludes(text) : canHideIncludes(text) ? null : includesOf(text);
+    const found = listed && [...new Map(listed.map((include) => [includeIdentity(include), include])).values()];
+    kept.set(text, found);
     return found;
   };
 
@@ -362,15 +385,16 @@ export function requirementGraph(
     if (file.status === "deleted") return false;
     if (!isRequirementsFile(file.path) || file.linkMode !== undefined) return true;
     const got = readAtHead(file.path);
-    return typeof got === "object" && "text" in got && (got.link || includesIn(got.text).length > 0);
+    return typeof got === "object" && "text" in got && (got.link || includesIn(got.text, "requirements")?.length !== 0);
   });
   if (!isRelevant) return EMPTY;
 
   const wasThere = repoFiles.filter((path) => !touched.has(path));
   memo.trees ??= { base: treeOf([...wasThere, ...before.keys()]), head: treeOf(repoFiles) };
-  const baseRoots = [...wasThere, ...before.keys()].filter(isRequirementsFile);
+  const isRoot = (path: string) => isRequirementsFile(path) || isPyproject(path);
+  const baseRoots = [...wasThere, ...before.keys()].filter(isRoot);
   const base = reach(memo.trees.base, baseRoots, readAtBase, includesIn);
-  const head = reach(memo.trees.head, repoFiles.filter(isRequirementsFile), readAtHead, includesIn);
+  const head = reach(memo.trees.head, repoFiles.filter(isRoot), readAtHead, includesIn);
 
   const oldPath = (path: string) => touched.get(path)?.oldPath ?? path;
   const included: IncludedRequirements[] = [];
@@ -389,8 +413,13 @@ export function requirementGraph(
     // An `-r` that became a `-c` brings in less than before.
     if (!was(identity) && !was(identity.replace(/^constraints:/, "requirements:"))) outside.push(at);
   }
-  const unread = new Map<string, TestSourceDropReason>();
-  for (const [path, reason] of head.unread) unread.set(path, reason ?? "missing");
+  const unread = new Map<string, UnreadReason>();
+  for (const [path, reason] of head.unread) {
+    // Most repositories with an untouched pyproject.toml have no such table: one nobody read yet is only asked for, and one
+    // that is no TOML (a template) builds nothing, so setuptools reads no list from it either.
+    if ((reason === null || reason === "unparsable") && isPyproject(path) && !touched.has(path)) continue;
+    unread.set(path, reason ?? "missing");
+  }
   for (const path of head.strayLinks) if (!base.strayLinks.has(path)) unread.set(path, "unsafe-path");
   const wanted = { base: new Set<string>(), head: new Set<string>() };
   for (const [path, reason] of head.unread) if (reason === null) wanted.head.add(path);

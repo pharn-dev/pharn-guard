@@ -2,8 +2,15 @@ import { INSTALLED_SECTIONS } from "./npmLock.js";
 import { pnpmTarget } from "./npmManifest.js";
 import { appliedOverride, catalogTarget, isCatalogSpec } from "./pnpmCatalogs.js";
 import { CRATES_URL, isToolKey, toolArchive } from "./pnpmTools.js";
-import { isWorkspacePath, JSR_REGISTRY_URL, sourceOfResolved } from "./specs.js";
-import type { LockArtifact, LockEntry, LockSource, ManifestDependency, ParsedLockfile } from "./types.js";
+import { GITHUB_REGISTRY_URL, isWorkspacePath, JSR_REGISTRY_URL, npmAliasTarget, sourceOfResolved } from "./specs.js";
+import type {
+  LockArtifact,
+  LockEntry,
+  LockSource,
+  ManifestDependency,
+  ParsedLockfile,
+  SwappedDependency,
+} from "./types.js";
 
 /** One key of the block-YAML tree: its scalar value as written (unquoted), its line, and its children. */
 export interface YamlNode {
@@ -573,9 +580,30 @@ function pnpmSource(key: string, resolution: Map<string, YamlNode> | null): Lock
   return { kind: "file", text: source.kind === "url" ? `${path} ${source.text}` : path };
 }
 
+/**
+ * What a package's integrity is the hash of, whatever peers its key names and whichever lockfile version wrote the key:
+ * the package and version for one from a public registry, else where it comes from: the archive, or the package and version
+ * on the registry a URL names (`hasArchive` false: a `registry`, or one built into pnpm, shared by many packages). Nothing
+ * for a tool, whose archives have hashes of their own, and for a version 5 key that names a registry host
+ * (`host/name/1.0.0`).
+ */
+function fileOf(
+  key: string,
+  { name, version }: { name: string | null; version: string | null },
+  source: LockSource,
+  hasArchive: boolean,
+): Pick<LockEntry, "hashed" | "hashOptional"> {
+  if (isToolKey(key)) return { hashOptional: true };
+  if (source.kind === "url" && !source.allowed) {
+    return { hashed: hasArchive ? source.text : `${source.text} ${name}@${version}` };
+  }
+  if (source.kind !== "registry" && source.kind !== "url") return {};
+  return /^[^/@]+\//.test(key) ? {} : { hashed: `${name}@${version}` };
+}
+
 /** The registries pnpm asks for a package by the name before its version (`x@gh:1.0.0`) without a setting that names them. */
 const NAMED_REGISTRIES: Readonly<Record<string, string>> = {
-  gh: "https://npm.pkg.github.com/",
+  gh: GITHUB_REGISTRY_URL,
   npmjs: "https://registry.npmjs.org/",
 };
 
@@ -590,6 +618,9 @@ function builtInRegistry(key: string): string | null {
   if (named !== undefined) return NAMED_REGISTRIES[named] ?? null;
   return id.startsWith("@jsr/") ? JSR_REGISTRY_URL : null;
 }
+
+/** Whether a key names two registries: pnpm asks JSR for the scope `@jsr`, whatever prefix stands before the version. */
+const namesTwoRegistries = (key: string): boolean => /^\/?@jsr\/[^@]*@(?:gh|npmjs):/.test(key);
 
 /**
  * The source a `resolution` names. pnpm goes by the `type` when there is one and ignores the other fields, so a git
@@ -670,6 +701,21 @@ interface DependencyLink {
 interface Asked {
   directories: ReadonlySet<string>;
   workspace: boolean;
+}
+
+/**
+ * The other package an importer lists for a dependency it asks for by a range or tag of its own name (`evil@1.0.0` under
+ * `^1.0.0`), or of the package an `npm:` alias names. pnpm installs it, also with a frozen lockfile, and never writes it: an alias has a specifier of its own.
+ * Null when the version names the dependency, or a place (`link:`, `file:`, a URL), which is judged as a source.
+ */
+function swappedPackage(name: string, specifier: string, version: string): string | null {
+  const asked = /^npm:/i.test(specifier.trim()) ? npmAliasTarget(specifier) : /[:/]/.test(specifier) ? null : name;
+  if (asked === null || /^[a-z][a-z\d+.-]*:/i.test(version)) return null;
+  const paren = version.indexOf("(");
+  const id = paren === -1 ? version : version.slice(0, paren);
+  if (/^\d/.test(id)) return null;
+  const installed = pnpmKeyParts(id).name;
+  return installed === null || installed === asked ? null : installed;
 }
 
 /** The longest directory a link is resolved from, in characters: no real path is longer, and each link costs its length. */
@@ -859,6 +905,8 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
   const unlinked = new Set<string>();
   const catalogued = new Map<string, Map<string, ManifestDependency[]>>();
   const overridden = new Map<string, ManifestDependency>();
+  const overrideSpecs = new Map<string, Set<string>>();
+  const swapped: SwappedDependency[] = [];
   const projects = new Set<string>();
   const linked: { projects: DependencyLink[]; packages: DependencyLink[] } = { projects: [], packages: [] };
   /** Reads an importer; false when it cannot be read. */
@@ -876,6 +924,8 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
         // From every place that lists it, in each section and document: none of them hides another.
         if (target !== null) targets.set(name, [...(targets.get(name) ?? []), target]);
       }
+      const other = version === null || specifier === null ? null : swappedPackage(name, specifier, version);
+      if (other !== null) swapped.push({ dir, name, installed: other, line });
       if (version === null || !version.startsWith(LINK)) {
         unlinked.add(name);
         continue;
@@ -921,7 +971,12 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     if (isUnread(applied)) return null;
     const overrides = askedByOverrides(applied?.children ?? new Map());
     for (const [selector, { value, line }] of applied?.children ?? []) {
-      overridden.set(selector, appliedOverride(pnpmTarget(selector), value, line, selector));
+      const name = pnpmTarget(selector);
+      overridden.set(selector, appliedOverride(name, value, line, selector));
+      // `parent>name` replaces it for another package.
+      if (selector === name || selector.startsWith(`${name}@`)) {
+        overrideSpecs.set(name, (overrideSpecs.get(name) ?? new Set()).add(value.trim()));
+      }
     }
     /** Reads what a package links; false when it cannot be read. */
     const addLinks = (node: YamlNode): boolean => {
@@ -944,15 +999,18 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
       const resolution = readableResolution(key, fields?.get("resolution"));
       const version = fields?.get("version")?.value;
       if (resolution === undefined || contradictsKey(key, version) || !addLinks(node)) return null;
+      if (namesTwoRegistries(key)) return null;
       if (isCollection(fields?.get("name")) || isCollection(fields?.get("version"))) return null;
       const artifacts = toolArchives(key, resolution);
       if (artifacts === null) return null;
+      const source = pnpmSource(key, resolution);
+      const named = { name: fields?.get("name")?.value ?? parts.name, version: version ?? parts.version };
       entries.push({
         key,
-        name: fields?.get("name")?.value ?? parts.name,
-        version: version ?? parts.version,
+        ...named,
         integrity: resolution?.get("integrity")?.value ?? null,
-        source: pnpmSource(key, resolution),
+        source,
+        ...fileOf(key, named, source, resolution?.has("tarball") === true),
         ...(artifacts.length === 0 ? {} : { artifacts }),
         line: node.line,
       });
@@ -960,9 +1018,12 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     for (const [key, node] of snapshots) {
       if (node.children?.has("resolution") || node.children?.has("version") || !addLinks(node)) return null;
       const packageKey = packageKeyOf(key);
+      if (namesTwoRegistries(packageKey)) return null;
       if (packages.has(packageKey)) continue;
       const source = pnpmSource(packageKey, null);
-      entries.push({ key, ...pnpmKeyParts(packageKey), integrity: null, source, line: node.line });
+      const named = pnpmKeyParts(packageKey);
+      const file = fileOf(packageKey, named, source, false);
+      entries.push({ key, ...named, integrity: null, source, ...file, line: node.line });
     }
   }
   entries.push(...strayLinks(linked, projects, importers.size === 1));
@@ -977,5 +1038,7 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     unlinked,
     catalogued,
     overrides: overridden,
+    overrideSpecs,
+    swapped,
   };
 }

@@ -293,6 +293,42 @@ describe("a link behind a link", () => {
     expect(named(linkDiff(".claude/rules", "../l"), tree("l", "symlink"))).toEqual(["`.claude/rules`"]);
   });
 
+  it("follows an earlier link by its target, when that was read", () => {
+    const over = (links: Record<string, string>, ...files: string[]) => ({
+      repoFiles: [...TRACKED, ...Object.keys(links), ...files],
+      repoLinks: new Map(Object.keys(links).map((path) => [path, "symlink"] as const)),
+      repoLinkTargets: new Map(Object.entries(links)),
+    });
+    // A skill no run read, behind a link that was in the linked directory before.
+    const hidden = ["pkg/SKILL.md", "fixtures/e/SKILL.md"];
+    for (const at of [".opencode/skill/x", ".claude/skills/x"]) {
+      const skill = linkDiff(at, "../../pkg");
+      expect(named(skill, over({ "pkg/extra": "../fixtures/e" }, ...hidden)), at).toEqual([`\`${at}\``]);
+      expect(named(skill, over({ "pkg/extra": "../.agents/skills/x" }, ...hidden)), at).toEqual([]);
+      expect(named(skill, over({ "pkg/run": "../src/a.ts" }, ...hidden)), at).toEqual([]);
+      expect(named(skill, over({ "pkg/extra": "/opt/skills" }, ...hidden)), at).toEqual([`\`${at}\``]);
+    }
+    const rules = linkDiff(".claude/rules", "../pages");
+    expect(named(rules, over({ "pages/more.md": "../docs/a.md" }))).toEqual([]);
+    expect(named(rules, over({ "pages/more.md": "../fixtures/a.md" }))).toEqual(["`.claude/rules`"]);
+    expect(named(linkDiff(".claude/rules", "../l"), over({ l: "pages" }))).toEqual([]);
+    expect(named(linkDiff(".claude/rules", "../l"), over({ l: "m", m: "l" }))).toEqual(["`.claude/rules`"]);
+    // One this change edits is followed by its new target.
+    const edited = rules + linkDiff("pages/more.md", "../docs/a.md");
+    expect(named(edited, over({ "pages/more.md": "../fixtures/a.md" }))).toEqual([]);
+  });
+
+  it("does not take a skill's link, which an agent opens on demand, for text a rules folder may load", () => {
+    const link = ".claude/skills/y/notes";
+    const base = { repoFiles: [...TRACKED, link, "README"], repoLinks: new Map([[link, "symlink"]] as const) };
+    const rules = linkDiff(".clinerules/a", "../.claude/skills/y/notes");
+    const targets = (target: string) => ({ ...base, repoLinkTargets: new Map([[link, target]]) });
+    expect(named(rules, base)).toEqual(["`.clinerules/a`"]);
+    expect(named(rules, targets("../../../README"))).toEqual(["`.clinerules/a`"]);
+    expect(named(rules, targets("../../../docs/a.md"))).toEqual([]);
+    expect(named(linkDiff(".claude/skills/z/notes", "../y/notes"), base)).toEqual([]);
+  });
+
   it("follows a link from an ordinary path through an exempt directory, where no link is judged by itself", () => {
     const agents = { repoFiles: [...TRACKED, "fixtures/e/AGENTS.md", "fixtures/d/x.txt", "fixtures/t/a.txt"] };
     const direct = linkDiff("l", "fixtures/e");

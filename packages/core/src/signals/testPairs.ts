@@ -7,6 +7,7 @@ import { indexTestFileWithImports } from "../testIndex/indexTestFile.js";
 import type { PythonTestIndex } from "../testIndex/pythonSides.js";
 import type { PythonIndexFile } from "../testIndex/pythonTypes.js";
 import type { RunnerNames } from "../testIndex/runnerNames.js";
+import type { SelfComparisonRecord } from "../testIndex/selfComparison.js";
 import type { TestBlock, TestIndexResult, TestModuleMock } from "../testIndex/types.js";
 import {
   BINARY_DIFF_REASON,
@@ -127,6 +128,18 @@ export interface TouchedTests {
    * Absent when empty, and never in the report.
    */
   jsFocus?: ReadonlyMap<string, { base: readonly FocusRecord[]; head: readonly FocusRecord[] }>;
+  /**
+   * The self-comparison assertions (`expect(E).toBe(E)`, `assert.strictEqual(E, E)`, `assert f(x) == f(x)`, …) of the
+   * JS/TS and Python test files whose index is known, by head path: a compared file indexed on both sides (base and
+   * head lists), or an added file indexed at head (an empty base list). A file with a side that was refused, dropped or
+   * missing, an added file whose head is unreadable, and every file of a run with no comparison (`notRun`) have no
+   * entry. Only TI17 reads it, and a file without an entry keeps TI17's line reader. Absent when empty, and never in
+   * the report.
+   */
+  selfComparisons?: ReadonlyMap<
+    string,
+    { base: readonly SelfComparisonRecord[]; head: readonly SelfComparisonRecord[] }
+  >;
 }
 
 type SideIndex =
@@ -142,6 +155,8 @@ type SideIndex =
       aliases: ReadonlyMap<string, string> | undefined;
       /** The focusing calls of a parsed JS/TS file; undefined for Python and for a refused side. */
       focus: readonly FocusRecord[] | undefined;
+      /** The self-comparison assertions of a parsed JS/TS or Python file. */
+      selfComparisons: readonly SelfComparisonRecord[];
     }
   | { ok: false; reason: string; hadText: boolean; fromPythonIndex: boolean };
 
@@ -166,6 +181,7 @@ function testsOf(
   runner: RunnerNames | undefined,
   aliases: ReadonlyMap<string, string> | undefined,
   focus: readonly FocusRecord[] | undefined,
+  selfComparisons: readonly SelfComparisonRecord[],
 ): SideIndex {
   return result.parsed
     ? {
@@ -177,6 +193,7 @@ function testsOf(
         runner,
         aliases,
         focus,
+        selfComparisons,
       }
     : { ok: false, reason: result.reason, hadText: true, fromPythonIndex: false };
 }
@@ -387,6 +404,7 @@ export function indexTouchedTestFiles(
     let runner: RunnerNames | undefined;
     let aliases: ReadonlyMap<string, string> | undefined;
     let focus: readonly FocusRecord[] | undefined;
+    let selfComparisons: readonly SelfComparisonRecord[] = [];
     let fromPython = false;
     if (language === "py") {
       if (pythonSide.unavailable !== null) {
@@ -396,6 +414,7 @@ export function indexTouchedTestFiles(
       if (found === undefined) return { ok: false, reason: "missing", hadText: true, fromPythonIndex: false };
       result = found.result;
       imports = found.imports ?? [];
+      selfComparisons = found.selfComparisons ?? [];
       fromPython = !result.parsed && PYTHON_FILE_REFUSAL_REASONS.includes(result.reason);
     } else {
       const indexed = indexTestFileWithImports(path, text);
@@ -404,15 +423,20 @@ export function indexTouchedTestFiles(
       runner = indexed.runner;
       const moves = indexed.focusMoves ?? [];
       focus = indexed.focus?.map((record, i): FocusRecord => ({ ...record, statement: moves[i]?.statement ?? false }));
+      selfComparisons = indexed.selfComparisons ?? [];
       if (indexed.aliases !== undefined && indexed.aliases.length > 0) aliases = new Map(indexed.aliases);
     }
-    const indexed = testsOf(result, imports, runner, aliases, focus);
+    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons);
     if (indexed.ok) languages.add(language);
     if (indexed.ok && aliases !== undefined) jsAliases[side].set(path, aliases);
     return indexed.ok ? indexed : { ...indexed, fromPythonIndex: fromPython };
   };
 
   const jsFocus = new Map<string, { base: readonly FocusRecord[]; head: readonly FocusRecord[] }>();
+  const selfComparisons = new Map<
+    string,
+    { base: readonly SelfComparisonRecord[]; head: readonly SelfComparisonRecord[] }
+  >();
   const pairs: ComparedTestFile[] = [];
   const unavailable: UncomparedTestFile[] = [];
   const headOnly: AddedTestFile[] = [];
@@ -426,6 +450,7 @@ export function indexTouchedTestFiles(
       if (base.focus !== undefined && head.focus !== undefined) {
         jsFocus.set(file.headPath, { base: base.focus, head: head.focus });
       }
+      selfComparisons.set(file.headPath, { base: base.selfComparisons, head: head.selfComparisons });
       const runnerNames = [
         ...new Set([
           ...(base.runner?.imported ?? []),
@@ -481,6 +506,7 @@ export function indexTouchedTestFiles(
     const head = indexSide("head", headPath, language);
     if (head.ok) {
       if (head.focus !== undefined) jsFocus.set(headPath, { base: [], head: head.focus });
+      selfComparisons.set(headPath, { base: [], head: head.selfComparisons });
       added.push({
         headPath,
         head: head.tests,
@@ -503,5 +529,6 @@ export function indexTouchedTestFiles(
     languages: [...languages].sort(byCodeUnit),
     ...(jsAliases.base.size > 0 || jsAliases.head.size > 0 ? { jsAliases } : {}),
     ...(jsFocus.size > 0 ? { jsFocus } : {}),
+    ...(selfComparisons.size > 0 ? { selfComparisons } : {}),
   };
 }

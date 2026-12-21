@@ -9,6 +9,7 @@ import { type FocusMove, focusCall, type TestFocus } from "./focus.js";
 import { importSpecifier, MAX_TEST_IMPORTS } from "./imports.js";
 import { mockCall } from "./mocks.js";
 import { createRunnerNameCollector, type RunnerNames } from "./runnerNames.js";
+import { MAX_SELF_COMPARISON_RECORDS, type SelfComparisonRecord, selfComparisonKey } from "./selfComparison.js";
 import { guardName } from "./switchOff.js";
 import type { LiteralRange } from "./text.js";
 import {
@@ -82,6 +83,8 @@ export interface WalkResult {
   focus: TestFocus[];
   /** The `FocusMove` of each record of `focus`, at the same index. */
   focusMoves: FocusMove[];
+  /** Self-comparison assertions (`expect(E).toBe(E)`, `assert.strictEqual(E, E)`, …) in source order; only TI17 reads it. */
+  selfComparisons: SelfComparisonRecord[];
 }
 
 /** The `return` statements seen so far in one function: the smallest end offset. */
@@ -170,6 +173,7 @@ export function walkTestFile(
   const imports = new Set<string>();
   const focus: TestFocus[] = [];
   const focusMoves: FocusMove[] = [];
+  const selfComparisons: SelfComparisonRecord[] = [];
   const lineOf = (position: number): number => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
 
   const stack: Entry[] = [
@@ -325,6 +329,16 @@ export function walkTestFile(
       }
       const mock = mockCall(node);
       if (mock !== null) mocks.push({ ...mock, line: lineOf(node.getStart(sourceFile)) });
+      if (selfComparisons.length < MAX_SELF_COMPARISON_RECORDS) {
+        const selfKey = selfComparisonKey(node);
+        if (selfKey !== null) {
+          selfComparisons.push({
+            line: lineOf(node.getStart(sourceFile)),
+            endLine: lineOf(node.end),
+            key: selfKey,
+          });
+        }
+      }
     }
 
     if (
@@ -384,5 +398,14 @@ export function walkTestFile(
       draft.guarded = "uncalled-function";
     }
   }
-  return { drafts, mocks, ranges, imports: [...imports], runner: runnerNames.result(), focus, focusMoves };
+  return {
+    drafts,
+    mocks,
+    ranges,
+    imports: [...imports],
+    runner: runnerNames.result(),
+    focus,
+    focusMoves,
+    selfComparisons,
+  };
 }

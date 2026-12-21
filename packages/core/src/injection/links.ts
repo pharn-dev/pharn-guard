@@ -20,8 +20,8 @@ import {
 
 /**
  * Symbolic links and submodules a change puts where an agent reads instructions. The diff shows a link's target path or
- * a submodule's commit id, never the text an agent then reads. Decided from the link's target, the tracked paths and
- * their modes: no file is read and no link is followed on disk.
+ * a submodule's commit id, never the text an agent then reads. Decided from the targets of the links, the tracked paths
+ * and their modes: no file is read and no link is followed on disk.
  */
 
 /** Most files below linked directories one run looks at; a link past it counts as one the scan cannot judge. */
@@ -39,6 +39,8 @@ export interface LinkContext {
   changed?: ReadonlyMap<string, DiffFile>;
   /** The mode of each tracked link and submodule, when it is known. */
   modes?: ReadonlyMap<string, DiffLinkMode>;
+  /** The target of each tracked link this change does not touch, where it was read. */
+  targets?: ReadonlyMap<string, string>;
   /** Whether this change hides what an agent reads in the file. */
   hides?: (path: string) => boolean;
 }
@@ -47,6 +49,19 @@ export interface LinkContext {
 interface LinkName {
   isLink: boolean;
   below: Map<string, LinkName>;
+}
+
+/** A link or a submodule, and the link's target; null when the diff does not show it whole. */
+interface Link {
+  path: string;
+  mode: DiffLinkMode;
+  target: string | null;
+}
+
+function linkOf(file: DiffFile, mode: DiffLinkMode): Link {
+  const [line] = file.addedText ?? [];
+  const isWhole = line !== undefined && file.addedText?.length === 1 && file.addedTextCut !== true;
+  return { path: file.path, mode, target: isWhole ? line.text : null };
 }
 
 /** Where a link's target leads: a repo-relative path, or, when the text alone does not say, its last name (or null). */
@@ -108,15 +123,16 @@ function parentOf(path: string): string {
  *   link's path, by the same rules, so `.claude/skills/x` may lead to `.agents/skills/x`. A link with a Markdown name must
  *   lead to a file: a link to it counts as one to a page.
  * - A link or a submodule below or at the target is judged where the link shows it. This change's own links are followed
- *   by their targets. Of an earlier one only the mode is known: it counts where an agent loads a file or a directory,
- *   and not inside a skill. A link to an earlier submodule counts wherever that stands, and so does one to an earlier
+ *   by their targets, and so are earlier ones whose target was read (`LinkContext.targets`). Of any other earlier one only
+ *   the mode is known: it counts where an agent loads a file or a directory, and not inside a skill, but for a link from
+ *   outside it to one that an agent opens there on demand, which no run judged as text an agent loads. A link to an earlier submodule counts wherever that stands, and so does one to an earlier
  *   link that no run judged by its name (`PathRules.before`).
  * - A link to anything else (nothing tracked, a path in a submodule, outside the repository) is judged like a submodule.
  *   At a path that is no agent's it counts when it may lead to an agent file the scan leaves out (`fixtures/x/AGENTS.md`),
  *   and so does one that leads to an earlier link in an exempt directory, which no run judged.
  */
 export function createLinkJudge(
-  { files, changed = new Map(), modes = new Map(), hides = () => false }: LinkContext,
+  { files, changed = new Map(), modes = new Map(), targets = new Map(), hides = () => false }: LinkContext,
   rules: PathRules,
 ): (file: DiffFile, mode: DiffLinkMode) => readonly InjectionSignalId[] {
   let tracked: { set: ReadonlySet<string>; sorted: readonly string[] } | undefined;
@@ -200,22 +216,24 @@ export function createLinkJudge(
   const missingAt = (path: string, seen: string): InjectionSignalId[] =>
     missingSignals(path, seen, rules, isReadOnDemand(seen) && !hides(path));
 
-  /** The signals missing for the link `file` when an agent finds it at `seen`, behind the links of `before`. */
-  const follow = (
-    file: DiffFile,
-    seen: string,
-    mode: DiffLinkMode,
-    before: readonly string[],
-  ): readonly InjectionSignalId[] => {
+  /** A link or submodule of this change, or an earlier link whose target was read; undefined for any other path. */
+  const knownLink = (path: string): Link | undefined => {
+    const file = changed.get(path);
+    if (file?.linkMode !== undefined) return linkOf(file, file.linkMode);
+    const target = file === undefined && modes.get(path) === "symlink" ? targets.get(path) : undefined;
+    return target === undefined ? undefined : { path, mode: "symlink", target };
+  };
+
+  /** The signals missing for a link when an agent finds it at `seen`, behind the links of `before`. */
+  const follow = (link: Link, seen: string, before: readonly string[]): readonly InjectionSignalId[] => {
     const all = signalsAt(seen, rules);
-    if (mode === "submodule" || before.includes(file.path)) return all;
-    const chain = [...before, file.path];
+    if (link.mode === "submodule" || before.includes(link.path)) return all;
+    const chain = [...before, link.path];
     const unknown = (name: string | null): readonly InjectionSignalId[] =>
       all.length > 0 ? all : leadsToLeftOut(name);
     if (before.length > MAX_LINK_CHAIN) return unknown(null);
-    const [line] = file.addedText ?? [];
-    if (line === undefined || file.addedText?.length !== 1 || file.addedTextCut === true) return unknown(null);
-    const resolved = resolveTarget(file.path, line.text);
+    if (link.target === null) return unknown(null);
+    const resolved = resolveTarget(link.path, link.target);
     if (resolved.path === null) return unknown(resolved.name);
     const target = resolved.path;
 
@@ -227,11 +245,12 @@ export function createLinkJudge(
     if (["\n", "\r", "\r\n"].some((end) => set.has(target + end) || isDirectory(target + end))) return unknown(null);
 
     if (set.has(target)) {
-      const next = changed.get(target);
-      if (next?.linkMode !== undefined) return follow(next, seen, next.linkMode, chain);
+      const next = knownLink(target);
+      if (next !== undefined) return follow(next, seen, chain);
       if (all.length === 0) return leadsFromExempt(target);
       // A link of an earlier change with a name in scope was judged by that name, so `a/CLAUDE.md` may lead to it.
-      if (modes.get(target) === "submodule" || (modes.has(target) && !isInScope(target, rules.before))) return all;
+      const wasJudged = isInScope(target, rules.before) && (!isReadOnDemand(target) || isReadOnDemand(seen));
+      if (modes.get(target) === "submodule" || (modes.has(target) && !wasJudged)) return all;
       if (isInScope(seen, rules)) return missingAt(target, seen);
       return isUnnamedAgentFile(seen, rules) ? [] : all;
     }
@@ -255,10 +274,10 @@ export function createLinkJudge(
 
   /** The signals missing for one tracked path below a linked directory, which an agent finds at `seen`. */
   const below = (child: string, seen: string, chain: readonly string[]): readonly InjectionSignalId[] => {
-    const next = changed.get(child);
-    const mode = next?.linkMode ?? modes.get(child);
+    const next = knownLink(child);
+    if (next !== undefined) return follow(next, seen, chain);
+    const mode = modes.get(child);
     if (mode !== undefined) {
-      if (next?.linkMode !== undefined) return follow(next, seen, next.linkMode, chain);
       if (signalsAt(seen, rules).length === 0) return leadsFromExempt(child);
       if (mode === "submodule") return TEXT_SIGNALS;
       if (!isInScope(child, rules.before)) return isReadOnDemand(seen) ? [] : TEXT_SIGNALS;
@@ -268,5 +287,5 @@ export function createLinkJudge(
     return missing.length > 0 && mayLoad(seen) ? missing : [];
   };
 
-  return (file, mode) => follow(file, file.path, mode, []);
+  return (file, mode) => follow(linkOf(file, mode), file.path, []);
 }

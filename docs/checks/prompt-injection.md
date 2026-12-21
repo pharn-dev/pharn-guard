@@ -48,6 +48,7 @@ wider, because it asks what a tool would load. The inventory itself does not cha
 | Directory | What a tool loads from it |
 | --------- | ------------------------- |
 | `.agents/` | Markdown files directly in it or one folder below, `agents/`, `commands/`; skills in `skills/`, `skills-<mode>/` |
+| `.aiassistant/` | `rules/` |
 | `.amazonq/` | `cli-agents/`, `prompts/` |
 | `.augment/` | `agents/`, `commands/`; skills in `skills/` |
 | `.claude/` | `agent-memory/`, `output-styles/` |
@@ -56,14 +57,19 @@ wider, because it asks what a tool would load. The inventory itself does not cha
 | `.continue/` | `agents/`, `assistants/`, `configs/`, `prompts/`; skills in `skills/` |
 | `.cursor/` | `agents/`, `commands/`; skills in `skills/` |
 | `.devin/` | `agents/`, `rules/`, `workflows/`; skills in `skills/` |
+| `.factory/` | `droids/` |
 | `.gemini/` | `agents/`, `commands/`; skills in `skills/` |
 | `.github/` | skills in `skills/` |
 | `.goose/` | skills in `skills/` |
 | `.grok/` | `agents/`, `rules/`; skills in `skills/` |
 | `.junie/` | `agents/`, `commands/`, `guidelines/`, `rules/`; skills in `skills/` |
+| `.kilo/` | `commands/`, `rules/`; skills in `skills/` |
+| `.kilocode/` | `rules/`, `workflows/` |
 | `.kiro/` | `agents/`, `prompts/`; skills in `skills/` |
 | `.opencode/` | `agents/`, `commands/`, `modes/` and their singular names; skills in `skills/`, `skill/` |
+| `.openhands/` | `microagents/`, `skills/` |
 | `.roo/` | `commands/`; skills in `skills/`, `skills-<mode>/` |
+| `.tabnine/` | `guidelines/` |
 | `.windsurf/` | `workflows/`; skills in `skills/` |
 
 PI03 also skips `**/test/**` and locale files (`**/{locales,messages,i18n,lang}/**`, `*.po`, `*.arb`), where PI01 also

@@ -7,6 +7,7 @@ import {
   type PythonSourceIndexResult,
   type PythonSpawnResult,
 } from "./pythonTypes.js";
+import type { SelfComparisonRecord } from "./selfComparison.js";
 import type { TestIndexResult } from "./types.js";
 
 /** Control characters become spaces, runs of whitespace collapse, the ends are trimmed, and the text is cut to 300. */
@@ -61,6 +62,7 @@ export function pythonRunOutcome(
       results: TestIndexResult[];
       imports: (string[] | undefined)[];
       aliases: ([local: string, target: string][] | undefined)[];
+      selfComparisons: (SelfComparisonRecord[] | undefined)[];
       sources?: PythonSourceIndexResult[];
     }
   | PythonIndexUnavailable {

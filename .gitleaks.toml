@@ -11,3 +11,15 @@ useDefault = true
 description = "SHA-256 digests in the Pharn install manifest"
 targetRules = ["generic-api-key"]
 paths = ['''^pharn\.records\.json$''']
+
+# packages/core/test/self-comparison-ast.test.ts (branch of CORE-1245, PR #444) uses the fixed
+# 16-hex-digit digest "0123456789abcdef" as the `key` of a Python self-comparison record. Next to
+# `key:` the generic-api-key rule reads it as a secret. `gitleaks git .` scans every branch the
+# checkout fetched, so the branch alone turns main's scan red. Both conditions must hold: this one
+# test file and this one literal value, so a real key in that file still fires.
+[[allowlists]]
+description = "The fixed self-comparison digest in the TI17 AST test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^packages/core/test/self-comparison-ast\.test\.ts$''']
+regexes = ['''^0123456789abcdef$''']

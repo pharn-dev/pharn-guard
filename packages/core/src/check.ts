@@ -297,6 +297,12 @@ export interface CheckInput {
    */
   repoLinks?: ReadonlyMap<string, DiffLinkMode> | undefined;
   /**
+   * The targets of the symbolic links among `repoLinks` that the change does not touch, so the prompt-injection scan can
+   * follow a new link through an earlier one. Absent, or without one of them, when it was not read: only its mode is then
+   * known.
+   */
+  repoLinkTargets?: ReadonlyMap<string, string> | undefined;
+  /**
    * The files renamed to a path the prompt-injection scan guards (`selectRenamedTextPaths`), each with its whole text as
    * added lines and its mode, read by the adapters from a second local diff without rename detection
    * (`readWholeTextChunks`). Absent means it was not read (a compare-API diff, a failed git call): a file renamed into
@@ -796,6 +802,7 @@ export function check(input: CheckInput): Report {
       : detectInjection(parsedDiff, injectionSettings, {
           repoFiles: input.repoFiles,
           ...(input.repoLinks === undefined ? {} : { repoLinks: input.repoLinks }),
+          ...(input.repoLinkTargets === undefined ? {} : { repoLinkTargets: input.repoLinkTargets }),
           ...(input.renamedText === undefined ? {} : { renamedText: input.renamedText }),
         });
   const injectionMessageList =

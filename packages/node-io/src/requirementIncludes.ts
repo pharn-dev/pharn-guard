@@ -60,7 +60,11 @@ export async function readRequirementIncludes(
       : {
           files: side.files.map((file) => (isLink(file.path) ? { ...file, link: true as const } : file)),
           dropped: side.dropped.map((drop) =>
-            links.get(drop.path) === "submodule" ? { ...drop, submodule: true as const } : drop,
+            links.get(drop.path) === "submodule"
+              ? { ...drop, submodule: true as const }
+              : isLink(drop.path)
+                ? { ...drop, link: true as const }
+                : drop,
           ),
         };
   const decode = (bytes: Uint8Array, path: string) =>

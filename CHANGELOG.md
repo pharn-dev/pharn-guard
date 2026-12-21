@@ -15,11 +15,53 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   most 1,000 rules and 192 KiB, with counts of what was left out. A line that cannot be sent cuts the rules above it, so
   no path gets an overruled owner. A pull request run never sends it, and neither `.pharn/ci.yml` nor an org policy can turn it on. `schema/upload-meta.v1.json` gains the optional field. With
   the input unset nothing changes (`docs/upload.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` D10).
+- The prompt-injection scan reads the instruction folders of Factory Droid, JetBrains AI Assistant, Kilo Code, OpenHands
+  and Tabnine (`docs/checks/prompt-injection.md` lists them, each with its source in `agentDirs.ts`). A change to one can
+  now give a finding it did not give before.
 
 ### Changed
 
+- The hint of D05 says what to do with a git dependency a team means to keep: a maintainer reviews the new commit and
+  merges over the check. The check itself is as strict as before.
+- Over the limit of 50 registry lookups, the packages a manifest declares are looked up before those only a lockfile shows.
+- Requirements files are read faster, above all the ones a change does not touch.
+
+### Fixed
+
+- D04 no longer reports a direct dependency that a pnpm override replaces: the lockfile then records the override's value.
+- D04 no longer reports a `catalog:` dependency of yarn berry, whose lockfile records the range the catalog holds.
+- D05 accepts `gh:^1.0.0` in a `package.json` when `npm.pkg.github.com` is in `dependency-allowed-hosts`, as it does the
+  lockfile's entry.
+- A link to a directory that holds a link from an earlier change no longer fails the prompt-injection scan when that link
+  leads to text the scan has read (with a local diff).
+- TI17 now compares the two sides of positive equality assertions as parsed AST expressions for indexed JS/TS and
+  Python test files (with an upgraded single-line diff fallback when a file is unindexed, which also reads Python
+  keyword arguments), so replacing an expected value with the call under test and comparing by value
+  (`assert.deepStrictEqual(sub(3, 2), sub(3, 2))`, `expect(f(x)).toEqual(f(x))`, `assert f(x) == f(x)`,
+  `self.assertEqual(f(x), f(x))`) blocks in `block` mode (CORE-1245). Whitespace, comments, redundant grouping
+  parentheses, trailing commas, TypeScript type wrappers and multi-line formatting do not hide a match, while honest
+  oracle tests (`expect(fast(x)).toEqual(reference(x))`) and negated or mutating expressions are not flagged. An
+  identity form (`toBe`, `assert.strictEqual`, `is`, `assertIs`) on a call or a constructed value is not reported, since
+  it is as often an honest singleton or cache test (`expect(getInstance()).toBe(getInstance())`); so
+  `assert.strictEqual(sub(3, 2), sub(3, 2))` is left to `pharn-guard test --swap-check` (`docs/LIMITS.md`).
+  `docs/checks/test-integrity.md` and `docs/LIMITS.md` record the decision not to report arbitrary literal-to-expression
+  replacements as TI07.
+
 ### Security
 
+- D04 compares the hash of a package wherever a lockfile installs it, and reports one that is gone or is replaced by one of
+  a weaker algorithm. Formats and cases where the package manager leaves the hash out itself are in `docs/LIMITS.md`.
+- `pnpm-lock.yaml`: another package under a declared name, a new lockfile beside a member of a workspace and a key that
+  names two registries no longer go without a finding. In a `yarn.lock`, D05 judges an entry off the registries that takes
+  over a range from a public one.
+- The catalogs of a `.yarnrc.yml` and the `packageExtensions` of a `pnpm-workspace.yaml` are judged like the dependencies of
+  a `package.json` (D01 to D03 and D05). One the check cannot read fails it.
+- A manifest, lockfile or `pnpm-workspace.yaml` that is a symbolic link is no longer read as the file it leads to: a
+  change that makes one a link, or edits what it leads to, is named in `dependencies.unread` and fails the check.
+  Commit the file itself under its own name. A lockfile entry whose public registry URL names another package, or is spelled so that the package cannot be told, is D04.
+- The requirements lists that `[tool.setuptools.dynamic]` names in a `pyproject.toml` are judged, and a requirements file in
+  an encoding that can hide what it includes is unread.
+- The prompt-injection scan follows links of an earlier change by their targets when a new link leads to them.
 - Every git read in `node-io` (CLI and Action: `runGit`, `streamGit`, `runGitBatch` and `runGitWorktree`) now passes
   `-c core.fsmonitor=` so a repository's, worktree's or environment's configured `core.fsmonitor` command does not run
   (`CORE-1291`; `docs/THREAT-MODEL.md` C1, C13, `docs/LIMITS.md` §1).

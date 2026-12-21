@@ -13,6 +13,7 @@ import {
 } from "./pythonRawChecks.js";
 import { mapSourceEntry } from "./pythonSourceRaw.js";
 import type { PythonSourceIndexResult } from "./pythonTypes.js";
+import { MAX_SELF_COMPARISON_RECORDS, type SelfComparisonRecord } from "./selfComparison.js";
 import { cutName, trimBodySpaces } from "./text.js";
 import {
   MAX_TEST_BODY_CHARS,
@@ -32,8 +33,10 @@ const BLOCK_KINDS: readonly string[] = ["describe", "test", "hook"];
 const REFUSAL_REASONS: readonly string[] = ["syntax-error", "too-deep", "too-large", "parser-threw"];
 const REFUSED_KEYS: readonly string[] = ["id", "parsed", "reason"];
 const PARSED_KEYS: readonly string[] = ["id", "parsed", "normalized", "tests", "mocks"];
-/** The keys a parsed entry may carry besides `PARSED_KEYS`, each only when it holds (`imports` CORE-104, `aliases` CORE-356). */
-const OPTIONAL_PARSED_KEYS: readonly string[] = ["imports", "aliases"];
+/** The keys a parsed entry may carry besides `PARSED_KEYS`, each only when it holds (`imports` CORE-104, `aliases` CORE-356, `selfComparisons` CORE-1245). */
+const OPTIONAL_PARSED_KEYS: readonly string[] = ["imports", "aliases", "selfComparisons"];
+const SELF_COMPARISON_KEYS: readonly string[] = ["line", "endLine", "key"];
+const SELF_COMPARISON_KEY_HEX = /^[0-9a-f]{16}$/;
 const BLOCK_KEYS: readonly string[] = [
   "kind",
   "name",
@@ -168,10 +171,32 @@ function mapAliases(raw: Raw, where: string): AliasPairs | undefined {
   });
 }
 
+/** The optional self-comparison records of a parsed entry, checked strictly: at most `MAX_SELF_COMPARISON_RECORDS`. */
+function mapSelfComparisons(raw: Raw, where: string): SelfComparisonRecord[] | undefined {
+  if (!Object.hasOwn(raw, "selfComparisons")) return undefined;
+  const list = checkArray(raw.selfComparisons, where, "selfComparisons");
+  if (list.length > MAX_SELF_COMPARISON_RECORDS) {
+    return bad(where, `selfComparisons is longer than ${MAX_SELF_COMPARISON_RECORDS}`);
+  }
+  return list.map((entry): SelfComparisonRecord => {
+    const item = checkKeys(entry, SELF_COMPARISON_KEYS, where, "a self-comparison");
+    const line = checkInt(item.line, where, "self-comparison line", 1);
+    const endLine = checkInt(item.endLine, where, "self-comparison endLine", line);
+    const key = checkString(item.key, where, "self-comparison key");
+    if (!SELF_COMPARISON_KEY_HEX.test(key)) return bad(where, "self-comparison key is invalid");
+    return { line, endLine, key };
+  });
+}
+
 function mapEntry(
   value: unknown,
   index: number,
-): { result: TestIndexResult; imports: string[] | undefined; aliases: AliasPairs | undefined } {
+): {
+  result: TestIndexResult;
+  imports: string[] | undefined;
+  aliases: AliasPairs | undefined;
+  selfComparisons: SelfComparisonRecord[] | undefined;
+} {
   const where = `entry ${index}`;
   if (!isObject(value)) return bad(where, "is not an object");
   if (value.parsed === false) {
@@ -183,6 +208,7 @@ function mapEntry(
       result: { parsed: false, reason: reason as TestIndexRefusalReason },
       imports: undefined,
       aliases: undefined,
+      selfComparisons: undefined,
     };
   }
   const raw = checkKeys(value, PARSED_KEYS, where, "a parsed entry", OPTIONAL_PARSED_KEYS);
@@ -197,6 +223,7 @@ function mapEntry(
     result: { parsed: true, syntaxErrors: 0, tests, mocks },
     imports: mapImports(raw, where),
     aliases: mapAliases(raw, where),
+    selfComparisons: mapSelfComparisons(raw, where),
   };
 }
 
@@ -218,6 +245,7 @@ export function pythonIndexFromRaw(
       results: TestIndexResult[];
       imports: (string[] | undefined)[];
       aliases: (AliasPairs | undefined)[];
+      selfComparisons: (SelfComparisonRecord[] | undefined)[];
       sources?: PythonSourceIndexResult[];
     }
   | { available: false; reason: "bad-output"; detail: string } {
@@ -239,6 +267,7 @@ export function pythonIndexFromRaw(
       results: mapped.map((entry) => entry.result),
       imports: mapped.map((entry) => entry.imports),
       aliases: mapped.map((entry) => entry.aliases),
+      selfComparisons: mapped.map((entry) => entry.selfComparisons),
       ...(sources > 0 ? { sources: mappedSources } : {}),
     };
   } catch (error) {

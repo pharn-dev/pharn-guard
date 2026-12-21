@@ -191,6 +191,7 @@ export async function indexPythonTests(
   const results: readonly TestIndexResult[] = outcome.results;
   const imports = outcome.imports;
   const aliases = outcome.aliases;
+  const selfComparisons = outcome.selfComparisons;
   const sourceResults = outcome.sources ?? [];
   const sources: PythonSourceIndexFile[] = sourcePlan.entries.map((entry): PythonSourceIndexFile => {
     if ("refused" in entry) return { path: entry.path, result: { parsed: false, reason: entry.refused } };
@@ -207,9 +208,11 @@ export async function indexPythonTests(
       const result = results[entry.id] as TestIndexResult;
       const names = imports[entry.id];
       const pairs = aliases[entry.id];
+      const selfCmps = selfComparisons[entry.id];
       const file: PythonIndexFile = { path: entry.path, result };
       if (names !== undefined) file.imports = names;
       if (pairs !== undefined) file.aliases = pairs;
+      if (selfCmps !== undefined) file.selfComparisons = selfCmps;
       return file;
     }),
   };

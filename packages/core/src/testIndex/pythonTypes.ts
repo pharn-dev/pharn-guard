@@ -1,3 +1,4 @@
+import type { SelfComparisonRecord } from "./selfComparison.js";
 import type { TestIndexRefusalReason, TestIndexResult } from "./types.js";
 
 /** The interpreter run is killed after this many milliseconds. */
@@ -51,6 +52,11 @@ export interface PythonIndexFile {
    * with it. Present only for a parsed file with at least one such pair.
    */
   aliases?: [local: string, target: string][];
+  /**
+   * Self-comparison assertions (`assert E == E`, `self.assertEqual(E, E)`, …) found in the file, in source order;
+   * at most `MAX_SELF_COMPARISON_RECORDS`. Present only for a parsed file with at least one. Only TI17 reads it.
+   */
+  selfComparisons?: SelfComparisonRecord[];
 }
 
 /** A run that gave no index: the reason, and a one-line detail of at most 300 characters. */

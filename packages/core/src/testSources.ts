@@ -36,6 +36,8 @@ export interface TestSourceDrop {
   reason: TestSourceDropReason;
   /** Set only for a path the dependency check reads at HEAD that is a submodule, which has no text there. */
   submodule?: true;
+  /** Set only for a path the dependency check reads at HEAD that is a symbolic link. */
+  link?: true;
 }
 
 /** One side (base or head) of the test sources: why it could not be read, or the files kept and the files dropped. */
@@ -102,6 +104,16 @@ export const REQUIREMENT_FILE_LIMITS: TestSourceReadLimits = {
   files: 10_000,
   fileBytes: 33_554_432,
   totalBytes: 33_554_432,
+};
+
+/**
+ * The caps of the targets of earlier symbolic links, read when a change adds or edits one: a target longer than Linux
+ * follows is not read, and one that is not read leaves only the link's mode known.
+ */
+export const LINK_TARGET_LIMITS: TestSourceReadLimits = {
+  files: 10_000,
+  fileBytes: 4096,
+  totalBytes: 8_388_608,
 };
 
 /** How many includes deep the files requirements files include are read; one below that is named unread. */

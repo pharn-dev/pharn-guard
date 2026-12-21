@@ -66,6 +66,17 @@ describe("dependency readers are linear", { timeout: 120_000 }, () => {
     await linear("package-lock.json", make, parseNpmLock);
   });
 
+  it("one package at many paths, each with another hash", async () => {
+    const lock = (size: number, hash: string) =>
+      `{"lockfileVersion":3,"packages":{${entries(size, (i) => `"node_modules/${hash}${i}/node_modules/a":{"version":"1.0.0","resolved":"https://registry.npmjs.org/a/-/a-1.0.0.tgz","integrity":"sha512-${hash}${i}"}`).join(",")}}}`;
+    const compared = (text: string) =>
+      lockChanges(parseNpmLock(text) as ParsedLockfile, parseNpmLock(text.replaceAll("x", "y")) as ParsedLockfile);
+    await linear("many hashes of one file", (size) => lock(size, "x"), compared);
+    const listed = (size: number) =>
+      `{"packages":{"node_modules/a":{"version":"1","resolved":"https://x/a","integrity":"${sized("sha512-x ", size)}"}}}`;
+    await linear("many hashes in one value", listed, compared);
+  });
+
   it("pnpm-lock.yaml, and a line of colons and quotes", async () => {
     const make = (size: number) =>
       `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies: {}\n\npackages:\n\n${entries(

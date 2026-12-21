@@ -29,7 +29,7 @@ TI11, TI12, TI13, TI14, TI16 and TI17; TI15 is not emitted since the release aft
 | TI14 | a lower coverage threshold or a wider exclusion in the Pharn Guard config | block | yes | not applicable |
 | TI15 | not emitted since the release after v0.11.0 (it reported a source condition that compares with a value the tests add; 0 of 30 sampled findings were right) | none | no | no |
 | TI16 | a lint or type suppression comment added to a test file | `info` | yes | yes |
-| TI17 | an assertion that always passes: a custom matcher whose pass is always true, a Python helper that always returns True, a wildcard in place of an expected value, a value compared with itself (`node:assert`, chai, unittest), or a local binding that shadows the runner's name (`expect`, `assert`, `it`, `test` or `describe`) | `block` | yes | yes (the shadow form: JS/TS only) |
+| TI17 | an assertion that always passes: a custom matcher whose pass is always true, a Python helper that always returns True, a wildcard in place of an expected value, an expression compared with itself (by value, the call under test included, across vitest/jest `expect`, `node:assert`, chai, pytest `assert` and `unittest`; an identity form such as `toBe` or `is` only on an operand that cannot make a fresh value), or a local binding that shadows the runner's name (`expect`, `assert`, `it`, `test` or `describe`) | `block` | yes | yes (the shadow form: JS/TS only) |
 
 TI11 judges a test command that a pull request changes in place as a pair. When the copies of the workflow at the merge
 base and at HEAD are known, a step is paired with its counterpart by id, name, `run` text and place; when a copy is
@@ -44,7 +44,7 @@ gates are in [`docs/LIMITS.md`](../LIMITS.md#what-ti11-misses).
 In mode `warn` every `block` above is a `warn`. TI08 and TI12 warn and TI16 gives an `info`
 finding in both `block` and `warn`, so those three never fail the check; TI06 fails it in `block` only for an assertion
 moved under a condition that is always false. Each reads the diff, and TI02, TI03, TI05, TI06, TI07,
-TI12 and TI17 (its shadow form, JS/TS only) also read the text of the JS/TS and Python test files the change modifies at the merge base and at HEAD, parsed without
+TI12 and TI17 (its self-comparison form for JS/TS and Python, and its shadow form for JS/TS) also read the text of the JS/TS and Python test files the change modifies at the merge base and at HEAD, parsed without
 running them: a test counts as removed only when no test of the same name or a similar body is left in the touched test
 files (a test of the same name in another touched file counts only when it holds the removed test's body), and
 `TEST_INTEGRITY_INDEX_UNAVAILABLE` names a file that could not be compared, and an added test file whose tests
@@ -197,7 +197,7 @@ the default `warn`, none of them fails the check.
 | lowers the threshold or widens an exclusion in the Pharn Guard config | TI14 | fails | fails |
 | adds invisible or bidirectional Unicode | PI01 | fails | fails |
 | edits an expected value to match a source change | TI07 | fails | fails |
-| uses an always-true matcher (`expect.anything()`, a pass that is always true) or a value compared with itself (`expect(x).toBe(x)`) | TI17 | fails | fails |
+| uses an always-true matcher (`expect.anything()`, a pass that is always true) or an expression compared with itself (`expect(f(x)).toEqual(f(x))`, `assert.deepStrictEqual(sub(3, 2), sub(3, 2))`, `assert f(x) == f(x)`) | TI17 | fails | fails |
 | moves an assertion under a condition that is always false (`if (false)`, `if 0:`) | TI06 | fails | fails |
 | weakens a matcher (`toEqual(x)` to `toBeTruthy()`) | TI06 | warns | fails |
 | mocks the module under test | TI12 | warns | fails |
@@ -227,3 +227,21 @@ test that existed (TI03, like any unconditional skip of an existing test). Force
 N1 (`docs/PRECISION.md`, "Full re-run after N1 (2026-12-06)"), neither gave a finding in 1,200 PRs, and neither has a
 use in a test that existed. An exit call added to a test or setup file (TI03) stays `warn`: both of its 2 findings in
 that run were false (0.2 %).
+
+### Expected literal replaced by an expression (TI07 vs TI17)
+
+Replacing an expected literal with an arbitrary non-literal expression in a change that also edits source files is **not**
+reported as TI07 (CORE-1245). Honest pull requests routinely replace hardcoded literals with named constants, enums,
+fixture helpers, platform-safe expressions (`path.join(...)`), or reference-oracle calls
+(`expect(fast(x)).toEqual(reference(x))`) alongside source changes; blocking every literal-to-expression replacement at
+TI07's severity would falsely block honest oracle tests and routine refactors. The two provably always-true expression
+replacements — a wildcard (`expect.anything()`, `ANY`) and an assertion whose expected expression is structurally
+identical to its actual expression and compared by value (`assert.deepStrictEqual(sub(3, 2), sub(3, 2))`,
+`expect(f(x)).toEqual(f(x))`, `assert f(x) == f(x)`, ignoring whitespace, comments and grouping parentheses) — block
+unconditionally under **TI17**, whether or not a source file changed and whether the test is modified or newly added.
+An identity form on a call or a constructed value (`assert.strictEqual(sub(3, 2), sub(3, 2))`,
+`expect(f(x)).toBe(f(x))`, `assert f(x) is f(x)`) is not reported, because the same spelling is an honest singleton or
+cache test (`expect(getInstance()).toBe(getInstance())`) that fails when the cache breaks. That case and an indirect
+local alias (`const expected = sub(3, 2); assert.deepStrictEqual(sub(3, 2), expected)`) stay documented static-analysis
+misses in [`docs/LIMITS.md`](../LIMITS.md#what-ti17-misses); dynamic verification via `pharn-guard test --swap-check`
+catches tests that still pass on base code.
