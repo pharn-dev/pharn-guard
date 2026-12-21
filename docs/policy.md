@@ -364,11 +364,10 @@ A tracked symbolic link is never followed.
   `.claude/settings.json`; deleting or renaming a Claude Code file in the diff, or running without a diff, still fails
   closed and judges the root `.claude/settings.json`. Organizations that want to guard Codex paths (`.codex/**`,
   `.agents/**`, `AGENTS.override.md`) can use `setup.forbidden_files` (P08) and `agents.protected_paths` (P11). A deny
-  rule counts when it is equal to or broader than the
-  required one, a hook counts when it is a command hook without an `if` condition whose matcher covers the required one,
-  and `disableAllHooks` is one finding in place of the missing hooks. A hook whose command runs a missing script or an
-  untracked file still counts as present for P06; the stale-instruction check reports it as SI01 or SI02 (`warn`), with
-  or without a policy.
+  rule counts when it is equal to or broader than the required one, a hook counts when it is a command hook without an
+  `if` condition whose matcher covers the required one, and `disableAllHooks` is one finding in place of the missing
+  hooks. A hook whose command runs a missing script or an untracked file still counts as present for P06; the
+  stale-instruction check reports it as SI01 or SI02 (`warn`), with or without a policy.
 - **P04** and **P05** read the MCP servers: P04 also flags `enableAllProjectMcpServers`, and P05 never reads `env` or `headers`.
   Of `.codex/config.toml` only a server's name is read, so P05 matches a Codex server by its name.
 
