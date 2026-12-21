@@ -73,26 +73,76 @@ function lock(importers: Importers, { overrides = {}, packages = "" }: { overrid
 const NOT_RECORDED = "the lockfile pnpm-lock.yaml does not record this dependency as declared";
 
 describe("an override on a direct dependency", () => {
-  const adding = (recorded: Record<string, [string, string]>, overrides: Files) =>
+  const adding = (name: string, recorded: Record<string, [string, string]>, overrides: Files) =>
     findings(
       change(
         { "package.json": manifest({}), "pnpm-lock.yaml": lock({ ".": {} }) },
-        { "package.json": manifest({ foo: "^1.0.0" }), "pnpm-lock.yaml": lock({ ".": recorded }, { overrides }) },
+        {
+          "package.json": manifest({ [name]: "^1.0.0" }),
+          "pnpm-lock.yaml": lock({ ".": recorded }, { overrides }),
+        },
       ),
     );
 
   it("must not trigger: the importer records the override's value, or nothing for one that removes it", () => {
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.0" })).toEqual([]);
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { foo: "3.0.0", "foo@^1": "2.0.0" })).toEqual([]);
-    expect(adding({}, { foo: "'-'" })).toEqual([]);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.0" })).toEqual([]);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { foo: "3.0.0", "foo@^1": "2.0.0" })).toEqual([]);
+    expect(adding("foo", {}, { foo: "'-'" })).toEqual([]);
+  });
+
+  // pnpm 10 replaces `ms` of the project named `demo` for `demo>ms`, and writes the override's value in its importer; for
+  // `root>ms` it does not, unless the project is named `root`, and it refuses `.>ms`.
+  it("must not trigger: an override that names the project itself as the parent", () => {
+    const ms = { ms: ["2.0.0", "2.0.0"] as [string, string] };
+    expect(adding("ms", ms, { "demo>ms": "2.0.0" })).toEqual([]);
+    expect(adding("ms", ms, { "demo@^1.0.0>ms": "2.0.0" })).toEqual([]);
+    expect(adding("ms", ms, { "demo@1.0.0>ms@^1": "2.0.0" })).toEqual([]);
+  });
+
+  it("must trigger: an override whose parent is not the project, or not this version of it", () => {
+    const drift = [["D04", "package.json", "ms", NOT_RECORDED]];
+    const ms = { ms: ["2.0.0", "2.0.0"] as [string, string] };
+    expect(adding("ms", ms, { "root>ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { ".>ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "other>ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo@^2.0.0>ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "x>demo>ms": "2.0.0" })).toEqual(drift);
+    // A parent with the name of the package it replaces is another package, not the project.
+    expect(adding("ms", ms, { "ms@^1>ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "ms>ms": "2.0.0" })).toEqual(drift);
+    // pnpm reads a `>` after a space or `|` as part of a range, so these name no parent.
+    expect(adding("ms", ms, { "demo@1.0.0 >ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo@^1.0.0 >ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo@>=1.0.0 >ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo@1.0.0||>ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo>ms": "2.0.1" })).toEqual(drift);
+  });
+
+  it("must trigger: an override for the project named in it, in the importer of another project", () => {
+    const member = JSON.stringify({ name: "member", version: "1.0.0", dependencies: {} });
+    const base = {
+      "package.json": manifest({}),
+      "packages/a/package.json": member,
+      "pnpm-lock.yaml": lock({ ".": {}, "packages/a": {} }),
+    };
+    const head = (recorded: Importers) => ({
+      "package.json": manifest({ ms: "^1.0.0" }),
+      "packages/a/package.json": member,
+      "pnpm-lock.yaml": lock(recorded, { overrides: { "member>ms": "2.0.0" } }),
+    });
+    expect(findings(change(base, head({ ".": { ms: ["2.0.0", "2.0.0"] }, "packages/a": {} })))).toEqual([
+      ["D04", "package.json", "ms", NOT_RECORDED],
+    ]);
   });
 
   it("must trigger: a value no override of the dependency has", () => {
     const drift = [["D04", "package.json", "foo", NOT_RECORDED]];
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, {})).toEqual(drift);
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.1" })).toEqual(drift);
-    expect(adding({ foo: ["2.0.0", "2.0.0"] }, { bar: "2.0.0", "other>foo": "2.0.0", foobar: "2.0.0" })).toEqual(drift);
-    expect(adding({}, { foo: "2.0.0" })).toEqual(drift);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, {})).toEqual(drift);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { foo: "2.0.1" })).toEqual(drift);
+    expect(adding("foo", { foo: ["2.0.0", "2.0.0"] }, { bar: "2.0.0", "other>foo": "2.0.0", foobar: "2.0.0" })).toEqual(
+      drift,
+    );
+    expect(adding("foo", {}, { foo: "2.0.0" })).toEqual(drift);
   });
 });
 
