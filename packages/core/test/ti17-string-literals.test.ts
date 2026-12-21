@@ -33,6 +33,7 @@ const cases = readdirSync(DIR)
 function pathOf(name: string): string {
   if (name.includes("-py-")) return "tests/test_cart.py";
   if (name.includes("-tsx-")) return "src/view.test.tsx";
+  if (name.includes("-cjs-")) return "src/cart.test.cjs";
   return "src/cart.test.ts";
 }
 
@@ -210,6 +211,31 @@ describe("pythonStringSpans", () => {
     expect(covered([`if"x": ${SELF}`], 1, SELF)).toBe(false);
     expect(covered([`x = 1  # it's ${SELF}`], 1, SELF)).toBe(false);
     expect(covered([`x = 1  # it's`, SELF], 2, SELF)).toBe(false);
+  });
+
+  it("reads `\\{` in an f-string or a t-string as a backslash and a field, as CPython does", () => {
+    expect(covered([`m = f'\\{${SELF}}'`], 1, SELF)).toBe(false);
+    expect(covered([`m = rt'\\{${SELF}}'`], 1, SELF)).toBe(false);
+    expect(covered([`m = f"{r:\\{w}}" ${SELF}`], 1, SELF)).toBe(false);
+    expect(covered([`m = '\\{${SELF}}'`], 1, SELF)).toBe(true);
+  });
+
+  it("does not read a file with a lone carriage return, which CPython ends a line at", () => {
+    const triple = "'''";
+    const text = `r = 1  # c\rs = ${triple}\n${triple}\n${SELF}\n# ${triple}\n`;
+    expect(pythonStringSpans(text, [{ line: 3, text: SELF }])).toBeUndefined();
+    expect(pythonStringSpans(text.replace("\r", "\r\n"), [{ line: 4, text: SELF }])).toBeDefined();
+  });
+
+  it("does not read a file that declares an encoding other than UTF-8, ASCII or Latin-1", () => {
+    const body = `x = '+ACc-; ${SELF}; y = +ACc-'`;
+    for (const cookie of ["# coding: utf-7", "#!/usr/bin/env python\n# -*- coding: iso2022_jp -*-"]) {
+      const line = cookie.split("\n").length + 1;
+      expect(pythonStringSpans(`${cookie}\n${body}\n`, [{ line, text: body }]), cookie).toBeUndefined();
+    }
+    for (const cookie of ["# -*- coding: utf-8 -*-", "# vim: set fileencoding=latin_1 :"]) {
+      expect(pythonStringSpans(`${cookie}\n${body}\n`, [{ line: 2, text: body }]), cookie).toBeDefined();
+    }
   });
 
   it(`does not read a file nested deeper than ${MAX_PY_NESTING}`, () => {

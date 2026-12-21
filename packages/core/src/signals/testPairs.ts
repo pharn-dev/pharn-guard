@@ -7,6 +7,7 @@ import { indexTestFileWithImports } from "../testIndex/indexTestFile.js";
 import type { PythonTestIndex } from "../testIndex/pythonSides.js";
 import type { PythonIndexFile } from "../testIndex/pythonTypes.js";
 import type { RunnerNames } from "../testIndex/runnerNames.js";
+import { scriptKindOf } from "../testIndex/scriptKind.js";
 import type { SelfComparisonRecord } from "../testIndex/selfComparison.js";
 import type { TestBlock, TestIndexResult, TestModuleMock } from "../testIndex/types.js";
 import {
@@ -353,6 +354,16 @@ export function pythonNotFoundStopsComparison(diff: readonly DiffFile[], python:
 }
 
 /**
+ * Whether a JavaScript test file (`.js`, `.cjs`, `.mjs`, `.jsx`) holds `<!--` or `-->` anywhere: Node reads them as the
+ * start of a comment in a script (ECMAScript Annex B), TypeScript's parser does not, so its string ranges would not be
+ * what runs (CORE-1350).
+ */
+function holdsHtmlLikeComment(path: string, text: string): boolean {
+  const kind = scriptKindOf(path);
+  return (kind === "js" || kind === "jsx") && (text.includes("<!--") || text.includes("-->"));
+}
+
+/**
  * Indexes the test files the diff touches at the merge base and at HEAD, for the base-and-head signals.
  *
  * A compared file is a diff entry that is `modified`, or `renamed` with a test-file path on both sides, whose new path
@@ -441,9 +452,11 @@ export function indexTouchedTestFiles(
       focus = indexed.focus?.map((record, i): FocusRecord => ({ ...record, statement: moves[i]?.statement ?? false }));
       selfComparisons = indexed.selfComparisons ?? [];
       if (indexed.aliases !== undefined && indexed.aliases.length > 0) aliases = new Map(indexed.aliases);
-      // CORE-1350: string spans only from a head the parser read with no syntax error, where they are exact.
+      // CORE-1350: string spans only from a head the parser read with no syntax error, where they are exact, and not
+      // from a JavaScript head with `<!--` or `-->`: a script run by Node (CommonJS) reads them as comments (Annex B
+      // HTML-like comments), where TypeScript reads code or a template.
       const added = side === "head" ? addedByPath.get(path) : undefined;
-      if (added !== undefined && result.parsed && result.syntaxErrors === 0) {
+      if (added !== undefined && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(path, text)) {
         jsStringSpans.set(path, projectRangesToLines(text, indexed.stringRanges ?? [], added));
       }
     }

@@ -18,8 +18,8 @@ import type { TailTriggerTable } from "./tailTriggers.js";
  * gives the line's string spans (`stringSpans.ts`); a removed line, and a line read from the diff alone, are read whole.
  *
  * Per hunk, an added wildcard line first cancels a removed wildcard line with the same normalized text (a move or a
- * re-indent), then each remaining added wildcard line consumes one removed equality line of the hunk whose expected
- * side is not a wildcard: a consumed added line is a finding. A wildcard that replaces nothing, or whose replaced line
+ * re-indent), then each remaining added wildcard line consumes one removed equality line of the hunk with an opener
+ * whose expected side is not a wildcard: a consumed added line is a finding. A wildcard that replaces nothing, or whose replaced line
  * is in another hunk, is not reported. Every pass reads each line left to right once, so the time is linear.
  */
 
@@ -53,8 +53,13 @@ export const WILDCARD_TAIL_TRIGGERS: readonly TailTriggerTable[] = [
   },
 ];
 
+/**
+ * An equality line: whether one of its openers has the wildcard as its expected side (`wildcard`), and whether one has
+ * another expected side (`plain`). A line can be both.
+ */
 interface Equality {
   wildcard: boolean;
+  plain: boolean;
 }
 
 /**
@@ -63,7 +68,8 @@ interface Equality {
  * wildcard after another assertion or after a string holding one is read).
  */
 function jsEquality(text: string, spans: readonly StringSpan[] | undefined): Equality | null {
-  let found = false;
+  let wildcard = false;
+  let plain = false;
   for (const opener of JS_OPENERS) {
     let at = text.indexOf(opener);
     while (at !== -1) {
@@ -72,16 +78,18 @@ function jsEquality(text: string, spans: readonly StringSpan[] | undefined): Equ
         at = text.indexOf(opener, spanEnd);
         continue;
       }
-      found = true;
       let i = skipBlanks(text, at + opener.length);
+      let isWildcard = false;
       if (text.startsWith(JS_WILDCARD, i)) {
         i = skipBlanks(text, i + JS_WILDCARD.length);
-        if (text.charAt(i) === ")") return { wildcard: true };
+        isWildcard = text.charAt(i) === ")";
       }
+      if (isWildcard) wildcard = true;
+      else plain = true;
       at = text.indexOf(opener, at + opener.length);
     }
   }
-  return found ? { wildcard: false } : null;
+  return wildcard || plain ? { wildcard, plain } : null;
 }
 
 /**
@@ -170,9 +178,11 @@ function pyEquality(text: string, spans: readonly StringSpan[] | undefined): Equ
   if (stringSpanEndAt(spans, start) === -1 && text.startsWith(ASSERT_WORD, start) && isBlank(text.charAt(wordAt))) {
     const equals = topLevelEquals(text, wordAt);
     if (equals === -1) return null;
-    return { wildcard: PY_WILDCARDS.has(operandFrom(text, equals + 2, false)) };
+    const wildcard = PY_WILDCARDS.has(operandFrom(text, equals + 2, false));
+    return { wildcard, plain: !wildcard };
   }
-  let found = false;
+  let wildcard = false;
+  let plain = false;
   let at = text.indexOf(ASSERT_EQUAL_OPEN);
   while (at !== -1) {
     const spanEnd = stringSpanEndAt(spans, at);
@@ -182,12 +192,12 @@ function pyEquality(text: string, spans: readonly StringSpan[] | undefined): Equ
     }
     const second = secondArgument(text, at + ASSERT_EQUAL_OPEN.length - 1);
     if (second !== -1) {
-      found = true;
-      if (PY_WILDCARDS.has(operandFrom(text, second, true))) return { wildcard: true };
+      if (PY_WILDCARDS.has(operandFrom(text, second, true))) wildcard = true;
+      else plain = true;
     }
     at = text.indexOf(ASSERT_EQUAL_OPEN, at + ASSERT_EQUAL_OPEN.length);
   }
-  return found ? { wildcard: false } : null;
+  return wildcard || plain ? { wildcard, plain } : null;
 }
 
 const normalize = (text: string): string => text.replace(/\s+/g, " ").trim();
@@ -213,10 +223,13 @@ function hunkFindings(hunk: DiffHunk, language: "jsts" | "python", addedSpans: L
   for (const entry of hunk.removed) {
     const equality = equalityOf(entry, language, undefined);
     if (equality === null) continue;
+    // A removed line with a wildcard excuses the same line added back (a move); one with another expected side can be
+    // replaced. A line holding both is both (CORE-1350).
     if (equality.wildcard) {
       const key = normalize(entry.text);
       removedWildcards.set(key, (removedWildcards.get(key) ?? 0) + 1);
-    } else replaceable++;
+    }
+    if (equality.plain) replaceable++;
   }
   for (const entry of wildcards) {
     const key = normalize(entry.text);

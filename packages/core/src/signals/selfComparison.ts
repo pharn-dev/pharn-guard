@@ -641,10 +641,13 @@ const pythonIdentityPairAttempt = pairAttempt("python", true);
  */
 const KEY_FORBIDDEN = new Set(["`", "/", "*", "\\", "{", "}", "$", "#", "'", '"']);
 
+/** The quote characters of JS/TS and Python. */
+const QUOTES = new Set(["`", "'", '"']);
+
 /**
  * Whether index `i` of a line read from the diff alone lies inside a quoted subscript key, `x["..."]` or `x['...']`
- * (after a word character, `)` or `]`), whose text holds none of `KEY_FORBIDDEN` (CORE-623: an opener inside a string
- * key is not read). The rule needs no string state: a line that starts inside a template, a block comment, a regular
+ * (after a word character, `)` or `]`), whose opening quote is the first quote of the line and whose text holds none of
+ * `KEY_FORBIDDEN` (CORE-623: an opener inside a string key is not read). The rule needs no string state: a line that starts inside a template, a block comment, a regular
  * expression or JSX text can only turn such a key into code through one of the forbidden characters. A line that starts
  * inside a string continued with a backslash on an unchanged line above is the one case it cannot see
  * (docs/LIMITS.md).
@@ -653,6 +656,9 @@ function insideQuotedKey(text: string, i: number): boolean {
   let open = i - 1;
   while (open >= 0 && text.charAt(open) !== '"' && text.charAt(open) !== "'") open--;
   if (open < 2 || text.charAt(open - 1) !== "[") return false;
+  // The key's quote must be the first quote of the line: otherwise it may close an earlier string and the next quote
+  // open another, with code between them (`s = "k x["; expect(a).toBe(a); t = "]"`).
+  for (let k = 0; k < open; k++) if (QUOTES.has(text.charAt(k))) return false;
   const before = text.charAt(open - 2);
   if (!isWordChar(before) && before !== ")" && before !== "]") return false;
   const quote = text.charAt(open);

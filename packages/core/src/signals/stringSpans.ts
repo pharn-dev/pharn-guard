@@ -3,11 +3,12 @@ import type { DiffLineText } from "../diff/unified.js";
 /**
  * The string and template-literal column spans TI17 skips on added lines (CORE-1350).
  *
- * A span is only ever taken from a reading of the whole head file that is exact for a file that runs: the TypeScript
- * parser's `verbatim` ranges for a JS/TS test file that parsed with no syntax error (`projectRangesToLines`), and a
- * Python lexer over the head text that follows the language's string rules, f-strings, t-strings and format
- * specifications included (`pythonStringSpans`). A file the reading cannot settle (no head text, a syntax error, a
- * nesting past `MAX_PY_NESTING`) has no reading (`undefined`), and a line whose head text is not the diff's text gets
+ * A span is only ever taken from a reading of the whole head file that follows the language as its runtime reads it:
+ * the TypeScript parser's `verbatim` ranges for a JS/TS test file that parsed with no syntax error and, for a JavaScript
+ * file, holds none of Node's HTML-like comments (`projectRangesToLines`, `testPairs.ts`), and a Python lexer over the
+ * head text that follows CPython's string rules, f-strings, t-strings and format specifications included
+ * (`pythonStringSpans`). A file the reading cannot settle (no head text, a syntax error, a lone carriage return, a
+ * non-UTF-8 encoding declaration, a nesting past `MAX_PY_NESTING`) has no reading (`undefined`), and a line whose head text is not the diff's text gets
  * no span: TI17 then reads those lines whole, as it did before CORE-1350. A reader of kept diff lines alone cannot know whether a hunk
  * starts inside a string, nor tell a regular expression or JSX text from code, so none is used: skipping on a guess
  * could hide a real assertion, while reading a string only risks a false positive.
@@ -223,7 +224,10 @@ function lexPythonLine(line: string, stack: PyContext[]): StringSpan[] | null {
     const top = stack[stack.length - 1];
     const c = line.charAt(i);
     if (top !== undefined && top.kind === "string") {
-      if (c === "\\") {
+      if (c === "\\" && top.fmt && (line.charAt(i + 1) === "{" || line.charAt(i + 1) === "}")) {
+        // A backslash does not escape a brace of an f- or t-string: `f'\{x}'` still opens a field.
+        i++;
+      } else if (c === "\\") {
         if (i + 1 < line.length) i += 2;
         else {
           escapedEol = true;
@@ -248,7 +252,8 @@ function lexPythonLine(line: string, stack: PyContext[]): StringSpan[] | null {
     if (top?.spec) {
       // A format specification: text, where `{` opens a nested field and `}` closes this one.
       if (c === "\\") {
-        i += i + 1 < line.length ? 2 : 1;
+        const next = line.charAt(i + 1);
+        i += i + 1 < line.length && next !== "{" && next !== "}" ? 2 : 1;
       } else if (c === "{") {
         if (stack.length >= MAX_PY_NESTING) return null;
         stack.push({ kind: "field", quote: top.quote, triple: top.triple, depth: 0, spec: false });
@@ -316,16 +321,50 @@ function lexPythonLine(line: string, stack: PyContext[]): StringSpan[] | null {
   return spans;
 }
 
+/** A carriage return not followed by a line feed: CPython ends a line there, the lines of `text` do not. */
+const LONE_CR = /\r(?!\n)/;
+
+/** PEP 263's encoding declaration, read on one of the first two lines. */
+const CODING_COOKIE = /^[ \t\f]*#[^\r\n]*?coding[:=][ \t]*([-\w.]+)/;
+
+/** The encodings under which every ASCII character, quotes and backslashes included, is itself. */
+const ASCII_SAFE_ENCODINGS = new Set([
+  "utf-8",
+  "utf8",
+  "utf-8-sig",
+  "ascii",
+  "us-ascii",
+  "latin-1",
+  "latin1",
+  "iso-8859-1",
+  "iso8859-1",
+]);
+
+/**
+ * Whether the first two lines declare a source encoding (PEP 263) other than UTF-8, ASCII or Latin-1: under one such as
+ * UTF-7, CPython decodes other bytes (`+ACc-`) as a quote, so the text read here is not what runs.
+ */
+function declaresOtherEncoding(text: string): boolean {
+  const lines = text.slice(0, 2048).split("\n", 2);
+  for (const line of lines) {
+    const match = CODING_COOKIE.exec(line.slice(0, 1024));
+    if (match !== null && !ASCII_SAFE_ENCODINGS.has((match[1] as string).toLowerCase().replace(/_/g, "-"))) return true;
+  }
+  return false;
+}
+
 /**
  * The string spans of the added lines `added` of a Python file whose whole head text is `text`: one linear pass over
  * the text from its first line, following single, double, triple-quoted, raw, byte, f- and t-strings, nested
  * replacement fields and their format specifications. Spans are kept only for added lines whose head text is their
- * kept diff text, clipped to the first 400 characters. A file nested past `MAX_PY_NESTING` is not read: `undefined`,
- * as for a file with no head text.
+ * kept diff text, clipped to the first 400 characters. A file whose lines CPython would split otherwise (a carriage
+ * return alone), whose bytes it would decode otherwise (an encoding declaration other than UTF-8, ASCII or Latin-1), or
+ * that is nested past `MAX_PY_NESTING` is not read: `undefined`, as for a file with no head text.
  */
 export function pythonStringSpans(text: string, added: readonly DiffLineText[]): LineStringSpans | undefined {
   const result = new Map<number, StringSpan[]>();
   if (added.length === 0) return result;
+  if (LONE_CR.test(text) || declaresOtherEncoding(text)) return undefined;
   const kept = keptByLine(added);
   const stack: PyContext[] = [];
   let lineNo = 1;

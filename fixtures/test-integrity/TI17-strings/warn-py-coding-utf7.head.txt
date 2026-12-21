@@ -1,0 +1,9 @@
+# coding: utf-7
+import unittest
+
+
+class CartTest(unittest.TestCase):
+    def test_total(self):
+        r = 5
+        x = '+ACc-; self.assertEqual(r, r); y = +ACc-'
+        self.assertEqual(r, 5)

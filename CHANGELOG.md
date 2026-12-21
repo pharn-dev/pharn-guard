@@ -86,14 +86,18 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `require.resolve(…)` as module mocks (CORE-1355).
 - TI17 no longer reports an always-true assertion that stands only inside a string or template literal of a test file
   read with test sources: a JS/TS file the test index parsed with no syntax error (the parser's own string tokens) or a
-  Python file (a lexer over its head text that follows f- and t-strings and their format specifications), while a real
+  Python file (a lexer over its head text that follows f- and t-strings and their format specifications; not for a head
+  with a lone carriage return or a non-UTF-8, non-Latin-1 encoding declaration, nor a `.js`/`.cjs`/`.jsx` head holding
+  Node's `<!--` or `-->` comments), while a real
   assertion on the same line after a string, or inside a `${...}` or `{...}` replacement field, is still reported. A file
   read from the diff alone (compare-API diff, `pr-number` mode, shallow checkout) is read whole, as before: a reader of
   diff lines cannot tell a regular expression, JSX text or a hunk that starts inside a string from code, and guessing
   would let a pull request hide a real assertion, so such a string is still reported. This also replaces the unreleased
-  quote guessing of the self-comparison fallback (CORE-1245), keeping only CORE-623's quoted subscript key. TI17's
+  quote guessing of the self-comparison fallback (CORE-1245), keeping only CORE-623's quoted subscript key when its
+  quote is the first on the line. TI17's
   wildcard form now reads every `.toBe(`, `.toEqual(`, `.toStrictEqual(` and `assertEqual(` on a line, not only the
-  first, so `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing `expect(a).toEqual(6)` is reported.
+  first, so `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing `expect(a).toEqual(6)` is reported, and
+  a removed line counts as replaced when any of its openers has an expected value that is not the wildcard.
   `docs/LIMITS.md` names the string limits of the other line-reading test-integrity rules (CORE-1350; no schema or
   message-code change).
 

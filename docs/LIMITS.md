@@ -2160,23 +2160,28 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   - A binding added in a file other than the test file: a setup file, a helper module or a shared fixture that binds
     `expect` and is imported by the test is not read.
 - **Text inside a string (CORE-1350).** Every form skips an opener, a definition or a binding that stands inside a
-  string or template literal of an added line, but only where an exact reading of the head file says so: the
+  string or template literal of an added line, but only where a reading of the whole head file says so: the
   TypeScript parser's string and template-literal tokens of a JS/TS test file the test index parsed with no syntax
-  error, and, for a Python test file whose head text is read, a lexer that follows Python's strings (single, double,
-  triple-quoted, raw, byte, f- and t-strings, replacement fields and their format specifications) from the file's first
-  line. A replacement field (`${...}`, `{...}`) is code, so an assertion in it is read, and so is one after a string on
-  the same line. Read whole, so that an assertion spelled inside a string is reported (a false positive at TI17's
-  level): a line whose head text is not the diff's kept text, a JS/TS head with a syntax error, a Python head nested
+  error, and, for a Python test file whose head text is read, a lexer that follows CPython's strings (single, double,
+  triple-quoted, raw, byte, f- and t-strings, replacement fields and their format specifications, a backslash before a
+  field's brace) from the file's first line. A replacement field (`${...}`, `{...}`) is code, so an assertion in it is
+  read, and so is one after a string on the same line. Read whole, so that an assertion spelled inside a string is
+  reported (a false positive at TI17's level): a line whose head text is not the diff's kept text, a JS/TS head with a
+  syntax error, a `.js`, `.cjs`, `.mjs` or `.jsx` head holding `<!--` or `-->` (Node reads them as comments in a
+  script, TypeScript does not), a Python head with a carriage return not followed by a line feed (CPython ends a line
+  there), one that declares an encoding other than UTF-8, ASCII or Latin-1 (under UTF-7 `+ACc-` is a quote), one nested
   more than 64 strings and fields deep, a removed line, and every file read from the diff alone (compare-API diff,
-  `pr-number` mode, shallow checkout, a refused or dropped file). The diff alone cannot tell whether a hunk starts inside
+  `pr-number` mode, shallow checkout, a refused or dropped file). These readings follow the languages as written; a
+  runtime or loader that reads a test file another way (a custom import hook, a source transform) is outside them. The diff alone cannot tell whether a hunk starts inside
   a multi-line string, template or comment, nor a regular expression or JSX text from code, and a guess could hide a
   real assertion (`` /`/ `` on one line and `expect(x).toBe(x)` on the next), so none is made. One exception keeps
   CORE-623's case: read from the diff alone, a self-comparison spelled inside a quoted subscript key
-  (`expect(a["expect(b).toBe(b)"]).toBe(c)`) is not read when the key follows a word character, `)` or `]` and holds
-  none of `` ` ``, `/`, `*`, `\`, `{`, `}`, `$`, `#` or the other quote; it is missed when the line begins inside a
-  string continued with a backslash on an unchanged line above (THREAT-MODEL residual 54). The wildcard form reads every
-  opener on a line, not only the first, so `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing
-  `expect(a).toEqual(6)` is reported. The cases read with test sources are in `fixtures/test-integrity/TI17-strings/`;
+  (`expect(a["expect(b).toBe(b)"]).toBe(c)`) is not read when the key follows a word character, `)` or `]`, its opening
+  quote is the first quote of the line, and it holds none of `` ` ``, `/`, `*`, `\`, `{`, `}`, `$`, `#` or the other
+  quote; it is missed when the line begins inside a string continued with a backslash on an unchanged line above
+  (THREAT-MODEL residual 54). The wildcard form reads every opener on a line, not only the first, so
+  `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing `expect(a).toEqual(6)` is reported, and a removed
+  line counts as replaced when any of its openers has an expected value that is not the wildcard. The cases read with test sources are in `fixtures/test-integrity/TI17-strings/`;
   the `*-diff-only` fixtures in `fixtures/test-integrity/TI17/` pin the whole read of the diff alone.
 
 ## Python parity

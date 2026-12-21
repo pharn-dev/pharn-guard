@@ -26579,7 +26579,9 @@ function lexPythonLine(line, stack) {
     const top = stack[stack.length - 1];
     const c = line.charAt(i);
     if (top !== void 0 && top.kind === "string") {
-      if (c === "\\") {
+      if (c === "\\" && top.fmt && (line.charAt(i + 1) === "{" || line.charAt(i + 1) === "}")) {
+        i++;
+      } else if (c === "\\") {
         if (i + 1 < line.length) i += 2;
         else {
           escapedEol = true;
@@ -26603,7 +26605,8 @@ function lexPythonLine(line, stack) {
     }
     if (top?.spec) {
       if (c === "\\") {
-        i += i + 1 < line.length ? 2 : 1;
+        const next = line.charAt(i + 1);
+        i += i + 1 < line.length && next !== "{" && next !== "}" ? 2 : 1;
       } else if (c === "{") {
         if (stack.length >= MAX_PY_NESTING) return null;
         stack.push({ kind: "field", quote: top.quote, triple: top.triple, depth: 0, spec: false });
@@ -26666,9 +26669,31 @@ function lexPythonLine(line, stack) {
   if (last !== void 0 && last.kind === "string" && !last.triple && !escapedEol) stack.pop();
   return spans;
 }
+var LONE_CR = /\r(?!\n)/;
+var CODING_COOKIE = /^[ \t\f]*#[^\r\n]*?coding[:=][ \t]*([-\w.]+)/;
+var ASCII_SAFE_ENCODINGS = /* @__PURE__ */ new Set([
+  "utf-8",
+  "utf8",
+  "utf-8-sig",
+  "ascii",
+  "us-ascii",
+  "latin-1",
+  "latin1",
+  "iso-8859-1",
+  "iso8859-1"
+]);
+function declaresOtherEncoding(text) {
+  const lines = text.slice(0, 2048).split("\n", 2);
+  for (const line of lines) {
+    const match = CODING_COOKIE.exec(line.slice(0, 1024));
+    if (match !== null && !ASCII_SAFE_ENCODINGS.has(match[1].toLowerCase().replace(/_/g, "-"))) return true;
+  }
+  return false;
+}
 function pythonStringSpans(text, added) {
   const result = /* @__PURE__ */ new Map();
   if (added.length === 0) return result;
+  if (LONE_CR.test(text) || declaresOtherEncoding(text)) return void 0;
   const kept = keptByLine(added);
   const stack = [];
   let lineNo = 1;
@@ -28172,10 +28197,12 @@ var jsValuePairAttempt = pairAttempt("jsts", false);
 var pythonValuePairAttempt = pairAttempt("python", false);
 var pythonIdentityPairAttempt = pairAttempt("python", true);
 var KEY_FORBIDDEN = /* @__PURE__ */ new Set(["`", "/", "*", "\\", "{", "}", "$", "#", "'", '"']);
+var QUOTES = /* @__PURE__ */ new Set(["`", "'", '"']);
 function insideQuotedKey(text, i) {
   let open3 = i - 1;
   while (open3 >= 0 && text.charAt(open3) !== '"' && text.charAt(open3) !== "'") open3--;
   if (open3 < 2 || text.charAt(open3 - 1) !== "[") return false;
+  for (let k = 0; k < open3; k++) if (QUOTES.has(text.charAt(k))) return false;
   const before = text.charAt(open3 - 2);
   if (!isWordChar(before) && before !== ")" && before !== "]") return false;
   const quote = text.charAt(open3);
@@ -30415,7 +30442,8 @@ var WILDCARD_TAIL_TRIGGERS = [
   }
 ];
 function jsEquality(text, spans) {
-  let found2 = false;
+  let wildcard = false;
+  let plain2 = false;
   for (const opener of JS_OPENERS) {
     let at = text.indexOf(opener);
     while (at !== -1) {
@@ -30424,16 +30452,18 @@ function jsEquality(text, spans) {
         at = text.indexOf(opener, spanEnd);
         continue;
       }
-      found2 = true;
       let i = skipBlanks(text, at + opener.length);
+      let isWildcard = false;
       if (text.startsWith(JS_WILDCARD, i)) {
         i = skipBlanks(text, i + JS_WILDCARD.length);
-        if (text.charAt(i) === ")") return { wildcard: true };
+        isWildcard = text.charAt(i) === ")";
       }
+      if (isWildcard) wildcard = true;
+      else plain2 = true;
       at = text.indexOf(opener, at + opener.length);
     }
   }
-  return found2 ? { wildcard: false } : null;
+  return wildcard || plain2 ? { wildcard, plain: plain2 } : null;
 }
 function operandFrom(text, from, closeStops) {
   let depth = 0;
@@ -30508,9 +30538,11 @@ function pyEquality(text, spans) {
   if (stringSpanEndAt(spans, start) === -1 && text.startsWith(ASSERT_WORD, start) && isBlank(text.charAt(wordAt2))) {
     const equals = topLevelEquals(text, wordAt2);
     if (equals === -1) return null;
-    return { wildcard: PY_WILDCARDS.has(operandFrom(text, equals + 2, false)) };
+    const wildcard2 = PY_WILDCARDS.has(operandFrom(text, equals + 2, false));
+    return { wildcard: wildcard2, plain: !wildcard2 };
   }
-  let found2 = false;
+  let wildcard = false;
+  let plain2 = false;
   let at = text.indexOf(ASSERT_EQUAL_OPEN);
   while (at !== -1) {
     const spanEnd = stringSpanEndAt(spans, at);
@@ -30520,12 +30552,12 @@ function pyEquality(text, spans) {
     }
     const second = secondArgument(text, at + ASSERT_EQUAL_OPEN.length - 1);
     if (second !== -1) {
-      found2 = true;
-      if (PY_WILDCARDS.has(operandFrom(text, second, true))) return { wildcard: true };
+      if (PY_WILDCARDS.has(operandFrom(text, second, true))) wildcard = true;
+      else plain2 = true;
     }
     at = text.indexOf(ASSERT_EQUAL_OPEN, at + ASSERT_EQUAL_OPEN.length);
   }
-  return found2 ? { wildcard: false } : null;
+  return wildcard || plain2 ? { wildcard, plain: plain2 } : null;
 }
 var normalize2 = (text) => text.replace(/\s+/g, " ").trim();
 function equalityOf(entry, language, spans) {
@@ -30546,7 +30578,8 @@ function hunkFindings(hunk, language, addedSpans, out) {
     if (equality.wildcard) {
       const key = normalize2(entry.text);
       removedWildcards.set(key, (removedWildcards.get(key) ?? 0) + 1);
-    } else replaceable++;
+    }
+    if (equality.plain) replaceable++;
   }
   for (const entry of wildcards) {
     const key = normalize2(entry.text);
@@ -37993,7 +38026,7 @@ function canHideIncludes(text) {
   const codec = text.split("\n", 2).map(codecOf).find((name) => name !== void 0);
   return codec !== void 0 && ASCII_CHANGING_CODECS.has(codec);
 }
-function declaresOtherEncoding(text) {
+function declaresOtherEncoding2(text) {
   if (text.charCodeAt(0) === 65279) return false;
   for (const line of text.split("\n", 2)) {
     const codec = codecOf(line);
@@ -38007,7 +38040,7 @@ function declaresOtherEncoding(text) {
   return false;
 }
 function parseRequirements(text, atBase = false) {
-  if (!atBase && declaresOtherEncoding(text)) return null;
+  if (!atBase && declaresOtherEncoding2(text)) return null;
   const body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   const pip = readAsPip(body);
   if (pip === null) return null;
@@ -48832,6 +48865,10 @@ function pythonNotFoundStopsComparison(diff, python) {
   }
   return false;
 }
+function holdsHtmlLikeComment(path, text) {
+  const kind = scriptKindOf(path);
+  return (kind === "js" || kind === "jsx") && (text.includes("<!--") || text.includes("-->"));
+}
 function indexTouchedTestFiles(diff, sources, python) {
   const { compared: comparedPaths, added: addedPaths } = touchedTestEntries(diff);
   if (comparedPaths.size > 0) {
@@ -48895,7 +48932,7 @@ function indexTouchedTestFiles(diff, sources, python) {
       selfComparisons2 = indexed2.selfComparisons ?? [];
       if (indexed2.aliases !== void 0 && indexed2.aliases.length > 0) aliases = new Map(indexed2.aliases);
       const added2 = side === "head" ? addedByPath.get(path) : void 0;
-      if (added2 !== void 0 && result.parsed && result.syntaxErrors === 0) {
+      if (added2 !== void 0 && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(path, text)) {
         jsStringSpans.set(path, projectRangesToLines(text, indexed2.stringRanges ?? [], added2));
       }
     }

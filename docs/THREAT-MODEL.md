@@ -635,10 +635,13 @@ and the tests cite them.
     inside a string key a read consumed, and when it opens the second argument of a two-argument assertion call with the
     same opener: `self.assertEqual(a, self.assertEqual(c, c))` is not read), and pairs the candidates with the file's
     removed lines in one pass (`ti17-self-compare-growth.test.ts` and `ti17-assert-forms-growth.test.ts`). All five
-    TI17 forms skip text inside a string or template literal of an added line only where an exact reading of the head
-    file places it (CORE-1350): the test index's already-parsed `verbatim` ranges of a JS/TS head with no syntax error,
-    and one linear pass of a hand-written Python lexer over a Python head (strings and replacement fields nested at most
-    64 deep, past which the file is not read). A line whose head text is not its kept diff text, and every file read from
+    TI17 forms skip text inside a string or template literal of an added line only where a reading of the whole head
+    file places it (CORE-1350): the test index's already-parsed `verbatim` ranges of a JS/TS head with no syntax error
+    (not for a `.js`, `.cjs`, `.mjs` or `.jsx` head holding `<!--` or `-->`, which Node reads as comments), and one
+    linear pass of a hand-written Python lexer over a Python head (not for a head with a lone carriage return, an
+    encoding declaration other than UTF-8, ASCII or Latin-1, or strings and replacement fields nested past 64). Each of
+    those exceptions is a place where the runtime reads the file otherwise than the parser or the lexer; a loader that
+    rewrites the source is outside them. A line whose head text is not its kept diff text, and every file read from
     the diff alone, are read whole: a reader of kept lines cannot know whether a hunk starts inside a string, a template
     or a comment, nor tell a regular expression or JSX text from code, so a pull request cannot hide an assertion behind
     a quote such a reader would misjudge; a string holding an assertion there is a false positive instead (residual 54).
@@ -791,9 +794,10 @@ and the tests cite them.
 55. **TI17's diff-only self-comparison reader skips an opener inside a quoted subscript key.** (residual 44) Read from
     the diff alone, a line's quotes are not trusted (CORE-1350), save in one released case (CORE-623): a self-comparison
     spelled inside a quoted key, `expect(a["expect(b).toBe(b)"]).toBe(c)`, is not read when the key follows a word
-    character, `)` or `]` and holds none of `` ` ``, `/`, `*`, `\`, `{`, `}`, `$`, `#` or the other quote. A template,
-    a block comment, a regular expression or JSX text can only turn such a key into code through one of those
-    characters. The case it cannot see is a line that begins inside a string continued with a backslash at the end of
+    character, `)` or `]`, its opening quote is the first quote of the line, and it holds none of `` ` ``, `/`, `*`,
+    `\`, `{`, `}`, `$`, `#` or the other quote. An earlier string on the line cannot pair with it (its closing quote
+    and the next string's opening quote would look like a key with code between them), and a template, a block
+    comment, a regular expression or JSX text can only turn such a key into code through one of those characters. The case it cannot see is a line that begins inside a string continued with a backslash at the end of
     an unchanged line above: the key's quotes then close and reopen that string, and a self-comparison between them runs.
     It needs the base to hold such a line already, written by an earlier pull request. **Residual:** run the action
     with test sources (a checkout with history), where the head file is read exactly and the case does not arise.
