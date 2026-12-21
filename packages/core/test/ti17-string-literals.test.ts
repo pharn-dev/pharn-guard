@@ -225,7 +225,7 @@ describe("pythonStringSpans", () => {
     const triple = "'''";
     const text = `r = 1  # c\rs = ${triple}\n${triple}\n${SELF}\n# ${triple}\n`;
     expect(pythonStringSpans(text, [{ line: 3, text: SELF }])).toBeUndefined();
-    expect(pythonStringSpans(text.replace("\r", "\r\n"), [{ line: 4, text: SELF }])).toBeDefined();
+    expect(pythonStringSpans(text.split("\r").join("\r\n"), [{ line: 4, text: SELF }])).toBeDefined();
   });
 
   it("does not read a file that declares an encoding other than UTF-8, ASCII or Latin-1", () => {
