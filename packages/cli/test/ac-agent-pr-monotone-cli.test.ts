@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -67,7 +67,23 @@ function expectMonotone(without: Report, withFlag: Report): void {
   }
 }
 
-async function policyRepo(policy: unknown, diff: string, extra: string[]): Promise<Report> {
+/** The paths a unified diff names on either side, so the fake repository tracks them. */
+function diffPaths(diff: string): string[] {
+  const paths = new Set<string>();
+  for (const match of diff.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)) {
+    paths.add(match[1] as string);
+    paths.add(match[2] as string);
+  }
+  return [...paths];
+}
+
+interface CliRun {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+async function runPolicyCli(policy: unknown, diff: string, extra: string[]): Promise<CliRun> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-agent-pr-mono-")));
   try {
     mkdirSync(join(dir, "coverage"), { recursive: true });
@@ -78,7 +94,7 @@ async function policyRepo(policy: unknown, diff: string, extra: string[]): Promi
     const { main } = await import("../src/main.js");
     const out: string[] = [];
     const err: string[] = [];
-    const tracked = ["AGENTS.md", POLICY_PATH, "src/a.ts", "src/b.ts"];
+    const tracked = [...new Set(["AGENTS.md", POLICY_PATH, "src/a.ts", "src/b.ts", ...diffPaths(diff)])];
     const deps = {
       ...requiredDeps((): StreamedFake => deps),
       cwd: dir,
@@ -100,16 +116,40 @@ async function policyRepo(policy: unknown, diff: string, extra: string[]): Promi
         err.push(text);
       },
     };
-    await main(
+    const code = await main(
       ["check", "--coverage", "coverage/lcov.info", "--policy-file", POLICY_PATH, "--format", "json", ...extra],
       deps,
     );
-    const stdout = out.join("");
-    expect(stdout, `stderr: ${err.join("")}`).not.toBe("");
-    return JSON.parse(stdout) as Report;
+    return { code, stdout: out.join(""), stderr: err.join("") };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+async function policyRepo(policy: unknown, diff: string, extra: string[]): Promise<Report> {
+  const run = await runPolicyCli(policy, diff, extra);
+  expect(run.stdout, `stderr: ${run.stderr}`).not.toBe("");
+  return JSON.parse(run.stdout) as Report;
+}
+
+/**
+ * Every org-policy fixture under `fixtures/policy-rules` that has a `policy.json`, each with the diffs beside it, or
+ * with a two-file change when it has none.
+ */
+function policyFixtureCases(): { name: string; policy: unknown; diff: string }[] {
+  const base = new URL("fixtures/policy-rules/", ROOT);
+  const entries = (readdirSync(base, { recursive: true }) as string[]).map((p) => p.split("\\").join("/")).sort();
+  const cases: { name: string; policy: unknown; diff: string }[] = [];
+  for (const entry of entries.filter((p) => p === "policy.json" || p.endsWith("/policy.json"))) {
+    const dirName = entry.slice(0, -"policy.json".length);
+    const policy: unknown = JSON.parse(read(`fixtures/policy-rules/${entry}`));
+    const diffs = entries.filter(
+      (p) => p.startsWith(dirName) && p.endsWith(".diff") && !p.slice(dirName.length).includes("/"),
+    );
+    if (diffs.length === 0) cases.push({ name: `${dirName}(two-file change)`, policy, diff: DIFF_TWO });
+    for (const diff of diffs) cases.push({ name: diff, policy, diff: read(`fixtures/policy-rules/${diff}`) });
+  }
+  return cases;
 }
 
 describe("CLI --agent-pr only adds findings", { timeout: 60_000 }, () => {
@@ -142,5 +182,40 @@ describe("CLI --agent-pr only adds findings", { timeout: 60_000 }, () => {
     expectMonotone(without, withFlag);
     expect(without.messages.map((m) => m.code)).not.toContain("POLICY_P14");
     expect(withFlag.messages.map((m) => m.code)).toContain("POLICY_P14");
+  });
+
+  const cases = policyFixtureCases();
+  const added: string[] = [];
+
+  it("the sweep finds the org-policy fixtures, P11 and P14 among them", () => {
+    expect(cases.length).toBeGreaterThanOrEqual(30);
+    expect(cases.some((c) => c.name.startsWith("p11/"))).toBe(true);
+    expect(cases.some((c) => c.name.startsWith("p14/"))).toBe(true);
+  });
+
+  it.each(cases)(
+    "every org-policy fixture: $name never gets a better verdict or exit code with the flag",
+    async (c) => {
+      const without = await runPolicyCli(c.policy, c.diff, []);
+      const withFlag = await runPolicyCli(c.policy, c.diff, ["--agent-pr"]);
+      if (without.code === 2) {
+        // A policy the CLI refuses is refused with the flag too.
+        expect(withFlag.code, withFlag.stderr).toBe(2);
+        return;
+      }
+      expect(withFlag.code, `${without.code} -> ${withFlag.code}: ${withFlag.stderr}`).toBeGreaterThanOrEqual(
+        without.code,
+      );
+      expect(withFlag.code, withFlag.stderr).not.toBe(2);
+      const before = JSON.parse(without.stdout) as Report;
+      const after = JSON.parse(withFlag.stdout) as Report;
+      expectMonotone(before, after);
+      if (after.messages.length > before.messages.length) added.push(c.name);
+    },
+  );
+
+  it("the sweep is not empty: the flag adds findings for the P11 and P14 fixtures", () => {
+    expect(added.some((name) => name.startsWith("p11/"))).toBe(true);
+    expect(added.some((name) => name.startsWith("p14/"))).toBe(true);
   });
 });
