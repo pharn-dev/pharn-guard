@@ -85,7 +85,9 @@ const inlineRewrites: Probe = (spelling, slot) => {
 };
 
 const coverageHintJs: Probe = (_spelling, slot) =>
-  detectTI13([fileOf("src/a.ts", [`const a = 1; /* ${slot} next */`])], "block").length > 0;
+  [`const a = 1; /* ${slot} next */`, `const a = 1; /* ${slot} disable */`].some(
+    (line) => detectTI13([fileOf("src/a.ts", [line])], "block").length > 0,
+  );
 
 const coverageHintPython =
   (longest: string): Probe =>

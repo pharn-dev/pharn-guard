@@ -29482,6 +29482,7 @@ var DETAILS2 = {
   istanbul: "An Istanbul coverage hint was added, so the code it marks leaves the coverage this check grades.",
   v8: "A V8 coverage hint was added, so the code it marks leaves the coverage this check grades.",
   c8: "A C8 coverage hint was added, so the code it marks leaves the coverage this check grades.",
+  node: "A Node.js coverage hint was added, so the code it marks leaves the coverage this check grades.",
   pragma: "A coverage.py exclusion pragma was added, so the Python code it marks leaves the coverage this check grades."
 };
 var BLOCK_OR_LINE_START = String.raw`(?:\/\*|\/\/)`;
@@ -29489,11 +29490,14 @@ var SPACES = String.raw`[ \t]*`;
 var WORD_END = "(?![A-Za-z0-9_])";
 var JS_TOOLS = ["istanbul", "v8", "c8"];
 var IGNORE_WORD = ["ig", "nore"].join("");
+var NODE_COVERAGE_WORD = ["node", "coverage"].join(":");
+var DISABLE_WORD = ["dis", "able"].join("");
+var NEXT_WORD = "next";
 var PRAGMA_WORD = ["prag", "ma"].join("");
 var NO_WORD = "no";
 var COVER_WORD = ["cov", "er"].join("");
 var JS_MARKER = new RegExp(
-  `${BLOCK_OR_LINE_START}${SPACES}(${JS_TOOLS.join("|")})[ \\t]+${IGNORE_WORD}${WORD_END}`,
+  `${BLOCK_OR_LINE_START}${SPACES}(?:(${JS_TOOLS.join("|")})[ \\t]+${IGNORE_WORD}|(${NODE_COVERAGE_WORD})[ \\t]+(${DISABLE_WORD}|${IGNORE_WORD}[ \\t]+${NEXT_WORD}))${WORD_END}`,
   "i"
 );
 var PY_MARKER = new RegExp(`#${SPACES}${PRAGMA_WORD}:?${SPACES}${NO_WORD}${SPACES}${COVER_WORD}${WORD_END}`, "i");
@@ -29503,7 +29507,7 @@ var TI13_TAIL_TRIGGERS = [
     languages: ["jsts"],
     match: "atoms",
     foldCase: true,
-    spellings: JS_TOOLS.map((tool) => `${tool} ${IGNORE_WORD}`)
+    spellings: [...JS_TOOLS.map((tool) => `${tool} ${IGNORE_WORD}`), NODE_COVERAGE_WORD]
   },
   {
     files: "source",
@@ -29518,6 +29522,14 @@ function skipBlanks3(text, from) {
   while (text[i] === " " || text[i] === "	") i++;
   return i;
 }
+function reachNext(text, stop) {
+  const after = skipBlanks3(text, stop);
+  if (!(after > stop && /[0-9]/.test(text[after] ?? ""))) return { kind: "line" };
+  let digitsEnd2 = after;
+  while (digitsEnd2 < text.length && /[0-9]/.test(text[digitsEnd2])) digitsEnd2++;
+  const digits = text.slice(after, digitsEnd2);
+  return { kind: "next", lines: digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits) };
+}
 function reachJs(text, end) {
   const start = skipBlanks3(text, end);
   if (start === end) return { kind: "other" };
@@ -29525,14 +29537,7 @@ function reachJs(text, end) {
   while (stop < text.length && /[A-Za-z]/.test(text[stop])) stop++;
   if (stop === start || /[0-9_]/.test(text[stop] ?? "")) return { kind: "other" };
   const word = text.slice(start, stop).toLowerCase();
-  if (word === "next") {
-    const after = skipBlanks3(text, stop);
-    if (!(after > stop && /[0-9]/.test(text[after] ?? ""))) return { kind: "line" };
-    let digitsEnd2 = after;
-    while (digitsEnd2 < text.length && /[0-9]/.test(text[digitsEnd2])) digitsEnd2++;
-    const digits = text.slice(after, digitsEnd2);
-    return { kind: "next", lines: digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits) };
-  }
+  if (word === NEXT_WORD) return reachNext(text, stop);
   if (word === "if" || word === "else") return { kind: "line" };
   if (word === "start" || word === "stop") return { kind: "range" };
   if (word === "file") return { kind: "file" };
@@ -29545,8 +29550,17 @@ function markerOf(text, language) {
 function toMarker(match, text, language) {
   const index = match.index ?? 0;
   const marker = language === "python" ? match[0].toLowerCase().replace(/[ \t:]+/g, "") : match[0].toLowerCase().replace(/[ \t]+/g, " ");
-  const family = language === "python" ? "pragma" : match[1].toLowerCase();
-  const reach2 = language === "python" ? { kind: "line" } : reachJs(text, index + match[0].length);
+  if (language === "python") {
+    const reach3 = { kind: "line" };
+    return { family: "pragma", marker, lineLevel: true, reach: reach3 };
+  }
+  if (match[2] !== void 0) {
+    const directive = match[3].toLowerCase();
+    const reach3 = directive === DISABLE_WORD ? { kind: "range" } : reachNext(text, index + match[0].length);
+    return { family: "node", marker, lineLevel: reach3.kind === "line", reach: reach3 };
+  }
+  const family = match[1].toLowerCase();
+  const reach2 = reachJs(text, index + match[0].length);
   return { family, marker, lineLevel: reach2.kind === "line", reach: reach2 };
 }
 function fromDiffLines(file, language, mode) {
@@ -29769,7 +29783,7 @@ var TYPE_WORD = ["ty", "pe:"].join("");
 var IGNORE_WORD2 = ["ig", "nore"].join("");
 var NOQA_WORD = ["no", "qa"].join("");
 var PYLINT_WORD = ["py", "lint:"].join("");
-var DISABLE_WORD = ["dis", "able"].join("");
+var DISABLE_WORD2 = ["dis", "able"].join("");
 var PYRIGHT_WORD = ["py", "right:"].join("");
 var TI16_TAIL_TRIGGERS = [
   { files: "test", languages: ["jsts"], match: "atoms", foldCase: false, spellings: [...JS_MARKERS] },
@@ -29778,7 +29792,7 @@ var TI16_TAIL_TRIGGERS = [
     languages: ["python"],
     match: "atoms",
     foldCase: false,
-    spellings: [`${TYPE_WORD} ${IGNORE_WORD2}`, `${PYLINT_WORD} ${DISABLE_WORD}`, `${PYRIGHT_WORD} ${IGNORE_WORD2}`]
+    spellings: [`${TYPE_WORD} ${IGNORE_WORD2}`, `${PYLINT_WORD} ${DISABLE_WORD2}`, `${PYRIGHT_WORD} ${IGNORE_WORD2}`]
   },
   { files: "test", languages: ["python"], match: "atoms", foldCase: true, spellings: [NOQA_WORD] }
 ];
@@ -29822,7 +29836,7 @@ function startsPythonMarker(text, at) {
   }
   if (text.startsWith(PYLINT_WORD, at)) {
     const word = skipBlanks4(text, at + PYLINT_WORD.length);
-    for (const name of [`${DISABLE_WORD}-next`, DISABLE_WORD]) {
+    for (const name of [`${DISABLE_WORD2}-next`, DISABLE_WORD2]) {
       if (!text.startsWith(name, word)) continue;
       const next = word + name.length;
       if (next >= text.length || text.charAt(next) === "=" || !isWordChar2(text.charAt(next))) return true;

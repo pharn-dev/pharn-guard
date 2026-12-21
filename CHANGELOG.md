@@ -46,6 +46,12 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `assert.strictEqual(sub(3, 2), sub(3, 2))` is left to `pharn-guard test --swap-check` (`docs/LIMITS.md`).
   `docs/checks/test-integrity.md` and `docs/LIMITS.md` record the decision not to report arbitrary literal-to-expression
   replacements as TI07.
+- TI13 now reports Node.js's own `node:coverage` comments that take lines out of the coverage report
+  (`/* node:coverage disable */`, `/* node:coverage ignore next */`, and counted `/* node:coverage ignore next <count> */`)
+  with a fixed Node.js detail sentence, while leaving `/* node:coverage enable */` quiet (CORE-1346). In a new file,
+  `node:coverage ignore next` without a count is `warn`, while `node:coverage disable` and a counted `ignore next` keep
+  the mode's level; `TI13_TAIL_TRIGGERS` includes `node:coverage` for the diff reader's long-line tail scan
+  (`docs/checks/test-integrity.md`, `docs/LIMITS.md`, `docs/output.md`).
 
 ### Security
 
