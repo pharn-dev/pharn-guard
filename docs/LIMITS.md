@@ -1652,14 +1652,14 @@ TI13 reads the text of the JS/TS and Python source files the change adds, modifi
 at the merge base and at `HEAD`, and counts the coverage-ignore hints in each copy. For a file whose base or head copy is
 unknown it reads the added and removed lines of the diff instead.
 
-- **Other tools' markers.** Only the Istanbul, V8 and C8 ignore hints in a comment and the coverage.py no-cover pragma
-  (`# pragma: no cover`, `#pragma nocover` and the other spellings its default pattern reads) are read. `node:coverage` hints, `# pragma: no branch`, a custom `exclude_lines` pattern, `.coveragerc` and `.nycrc`
+- **Other tools' markers.** Only the Istanbul, V8, C8 and Node.js (`node:coverage` `disable`, `ignore next` and `ignore next <count>`) ignore hints in a comment and the coverage.py no-cover pragma
+  (`# pragma: no cover`, `#pragma nocover` and the other spellings its default pattern reads) are read. `node:coverage enable` is not reported (it re-enables coverage rather than taking lines out of the report). A `node:coverage` hint is read only as Node.js's test runner reads it: a lower-case block comment with single spaces (`/* node:coverage disable */`, `/* node:coverage ignore next 3 */`). A `// node:coverage` line comment, another letter case, other spacing and a count of 0 leave no line out of Node's report, so they are not reported. Node reads the block form anywhere on a raw line, so it counts after `//`, in a string, and where it starts at the slash that closes another comment. `# pragma: no branch`, a custom `exclude_lines` pattern, `.coveragerc` and `.nycrc`
   settings and an exclusion in a config file are not.
 - **Markers in test files.** A file that is a test file by name (section 1) gives nothing, and so does any file that is
   not JS/TS or Python.
 - **A marker inside a string fires,** because the scan sees a comment start in the text of the line, not the syntax. A
   marker on a later line of a block comment (without its own comment start) is missed. With both copies read, every
-  Istanbul, V8 and C8 hint of a line is read, so a whole-file hint written after a one-line hint on the same line is
+  Istanbul, V8, C8 and Node.js (`node:coverage`) hint of a line is read, so a whole-file or range hint written after a one-line hint on the same line is
   found. In the diff-line reader (a file whose copy is unknown), two hints on one line count as one: only the first hint
   of a line is read, so a second hint on the same line can hide a wider one. A Python line is read once, however many
   pragmas it holds, as coverage.py reads it.
@@ -1668,8 +1668,8 @@ unknown it reads the added and removed lines of the diff instead.
   line are still read, but their line numbers, and so whether the change added them, are wrong; a Python line gives only
   its first pragma. git also reads a file with carriage-return-only line ends as one line, so the whole file is one line
   of one hunk, and a hint moved and respelled inside it reads as rewritten in place and is not found.
-- **Counting per family and per reach.** With both copies read, the hints are counted per family (Istanbul, V8, C8 or
-  the Python pragma) and per reach: one line or branch, `next` with a count, a range (`start` or `stop`), the whole file,
+- **Counting per family and per reach.** With both copies read, the hints are counted per family (Istanbul, V8, C8,
+  Node.js or the Python pragma) and per reach: one line or branch, `next` with a count, a range (`start`, `stop` or `node:coverage disable`), the whole file,
   or another word. A head hint that no base hint of the same family and reach accounts for is a finding, and a base
   `next` hint accounts for a head one only when its count is at least as large. A hint that is respelled or re-indented
   in place is not found again. A hint the base already held and the change widened in place is found: from one line to a
@@ -1687,9 +1687,9 @@ unknown it reads the added and removed lines of the diff instead.
   happens only past 1000 hunks in one file, because they read the copies only with their own `--unified=0` diff; a diff
   with context lines matters only to a caller that passes `check()` its own diff and copies. A hint moved to another
   file reads as added.
-- **A range widened without a new hint.** Removing an `ignore stop` and keeping its `ignore start` makes the range run to
+- **A range widened without a new hint.** Removing an `ignore stop` (or `node:coverage enable`) and keeping its `ignore start` (or `node:coverage disable`) makes the range run to
   the end of the file, and nothing is reported: the count of a reach cannot rise by a removal. Rewriting an
-  `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` further down so the range covers
+  `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` or `node:coverage enable` further down so the range covers
   more lines, is not reported either: the hints of a range are counted, not paired, and the lines between them are not
   compared.
 - **A source file git shows as binary.** A JS/TS or Python source file that git shows as binary gives no TI13, although
@@ -1705,9 +1705,10 @@ unknown it reads the added and removed lines of the diff instead.
   Action's PR-number mode): the copies are read from local git only.
 - **A line-level hint in a new file is `warn`.** In a file the change adds (the diff shows it as new, not as a rename), a
   marker that reaches one line or one branch is `warn` in every mode: the Python pragma (coverage.py has no whole-file
-  form), and an Istanbul, V8 or C8 hint whose word after `ignore` is `next` without a count, `if` or `else`. The code
+  form), an Istanbul, V8 or C8 hint whose word after `ignore` is `next` without a count, `if` or `else`, and
+  `node:coverage ignore next` without a count. The code
   it marks never had coverage to lose. A whole-file hint (`ignore file`), a range (`ignore start`, `ignore stop`,
-  `ignore next` with a count) and a hint with no such word keep the mode's level in a new file too, and any marker
+  `node:coverage disable`, `ignore next` with a count) and a hint with no such word keep the mode's level in a new file too, and any marker
   added to an existing file keeps the mode's level. A pragma on a line that opens a block (`def`, `class`, `if`)
   leaves the whole block out of coverage, and `ignore next` before a function leaves the function out; in a new file
   that is still `warn`.
@@ -2086,7 +2087,7 @@ must-not-trigger case exist; it does not mean every spelling is seen (see the Py
 | TI10 test script weakened | caught — `package.json` scripts | missed — only `package.json` scripts are read, not `tox.ini` commands or a Makefile |
 | TI11 test step removed from CI | caught — workflow commands | caught — `pytest`, `python -m pytest`, `python -m unittest`, `tox` and `nox` commands in workflows |
 | TI12 module under test mocked | caught — `vi.mock` and `jest.mock` of the module under test | caught — `patch` and `mock.patch` of it, through the Python index |
-| TI13 coverage exclusion | caught — Istanbul, V8 and C8 hints | caught — `block-pragma-*` and `pass-pragma-*` for `# pragma: no cover` |
+| TI13 coverage exclusion | caught — Istanbul, V8, C8 and Node.js (`node:coverage`) hints | caught — `block-pragma-*` and `pass-pragma-*` for `# pragma: no cover` |
 | TI14 Pharn Guard config loosened | caught — the config file | not applicable — it reads the Pharn Guard config, not test code |
 | TI15 test value hard-coded | not emitted since the release after v0.11.0 | not emitted since the release after v0.11.0 |
 | TI16 suppression added | caught — ESLint, TypeScript and Biome comments | caught — `noqa`, `type`, `pylint` and `pyright` comments |
