@@ -233,9 +233,7 @@ export function withoutComments(line: string, state: { open: boolean }): string 
  * any fence, with its HTML comments removed.
  */
 export type BlockLine =
-  | { kind: "fenced"; shell: boolean; session: boolean }
-  | { kind: "skipped" }
-  | { kind: "text"; line: string };
+  { kind: "fenced"; shell: boolean; session: boolean } | { kind: "skipped" } | { kind: "text"; line: string };
 
 /** The language word of a fence's info string: the first word, cut at `{`, or the word in a leading `{…}`. */
 export function fenceInfoWord(info: string): string {

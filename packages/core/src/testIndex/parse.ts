@@ -35,8 +35,7 @@ function parseDiagnosticCount(sourceFile: ts.SourceFile): number {
 
 /** What `parseTestFile` gives back: the parse, or the value TypeScript's parser threw (a stack overflow, say). */
 export type ParsedTestFile =
-  | { ok: true; sourceFile: ts.SourceFile; syntaxErrors: number }
-  | { ok: false; threw: unknown };
+  { ok: true; sourceFile: ts.SourceFile; syntaxErrors: number } | { ok: false; threw: unknown };
 
 /**
  * The one parse of the test index: syntax only, so nothing is resolved, checked or evaluated. The parser gets a
