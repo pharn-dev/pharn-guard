@@ -172,6 +172,8 @@ tighten.
   (how secrets are redacted before the upload).
 - `packages/core/src/dependencies/registry.ts` and `packages/core/src/dependencies/lookup.ts`: the hosts a lookup may
   call and what it sends.
+- The task contract: `packages/core/src/spec/**` (which block counts as visible, and what `spec` holds),
+  `packages/node-io/src/taskContractFile.ts` and `schema/task-contract.v1.json`; its request is in `packages/action/src/**`.
 - `packages/node-io/src/httpBody.ts`: how the Action reads the app's and the registries' answers.
 - The swap check: `packages/core/src/swap/**` (what `swapCheck` holds and the `proof` the org policy reads; it leaves
   the job in `report.json`), `packages/node-io/src/swapReport.ts` (how its file is read), and

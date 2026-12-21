@@ -113,6 +113,8 @@ one tool and does not refuse a name it knew before.
 | `JUNIT_TOO_LARGE` | The JUnit results went over the limits of one run (50 files, 25 MiB, 20,000 test cases) or the file search stopped at its limit; what is over is left out (`warn`) |
 | `SWAP_CHECK_RESULT` | The [swap check](#swap-check) ran and its file was read (`pharn-guard check --swap-report`, the Action's `swap-report` input): the text gives the result, for `proof` how many changed tests failed on the base by a failed assertion and how many by an exception from the repository's source, for `no-proof` and `not-applicable` the reason, and whether the mode was base-only or a lockfile changed (`info`). It never changes the verdict |
 | `SWAP_REPORT_UNUSABLE` | A swap report was named and could not be used: the file does not exist, is not a regular file (a symbolic link is refused), is over 1 MiB, is not JSON, is not a swap check, or its result does not follow from its own cases; the report then has no `swapCheck` (`warn`) |
+| `TASK_CONTRACT_UNUSABLE` | The [task contract](checks/spec.md) block of the pull request description, or the CLI's `--task-contract` file, cannot be used, and the text says why in fixed words: more than one block, text above it that may hide it, a fence never closed, an escaped or invisible character, over 32 KiB, not JSON, a key given twice, a rule of the schema broken (with the position of the field), or a file that is missing, no regular file or unreadable. No contract is in use (`warn`) |
+| `TASK_CONTRACT_UNAVAILABLE` | A task contract was asked for and could not be had: the pull request description could not be read, or it names only the id of a task and pharn.dev has no contract for it in this repository, was not asked or gave no usable answer, or the CLI's file holds only an id (`warn`) |
 
 **`TEST_INTEGRITY_TI09` in detail.** TI09: the change loosens a test-runner setting so that fewer tests run, a weaker run
 passes or the coverage gate drops: a lowered or removed coverage threshold, a narrowed test list or widened exclusion,
@@ -417,5 +419,33 @@ test passed is never `proof`, whatever they say. Both modes give the same result
 head. It does not show that the test exercises the fix: a test can be written to fail on the base on purpose
 ([`docs/LIMITS.md`](LIMITS.md), Swap check). It is evidence a reviewer reads, and the org policy may count it, never a
 pass by itself; the verdict of this report does not change with it.
+
+## Task contract
+
+With the Action's `spec: on` or the CLI's `--task-contract`, the report's optional `spec` says which
+[task contract](checks/spec.md) was read (since the release after 0.17.0):
+
+```json
+"spec": {
+  "source": "description",
+  "taskId": "CORE-1234",
+  "app": "unknown",
+  "counts": { "criteria": 1, "tests": 1, "allowedPaths": 2, "protectedPaths": 1 },
+  "signals": []
+}
+```
+
+- `source`: `app` (pharn.dev), `description` (the block in the pull request description), `file` (the CLI's file) or `none`.
+- `taskId`: the task's id. With `none`, the id of a task that led to no contract, or `null`.
+- `reason`, only with `none`: `no-pull-request` (the run is not for a pull request, so nothing was read), `no-block`,
+  `description-unreadable`, `unusable` or `reference-only` (only an id, and no contract from pharn.dev). The last three come
+  with a `TASK_CONTRACT_*` warning.
+- `app`: what pharn.dev said about the id: `found`, `unknown`, `not-asked` or `no-answer`. Absent when no usable block was
+  read, and for the CLI.
+- `counts`, only with a contract in use. `tests` counts the distinct test ids the criteria name.
+- `signals` is always empty: no check reads the contract yet.
+
+It holds no text, test id or path of the contract. Without the input or the flag it is absent, and the report is byte for
+byte the report it was before.
 
 Within v2, as within v1, fields are only added and codes are never renamed or removed.

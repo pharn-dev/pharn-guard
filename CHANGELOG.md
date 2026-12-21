@@ -9,6 +9,14 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- Pharn Guard can read a pull request's task contract: the task, its acceptance criteria with their tests, and the paths the
+  change may touch (CORE-473). The Action input `spec: on` reads one visible `pharn-task-contract` block from the pull request
+  description and, with `policy: auto` or `required` and `id-token: write`, asks pharn.dev for the task the block names; the
+  app's contract wins. That is one new `GET`, which sends the OIDC token, the repository name and the task id. The CLI flag
+  `--task-contract <path>` names a file instead. The report's new optional `spec` and a Spec section in the comment hold the
+  source, the task id and counts, never the contract's text. New: `schema/task-contract.v1.json` and the codes
+  `TASK_CONTRACT_UNUSABLE` and `TASK_CONTRACT_UNAVAILABLE` (`warn`). Nothing is checked against the contract yet, and with the
+  input and the flag unset nothing changes (`docs/checks/spec.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` A15 and D11).
 - Five Codex project setup kinds (CORE-826): `codex-hooks` (`.codex/hooks.json`, any directory), `codex-agent`
   (`*.toml` under `.codex/agents/`, any directory), `codex-rule` (`*.rules` under `.codex/rules/`, any directory),
   `agents-skill` (files under `.agents/skills/`, any directory) and `agents-override-md` (`AGENTS.override.md`, any

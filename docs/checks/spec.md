@@ -1,0 +1,146 @@
+# Task contract (Spec)
+
+A task contract says what a pull request was asked to do: the task, its acceptance criteria with the tests that prove
+them, and the paths the change may and may not touch. Pharn Guard can read one and name it in the report. **This version
+reads the contract and checks nothing against it**: it does not compare the criteria with the test results or the paths
+with the diff. It is off by default.
+
+## Turn it on
+
+- **Action:** `spec: on` in the workflow. `.pharn/ci.yml` has no key for it, so a pull request cannot turn it on or off
+  there.
+- **CLI:** `pharn-guard check --task-contract <path>` names a file that holds the contract's JSON.
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: a changed description starts a run
+
+permissions:
+  contents: read
+  pull-requests: write # read is enough without the comment
+  id-token: write # only to ask pharn.dev for a task that started there
+
+# in the job's steps
+- uses: pharn-dev/pharn-guard@<tag or commit SHA>
+  with:
+    spec: "on"
+```
+
+The Action reads the description on a `pull_request` run and on a run with the `pr-number` input. Any other run (`push`,
+`merge_group`, `pull_request_target`) reads nothing, and the comment or summary says "Not checked". The description comes
+from the GitHub API at the time of the run, so a re-run sees an edit. An edit alone starts no run without `edited` in the
+workflow's `types`.
+
+## Where the contract comes from
+
+| `spec.source` | What it is |
+| ------------- | ---------- |
+| `app` | pharn.dev's own contract for the task the description names |
+| `description` | The block in the pull request description. It is the author's own statement |
+| `file` | The file the CLI's caller names. It is the caller's own statement |
+| `none` | No contract is in use; `spec.reason` says why |
+
+Pharn Guard never looks for a contract in the repository. A committed file that holds one is not read.
+
+**pharn.dev's answer wins.** Every block names a task id. When the job has an OIDC token and `policy` is `auto` or
+`required`, the Action asks pharn.dev for that id, also when the block holds a whole contract. If the app has a contract for
+it in this repository, that one is used and the rest of the block is ignored, so the description cannot widen it. The
+request sends the token, the repository name and the task id, and nothing else. Otherwise a whole contract is used as it
+stands, and the comment says why it is not the app's; a block with only an id gives no contract and one warning.
+
+## The block
+
+One fenced code block in the description, whose opening line is three backticks and `pharn-task-contract`. A person, an
+agent or a tool can write it:
+
+````markdown
+```pharn-task-contract
+{
+  "schema": "task-contract.v1",
+  "task": { "id": "CORE-1234" },
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "An expired token gives 401.",
+      "tests": ["src/auth.test.ts::auth > rejects an expired token"]
+    }
+  ],
+  "tests_declared_by": "agent",
+  "allowed_paths": ["src/auth/**", "src/auth.test.ts"],
+  "protected_paths": [".github/**"]
+}
+```
+````
+
+For a task that started on pharn.dev, the id is enough:
+
+````markdown
+```pharn-task-contract
+{ "schema": "task-contract.v1", "task": { "id": "tsk_8f2c1a" } }
+```
+````
+
+**Put the block first in the description.** A reviewer has to be able to see what is read, so a block is refused when the
+text above it could fold it, hide it or change what it is, and also when Pharn Guard cannot tell. Nothing above the first
+line can do that. Further down, these are refused: a block under an open `<details>` or any other element that is not
+closed, in or after an unfinished HTML comment, directly under an HTML line with no blank line between, and after HTML that
+is unusual enough to be read in two ways. A closed `<details>`, comments, lists and code blocks above it are fine.
+
+The rest of the rules:
+
+- The opening line starts at the first column, in this letter case, with nothing after it but spaces. The next line that is
+  only three backticks closes the block. Tildes, more backticks, an indent, another info string, or a block shown inside
+  another code fence are not a block.
+- One block. With two or more, none is used.
+- At most 32 KiB of UTF-8 between the fences. No `\u` escape, no blank line, no run of more than 40 spaces or tabs, and no
+  invisible character.
+- A block that breaks a rule gives one `TASK_CONTRACT_UNUSABLE` warning and no contract, never a failed step.
+
+## The fields
+
+The schema is [`schema/task-contract.v1.json`](../../schema/task-contract.v1.json). Every object is closed: an unknown key
+anywhere is refused, and so is a key given twice.
+
+| Field | Rule |
+| ----- | ---- |
+| `schema` | Always `task-contract.v1` |
+| `task.id` | 1 to 64 of `A-Z a-z 0-9 _ -`. Compared, never parsed |
+| `task.sha256` | Optional: the sha256 of the task's text, in lowercase hex. Compared with nothing |
+| `criteria` | 0 to 50, with distinct ids. An empty list says the task named none |
+| `criteria[].id` | As `task.id` |
+| `criteria[].text` | 1 to 500 characters |
+| `criteria[].tests` | 0 to 50 distinct test ids. One test may prove several criteria |
+| `unassigned_tests` | Optional, 0 to 200 distinct test ids: tests the change adds that no criterion names |
+| `tests_declared_by` | `agent` or `person`: who said which test proves which criterion. Required when a criterion has a test |
+| `allowed_paths` | Optional, 1 to 100 distinct globs: the only paths the change may touch |
+| `protected_paths` | Optional, 1 to 100 distinct globs: paths it must not touch. A path in both lists is protected |
+
+- A document with `criteria` is a whole contract. One with only `schema`, `task` and only `id` in `task` names a task on
+  pharn.dev. Nothing else is valid.
+- **Lengths** are in UTF-16 code units. No string holds a control, invisible or bidirectional character. That includes the
+  variation selector in some emoji (`U+FE0F`).
+- **A test id** is spelled as Pharn Guard writes it from JUnit results ([`flaky`](../output.md)): most often
+  `<classname>::<name>`, at most 500 characters, with single spaces. Another spelling is refused, never corrected.
+- **A glob** is one of [`coverage.exclude`](../config.md): `*`, `**` and `?`, against the whole path from the repository
+  root, at most 256 characters, with no leading `./`. `[` and `]` are refused, so write a route file with `?`:
+  `app/?id?/page.tsx`.
+
+The CLI's file is the bare JSON of a whole contract under the same field rules, at most 32 KiB, and no symbolic link. The
+CLI makes no network call, so a file with only an id gives no contract and one warning.
+
+## What the report says
+
+The report's `spec` ([Report v2](../output.md#task-contract)) holds the source, the task id, what pharn.dev said, and the
+number of criteria, tests and paths. The comment has a Spec section with the same. No criterion's text, no test id and no
+path of the contract is in the report, the comment, the summary, the log or the upload. A message about a broken block
+names the position of the first bad field, such as `criteria[3].tests[0]`, and never its text.
+
+## What it does not prove
+
+- Nothing is compared with the contract yet: a pull request that ignores its contract gets the same result.
+- **The task id is the author's claim.** It can be left out, invented, or be the id of another task of the same repository.
+  `app` means the contract is pharn.dev's, not that it is this pull request's.
+- A contract in the description is the author's own statement, and the author can change it at any time.
+
+More in [docs/LIMITS.md](../LIMITS.md#task-contract).

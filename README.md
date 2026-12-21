@@ -191,7 +191,8 @@ stops at 0.14.0. The `pharn-gate` and `pharn-ci` commands still work until 1.0, 
 
 No backend of its own, no telemetry, and no network calls except these, all made by the Action (the CLI makes none):
 the GitHub API; only with `policy` set to `auto` or `required` and an OIDC token granted, one `GET` of the pharn.dev
-policy endpoint that sends the OIDC token and the repository name; with `upload` not set to `never` and an OIDC token
+policy endpoint that sends the OIDC token and the repository name and, only with `spec: on` (off by default), one `GET` of
+its task contract endpoint that also sends the task id the pull request description names; with `upload` not set to `never` and an OIDC token
 granted, the redacted `report.json` and `meta.json` of the run to pharn.dev, where the report includes
 the paths of the changed files and the positions of their added lines, as numbers; and only with the `dependencies`
 mode `lookup` (the input, `dependencies.lookup: true` in `.pharn/ci.yml`, or an org policy), one `GET` per added
