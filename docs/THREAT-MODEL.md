@@ -559,7 +559,9 @@ and the tests cite them.
     translated, encoded or split instruction, a homoglyph, text in an image, text in a file whose committed copy holds
     a NUL byte in its first 8,000 bytes, text in a file whose extension is a known non-text format (an image, a font, an
     archive) that no attribute the change carries hides (one the merge base marks, or that git shows as binary with no
-    attribute, such as a binary `logo.png` overwritten with text), text behind a Git LFS pointer (other than an agent instruction or Markdown file, which
+    attribute, such as a binary `logo.png` overwritten with text; on git before 2.40, which cannot read attributes at a
+    commit, every such file the merge base does not mark is judged by its copy instead, and one past the read's budget
+    is not named), text behind a Git LFS pointer (other than an agent instruction or Markdown file, which
     `INJECTION_TEXT_UNSCANNED` names and fails; a text file an attribute hides is read with `git diff --text`, and one
     too large to read is named, an error unless the merge base already marked it and it was not pushed out by the read's
     shared budget, or the run's base is an old commit whose attributes marked it; a pointer only when the change adds its `oid` line, with the exceptions in the "Git LFS pointers" entry of

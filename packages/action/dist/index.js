@@ -62031,23 +62031,31 @@ async function gatherBinaryText(deps, options) {
   }
   const resolved = await revisions.resolve();
   const commits = "unresolved" in resolved ? void 0 : resolved;
-  const unsafeNonText = nonText.filter((path) => isUnsafeTestSourcePath(path));
-  const safeNonText = nonText.filter((path) => !isUnsafeTestSourcePath(path));
+  const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
+  const unsafeNonText = nonText.filter((path) => {
+    const old = oldPathOf.get(path);
+    return isUnsafeTestSourcePath(path) || old !== void 0 && old !== path && isUnsafeTestSourcePath(old);
+  });
+  const safeNonText = nonText.filter((path) => !unsafeNonText.includes(path));
   const nonTextRead = [];
+  let attributesKnown = true;
   if (safeNonText.length > 0 && commits !== void 0) {
-    const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
     const olds = safeNonText.flatMap((path) => {
       const old = oldPathOf.get(path);
-      return old === void 0 || old === path || isUnsafeTestSourcePath(old) ? [] : [old];
+      return old === void 0 || old === path ? [] : [old];
     });
     const [atHead, atBase] = await Promise.all([
-      markedBinaryAt(deps, options, commits.head, [...safeNonText, ...olds]).then((paths) => new Set(paths)),
-      markedBinaryAt(deps, options, commits.mergeBase, safeNonText).then((paths) => new Set(paths))
+      markedBinaryAt(deps, options, commits.head, [...safeNonText, ...olds]),
+      markedBinaryAt(deps, options, commits.mergeBase, safeNonText)
     ]);
+    const head = atHead === null ? null : new Set(atHead);
+    const base = new Set(atBase ?? []);
+    attributesKnown = head !== null;
     for (const path of safeNonText) {
+      if (base.has(path)) continue;
       const old = oldPathOf.get(path);
-      const marked = atHead.has(path) || old !== void 0 && old !== path && atHead.has(old);
-      if (marked && !atBase.has(path)) nonTextRead.push(path);
+      const marked = head === null || head.has(path) || old !== void 0 && old !== path && head.has(old);
+      if (marked) nonTextRead.push(path);
     }
   }
   if (textual.length === 0 && nonTextRead.length === 0 && unsafeNonText.length === 0) return {};
@@ -62056,7 +62064,7 @@ async function gatherBinaryText(deps, options) {
     const sorted = [.../* @__PURE__ */ new Set([...paths, ...unsafeNonText])].sort(byCodeUnit);
     if (sorted.length === 0) return {};
     const candidates = sorted.filter((path) => !budgetDropped.has(path));
-    const marked = commits === void 0 || candidates.length === 0 ? [] : await markedBinaryAt(deps, options, commits.mergeBase, candidates);
+    const marked = commits === void 0 || candidates.length === 0 ? [] : await markedBinaryAt(deps, options, commits.mergeBase, candidates) ?? [];
     return { unread: sorted, ...marked.length === 0 ? {} : { unreadAtMostWarn: marked } };
   };
   const selected = [...textual, ...nonTextRead];
@@ -62067,10 +62075,21 @@ async function gatherBinaryText(deps, options) {
     select: () => ({ base: [], head: textual, beside: nonTextRead }),
     decode: gitTextOrNull
   });
-  if ("unavailable" in sources.head) return unreadOf(selected);
+  if ("unavailable" in sources.head) return unreadOf(attributesKnown ? selected : textual);
   for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
   const verified = new Set(sources.head.files.map((file) => file.path));
   const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
+  const nonTextSet = new Set(nonTextRead);
+  let sniffed = 0;
+  for (const drop of sources.head.dropped) {
+    if (!nonTextSet.has(drop.path) || binary.has(drop.path)) continue;
+    if (drop.reason === "too-large" && commits !== void 0 && sniffed < MAX_NON_TEXT_SNIFFS) {
+      sniffed++;
+      if (await headCopyStartsBinary(deps, commits.head, drop.path) === true) binary.add(drop.path);
+    } else if (!attributesKnown && BUDGET_DROP_REASONS.has(drop.reason)) {
+      binary.add(drop.path);
+    }
+  }
   const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
   const diffPaths = /* @__PURE__ */ new Set();
   for (const file of diff.parsed) {
@@ -62097,6 +62116,20 @@ async function gatherBinaryText(deps, options) {
     return unreadOf([...notVerified, ...verified]);
   }
 }
+var MAX_NON_TEXT_SNIFFS = 32;
+async function headCopyStartsBinary(deps, head, path) {
+  try {
+    const out = await deps.gitBatch(["cat-file", "--batch"], `${head}:${path}
+`);
+    const end = out.indexOf(10);
+    if (end < 0) return null;
+    const header2 = new TextDecoder().decode(out.subarray(0, end));
+    if (!/^[0-9a-f]{40,64} blob \d+$/.test(header2)) return null;
+    return out.subarray(end + 1, end + 1 + GIT_BINARY_SNIFF_BYTES).includes(0);
+  } catch {
+    return null;
+  }
+}
 async function topPrefix(deps) {
   try {
     const cdup = (await deps.git(["rev-parse", "--show-cdup"])).replace(/\r?\n$/, "");
@@ -62109,7 +62142,7 @@ async function markedBinaryAt(deps, options, commit, paths) {
   const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
   if (safe.length === 0) return [];
   try {
-    if (!OBJECT_ID2.test(commit)) return [];
+    if (!OBJECT_ID2.test(commit)) throw new Error("the commit is not a full object id");
     const prefix = await topPrefix(deps);
     if (prefix === null) throw new Error("the top of the repository could not be found");
     const out = await deps.gitBatch(
@@ -62127,9 +62160,9 @@ async function markedBinaryAt(deps, options, commit, paths) {
     return [...marked].sort(byCodeUnit);
   } catch (err) {
     options.log(
-      `pharn-guard: could not read the committed attributes (${firstLine(err)}): no unread binary-marked file is lowered to a warning, a file with a non-text extension is judged by its content alone, and one too large to read is not named`
+      `pharn-guard: could not read the committed attributes (${firstLine(err)}): no unread binary-marked file is lowered to a warning, and every file with a non-text extension that the diff shows as binary is judged by its committed copy`
     );
-    return [];
+    return null;
   }
 }
 async function gatherRenamedText(deps, options) {

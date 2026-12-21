@@ -89,10 +89,12 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   so a planted byte cannot hide the file (clean base-marked files keep passing; Markdown and agent instruction files
   continue to fail closed with `INJECTION_TEXT_UNSCANNED`). A file with a known non-text extension (`notes.pdf`) is read
   too, in a budget of its own, when the change's own attribute marks it or the path it was renamed from and the base
-  branch's does not. Such a file whose committed copy could
-  not be read (over a cap of the read, an unsafe path, git could not read it), that the `git diff --text` failed or did
-  not show, or that a diff from the compare API or PR-number mode hides is named in `INJECTION_TEXT_UNSCANNED`, so
-  padding the read cannot push a file an attribute hides out unseen. The message is an error, as for an agent file, unless the
+  branch's does not (on git before 2.40, which cannot read the attributes, whenever the base branch does not mark it
+  and its committed copy is text); one too large to read whose first 8,000 bytes hold a NUL byte is left alone. A
+  file whose committed copy could not be read (over a cap of the read, an unsafe path, git could not read it) or that
+  the `git diff --text` failed or did not show is named in `INJECTION_TEXT_UNSCANNED`, and so is a text file (not one
+  with a non-text extension) that a diff from the compare API or PR-number mode hides, so padding the read cannot push
+  a file an attribute hides out unseen. The message is an error, as for an agent file, unless the
   merge base's own attributes already mark the file (asked of `git check-attr --source=<merge base>`, which needs git
   2.40 or later) and it was not pushed past the read's shared 200-file or 16 MiB budget, or the diff did not come from
   local git: then it is a warning. An attribute the pull request adds, or files it adds to pad the read, cannot lower

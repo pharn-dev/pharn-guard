@@ -32,7 +32,7 @@ async function gather(
   stream: () => AsyncIterable<string> = async function* () {
     yield TEXT_DIFF;
   },
-  checkAttr?: (paths: string[], source: string) => Record<string, string>,
+  checkAttr: ((paths: string[], source: string) => Record<string, string>) | "fail" = () => ({}),
   cdup = "",
 ) {
   const fake = fakeConfigGit({ files: {}, headFiles: files }, async (args) => {
@@ -47,7 +47,7 @@ async function gather(
   const gitBatch = async (args: string[], input: string): Promise<Uint8Array> => {
     if (args[0] !== "check-attr") return fake.gitBatch(args, input);
     attrCalls.push(args);
-    if (checkAttr === undefined) throw new Error("error: unknown option `source=...'");
+    if (checkAttr === "fail") throw new Error("error: unknown option `source=...'");
     const paths = input.split("\0").filter((path) => path !== "");
     const values = checkAttr(paths, args[3] ?? "");
     return new TextEncoder().encode(paths.map((path) => `${path}\0diff\0${values[path] ?? "unspecified"}\0`).join(""));
@@ -178,7 +178,12 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
 
   it("caps none at a warning, and logs why, when git cannot read the committed attributes", async () => {
     const big = `${"x".repeat(80)}\n`.repeat(7000);
-    const { gathered, logs } = await gather({ "big.txt": big }, { diff: { parsed: [binaryEntry("big.txt")] } });
+    const { gathered, logs } = await gather(
+      { "big.txt": big },
+      { diff: { parsed: [binaryEntry("big.txt")] } },
+      undefined,
+      "fail",
+    );
     expect(gathered.binaryTextUnread).toEqual(["big.txt"]);
     expect("binaryTextUnreadAtMostWarn" in gathered).toBe(false);
     expect(logs.some((line) => line.includes("could not read the committed attributes"))).toBe(true);
@@ -333,5 +338,43 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
     );
     expect(asked).toEqual(["../deploy.txt"]);
     expect(gathered.binaryTextUnreadAtMostWarn).toEqual(["deploy.txt"]);
+  });
+
+  it("judges every unmarked non-text file by its committed copy when git cannot read the attributes", async () => {
+    const { gathered, calls, logs } = await gather(
+      { "notes.pdf": "plain text\n", "logo.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]) },
+      { diff: { parsed: [binaryEntry("notes.pdf"), binaryEntry("logo.png")] } },
+      async function* () {
+        yield TEXT_DIFF.replaceAll("notes.txt", "notes.pdf");
+      },
+      "fail",
+    );
+    expect(calls[0]).toContain(":(top,literal)notes.pdf");
+    expect(calls[0], "a NUL byte in its first 8,000 bytes").not.toContain(":(top,literal)logo.png");
+    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.pdf"]);
+    expect("binaryTextUnread" in gathered).toBe(false);
+    expect(logs.some((line) => line.includes("judged by its committed copy"))).toBe(true);
+  });
+
+  it("names a non-text file renamed from a path git cannot be given safely", async () => {
+    const renamed = { ...binaryEntry("notes.pdf"), oldPath: "a\tb.txt", status: "renamed" as const };
+    const { gathered, calls } = await gather({ "notes.pdf": "plain text\n" }, { diff: { parsed: [renamed] } });
+    expect(calls).toEqual([]);
+    expect(gathered.binaryTextUnread).toEqual(["notes.pdf"]);
+  });
+
+  it("leaves a marked non-text file too large to read alone when its first 8,000 bytes hold a NUL byte", async () => {
+    const photo = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]), Buffer.alloc(600_000, 0x41)]);
+    const text = Buffer.from(`${"x".repeat(80)}\n`.repeat(7000));
+    const { gathered } = await gather(
+      { "photo.png": photo, "notes.pdf": text },
+      { diff: { parsed: [binaryEntry("photo.png"), binaryEntry("notes.pdf")] } },
+      undefined,
+      (paths, source) =>
+        Object.fromEntries(paths.map((path) => [path, source === `--source=${HEAD_OID}` ? "unset" : "unspecified"])),
+    );
+    // The real image is binary by its content; the text file is named, at its full severity.
+    expect(gathered.binaryTextUnread).toEqual(["notes.pdf"]);
+    expect("binaryTextUnreadAtMostWarn" in gathered).toBe(false);
   });
 });

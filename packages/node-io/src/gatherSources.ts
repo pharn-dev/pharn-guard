@@ -271,25 +271,35 @@ async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesO
   const commits = "unresolved" in resolved ? undefined : resolved;
   // A file with a known non-text extension is read only when the pull request's own attributes hid it: an attribute at
   // HEAD marks it, or the path it was renamed from, and the merge base's attributes do not mark it. Any other such file
-  // is the image, archive or document its name says, as on a run without this read. One whose path cannot be given to
-  // git safely is named.
-  const unsafeNonText = nonText.filter((path) => isUnsafeTestSourcePath(path));
-  const safeNonText = nonText.filter((path) => !isUnsafeTestSourcePath(path));
+  // is the image, archive or document its name says, as on a run without this read. When git cannot read the attributes
+  // (before 2.40), every such file the merge base does not mark is judged by its committed copy instead, so an old git
+  // does not let an attribute hide one. One whose path, or the path it was renamed from, cannot be given to git safely is
+  // named.
+  const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
+  const unsafeNonText = nonText.filter((path) => {
+    const old = oldPathOf.get(path);
+    return isUnsafeTestSourcePath(path) || (old !== undefined && old !== path && isUnsafeTestSourcePath(old));
+  });
+  const safeNonText = nonText.filter((path) => !unsafeNonText.includes(path));
   const nonTextRead: string[] = [];
+  let attributesKnown = true;
   if (safeNonText.length > 0 && commits !== undefined) {
-    const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
     const olds = safeNonText.flatMap((path) => {
       const old = oldPathOf.get(path);
-      return old === undefined || old === path || isUnsafeTestSourcePath(old) ? [] : [old];
+      return old === undefined || old === path ? [] : [old];
     });
     const [atHead, atBase] = await Promise.all([
-      markedBinaryAt(deps, options, commits.head, [...safeNonText, ...olds]).then((paths) => new Set(paths)),
-      markedBinaryAt(deps, options, commits.mergeBase, safeNonText).then((paths) => new Set(paths)),
+      markedBinaryAt(deps, options, commits.head, [...safeNonText, ...olds]),
+      markedBinaryAt(deps, options, commits.mergeBase, safeNonText),
     ]);
+    const head = atHead === null ? null : new Set(atHead);
+    const base = new Set(atBase ?? []);
+    attributesKnown = head !== null;
     for (const path of safeNonText) {
+      if (base.has(path)) continue;
       const old = oldPathOf.get(path);
-      const marked = atHead.has(path) || (old !== undefined && old !== path && atHead.has(old));
-      if (marked && !atBase.has(path)) nonTextRead.push(path);
+      const marked = head === null || head.has(path) || (old !== undefined && old !== path && head.has(old));
+      if (marked) nonTextRead.push(path);
     }
   }
   if (textual.length === 0 && nonTextRead.length === 0 && unsafeNonText.length === 0) return {};
@@ -301,7 +311,7 @@ async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesO
     const marked =
       commits === undefined || candidates.length === 0
         ? []
-        : await markedBinaryAt(deps, options, commits.mergeBase, candidates);
+        : ((await markedBinaryAt(deps, options, commits.mergeBase, candidates)) ?? []);
     return { unread: sorted, ...(marked.length === 0 ? {} : { unreadAtMostWarn: marked }) };
   };
   const selected = [...textual, ...nonTextRead];
@@ -313,10 +323,24 @@ async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesO
     select: () => ({ base: [], head: textual, beside: nonTextRead }),
     decode: gitTextOrNull,
   });
-  if ("unavailable" in sources.head) return unreadOf(selected);
+  if ("unavailable" in sources.head) return unreadOf(attributesKnown ? selected : textual);
   for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
   const verified = new Set(sources.head.files.map((file) => file.path));
   const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
+  // A non-text file too large to read is binary when the first 8,000 bytes of its committed copy hold a NUL byte, as git
+  // would judge it with no attribute: a real image is then left alone. With unknown attributes, one past the read's
+  // budget is left alone too, since nothing says an attribute hid it.
+  const nonTextSet = new Set(nonTextRead);
+  let sniffed = 0;
+  for (const drop of sources.head.dropped) {
+    if (!nonTextSet.has(drop.path) || binary.has(drop.path)) continue;
+    if (drop.reason === "too-large" && commits !== undefined && sniffed < MAX_NON_TEXT_SNIFFS) {
+      sniffed++;
+      if ((await headCopyStartsBinary(deps, commits.head, drop.path)) === true) binary.add(drop.path);
+    } else if (!attributesKnown && BUDGET_DROP_REASONS.has(drop.reason)) {
+      binary.add(drop.path);
+    }
+  }
   const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
   const diffPaths = new Set<string>();
   for (const file of diff.parsed) {
@@ -344,6 +368,27 @@ async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesO
   }
 }
 
+/** The most non-text files too large to read whose first bytes `gatherBinaryText` checks for a NUL byte, one git call each. */
+const MAX_NON_TEXT_SNIFFS = 32;
+
+/**
+ * Whether the committed copy of `path` at `head` holds a NUL byte in its first 8,000 bytes (git's own test for binary
+ * content), read with one `git cat-file --batch`; null when it could not be read (git failed, or the blob is past the
+ * batch reader's buffer), and the caller then names the file.
+ */
+async function headCopyStartsBinary(deps: GatherSourcesDeps, head: string, path: string): Promise<boolean | null> {
+  try {
+    const out = await deps.gitBatch(["cat-file", "--batch"], `${head}:${path}\n`);
+    const end = out.indexOf(0x0a);
+    if (end < 0) return null;
+    const header = new TextDecoder().decode(out.subarray(0, end));
+    if (!/^[0-9a-f]{40,64} blob \d+$/.test(header)) return null;
+    return out.subarray(end + 1, end + 1 + GIT_BINARY_SNIFF_BYTES).includes(0);
+  } catch {
+    return null;
+  }
+}
+
 /** The way from git's working directory up to the top of the repository (`../` per level), or null when unknown. */
 async function topPrefix(deps: GatherSourcesDeps): Promise<string | null> {
   try {
@@ -358,19 +403,19 @@ async function topPrefix(deps: GatherSourcesDeps): Promise<string | null> {
  * Which of `paths` (sorted) the committed attributes of `commit` mark binary (`-diff`, or the `binary` macro), asked of
  * `git check-attr --source=<commit>` so git applies its own rules, every `.gitattributes` of that tree included, and no
  * file of the checkout counts. Paths are given from the top of the repository, so a run from a subdirectory asks about
- * the same files. Empty (every path keeps its full severity, and no non-text file is read) when git cannot answer, as
- * git before 2.40 cannot: fail closed.
+ * the same files. Null when git cannot answer, as git before 2.40 cannot: every caller then fails closed (no path is
+ * lowered to a warning, and a file with a non-text extension is judged by its content).
  */
 async function markedBinaryAt(
   deps: GatherSourcesDeps,
   options: GatherSourcesOptions,
   commit: string,
   paths: readonly string[],
-): Promise<string[]> {
+): Promise<string[] | null> {
   const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
   if (safe.length === 0) return [];
   try {
-    if (!OBJECT_ID.test(commit)) return [];
+    if (!OBJECT_ID.test(commit)) throw new Error("the commit is not a full object id");
     const prefix = await topPrefix(deps);
     if (prefix === null) throw new Error("the top of the repository could not be found");
     const out = await deps.gitBatch(
@@ -388,9 +433,9 @@ async function markedBinaryAt(
     return [...marked].sort(byCodeUnit);
   } catch (err) {
     options.log(
-      `pharn-guard: could not read the committed attributes (${firstLine(err)}): no unread binary-marked file is lowered to a warning, a file with a non-text extension is judged by its content alone, and one too large to read is not named`,
+      `pharn-guard: could not read the committed attributes (${firstLine(err)}): no unread binary-marked file is lowered to a warning, and every file with a non-text extension that the diff shows as binary is judged by its committed copy`,
     );
-    return [];
+    return null;
   }
 }
 

@@ -83,7 +83,8 @@ function buildTree(files: Record<string, BaseEntry>) {
 /**
  * `git` and `gitBatch` doubles over the files at the merge base. `git` answers `rev-parse --verify` (HEAD_OID for
  * `HEAD^{commit}`, BASE_OID for any other revision) and `merge-base` (MERGE_BASE_OID, or a failure); everything else
- * goes to `fallback`. `gitBatch` answers `<MERGE_BASE_OID>:<path>` lookups and object reads; anything else is missing.
+ * goes to `fallback`. `gitBatch` answers `<MERGE_BASE_OID>:<path>` lookups and object reads (by id or by
+ * `<revision>:<path>`); anything else is missing.
  */
 export function fakeConfigGit(options: FakeBaseOptions, fallback: (args: string[]) => Promise<string>) {
   const { objects, paths } = buildTree(options.files);
@@ -115,9 +116,13 @@ export function fakeConfigGit(options: FakeBaseOptions, fallback: (args: string[
       return Buffer.from(out.join(""), "utf8");
     }
     if (args.join(" ") === "cat-file --batch") {
-      const parts = lines.map((oid) => {
+      const parts = lines.map((line) => {
+        // Like git, `--batch` takes `<revision>:<path>` as well as an object id.
+        const at = line.indexOf(":");
+        const tree = at === -1 ? undefined : line.slice(0, at) === MERGE_BASE_OID ? paths : headTree?.paths;
+        const oid = at === -1 ? line : (tree?.get(line.slice(at + 1)) ?? line);
         const object = objects.get(oid);
-        if (object === undefined) return Buffer.from(`${oid} missing\n`, "utf8");
+        if (object === undefined) return Buffer.from(`${line} missing\n`, "utf8");
         return Buffer.concat([
           Buffer.from(`${oid} ${object.type} ${object.bytes.length}\n`, "utf8"),
           object.bytes,

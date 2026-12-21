@@ -2501,17 +2501,20 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   it marks, is scanned, while a real image, PDF or archive is not read. With no attribute, git's own diff decides, as
   before CORE-1347: a binary `logo.png` overwritten with text is shown as binary (its old copy is) and is not read or
   named. Such files have a read budget of their own (200 files, 16 MiB), so they never push a text file out; one the
-  change marks that is too large or past that budget is named as an error, so a change that adds its own `*.png binary`
-  with more than 200 icons, or with an image over 512 KiB, fails until the attribute moves to the base branch first. A
-  real PDF whose first 8,000 bytes hold no NUL byte (about a quarter of them) is a text diff to git when nothing marks
-  it, and its XMP packet can hold a U+FEFF that PI01 flags: mark `*.pdf binary` in the base branch. When the merge base already marks a text file
+  change marks that is past that budget is named as an error, so a change that adds its own `*.png binary` with more
+  than 200 icons fails until the attribute moves to the base branch first. One the change marks that is too large to
+  read is named unless the first 8,000 bytes of its committed copy hold a NUL byte, which a real image's do (32 such
+  files are checked per run; past that, each is named). A real PDF whose first 8,000 bytes hold no NUL byte (about a
+  quarter of them) is a text diff to git when nothing marks it, and so is one the change itself marks `binary`, which
+  this read then scans: its XMP packet can hold a U+FEFF that PI01 flags. Mark `*.pdf binary` in the base branch. When the merge base already marks a text file
   too large to read, it is a warning, unless more than 200 such files, or 16 MiB of them, pushed it out of the read:
   then it is an error again, so padding cannot lower it, and neither the mode nor the accept label lowers that error.
   A change that legitimately touches more than 200 base-marked text files can exempt them in an app policy
   (`injection.exempt`) or be split. The merge base is the one the run compares with: a branch cut from an old commit
   whose attributes marked a path gets that path's warning too. These lookups need git 2.40 or later
-  (`git check-attr --source`): on older git no file is lowered to a warning and no file with a non-text extension is
-  read or named. A name that cannot be
+  (`git check-attr --source`): on older git no file is lowered to a warning, and every file with a non-text extension
+  that the diff shows as binary is judged by its committed copy (a real PDF with no NUL byte early is then scanned, and
+  one past the read's budget is not named). A name that cannot be
   given to git safely (a control character, a `..` segment) is named as an error. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and

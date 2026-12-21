@@ -125,8 +125,12 @@ is not named. A file whose extension is a known non-text format (images, fonts, 
 is read only when an attribute the change carries hides it: one at `HEAD` marks it, or the path it was renamed from,
 and the merge base's attributes do not. `notes.pdf` that holds text is then scanned like any other text file, while a
 real image, PDF or archive, and one the repository already marks, is not read. These files have a read budget of their
-own, so they never push a text file out; one the change marks that is too large or past that budget is named, and one
-whose name cannot be given to git safely is always named. With no attribute, git's own diff decides, as before.
+own, so they never push a text file out; one the change marks that is too large or past that budget is named unless the
+first 8,000 bytes of its committed copy hold a NUL byte (a real image), and one whose name, or the name it was renamed
+from, cannot be given to git safely is always named. With no attribute, git's own diff decides, as before. On git before
+2.40, which cannot read attributes at a commit (`git check-attr --source`), every such file the base branch does not
+mark is judged by its committed copy instead, so an old git does not let an attribute hide one; a real PDF whose first
+8,000 bytes hold no NUL byte is then scanned as text.
 
 A file whose copy could not be read for another reason (over 512 KiB, past 200 files or 16 MiB in all, an unsafe path,
 git could not read it) or that the second diff did not show, and every such file when that diff failed, is named in

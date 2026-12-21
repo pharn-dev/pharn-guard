@@ -310,4 +310,31 @@ describe("CORE-1347: binary-marked added test/source files and hidden injection 
     const unscanned = run.report.messages.find((m) => m.code === "INJECTION_TEXT_UNSCANNED");
     expect(unscanned?.level).toBe("error");
   });
+
+  it("names a PDF-named file renamed from a name with a tab under an attribute the change adds", async () => {
+    const guide = `# Guide\n${"Plain guide text.\n".repeat(20)}`;
+    const { dir } = repository(
+      { "src/covered.ts": "export const ok = 1;\n", "a\tb.txt": guide },
+      { ".gitattributes": "a* -diff\n", "a\tb.txt": null, "notes.pdf": `${guide}${PAYLOAD}` },
+    );
+    const run = await runCli(dir);
+    expect(run.code).toBe(1);
+    expect(run.report.messages.some((m) => m.code === "INJECTION_TEXT_UNSCANNED" || m.code === "INJECTION_PI01")).toBe(
+      true,
+    );
+  });
+
+  it("leaves a real PNG over 512 KiB alone when the change adds its own *.png binary", async () => {
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]),
+      Buffer.alloc(600_000, 0x41),
+    ]);
+    const { dir } = repository(
+      { "src/covered.ts": "export const ok = 1;\n" },
+      { ".gitattributes": "*.png binary\n", "big.png": png },
+    );
+    const run = await runCli(dir);
+    expect(run.code).toBe(0);
+    expect(run.report.messages.some((m) => m.text.includes("big.png"))).toBe(false);
+  });
 });
