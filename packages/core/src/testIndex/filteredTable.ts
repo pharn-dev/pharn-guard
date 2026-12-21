@@ -1,18 +1,24 @@
 import ts from "typescript5";
-import { MAX_TEST_INDEX_DEPTH } from "./types.js";
+import { MAX_TEST_INDEX_DEPTH, type TestFilter } from "./types.js";
 
 /** Maximum expression unwrapping / method-chain steps per filtered-table check. */
 const MAX_FILTER_CHAIN_HOPS = 32;
-/** Loop calls with a named callback (`rows.filter(...).forEach(register)`) a file is read for. */
-const MAX_NAMED_LOOP_CALLS = 1000;
 /** Maximum `const` indirection hops when resolving a local filtered-table variable. */
 const MAX_FILTER_VAR_HOPS = 4;
 
 const LOOP_METHODS: ReadonlySet<string> = new Set(["forEach", "map", "flatMap"]);
 /** Constructors whose first argument is the table they iterate (`new Set(rows.filter(...))`). */
 const WRAPPING_CONSTRUCTORS: ReadonlySet<string> = new Set(["Set", "Map"]);
-/** Nodes a `flatMap` callback is searched for an empty array literal; past it the callback is not read as a filter. */
-const MAX_FLATMAP_NODES = 256;
+/** Nodes a `flatMap` callback is read for the values it returns; past it the callback is read as a filter. */
+const MAX_FLATMAP_NODES = 1024;
+/** Hops from a predicate a filter names to the same-file functions it uses (`keep` calls `big`). */
+const MAX_PREDICATE_HOPS = 4;
+/** Declaration ranges one filter carries for the predicates it names, directly or through others. */
+const MAX_PREDICATE_RANGES = 16;
+/** Nodes one declaration is read for the other declarations it uses, so nested declarations stay linear. */
+const MAX_DECLARATION_NODES = 4096;
+/** Names one declaration is read for as the other declarations it uses. */
+const MAX_DECLARATION_REFS = 64;
 
 function lineOf(sourceFile: ts.SourceFile, position: number): number {
   return sourceFile.getLineAndCharacterOfPosition(position).line + 1;
@@ -26,20 +32,54 @@ export type LineRange = readonly [number, number];
  * the empty array literal), and `ranges` are the lines whose edit changes what the table keeps (CORE-1291): the whole
  * `.filter(...)` call, conditional or empty literal, and the declaration of a same-file predicate the filter names.
  */
-export interface FilterHit {
-  line: number;
-  ranges: readonly LineRange[];
-}
+export type FilterHit = TestFilter;
 
 /** The lines of a node, from its first token to its end. */
 function rangeOf(node: ts.Node, sourceFile: ts.SourceFile): LineRange {
   return [lineOf(sourceFile, node.getStart(sourceFile)), lineOf(sourceFile, node.end)];
 }
 
-/** A file's single-bound filtered `const` tables and its single-bound predicate declarations, by name. */
+/** A single-bound same-file declaration a filter may name: its lines and the other such names it uses. */
+interface Predicate {
+  range: LineRange;
+  refs: readonly string[];
+}
+
+/** A file's single-bound filtered tables and its single-bound declarations, by name. */
 interface FileFilters {
   vars: ReadonlyMap<string, FilterHit>;
-  predicates: ReadonlyMap<string, LineRange>;
+  predicates: ReadonlyMap<string, Predicate>;
+}
+
+/**
+ * The tokens of a stretch of JS/TS source joined by single spaces, comments and whitespace left out: two stretches
+ * that give the same text differ only in layout and comments (CORE-1291, third review of #447).
+ */
+export function tokenText(text: string): string {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
+  const tokens: string[] = [];
+  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
+    tokens.push(scanner.getTokenText());
+  }
+  return tokens.join(" ");
+}
+
+/**
+ * The lines whose edit changes what a conditional table keeps: its condition, the whole of a branch that is not an
+ * array literal, and only the opening line of one that is (a row added to it keeps more, not less).
+ */
+function conditionalRanges(node: ts.ConditionalExpression, sourceFile: ts.SourceFile): LineRange[] {
+  const ranges: LineRange[] = [rangeOf(node.condition, sourceFile)];
+  for (const branch of [node.whenTrue, node.whenFalse]) {
+    const unwrapped = unwrapExpression(branch);
+    if (ts.isArrayLiteralExpression(unwrapped) && unwrapped.elements.length > 0) {
+      const line = lineOf(sourceFile, unwrapped.getStart(sourceFile));
+      ranges.push([line, line]);
+    } else {
+      ranges.push(rangeOf(branch, sourceFile));
+    }
+  }
+  return ranges;
 }
 
 /** The value of a numeric literal, or of `-` before one, else null. */
@@ -78,18 +118,32 @@ function isEmptySlice(call: ts.CallExpression): boolean {
   return to === 0 || (from >= 0 && to >= 0 && to <= from);
 }
 
-/** Whether a `flatMap` callback holds an empty array literal (`(r) => (r.on ? [r] : [])`): it can drop rows. */
+/**
+ * Whether a `flatMap` callback can drop a row: a value it returns (its expression body, or a `return` of its block body
+ * outside nested functions) is an empty array literal, or a conditional with one as a branch. `x ?? []` is a default,
+ * not a drop. Read breadth-first from the start of the body; a callback too large to read is read as dropping.
+ */
 function flatMapDrops(call: ts.CallExpression): boolean {
-  const callback = call.arguments[0];
-  if (callback === undefined) return false;
-  const pending: ts.Node[] = [callback];
-  let seen = 0;
-  while (pending.length > 0 && seen < MAX_FLATMAP_NODES) {
-    seen++;
-    const node = pending.pop() as ts.Node;
-    if (ts.isArrayLiteralExpression(node) && node.elements.length === 0) return true;
+  const callback = call.arguments[0] === undefined ? undefined : unwrapExpression(call.arguments[0]);
+  if (callback === undefined || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return false;
+  const drops = (value: ts.Expression | undefined): boolean => {
+    const pending: ts.Expression[] = value === undefined ? [] : [value];
+    for (let at = 0; at < pending.length && at < MAX_FLATMAP_NODES; at++) {
+      const current = unwrapExpression(pending[at] as ts.Expression);
+      if (ts.isArrayLiteralExpression(current) && current.elements.length === 0) return true;
+      if (ts.isConditionalExpression(current)) pending.push(current.whenTrue, current.whenFalse);
+    }
+    return false;
+  };
+  const body = callback.body;
+  if (!ts.isBlock(body)) return drops(body);
+  const queue: ts.Node[] = [body];
+  for (let at = 0; at < queue.length; at++) {
+    if (at >= MAX_FLATMAP_NODES) return true;
+    const node = queue[at] as ts.Node;
+    if (ts.isReturnStatement(node) && drops(node.expression)) return true;
     ts.forEachChild(node, (child) => {
-      pending.push(child);
+      if (!ts.isFunctionLike(child) && !ts.isClassLike(child)) queue.push(child);
     });
   }
   return false;
@@ -135,6 +189,33 @@ function isCollectionWrapper(callee: ts.Expression): boolean {
 }
 
 /**
+ * The lines of the same-file declaration a filter names and of those it uses in turn (`keep` calls `big`), up to
+ * `MAX_PREDICATE_HOPS` hops and `MAX_PREDICATE_RANGES` declarations.
+ */
+function predicateRanges(name: string, filters: FileFilters): LineRange[] {
+  const ranges: LineRange[] = [];
+  const seen = new Set<string>([name]);
+  let frontier = [name];
+  for (let hop = 0; hop <= MAX_PREDICATE_HOPS && frontier.length > 0; hop++) {
+    const next: string[] = [];
+    for (const at of frontier) {
+      const declared = filters.predicates.get(at);
+      if (declared === undefined) continue;
+      if (ranges.length >= MAX_PREDICATE_RANGES) return ranges;
+      ranges.push(declared.range);
+      for (const ref of declared.refs) {
+        if (!seen.has(ref)) {
+          seen.add(ref);
+          next.push(ref);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return ranges;
+}
+
+/**
  * A filtered or conditionally-emptied table expression, else null.
  *
  * Matches:
@@ -167,7 +248,7 @@ function filteredTableHit(
       continue;
     }
     if (ts.isConditionalExpression(current)) {
-      return { line: lineOf(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+      return { line: lineOf(sourceFile, current.getStart(sourceFile)), ranges: conditionalRanges(current, sourceFile) };
     }
     if (ts.isBinaryExpression(current)) {
       // `(cond ? null : rows) ?? []`: the left side decides; `rows ?? []` alone still reads as unfiltered.
@@ -215,10 +296,8 @@ function filteredTableHit(
         const line = lineOf(sourceFile, member.node.getStart(sourceFile));
         const ranges: LineRange[] = [[line, lineOf(sourceFile, current.end)]];
         const predicate = current.arguments[0] === undefined ? undefined : unwrapExpression(current.arguments[0]);
-        if (predicate !== undefined && ts.isIdentifier(predicate)) {
-          const declared = filters.predicates.get(predicate.text);
-          if (declared !== undefined) ranges.push(declared);
-        }
+        if (predicate !== undefined && ts.isIdentifier(predicate))
+          ranges.push(...predicateRanges(predicate.text, filters));
         return { line, ranges };
       }
       if (isCollectionWrapper(callee) && current.arguments[0] !== undefined) {
@@ -341,18 +420,33 @@ interface WalkEntry {
 }
 
 /**
+ * The names of `predicates` a declaration uses, other than its own: at most `MAX_DECLARATION_REFS`, read from at most
+ * `MAX_DECLARATION_NODES` nodes, so declarations nested in each other cost no more than that each.
+ */
+function usedNames(node: ts.Node, predicates: ReadonlyMap<string, Predicate>): string[] {
+  const own = ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node) ? node.name : undefined;
+  const found = new Set<string>();
+  const pending: ts.Node[] = [node];
+  for (let seen = 0; pending.length > 0 && found.size < MAX_DECLARATION_REFS && seen < MAX_DECLARATION_NODES; seen++) {
+    const current = pending.pop() as ts.Node;
+    if (ts.isIdentifier(current) && current !== own && predicates.has(current.text)) found.add(current.text);
+    ts.forEachChild(current, (child) => {
+      pending.push(child);
+    });
+  }
+  return [...found];
+}
+
+/**
  * Same-file `const` variables bound exactly once whose initializer is a filtered table (up to 4 hops, e.g.
  * `const active = rows.filter(...); const mapped = active.map(...);`; a `let` or `var` too), the same-file variable
- * and function declarations bound exactly once, as the predicates a filter may name, and the single-bound functions a
- * loop over a filtered table calls by name (`rows.filter(...).forEach(register)`). Returns `"too-deep"` if the tree exceeds
+ * and function declarations bound exactly once, as the predicates a filter may name, each with the other such names it
+ * uses. Returns `"too-deep"` if the tree exceeds
  * `MAX_TEST_INDEX_DEPTH`. Iterative and linear in file size.
  */
-function readFileFilters(
-  sourceFile: ts.SourceFile,
-): (FileFilters & { callbacks: ReadonlyMap<ts.Node, FilterHit> }) | "too-deep" {
+function readFileFilters(sourceFile: ts.SourceFile): FileFilters | "too-deep" {
   const candidates = new Map<string, ts.Expression>();
   const declarations = new Map<string, ts.Node>();
-  const loopCalls: Array<{ receiver: ts.Expression; name: string }> = [];
   const counts = new Map<string, number>();
   const bind = (name: ts.Node | undefined): void => {
     if (name === undefined || !ts.isIdentifier(name)) return;
@@ -384,14 +478,6 @@ function readFileFilters(
     }
     if (ts.isFunctionDeclaration(node) && node.name !== undefined && node.body !== undefined) {
       declarations.set(node.name.text, node);
-    }
-    if (ts.isCallExpression(node) && loopCalls.length < MAX_NAMED_LOOP_CALLS) {
-      const member = accessMember(unwrapExpression(node.expression));
-      if (member !== null && LOOP_METHODS.has(member.name)) {
-        const named = node.arguments.find((argument) => ts.isIdentifier(unwrapExpression(argument)));
-        if (named !== undefined)
-          loopCalls.push({ receiver: member.receiver, name: (unwrapExpression(named) as ts.Identifier).text });
-      }
     }
     if (
       ts.isVariableDeclaration(node) ||
@@ -435,9 +521,14 @@ function readFileFilters(
     }
   }
 
-  const predicates = new Map<string, LineRange>();
+  const predicates = new Map<string, Predicate>();
   for (const [name, node] of declarations) {
-    if (counts.get(name) === 1) predicates.set(name, rangeOf(node, sourceFile));
+    if (counts.get(name) !== 1) continue;
+    predicates.set(name, { range: rangeOf(node, sourceFile), refs: [] });
+  }
+  for (const [name, node] of declarations) {
+    const predicate = predicates.get(name);
+    if (predicate !== undefined) predicate.refs = usedNames(node, predicates);
   }
   const singleBound = new Map<string, ts.Expression>();
   for (const [name, init] of candidates) {
@@ -456,22 +547,7 @@ function readFileFilters(
     }
     if (!added) break;
   }
-  // `rows.filter(...).forEach(register)`: the single-bound function `register` names runs once per kept row.
-  const callbacks = new Map<ts.Node, FilterHit>();
-  const filters = { vars: resolved, predicates };
-  for (const { receiver, name } of loopCalls) {
-    const declaration = counts.get(name) === 1 ? declarations.get(name) : undefined;
-    if (declaration === undefined) continue;
-    const fn = ts.isVariableDeclaration(declaration)
-      ? declaration.initializer === undefined
-        ? undefined
-        : unwrapExpression(declaration.initializer)
-      : declaration;
-    if (fn === undefined || !ts.isFunctionLike(fn) || callbacks.has(fn)) continue;
-    const hit = filteredTableHit(receiver, sourceFile, filters);
-    if (hit !== null) callbacks.set(fn, hit);
-  }
-  return { ...filters, callbacks };
+  return { vars: resolved, predicates };
 }
 
 /** One file's filtered-table reads. Each expression is read once: a repeated read is served from a cache. */
@@ -482,8 +558,6 @@ export interface FilterReader {
   loopCall(node: ts.CallExpression): { hit: FilterHit; args: readonly ts.Expression[] } | null;
   /** A classic `for` loop bounded by `<filtered>.length`, or whose condition is constantly false: the filter, else null. */
   forStatement(node: ts.ForStatement): FilterHit | null;
-  /** A single-bound function a loop over a filtered table calls by name (`.forEach(register)`): that filter, else null. */
-  callback(node: ts.Node): FilterHit | null;
 }
 
 /**
@@ -512,6 +586,5 @@ export function createFilterReader(sourceFile: ts.SourceFile): FilterReader | "t
         line: lineOf(sourceFile, cond.getStart(sourceFile)),
         ranges: [rangeOf(node.initializer ?? cond, sourceFile), rangeOf(cond, sourceFile)],
       })),
-    callback: (node) => filters.callbacks.get(node) ?? null,
   };
 }

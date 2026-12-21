@@ -75,13 +75,20 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `for` loops that never run, single-bound `let` tables and named callbacks of a filtered `.forEach`, and a `while`
   loop around a test is a guard like an `if`. A new test added to a filtered loop the change left alone is no longer
   reported (`fixtures/test-integrity/TI03/warn-moved-into-filtered-loop/`, `warn-filter-predicate-line/`,
-  `warn-filtered-loop-skipif-base/`, `pass-new-test-in-existing-filtered-loop/`).
+  `warn-filtered-loop-skipif-base/`, `pass-new-test-in-existing-filtered-loop/`). A filter edit that only changes
+  comments or layout, or adds a row to a ternary table, is not reported; a test moved from one filtered loop into
+  another, a predicate edited up to four calls away, a test in a function a filtered loop calls by name, and an `if`
+  added inside an existing `if` or `while` are; the tests of one loop share its filter data, so a file with many
+  nested loops no longer costs memory per test (`filtered-forms/`, `unfiltered-forms/`, `warn-moved-between-filtered-loops/`,
+  `warn-predicate-two-hops/`, `warn-if-inside-existing-if/`, `pass-filter-predicate-comment/`).
 - TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json`, each against the base copy of
   the same role (the first, which `node --run` runs, and the last, which npm and pnpm run), so a weakening of either is
   not hidden behind the other, and TI11 declines to resolve scripts from a `package.json`
   with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses"). TI10 also
-  reports a `pretest` or `posttest` emptied to `""`, `null`, `true`, `:` or `exit 0` as removed, and no longer reports
-  removing one that ran nothing (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`).
+  reports a `pretest` or `posttest` that now runs nothing (`""`, `null`, `true;`, `exit`, `exit 0 # x`, `echo skipped`)
+  or can no longer fail (`pnpm lint || true`) as removed, and no longer reports removing one that ran nothing or whose
+  commands moved into the `test` script (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`,
+  `pass-pretest-moved-into-test/`).
 
 ## [0.17.0] - 2026-12-20
 

@@ -50,9 +50,8 @@ function buildBlocks(text: string, walked: WalkResult): TestBlock[] {
       guards: d.guards,
       ...(d.guarded === null ? {} : { guarded: d.guarded }),
       ...(d.filteredLoops === null ? {} : { filteredLoops: d.filteredLoops }),
-      ...(d.filterRanges === null
-        ? {}
-        : { filterRanges: d.filterRanges.map(([from, to]): [number, number] => [from, to]) }),
+      ...(d.filters === null ? {} : { filters: d.filters }),
+      ...(d.guardDepth === 0 ? {} : { guardDepth: d.guardDepth }),
       ...(d.emptyTable ? { emptyTable: true as const } : {}),
       ...(d.bodySkip === null ? {} : { bodySkip: d.bodySkip }),
     };

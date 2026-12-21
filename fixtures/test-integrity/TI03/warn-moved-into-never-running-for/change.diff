@@ -1,0 +1,15 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -9 +8,0 @@ for (let i = 0; i < 0; i++) {
+-}
+@@ -11 +9,0 @@ for (let i = 0; i < 0; i++) {
+-for (const r of rows.filter((x) => x.on)) {
+@@ -13 +11 @@ for (const r of rows.filter((x) => x.on)) {
+-    expect(r.on).toBe(true);
++    expect(rows[0]?.on).toBe(true);
+@@ -15,0 +14,3 @@ for (const r of rows.filter((x) => x.on)) {
++
++for (const r of rows.filter((x) => x.on)) {
++}

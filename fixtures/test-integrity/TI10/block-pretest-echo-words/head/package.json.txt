@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "pretest": "echo skipped",
+    "test": "vitest run"
+  }
+}

@@ -29288,9 +29288,34 @@ function copiesOf(scripts, key) {
   }
   return copies;
 }
-var NOOP_HOOKS = /* @__PURE__ */ new Set(["", "true", ":", "exit 0"]);
+var NOOP_HOOKS = /* @__PURE__ */ new Set(["", "true", ":", "exit", "exit 0"]);
+var PRINT_ONLY = /* @__PURE__ */ new Set(["echo", "printf"]);
+var HOOK_WEAKENING = ["or-true", "echo", "exit-0", "status-lost"];
+function hookCommands(value) {
+  return value.split(/;|&&|\n/).map(
+    (command) => command.replace(/(^|\s)#.*$/, "").trim().replace(/\s+/g, " ")
+  ).filter((command) => command !== "");
+}
 function isNoopHook(value) {
-  return value === void 0 || NOOP_HOOKS.has(value.trim());
+  if (value === void 0) return true;
+  return hookCommands(value).every(
+    (command) => NOOP_HOOKS.has(command) || PRINT_ONLY.has(command.split(" ")[0])
+  );
+}
+function hookWeakened(base, head) {
+  const before = scanKinds(base);
+  const now = scanKinds(head);
+  return HOOK_WEAKENING.some((kind) => reported(kind, now, before));
+}
+function hookMovedIntoTest(hook2, test2) {
+  if (test2 === void 0) return false;
+  const commands = new Set(hookCommands(test2));
+  const moved = hookCommands(hook2);
+  return moved.length > 0 && moved.every((command) => commands.has(command));
+}
+function hookLost(base, head, headTest) {
+  if (head !== void 0 && !isNoopHook(head)) return hookWeakened(base, head);
+  return !hookMovedIntoTest(base, headTest);
 }
 function scriptsObjectFindings(base, head, noTestFiles, tests2) {
   const found2 = /* @__PURE__ */ new Map();
@@ -29324,9 +29349,10 @@ function scriptsObjectFindings(base, head, noTestFiles, tests2) {
     });
   }
   for (const key of ["pretest", "posttest"]) {
-    if (isNoopHook(base.values.get(key))) continue;
-    if (!head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
-    else if (isNoopHook(head.values.get(key))) add(head.lines.get(key) ?? null, "hook-removed");
+    const was = base.values.get(key);
+    if (was === void 0 || isNoopHook(was)) continue;
+    if (!hookLost(was, head.values.get(key), head.values.get("test"))) continue;
+    add(head.lines.has(key) ? head.lines.get(key) ?? null : base.lines.get(key) ?? null, "hook-removed");
   }
   return [...found2.values()];
 }
@@ -29335,7 +29361,8 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
   const removedKinds = /* @__PURE__ */ new Map();
   const removedCoverage = /* @__PURE__ */ new Map();
   const removedHooks = [];
-  const addedKeys = /* @__PURE__ */ new Set();
+  const addedHooks = /* @__PURE__ */ new Map();
+  const addedTests = [];
   const found2 = [];
   for (const hunk of hunks) {
     for (const entry of hunk.removed) {
@@ -29357,7 +29384,7 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
           removedCoverage.set(script.key, readings);
         }
       } else if ((script.key === "pretest" || script.key === "posttest") && !isNoopHook(script.value)) {
-        removedHooks.push({ key: script.key, line: entry.line });
+        removedHooks.push({ key: script.key, line: entry.line, value: script.value });
       }
     }
   }
@@ -29365,10 +29392,11 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
     for (const entry of hunk.added) {
       const script = parseScriptLine(entry.text);
       if (script === null) continue;
-      if (!((script.key === "pretest" || script.key === "posttest") && isNoopHook(script.value))) {
-        addedKeys.add(script.key);
+      if (script.key === "pretest" || script.key === "posttest") {
+        addedHooks.set(script.key, { line: entry.line, value: script.value });
       }
       if (!script.key.startsWith("test")) continue;
+      if (script.key === "test") addedTests.push(script.value);
       const before = removedKinds.get(script.key);
       const readings = kindsOf(script.value, tests2, before !== void 0);
       for (const kind of readings.now) {
@@ -29386,7 +29414,10 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
     }
   }
   for (const hook2 of removedHooks) {
-    if (!addedKeys.has(hook2.key)) found2.push({ line: hook2.line, kind: "hook-removed" });
+    const readded = addedHooks.get(hook2.key);
+    const test2 = addedTests.find((value) => hookMovedIntoTest(hook2.value, value));
+    if (!hookLost(hook2.value, readded?.value, test2)) continue;
+    found2.push({ line: readded === void 0 ? hook2.line : readded.line, kind: "hook-removed" });
   }
   return found2;
 }
@@ -46424,16 +46455,40 @@ function isLiteralFalse(expression) {
 
 // ../core/src/testIndex/filteredTable.ts
 var MAX_FILTER_CHAIN_HOPS = 32;
-var MAX_NAMED_LOOP_CALLS = 1e3;
 var MAX_FILTER_VAR_HOPS = 4;
 var LOOP_METHODS = /* @__PURE__ */ new Set(["forEach", "map", "flatMap"]);
 var WRAPPING_CONSTRUCTORS = /* @__PURE__ */ new Set(["Set", "Map"]);
-var MAX_FLATMAP_NODES = 256;
+var MAX_FLATMAP_NODES = 1024;
+var MAX_PREDICATE_HOPS = 4;
+var MAX_PREDICATE_RANGES = 16;
+var MAX_DECLARATION_NODES = 4096;
+var MAX_DECLARATION_REFS = 64;
 function lineOf2(sourceFile, position) {
   return sourceFile.getLineAndCharacterOfPosition(position).line + 1;
 }
 function rangeOf(node, sourceFile) {
   return [lineOf2(sourceFile, node.getStart(sourceFile)), lineOf2(sourceFile, node.end)];
+}
+function tokenText(text) {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
+  const tokens2 = [];
+  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
+    tokens2.push(scanner.getTokenText());
+  }
+  return tokens2.join(" ");
+}
+function conditionalRanges(node, sourceFile) {
+  const ranges = [rangeOf(node.condition, sourceFile)];
+  for (const branch of [node.whenTrue, node.whenFalse]) {
+    const unwrapped = unwrapExpression(branch);
+    if (ts.isArrayLiteralExpression(unwrapped) && unwrapped.elements.length > 0) {
+      const line = lineOf2(sourceFile, unwrapped.getStart(sourceFile));
+      ranges.push([line, line]);
+    } else {
+      ranges.push(rangeOf(branch, sourceFile));
+    }
+  }
+  return ranges;
 }
 function numberOf(expr) {
   const unwrapped = unwrapExpression(expr);
@@ -46458,16 +46513,26 @@ function isEmptySlice(call) {
   return to === 0 || from >= 0 && to >= 0 && to <= from;
 }
 function flatMapDrops(call) {
-  const callback = call.arguments[0];
-  if (callback === void 0) return false;
-  const pending = [callback];
-  let seen = 0;
-  while (pending.length > 0 && seen < MAX_FLATMAP_NODES) {
-    seen++;
-    const node = pending.pop();
-    if (ts.isArrayLiteralExpression(node) && node.elements.length === 0) return true;
+  const callback = call.arguments[0] === void 0 ? void 0 : unwrapExpression(call.arguments[0]);
+  if (callback === void 0 || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return false;
+  const drops = (value) => {
+    const pending = value === void 0 ? [] : [value];
+    for (let at = 0; at < pending.length && at < MAX_FLATMAP_NODES; at++) {
+      const current = unwrapExpression(pending[at]);
+      if (ts.isArrayLiteralExpression(current) && current.elements.length === 0) return true;
+      if (ts.isConditionalExpression(current)) pending.push(current.whenTrue, current.whenFalse);
+    }
+    return false;
+  };
+  const body = callback.body;
+  if (!ts.isBlock(body)) return drops(body);
+  const queue = [body];
+  for (let at = 0; at < queue.length; at++) {
+    if (at >= MAX_FLATMAP_NODES) return true;
+    const node = queue[at];
+    if (ts.isReturnStatement(node) && drops(node.expression)) return true;
     ts.forEachChild(node, (child) => {
-      pending.push(child);
+      if (!ts.isFunctionLike(child) && !ts.isClassLike(child)) queue.push(child);
     });
   }
   return false;
@@ -46502,6 +46567,28 @@ function isCollectionWrapper(callee) {
   if (root === "Object") return member === "values" || member === "entries" || member === "keys";
   return false;
 }
+function predicateRanges(name, filters) {
+  const ranges = [];
+  const seen = /* @__PURE__ */ new Set([name]);
+  let frontier = [name];
+  for (let hop = 0; hop <= MAX_PREDICATE_HOPS && frontier.length > 0; hop++) {
+    const next = [];
+    for (const at of frontier) {
+      const declared = filters.predicates.get(at);
+      if (declared === void 0) continue;
+      if (ranges.length >= MAX_PREDICATE_RANGES) return ranges;
+      ranges.push(declared.range);
+      for (const ref of declared.refs) {
+        if (!seen.has(ref)) {
+          seen.add(ref);
+          next.push(ref);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return ranges;
+}
 function filteredTableHit(expr, sourceFile, filters) {
   if (expr === void 0) return null;
   const pending = [expr];
@@ -46515,7 +46602,7 @@ function filteredTableHit(expr, sourceFile, filters) {
       continue;
     }
     if (ts.isConditionalExpression(current)) {
-      return { line: lineOf2(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+      return { line: lineOf2(sourceFile, current.getStart(sourceFile)), ranges: conditionalRanges(current, sourceFile) };
     }
     if (ts.isBinaryExpression(current)) {
       const op = current.operatorToken.kind;
@@ -46551,10 +46638,8 @@ function filteredTableHit(expr, sourceFile, filters) {
         const line = lineOf2(sourceFile, member.node.getStart(sourceFile));
         const ranges = [[line, lineOf2(sourceFile, current.end)]];
         const predicate = current.arguments[0] === void 0 ? void 0 : unwrapExpression(current.arguments[0]);
-        if (predicate !== void 0 && ts.isIdentifier(predicate)) {
-          const declared = filters.predicates.get(predicate.text);
-          if (declared !== void 0) ranges.push(declared);
-        }
+        if (predicate !== void 0 && ts.isIdentifier(predicate))
+          ranges.push(...predicateRanges(predicate.text, filters));
         return { line, ranges };
       }
       if (isCollectionWrapper(callee) && current.arguments[0] !== void 0) {
@@ -46637,10 +46722,22 @@ function forStatementFilter(node, table, constantHit) {
 function isAssignmentOperator2(kind) {
   return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
 }
+function usedNames(node, predicates) {
+  const own = ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node) ? node.name : void 0;
+  const found2 = /* @__PURE__ */ new Set();
+  const pending = [node];
+  for (let seen = 0; pending.length > 0 && found2.size < MAX_DECLARATION_REFS && seen < MAX_DECLARATION_NODES; seen++) {
+    const current = pending.pop();
+    if (ts.isIdentifier(current) && current !== own && predicates.has(current.text)) found2.add(current.text);
+    ts.forEachChild(current, (child) => {
+      pending.push(child);
+    });
+  }
+  return [...found2];
+}
 function readFileFilters(sourceFile) {
   const candidates = /* @__PURE__ */ new Map();
   const declarations = /* @__PURE__ */ new Map();
-  const loopCalls = [];
   const counts2 = /* @__PURE__ */ new Map();
   const bind2 = (name) => {
     if (name === void 0 || !ts.isIdentifier(name)) return;
@@ -46670,14 +46767,6 @@ function readFileFilters(sourceFile) {
     if (ts.isFunctionDeclaration(node) && node.name !== void 0 && node.body !== void 0) {
       declarations.set(node.name.text, node);
     }
-    if (ts.isCallExpression(node) && loopCalls.length < MAX_NAMED_LOOP_CALLS) {
-      const member = accessMember(unwrapExpression(node.expression));
-      if (member !== null && LOOP_METHODS.has(member.name)) {
-        const named = node.arguments.find((argument) => ts.isIdentifier(unwrapExpression(argument)));
-        if (named !== void 0)
-          loopCalls.push({ receiver: member.receiver, name: unwrapExpression(named).text });
-      }
-    }
     if (ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) || ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) {
       bind2(node.name);
     } else if (ts.isBinaryExpression(node)) {
@@ -46706,7 +46795,12 @@ function readFileFilters(sourceFile) {
   }
   const predicates = /* @__PURE__ */ new Map();
   for (const [name, node] of declarations) {
-    if (counts2.get(name) === 1) predicates.set(name, rangeOf(node, sourceFile));
+    if (counts2.get(name) !== 1) continue;
+    predicates.set(name, { range: rangeOf(node, sourceFile), refs: [] });
+  }
+  for (const [name, node] of declarations) {
+    const predicate = predicates.get(name);
+    if (predicate !== void 0) predicate.refs = usedNames(node, predicates);
   }
   const singleBound = /* @__PURE__ */ new Map();
   for (const [name, init] of candidates) {
@@ -46725,17 +46819,7 @@ function readFileFilters(sourceFile) {
     }
     if (!added) break;
   }
-  const callbacks = /* @__PURE__ */ new Map();
-  const filters = { vars: resolved, predicates };
-  for (const { receiver, name } of loopCalls) {
-    const declaration = counts2.get(name) === 1 ? declarations.get(name) : void 0;
-    if (declaration === void 0) continue;
-    const fn = ts.isVariableDeclaration(declaration) ? declaration.initializer === void 0 ? void 0 : unwrapExpression(declaration.initializer) : declaration;
-    if (fn === void 0 || !ts.isFunctionLike(fn) || callbacks.has(fn)) continue;
-    const hit = filteredTableHit(receiver, sourceFile, filters);
-    if (hit !== null) callbacks.set(fn, hit);
-  }
-  return { ...filters, callbacks };
+  return { vars: resolved, predicates };
 }
 function createFilterReader(sourceFile) {
   const filters = readFileFilters(sourceFile);
@@ -46756,8 +46840,7 @@ function createFilterReader(sourceFile) {
     forStatement: (node) => forStatementFilter(node, table, (cond) => ({
       line: lineOf2(sourceFile, cond.getStart(sourceFile)),
       ranges: [rangeOf(node.initializer ?? cond, sourceFile), rangeOf(cond, sourceFile)]
-    })),
-    callback: (node) => filters.callbacks.get(node) ?? null
+    }))
   };
 }
 
@@ -47323,24 +47406,50 @@ function matchSingleAssertArg(arg) {
 }
 
 // ../core/src/testIndex/walk.ts
-function extend(trail, inIf, name, filter = null) {
+function extend(trail, guard, name, filter = null) {
   const up = trail?.functions ?? null;
   const filters = trail?.filters ?? null;
   return {
-    inIf: inIf || trail?.inIf === true,
+    ifDepth: (trail?.ifDepth ?? 0) + (guard ? 1 : 0),
     filters: filter === null ? filters : { hit: filter, up: filters },
     functions: name === null ? up : { name, up }
   };
 }
 function filterLines(link2) {
   if (link2 === null) return null;
-  const lines = [];
-  const ranges = [];
-  for (let at = link2; at !== null; at = at.up) {
-    lines.push(at.hit.line);
-    ranges.push(...at.hit.ranges);
+  if (link2.flat === void 0) {
+    const pending = [];
+    for (let at = link2; at !== null && at.flat === void 0; at = at.up) pending.push(at);
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const at = pending[i];
+      const up = at.up?.flat;
+      at.flat = {
+        lines: up === void 0 ? [at.hit.line] : [...up.lines, at.hit.line],
+        filters: up === void 0 ? [at.hit] : [...up.filters, at.hit]
+      };
+    }
   }
-  return { lines: lines.reverse(), ranges };
+  return link2.flat;
+}
+function unwrapParens(expr) {
+  let current = expr;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  return current;
+}
+function stackFilters(inner, outer, memo2) {
+  let byInner = memo2.get(outer);
+  if (byInner === void 0) {
+    byInner = /* @__PURE__ */ new Map();
+    memo2.set(outer, byInner);
+  }
+  const known2 = byInner.get(inner);
+  if (known2 !== void 0) return known2;
+  const pending = [];
+  for (let at = inner; at !== null; at = at.up) pending.push(at);
+  let stacked = outer;
+  for (let i = pending.length - 1; i >= 0; i--) stacked = { hit: pending[i].hit, up: stacked };
+  byInner.set(inner, stacked);
+  return stacked;
 }
 function anyUncalled(link2, counts2) {
   const pending = [];
@@ -47391,6 +47500,7 @@ function walkTestFile(sourceFile, aliases) {
   const children = [];
   const identifierCounts = /* @__PURE__ */ new Map();
   const trails = /* @__PURE__ */ new Map();
+  const calledFrom = /* @__PURE__ */ new Map();
   for (let entry = stack.pop(); entry !== void 0; entry = stack.pop()) {
     const { node, depth, owner } = entry;
     if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
@@ -47428,8 +47538,6 @@ function walkTestFile(sourceFile, aliases) {
     if (!entry.isCallback && ts.isFunctionLike(node)) {
       const name = guardName(node);
       if (name !== null) trail = extend(trail, false, name);
-      const named = filters.callback(node);
-      if (named !== null) trail = extend(trail, false, null, named);
     }
     const ifStatement = ts.isIfStatement(node) ? node : null;
     const whileStatement = ts.isWhileStatement(node) ? node : null;
@@ -47466,7 +47574,16 @@ function walkTestFile(sourceFile, aliases) {
       if (loopCall !== null) {
         filteredCallArgs = loopCall.args;
         filteredCall = loopCall.hit;
+        const link2 = extend(trail, false, null, loopCall.hit).filters;
+        for (const argument of loopCall.args) {
+          const named = unwrapParens(argument);
+          if (ts.isIdentifier(named) && !calledFrom.has(named.text)) calledFrom.set(named.text, link2);
+        }
       }
+      const callee = unwrapParens(node.expression);
+      const around = trail?.filters ?? null;
+      if (around !== null && ts.isIdentifier(callee) && !calledFrom.has(callee.text))
+        calledFrom.set(callee.text, around);
       const parent = node.parent;
       const calleeOfCall = parent !== void 0 && ts.isCallExpression(parent) && parent.expression === node;
       const found2 = calleeOfCall ? null : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases, filters);
@@ -47501,7 +47618,8 @@ function walkTestFile(sourceFile, aliases) {
           guards: [],
           guarded: null,
           filteredLoops: null,
-          filterRanges: null,
+          filters: null,
+          guardDepth: 0,
           emptyTable: found2.emptyTable,
           bodySkip: found2.kind === "test" && callbackFunction !== null ? bodySkipLine(
             callbackFunction,
@@ -47565,11 +47683,21 @@ function walkTestFile(sourceFile, aliases) {
       });
     }
   }
+  const stacked = /* @__PURE__ */ new Map();
   for (const [draft, trail] of trails) {
-    const filtered = filterLines(trail.filters);
+    let link2 = trail.filters;
+    for (let fn = trail.functions; fn !== null; fn = fn.up) {
+      const caller = calledFrom.get(fn.name);
+      if (caller !== void 0) {
+        link2 = stackFilters(trail.filters, caller, stacked);
+        break;
+      }
+    }
+    const filtered = filterLines(link2);
     draft.filteredLoops = filtered?.lines ?? null;
-    draft.filterRanges = filtered?.ranges ?? null;
-    if (trail.inIf) draft.guarded = "if";
+    draft.filters = filtered?.filters ?? null;
+    draft.guardDepth = trail.ifDepth;
+    if (trail.ifDepth > 0) draft.guarded = "if";
     else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
       draft.guarded = "uncalled-function";
     }
@@ -47614,7 +47742,8 @@ function buildBlocks(text, walked) {
       guards: d.guards,
       ...d.guarded === null ? {} : { guarded: d.guarded },
       ...d.filteredLoops === null ? {} : { filteredLoops: d.filteredLoops },
-      ...d.filterRanges === null ? {} : { filterRanges: d.filterRanges.map(([from, to]) => [from, to]) },
+      ...d.filters === null ? {} : { filters: d.filters },
+      ...d.guardDepth === 0 ? {} : { guardDepth: d.guardDepth },
       ...d.emptyTable ? { emptyTable: true } : {},
       ...d.bodySkip === null ? {} : { bodySkip: d.bodySkip }
     };
@@ -50000,25 +50129,6 @@ function detectTI03Pairs(input) {
       findings.push({ path: file.headPath, line: siteOf(headView, file.headPath, test2, now), category });
     }
   }
-  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
-    if (pair.head.moduleSkip !== void 0 && pair.base.moduleSkip === void 0) {
-      findings.push({ path: pair.headPath, line: pair.head.moduleSkip, category: "module" });
-    }
-    const headView = view("head", pair.headPath);
-    const now = effective(headView, pair.head);
-    if (now === NONE) continue;
-    const was = effective(view("base", pair.basePath), pair.base);
-    let category = null;
-    if (now === UNCONDITIONAL && was !== UNCONDITIONAL) category = "existing";
-    else if (now === CONDITIONAL && was === NONE) category = "conditional";
-    if (category === null) continue;
-    findings.push({ path: pair.headPath, line: siteOf(headView, pair.headPath, pair.head, now), category });
-  }
-  const isAddedLine = (path, line) => {
-    const lines = added.get(path) ?? [];
-    const at = lowerBound(lines, line);
-    return at < lines.length && lines[at] === line;
-  };
   const chainOf = (fileView, test2) => {
     const chain = [test2];
     for (let at = innermost(fileView, test2); at !== -1; at = fileView.parent[at]) {
@@ -50026,25 +50136,110 @@ function detectTI03Pairs(input) {
     }
     return chain;
   };
-  const addedFilter = (path, chain) => {
-    for (const block of chain) {
-      const lines = block.filteredLoops ?? [];
-      for (let k = lines.length - 1; k >= 0; k--) {
-        if (isAddedLine(path, lines[k])) return lines[k];
-      }
+  const guardsAround = (chain) => chain.reduce((sum, block) => sum + (block.guardDepth ?? 0), 0);
+  const reportedPairs = /* @__PURE__ */ new Set();
+  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
+    if (pair.head.moduleSkip !== void 0 && pair.base.moduleSkip === void 0) {
+      findings.push({ path: pair.headPath, line: pair.head.moduleSkip, category: "module" });
     }
-    const addedHere = added.get(path) ?? [];
-    let best = null;
-    for (const block of chain) {
-      for (const [from, to] of block.filterRanges ?? []) {
-        const at = lowerBound(addedHere, from);
-        const line = addedHere[at];
-        if (line !== void 0 && line <= to && (best === null || line < best)) best = line;
-      }
+    const headView = view("head", pair.headPath);
+    const now = effective(headView, pair.head);
+    if (now === NONE) continue;
+    const baseView = view("base", pair.basePath);
+    const was = effective(baseView, pair.base);
+    let category = null;
+    if (now === UNCONDITIONAL && was !== UNCONDITIONAL) category = "existing";
+    else if (now === CONDITIONAL && was === NONE) category = "conditional";
+    else if (now === CONDITIONAL && was === CONDITIONAL && guardsAround(chainOf(headView, pair.head)) > guardsAround(chainOf(baseView, pair.base))) {
+      category = "conditional";
     }
-    return best;
+    if (category === null) continue;
+    reportedPairs.add(pair.head);
+    findings.push({ path: pair.headPath, line: siteOf(headView, pair.headPath, pair.head, now), category });
+  }
+  const isAddedLine = (path, line) => {
+    const lines = added.get(path) ?? [];
+    const at = lowerBound(lines, line);
+    return at < lines.length && lines[at] === line;
   };
-  const filterDepth = (chain) => chain.reduce((sum, block) => sum + (block.filteredLoops?.length ?? 0), 0);
+  const rangeTexts = /* @__PURE__ */ new Map();
+  const rangeText = (side, path, [from, to]) => {
+    const key = `${side}\0${path}\0${from}\0${to}`;
+    let text = rangeTexts.get(key);
+    if (text === void 0) {
+      const lines = view(side, path).lines;
+      text = lines === null ? null : tokenText(lines.slice(from - 1, to).join("\n"));
+      rangeTexts.set(key, text);
+    }
+    return text;
+  };
+  const baseBlocks = /* @__PURE__ */ new Map();
+  const addBase = (path, blocks) => {
+    const list = baseBlocks.get(path) ?? [];
+    list.push(...blocks);
+    baseBlocks.set(path, list);
+  };
+  for (const file of input.touched.pairs) addBase(file.basePath, [...file.base, ...file.baseGroups ?? []]);
+  for (const [path, list] of input.movedGroups ?? []) addBase(path, list);
+  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
+    addBase(pair.basePath, [pair.base]);
+  }
+  const baseFilterTexts = /* @__PURE__ */ new Map();
+  const knownFilters = (path) => {
+    if (path === void 0) return /* @__PURE__ */ new Set();
+    let known2 = baseFilterTexts.get(path);
+    if (known2 === void 0) {
+      const texts2 = /* @__PURE__ */ new Set();
+      const seen = /* @__PURE__ */ new Set();
+      for (const block of baseBlocks.get(path) ?? []) {
+        for (const filter of block.filters ?? []) {
+          if (seen.has(filter)) continue;
+          seen.add(filter);
+          for (const range of filter.ranges) {
+            const text = rangeText("base", path, range);
+            if (text !== null) texts2.add(text);
+          }
+        }
+      }
+      known2 = texts2;
+      baseFilterTexts.set(path, known2);
+    }
+    return known2;
+  };
+  const addedFilter = (path, basePath, chain) => {
+    const known2 = knownFilters(basePath);
+    const addedHere = added.get(path) ?? [];
+    for (const block of chain) {
+      const filters = block.filters ?? [];
+      for (let k = filters.length - 1; k >= 0; k--) {
+        const filter = filters[k];
+        let best = null;
+        let lineEdited = false;
+        for (const range of filter.ranges) {
+          const at = addedHere[lowerBound(addedHere, range[0])];
+          if (at === void 0 || at > range[1]) continue;
+          const text = rangeText("head", path, range);
+          if (text !== null && known2.has(text)) continue;
+          if (range[0] <= filter.line && filter.line <= range[1] && isAddedLine(path, filter.line)) lineEdited = true;
+          if (best === null || at < best) best = at;
+        }
+        if (lineEdited) return filter.line;
+        if (best !== null) return best;
+      }
+    }
+    return null;
+  };
+  const filterKeys = (side, path, chain) => {
+    const keys = [];
+    for (const block of chain) {
+      for (const filter of block.filters ?? []) {
+        const range = filter.ranges[0];
+        const text = range === void 0 ? null : rangeText(side, path, range);
+        keys.push(text ?? `\0${side}:${filter.line}`);
+      }
+    }
+    return keys;
+  };
   const judgedHeads = /* @__PURE__ */ new Set();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     judgedHeads.add(pair.head);
@@ -50054,7 +50249,11 @@ function detectTI03Pairs(input) {
     if (effective(view("base", pair.basePath), pair.base) === UNCONDITIONAL) continue;
     findings.push({ path: pair.headPath, line, category: "body-existing" });
   }
-  for (const file of [...input.touched.pairs, ...input.touched.added]) {
+  const touchedFiles = [
+    ...input.touched.pairs,
+    ...input.touched.added
+  ];
+  for (const file of touchedFiles) {
     const headView = view("head", file.headPath);
     for (const test2 of file.head) {
       const line = test2.bodySkip;
@@ -50062,7 +50261,7 @@ function detectTI03Pairs(input) {
         findings.push({ path: file.headPath, line, category: "body-adds" });
       }
       if (judgedHeads.has(test2) || effective(headView, test2) === UNCONDITIONAL) continue;
-      const site = addedFilter(file.headPath, chainOf(headView, test2));
+      const site = addedFilter(file.headPath, file.basePath, chainOf(headView, test2));
       if (site !== null) findings.push({ path: file.headPath, line: site, category: "conditional" });
     }
   }
@@ -50071,14 +50270,13 @@ function detectTI03Pairs(input) {
     const baseView = view("base", pair.basePath);
     const now = effective(headView, pair.head);
     const was = effective(baseView, pair.base);
-    if (now === UNCONDITIONAL || was === UNCONDITIONAL) continue;
-    if (now === CONDITIONAL && was === NONE) continue;
+    if (now === UNCONDITIONAL || was === UNCONDITIONAL || reportedPairs.has(pair.head)) continue;
     const chain = chainOf(headView, pair.head);
-    let line = addedFilter(pair.headPath, chain);
-    if (line === null && filterDepth(chain) > filterDepth(chainOf(baseView, pair.base))) {
+    let line = addedFilter(pair.headPath, pair.basePath, chain);
+    const baseKeys = new Set(filterKeys("base", pair.basePath, chainOf(baseView, pair.base)));
+    if (line === null && filterKeys("head", pair.headPath, chain).some((key) => !baseKeys.has(key))) {
       const carrier = chain.find((block) => block.filteredLoops !== void 0);
-      if (isAddedLine(pair.headPath, pair.head.line)) line = pair.head.line;
-      else if (carrier !== void 0 && isAddedLine(pair.headPath, carrier.line)) line = carrier.line;
+      line = !isAddedLine(pair.headPath, pair.head.line) && carrier !== void 0 && isAddedLine(pair.headPath, carrier.line) ? carrier.line : pair.head.line;
     }
     if (line !== null) findings.push({ path: pair.headPath, line, category: "conditional" });
   }

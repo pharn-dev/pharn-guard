@@ -192,3 +192,48 @@ describe("CORE-1291 second review of #447: a pretest hook that now runs nothing 
     expect(hookSignals("pass-noop-pretest-removed")).toEqual([]);
   });
 });
+
+describe("CORE-1291 third review of #447: a hook that can no longer fail, or that moved into test", () => {
+  /** The hook-removed signals of a TI10 fixture, read from its sources or, with `diffOnly`, from its diff lines alone. */
+  const hookSignals = (name: string, diffOnly = false) => {
+    const { base, head } = pkg(name);
+    const report = diffOnly
+      ? check({
+          version: "0.17.0",
+          coverage: { files: [] },
+          diff: { text: fixture(`test-integrity/TI10/${name}/change.diff`) },
+          threshold: null,
+          repoFiles: ["package.json", "src/math.test.ts"],
+          testIntegrityMode: { input: "block" },
+        })
+      : runPackageJsonCheck(base, head);
+    if (diffOnly) expectValidReport(report);
+    return (report.testIntegrity?.signals ?? []).filter(
+      (s) => s.id === "TI10" && s.detail.includes("before or after the tests was removed"),
+    );
+  };
+
+  it.each([
+    "block-pretest-true-semicolon",
+    "block-pretest-exit-bare",
+    "block-pretest-exit-spaced",
+    "block-pretest-exit-comment",
+    "block-pretest-echo-words",
+    "block-pretest-or-true",
+  ])("fixture %s: hook-removed blocks at the hook's line, from the sources and from the diff lines", (name) => {
+    for (const diffOnly of [false, true]) {
+      const signals = hookSignals(name, diffOnly);
+      expect(signals, diffOnly ? "diff lines" : "sources").toHaveLength(1);
+      expect(signals[0]?.severity).toBe("block");
+      expect(signals[0]?.line).toBe(3);
+    }
+  });
+
+  it.each(["pass-pretest-moved-into-test", "pass-pretest-reworded"])(
+    "fixture %s: no hook-removed, from the sources and from the diff lines",
+    (name) => {
+      expect(hookSignals(name)).toEqual([]);
+      expect(hookSignals(name, true)).toEqual([]);
+    },
+  );
+});

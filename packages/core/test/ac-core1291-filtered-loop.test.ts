@@ -1,7 +1,8 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { check } from "../src/check.js";
 import { indexTestFile } from "../src/testIndex/indexTestFile.js";
-import { fixture } from "./helpers.js";
+import { FIXTURES, fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
 
 const CONDITIONAL_DETAIL = "A conditional skip was added; the test is skipped only where its condition holds.";
@@ -156,103 +157,32 @@ describe("CORE-1291: TI03 reports tests registered in loops over filtered tables
     expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
   });
 
-  it.each([
-    [
-      "rows.filter(...).forEach",
-      "rows.filter(() => false).forEach((r) => {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n});\n",
-    ],
-    ["rows.filter(...).map", "rows.filter(() => false).map((r) => test(r.name, () => { expect(r).toBeTruthy(); }));\n"],
-    [
-      "rows.filter(...).map(...).flat() chained",
-      "for (const r of rows.filter(() => false).map((x) => x)) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "for await...of over filtered table",
-      "async function run() {\n  for await (const r of rows.filter(() => false)) {\n    test(r.name, () => { expect(r).toBeTruthy(); });\n  }\n}\nrun();\n",
-    ],
-    [
-      "for...of over filtered table wrapping describe",
-      "for (const r of rows.filter(() => false)) {\n  describe(r.name, () => {\n    test('inner', () => { expect(r).toBeTruthy(); });\n  });\n}\n",
-    ],
-    [
-      "test.each over filtered table",
-      "test.each(rows.filter(() => false))('%s', (r) => { expect(r).toBeTruthy(); });\n",
-    ],
-    ["it.for over filtered table", "it.for(rows.filter(() => false))('%s', (r) => { expect(r).toBeTruthy(); });\n"],
-    [
-      "local const holding filtered table",
-      "const active = rows.filter(() => false);\nfor (const r of active) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "classic for loop over filtered.length",
-      "const active = rows.filter(() => false);\nfor (let i = 0; i < active.length; i++) {\n  test(active[i].name, () => { expect(i).toBeGreaterThanOrEqual(0); });\n}\n",
-    ],
-    [
-      "for...of over empty array literal",
-      "for (const r of []) {\n  test('never', () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "for...of over ternary iterable",
-      "for (const r of isLinux ? rows : []) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "TypeScript cast on filtered table",
-      "for (const r of (rows.filter(() => false) as typeof rows)) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    // CORE-1291 second review of #447: the cheap ways around the first reading.
-    [
-      "conditional on the left of ??",
-      "for (const r of (isLinux ? null : rows) ?? []) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    ["empty slice", "for (const r of rows.slice(0, 0)) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n"],
-    [
-      "Set over a filtered table",
-      "for (const r of new Set(rows.filter(() => false))) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "Array.from of a zero-length object",
-      "for (const i of Array.from({ length: 0 })) {\n  test(`row ${i}`, () => { expect(i).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "flatMap used as a filter",
-      "for (const r of rows.flatMap((x) => (isLinux ? [x] : []))) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "classic for loop that never runs",
-      "for (let i = 0; i < 0; i++) {\n  test(`row ${i}`, () => { expect(i).toBe(0); });\n}\n",
-    ],
-    [
-      "single-bound let holding a filtered table",
-      "let active = rows.filter(() => false);\nfor (const r of active) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n",
-    ],
-    [
-      "named callback of a filtered forEach",
-      "function register(r: { name: string }) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\nrows.filter(() => false).forEach(register);\n",
-    ],
-  ])("detects filtered-table registration form: %s", (_label, body) => {
-    const head = `const rows = [{ name: "a" }];\n${body}`;
-    const signals = ti03Of(runCheck({ path: "src/forms.test.ts", head }));
-    expect(signals.length).toBeGreaterThanOrEqual(1);
-    expect(signals[0]?.severity).toBe("warn");
-    expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
-  });
+  /** The files of a fixture directory of filtered-table forms, each a test file a change adds. */
+  const formsIn = (dir: string) =>
+    readdirSync(`${FIXTURES}test-integrity/TI03/${dir}`)
+      .filter((name) => name.endsWith(".ts"))
+      .sort();
 
-  it("does not flag unfiltered loops, nullish-coalesced tables, or untouched existing filtered loops", () => {
-    // Unfiltered shapes in a newly added file
-    const unfiltered = [
-      "const rows = [{ name: 'a' }];",
-      "for (const r of rows) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
-      "for (const r of rows ?? []) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
-      "rows.forEach((r) => { test(r.name, () => { expect(r).toBeTruthy(); }); });",
-      "test.each(rows)('%s', (r) => { expect(r).toBeTruthy(); });",
-      "for (const r of rows.slice(1)) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
-      "for (const r of rows.flatMap((x) => [x, x])) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
-      "for (const r of new Set(rows)) { test(r.name, () => { expect(r).toBeTruthy(); }); }",
-      "for (let i = 0; i < 3; i++) { test(`row ${i}`, () => { expect(i).toBeLessThan(3); }); }",
-      "",
-    ].join("\n");
-    expect(ti03Of(runCheck({ path: "src/unfiltered.test.ts", head: unfiltered }))).toEqual([]);
+  it.each(formsIn("filtered-forms"))(
+    "fixture filtered-forms/%s: a test registered this way in a new file is a conditional skip",
+    (name) => {
+      const head = fixture(`test-integrity/TI03/filtered-forms/${name}`);
+      const signals = ti03Of(runCheck({ path: "src/forms.test.ts", head }));
+      expect(signals.length).toBeGreaterThanOrEqual(1);
+      expect(signals[0]?.severity).toBe("warn");
+      expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+    },
+  );
 
+  it.each(formsIn("unfiltered-forms"))(
+    "fixture unfiltered-forms/%s: a test registered this way in a new file gives no TI03 finding",
+    (name) => {
+      const head = fixture(`test-integrity/TI03/unfiltered-forms/${name}`);
+      expect(ti03Of(runCheck({ path: "src/unfiltered.test.ts", head }))).toEqual([]);
+    },
+  );
+
+  it("does not flag an untouched existing filtered loop in a modified file", () => {
     // Untouched existing filtered loop in a modified file where another test changed
     const base = [
       "const rows = [{ name: 'a' }];",
@@ -538,5 +468,54 @@ describe("CORE-1291 second review of #447: filtered loops around tests that alre
     expect(signals).toHaveLength(1);
     expect(signals[0]?.line).toBe(2);
     expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+  });
+});
+
+describe("CORE-1291 third review of #447: filter edits, moves between loops, nested guards", () => {
+  const ti03FromFixture = (name: string) => {
+    const base = fixture(`test-integrity/TI03/${name}/base.ts`);
+    const head = fixture(`test-integrity/TI03/${name}/head.ts`);
+    const diff = fixture(`test-integrity/TI03/${name}/change.diff`);
+    return ti03Of(runCheck({ path: "src/math.test.ts", base, head, diff }));
+  };
+
+  it.each([
+    ["warn-moved-between-filtered-loops", 15],
+    ["warn-moved-into-never-running-for", 10],
+    ["warn-predicate-two-hops", 6],
+    ["warn-if-inside-existing-while", 5],
+    ["warn-if-inside-existing-if", 5],
+  ])("fixture %s: a conditional skip at line %i", (name, line) => {
+    const signals = ti03FromFixture(name);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.line).toBe(line);
+    expect(signals[0]?.severity).toBe("warn");
+    expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
+  });
+
+  it.each(["pass-filter-predicate-comment", "pass-ternary-table-row-added", "pass-filtered-loop-reindented"])(
+    "fixture %s: an edit that leaves the filter's tokens alone, or only adds rows, gives no TI03 finding",
+    (name) => {
+      expect(ti03FromFixture(name)).toEqual([]);
+    },
+  );
+
+  it("the tests of one filtered loop share its filter arrays instead of copying them", () => {
+    const head = [
+      "const rows = [{ name: 'a', on: true }];",
+      "for (const r of rows.filter((x) => x.on)) {",
+      "  test(`${r.name} 1`, () => { expect(r.on).toBe(true); });",
+      "  test(`${r.name} 2`, () => { expect(r.on).toBe(true); });",
+      "}",
+      "",
+    ].join("\n");
+    const indexed = indexTestFile("src/share.test.ts", head);
+    expect(indexed.parsed).toBe(true);
+    if (!indexed.parsed) return;
+    const [first, second] = indexed.tests;
+    expect(first?.filteredLoops).toEqual([2]);
+    expect(first?.filters).toBeDefined();
+    expect(second?.filters).toBe(first?.filters);
+    expect(second?.filteredLoops).toBe(first?.filteredLoops);
   });
 });

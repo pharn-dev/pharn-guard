@@ -54,6 +54,18 @@ export interface TestAssertionGuard {
 }
 
 /** One `describe`, `it`, `test` or hook call of a test file. */
+/**
+ * A filtered table around a JS/TS block (CORE-1291): `line` is where TI03 reports it (the `filter` name, the
+ * conditional, the empty literal or the condition of a loop that never runs), and `ranges` are the lines (first and
+ * last, 1-based, inclusive) whose edit changes what it keeps: the `.filter(...)` call, a conditional's condition and
+ * branches (only the opening line of an array-literal branch), and the declarations of the same-file predicates it
+ * names, directly or through each other.
+ */
+export interface TestFilter {
+  line: number;
+  ranges: ReadonlyArray<readonly [number, number]>;
+}
+
 export interface TestBlock {
   kind: TestBlockKind;
   name: string;
@@ -84,14 +96,17 @@ export interface TestBlock {
    * included, outermost first. Kept apart from `guarded`: TI03 reports a filtered table only where one of these lines
    * is added, so a filtered loop that was already at the merge base never hides an `if` added later. Absent when none.
    */
-  filteredLoops?: number[];
+  filteredLoops?: readonly number[];
   /**
-   * JS/TS only (CORE-1291): the line ranges (first and last 1-based line, inclusive) whose edit changes one of the
-   * filters of `filteredLoops`: each whole `.filter(...)` call, conditional or empty iterable, and the declaration of a
-   * same-file predicate a filter names (`rows.filter(keep)`). TI03 reports a narrowed filter at an added line in one
-   * of them. Absent when `filteredLoops` is.
+   * JS/TS only (CORE-1291): the filters of `filteredLoops`, in the same order, each with the line ranges whose edit
+   * changes it (`TestFilter`). Shared between the blocks of one loop, not copied. Absent when `filteredLoops` is.
    */
-  filterRanges?: Array<[number, number]>;
+  filters?: readonly TestFilter[];
+  /**
+   * JS/TS only: how many `if` statements and `while` loops sit between the block and its owner, when `guarded` is
+   * `"if"` (CORE-1291, third review of #447: an `if` added inside an existing one is a guard the test gains).
+   */
+  guardDepth?: number;
   /**
    * Present, and `true`, when the block's `.each` or `.for` table is an empty array literal: it declares no test. The
    * Python index sets it for a `parametrize` decorator whose argument values are an empty list or tuple literal.

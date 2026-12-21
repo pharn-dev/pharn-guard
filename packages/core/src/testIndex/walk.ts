@@ -4,7 +4,7 @@ import { blockCall } from "./blocks.js";
 import { bodySkipLine } from "./bodySkip.js";
 import type { ConstAlias } from "./constAliases.js";
 import { isLiteralFalse } from "./falseCondition.js";
-import { createFilterReader, type FilterHit, type LineRange } from "./filteredTable.js";
+import { createFilterReader, type FilterHit } from "./filteredTable.js";
 import { type FocusMove, focusCall, type TestFocus } from "./focus.js";
 import { importSpecifier, MAX_TEST_IMPORTS } from "./imports.js";
 import { mockCall } from "./mocks.js";
@@ -41,9 +41,11 @@ export interface BlockDraft {
   /** What sits between the block and its owner, worked out once the whole file is walked; `null` for nothing. */
   guarded: TestGuard | null;
   /** The filter lines of the filtered loops and tables around the block, outermost first (`TestBlock.filteredLoops`). */
-  filteredLoops: number[] | null;
-  /** The lines whose edit changes one of those filters (`TestBlock.filterRanges`). */
-  filterRanges: LineRange[] | null;
+  filteredLoops: readonly number[] | null;
+  /** Those filters with their edit ranges (`TestBlock.filters`), shared with the other blocks of the same loop. */
+  filters: readonly FilterHit[] | null;
+  /** The `if` statements and `while` loops between the block and its owner (`TestBlock.guardDepth`). */
+  guardDepth: number;
   emptyTable: boolean;
   /** The line of an unconditional skip call at the top of a test callback's body, else `null`. */
   bodySkip: number | null;
@@ -61,6 +63,8 @@ interface FunctionLink {
 interface FilterLink {
   hit: FilterHit;
   up: FilterLink | null;
+  /** The chain's lines and filters, outermost first, worked out once and shared by every block under this link. */
+  flat?: { lines: readonly number[]; filters: readonly FilterHit[] };
 }
 
 /**
@@ -68,7 +72,8 @@ interface FilterLink {
  * filtered loops (see `TestBlock.filteredLoops`), which are not guards.
  */
 interface GuardTrail {
-  inIf: boolean;
+  /** How many `if` statements and `while` loops were passed. */
+  ifDepth: number;
   filters: FilterLink | null;
   functions: FunctionLink | null;
 }
@@ -111,29 +116,66 @@ interface Entry {
 /** The trail a function, `if` or filtered loop adds to; a block's callback starts a new one. */
 function extend(
   trail: GuardTrail | null,
-  inIf: boolean,
+  guard: boolean,
   name: string | null,
   filter: FilterHit | null = null,
 ): GuardTrail {
   const up = trail?.functions ?? null;
   const filters = trail?.filters ?? null;
   return {
-    inIf: inIf || trail?.inIf === true,
+    ifDepth: (trail?.ifDepth ?? 0) + (guard ? 1 : 0),
     filters: filter === null ? filters : { hit: filter, up: filters },
     functions: name === null ? up : { name, up },
   };
 }
 
-/** The report lines of a filter chain, outermost first, and the lines whose edit changes one of its filters. */
-function filterLines(link: FilterLink | null): { lines: number[]; ranges: LineRange[] } | null {
+/**
+ * The report lines and filters of a filter chain, outermost first. Each link keeps its own, built from its parent's, so
+ * a loop holding many tests costs one array per link, not one per test (CORE-1291, third review of #447).
+ */
+function filterLines(link: FilterLink | null): { lines: readonly number[]; filters: readonly FilterHit[] } | null {
   if (link === null) return null;
-  const lines: number[] = [];
-  const ranges: LineRange[] = [];
-  for (let at: FilterLink | null = link; at !== null; at = at.up) {
-    lines.push(at.hit.line);
-    ranges.push(...at.hit.ranges);
+  if (link.flat === undefined) {
+    const pending: FilterLink[] = [];
+    for (let at: FilterLink | null = link; at !== null && at.flat === undefined; at = at.up) pending.push(at);
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const at = pending[i] as FilterLink;
+      const up = at.up?.flat;
+      at.flat = {
+        lines: up === undefined ? [at.hit.line] : [...up.lines, at.hit.line],
+        filters: up === undefined ? [at.hit] : [...up.filters, at.hit],
+      };
+    }
   }
-  return { lines: lines.reverse(), ranges };
+  return link.flat as { lines: readonly number[]; filters: readonly FilterHit[] };
+}
+
+/** An expression without the parentheses around it. */
+function unwrapParens(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  return current;
+}
+
+/** A chain of `inner` links laid on top of `outer`: new links over `outer`, built once per pair. */
+function stackFilters(
+  inner: FilterLink | null,
+  outer: FilterLink,
+  memo: Map<FilterLink, Map<FilterLink | null, FilterLink>>,
+): FilterLink {
+  let byInner = memo.get(outer);
+  if (byInner === undefined) {
+    byInner = new Map();
+    memo.set(outer, byInner);
+  }
+  const known = byInner.get(inner);
+  if (known !== undefined) return known;
+  const pending: FilterLink[] = [];
+  for (let at = inner; at !== null; at = at.up) pending.push(at);
+  let stacked = outer;
+  for (let i = pending.length - 1; i >= 0; i--) stacked = { hit: (pending[i] as FilterLink).hit, up: stacked };
+  byInner.set(inner, stacked);
+  return stacked;
 }
 
 /** Whether any function of the chain is named only once in the file (by its own declaration). Each link is judged once. */
@@ -199,6 +241,8 @@ export function walkTestFile(
   /** How often each identifier appears in the file: a function named only once (its own name) is called by no one. */
   const identifierCounts = new Map<string, number>();
   const trails = new Map<BlockDraft, GuardTrail>();
+  /** The innermost filters around the first call of each function name made inside a filtered loop or callback. */
+  const calledFrom = new Map<string, FilterLink>();
 
   for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
     const { node, depth, owner } = entry;
@@ -238,9 +282,6 @@ export function walkTestFile(
     if (!entry.isCallback && ts.isFunctionLike(node)) {
       const name = guardName(node);
       if (name !== null) trail = extend(trail, false, name);
-      // A function a loop over a filtered table calls by name runs once per kept row (`.forEach(register)`).
-      const named = filters.callback(node);
-      if (named !== null) trail = extend(trail, false, null, named);
     }
     const ifStatement = ts.isIfStatement(node) ? node : null;
     // A `while` loop decides whether its body runs at all, as an `if` does (CORE-1291, second review of #447).
@@ -279,7 +320,18 @@ export function walkTestFile(
       if (loopCall !== null) {
         filteredCallArgs = loopCall.args;
         filteredCall = loopCall.hit;
+        // `rows.filter(...).forEach(register)`: the function named runs once per kept row.
+        const link = extend(trail, false, null, loopCall.hit).filters as FilterLink;
+        for (const argument of loopCall.args) {
+          const named = unwrapParens(argument);
+          if (ts.isIdentifier(named) && !calledFrom.has(named.text)) calledFrom.set(named.text, link);
+        }
       }
+      // `for (const r of rows.filter(...)) register(r)` or `.forEach((r) => register(r))`: the same.
+      const callee = unwrapParens(node.expression);
+      const around = trail?.filters ?? null;
+      if (around !== null && ts.isIdentifier(callee) && !calledFrom.has(callee.text))
+        calledFrom.set(callee.text, around);
       const parent = node.parent;
       const calleeOfCall = parent !== undefined && ts.isCallExpression(parent) && parent.expression === node;
       const found = calleeOfCall
@@ -317,7 +369,8 @@ export function walkTestFile(
           guards: [],
           guarded: null,
           filteredLoops: null,
-          filterRanges: null,
+          filters: null,
+          guardDepth: 0,
           emptyTable: found.emptyTable,
           bodySkip:
             found.kind === "test" && callbackFunction !== null
@@ -403,11 +456,22 @@ export function walkTestFile(
       });
     }
   }
+  const stacked = new Map<FilterLink, Map<FilterLink | null, FilterLink>>();
   for (const [draft, trail] of trails) {
-    const filtered = filterLines(trail.filters);
+    // A block inside a named function that a filtered loop calls carries that loop's filters under its own.
+    let link = trail.filters;
+    for (let fn = trail.functions; fn !== null; fn = fn.up) {
+      const caller = calledFrom.get(fn.name);
+      if (caller !== undefined) {
+        link = stackFilters(trail.filters, caller, stacked);
+        break;
+      }
+    }
+    const filtered = filterLines(link);
     draft.filteredLoops = filtered?.lines ?? null;
-    draft.filterRanges = filtered?.ranges ?? null;
-    if (trail.inIf) draft.guarded = "if";
+    draft.filters = filtered?.filters ?? null;
+    draft.guardDepth = trail.ifDepth;
+    if (trail.ifDepth > 0) draft.guarded = "if";
     else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
       draft.guarded = "uncalled-function";
     }
