@@ -50,6 +50,8 @@ const INLINE = names(
   "a abbr b big cite code del dfn em i ins kbd mark q s samp small span strike strong sub sup time tt u var",
 );
 const VOID = names("br hr img source wbr");
+/** The ones of them a browser closes across paragraphs; of the others it ignores a closing tag in a later one. */
+const FORMATTING = names("a b big code em i s small strike strong tt u");
 /** Block elements for a raw HTML block, where the tags are certain and have to nest. */
 const RAW = names(
   "blockquote caption center dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 li ol p picture summary table " +
@@ -100,10 +102,12 @@ const EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
 
 /**
  * An emphasis that is one by itself: marks that can only open, plain text, and the same marks where they can only close. It
- * is a level deep and leaves nothing open.
+ * is a level deep and leaves nothing open. Next to white space of any kind a mark neither opens nor closes. The second
+ * form is for a line whose code spans are blanked: a backtick there is a whole span.
  */
-const WHOLE_EMPHASIS =
-  /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?![ \t])[^*_~`\\[\]<>|]*[^ \t*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
+const WHOLE_EMPHASIS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~`\\[\]<>|]*[^\s*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
+const WHOLE_EMPHASIS_WITH_SPANS =
+  /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~\\[\]<>|]*[^\s*_~\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
 /** A line that begins with a tag, in a list, a quote or a footnote too: GitHub may read the run it is in as raw HTML. */
 const RAW_START = /^[ \t>*+\-0-9.)]*(?:\[\^[^\]]*\]:[ \t]*)?<[/A-Za-z!?]/;
 /** The name of the document type as a contract spells it. */
@@ -146,6 +150,10 @@ function maskCodeSpans(line: string): string | null {
 interface TextLine {
   /** The line as its tags are to be read: code spans that are certain are blanked. */
   text: string;
+  /** Every backtick of `text` belongs to a whole code span. */
+  certain: boolean;
+  /** The first line of the paragraph the line is in. */
+  run: number;
   /** No backtick and nothing else in the paragraph can turn a tag into text, so a closing tag here is one. */
   plain: boolean;
   /** The paragraph may be raw HTML, where an unfinished tag takes the text after it along, over blank lines too. */
@@ -180,9 +188,17 @@ function textLines(lines: readonly string[]): TextLine[] {
       end++;
     }
     for (let k = i; k < end; k++) {
-      out.push({ text: (certain ? masked[k - i] : lines[k]) as string, plain, mayBeRaw, tagCanEndBelow: lastEnd > k });
+      out.push({
+        text: (certain ? masked[k - i] : lines[k]) as string,
+        certain,
+        run: i,
+        plain,
+        mayBeRaw,
+        tagCanEndBelow: lastEnd > k,
+      });
     }
-    if (end < lines.length) out.push({ text: "", plain: true, mayBeRaw: false, tagCanEndBelow: false });
+    if (end < lines.length)
+      out.push({ text: "", certain: true, run: end, plain: true, mayBeRaw: false, tagCanEndBelow: false });
     i = end + 1;
   }
   return out;
@@ -230,8 +246,10 @@ class Above {
   unclear = false;
   /** The open elements of raw HTML blocks, which have to nest. */
   private readonly raw: string[] = [];
-  /** The inline elements opened in text and not closed yet, innermost last, with their line and the raw elements around. */
-  private readonly inline: { name: string; line: number; depth: number }[] = [];
+  /** The inline elements opened in text and not closed yet, innermost last, with where they were opened. */
+  private readonly inline: { name: string; line: number; run: number; rawTags: number }[] = [];
+  /** How many elements raw HTML blocks have opened and closed so far. */
+  private rawTags = 0;
   /** Tags GitHub may leave open one inside the other, and what only looks like one: this bounds the work too. */
   private textTags = 0;
   private emphasisMarks = 0;
@@ -266,10 +284,12 @@ class Above {
         // A void element holds nothing. An unknown one is dropped, and ends with the element around it.
         if (!VOID.has(name) && !closes) this.countTextTag();
       } else if (closes) {
+        this.rawTags++;
         // With nothing open, a stray closing tag hides nothing.
         if (this.raw.length > 0 && this.raw.pop() !== name) this.unclear = true;
       } else {
         // `/>` closes nothing in HTML, so `<details/>` stays open.
+        this.rawTags++;
         this.raw.push(name);
         if (this.raw.length > MAX_RAW_DEPTH) this.unclear = true;
       }
@@ -281,9 +301,10 @@ class Above {
    * Reads a line of any other text. GitHub may read a tag here or show it as text (in a list's code, a link, a table, an
    * escape), so only a tag for which that makes no difference is let through: one of an inline element, or of none.
    */
-  readText({ text: line, plain, mayBeRaw, tagCanEndBelow }: TextLine, number: number): void {
+  readText({ text: line, certain, run, plain, mayBeRaw, tagCanEndBelow }: TextLine, number: number): void {
     if (containersOf(line) > MAX_CONTAINERS) this.unclear = true;
-    this.emphasisMarks += line.replace(WHOLE_EMPHASIS, "").match(EMPHASIS_MARK)?.length ?? 0;
+    this.emphasisMarks +=
+      line.replace(certain ? WHOLE_EMPHASIS_WITH_SPANS : WHOLE_EMPHASIS, "").match(EMPHASIS_MARK)?.length ?? 0;
     if (this.emphasisMarks > MAX_EMPHASIS_MARKS) this.unclear = true;
     for (let i = line.indexOf("<"); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
       const skipped = matchAt(PLAIN_COMMENT, line, i) ?? matchAt(AUTOLINK, line, i);
@@ -301,8 +322,12 @@ class Above {
       const closes = found[1] === "/";
       if (matchAt(TAG, line, i) === null && matchAt(CLOSING_TAG, line, i) === null) {
         if (closes) this.countTextTag();
+        // The white space after the name can be of a kind only GitHub counts as one, so it takes any for the start of an
+        // attribute, whose value could hold the text up to a later `>`.
+        const rest = line.slice(i + found[0].length);
+        const goesOn = /^(?:\s|$)/.test(rest) && (tagCanEndBelow || (rest.includes(">") && rest.includes("=")));
         const odd = matchAt(ODD_TAG, line, i);
-        if (mayBeRaw || (odd !== null && (odd[1] !== "" || tagCanEndBelow))) this.unclear = true;
+        if (mayBeRaw || goesOn || (odd !== null && (odd[1] !== "" || tagCanEndBelow))) this.unclear = true;
       }
       // `<T,U>` and `<string[]>` are no tag in text, and in HTML a name of no element.
       const known = /[\s/>]/.test(line[i + found[0].length] ?? " ");
@@ -315,11 +340,16 @@ class Above {
           i += tag[0].length;
           if (VOID.has(name)) continue;
           if (closes)
-            this.closeInline(name, number, plain && /^[^ \t>*+\-0-9]/.test(line) ? "plain" : plain ? "line" : "no");
+            this.closeInline(
+              name,
+              number,
+              run,
+              plain && /^[^ \t>*+\-0-9]/.test(line) ? "plain" : plain ? "line" : "no",
+            );
           else {
             const end = simplePairEnd(line, i, name);
             if (end === null) {
-              this.inline.push({ name, line: number, depth: this.raw.length });
+              this.inline.push({ name, line: number, run, rawTags: this.rawTags });
               this.countTextTag();
             } else i = end;
           }
@@ -334,14 +364,14 @@ class Above {
    * Closes the innermost inline element of the name. GitHub shows some closing tags as text, and the element then stays
    * open: `plain` is a line that rules that out, and `line` one where it holds for both tags of the line or for neither.
    */
-  private closeInline(name: string, line: number, sure: "plain" | "line" | "no"): void {
+  private closeInline(name: string, line: number, run: number, sure: "plain" | "line" | "no"): void {
     const at = this.inline.findLastIndex((open) => open.name === name);
     // Nothing of the name is open: a stray closing tag hides nothing.
     if (at === -1) return;
-    const open = this.inline[at];
-    // In a cell of an HTML table a closing tag does not reach out of the table.
-    const same = open?.depth === this.raw.length;
-    if (same && (sure === "plain" || (sure === "line" && open.line === line))) this.inline.splice(at, 1);
+    const open = this.inline[at] as { line: number; run: number; rawTags: number };
+    // A closing tag does not reach out of an HTML table's cell, or into another element of a raw HTML block.
+    const reaches = open.rawTags === this.rawTags && (open.run === run || FORMATTING.has(name));
+    if (reaches && (sure === "plain" || (sure === "line" && open.line === line))) this.inline.splice(at, 1);
     else this.unclear = true;
   }
 

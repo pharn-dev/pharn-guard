@@ -116,9 +116,26 @@ describe("the task contract block", () => {
     const nested = "- a\n  - b\n    - c\n      - d\n\n> > quoted";
     const html = "<table>\n<tr><td>a</td><td><b>b</b></td></tr>\n</table>\n\n".repeat(60);
     const table = `| a | b |\n|---|---|\n${"| **x** | _y_ |\n".repeat(200)}`;
+    const spans = `- Core\n${"  - **`Item`** text\n".repeat(200)}`;
     const items = `- Core\n${"  - **Item** text\n".repeat(200)}`;
-    for (const above of [bullets, nested, html, table, items])
+    for (const above of [bullets, nested, html, table, items, spans])
       expect(outcomeOf(`${above}\n\n${REFERENCE}`)).toBe("used");
+  });
+
+  // White space next to an emphasis mark stops it from opening or closing, and there are more kinds than a space and a tab.
+  it.each([0xa0, 0x2003, 0x0c])("counts emphasis beside the white space %i towards the nesting", (code) => {
+    const space = String.fromCodePoint(code);
+    for (const mark of ["*", "~~"]) {
+      const nested = `${`${mark}a${space}${mark} `.repeat(300)}x${` ${mark}${space}b${mark}`.repeat(300)}`;
+      expect(outcomeOf(`${nested}\n\n${REFERENCE}`)).toBe("not-visible");
+    }
+  });
+
+  it("refuses a tag whose attribute could hold a closing tag, with white space only GitHub counts as such", () => {
+    const [feed, nbsp] = [String.fromCodePoint(0x0c), String.fromCodePoint(0xa0)];
+    for (const tag of [`<foo${feed}a='\nq</s>'>`, `<foo a=${nbsp} b='\nq</s>'>`, `<foo${feed}a='</s>'> z`]) {
+      expect(outcomeOf(`x <s> y\n\nx ${tag}\n\n${REFERENCE}`)).toBe("not-visible");
+    }
   });
 
   it("sees a comment end at --!> also behind a line separator, which a pattern's dot does not match", () => {

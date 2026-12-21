@@ -61011,6 +61011,7 @@ var INLINE = names(
   "a abbr b big cite code del dfn em i ins kbd mark q s samp small span strike strong sub sup time tt u var"
 );
 var VOID = names("br hr img source wbr");
+var FORMATTING = names("a b big code em i s small strike strong tt u");
 var RAW = names(
   "blockquote caption center dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 li ol p picture summary table tbody td tfoot th thead tr ul"
 );
@@ -61027,7 +61028,8 @@ var PLAIN_COMMENT = /<!--(?!-?>)(?:(?!--)[^<>])*-->/y;
 var RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>)[^\n])*-->/y;
 var SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])|\[\^(?![^\]`]*\])|(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*`/i;
 var EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
-var WHOLE_EMPHASIS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?![ \t])[^*_~`\\[\]<>|]*[^ \t*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
+var WHOLE_EMPHASIS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~`\\[\]<>|]*[^\s*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
+var WHOLE_EMPHASIS_WITH_SPANS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~\\[\]<>|]*[^\s*_~\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
 var RAW_START = /^[ \t>*+\-0-9.)]*(?:\[\^[^\]]*\]:[ \t]*)?<[/A-Za-z!?]/;
 var CONTRACT_TYPE = /["']task-contract\.v1["']/;
 var matchAt = (pattern, text, at) => {
@@ -61078,9 +61080,17 @@ function textLines(lines) {
       end++;
     }
     for (let k = i; k < end; k++) {
-      out.push({ text: certain ? masked[k - i] : lines[k], plain: plain2, mayBeRaw, tagCanEndBelow: lastEnd > k });
+      out.push({
+        text: certain ? masked[k - i] : lines[k],
+        certain,
+        run: i,
+        plain: plain2,
+        mayBeRaw,
+        tagCanEndBelow: lastEnd > k
+      });
     }
-    if (end < lines.length) out.push({ text: "", plain: true, mayBeRaw: false, tagCanEndBelow: false });
+    if (end < lines.length)
+      out.push({ text: "", certain: true, run: end, plain: true, mayBeRaw: false, tagCanEndBelow: false });
     i = end + 1;
   }
   return out;
@@ -61111,8 +61121,10 @@ var Above = class {
   unclear = false;
   /** The open elements of raw HTML blocks, which have to nest. */
   raw = [];
-  /** The inline elements opened in text and not closed yet, innermost last, with their line and the raw elements around. */
+  /** The inline elements opened in text and not closed yet, innermost last, with where they were opened. */
   inline = [];
+  /** How many elements raw HTML blocks have opened and closed so far. */
+  rawTags = 0;
   /** Tags GitHub may leave open one inside the other, and what only looks like one: this bounds the work too. */
   textTags = 0;
   emphasisMarks = 0;
@@ -61143,8 +61155,10 @@ var Above = class {
       else if (!RAW.has(name) && !INLINE.has(name)) {
         if (!VOID.has(name) && !closes) this.countTextTag();
       } else if (closes) {
+        this.rawTags++;
         if (this.raw.length > 0 && this.raw.pop() !== name) this.unclear = true;
       } else {
+        this.rawTags++;
         this.raw.push(name);
         if (this.raw.length > MAX_RAW_DEPTH) this.unclear = true;
       }
@@ -61155,9 +61169,9 @@ var Above = class {
    * Reads a line of any other text. GitHub may read a tag here or show it as text (in a list's code, a link, a table, an
    * escape), so only a tag for which that makes no difference is let through: one of an inline element, or of none.
    */
-  readText({ text: line, plain: plain2, mayBeRaw, tagCanEndBelow }, number) {
+  readText({ text: line, certain, run: run2, plain: plain2, mayBeRaw, tagCanEndBelow }, number) {
     if (containersOf(line) > MAX_CONTAINERS) this.unclear = true;
-    this.emphasisMarks += line.replace(WHOLE_EMPHASIS, "").match(EMPHASIS_MARK)?.length ?? 0;
+    this.emphasisMarks += line.replace(certain ? WHOLE_EMPHASIS_WITH_SPANS : WHOLE_EMPHASIS, "").match(EMPHASIS_MARK)?.length ?? 0;
     if (this.emphasisMarks > MAX_EMPHASIS_MARKS) this.unclear = true;
     for (let i = line.indexOf("<"); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
       const skipped = matchAt(PLAIN_COMMENT, line, i) ?? matchAt(AUTOLINK, line, i);
@@ -61175,8 +61189,10 @@ var Above = class {
       const closes = found2[1] === "/";
       if (matchAt(TAG, line, i) === null && matchAt(CLOSING_TAG, line, i) === null) {
         if (closes) this.countTextTag();
+        const rest = line.slice(i + found2[0].length);
+        const goesOn = /^(?:\s|$)/.test(rest) && (tagCanEndBelow || rest.includes(">") && rest.includes("="));
         const odd = matchAt(ODD_TAG, line, i);
-        if (mayBeRaw || odd !== null && (odd[1] !== "" || tagCanEndBelow)) this.unclear = true;
+        if (mayBeRaw || goesOn || odd !== null && (odd[1] !== "" || tagCanEndBelow)) this.unclear = true;
       }
       const known2 = /[\s/>]/.test(line[i + found2[0].length] ?? " ");
       if (known2 && (RAW.has(name) || OTHER_ELEMENTS.has(name) || name.includes("-"))) this.unclear = true;
@@ -61187,11 +61203,16 @@ var Above = class {
           i += tag[0].length;
           if (VOID.has(name)) continue;
           if (closes)
-            this.closeInline(name, number, plain2 && /^[^ \t>*+\-0-9]/.test(line) ? "plain" : plain2 ? "line" : "no");
+            this.closeInline(
+              name,
+              number,
+              run2,
+              plain2 && /^[^ \t>*+\-0-9]/.test(line) ? "plain" : plain2 ? "line" : "no"
+            );
           else {
             const end = simplePairEnd(line, i, name);
             if (end === null) {
-              this.inline.push({ name, line: number, depth: this.raw.length });
+              this.inline.push({ name, line: number, run: run2, rawTags: this.rawTags });
               this.countTextTag();
             } else i = end;
           }
@@ -61205,12 +61226,12 @@ var Above = class {
    * Closes the innermost inline element of the name. GitHub shows some closing tags as text, and the element then stays
    * open: `plain` is a line that rules that out, and `line` one where it holds for both tags of the line or for neither.
    */
-  closeInline(name, line, sure) {
+  closeInline(name, line, run2, sure) {
     const at = this.inline.findLastIndex((open4) => open4.name === name);
     if (at === -1) return;
     const open3 = this.inline[at];
-    const same = open3?.depth === this.raw.length;
-    if (same && (sure === "plain" || sure === "line" && open3.line === line)) this.inline.splice(at, 1);
+    const reaches = open3.rawTags === this.rawTags && (open3.run === run2 || FORMATTING.has(name));
+    if (reaches && (sure === "plain" || sure === "line" && open3.line === line)) this.inline.splice(at, 1);
     else this.unclear = true;
   }
   countTextTag() {
