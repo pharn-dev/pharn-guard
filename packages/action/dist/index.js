@@ -18320,7 +18320,7 @@ var require_eventsource_stream = __commonJS({
     var defaultMaxEventSize = buffer.kStringMaxLength;
     var DATA = Buffer.from("data");
     var EVENT2 = Buffer.from("event");
-    var ID = Buffer.from("id");
+    var ID2 = Buffer.from("id");
     var RETRY = Buffer.from("retry");
     var minParserItems = 1024;
     var maxParserItems = 131072;
@@ -18536,7 +18536,7 @@ ${value}`;
           }
           return;
         }
-        if (isFieldName(line, fieldLength, ID)) {
+        if (isFieldName(line, fieldLength, ID2)) {
           if (isValidLastEventIdBytes(line, valueStart)) {
             this.setEventFieldSize("id", line.length - valueStart);
             event.id = line.toString("utf8", valueStart);
@@ -25923,6 +25923,14 @@ var MESSAGE_FIXES = {
     kind: "none",
     hint: "Check that `pharn-guard test --swap-check` ran before this step and wrote the file `swap-report` or `--swap-report` names."
   },
+  TASK_CONTRACT_UNUSABLE: {
+    kind: "none",
+    hint: "Keep one valid `pharn-task-contract` block, first in the description where nothing above can hide it, or pass a valid file (docs/checks/spec.md)."
+  },
+  TASK_CONTRACT_UNAVAILABLE: {
+    kind: "none",
+    hint: "Check the task id, and that the job has `pull-requests: read`, `id-token: write` and `policy: auto`; or give the whole contract (docs/checks/spec.md)."
+  },
   DEPENDENCY_D01: S.D01,
   DEPENDENCY_D02: S.D02,
   DEPENDENCY_D03: S.D03,
@@ -27888,15 +27896,15 @@ function isRunnerRequire(text, from, name) {
   at = skipBlanks2(text, close + 1);
   if (text[at] !== ")") return false;
   at = skipBlanks2(text, at + 1);
-  let member = null;
+  let member2 = null;
   if (text[at] === ".") {
     const start = skipBlanks2(text, at + 1);
     const end = identifierEnd(text, start);
     if (end === start) return false;
-    member = text.slice(start, end);
+    member2 = text.slice(start, end);
     at = skipBlanks2(text, end);
   }
-  if (!isRunnerProperty(member, name, specifier)) return false;
+  if (!isRunnerProperty(member2, name, specifier)) return false;
   if (text[at] === ";") at = skipBlanks2(text, at + 1);
   return at === text.length || text.startsWith("//", at);
 }
@@ -31952,6 +31960,7 @@ function buildReport(input) {
   messages.push(...input.policyMessages ?? []);
   messages.push(...input.flakyMessages ?? []);
   messages.push(...input.swapMessages ?? []);
+  messages.push(...input.specMessages ?? []);
   const injectionSignals = input.injectionSignals ?? [];
   return withFixHints({
     schemaVersion: 2,
@@ -32004,7 +32013,8 @@ function buildReport(input) {
     },
     ...input.dependencies === void 0 ? {} : { dependencies: input.dependencies.report },
     ...input.meta === void 0 ? {} : { meta: input.meta },
-    ...input.swapCheck === void 0 ? {} : { swapCheck: input.swapCheck }
+    ...input.swapCheck === void 0 ? {} : { swapCheck: input.swapCheck },
+    ...input.spec === void 0 ? {} : { spec: input.spec }
   });
 }
 var exercisePathCap = 200;
@@ -35404,36 +35414,36 @@ function parseNpmManifest(text) {
   const root = membersOf(parsed.value);
   if (root === null) return null;
   const deps = [];
-  const add = (name, member, section, key) => {
-    if (member.value.type === "string")
-      deps.push(npmDependency(name, member.value.value, section, member.keyLine, key));
+  const add = (name, member2, section, key) => {
+    if (member2.value.type === "string")
+      deps.push(npmDependency(name, member2.value.value, section, member2.keyLine, key));
   };
   for (const section of NPM_SECTIONS) {
     const members = membersOf(root.get(section)?.value);
     if (members === null) continue;
-    for (const [name, member] of members) add(name, member, section);
+    for (const [name, member2] of members) add(name, member2, section);
   }
   const walk = (members, parentId, parentName) => {
-    for (const [key, member] of members) {
+    for (const [key, member2] of members) {
       const name = key === "." ? parentName : withoutVersion(key);
-      const nested2 = membersOf(member.value);
-      if (nested2 === null) add(name, member, "overrides", parentId === "" ? key : `${parentId}>${key}`);
+      const nested2 = membersOf(member2.value);
+      if (nested2 === null) add(name, member2, "overrides", parentId === "" ? key : `${parentId}>${key}`);
       else walk(nested2, pathDigest(`${parentId}\0${key}`), name);
     }
   };
   const overrides = membersOf(root.get("overrides")?.value);
   if (overrides !== null) walk(overrides, "", "");
-  for (const [key, member] of membersOf(root.get("resolutions")?.value) ?? []) {
-    add(yarnTarget(key), member, "resolutions", key);
+  for (const [key, member2] of membersOf(root.get("resolutions")?.value) ?? []) {
+    add(yarnTarget(key), member2, "resolutions", key);
   }
   const pnpm = membersOf(root.get("pnpm")?.value);
-  for (const [key, member] of membersOf(pnpm?.get("overrides")?.value) ?? []) {
-    add(pnpmTarget(key), member, "pnpm.overrides", key);
+  for (const [key, member2] of membersOf(pnpm?.get("overrides")?.value) ?? []) {
+    add(pnpmTarget(key), member2, "pnpm.overrides", key);
   }
-  for (const [selector, member] of membersOf(pnpm?.get("packageExtensions")?.value) ?? []) {
+  for (const [selector, member2] of membersOf(pnpm?.get("packageExtensions")?.value) ?? []) {
     const keyOf3 = packageExtensionKey(selector);
     for (const section of ["dependencies", "optionalDependencies", "peerDependencies"]) {
-      for (const [name, dep] of membersOf(membersOf(member.value)?.get(section)?.value) ?? []) {
+      for (const [name, dep] of membersOf(membersOf(member2.value)?.get(section)?.value) ?? []) {
         add(name, dep, PACKAGE_EXTENSIONS, keyOf3(section, name));
       }
     }
@@ -35813,8 +35823,8 @@ function specsOf(members) {
   for (const section of INSTALLED_SECTIONS) {
     const deps = membersOf(members.get(section)?.value);
     if (deps === null) continue;
-    for (const [name, member] of deps) {
-      if (member.value.type === "string") specs.set(name, member.value.value);
+    for (const [name, member2] of deps) {
+      if (member2.value.type === "string") specs.set(name, member2.value.value);
     }
   }
   return specs;
@@ -35838,8 +35848,8 @@ function parseNpmLock(text) {
   const packages = membersOf(root.get("packages")?.value);
   if (packages !== null) {
     const importers = /* @__PURE__ */ new Map();
-    for (const [key, member] of packages) {
-      const fields = membersOf(member.value);
+    for (const [key, member2] of packages) {
+      const fields = membersOf(member2.value);
       if (fields === null) continue;
       const at = key.lastIndexOf(NODE_MODULES);
       if (at === -1) {
@@ -35858,7 +35868,7 @@ function parseNpmLock(text) {
         integrity: stringOf(fields, "integrity"),
         source,
         ...fileOf(name, version2, resolved, source),
-        line: member.keyLine
+        line: member2.keyLine
       });
     }
     return { ecosystem: "npm", format: "package-lock", entries, importers, specs: null, names: null };
@@ -35867,8 +35877,8 @@ function parseNpmLock(text) {
   const stack = top === null ? [] : [{ prefix: "", members: top }];
   while (stack.length > 0) {
     const { prefix, members } = stack.pop();
-    for (const [name, member] of members) {
-      const fields = membersOf(member.value);
+    for (const [name, member2] of members) {
+      const fields = membersOf(member2.value);
       if (fields === null) continue;
       const key = `${prefix}${NODE_MODULES}${name}`;
       const version2 = stringOf(fields, "version");
@@ -35883,7 +35893,7 @@ function parseNpmLock(text) {
         integrity: stringOf(fields, "integrity"),
         source,
         ...fileOf(target ?? name, version2, resolved, source),
-        line: member.keyLine
+        line: member2.keyLine
       });
       const nested2 = membersOf(fields.get("dependencies")?.value);
       if (nested2 !== null) stack.push({ prefix: `${key}/`, members: nested2 });
@@ -36181,7 +36191,7 @@ function parseYamlTree(text, lineOffset = 0) {
     const top = stack[stack.length - 1];
     return top.closed ? null : top.node;
   };
-  const listAt = (indent) => {
+  const listAt2 = (indent) => {
     const top = () => stack[stack.length - 1];
     while (top().indent > indent || top().indent === indent && top().item) stack.pop();
     return top();
@@ -36208,7 +36218,7 @@ function parseYamlTree(text, lineOffset = 0) {
     let at = 0;
     let itemIndent = indent;
     while (content[at] === "-" && (at + 1 === content.length || content[at + 1] === " ")) {
-      const { node: list, indent: above, closed } = listAt(itemIndent);
+      const { node: list, indent: above, closed } = listAt2(itemIndent);
       if (closed || list.children !== null) return null;
       const item = { value: "", line: i + 1, children: null };
       list.items ??= [];
@@ -37067,7 +37077,7 @@ function workspaceLinks(lockPath, lock) {
   const links = /* @__PURE__ */ new Map();
   const copies = new Set(lock.unlinked);
   const nameOf2 = (name) => lock.ecosystem === "pypi" ? normalizePypiName(name) : name;
-  const member = (link2) => {
+  const member2 = (link2) => {
     const dir = siblingDirectory(lockDir, link2);
     if (dir !== null) members.add(dir);
   };
@@ -37081,10 +37091,10 @@ function workspaceLinks(lockPath, lock) {
     if (known2 === void 0) links.set(name, /* @__PURE__ */ new Set([dir]));
     else known2.add(dir);
   };
-  for (const dir of lock.importers?.keys() ?? []) member(dir);
+  for (const dir of lock.importers?.keys() ?? []) member2(dir);
   for (const spec of lock.specs ?? []) {
     const at = spec.indexOf(WORKSPACE);
-    if (at > 0) member(spec.slice(at + WORKSPACE.length));
+    if (at > 0) member2(spec.slice(at + WORKSPACE.length));
   }
   for (const entry of lock.entries) {
     const names = /* @__PURE__ */ new Set();
@@ -37092,7 +37102,7 @@ function workspaceLinks(lockPath, lock) {
     const at = lock.format === "package-lock" ? entry.key.lastIndexOf(NODE_MODULES2) : -1;
     if (at !== -1) names.add(entry.key.slice(at + NODE_MODULES2.length));
     const link2 = entry.source.kind === "link" ? entry.source : null;
-    if (lock.format === "uv" && link2?.target !== void 0) member(link2.target);
+    if (lock.format === "uv" && link2?.target !== void 0) member2(link2.target);
     if (link2 !== null && names.size === 1) for (const name of names) addLink(name, lockDir, link2.target);
     else for (const name of names) copies.add(name);
   }
@@ -42088,6 +42098,9 @@ function isVariationSelector(cp) {
 function isReservedDefaultIgnorable(cp) {
   return cp === 8293 || cp >= 65520 && cp <= 65528 || cp >= 917632 && cp <= 917759 || cp >= 918e3 && cp <= 921599;
 }
+function isInvisibleCodePoint(cp) {
+  return NAMES.has(cp) || cp >= TAG_FIRST && cp <= TAG_LAST || isVariationSelector(cp) || isReservedDefaultIgnorable(cp);
+}
 function isStandardizedVariantBase(cp) {
   return STANDARDIZED_VARIANT_BASES.some(([lo, hi]) => cp >= lo && cp <= hi) || test(IDEOGRAPHIC, cp);
 }
@@ -43250,22 +43263,22 @@ function mcpServersOf(path, root) {
       wrongType.push({ line: container.keyLine, scope: "container" });
       continue;
     }
-    for (const [name, member] of container.value.members) {
+    for (const [name, member2] of container.value.members) {
       const server = {
         name,
-        line: member.keyLine,
+        line: member2.keyLine,
         command: null,
         args: null,
         url: null,
         isObject: false
       };
       servers.push(server);
-      if (member.value.type !== "object") {
-        wrongType.push({ line: member.keyLine, scope: "container" });
+      if (member2.value.type !== "object") {
+        wrongType.push({ line: member2.keyLine, scope: "container" });
         continue;
       }
       server.isObject = true;
-      const fields = member.value.members;
+      const fields = member2.value.members;
       const command = fields.get("command");
       if (command !== void 0) {
         if (command.value.type === "string") server.command = command.value.value;
@@ -43682,13 +43695,13 @@ function readSettingsModel(sources, document2, options) {
   }
   const readSettings = (unit, path, members) => {
     const wrong = (line, readers, cls) => problem(path, line, "wrong-type", readers, cls);
-    const strings2 = (member, readers, cls) => {
-      if (member.value.type !== "array") {
-        wrong(member.keyLine, readers, cls);
+    const strings2 = (member2, readers, cls) => {
+      if (member2.value.type !== "array") {
+        wrong(member2.keyLine, readers, cls);
         return [];
       }
       const out = [];
-      for (const item of member.value.items) {
+      for (const item of member2.value.items) {
         if (item.type === "string") out.push({ path, line: item.line, text: item.value });
         else wrong(item.line, readers, cls);
       }
@@ -43746,13 +43759,13 @@ function readSettingsModel(sources, document2, options) {
     if (hooks !== void 0) {
       if (hooks.value.type !== "object") wrong(hooks.keyLine, ["P06"], "hooks");
       else {
-        for (const [event, member] of hooks.value.members) {
+        for (const [event, member2] of hooks.value.members) {
           if (!walked.has(event)) continue;
-          if (member.value.type !== "array") {
-            wrong(member.keyLine, ["P06"], "hooks");
+          if (member2.value.type !== "array") {
+            wrong(member2.keyLine, ["P06"], "hooks");
             continue;
           }
-          for (const group of member.value.items) {
+          for (const group of member2.value.items) {
             if (group.type !== "object") {
               wrong(group.line, ["P06"], "hooks");
               continue;
@@ -44486,8 +44499,8 @@ function serversOf(path, members) {
     const container = members.get(key)?.value;
     if (container === void 0) continue;
     if (container.type !== "object") return null;
-    for (const [name, member] of container.members) {
-      const value = member.value;
+    for (const [name, member2] of container.members) {
+      const value = member2.value;
       const text = value.type === "object" ? SERVER_FIELDS.map((field) => `${field}=${canon(value.members.get(field)?.value)}`).join(";") : canon(value);
       const list = servers.get(name) ?? [];
       list.push(text);
@@ -46884,13 +46897,13 @@ function parseTsPathAliases(text) {
   const exact = /* @__PURE__ */ new Map();
   const entries = [];
   let order = 0;
-  for (const [pattern, member] of pathsMember.value.members) {
+  for (const [pattern, member2] of pathsMember.value.members) {
     if (pattern.length === 0 || pattern.length > MAX_PATTERN_CHARS) continue;
     const patternStar = pattern.indexOf("*");
     if (patternStar !== -1 && pattern.indexOf("*", patternStar + 1) !== -1) continue;
-    if (member.value.type !== "array" || member.value.items.length === 0) continue;
-    if (!member.value.items.every((item) => item.type === "string")) continue;
-    const target = member.value.items[0].value;
+    if (member2.value.type !== "array" || member2.value.items.length === 0) continue;
+    if (!member2.value.items.every((item) => item.type === "string")) continue;
+    const target = member2.value.items[0].value;
     if (target.length > MAX_PATTERN_CHARS || isAbsolutePath2(target)) continue;
     const targetStar = target.indexOf("*");
     if (targetStar !== -1 && target.indexOf("*", targetStar + 1) !== -1) continue;
@@ -47492,9 +47505,9 @@ function spellingOf(initializer, sourceFile) {
   let current = initializer;
   while (ts.isPropertyAccessExpression(current)) {
     if (current.questionDotToken !== void 0) return null;
-    const member = current.name;
-    if (!ts.isIdentifier(member) || !isJsName(member.text) || !isPlain(member, sourceFile)) return null;
-    members.push(member.text);
+    const member2 = current.name;
+    if (!ts.isIdentifier(member2) || !isJsName(member2.text) || !isPlain(member2, sourceFile)) return null;
+    members.push(member2.text);
     if (members.length > MAX_ALIAS_MEMBERS) return null;
     current = current.expression;
   }
@@ -47882,9 +47895,9 @@ function accessMember(callee) {
 function isCollectionWrapper(callee) {
   if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression)) return false;
   const root = callee.expression.text;
-  const member = callee.name.text;
-  if (root === "Array") return member === "from";
-  if (root === "Object") return member === "values" || member === "entries" || member === "keys";
+  const member2 = callee.name.text;
+  if (root === "Array") return member2 === "from";
+  if (root === "Object") return member2 === "values" || member2 === "entries" || member2 === "keys";
   return false;
 }
 function predicateParts(names, filters, sourceFile) {
@@ -47955,9 +47968,9 @@ function filteredTableHit(expr, sourceFile, filters) {
     }
     if (ts.isCallExpression(current)) {
       const callee = unwrapExpression(current.expression);
-      const member = accessMember(callee);
-      if (member !== null && (member.name === "filter" || member.name === "slice" && isEmptySlice(current) || member.name === "flatMap" && flatMapDrops(current))) {
-        const line = lineOf2(sourceFile, member.node.getStart(sourceFile));
+      const member2 = accessMember(callee);
+      if (member2 !== null && (member2.name === "filter" || member2.name === "slice" && isEmptySlice(current) || member2.name === "flatMap" && flatMapDrops(current))) {
+        const line = lineOf2(sourceFile, member2.node.getStart(sourceFile));
         const parts = [partOf(current, sourceFile)];
         const predicate = current.arguments[0] === void 0 ? void 0 : unwrapExpression(current.arguments[0]);
         if (predicate !== void 0 && ts.isIdentifier(predicate)) {
@@ -47971,8 +47984,8 @@ function filteredTableHit(expr, sourceFile, filters) {
         pending.push(current.arguments[0]);
         continue;
       }
-      if (member !== null) {
-        pending.push(member.receiver);
+      if (member2 !== null) {
+        pending.push(member2.receiver);
       }
     }
   }
@@ -47981,9 +47994,9 @@ function filteredTableHit(expr, sourceFile, filters) {
 function filteredLoopCall(node, table) {
   if (node.arguments.length === 0) return null;
   const callee = unwrapExpression(node.expression);
-  const member = accessMember(callee);
-  if (member === null || !LOOP_METHODS.has(member.name)) return null;
-  const hit = table(member.receiver);
+  const member2 = accessMember(callee);
+  if (member2 === null || !LOOP_METHODS.has(member2.name)) return null;
+  const hit = table(member2.receiver);
   return hit === null ? null : { hit, args: node.arguments };
 }
 function neverRuns(node, cond) {
@@ -48247,9 +48260,9 @@ function calleeChain(callee, sourceFile) {
   let current = unwrap(callee);
   for (; ; ) {
     if (ts.isPropertyAccessExpression(current)) {
-      const member = current.name;
-      if (!ts.isIdentifier(member) || !isJsName(member.text) || !isPlain(member, sourceFile)) return null;
-      members.push(member.text);
+      const member2 = current.name;
+      if (!ts.isIdentifier(member2) || !isJsName(member2.text) || !isPlain(member2, sourceFile)) return null;
+      members.push(member2.text);
     } else if (ts.isElementAccessExpression(current)) {
       const key = literalKey(current.argumentExpression, sourceFile);
       if (key === null || !isJsName(key)) return null;
@@ -48303,8 +48316,8 @@ function focusCall(call, sourceFile, aliases) {
   if (!JS_ONLY_HEADS.has(root)) {
     if (JS_SKIP_HEADS.has(root)) return null;
     let token = "none";
-    for (const member of members) {
-      token = jsMemberToken(member);
+    for (const member2 of members) {
+      token = jsMemberToken(member2);
       if (token !== "none") break;
     }
     if (token !== JS_ONLY_WORD) return null;
@@ -48522,8 +48535,8 @@ function canonicalizeJs(root) {
         break;
       case ts.SyntaxKind.PropertyAccessExpression: {
         const prop = node;
-        const member = ts.isPrivateIdentifier(prop.name) ? `#${prop.name.text}` : prop.name.text;
-        stack.push({ kind: "tok", text: `.${member})` });
+        const member2 = ts.isPrivateIdentifier(prop.name) ? `#${prop.name.text}` : prop.name.text;
+        stack.push({ kind: "tok", text: `.${member2})` });
         stack.push({ kind: "node", node: prop.expression });
         parts.push(`prop(${prop.questionDotToken ? "q:" : ""}`);
         break;
@@ -49042,8 +49055,8 @@ function walkTestFile(sourceFile, aliases) {
         else if (around !== null && !calledFrom.has(callee.text)) calledFrom.set(callee.text, around);
       }
       if (plain2 && loopCall === null) {
-        const member = unwrapParens(node.expression);
-        if (ts.isPropertyAccessExpression(member) && LOOP_CALLBACK_METHODS.has(member.name.text)) {
+        const member2 = unwrapParens(node.expression);
+        if (ts.isPropertyAccessExpression(member2) && LOOP_CALLBACK_METHODS.has(member2.name.text)) {
           for (const argument of node.arguments) {
             const named = unwrapParens(argument);
             if (ts.isIdentifier(named)) calledPlainly.add(named.text);
@@ -50117,7 +50130,7 @@ function subjectGoneTests(input) {
     const file = parseTestBase(path);
     return file === null ? /* @__PURE__ */ new Map() : relativeNamedImports(file);
   });
-  const countsOf2 = memo((path) => {
+  const countsOf3 = memo((path) => {
     const file = parseTestBase(path);
     return file === null ? null : bindingCounts(file);
   });
@@ -50143,7 +50156,7 @@ function subjectGoneTests(input) {
     if (!modifiedInPlace2(path)) continue;
     const imports = importsOf(path);
     if (imports.size === 0) continue;
-    const counts2 = countsOf2(path);
+    const counts2 = countsOf3(path);
     const calls = callsOf(path);
     if (counts2 === null || calls === null) continue;
     const called = calledNames(calls, block);
@@ -56820,15 +56833,15 @@ function classOwnChanged(tables, definition, lookup2) {
   if (known2 !== void 0) return known2;
   let from = definition.line;
   let answer = false;
-  for (const member of tables.children.get(definition.index) ?? []) {
-    if (member.line > from) {
+  for (const member2 of tables.children.get(definition.index) ?? []) {
+    if (member2.line > from) {
       if (!lookup2.charge(STEP_UNITS)) return "exhausted";
-      if (holdsChangedLine(tables.lines, from, member.line - 1)) {
+      if (holdsChangedLine(tables.lines, from, member2.line - 1)) {
         answer = true;
         break;
       }
     }
-    from = Math.max(from, member.endLine + 1);
+    from = Math.max(from, member2.endLine + 1);
   }
   if (!answer && from <= definition.endLine) {
     if (!lookup2.charge(STEP_UNITS)) return "exhausted";
@@ -56849,9 +56862,9 @@ function definitionCounts(tables, definition, rest, i, lookup2) {
     if (definition.hasBases) return true;
     return classOwnChanged(tables, definition, lookup2);
   }
-  for (const member of candidates) {
+  for (const member2 of candidates) {
     if (!lookup2.charge(STEP_UNITS)) return "exhausted";
-    const counted2 = definitionCounts(tables, member, rest, i + 1, lookup2);
+    const counted2 = definitionCounts(tables, member2, rest, i + 1, lookup2);
     if (counted2 !== false) return counted2;
   }
   return false;
@@ -57490,6 +57503,86 @@ function splitVendoredFiles(diff, baseGitattributes, configPath, repoRoot) {
   return { signalDiff, skipped: [...skipped].sort(byCodeUnit) };
 }
 
+// ../core/src/spec/report.ts
+var PROBLEM_WORDS = {
+  "several-blocks": "there is more than one, so none is used",
+  "not-visible": "the text above it may hide it from a reviewer",
+  "not-closed": "its code fence is never closed",
+  "hidden-text": "it holds an escaped or invisible character, a blank line or a long gap",
+  "too-large": "it is larger than 32 KiB",
+  "not-json": "it is not JSON",
+  "duplicate-key": "it holds a key twice",
+  "not-found": "it does not exist",
+  "not-a-file": "it is not a regular file",
+  unreadable: "it could not be read"
+};
+var ANSWER_WORDS = {
+  unknown: "pharn.dev has no contract for it in this repository",
+  "not-asked": "pharn.dev was not asked (the job has no OIDC token, or the policy input is never or file:)",
+  "no-answer": "pharn.dev gave no usable answer"
+};
+function problemWords(problem) {
+  if (problem.reason !== "invalid") return PROBLEM_WORDS[problem.reason];
+  return `it breaks a rule of schema/task-contract.v1.json at ${problem.at === "" ? "its top level" : problem.at}`;
+}
+function countsOf2(contract) {
+  return {
+    criteria: contract.criteria.length,
+    tests: new Set(contract.criteria.flatMap((criterion) => criterion.tests)).size,
+    allowedPaths: contract.allowedPaths?.length ?? 0,
+    protectedPaths: contract.protectedPaths?.length ?? 0
+  };
+}
+function reportSpec(input) {
+  if (input.source !== "none") {
+    return {
+      source: input.source,
+      taskId: input.contract.taskId,
+      ..."app" in input ? { app: input.app } : {},
+      counts: countsOf2(input.contract),
+      signals: []
+    };
+  }
+  const reference = input.reason === "reference-only" ? input : void 0;
+  return {
+    source: "none",
+    taskId: reference?.taskId ?? null,
+    reason: input.reason,
+    ...reference?.app === void 0 ? {} : { app: reference.app },
+    signals: []
+  };
+}
+function specMessages(input) {
+  if (input.source !== "none") return [];
+  switch (input.reason) {
+    case "no-pull-request":
+    case "no-block":
+      return [];
+    case "description-unreadable":
+      return [
+        {
+          level: "warn",
+          code: "TASK_CONTRACT_UNAVAILABLE",
+          text: "The pull request description could not be read through the GitHub API, so no task contract was read."
+        }
+      ];
+    case "unusable": {
+      const what = input.from === "file" ? "file" : "block in the pull request description";
+      return [
+        {
+          level: "warn",
+          code: "TASK_CONTRACT_UNUSABLE",
+          text: `The task contract ${what} cannot be used (${problemWords(input.problem)}), so no task contract was read.`
+        }
+      ];
+    }
+    case "reference-only": {
+      const why = input.app === void 0 ? `The task contract file holds only the id of a task on pharn.dev (${input.taskId}), and the CLI makes no network call` : `The pull request description holds only the id of a task on pharn.dev (${input.taskId}), and ${ANSWER_WORDS[input.app]}`;
+      return [{ level: "warn", code: "TASK_CONTRACT_UNAVAILABLE", text: `${why}, so no task contract was read.` }];
+    }
+  }
+}
+
 // ../core/src/swap/messages.ts
 var REASON_WORDS = {
   "no-changed-test": "the change adds or changes no test file the test command runs",
@@ -57931,7 +58024,9 @@ function check(input) {
     flaky: junit?.flaky,
     flakyMessages: junit?.messages,
     swapCheck: input.swapCheck !== void 0 && "check" in input.swapCheck ? input.swapCheck.check : void 0,
-    swapMessages: input.swapCheck === void 0 ? void 0 : swapCheckMessages(input.swapCheck)
+    swapMessages: input.swapCheck === void 0 ? void 0 : swapCheckMessages(input.swapCheck),
+    spec: input.taskContract === void 0 ? void 0 : reportSpec(input.taskContract),
+    specMessages: input.taskContract === void 0 ? void 0 : specMessages(input.taskContract)
   };
   if ("unavailable" in input.diff) {
     return buildReport({
@@ -60319,6 +60414,42 @@ function flakyOf(report) {
   }
   return f;
 }
+var SPEC_SOURCE_WORDS = {
+  app: "pharn.dev",
+  description: "the pull request description",
+  file: "the file the caller named"
+};
+var SPEC_APP_WORDS = {
+  unknown: "pharn.dev has no contract for this id in this repository.",
+  "not-asked": "pharn.dev was not asked for this id.",
+  "no-answer": "pharn.dev gave no usable answer for this id."
+};
+var TASK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function specLines(report) {
+  const spec = report.spec;
+  if (typeof spec !== "object" || spec === null) return [];
+  const { source, taskId, reason, app, counts: counts2 } = spec;
+  const heading = ["### \u{1F4CB} Spec", ""];
+  if (source === "none") {
+    const words = reason === "no-block" ? "No task contract block in the pull request description." : reason === "no-pull-request" ? "Not checked: this run is not for a pull request." : "No task contract was read: see the messages below.";
+    return [...heading, `_${words}_`, ""];
+  }
+  if (!Object.hasOwn(SPEC_SOURCE_WORDS, source) || typeof taskId !== "string" || !TASK_ID.test(taskId)) return [];
+  const listed2 = [
+    countOf(count(counts2?.criteria), "criterion", "criteria"),
+    countOf(count(counts2?.tests), "test", "tests"),
+    countOf(count(counts2?.allowedPaths), "allowed path", "allowed paths"),
+    countOf(count(counts2?.protectedPaths), "protected path", "protected paths")
+  ].join(", ");
+  const own = source === "app" ? "" : ` It is the author's own statement${app !== void 0 && Object.hasOwn(SPEC_APP_WORDS, app) ? `: ${SPEC_APP_WORDS[app]}` : "."}`;
+  return [
+    ...heading,
+    `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed2}.${own}`,
+    "",
+    "_This version reads the contract and checks nothing against it._",
+    ""
+  ];
+}
 var UNQUARANTINED_ROWS = 20;
 function flakyLines(report, maxRows) {
   const flaky2 = flakyOf(report);
@@ -60465,6 +60596,7 @@ function renderMarkdown(report, options = {}) {
   );
   out.push(...injectionLines(report));
   if (hasPolicy(report)) out.push(...policyLines(report, maxRows));
+  out.push(...specLines(report));
   const stale = staleLines(report, maxRows);
   out.push(...stale);
   const dependencySection = hasDependencySection(report);
@@ -60733,6 +60865,407 @@ function selectSourceCopyPaths(diff) {
     head.add(file.path);
   }
   return { base: [...base].sort(byCodeUnit), head: [...head].sort(byCodeUnit) };
+}
+
+// ../core/src/spec/types.ts
+var TASK_CONTRACT_SCHEMA = "task-contract.v1";
+var TASK_CONTRACT_MAX_BYTES = 32768;
+
+// ../core/src/spec/parse.ts
+var ID = /^[A-Za-z0-9_-]{1,64}$/;
+var SHA256 = /^[0-9a-f]{64}$/;
+var MAX_CRITERIA = 50;
+var MAX_TEXT_UNITS = 500;
+var MAX_CRITERION_TESTS = 50;
+var MAX_UNASSIGNED_TESTS = 200;
+var MAX_GLOBS = 100;
+var MAX_GLOB_UNITS = 256;
+var Invalid = class {
+  constructor(at) {
+    this.at = at;
+  }
+  at;
+};
+function hasHiddenChar(text) {
+  if (hasUnsafeChar(text)) return true;
+  for (const char of text) if (isInvisibleCodePoint(char.codePointAt(0))) return true;
+  return false;
+}
+function objectAt(value, at, keys) {
+  if (value?.type !== "object") throw new Invalid(at);
+  for (const key of value.members.keys()) if (!keys.includes(key)) throw new Invalid(at);
+  return value;
+}
+var member = (object, key) => object.members.get(key)?.value;
+function stringAt(value, at, accepts) {
+  if (value?.type !== "string" || !accepts(value.value) || hasHiddenChar(value.value)) throw new Invalid(at);
+  return value.value;
+}
+var isId = (text) => ID.test(text);
+var isTestId = (text) => text !== "" && text.length <= TEST_ID_MAX_UNITS && collapseWhitespace2(text) === text;
+function isGlob(text) {
+  if (text === "" || text.length > MAX_GLOB_UNITS) return false;
+  try {
+    return parseExcludePattern(text) === text;
+  } catch {
+    return false;
+  }
+}
+function listAt(value, at, limits, accepts) {
+  if (value?.type !== "array" || value.items.length < limits.min || value.items.length > limits.max) {
+    throw new Invalid(at);
+  }
+  const seen = /* @__PURE__ */ new Set();
+  for (const [i, item] of value.items.entries()) {
+    const text = stringAt(item, `${at}[${i}]`, accepts);
+    if (seen.has(text)) throw new Invalid(`${at}[${i}]`);
+    seen.add(text);
+  }
+  return [...seen];
+}
+function criteriaAt(value) {
+  if (value?.type !== "array" || value.items.length > MAX_CRITERIA) throw new Invalid("criteria");
+  const ids = /* @__PURE__ */ new Set();
+  return value.items.map((item, i) => {
+    const at = `criteria[${i}]`;
+    const object = objectAt(item, at, ["id", "text", "tests"]);
+    const id = stringAt(member(object, "id"), `${at}.id`, isId);
+    if (ids.has(id)) throw new Invalid(`${at}.id`);
+    ids.add(id);
+    const text = stringAt(member(object, "text"), `${at}.text`, (t) => t !== "" && t.length <= MAX_TEXT_UNITS);
+    const tests2 = listAt(member(object, "tests"), `${at}.tests`, { min: 0, max: MAX_CRITERION_TESTS }, isTestId);
+    return { id, text, tests: tests2 };
+  });
+}
+var WHOLE_KEYS = [
+  "schema",
+  "task",
+  "criteria",
+  "unassigned_tests",
+  "tests_declared_by",
+  "allowed_paths",
+  "protected_paths"
+];
+function readDocument(root) {
+  const document2 = objectAt(root, "", WHOLE_KEYS);
+  stringAt(member(document2, "schema"), "schema", (text) => text === TASK_CONTRACT_SCHEMA);
+  const whole = document2.members.has("criteria");
+  if (!whole && document2.members.size !== 2) throw new Invalid("criteria");
+  const task = objectAt(member(document2, "task"), "task", whole ? ["id", "sha256"] : ["id"]);
+  const taskId = stringAt(member(task, "id"), "task.id", isId);
+  if (!whole) return { ok: true, document: { form: "reference", taskId } };
+  const contract = { taskId, criteria: criteriaAt(member(document2, "criteria")) };
+  const sha256 = member(task, "sha256");
+  if (sha256 !== void 0) contract.taskSha256 = stringAt(sha256, "task.sha256", (text) => SHA256.test(text));
+  const unassigned = member(document2, "unassigned_tests");
+  if (unassigned !== void 0) {
+    contract.unassignedTests = listAt(unassigned, "unassigned_tests", { min: 0, max: MAX_UNASSIGNED_TESTS }, isTestId);
+  }
+  const declaredBy = member(document2, "tests_declared_by");
+  if (declaredBy !== void 0) {
+    const by = stringAt(declaredBy, "tests_declared_by", (text) => text === "agent" || text === "person");
+    contract.testsDeclaredBy = by;
+  } else if (contract.criteria.some((criterion) => criterion.tests.length > 0)) {
+    throw new Invalid("tests_declared_by");
+  }
+  const globs = { min: 1, max: MAX_GLOBS };
+  const allowed = member(document2, "allowed_paths");
+  if (allowed !== void 0) contract.allowedPaths = listAt(allowed, "allowed_paths", globs, isGlob);
+  const protectedPaths = member(document2, "protected_paths");
+  if (protectedPaths !== void 0) {
+    contract.protectedPaths = listAt(protectedPaths, "protected_paths", globs, isGlob);
+  }
+  return { ok: true, document: { form: "whole", contract } };
+}
+function parseTaskContract(text) {
+  const refused = (problem) => ({ ok: false, problem });
+  const parsed = parseSettingsJson(text, { jsonc: false });
+  if (!parsed.ok) return refused({ reason: "not-json" });
+  if (parsed.duplicates.length > 0) return refused({ reason: "duplicate-key" });
+  try {
+    return readDocument(parsed.value);
+  } catch (err) {
+    if (err instanceof Invalid) return refused({ reason: "invalid", at: err.at });
+    throw err;
+  }
+}
+
+// ../core/src/spec/block.ts
+var MAX_DESCRIPTION_UNITS = 262144;
+var MAX_BLANK_RUN = 40;
+var OPENING = /^```pharn-task-contract *$/;
+var CLOSING = /^``` *$/;
+var BLANK = /^[ \t]*$/;
+var FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})/;
+var LINE_COMMENT = /^ {0,3}<!--/;
+var LINE_TAG = /^ {0,3}<\/?[A-Za-z]/;
+var BLOCK_TAG = /^ {0,3}<\/?(?:blockquote|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[ \t>]|\/>|$)/i;
+var VOID = /* @__PURE__ */ new Set(["area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+var HIDING = new Set(
+  "applet audio canvas datalist details dialog embed frame frameset head iframe input link math meta noembed noframes noscript object optgroup option plaintext pre script select style svg template textarea title video xmp".split(" ")
+);
+var TAG = /<([A-Za-z][A-Za-z0-9-]*)(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"<>`]*"|'[^'<>`]*'|[^\s"'=<>`]+))?)*[ \t]*\/?>/y;
+var CLOSING_TAG = /<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>/y;
+var TAG_NAME = /<\/?([A-Za-z][^\s/<>`]*)/y;
+var AUTOLINK = /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>`"']*|[\w.+-]+@[\w.-]+)>/y;
+var SPAN_BREAKER = /[\\$|]|\]\(|\]\[|:\/\/|www\.|mailto:|xmpp:/i;
+var matchAt = (pattern, text, at) => {
+  pattern.lastIndex = at;
+  return pattern.exec(text);
+};
+function maskCodeSpans(line) {
+  const runs = Array.from(line.matchAll(/`+/g), (m) => ({ at: m.index, length: m[0].length }));
+  if (runs.length === 0) return line;
+  const next = [];
+  const latest = /* @__PURE__ */ new Map();
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const { length } = runs[i];
+    next[i] = latest.get(length);
+    latest.set(length, i);
+  }
+  let out = "";
+  let from = 0;
+  for (let i = 0; i < runs.length; ) {
+    const partner = next[i];
+    if (partner === void 0) return null;
+    const open3 = runs[i];
+    const close = runs[partner];
+    const end = close.at + close.length;
+    out += line.slice(from, open3.at) + "`".repeat(end - open3.at);
+    from = end;
+    i = partner + 1;
+  }
+  return out + line.slice(from);
+}
+function paragraphs(lines, masked) {
+  const out = [];
+  let current = { paired: true, certain: true };
+  for (const [i, line] of lines.entries()) {
+    if (BLANK.test(line) || FENCE.test(line)) {
+      out.push({ paired: true, certain: true });
+      current = { paired: true, certain: true };
+      continue;
+    }
+    if (masked[i] === null) current.paired = false;
+    if (!current.paired || SPAN_BREAKER.test(line)) current.certain = false;
+    out.push(current);
+  }
+  return out;
+}
+var indentOf4 = (line) => /^ */.exec(line)[0].length;
+var Above = class {
+  /** Something above could hide the block, or we cannot tell. */
+  unclear = false;
+  open = [];
+  /** Reads the rest of a line that is raw HTML: every tag is real, and `openedHere` is the stack when the block began. */
+  readRaw(line, from, closes) {
+    for (let i = line.indexOf("<", from); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
+      if (line.startsWith("<!--", i)) {
+        i = this.skipComment(line, i);
+        continue;
+      }
+      const autolink = matchAt(AUTOLINK, line, i);
+      if (autolink !== null) {
+        i += autolink[0].length;
+        continue;
+      }
+      const tag = matchAt(TAG, line, i);
+      if (tag !== null) {
+        this.push(tag[1], "raw");
+        i += tag[0].length;
+        continue;
+      }
+      const closing = matchAt(CLOSING_TAG, line, i);
+      if (closing !== null) {
+        this.pop(closing[1], closes);
+        i += closing[0].length;
+        continue;
+      }
+      if (/[A-Za-z/!?]/.test(line[i + 1] ?? "")) this.unclear = true;
+      i++;
+    }
+  }
+  /**
+   * Reads a line of ordinary text (or of an HTML block GitHub may read as a paragraph). Tags inside a code span count
+   * for nothing, except one that hides what follows: that is believed only in a paragraph whose spans are certain.
+   */
+  readText(line, masked, paragraph, mayBeRaw) {
+    const text = paragraph.paired && masked !== null ? masked : line;
+    if (text !== line && (mayBeRaw || !paragraph.certain) && this.namesHiding(line)) {
+      this.unclear = true;
+      return;
+    }
+    const depth = this.open.length;
+    for (let i = text.indexOf("<"); i !== -1 && !this.unclear; i = text.indexOf("<", i)) {
+      if (text.startsWith("<!--", i)) {
+        i = this.skipComment(text, i, true);
+        continue;
+      }
+      const autolink = matchAt(AUTOLINK, text, i);
+      if (autolink !== null) {
+        i += autolink[0].length;
+        continue;
+      }
+      const name = matchAt(TAG_NAME, text, i)?.[1]?.toLowerCase();
+      if (name === void 0) {
+        if (/[!?]/.test(text[i + 1] ?? "")) this.unclear = true;
+        i++;
+        continue;
+      }
+      const tag = matchAt(TAG, text, i);
+      const closing = tag === null ? matchAt(CLOSING_TAG, text, i) : null;
+      if (HIDING.has(name)) this.unclear = true;
+      else if (tag !== null) this.push(name, "text");
+      else if (closing !== null) this.pop(name, (top) => top >= depth);
+      i += (tag ?? closing)?.[0].length ?? 1;
+    }
+  }
+  /** Whether the text spells a tag of an element that hides what follows, also one that is cut off. */
+  namesHiding(text) {
+    for (const m of text.matchAll(/<\/?([A-Za-z][A-Za-z0-9-]*)/g)) {
+      if (HIDING.has(m[1].toLowerCase())) return true;
+    }
+    return false;
+  }
+  /**
+   * The index after a comment that ends on its line. In text, GitHub shows a comment that holds `--` as text, so the
+   * tags in it would be real: one that holds `--` or `<` is unclear. A browser also ends a comment at `--!>`, and
+   * reads `<!-->` as a whole one.
+   */
+  skipComment(line, at, inText = false) {
+    const end = line.indexOf("-->", at + 4);
+    const body = end === -1 ? "" : line.slice(at + 4, end);
+    if (end === -1 || /^-?>/.test(body) || body.includes("--!>") || inText && /--|<|-$/.test(body)) {
+      this.unclear = true;
+    }
+    return end === -1 ? line.length : end + 3;
+  }
+  push(rawName, where) {
+    const name = rawName.toLowerCase();
+    if (HIDING.has(name) && !(where === "raw" && name === "details")) this.unclear = true;
+    if (!VOID.has(name)) this.open.push(name);
+  }
+  /** Closes the innermost open element; any other order, or a tag that may not be real, is unclear. */
+  pop(rawName, closes) {
+    const top = this.open.length - 1;
+    if (top === -1) return;
+    if (this.open[top] !== rawName.toLowerCase() || !closes(top)) this.unclear = true;
+    else this.open.pop();
+  }
+  get hides() {
+    return this.unclear || this.open.length > 0;
+  }
+};
+function findBlock(description) {
+  const refused = (reason) => ({
+    kind: "refused",
+    problem: { reason }
+  });
+  if (description.length > MAX_DESCRIPTION_UNITS) return refused("too-large");
+  if (!description.includes("```pharn-task-contract")) return { kind: "none" };
+  const lines = [];
+  const starts = [];
+  let from = 0;
+  for (const end of description.matchAll(/\r\n|\n|\r/g)) {
+    lines.push(description.slice(from, end.index));
+    starts.push(from);
+    from = end.index + end[0].length;
+  }
+  lines.push(description.slice(from));
+  starts.push(from);
+  const masked = lines.map(maskCodeSpans);
+  const paragraph = paragraphs(lines, masked);
+  const above = new Above();
+  const text = { kind: "text" };
+  let state = text;
+  let blocks = 0;
+  let unclosed = false;
+  let first = { kind: "none" };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const blank = BLANK.test(line);
+    const indent = indentOf4(line);
+    if (state.kind !== "text" && !blank && indent < state.indent) above.unclear = true;
+    if (state.kind === "fence" && !(state.indent > 0 && OPENING.test(line))) {
+      const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+      if (closing?.[0] === state.char && closing.length >= state.length) state = text;
+      continue;
+    }
+    if (OPENING.test(line)) {
+      blocks++;
+      let end = unclosed ? lines.length : i + 1;
+      if (blocks === 1 || state.kind === "text") {
+        while (end < lines.length && !CLOSING.test(lines[end])) end++;
+        unclosed ||= end === lines.length;
+      }
+      const closed = !unclosed;
+      if (blocks === 1) {
+        if (state.kind !== "text" || above.hides) first = refused("not-visible");
+        else if (!closed) first = refused("not-closed");
+        else if (utf8ByteLength(description.slice(starts[i + 1], starts[end])) > TASK_CONTRACT_MAX_BYTES) {
+          first = refused("too-large");
+        } else first = { kind: "block", text: lines.slice(i + 1, end).join("\n") };
+      }
+      if (state.kind === "text" && closed) i = end;
+      continue;
+    }
+    if (state.kind === "comment") {
+      const end = line.indexOf("-->");
+      if (line.slice(0, end === -1 ? void 0 : end).includes("--!>")) above.unclear = true;
+      if (end === -1) continue;
+      const topLevel = state.indent === 0;
+      state = text;
+      above.readRaw(line, end + 3, () => topLevel);
+      continue;
+    }
+    if (line.includes("$$")) above.unclear = true;
+    if (state.kind === "html" && blank) state = text;
+    if (blank) continue;
+    if (LINE_COMMENT.test(line)) {
+      if (state.kind === "html") above.unclear = true;
+      else if (line.includes("-->", indent + 4)) above.readRaw(line, 0, () => indent === 0);
+      else if (/^<!---?>|--!>/.test(line.slice(indent))) above.unclear = true;
+      else state = { kind: "comment", indent };
+      continue;
+    }
+    const fence = FENCE.exec(line);
+    if (fence !== null) {
+      if (state.kind === "html") above.unclear = true;
+      const marks = fence[2];
+      state = { kind: "fence", char: marks[0], length: marks.length, indent };
+      continue;
+    }
+    if (BLOCK_TAG.test(line) && !(state.kind === "html" && state.certain)) {
+      state = { kind: "html", indent, certain: true, opened: above.open.length };
+    } else if (LINE_TAG.test(line) && state.kind === "text" && matchAt(AUTOLINK, line, indent) === null) {
+      state = { kind: "html", indent, certain: false, opened: above.open.length };
+    }
+    if (state.kind === "html" && state.certain) {
+      const { opened } = state;
+      above.readRaw(line, 0, (depth) => indent === 0 || depth >= opened);
+    } else {
+      above.readText(line, masked[i], paragraph[i], state.kind === "html");
+    }
+  }
+  return blocks > 1 ? refused("several-blocks") : first;
+}
+function hidesText(text) {
+  if (text === "") return false;
+  for (const pair of text.matchAll(/\\[\s\S]/g)) if (pair[0] === "\\u") return true;
+  let run2 = 0;
+  for (let i = 0; i < text.length; i++) {
+    run2 = text[i] === " " || text[i] === "	" ? run2 + 1 : 0;
+    if (run2 > MAX_BLANK_RUN) return true;
+  }
+  return text.split("\n").some((line) => BLANK.test(line) || hasHiddenChar(line.replaceAll("	", "")));
+}
+function readDescriptionContract(description) {
+  const found2 = findBlock(description);
+  if (found2.kind === "none") return found2;
+  if (found2.kind === "refused") return { kind: "unusable", problem: found2.problem };
+  if (hidesText(found2.text)) return { kind: "unusable", problem: { reason: "hidden-text" } };
+  const parsed = parseTaskContract(found2.text);
+  return parsed.ok ? { kind: "document", document: parsed.document } : { kind: "unusable", problem: parsed.problem };
 }
 
 // ../core/src/subjectSources.ts
@@ -61862,6 +62395,9 @@ function createGitHubApi(opts) {
     async getPullRequestSignoff(pullNumber) {
       const data = await getPull(pullNumber);
       return { author: data.user, labels: data.labels, commits: data.commits };
+    },
+    async getPullRequestBody(pullNumber) {
+      return (await getPull(pullNumber)).body;
     },
     async listPullRequestCommits(pullNumber, page) {
       const { octokit, owner, repo } = connect();
@@ -65691,6 +66227,59 @@ function runMeta(context3, opts) {
   };
 }
 
+// src/task-contract.ts
+var TASK_CONTRACT_PATH = "/api/v1/task-contract";
+var NO_TOKEN_LINE2 = "pharn-guard: no OIDC token is available, so pharn.dev is not asked for the task contract";
+async function fetchTaskContract(deps, options) {
+  if (!oidcOffered(deps) || !REPOSITORY.test(options.repository)) return { app: "not-asked" };
+  const token = await requestAppToken(deps, NO_TOKEN_LINE2);
+  if (token.kind !== "token") return { app: "not-asked" };
+  const url = new URL(TASK_CONTRACT_PATH, options.origin);
+  url.searchParams.set("repo", options.repository);
+  url.searchParams.set("task", options.taskId);
+  const result = await appRequest(deps, { url, token: token.token });
+  if (result.kind !== "response") return { app: "no-answer" };
+  if (result.status === 204 || result.status === 404) return { app: "unknown" };
+  if (result.status !== 200 || result.tooLarge === true || !JSON_CONTENT_TYPE.test(result.contentType ?? "")) {
+    return { app: "no-answer" };
+  }
+  const parsed = parseTaskContract(result.body ?? "");
+  if (!parsed.ok || parsed.document.form !== "whole") return { app: "no-answer" };
+  const { contract } = parsed.document;
+  return contract.taskId === options.taskId ? { app: "found", contract } : { app: "no-answer" };
+}
+async function readDescription(deps, pullNumber) {
+  try {
+    const body = await deps.api.getPullRequestBody?.(pullNumber);
+    return body === null ? "" : typeof body === "string" ? body : void 0;
+  } catch {
+    return void 0;
+  }
+}
+async function obtainTaskContract(deps, options) {
+  if (options.pullNumber === void 0) return { source: "none", reason: "no-pull-request" };
+  const description = await readDescription(deps, options.pullNumber);
+  if (description === void 0) return { source: "none", reason: "description-unreadable" };
+  const read2 = readDescriptionContract(description);
+  if (read2.kind === "none") return { source: "none", reason: "no-block" };
+  if (read2.kind === "unusable") {
+    return { source: "none", reason: "unusable", from: "description", problem: read2.problem };
+  }
+  const { document: document2 } = read2;
+  const taskId = document2.form === "whole" ? document2.contract.taskId : document2.taskId;
+  const repository = deps.context.payload.repository?.full_name;
+  const answer = options.policy === "auto" || options.policy === "required" ? await fetchTaskContract(deps, {
+    origin: options.origin,
+    repository: typeof repository === "string" ? repository : "",
+    taskId
+  }) : { app: "not-asked" };
+  const used = answer.app === "found" ? { source: "app", contract: answer.contract, app: "found" } : document2.form === "whole" ? { source: "description", contract: document2.contract, app: answer.app } : { source: "none", reason: "reference-only", taskId, app: answer.app };
+  deps.info(
+    used.source === "none" ? `pharn-guard: no task contract for the task ${taskId} (pharn.dev: ${answer.app})` : `pharn-guard: read the task contract of the task ${taskId} (source: ${used.source})`
+  );
+  return used;
+}
+
 // src/upload.ts
 import { gzipSync } from "node:zlib";
 
@@ -66135,6 +66724,7 @@ async function runUnsafe(deps) {
   const appOrigin = parseAppUrl(input("app-url"));
   const uploadChoice = parseUploadInput(input("upload"));
   const uploadCodeowners = parseBool(input("upload-codeowners"), "upload-codeowners") ?? false;
+  const readSpec = parseBool(input("spec"), "spec") ?? false;
   const junitPatterns = splitPatternList(input("junit-paths"));
   for (const pattern of junitPatterns) parseExcludePattern(pattern, "junit-paths");
   const swapReportPath = input("swap-report");
@@ -66253,6 +66843,12 @@ async function runUnsafe(deps) {
       "check" in swapCheck ? `pharn-guard: read the swap check: ${swapCheck.check.result}` : `pharn-guard: the swap report could not be used (${swapCheck.unusable})`
     );
   }
+  const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
+  const taskContract = readSpec ? await obtainTaskContract(deps, {
+    pullNumber: pullRequestNumber,
+    policy: policyChoice.kind,
+    origin: appOrigin
+  }) : void 0;
   const checkInput = {
     version: VERSION8,
     coverage: coverage2,
@@ -66285,6 +66881,7 @@ async function runUnsafe(deps) {
     // Only the app's own answer carries a quarantine list; a pull request has no way to add one.
     quarantine,
     swapCheck,
+    taskContract,
     dependencySettings,
     dependencyLookups
   };
@@ -66292,12 +66889,10 @@ async function runUnsafe(deps) {
   if (runMetaBase === void 0) deps.info("run metadata is incomplete, so report.json carries no meta");
   const mergeBase = runMetaBase === void 0 || localBase === void 0 ? null : await forkPoint(localBase, runMetaBase.headSha, deps);
   const meta = runMetaBase === void 0 || mergeBase === null ? runMetaBase : { ...runMetaBase, mergeBase };
-  const fixesPr = deps.context.eventName === "pull_request" && pr || target !== void 0;
-  const fixes = fixesPr ? incidentIdsOf(agentPrFacts.pr) : [];
+  const fixes = pullRequestNumber === void 0 ? [] : incidentIdsOf(agentPrFacts.pr);
   const checked = withFixesMeta(check({ ...checkInput, meta, fixes }), fixes);
   const parserFailure = deps.parserLoadFailure?.();
   if (parserFailure !== void 0) throw new Error(parserFailure);
-  const signoffNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
   let label = acceptLabel.label;
   if (application?.acceptLabel !== void 0) {
     const fromPolicy = validateAcceptLabel(application.acceptLabel);
@@ -66306,7 +66901,7 @@ async function runUnsafe(deps) {
       deps.warning("pharn-guard: the org policy's accept label is not usable here, so the accept-label input applies");
   }
   const push2 = deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize" ? { at: pr.updated_at, labels: pr.labels } : void 0;
-  const labelled = await applyAcceptLabel(deps, checked, label, { pullNumber: signoffNumber, push: push2 });
+  const labelled = await applyAcceptLabel(deps, checked, label, { pullNumber: pullRequestNumber, push: push2 });
   let report = labelled;
   const issueNumber = pr?.number ?? target?.number;
   const scopeLine = commentScopeLine(deps.context.workflow ?? "", deps.context.job ?? "");
