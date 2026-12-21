@@ -8,7 +8,12 @@ import { createFilterReader, type FilterHit } from "./filteredTable.js";
 import { type FocusMove, focusCall, type TestFocus } from "./focus.js";
 import { importSpecifier, MAX_TEST_IMPORTS } from "./imports.js";
 import { mockCall } from "./mocks.js";
-import { collectRunnerBindings, createGitLines, type GitLines, type RunnerBinding } from "./runnerBindings.js";
+import {
+  type BindingContext,
+  collectRunnerBindings,
+  createBindingContext,
+  type RunnerBinding,
+} from "./runnerBindings.js";
 import { createRunnerNameCollector, type RunnerNames } from "./runnerNames.js";
 import { MAX_SELF_COMPARISON_RECORDS, type SelfComparisonRecord, selfComparisonKey } from "./selfComparison.js";
 import { guardName } from "./switchOff.js";
@@ -302,10 +307,10 @@ export function walkTestFile(
   const selfComparisons: SelfComparisonRecord[] = [];
   const declarationStarts: number[] = [];
   const runnerBindings: RunnerBinding[] = [];
-  let gitLines: GitLines | null = null;
-  const gitLinesOf = (): GitLines => {
-    gitLines ??= createGitLines(sourceFile.text);
-    return gitLines;
+  let bindingContext: BindingContext | null = null;
+  const bindingContextOf = (): BindingContext => {
+    bindingContext ??= createBindingContext(sourceFile);
+    return bindingContext;
   };
   const lineOf = (position: number): number => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
 
@@ -368,12 +373,12 @@ export function walkTestFile(
           !(ts.isFunctionDeclaration(node) && node.body === undefined)
         ) {
           declarationStarts.push(node.getStart(sourceFile));
-          collectRunnerBindings(node, sourceFile, gitLinesOf(), runnerBindings);
+          collectRunnerBindings(node, sourceFile, bindingContextOf(), runnerBindings);
         }
         break;
       case ts.SyntaxKind.ClassDeclaration:
         if (!entry.ambient && !hasDeclareModifier(node))
-          collectRunnerBindings(node, sourceFile, gitLinesOf(), runnerBindings);
+          collectRunnerBindings(node, sourceFile, bindingContextOf(), runnerBindings);
         break;
       case ts.SyntaxKind.ReturnStatement:
         if (fn !== null) fn.firstReturnEnd = Math.min(fn.firstReturnEnd, node.end);

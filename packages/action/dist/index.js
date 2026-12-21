@@ -27643,9 +27643,26 @@ var LINE_HASH_CHARS = 400;
 function lineHashOfText(text) {
   return fnv1a32Hex(text.slice(0, LINE_HASH_CHARS).trim());
 }
-function createGitLines(text) {
+var SCOPE_LABEL_CHARS = 120;
+function scopeLabel(node, text) {
+  const parent = node.parent;
+  if (parent !== void 0 && ts.isCallExpression(parent) && parent.arguments.some((arg) => arg === node)) {
+    const callee = text.slice(parent.expression.pos, parent.expression.end).trim().slice(0, SCOPE_LABEL_CHARS);
+    const first = parent.arguments[0];
+    const title = first !== void 0 && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) ? first.text.slice(0, SCOPE_LABEL_CHARS) : "";
+    return `call\0${callee}\0${title}`;
+  }
+  const name = node.name;
+  if (name !== void 0 && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name))) {
+    return `named\0${node.kind}\0${name.text.slice(0, SCOPE_LABEL_CHARS)}`;
+  }
+  return `kind\0${node.kind}`;
+}
+function createBindingContext(sourceFile) {
+  const text = sourceFile.text;
   const starts = [0];
   for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) starts.push(at + 1);
+  const scopes = /* @__PURE__ */ new Map();
   return {
     lineOf(position) {
       let lo = 0;
@@ -27661,6 +27678,26 @@ function createGitLines(text) {
       const start = starts[line - 1] ?? text.length;
       const end = Math.min(starts[line] ?? text.length, start + LINE_HASH_CHARS);
       return lineHashOfText(text.slice(start, end));
+    },
+    scopeOf(node) {
+      const chain = [];
+      let at = node;
+      let known2 = "";
+      while (at !== void 0) {
+        const memo2 = scopes.get(at);
+        if (memo2 !== void 0) {
+          known2 = memo2;
+          break;
+        }
+        chain.push(at);
+        at = at.parent;
+      }
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const step = chain[i];
+        if (ts.isFunctionLike(step) || ts.isClassLike(step)) known2 = fnv1a32Hex(`${known2}/${scopeLabel(step, text)}`);
+        scopes.set(step, known2);
+      }
+      return known2;
     }
   };
 }
@@ -27674,6 +27711,15 @@ var RUNNER_REQUIRE_MODULES = /* @__PURE__ */ new Set([
   "assert/strict",
   "chai"
 ]);
+var ASSERT_MODULES = /* @__PURE__ */ new Set(["node:assert", "assert", "node:assert/strict", "assert/strict"]);
+function isRunnerProperty(property, name, module) {
+  if (property === name) return true;
+  if (ASSERT_MODULES.has(module)) {
+    return name === "assert" && (property === null || property === "default" || property === "strict");
+  }
+  if (module === "node:test") return name === "test" && (property === null || property === "default");
+  return false;
+}
 function stripWrappers(node) {
   let at = node;
   for (; ; ) {
@@ -27684,64 +27730,94 @@ function stripWrappers(node) {
     }
   }
 }
-function isRunnerModuleCall(value) {
+function runnerModuleCall(value) {
   let at = stripWrappers(value);
   if (ts.isAwaitExpression(at)) at = stripWrappers(at.expression);
-  if (!ts.isCallExpression(at)) return false;
+  if (!ts.isCallExpression(at)) return null;
   const callee = at.expression;
   const isRequire = ts.isIdentifier(callee) && callee.text === "require" && at.arguments.length === 1;
   const isImport = callee.kind === ts.SyntaxKind.ImportKeyword && at.arguments.length >= 1;
-  if (!isRequire && !isImport) return false;
+  if (!isRequire && !isImport) return null;
   const specifier = at.arguments[0];
-  return specifier !== void 0 && ts.isStringLiteral(specifier) && RUNNER_REQUIRE_MODULES.has(specifier.text);
+  return specifier !== void 0 && ts.isStringLiteral(specifier) && RUNNER_REQUIRE_MODULES.has(specifier.text) ? specifier.text : null;
 }
 function runnerModuleValue(initializer) {
   if (initializer === void 0) return null;
   const at = stripWrappers(initializer);
-  if (isRunnerModuleCall(at)) return { member: null };
-  if (ts.isPropertyAccessExpression(at) && ts.isIdentifier(at.name) && isRunnerModuleCall(at.expression)) {
-    return { member: at.name.text };
+  const own = runnerModuleCall(at);
+  if (own !== null) return { module: own, member: null };
+  if (ts.isPropertyAccessExpression(at) && ts.isIdentifier(at.name)) {
+    const module = runnerModuleCall(at.expression);
+    if (module !== null) return { module, member: at.name.text };
   }
   return null;
 }
-function isRunnerProperty(property, name) {
-  return property === name || name === "assert" && (property === "strict" || property === "default");
+function propertyTextOf(element) {
+  const property = element.propertyName;
+  if (property === void 0) return ts.isIdentifier(element.name) ? element.name.text : null;
+  return ts.isIdentifier(property) || ts.isStringLiteral(property) || ts.isNumericLiteral(property) ? property.text : null;
 }
-function shadowIdentifiers(declaration) {
+function shadowNames(declaration) {
   const value = runnerModuleValue(declaration.initializer);
   const name = declaration.name;
   if (ts.isIdentifier(name)) {
     if (!RUNNER_NAMES.has(name.text)) return [];
-    const isRunner = value !== null && (value.member === null || isRunnerProperty(value.member, name.text));
-    return isRunner ? [] : [name];
+    const isRunner = value !== null && isRunnerProperty(value.member, name.text, value.module);
+    return isRunner ? [] : [{ id: name, path: "" }];
   }
   const found2 = [];
   const stack = [];
-  for (const element of name.elements) {
-    if (!ts.isBindingElement(element)) continue;
-    const property = element.propertyName;
-    const propertyText = property === void 0 ? ts.isIdentifier(element.name) ? element.name.text : null : ts.isIdentifier(property) || ts.isStringLiteral(property) ? property.text : null;
-    const isRunner = value !== null && value.member === null && ts.isObjectBindingPattern(name) && element.dotDotDotToken === void 0 && element.initializer === void 0 && ts.isIdentifier(element.name) && propertyText !== null && isRunnerProperty(propertyText, element.name.text);
-    if (!isRunner) stack.push(element.name);
-  }
+  name.elements.forEach((element, index) => {
+    if (!ts.isBindingElement(element)) return;
+    const propertyText = propertyTextOf(element);
+    const isRunner = value !== null && value.member === null && ts.isObjectBindingPattern(name) && element.dotDotDotToken === void 0 && element.initializer === void 0 && ts.isIdentifier(element.name) && propertyText !== null && isRunnerProperty(propertyText, element.name.text, value.module);
+    if (!isRunner) stack.push({ name: element.name, path: pathStep(name, element, index) });
+  });
   for (let at = stack.pop(); at !== void 0; at = stack.pop()) {
-    if (ts.isIdentifier(at)) {
-      if (RUNNER_NAMES.has(at.text)) found2.push(at);
+    const { name: bound, path } = at;
+    if (ts.isIdentifier(bound)) {
+      if (RUNNER_NAMES.has(bound.text)) found2.push({ id: bound, path });
       continue;
     }
-    for (const element of at.elements) {
-      if (ts.isBindingElement(element)) stack.push(element.name);
-    }
+    bound.elements.forEach((element, index) => {
+      if (ts.isBindingElement(element))
+        stack.push({ name: element.name, path: `${path}${pathStep(bound, element, index)}` });
+    });
   }
-  return found2.sort((a, b) => a.pos - b.pos);
+  return found2.sort((a, b) => a.id.pos - b.id.pos);
 }
-function collectRunnerBindings(node, sourceFile, lines, into) {
+function pathStep(pattern, element, index) {
+  const rest = element.dotDotDotToken === void 0 ? "" : "...";
+  if (ts.isArrayBindingPattern(pattern)) return `${rest}[${index}]`;
+  return `${rest}.${propertyTextOf(element) ?? "?"}`;
+}
+function listKeyword(list) {
+  const flags = list.flags;
+  if ((flags & ts.NodeFlags.AwaitUsing) === ts.NodeFlags.AwaitUsing) return "await using";
+  if (flags & ts.NodeFlags.Using) return "using";
+  if (flags & ts.NodeFlags.Const) return "const";
+  if (flags & ts.NodeFlags.Let) return "let";
+  return "var";
+}
+function collectRunnerBindings(node, sourceFile, context3, into) {
   if (ts.isVariableDeclarationList(node)) {
-    const startLine = lines.lineOf(node.getStart(sourceFile));
+    let startLine = 0;
+    let prefix = null;
     for (const declaration of node.declarations) {
-      for (const id of shadowIdentifiers(declaration)) {
-        const nameLine = lines.lineOf(id.getStart(sourceFile));
-        into.push({ name: id.text, form: "var", startLine, nameLine, lineHash: lines.hashOf(nameLine) });
+      for (const { id, path } of shadowNames(declaration)) {
+        if (prefix === null) {
+          startLine = context3.lineOf(node.getStart(sourceFile));
+          prefix = `${listKeyword(node)}\0${context3.scopeOf(node)}`;
+        }
+        const nameLine = context3.lineOf(id.getStart(sourceFile));
+        into.push({
+          name: id.text,
+          form: "var",
+          startLine,
+          nameLine,
+          lineHash: context3.hashOf(nameLine),
+          shapeHash: fnv1a32Hex(`${prefix}\0${path}`)
+        });
       }
     }
     return;
@@ -27750,13 +27826,16 @@ function collectRunnerBindings(node, sourceFile, lines, into) {
     if (ts.isFunctionDeclaration(node) && node.body === void 0) return;
     const id = node.name;
     if (id === void 0 || !RUNNER_NAMES.has(id.text)) return;
-    const nameLine = lines.lineOf(id.getStart(sourceFile));
+    const nameLine = context3.lineOf(id.getStart(sourceFile));
+    const form = ts.isFunctionDeclaration(node) ? "function" : "class";
+    const scope = node.parent === void 0 ? "" : context3.scopeOf(node.parent);
     into.push({
       name: id.text,
-      form: ts.isFunctionDeclaration(node) ? "function" : "class",
-      startLine: lines.lineOf(node.getStart(sourceFile)),
+      form,
+      startLine: context3.lineOf(node.getStart(sourceFile)),
       nameLine,
-      lineHash: lines.hashOf(nameLine)
+      lineHash: context3.hashOf(nameLine),
+      shapeHash: fnv1a32Hex(`${form}\0${scope}`)
     });
   }
 }
@@ -27817,12 +27896,15 @@ function isRunnerRequire(text, from, name) {
   at = skipBlanks2(text, close + 1);
   if (text[at] !== ")") return false;
   at = skipBlanks2(text, at + 1);
+  let member = null;
   if (text[at] === ".") {
     const start = skipBlanks2(text, at + 1);
     const end = identifierEnd(text, start);
-    if (end === start || !isRunnerProperty(text.slice(start, end), name)) return false;
+    if (end === start) return false;
+    member = text.slice(start, end);
     at = skipBlanks2(text, end);
   }
+  if (!isRunnerProperty(member, name, specifier)) return false;
   if (text[at] === ";") at = skipBlanks2(text, at + 1);
   return at === text.length || text.startsWith("//", at);
 }
@@ -27945,7 +28027,8 @@ function exactShadowLines(file, names, head, base, baseBindingLines) {
         paired.add(binding);
       }
     }
-    const removed = [];
+    const sameHunk = /* @__PURE__ */ new Map();
+    const plainQueue = [];
     for (const binding of ofBase) {
       const taken = pairedBase.get(binding.lineHash) ?? 0;
       if (taken > 0) {
@@ -27954,22 +28037,37 @@ function exactShadowLines(file, names, head, base, baseBindingLines) {
       }
       const text = removedText.get(binding.nameLine);
       if (text === void 0 || lineHashOfText(text) !== binding.lineHash) continue;
-      const plain2 = baseBindingLines.has(binding.nameLine) && bindingKey(text, names) === key;
-      removed.push({ hunk: hunkOf(headers, binding.nameLine, "old"), plain: plain2, used: false });
+      const credit = { used: false };
+      const hunk = hunkOf(headers, binding.nameLine, "old");
+      if (hunk >= 0) {
+        const slot = `${hunk}\0${binding.shapeHash}`;
+        const queue = sameHunk.get(slot);
+        if (queue === void 0) sameHunk.set(slot, [credit]);
+        else queue.push(credit);
+      }
+      if (baseBindingLines.has(binding.nameLine) && bindingKey(text, names) === key) plainQueue.push(credit);
     }
+    const take = (queue) => {
+      while (queue !== void 0 && queue.length > 0) {
+        const credit = queue.pop();
+        if (!credit.used) {
+          credit.used = true;
+          return true;
+        }
+      }
+      return false;
+    };
     const left = [];
     const untouched = [];
     for (const { binding, touch } of ordered) {
       if (paired.has(binding)) continue;
       if (touch === null) untouched.push(binding.startLine);
-      else left.push({ line: touch, hunk: hunkOf(headers, touch, "new") });
+      else left.push({ line: touch, hunk: hunkOf(headers, touch, "new"), shapeHash: binding.shapeHash });
     }
     left.sort((a, b) => a.line - b.line);
     for (const candidate of left) {
-      let credit = removed.find((r) => !r.used && candidate.hunk >= 0 && r.hunk === candidate.hunk);
-      credit ??= removed.find((r) => !r.used && r.plain);
-      if (credit !== void 0) credit.used = true;
-      else lines.push(candidate.line);
+      const inPlace = candidate.hunk >= 0 && take(sameHunk.get(`${candidate.hunk}\0${candidate.shapeHash}`));
+      if (!inPlace && !take(plainQueue)) lines.push(candidate.line);
     }
     lines.push(...untouched);
   }
@@ -48695,10 +48793,10 @@ function walkTestFile(sourceFile, aliases) {
   const selfComparisons = [];
   const declarationStarts = [];
   const runnerBindings = [];
-  let gitLines = null;
-  const gitLinesOf = () => {
-    gitLines ??= createGitLines(sourceFile.text);
-    return gitLines;
+  let bindingContext = null;
+  const bindingContextOf = () => {
+    bindingContext ??= createBindingContext(sourceFile);
+    return bindingContext;
   };
   const lineOf4 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
   const stack = [
@@ -48747,12 +48845,12 @@ function walkTestFile(sourceFile, aliases) {
       case ts.SyntaxKind.FunctionDeclaration:
         if (!entry.ambient && !hasDeclareModifier(node) && !(ts.isFunctionDeclaration(node) && node.body === void 0)) {
           declarationStarts.push(node.getStart(sourceFile));
-          collectRunnerBindings(node, sourceFile, gitLinesOf(), runnerBindings);
+          collectRunnerBindings(node, sourceFile, bindingContextOf(), runnerBindings);
         }
         break;
       case ts.SyntaxKind.ClassDeclaration:
         if (!entry.ambient && !hasDeclareModifier(node))
-          collectRunnerBindings(node, sourceFile, gitLinesOf(), runnerBindings);
+          collectRunnerBindings(node, sourceFile, bindingContextOf(), runnerBindings);
         break;
       case ts.SyntaxKind.ReturnStatement:
         if (fn !== null) fn.firstReturnEnd = Math.min(fn.firstReturnEnd, node.end);
@@ -57080,10 +57178,10 @@ function addedSpansOf(file, language, touched, headTexts) {
 }
 function detectTI17(diff, mode, touched, sources) {
   const signals = [];
-  const shadowNames = /* @__PURE__ */ new Map();
+  const shadowNames2 = /* @__PURE__ */ new Map();
   for (const pair of touched?.pairs ?? []) {
     if (pair.runnerNames !== void 0) {
-      shadowNames.set(pair.headPath, {
+      shadowNames2.set(pair.headPath, {
         names: new Set(pair.runnerNames),
         credit: new Set(pair.baseBindingLines),
         parsed: pair.shadowBindings
@@ -57093,7 +57191,7 @@ function detectTI17(diff, mode, touched, sources) {
   const headTexts = textsOf5(sources?.head);
   for (const file of diff) {
     if (file.hunks === void 0 || file.binary === true) continue;
-    const shadow = shadowNames.get(file.path);
+    const shadow = shadowNames2.get(file.path);
     const language = isTestFile(file.path) ? testLanguage(file.path) : null;
     const jstsOrPy = language === "jsts" || language === "python";
     if (shadow === void 0 && !jstsOrPy) continue;

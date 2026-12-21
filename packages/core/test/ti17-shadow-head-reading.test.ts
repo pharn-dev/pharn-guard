@@ -36,7 +36,7 @@ const passes = cases.filter((n) => n.startsWith("pass-"));
  * A unified diff from base to head as git writes one: the lines a longest common subsequence keeps are context, and
  * changes more than six lines apart are separate hunks with three lines of context each.
  */
-function diffOf(path: string, base: string, head: string): string {
+function diffOf(path: string, base: string, head: string, context = 3): string {
   const b = base.split("\n");
   const h = head.split("\n");
   const n = b.length;
@@ -70,8 +70,11 @@ function diffOf(path: string, base: string, head: string): string {
   let k = 0;
   while (k < changed.length) {
     let last = k;
-    while (last + 1 < changed.length && (changed[last + 1] ?? 0) - (changed[last] ?? 0) <= 7) last++;
-    const slice = ops.slice(Math.max(0, (changed[k] ?? 0) - 3), Math.min(ops.length, (changed[last] ?? 0) + 4));
+    while (last + 1 < changed.length && (changed[last + 1] ?? 0) - (changed[last] ?? 0) <= 2 * context + 1) last++;
+    const slice = ops.slice(
+      Math.max(0, (changed[k] ?? 0) - context),
+      Math.min(ops.length, (changed[last] ?? 0) + context + 1),
+    );
     const oldCount = slice.filter((op) => op.kind !== "+").length;
     const newCount = slice.filter((op) => op.kind !== "-").length;
     const first = slice[0] as Op;
@@ -87,9 +90,9 @@ function diffOf(path: string, base: string, head: string): string {
   return out.join("\n");
 }
 
-function inputsOf(base: string, head: string): { diff: string; sources: TestSources } {
+function inputsOf(base: string, head: string, context = 3): { diff: string; sources: TestSources } {
   return {
-    diff: diffOf(PATH, base, head),
+    diff: diffOf(PATH, base, head, context),
     sources: {
       base: { files: [{ path: PATH, text: base }], dropped: [] },
       head: { files: [{ path: PATH, text: head }], dropped: [] },
@@ -104,8 +107,8 @@ function fixtureOf(name: string): { base: string; head: string } {
   };
 }
 
-function shadowSignals(base: string, head: string, mode: "block" | "warn" = "block") {
-  const { diff, sources } = inputsOf(base, head);
+function shadowSignals(base: string, head: string, mode: "block" | "warn" = "block", context = 3) {
+  const { diff, sources } = inputsOf(base, head, context);
   const report = check({
     version: "0.1.0",
     coverage: { text: fixture("test-files-deleted/coverage.info"), format: "lcov" },
@@ -211,12 +214,17 @@ describe("TI17's shadow form reads the added bindings from an exact parse of the
   });
 
   it("credits nothing from a base with no exact reading: an edited binding is reported", () => {
-    const { base, head } = fixtureOf("pass-ts-second-declarator-moved");
-    const edited = head.replace("var total = 0", "var total = 1");
-    expect(shadowSignals(base, edited), "credited where the base is exact").toEqual([]);
-    const broken = base.replace('it("subtracts"', 'const = ;\nit("subtracts"');
-    const line = edited.split("\n").findIndex((l) => l.includes("var total = 1")) + 1;
-    expect(shadowSignals(broken, edited)).toEqual([{ severity: "block", line }]);
+    const { base, head } = fixtureOf("pass-ts-edited-second-declarator");
+    expect(shadowSignals(base, head), "edited in place, credited where the base is exact").toEqual([]);
+    const broken = base.replace('it("adds"', 'const = ;\nit("adds"');
+    const brokenHead = head.replace('it("adds"', 'const = ;\nit("adds"');
+    const line = brokenHead.split("\n").findIndex((l) => l.includes("var total = 1")) + 1;
+    expect(shadowSignals(broken, brokenHead)).toEqual([{ severity: "block", line }]);
+    // Moved into another test and edited on the way: no longer the same binding in place.
+    const moved = fixtureOf("pass-ts-second-declarator-moved");
+    const movedEdited = moved.head.replace("var total = 0", "var total = 1");
+    const movedLine = movedEdited.split("\n").findIndex((l) => l.includes("var total = 1")) + 1;
+    expect(shadowSignals(moved.base, movedEdited)).toEqual([{ severity: "block", line: movedLine }]);
   });
 
   it("binds nothing for an ambient declaration, an overload signature, a function expression, a parameter, a catch or the runner module", () => {
@@ -310,7 +318,7 @@ describe("TI17's shadow form reads the added bindings from an exact parse of the
     }
   });
 
-  it("the line reader takes a runner require for the runner only with at most one property of the bound name", () => {
+  it("the line reader takes a runner require for the runner only where the module or one property is that runner", () => {
     const head = [
       'const it = require("vitest").it.skip;',
       'const it = require("vitest").it;',
@@ -318,12 +326,16 @@ describe("TI17's shadow form reads the added bindings from an exact parse of the
       'const assert = require("node:assert").default;',
       'const assert = require("node:assert").ok;',
       'const expect = require("vitest");',
+      'const assert = require("node:test");',
+      'const test = require("node:test");',
+      'const test = require("node:test").default;',
+      'const assert = require("node:test").default;',
       "",
     ].join("\n");
     const [file] = parseUnifiedDiff(diffOf(PATH, "", head), { keepText: () => true });
     expect(file).toBeDefined();
-    const names = new Set(["it", "assert", "expect"]);
-    expect(shadowBindingLines(file as NonNullable<typeof file>, names, new Set())).toEqual([1, 5]);
+    const names = new Set(["it", "assert", "expect", "test"]);
+    expect(shadowBindingLines(file as NonNullable<typeof file>, names, new Set())).toEqual([1, 5, 6, 7, 10]);
   });
 
   it("numbers a binding's lines by \\n alone, as git does, past a U+2028, U+2029 or lone carriage return", () => {
@@ -351,4 +363,53 @@ describe("TI17's shadow form reads the added bindings from an exact parse of the
       ]);
     }
   });
+
+  it("credits a removed binding in the same hunk only for the same keyword, pattern path and enclosing tests", () => {
+    // The Action's diff has no context (`--unified=0 --inter-hunk-context=0`): a hunk is one run of changed lines.
+    const stub = "(v: number) => ({ toBe(_: number) {} })";
+    const base = [
+      'import { expect, it } from "vitest";',
+      'it("a", async (ctx: any) => {',
+      "  const { expect } = ctx;",
+      "  expect(1).toBe(1);",
+      "});",
+      'it("b", () => {',
+      "  expect(2).toBe(2);",
+      "});",
+      "",
+    ].join("\n");
+    const moved = [
+      'import { expect, it } from "vitest";',
+      'it("a", async ({ expect }: any) => {',
+      "  expect(1).toBe(1); // a",
+      "}); // a",
+      'it("b", () => { // b',
+      `  const expect = ${stub};`,
+      "  expect(2).toBe(3);",
+      "}); // b",
+      "",
+    ].join("\n");
+    const { diff } = inputsOf(base, moved, 0);
+    expect(diff.match(/^@@/gm), "one hunk").toHaveLength(1);
+    expect(shadowSignals(base, moved, "block", 0)).toEqual([{ severity: "block", line: 6 }]);
+    // The same binding edited in place, in the same test and the same pattern, is credited.
+    const edited = base.replace("const { expect } = ctx;", "const { expect } = ctx as any;");
+    expect(shadowSignals(base, edited, "block", 0)).toEqual([]);
+    // Another keyword or another place in the pattern is not the same binding.
+    for (const other of ["let { expect } = ctx;", "const { e: { expect } } = ctx;", "const [expect] = ctx;"]) {
+      expect(shadowSignals(base, base.replace("const { expect } = ctx;", other), "block", 0), other).toEqual([
+        { severity: "block", line: 3 },
+      ]);
+    }
+  });
+
+  it("stays linear on one line of many declarators edited in place", () => {
+    const count = 40000;
+    const line = (value: number) => `var ${Array.from({ length: count }, () => `expect = ${value}`).join(", ")};`;
+    const base = `import { expect, it } from "vitest";\nit("a", () => {\n  ${line(0)}\n});\n`;
+    const head = base.replace(line(0), line(1));
+    const started = performance.now();
+    expect(shadowSignals(base, head, "block", 0)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(30000);
+  }, 120000);
 });

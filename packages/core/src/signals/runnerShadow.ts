@@ -71,9 +71,10 @@ const RUNNER_REQUIRE_MODULES: ReadonlySet<string> = new Set([
 
 /**
  * Whether the rest of a `const`/`let`/`var` line, from just after the bound name, is exactly `=`, then a `require` call
- * whose one argument is a runner module, optionally followed by one `.member` access that names the bound `name` itself
- * (or `strict` or `default` for `assert`, `isRunnerProperty`), a `;` and a `//` comment, with white space allowed
- * between the parts. The module is a `'` or `"` string with no backslash. Anything else after the call (`|| stub`, a
+ * whose one argument is a runner module, optionally followed by one `.member` access, where the module's value or that
+ * member is the runner of the bound `name` (`isRunnerProperty`: the member of the same name, or node:assert's own
+ * value, `default` or `strict` as `assert`, node:test's own value or `default` as `test`), then a `;` and a `//`
+ * comment, with white space allowed between the parts. The module is a `'` or `"` string with no backslash. Anything else after the call (`|| stub`, a
  * second statement, an unclosed call, a longer path such as `.it.skip`) is not a runner require, so the binding is
  * still read as a shadow.
  */
@@ -94,12 +95,15 @@ function isRunnerRequire(text: string, from: number, name: string): boolean {
   at = skipBlanks(text, close + 1);
   if (text[at] !== ")") return false;
   at = skipBlanks(text, at + 1);
+  let member: string | null = null;
   if (text[at] === ".") {
     const start = skipBlanks(text, at + 1);
     const end = identifierEnd(text, start);
-    if (end === start || !isRunnerProperty(text.slice(start, end), name)) return false;
+    if (end === start) return false;
+    member = text.slice(start, end);
     at = skipBlanks(text, end);
   }
+  if (!isRunnerProperty(member, name, specifier)) return false;
   if (text[at] === ";") at = skipBlanks(text, at + 1);
   return at === text.length || text.startsWith("//", at);
 }
@@ -226,14 +230,16 @@ function hunkOf(headers: readonly DiffHunkHeader[], line: number, side: "old" | 
  * reported. With `base`, by name and form (`var`, `function`, `class`), one for one, a head binding is the base's own
  * and gives nothing when:
  * 1. its name line has the same text as a base binding's (`lineHash`): kept or moved; or else
- * 2. it touches the change, and a base binding whose name line the diff removes (with that text) lies in the same hunk:
- *    edited in place; or else
+ * 2. it touches the change, and a base binding whose name line the diff removes (with that text) lies in the same hunk
+ *    and has the same `shapeHash` (keyword, path in the binding pattern, and the functions that hold it): edited in
+ *    place; or else
  * 3. it touches the change, and a base binding whose name line the diff removes is one the line reader credits
  *    (`baseBindingLines` and `bindingKey`, a plain `const expect = …` at the start of its line), anywhere in the file, as
  *    PR 458 did.
  * Any other head binding is added: one that touches the change at its lowest added line, any other at its declaration's
- * first line. A base binding that is deleted, or becomes a parameter or the runner module, so pays for nothing outside
- * its own hunk unless the line reader would have credited it. Reads the kept removed lines and the hunk headers.
+ * first line. Credit 1 holds wherever the base copy went (deleted, commented out, turned into the runner module): only
+ * the name line's text, cut at 400 characters, is compared. A base binding of another text pays for an added one only
+ * by credit 2 or 3. Reads the kept removed lines and the hunk headers; linear but for sorting.
  */
 export function exactShadowLines(
   file: DiffFile,
@@ -292,7 +298,9 @@ export function exactShadowLines(
       }
     }
     // The base bindings left unpaired whose name line the diff removes, with the text it holds at the base.
-    const removed: Array<{ hunk: number; plain: boolean; used: boolean }> = [];
+    // Queued by hunk and shape for credit 2, and in one queue for credit 3; a credit spent by one is skipped by the other.
+    const sameHunk = new Map<string, Array<{ used: boolean }>>();
+    const plainQueue: Array<{ used: boolean }> = [];
     for (const binding of ofBase) {
       const taken = pairedBase.get(binding.lineHash) ?? 0;
       if (taken > 0) {
@@ -301,24 +309,39 @@ export function exactShadowLines(
       }
       const text = removedText.get(binding.nameLine);
       if (text === undefined || lineHashOfText(text) !== binding.lineHash) continue;
-      const plain = baseBindingLines.has(binding.nameLine) && bindingKey(text, names) === key;
-      removed.push({ hunk: hunkOf(headers, binding.nameLine, "old"), plain, used: false });
+      const credit = { used: false };
+      const hunk = hunkOf(headers, binding.nameLine, "old");
+      if (hunk >= 0) {
+        const slot = `${hunk}\u0000${binding.shapeHash}`;
+        const queue = sameHunk.get(slot);
+        if (queue === undefined) sameHunk.set(slot, [credit]);
+        else queue.push(credit);
+      }
+      if (baseBindingLines.has(binding.nameLine) && bindingKey(text, names) === key) plainQueue.push(credit);
     }
-    const left: Array<{ line: number; hunk: number }> = [];
+    const take = (queue: Array<{ used: boolean }> | undefined): boolean => {
+      while (queue !== undefined && queue.length > 0) {
+        const credit = queue.pop() as { used: boolean };
+        if (!credit.used) {
+          credit.used = true;
+          return true;
+        }
+      }
+      return false;
+    };
+    const left: Array<{ line: number; hunk: number; shapeHash: string }> = [];
     const untouched: number[] = [];
     for (const { binding, touch } of ordered) {
       if (paired.has(binding)) continue;
       if (touch === null) untouched.push(binding.startLine);
-      else left.push({ line: touch, hunk: hunkOf(headers, touch, "new") });
+      else left.push({ line: touch, hunk: hunkOf(headers, touch, "new"), shapeHash: binding.shapeHash });
     }
     left.sort((a, b) => a.line - b.line);
     for (const candidate of left) {
-      // 2. Edited in place: a removed base binding in the same hunk.
-      let credit = removed.find((r) => !r.used && candidate.hunk >= 0 && r.hunk === candidate.hunk);
-      // 3. The line reader's credit, anywhere in the file.
-      credit ??= removed.find((r) => !r.used && r.plain);
-      if (credit !== undefined) credit.used = true;
-      else lines.push(candidate.line);
+      // 2. Edited in place: a removed base binding of the same shape and scope in the same hunk. 3. The line reader's
+      // credit for a plain line, anywhere in the file.
+      const inPlace = candidate.hunk >= 0 && take(sameHunk.get(`${candidate.hunk}\u0000${candidate.shapeHash}`));
+      if (!inPlace && !take(plainQueue)) lines.push(candidate.line);
     }
     lines.push(...untouched);
   }

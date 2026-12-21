@@ -52,9 +52,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   destructured `let [expect] = …` or `const { expect } = …`, an `export const expect`, a `for (const expect of …)`, a
   `class expect {}` and `const` with `expect = …` on the next line now block in mode `block`; they gave nothing before.
   Where the merge base is read exactly too, a binding kept, moved or edited in place still gives nothing. A
-  `require` or `import()` of a runner module counts as the runner only for the module itself or its property of the
-  same name (`.strict` or `.default` for `assert`), so `const it = (await import("vitest")).it.skip`,
-  `const it = require("vitest").it.skip` and `const { skip: test } = require("node:test")` block. A look-alike inside a block comment, an overload signature, and a runner `require` or `import()` written
+  `require` or `import()` of a runner module counts as the runner only for its property of the same name, or for the
+  module itself or its `default` where that is the runner of the name (`assert` from node:assert, also `.strict`;
+  `test` from node:test). So `const it = (await import("vitest")).it.skip`, `const it = require("vitest").it.skip`,
+  `const { skip: test } = require("node:test")` and `const assert = (await import("node:test")).default` block, on the
+  parse and on the line reader. A look-alike inside a block comment, an overload signature, and a runner `require` or `import()` written
   over several lines or with parentheses are no longer reported (`docs/LIMITS.md`, "What TI17 misses").
 - TI17's shadow form no longer lets a change delete a line that only looks like a binding of a runner name (inside a
   template, a string, a comment or a regular expression at the merge base) to excuse a real `const expect = …` it adds

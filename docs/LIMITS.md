@@ -2145,10 +2145,15 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   expect = …`, the keyword and the name on two lines, and `class expect {}` are all read. A name the runner module
   itself binds is not a shadow, judged name by name. The value must be a `require(…)` or an `import(…)`, awaited or
   not, of the six above, `node:assert/strict` or `assert/strict` (parentheses, `as`, `satisfies` and `!` taken off). A
-  plain name is the runner when it is bound to the module or to its one property of the same name (`assert` also to
-  `.strict` or `.default`); in an object pattern over the module, only a top-level `{ name }` or `{ name: name }` (or
-  `{ strict: assert }`, `{ default: assert }`) with no default value. So `const { test } = require("node:test")` and
-  `const { expect } = await import("vitest")` give nothing, while `const it = (await import("vitest")).it.skip` (or
+  plain name is the runner when it is bound to the module's property of the same name, or, only where that is the
+  runner of that name, to the module's own value or its `default`: `assert` from node:assert, `assert` or their strict
+  forms (also their `.strict`), and `test` from node:test. In an object pattern over the module, only a top-level
+  `{ name }` or `{ name: name }` with no default value is the runner, and `{ default: assert }` and `{ strict: assert }`
+  only over node:assert and its forms, `{ default: test }` only over node:test. So `const { test } =
+  require("node:test")` and `const { expect } = await import("vitest")` give nothing, while
+  `const assert = (await import("node:test")).default` (node:test's default is `test`, so `assert(false)` makes a
+  passing subtest), `const { default: assert } = await import("node:test")`, `const expect = require("vitest")` (the
+  module object), `const it = (await import("vitest")).it.skip` (or
   `.it.todo`, node:test's `.test.skip`, over one line or two), `const { skip: test } = require("node:test")`,
   `const { nope: expect = stub } = …`, `const { it: { skip: it } } = …` and `const [expect] = …` over a runner module
   are shadows. A binding touches the change when a line from its declaration's first token to its name is an added
@@ -2157,17 +2162,22 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   reading, every binding that touches the change is reported. When it is read exactly too, the bindings of each name and
   form (a declarator, a function, a class) are paired one for one, and a head binding is the base's own when: its name
   line has the same text as a base binding's (kept or moved); or it touches the change and a base binding whose name
-  line the diff removes is in the same hunk (edited in place); or it touches the change and the removed base binding
-  is a plain `const`, `let` or `var` line the line reader credits (below), anywhere in the file. Any other head binding
-  is reported, so a binding turned from a `const` into a class is new, and a base binding the change deletes or turns
-  into a parameter or the runner module pays for nothing in another hunk.
+  line the diff removes is in the same hunk with the same keyword, the same path in its binding pattern and the same
+  enclosing functions (each named by its own name, or a callback by its call's callee and first string argument, so
+  `it("a")` and `it("b")` differ): edited in place; or it touches the change and the removed base binding is a plain
+  `const`, `let` or `var` line the line reader credits (below), anywhere in the file. Any other head binding is
+  reported, so a binding turned from a `const` into a class is new, and one moved into another test and edited on the
+  way is new. The text match compares the name line's first 400 characters, trimmed, and holds wherever the base copy
+  went: a base binding deleted, commented out or turned into the runner module still pays for a head binding of the
+  same text anywhere in the file. Otherwise a base binding the change deletes or turns into a parameter or the runner
+  module pays for nothing, except a plain line the line reader credits.
   Where the head's parse is not exact (a syntax error, or `<!--` or `-->` anywhere), the bindings that parse reads are
   reported as above, and the added lines' text is read as well: an added line that starts, after white
   space, with `const`, `let` or `var` (or `function`, `async function`, `function*`) and one of those names, whole
   (`const expect = …` matches, `const expected = …` and `function testHelper()` do not), is a binding. A `const`, `let`
   or `var` line whose value is exactly a `require` of a runner module (the six above, `node:assert/strict` or
-  `assert/strict`, optionally with one `.member` access of the bound name, or `.strict` or `.default` for `assert`, then
-  a `;` and a `//` comment after it) binds the runner itself and is
+  `assert/strict`, optionally with one `.member` access, where the module or that member is the runner of the bound
+  name by the rule above, then a `;` and a `//` comment after it) binds the runner itself and is
   not a shadow, so a file switching from an ES import to `require` gives no finding. A removed line that binds the same name the same way accounts for one added binding, but only
   where an exact reading of the merge base (the test index's parse, with no syntax error and no `<!--` or `-->` in the
   file) starts a `const`, `let` or `var` declaration or a function declaration that binds when the code runs at the
