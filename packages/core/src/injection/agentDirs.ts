@@ -16,6 +16,8 @@ interface AgentDirs {
   skills?: readonly string[];
   /** Skill folders that also exist once per mode, as `<folder>-<mode>`. */
   modeSkills?: readonly string[];
+  /** Skill folders whose base folder is in `SETUP_RULES`, so only their `<folder>-<mode>` variants are scan-only. */
+  modeOnlySkills?: readonly string[];
 }
 
 const AGENT_DIRS: readonly AgentDirs[] = [
@@ -27,7 +29,7 @@ const AGENT_DIRS: readonly AgentDirs[] = [
   // Augment (Auggie): custom commands, subagents and skills.
   { source: "https://docs.augmentcode.com/cli/custom-commands", files: [".agents/commands", ".augment/commands"] },
   { source: "https://docs.augmentcode.com/cli/subagents", files: [".augment/agents"] },
-  { source: "https://docs.augmentcode.com/cli/skills", skills: [".agents/skills", ".augment/skills"] },
+  { source: "https://docs.augmentcode.com/cli/skills", skills: [".augment/skills"] },
   // Claude Code: output styles, and the memory a subagent starts with.
   { source: "https://code.claude.com/docs/en/output-styles", files: [".claude/output-styles"] },
   { source: "https://code.claude.com/docs/en/sub-agents", files: [".claude/agent-memory"] },
@@ -37,8 +39,6 @@ const AGENT_DIRS: readonly AgentDirs[] = [
     files: [".cline/agents", ".cline/rules", ".cline/workflows"],
     skills: [".cline/skills"],
   },
-  // Codex: custom agents.
-  { source: "https://developers.openai.com/codex/subagents", files: [".codex/agents"] },
   // Continue: the folders of `.continue` whose Markdown and YAML files hold prompts and agents.
   {
     source: "https://github.com/continuedev/continue/blob/main/core/config/loadLocalAssistants.ts",
@@ -117,9 +117,13 @@ const AGENT_DIRS: readonly AgentDirs[] = [
   },
   // OpenHands: the older folders of skills, whose Markdown files are loaded by themselves.
   { source: "https://docs.openhands.dev/overview/skills", files: [".openhands/microagents", ".openhands/skills"] },
-  // Roo Code: slash commands; and skills, also once per mode.
+  // Roo Code: slash commands; and skills, also once per mode (`.agents/skills` itself is in `SETUP_RULES`).
   { source: "https://docs.roocode.com/features/slash-commands", files: [".roo/commands"] },
-  { source: "https://docs.roocode.com/features/skills", modeSkills: [".agents/skills", ".roo/skills"] },
+  {
+    source: "https://docs.roocode.com/features/skills",
+    modeSkills: [".roo/skills"],
+    modeOnlySkills: [".agents/skills"],
+  },
   // Tabnine: guidelines.
   {
     source: "https://docs.tabnine.com/main/getting-started/tabnine-agent/guidelines",
@@ -143,7 +147,16 @@ const BY_PATH: ReadonlyMap<string, ScanOnlyDir> = new Map(
   ]),
 );
 
-const MODE_SKILLS: readonly string[] = AGENT_DIRS.flatMap(({ modeSkills = [] }) => modeSkills);
+const MODE_BY_PATH: ReadonlyMap<string, ScanOnlyDir> = new Map(
+  AGENT_DIRS.flatMap(({ modeSkills = [], modeOnlySkills = [] }) =>
+    [...modeSkills, ...modeOnlySkills].map((dir): [string, ScanOnlyDir] => [
+      dir,
+      { label: labelOf(dir), skills: true },
+    ]),
+  ),
+);
+
+const MODE_SKILLS: readonly string[] = [...MODE_BY_PATH.keys()];
 
 /** Every directory above; one without a `/` counts for the Markdown files directly in it or one folder below. */
 export const SCAN_ONLY_DIRS: readonly string[] = [...BY_PATH.keys()].sort();
@@ -151,5 +164,6 @@ export const SCAN_ONLY_DIRS: readonly string[] = [...BY_PATH.keys()].sort();
 /** The directory at `path` (one or two segments in lower case) when a tool loads its files and the inventory has it not. */
 export function scanOnlyDir(path: string): ScanOnlyDir | null {
   const mode = MODE_SKILLS.find((skills) => path.startsWith(`${skills}-`));
-  return BY_PATH.get(mode ?? path) ?? null;
+  if (mode !== undefined) return MODE_BY_PATH.get(mode) ?? null;
+  return BY_PATH.get(path) ?? null;
 }

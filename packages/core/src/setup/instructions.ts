@@ -19,6 +19,7 @@ export const INSTRUCTION_KINDS: readonly AgentSetupKind[] = [
   "claude-md",
   "claude-local-md",
   "agents-md",
+  "agents-override-md",
   "gemini-md",
   "goosehints",
   "cursor-rules",
@@ -43,6 +44,7 @@ const DIRECTORY_KINDS: ReadonlySet<AgentSetupKind> = new Set([
   "claude-md",
   "claude-local-md",
   "agents-md",
+  "agents-override-md",
   "gemini-md",
   "goosehints",
 ]);

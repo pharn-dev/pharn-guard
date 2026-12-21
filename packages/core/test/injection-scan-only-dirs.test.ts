@@ -29,7 +29,6 @@ describe("agent directories the inventory does not list", () => {
       ".cline/agents",
       ".cline/rules",
       ".cline/workflows",
-      ".codex/agents",
       ".continue/agents",
       ".continue/assistants",
       ".continue/configs",
@@ -67,7 +66,6 @@ describe("agent directories the inventory does not list", () => {
       ".windsurf/workflows",
     ]);
     expect(SKILLS).toEqual([
-      ".agents/skills",
       ".augment/skills",
       ".cline/skills",
       ".codex/skills",

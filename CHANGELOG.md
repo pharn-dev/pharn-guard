@@ -9,6 +9,13 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- Five Codex project setup kinds (CORE-826): `codex-hooks` (`.codex/hooks.json` at the repo root), `codex-agent`
+  (`*.toml` under `.codex/agents/`, any directory), `codex-rule` (`*.rules` under `.codex/rules/`, any directory),
+  `agents-skill` (files under `.agents/skills/`, any directory) and `agents-override-md` (`AGENTS.override.md`, any
+  directory). Check A7 scans `codex-hooks`, `codex-agent` and `codex-rule` for committed secrets; SI01 and SI02 check
+  command hooks in root and nested `.codex/hooks.json` (with `CODEX_PROJECT_DIR`); P07 and SI01–SI03 read
+  `AGENTS.override.md`; PI04 and PI05 cover all five kinds. `schema/report.v2.json` documents the additions while
+  leaving `schema/report.v1.json` unchanged (`docs/how-it-works.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` C4/C6/C8).
 - The Action input `upload-codeowners` (default `false`) lets the upload carry the CODEOWNERS rules of the default branch
   (CORE-1163). With `true`, and only on a `push` run of the default branch, `meta.json` gets a `codeowners` section: path
   patterns and `@user` or `@org/team` owners from the pushed commit, never a comment, or an e-mail address as either, at

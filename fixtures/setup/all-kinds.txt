@@ -1,3 +1,4 @@
+.agents/skills/release/SKILL.md
 .aider.conf.yml
 .amazonq/rules/style.md
 .augment-guidelines
@@ -11,7 +12,10 @@
 .claude/skills/release/SKILL.md
 .clinerules
 .clinerules/style.md
+.codex/agents/reviewer.toml
 .codex/config.toml
+.codex/hooks.json
+.codex/rules/default.rules
 .continue/rules/style.md
 .continuerules
 .cursor/mcp.json
@@ -35,6 +39,7 @@
 .windsurf/rules/style.md
 .windsurfrules
 AGENTS.md
+AGENTS.override.md
 CLAUDE.local.md
 CLAUDE.md
 CONVENTIONS.md

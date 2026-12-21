@@ -2,7 +2,7 @@
 
 Agents follow their instruction files literally, so an instruction that names a script, path or file the repository no
 longer has produces a confidently wrong PR. pharn-guard checks the agent instruction files the inventory finds (the
-instruction kinds: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursor/rules`, `.claude/rules`,
+instruction kinds: `CLAUDE.md`, `AGENTS.md`, `AGENTS.override.md`, `GEMINI.md`, `.cursor/rules`, `.claude/rules`,
 `.github/copilot-instructions.md`, `CONVENTIONS.md` and the others in [the table](../how-it-works.md#what-pharn-guard-is); at most 50 files):
 
 - **SI01** (`warn`): a command in an inline code span or a shell block whose script is not in the root `package.json`
@@ -15,15 +15,17 @@ instruction kinds: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursor/rules`, `.cla
   matches `packages/core/src/check.ts`).
 - **SI03** (`warn`): a file the instructions tell the agent to read that is not tracked: a relative Markdown link
   `[text](path)` and a Claude-style `@path` import.
-- **Hook commands** (SI01 and SI02, since 0.14.0): the command hooks (`type: "command"`) of the agent
-  settings files the org-policy settings model reads, `.claude/settings.json` and `.claude/settings.local.json` at the
-  root or nested (at most 50 files), in the shell form (`command`) and the exec form (`command` plus `args`). A hook
-  that runs `npm run x`, `pnpm x`, `pnpm run x`, `yarn x`, `yarn run x`, `bun run x` or `make x` whose script or target
-  is missing is SI01, by the rules above; only the root settings files are compared with the root manifests. A hook
-  that runs or passes a repository file that is not tracked is SI02: a word anchored on `${CLAUDE_PROJECT_DIR}` (also
-  `"${CLAUDE_PROJECT_DIR}"` and `$CLAUDE_PROJECT_DIR`) or on `./`, or a word with a known file extension, read from the
-  project directory (the repository root for a root settings file; for a nested one, its own directory or the root).
-  The finding names the settings file and the line of the `command` string, or of the `args` element in the exec form.
+- **Hook commands** (SI01 and SI02, since 0.14.0; `.codex/hooks.json` since CORE-826): the command hooks
+  (`type: "command"`) of `.claude/settings.json`, `.claude/settings.local.json` and `.codex/hooks.json` at the root or
+  nested (at most 50 files), in the shell form (`command`) and the exec form (`command` plus `args`). A hook that runs
+  `npm run x`, `pnpm x`, `pnpm run x`, `yarn x`, `yarn run x`, `bun run x` or `make x` whose script or target is
+  missing is SI01, by the rules above; only the root files are compared with the root manifests. A hook that runs or
+  passes a repository file that is not tracked is SI02: a word anchored on `${CLAUDE_PROJECT_DIR}` (also
+  `"${CLAUDE_PROJECT_DIR}"` and `$CLAUDE_PROJECT_DIR`; `${CODEX_PROJECT_DIR}` and `$CODEX_PROJECT_DIR` in
+  `.codex/hooks.json`) or on `./`, or a word with a known file extension, read from the project directory (the
+  repository root for a root file; for a nested one, its own directory or the root).
+  The finding names the settings or hook file and the line of the `command` string, or of the `args` element in the
+  exec form.
   A shell-form command is read only when it is one plain command: a pipe, `&&`, `||`, `;`, a subshell, a redirect, a
   glob, a backtick, a backslash, a comment or any other `$VAR` makes it name nothing, and so does a bare binary on the
   `PATH`, an absolute or `~` path, and the arguments of `touch`, `mkdir`, `rm`, `cp`, `mv`, `ln`, `tee`, `echo` and

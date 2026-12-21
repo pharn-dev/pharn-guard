@@ -131,14 +131,14 @@ describe("an agent file whose path looked exempt, with real git", { timeout: TIM
 
   it("reads the agent directories the inventory does not list, and leaves the inventory as it is", async () => {
     const paths = [
-      ".agents/skills/testdata/SKILL.md",
+      ".augment/skills/testdata/SKILL.md",
       ".cursor/commands/x.test.md",
       ".windsurf/workflows/testdata/x.md",
       "packages/a/.windsurfrules",
     ];
     const run = await checkChange({
       ...all(paths, PAYLOAD),
-      ".agents/skills/x/testdata/a.md": PAYLOAD,
+      ".augment/skills/x/testdata/a.md": PAYLOAD,
       ".cursor/hooks/a.test.js": PAYLOAD,
     });
     expect(run.code).toBe(1);
