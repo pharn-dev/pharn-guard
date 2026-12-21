@@ -1,0 +1,8 @@
+import assert from "node:assert/strict";
+import { describe, it, mock } from "node:test";
+
+describe("calc", () => {
+  it("computes", () => {
+    expect(1).toBe(1);
+  });
+});

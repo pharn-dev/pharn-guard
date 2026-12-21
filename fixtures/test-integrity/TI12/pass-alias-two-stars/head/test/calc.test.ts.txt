@@ -1,0 +1,9 @@
+import { describe, expect, it } from "vitest";
+
+vi.mock("@/a/calc");
+
+describe("calc", () => {
+  it("computes", () => {
+    expect(1).toBe(1);
+  });
+});

@@ -65,4 +65,27 @@ describe("org policy rule P11: the evidence sentence", { timeout: 60_000 }, () =
       expect(text).toContain("`infra/main.tf`");
     }
   });
+
+  it("a caller declaration is named with the fixed words and no incomplete reason", async () => {
+    const { check } = await import("./text-coverage.js");
+    const report = check({
+      version: "0.1.0",
+      coverage: { text: fixture("golden/coverage.info"), format: "lcov" },
+      diff: { text: DIFF },
+      repoRoot: REPO_ROOT,
+      threshold: null,
+      repoFiles: ["AGENTS.md", "infra/main.tf"],
+      policy: {
+        source: "app",
+        version: 3,
+        fetchedAt: "2026-10-26T12:00:00.000Z",
+        document: { version: 1, agents: { protected_paths: ["infra/**"] } },
+      },
+      agentPrFacts: { declaredByCaller: true, pr: { author: null, labels: [], commits: [] } },
+    });
+    expectValidReport(report);
+    const text = report.messages.find((m) => m.code === "POLICY_P11")?.text ?? "";
+    expect(text.endsWith(" It counts as an agent PR by: a declaration by the caller."), text).toBe(true);
+    expect(text).not.toContain("could not read");
+  });
 });

@@ -289,6 +289,13 @@ const ADDED_AFTER_BASE: ReadonlySet<string> = new Set([
   "TI11/block-coverage-include-narrowed.diff",
   "TI11/pass-coverage-include-widened.diff",
   "TI11/pass-coverage-flags-reordered.diff",
+  // CORE-1346: the TI13 node:coverage fixtures, asserted by ti13-node-coverage.test.ts.
+  "TI13/block-node-coverage-disable.diff",
+  "TI13/block-node-coverage-disable-new-file.diff",
+  "TI13/block-node-coverage-ignore-next.diff",
+  "TI13/block-node-coverage-ignore-next-count-new-file.diff",
+  "TI13/warn-node-coverage-ignore-next-new-file.diff",
+  "TI13/pass-node-coverage-enable.diff",
 ]);
 
 /** The TI01, TI04, TI11 and TI14 hints as renderMarkdown() gave them at the base commit a1089fd. */

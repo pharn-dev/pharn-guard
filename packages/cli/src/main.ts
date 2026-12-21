@@ -122,6 +122,7 @@ Options:
   --dependency-allowed-host <host>  A registry host your team runs (Artifactory, Nexus, a private PyPI index) whose https URLs D05 accepts (repeatable; a host name only, at most 50)
   --config <path>      Config file. Default: <repo>/.pharn/ci.yml if present
   --policy-file <path> Org policy document to apply, relative to the repo root. It can only tighten; the CLI never fetches a policy
+  --agent-pr           Declare this change an agent pull request, so P11, P13 and P14 can run under a policy. It only adds findings; the evidence is a declaration by the caller
   --no-policy          Apply no org policy (the default; cannot be combined with --policy-file)
   --junit <file|glob>  JUnit XML to report in the Flaky section, relative to where you run the CLI (repeatable)
   --quarantine-file <path>  A JSON array of test ids to treat as quarantined in the JUnit results
@@ -214,6 +215,7 @@ function parseOptions(argv: string[]) {
       dependencies: { type: "string" },
       "dependency-allowed-host": { type: "string", multiple: true },
       "policy-file": { type: "string" },
+      "agent-pr": { type: "boolean" },
       "no-policy": { type: "boolean" },
       junit: { type: "string", multiple: true },
       "quarantine-file": { type: "string" },
@@ -498,6 +500,15 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
     policyFileBase,
     policyIgnored: application?.ignored,
     signalOverrides: application?.signalOverrides,
+    // A caller declaration: P11, P13 and P14 can run. The Action never sets this. CLI reports stay without `meta`.
+    ...(values["agent-pr"] === true
+      ? {
+          agentPrFacts: {
+            declaredByCaller: true as const,
+            pr: { author: null, labels: [], commits: [] },
+          },
+        }
+      : {}),
     junit,
     // A quarantine list applies only to JUnit results.
     quarantine,

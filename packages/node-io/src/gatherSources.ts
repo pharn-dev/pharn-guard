@@ -10,6 +10,7 @@ import {
   type DependencySettingsLayers,
   type DiffFile,
   type DiffLinkMode,
+  diffHasJsTsTestFile,
   gitDiffArgs,
   isUnsafeTestSourcePath,
   LINK_TARGET_LIMITS,
@@ -113,6 +114,7 @@ export interface GatheredSources {
   staleInstructionSources?: StaleInstructionSources;
   dependencySources?: TestSources;
   baseGitattributes?: string;
+  baseTsconfig?: string;
   renamedText?: DiffFile[];
   binaryText?: DiffFile[];
   binaryTextUnread?: string[];
@@ -152,6 +154,10 @@ export interface GatheredSources {
  * - `baseGitattributes` (the `linguist-vendored` exemption of the test-integrity signals): the root `.gitattributes` at
  *   the merge base, read from committed objects (never HEAD or the working tree) unless the mode is off or the diff did
  *   not come from local git, and not when the tracked files hold no root `.gitattributes` and the diff does not touch
+ *   one; absent when the file is not there or could not be read.
+ * - `baseTsconfig` (TI12's `tsconfig.json` `paths` alias resolution): the root `tsconfig.json` at the merge base, read
+ *   from committed objects (never HEAD or the working tree) unless the mode is off, the diff did not come from local
+ *   git, the diff has no JS/TS test file, or the tracked files hold no root `tsconfig.json` and the diff does not touch
  *   one; absent when the file is not there or could not be read.
  * - `renamedText` (the prompt-injection scan): the files the change renames to a path the scan guards
  *   (`selectRenamedTextPaths`), from a second `git diff` of the same two commits without rename detection, in every mode;
@@ -211,6 +217,8 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   if (dependencySources !== undefined) out.dependencySources = dependencySources;
   const baseGitattributes = await gatherBaseGitattributes(deps, options);
   if (baseGitattributes !== undefined) out.baseGitattributes = baseGitattributes;
+  const baseTsconfig = await gatherBaseTsconfig(deps, options);
+  if (baseTsconfig !== undefined) out.baseTsconfig = baseTsconfig;
   const renamedText = await gatherRenamedText(deps, options);
   if (renamedText !== undefined) out.renamedText = renamedText;
   const binary = await gatherBinaryText(deps, options);
@@ -505,6 +513,27 @@ async function gatherBaseGitattributes(
 }
 
 /**
+ * The root `tsconfig.json` at the merge base, for TI12's `compilerOptions.paths` alias resolution; undefined when the
+ * effective test-integrity mode is off, the diff did not come from local git, the diff has no JS/TS test file, or the
+ * file is absent or unreadable (TI12 then resolves no path alias). A change that adds or edits `tsconfig.json` is never
+ * read, so it cannot steer TI12 through its own config.
+ */
+async function gatherBaseTsconfig(deps: GatherSourcesDeps, options: GatherSourcesOptions): Promise<string | undefined> {
+  if (resolveTestIntegrityMode(options.testIntegrityMode).mode === "off") return undefined;
+  const { diff, revisions } = options;
+  if (baseAndHeadUnread(options) !== null || revisions === undefined || !("parsed" in diff)) return undefined;
+  if (!diffHasJsTsTestFile(diff.parsed)) return undefined;
+  const touched = diff.parsed.some((file) => file.path === "tsconfig.json" || file.oldPath === "tsconfig.json");
+  if (options.repoFiles.length > 0 && !options.repoFiles.includes("tsconfig.json") && !touched) return undefined;
+  const copy = await readConfigFileAt(deps, { revisions, path: "tsconfig.json" });
+  if (copy.kind === "text") return copy.text;
+  if (copy.kind === "unreadable") {
+    options.log("pharn-guard: could not read tsconfig.json at the merge base, so TI12 resolves no path alias");
+  }
+  return undefined;
+}
+
+/**
  * True only when git says HEAD has no commit the base lacks: the merge base of the base and HEAD is HEAD itself, so
  * the base is HEAD or a descendant of it. Asked with `rev-parse` and `merge-base` (the run's revisions), which the
  * shared git runner allows (it refuses `rev-list`). Only two printed commit ids that are equal count; any other
@@ -745,7 +774,8 @@ async function gatherPolicySettingsSources(
 /**
  * The base and head text of the agent settings, MCP, workflow and CODEOWNERS files the change touches, for org-policy
  * rule P13; undefined without an app or file policy with a document. Without a local diff the
- * sources are unavailable (P13 then fails closed). P13 also needs a pull request, so in the CLI core reads none of it.
+ * sources are unavailable (P13 then fails closed). P13 also needs an agent pull request: the Action's facts, or the
+ * CLI's `--agent-pr` declaration.
  */
 async function gatherSelfModificationSources(
   deps: GatherSourcesDeps,

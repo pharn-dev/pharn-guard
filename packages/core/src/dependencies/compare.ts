@@ -1,6 +1,7 @@
 import { normalizePypiName } from "./names.js";
 import { dirOf } from "./paths.js";
 import { strip } from "./pythonText.js";
+import { inPlainRange } from "./siblings.js";
 import type {
   LockEntry,
   LockSource,
@@ -317,15 +318,30 @@ const runtimeSpelled = (spec: string | undefined): string | undefined => spec?.t
  * Whether the head lockfile records a manifest dependency as declared: the importer's specifier equals the spec
  * (package-lock.json v2+, pnpm) or that of a pnpm override of the dependency, a header names `name@spec` (yarn; berry
  * also `name@npm:spec`, and a relative path bound to this manifest's own workspace), or the normalized name is resolved (poetry, uv). Null when the format cannot tell (package-lock.json v1, a missing importer).
+ * `project` is the name and version the manifest gives itself: a pnpm override `parent>name` counts only where `parent`
+ * is that name, with the version certainly in its range when it has one (`inPlainRange`).
  */
-export function recordsDependency(lock: ParsedLockfile, rel: string, dep: ManifestDependency): boolean | null {
+export function recordsDependency(
+  lock: ParsedLockfile,
+  rel: string,
+  dep: ManifestDependency,
+  project: { name: string; version: string | null } | null = null,
+): boolean | null {
   if (lock.ecosystem === "pypi") return lock.names === null ? null : lock.names.has(normalizePypiName(dep.name));
   if (lock.importers !== null) {
     const importer = lock.importers.get(rel);
     if (importer === undefined) return null;
     const recorded = importer.get(dep.name);
     if (runtimeSpelled(recorded) === runtimeSpelled(dep.spec)) return true;
-    return lock.overrideSpecs?.get(dep.name)?.has(recorded?.trim() ?? REMOVED) === true;
+    const value = recorded?.trim() ?? REMOVED;
+    if (lock.overrideSpecs?.get(dep.name)?.has(value) === true) return true;
+    if (project === null) return false;
+    return (lock.parentOverrideSpecs?.get(dep.name) ?? []).some(
+      ({ parent, range, spec }) =>
+        parent === project.name &&
+        spec === value &&
+        (range === null || (project.version !== null && inPlainRange(project.version, range))),
+    );
   }
   if (lock.specs !== null) {
     const spec = dep.spec.trim();

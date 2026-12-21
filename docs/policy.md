@@ -168,6 +168,23 @@ at least one finding of that rule; when every finding of the rule was cut, the m
 - **P14**, agent PR too large: an agent pull request changes more files than `agents.max_files` or more lines than `agents.max_changed_lines` (`POLICY_P14`, `error`). Off until the policy sets a cap; lockfiles, snapshots and generated files do not count.
 - **P15**, a fix must change a test that exercises it: a pull request that names an incident it fixes changes a source file that no test file it adds or modifies imports and asserts on (`POLICY_P15`, `warn` at most in this release). Off until the policy sets `policy.rules.P15`. See [P15](#p15-a-fix-must-change-a-test-that-exercises-it).
 
+The CLI takes an org policy as a file (`--policy-file`). It does not fetch one. Agent-only rules run on the CLI only
+when the caller passes `--agent-pr`. The Action has no such input: it detects an agent pull request from the pull
+request itself.
+
+| Rule | Applied by the Action | Applied by the CLI |
+| --- | --- | --- |
+| P01 required agent setup | yes | yes, with `--policy-file` |
+| P02 to P07 agent settings and instructions | yes, in policy mode | yes, with `--policy-file` |
+| P08 forbidden file tracked | yes | yes, with `--policy-file` |
+| P09 pull request loosens the policy | yes | yes, with `--policy-file` |
+| P10 policy unavailable | yes | no: the CLI never fetches a policy; a bad `--policy-file` exits `2` |
+| P11 agent pull request changes a protected path | yes, for a detected agent pull request | yes, only with `--agent-pr` and a policy file |
+| P12 agent pull request needs a human approval | not applied | not applied |
+| P13 agent self-modification | yes, for a detected agent pull request with a local diff | yes, only with `--agent-pr`, a policy file and a local diff |
+| P14 agent pull request too large | yes, when the policy sets a cap and the pull request is an agent pull request | yes, only with `--agent-pr` and a policy file that sets a cap |
+| P15 a fix must change a test that exercises it | yes, when the policy turns it on and the pull request names an incident | no: the CLI has no `meta.fixes` |
+
 **P11.** `agents.protected_paths` is a list of globs (the syntax of `coverage.exclude`) of the paths an agent pull
 request may not change, and `agents.protected_paths_mode` (`block` or `warn`, default `block`) sets the severity; the
 stricter of it and `policy.rules.P11` applies, and `off` in `policy.rules.P11` alone switches the rule off.
@@ -217,8 +234,8 @@ job included) is one violation that says it could not be compared. The default i
 lower it (`POLICY_OVERRIDE_IGNORED`), an app policy can set `policy.rules.P13`. A violation never carries a permission
 rule, server name, secret name, owner or hook command. The Action reads the files from committed objects (`git
 cat-file`) only when the diff came from the local checkout, with the caps of the test sources (200 files, 512 KiB each,
-16 MiB in all); PR-number mode and a compare-API diff leave every touched file uncompared. The CLI has no agent PR
-detection, so it never runs P13. What it misses is in [`docs/LIMITS.md`](LIMITS.md).
+16 MiB in all); PR-number mode and a compare-API diff leave every touched file uncompared. The CLI reads the same files
+under `--policy-file` and runs P13 only when the caller passes `--agent-pr`. What it misses is in [`docs/LIMITS.md`](LIMITS.md).
 
 ## P14, agent PR size cap
 

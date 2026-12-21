@@ -8,13 +8,14 @@ import { capFindings, MAX_FINDINGS_PER_FILE } from "./findingCap.js";
 import { coverageSourceLanguage } from "./signalFiles.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
 
-type Family = "istanbul" | "v8" | "c8" | "pragma";
+type Family = "istanbul" | "v8" | "c8" | "node" | "pragma";
 
 /** One fixed sentence per family. No comment text from the diff reaches a detail. */
 const DETAILS: Readonly<Record<Family, string>> = {
   istanbul: "An Istanbul coverage hint was added, so the code it marks leaves the coverage this check grades.",
   v8: "A V8 coverage hint was added, so the code it marks leaves the coverage this check grades.",
   c8: "A C8 coverage hint was added, so the code it marks leaves the coverage this check grades.",
+  node: "A Node.js coverage hint was added, so the code it marks leaves the coverage this check grades.",
   pragma:
     "A coverage.py exclusion pragma was added, so the Python code it marks leaves the coverage this check grades.",
 };
@@ -24,19 +25,36 @@ const BLOCK_OR_LINE_START = String.raw`(?:\/\*|\/\/)`;
 const SPACES = String.raw`[ \t]*`;
 const WORD_END = "(?![A-Za-z0-9_])";
 
-/** The tool words of a JavaScript hint and the word that ends it, named once for the pattern and the tail table. */
+/** The tool words of a JavaScript hint and the words that complete it, named once for the pattern and the tail table. */
 const JS_TOOLS: readonly string[] = ["istanbul", "v8", "c8"];
 const IGNORE_WORD = ["ig", "nore"].join("");
+const NODE_COVERAGE_WORD = ["node", "coverage"].join(":");
+const DISABLE_WORD = ["dis", "able"].join("");
+const NEXT_WORD = "next";
 /** The words of the Python pragma, named once for the pattern and the tail table. */
 const PRAGMA_WORD = ["prag", "ma"].join("");
 const NO_WORD = "no";
 const COVER_WORD = ["cov", "er"].join("");
 
-/** A JavaScript or TypeScript marker: a comment start, the tool word, spaces and the word that ends the hint. */
-const JS_MARKER = new RegExp(
-  `${BLOCK_OR_LINE_START}${SPACES}(${JS_TOOLS.join("|")})[ \\t]+${IGNORE_WORD}${WORD_END}`,
-  "i",
-);
+/**
+ * A Node.js hint as Node's own test runner reads it (`lib/internal/test_runner/coverage.js`): a block comment with single
+ * spaces, `disable`, or `ignore next` with an optional count (`enable` re-enables coverage and is not matched). Node
+ * matches it case-sensitively and reads no line comment; the pattern below is case-insensitive for the other tools, so
+ * `nodeMarker` refuses a node match whose text is not lower case. The comment's closing star and slash are a lookahead,
+ * not consumed: Node reads each line unanchored, so a hint it reads can start at the slash that closes a match
+ * `nodeMarker` refuses (an upper-case hint, or a count of 0, followed at once by a star and a lower-case hint), and the
+ * scan must still find it there.
+ */
+const NODE_HINT = String.raw`(\/\* ${NODE_COVERAGE_WORD} (?:(${DISABLE_WORD})|${IGNORE_WORD} ${NEXT_WORD}(?: ([0-9]+))?)(?= \*\/))`;
+
+/**
+ * A JavaScript or TypeScript marker: a comment start, an Istanbul, V8 or C8 tool word, spaces and the ignore word (group
+ * 1 the tool); or a Node.js hint (`NODE_HINT`: group 2 the comment, group 3 `disable`, group 4 the `ignore next` count).
+ */
+const JS_MARKER_SOURCE = `${BLOCK_OR_LINE_START}${SPACES}(${JS_TOOLS.join("|")})[ \\t]+${IGNORE_WORD}${WORD_END}|${NODE_HINT}`;
+
+/** A JavaScript or TypeScript marker anywhere on a line, for reading the hints of a line in turn. */
+const JS_MARKER_ALL = new RegExp(JS_MARKER_SOURCE, "gi");
 
 /**
  * A Python marker, as coverage.py's default exclusion reads it: a hash, optional spaces, the word pragma, an optional
@@ -45,9 +63,10 @@ const JS_MARKER = new RegExp(
 const PY_MARKER = new RegExp(`#${SPACES}${PRAGMA_WORD}:?${SPACES}${NO_WORD}${SPACES}${COVER_WORD}${WORD_END}`, "i");
 
 /**
- * TI13's hint spellings for the diff reader's tail scan (`../diff/tailScan.ts`), case-folded as the patterns are: each
- * tool word and the ignore word; for Python, the three first word atoms a pragma match can start with (the pragma word
- * alone, run together with `no`, and with `no` and `cover`).
+ * TI13's hint spellings for the diff reader's tail scan (`../diff/tailScan.ts`), case-folded where the patterns are: each
+ * tool word with the ignore word; for Python, the three first word atoms a pragma match can start with (the pragma word
+ * alone, run together with `no`, and with `no` and `cover`); and the Node.js `node:coverage` tag, not folded, as Node
+ * reads it.
  */
 export const TI13_TAIL_TRIGGERS: readonly TailTriggerTable[] = [
   {
@@ -64,6 +83,7 @@ export const TI13_TAIL_TRIGGERS: readonly TailTriggerTable[] = [
     foldCase: true,
     spellings: [PRAGMA_WORD, PRAGMA_WORD + NO_WORD, PRAGMA_WORD + NO_WORD + COVER_WORD],
   },
+  { files: "source", languages: ["jsts"], match: "atoms", foldCase: false, spellings: [NODE_COVERAGE_WORD] },
 ];
 
 /** The index of the first character at or after `from` that is not a space or a tab. */
@@ -80,9 +100,22 @@ function skipBlanks(text: string, from: number): number {
 type Reach = { kind: "line" | "range" | "file" | "other" } | { kind: "next"; lines: number };
 
 /**
- * The reach of a JavaScript hint: `next` without a count, `if` or `else` mark one line or one branch; `next` with a count,
- * `start`, `stop` and `file` mark more. Read from where the marker match ends, one character at a time (no backtracking
- * pattern). A count longer than 15 digits reads as the largest safe integer.
+ * The reach of a `next` hint, read from where the word `next` ends: an optional count of digits after blanks marks that
+ * many lines (`next`), otherwise one line (`line`). A count longer than 15 digits reads as the largest safe integer.
+ */
+function reachNext(text: string, stop: number): Reach {
+  const after = skipBlanks(text, stop);
+  if (!(after > stop && /[0-9]/.test(text[after] ?? ""))) return { kind: "line" };
+  let digitsEnd = after;
+  while (digitsEnd < text.length && /[0-9]/.test(text[digitsEnd] as string)) digitsEnd++;
+  const digits = text.slice(after, digitsEnd);
+  return { kind: "next", lines: digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits) };
+}
+
+/**
+ * The reach of an Istanbul, V8 or C8 hint: `next` without a count, `if` or `else` mark one line or one branch; `next`
+ * with a count, `start`, `stop` and `file` mark more. Read from where the marker match ends, one character at a time (no
+ * backtracking pattern).
  */
 function reachJs(text: string, end: number): Reach {
   const start = skipBlanks(text, end);
@@ -91,14 +124,7 @@ function reachJs(text: string, end: number): Reach {
   while (stop < text.length && /[A-Za-z]/.test(text[stop] as string)) stop++;
   if (stop === start || /[0-9_]/.test(text[stop] ?? "")) return { kind: "other" };
   const word = text.slice(start, stop).toLowerCase();
-  if (word === "next") {
-    const after = skipBlanks(text, stop);
-    if (!(after > stop && /[0-9]/.test(text[after] ?? ""))) return { kind: "line" };
-    let digitsEnd = after;
-    while (digitsEnd < text.length && /[0-9]/.test(text[digitsEnd] as string)) digitsEnd++;
-    const digits = text.slice(after, digitsEnd);
-    return { kind: "next", lines: digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits) };
-  }
+  if (word === NEXT_WORD) return reachNext(text, stop);
   if (word === "if" || word === "else") return { kind: "line" };
   if (word === "start" || word === "stop") return { kind: "range" };
   if (word === "file") return { kind: "file" };
@@ -118,20 +144,51 @@ interface Marker {
  * pragma marks one line: coverage.py has no whole-file form), else null.
  */
 function markerOf(text: string, language: "jsts" | "python"): Marker | null {
-  const match = (language === "jsts" ? JS_MARKER : PY_MARKER).exec(text);
-  return match === null ? null : toMarker(match, text, language);
+  if (language === "python") {
+    const match = PY_MARKER.exec(text);
+    return match === null ? null : toMarker(match, text, language);
+  }
+  for (const match of text.matchAll(JS_MARKER_ALL)) {
+    const found = toMarker(match, text, language);
+    if (found !== null) return found;
+  }
+  return null;
 }
 
-/** A marker match as its family, its normalized text and its reach. */
-function toMarker(match: RegExpExecArray | RegExpMatchArray, text: string, language: "jsts" | "python"): Marker {
+/**
+ * A Node.js hint match (`NODE_HINT`) as its marker, or null when Node does not read it: text that is not lower case
+ * (Node matches case-sensitively), or `ignore next` with a count of 0, however many zeros (Node then leaves no line out). The normalized text
+ * stops before the count, as an Istanbul, V8 or C8 marker's does.
+ */
+function nodeMarker(match: RegExpExecArray | RegExpMatchArray): Marker | null {
+  const comment = match[2] as string;
+  if (comment !== comment.toLowerCase()) return null;
+  const marker = `/* ${NODE_COVERAGE_WORD} ${match[3] === undefined ? `${IGNORE_WORD} ${NEXT_WORD}` : DISABLE_WORD}`;
+  if (match[3] !== undefined) return { family: "node", marker, lineLevel: false, reach: { kind: "range" } };
+  const digits = match[4];
+  if (digits === undefined) return { family: "node", marker, lineLevel: true, reach: { kind: "line" } };
+  // Node reads the count with parseInt, so leading zeros count for nothing: strip them before the 15-digit cap.
+  let start = 0;
+  while (digits[start] === "0") start++;
+  const significant = digits.slice(start);
+  if (significant.length === 0) return null;
+  const lines = significant.length > 15 ? Number.MAX_SAFE_INTEGER : Number(significant);
+  return { family: "node", marker, lineLevel: false, reach: { kind: "next", lines } };
+}
+
+/** A marker match as its family, its normalized text and its reach, or null for a Node.js match Node does not read. */
+function toMarker(match: RegExpExecArray | RegExpMatchArray, text: string, language: "jsts" | "python"): Marker | null {
   const index = match.index ?? 0;
-  // Python spellings that coverage.py reads alike (`no cover`, `nocover`, with or without the colon) are one marker.
-  const marker =
-    language === "python"
-      ? match[0].toLowerCase().replace(/[ \t:]+/g, "")
-      : match[0].toLowerCase().replace(/[ \t]+/g, " ");
-  const family = language === "python" ? "pragma" : ((match[1] as string).toLowerCase() as Family);
-  const reach: Reach = language === "python" ? { kind: "line" } : reachJs(text, index + match[0].length);
+  if (language === "python") {
+    // Python spellings that coverage.py reads alike (`no cover`, `nocover`, with or without the colon) are one marker.
+    const marker = match[0].toLowerCase().replace(/[ \t:]+/g, "");
+    const reach: Reach = { kind: "line" };
+    return { family: "pragma", marker, lineLevel: true, reach };
+  }
+  if (match[2] !== undefined) return nodeMarker(match);
+  const marker = match[0].toLowerCase().replace(/[ \t]+/g, " ");
+  const family = (match[1] as string).toLowerCase() as Family;
+  const reach = reachJs(text, index + match[0].length);
   return { family, marker, lineLevel: reach.kind === "line", reach };
 }
 
@@ -193,12 +250,10 @@ interface Hint {
   offset: number;
 }
 
-/** A JavaScript or TypeScript marker anywhere on a line, for reading every hint of a line in turn. */
-const JS_MARKER_ALL = new RegExp(JS_MARKER.source, "gi");
-
 /**
- * The hints of one text, line by line, with the 1-based line number: every Istanbul, V8 or C8 hint of a JavaScript or
- * TypeScript line, and the first pragma of a Python line (coverage.py excludes a line once, however many it holds).
+ * The hints of one text, line by line, with the 1-based line number: every Istanbul, V8, C8 or Node.js (`node:coverage`)
+ * hint of a JavaScript or TypeScript line, and the first pragma of a Python line (coverage.py excludes a line once,
+ * however many it holds).
  */
 function scanCopy(text: string, language: "jsts" | "python"): Hint[] {
   const found: Hint[] = [];
@@ -208,7 +263,8 @@ function scanCopy(text: string, language: "jsts" | "python"): Hint[] {
     const markers =
       language === "python"
         ? [markerOf(line, language)]
-        : [...line.matchAll(JS_MARKER_ALL)].map((m) => toMarker(m, line, language));
+        : // A Node.js match that Node does not read is dropped before `first` is set, as `markerOf` skips it.
+          [...line.matchAll(JS_MARKER_ALL)].map((m) => toMarker(m, line, language)).filter((m) => m !== null);
     markers.forEach((m, at) => {
       if (m === null) return;
       const lines = m.reach.kind === "next" ? m.reach.lines : 0;
@@ -397,10 +453,11 @@ function textsOf(side: TestSourceSide | undefined): Map<string, string> {
 
 /**
  * TI13, a coverage-ignore comment added to source. In a JavaScript, TypeScript or Python file that is not a test file
- * (an added file counts), a change that adds the Istanbul, V8 or C8 ignore hint in a comment, or the Python no-cover
- * pragma, is one signal at its line in the new file, with the mode as its severity. In a file the change adds, a marker
- * that reaches one line or one branch (the Python pragma, a JavaScript hint whose reach is `next` without a count, `if`
- * or `else`) is `warn` instead; a whole-file or range hint there keeps the mode.
+ * (an added file counts), a change that adds an Istanbul, V8, C8 or Node.js (`node:coverage` `disable` or `ignore next`)
+ * coverage hint in a comment, or the Python no-cover pragma, is one signal at its line in the new file, with the mode as
+ * its severity. In a file the change adds, a marker that reaches one line or one branch (the Python pragma, a JavaScript
+ * hint whose reach is `next` without a count, `if` or `else`) is `warn` instead; a whole-file, range (`start`, `stop`,
+ * `node:coverage disable`) or counted `next` hint there keeps the mode.
  *
  * With `copies` (the text of the changed source files at the merge base and at HEAD) a file whose copies are known (an
  * added file: its head text; a modified or renamed one: both texts) is decided from them: hints are keyed by family and
