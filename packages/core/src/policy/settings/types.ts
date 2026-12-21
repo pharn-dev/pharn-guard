@@ -11,8 +11,7 @@ export interface PolicySettingsDrop {
  * files dropped.
  */
 export type PolicySettingsSources =
-  | { unavailable: string }
-  | { files: TestSourceFile[]; dropped: PolicySettingsDrop[] };
+  { unavailable: string } | { files: TestSourceFile[]; dropped: PolicySettingsDrop[] };
 
 export type SettingsProblemReason =
   | "too-large"

@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 // the build adds may run while the file loads.
 
 type Result =
-  | { parsed: true; syntaxErrors: number; tests: { kind: string; name: string }[] }
-  | { parsed: false; reason: string };
+  { parsed: true; syntaxErrors: number; tests: { kind: string; name: string }[] } | { parsed: false; reason: string };
 
 async function indexTestFile(path: string, text: string): Promise<Result> {
   const core = await import("../src/testIndex/indexTestFile.js");

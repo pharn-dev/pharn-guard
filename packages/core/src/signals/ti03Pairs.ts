@@ -14,14 +14,7 @@ import type { Ti03Aliases } from "./ti03Aliases.js";
  * no removed line opens) and `exit` (an added exit call in a test or test setup file).
  */
 export type Ti03Category =
-  | "existing"
-  | "conditional"
-  | "module"
-  | "cannot-place"
-  | "adds"
-  | "body-existing"
-  | "body-adds"
-  | "exit";
+  "existing" | "conditional" | "module" | "cannot-place" | "adds" | "body-existing" | "body-adds" | "exit";
 
 /** One TI03 finding before its severity and fixed sentence are given: the head path, a line and a category. */
 export interface Ti03Finding {

@@ -114,9 +114,7 @@ async function tokenWithin(getIDToken: (audience?: string) => Promise<string>, m
  * (`Error`, `TypeError`, ...) or `empty token`, never its text.
  */
 export type AppToken =
-  | { kind: "token"; token: string }
-  | { kind: "not-offered" }
-  | { kind: "failed"; errorClass: string };
+  { kind: "token"; token: string } | { kind: "not-offered" } | { kind: "failed"; errorClass: string };
 
 /** An error's class name when it is a plain identifier; anything else is `Error`. The message is never read. */
 const ERROR_CLASS = /^[A-Za-z][A-Za-z0-9]{0,63}$/;

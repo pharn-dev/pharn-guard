@@ -5,12 +5,7 @@ import { byCodeUnit } from "./text.js";
 
 /** Why a selected test or test-config file has no text in the sources. */
 export type TestSourceDropReason =
-  | "too-large"
-  | "over-file-cap"
-  | "over-total-cap"
-  | "binary"
-  | "missing"
-  | "unsafe-path";
+  "too-large" | "over-file-cap" | "over-total-cap" | "binary" | "missing" | "unsafe-path";
 
 /** The drop reasons, in the order the read plan tries them. */
 export const TEST_SOURCE_DROP_REASONS: readonly TestSourceDropReason[] = [

@@ -11,8 +11,7 @@ type JsonValue =
   | { type: "array"; items: JsonValue[]; line: number }
   | { type: "object"; members: Map<string, { keyLine: number; value: JsonValue }>; line: number };
 type Result =
-  | { ok: true; value: JsonValue; duplicates: { reason: string; line: number }[] }
-  | { ok: false; reason: string };
+  { ok: true; value: JsonValue; duplicates: { reason: string; line: number }[] } | { ok: false; reason: string };
 type Parse = (text: string, options: { jsonc: boolean }) => Result;
 
 async function load(): Promise<Parse> {

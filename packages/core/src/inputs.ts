@@ -113,8 +113,7 @@ export class InputError extends ConfigError {
 }
 
 export type ResolveInputsResult =
-  | { ok: true; inputs: ResolvedInputs }
-  | { ok: false; errors: [InputError, ...InputError[]] };
+  { ok: true; inputs: ResolvedInputs } | { ok: false; errors: [InputError, ...InputError[]] };
 
 /**
  * Merge the CLI flags or Action inputs with a parsed `.pharn/ci.yml`. Pure. Every invalid setting

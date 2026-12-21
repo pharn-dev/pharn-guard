@@ -197,10 +197,7 @@ const EVIDENCE_ORDER: readonly AgentEvidence[] = [
 
 /** Why detection could not read all of the evidence; any of these makes the pull request an agent PR. */
 export type AgentPrIncomplete =
-  | "author-unknown"
-  | "commits-unreadable"
-  | "commits-truncated"
-  | "policy-lists-unreadable";
+  "author-unknown" | "commits-unreadable" | "commits-truncated" | "policy-lists-unreadable";
 
 export interface AgentPrDetection {
   isAgentPr: boolean;
