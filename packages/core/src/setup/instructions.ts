@@ -87,20 +87,38 @@ export function instructionScope(file: AgentSetupFile): string {
 }
 
 /**
- * The paths P07 reads: the instruction files of every scope that holds at least two of them (one file has nothing to
- * contradict), de-duplicated and sorted in code-unit order.
+ * Whether P07 compares two instruction files of one scope. Not `AGENTS.md` with `AGENTS.override.md`: Codex reads the
+ * override in place of the `AGENTS.md` of its directory (`codex-rs/core/src/agents_md.rs`), and no other tool reads the
+ * override, so no tool reads the two together and an override is meant to differ.
+ */
+export function isComparedPair(a: AgentSetupKind, b: AgentSetupKind): boolean {
+  return !((a === "agents-md" && b === "agents-override-md") || (a === "agents-override-md" && b === "agents-md"));
+}
+
+/**
+ * The paths P07 reads: the instruction files of every scope that holds at least two of them that P07 compares (one file
+ * has nothing to contradict; see `isComparedPair`), de-duplicated and sorted in code-unit order.
  */
 export function agentInstructionPaths(inventory: AgentSetupInventory): string[] {
-  const scopes = new Map<string, Set<string>>();
+  const scopes = new Map<string, Map<string, AgentSetupKind>>();
   for (const file of inventory.files) {
     if (!isInstructionFile(file)) continue;
     const scope = instructionScope(file);
-    const paths = scopes.get(scope);
-    if (paths === undefined) scopes.set(scope, new Set([file.path]));
-    else paths.add(file.path);
+    const files = scopes.get(scope);
+    if (files === undefined) scopes.set(scope, new Map([[file.path, file.kind]]));
+    else files.set(file.path, file.kind);
   }
   const kept: string[] = [];
-  for (const paths of scopes.values()) if (paths.size >= 2) kept.push(...paths);
+  for (const files of scopes.values()) {
+    // A scope of two files is kept unless they are a pair P07 does not compare; three files always hold such a pair.
+    const kinds = [...files.values()];
+    if (
+      kinds.length >= 3 ||
+      (kinds.length === 2 && isComparedPair(kinds[0] as AgentSetupKind, kinds[1] as AgentSetupKind))
+    ) {
+      kept.push(...files.keys());
+    }
+  }
   return [...new Set(kept)].sort(byCodeUnit);
 }
 

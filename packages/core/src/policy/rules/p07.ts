@@ -1,5 +1,10 @@
-import { instructionDeclarations, instructionScope, isInstructionFile } from "../../setup/instructions.js";
-import type { AgentSetupFile } from "../../setup/scan.js";
+import {
+  instructionDeclarations,
+  instructionScope,
+  isComparedPair,
+  isInstructionFile,
+} from "../../setup/instructions.js";
+import type { AgentSetupFile, AgentSetupKind } from "../../setup/scan.js";
 import { classifySetupPath } from "../../setup/scan.js";
 import { byCodeUnit, replaceUnsafeChars } from "../../text.js";
 import type { IgnoredSetting, ResolvedPolicy } from "../resolved.js";
@@ -48,21 +53,24 @@ export function consistencySeverity(policy: ResolvedPolicy): {
   });
 }
 
-/** One compared file: its path and what it declares in one class of tool. */
+/** One compared file: its path, its kind and what it declares in one class of tool. */
 interface Declaring {
   path: string;
+  kind: AgentSetupKind;
   tools: readonly string[];
   line: number;
 }
 
 const overlaps = (a: readonly string[], b: readonly string[]) => a.some((tool) => b.includes(tool));
 
-/** One finding per file of the class that is disjoint from at least one other file of the scope. */
+/** One finding per file of the class that is disjoint from at least one other file of the scope it is compared with. */
 function classFindings(files: readonly Declaring[], prefix: string, severity: PolicyViolationSeverity): RuleFinding[] {
   const sorted = [...files].sort((a, b) => byCodeUnit(a.path, b.path));
   const findings: RuleFinding[] = [];
   for (const file of sorted) {
-    const others = sorted.filter((other) => other !== file && !overlaps(file.tools, other.tools));
+    const others = sorted.filter(
+      (other) => other !== file && isComparedPair(file.kind, other.kind) && !overlaps(file.tools, other.tools),
+    );
     const first = others[0];
     if (first === undefined) continue;
     const more = others.length - 1;
@@ -118,10 +126,10 @@ export function detectP07(input: PolicyRuleInput, severity: PolicyViolationSever
     }
     const { packageManagers, testRunners } = declared;
     if (packageManagers.line !== null) {
-      group.managers.push({ path: file.path, tools: packageManagers.tools, line: packageManagers.line });
+      group.managers.push({ path: file.path, kind, tools: packageManagers.tools, line: packageManagers.line });
     }
     if (testRunners.line !== null) {
-      group.runners.push({ path: file.path, tools: testRunners.tools, line: testRunners.line });
+      group.runners.push({ path: file.path, kind, tools: testRunners.tools, line: testRunners.line });
     }
   }
   for (const group of scopes.values()) {

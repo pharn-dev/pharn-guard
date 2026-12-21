@@ -40976,17 +40976,25 @@ function instructionScope(file) {
   if (file.kind === "claude-rule") return beforeAnchor(file.path, ".claude/rules/");
   return "";
 }
+function isComparedPair(a, b) {
+  return !(a === "agents-md" && b === "agents-override-md" || a === "agents-override-md" && b === "agents-md");
+}
 function agentInstructionPaths(inventory) {
   const scopes = /* @__PURE__ */ new Map();
   for (const file of inventory.files) {
     if (!isInstructionFile(file)) continue;
     const scope = instructionScope(file);
-    const paths = scopes.get(scope);
-    if (paths === void 0) scopes.set(scope, /* @__PURE__ */ new Set([file.path]));
-    else paths.add(file.path);
+    const files = scopes.get(scope);
+    if (files === void 0) scopes.set(scope, /* @__PURE__ */ new Map([[file.path, file.kind]]));
+    else files.set(file.path, file.kind);
   }
   const kept = [];
-  for (const paths of scopes.values()) if (paths.size >= 2) kept.push(...paths);
+  for (const files of scopes.values()) {
+    const kinds = [...files.values()];
+    if (kinds.length >= 3 || kinds.length === 2 && isComparedPair(kinds[0], kinds[1])) {
+      kept.push(...files.keys());
+    }
+  }
   return [...new Set(kept)].sort(byCodeUnit);
 }
 var PACKAGE_MANAGERS4 = ["npm", "pnpm", "yarn", "bun"];
@@ -41182,6 +41190,7 @@ function isRooModeFile(path) {
   const prefix = ".roorules-";
   return path.startsWith(prefix) && path.length > prefix.length && !path.includes("/");
 }
+var CODEX_HOOKS = ".codex/hooks.json";
 var INSTRUCTIONS_DIR = ".github/instructions/";
 var INSTRUCTIONS_SUFFIX = ".instructions.md";
 function hasNodeModulesSegment(path) {
@@ -41194,8 +41203,9 @@ function isPlaceholderName(name) {
 }
 var SETUP_RULES = [
   // Directory and full-path rules that also apply in nested directories (the .claude/ kinds, claude-rule
-  // among them, cursor-rules, and Codex's .agents/skills/, .codex/agents/ and .codex/rules/). The settings,
-  // hooks.json and MCP files are not here: they count at the repo root only.
+  // among them, cursor-rules, and Codex's .agents/skills/, .codex/agents/, .codex/rules/ and .codex/hooks.json, which
+  // Codex loads from every trusted `.codex` folder between the project root and the working directory). The settings
+  // and MCP files are not here: they count at the repo root only.
   { kind: "claude-skill", matches: (p) => underNested(p, ".claude/skills/"), directory: true },
   { kind: "claude-hook", matches: (p) => underNested(p, ".claude/hooks/"), directory: true },
   { kind: "claude-agent", matches: (p) => underNested(p, ".claude/agents/"), directory: true },
@@ -41213,6 +41223,7 @@ var SETUP_RULES = [
     matches: (p) => underNested(p, ".codex/rules/") && baseName(p).endsWith(".rules"),
     directory: true
   },
+  { kind: "codex-hooks", matches: (p) => p === CODEX_HOOKS || p.endsWith(`/${CODEX_HOOKS}`) },
   // Directory and full-path rules for the repo root only (including the claude-settings, claude-settings-local,
   // mcp-config, aider, continue, roo, amazonq, junie, zed, augment, kiro, opencode and gemini-settings kinds).
   { kind: "claude-settings", matches: (p) => p === ".claude/settings.json" },
@@ -41229,7 +41240,6 @@ var SETUP_RULES = [
   { kind: "cursor-mcp", matches: (p) => p === ".cursor/mcp.json" },
   { kind: "vscode-mcp", matches: (p) => p === ".vscode/mcp.json" },
   { kind: "codex-config", matches: (p) => p === ".codex/config.toml" },
-  { kind: "codex-hooks", matches: (p) => p === ".codex/hooks.json" },
   { kind: "windsurf-rules", matches: (p) => p === ".windsurfrules" },
   { kind: "windsurf-rules", matches: (p) => underRoot(p, ".windsurf/rules/"), directory: true },
   { kind: "cline-rules", matches: (p) => p === ".clinerules" },
@@ -44095,7 +44105,9 @@ function classFindings(files, prefix, severity2) {
   const sorted = [...files].sort((a, b) => byCodeUnit(a.path, b.path));
   const findings = [];
   for (const file of sorted) {
-    const others = sorted.filter((other) => other !== file && !overlaps(file.tools, other.tools));
+    const others = sorted.filter(
+      (other) => other !== file && isComparedPair(file.kind, other.kind) && !overlaps(file.tools, other.tools)
+    );
     const first = others[0];
     if (first === void 0) continue;
     const more = others.length - 1;
@@ -44142,10 +44154,10 @@ function detectP07(input, severity2) {
     }
     const { packageManagers, testRunners } = declared;
     if (packageManagers.line !== null) {
-      group.managers.push({ path: file.path, tools: packageManagers.tools, line: packageManagers.line });
+      group.managers.push({ path: file.path, kind, tools: packageManagers.tools, line: packageManagers.line });
     }
     if (testRunners.line !== null) {
-      group.runners.push({ path: file.path, tools: testRunners.tools, line: testRunners.line });
+      group.runners.push({ path: file.path, kind, tools: testRunners.tools, line: testRunners.line });
     }
   }
   for (const group of scopes.values()) {
@@ -46074,8 +46086,11 @@ function scanInstructionTokens(text) {
 var MAX_HOOK_COMMANDS_PER_FILE = 500;
 var MAX_HOOK_COMMAND_CHARS = 4096;
 var MAX_HOOK_WORDS = 64;
+var PROJECT_VARS = {
+  "claude-code": "CLAUDE_PROJECT_DIR",
+  codex: null
+};
 var PROJECT_DIR = "\0";
-var DEFAULT_PROJECT_VAR = "CLAUDE_PROJECT_DIR";
 var SHELL_SPECIAL = /* @__PURE__ */ new Set([
   "|",
   "&",
@@ -46109,14 +46124,16 @@ var NO_PATH_COMMANDS = /* @__PURE__ */ new Set([
 var isNameCode = (code2) => code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 >= 48 && code2 <= 57 || code2 === 95;
 var isControlCode = (code2) => code2 < 32 || code2 === 127;
 function projectVarAt(text, at, projectVar) {
+  if (projectVar === null) return 0;
   if (text.startsWith(`\${${projectVar}}`, at)) return projectVar.length + 3;
   if (text.startsWith(`$${projectVar}`, at) && !isNameCode(text.charCodeAt(at + projectVar.length + 1))) {
     return projectVar.length + 1;
   }
   return 0;
 }
-function hookShellWords(command, projectVar = DEFAULT_PROJECT_VAR) {
+function hookShellWords(command, runner = "claude-code") {
   if (command.length > MAX_HOOK_COMMAND_CHARS) return null;
+  const projectVar = PROJECT_VARS[runner];
   const words = [];
   let word = "";
   let inWord = false;
@@ -46222,7 +46239,7 @@ function withinProject(path) {
   }
   return out.length === 0 ? null : out.join("/");
 }
-function handlerWords(handler2, projectVar) {
+function handlerWords(handler2, runner) {
   if (handler2.type !== "object") return null;
   const type = handler2.members.get("type")?.value;
   const command = handler2.members.get("command")?.value;
@@ -46230,9 +46247,11 @@ function handlerWords(handler2, projectVar) {
   if (command?.type !== "string" || command.value === "") return null;
   const args = handler2.members.get("args")?.value;
   if (args === void 0) {
-    const words2 = hookShellWords(command.value, projectVar);
+    const words2 = hookShellWords(command.value, runner);
     return words2 === null ? null : { words: words2, lines: words2.map(() => command.line) };
   }
+  if (runner === "codex") return null;
+  const projectVar = PROJECT_VARS[runner];
   if (args.type !== "array" || args.items.length + 1 > MAX_HOOK_WORDS) return null;
   const words = [execWord(command.value, projectVar)];
   const lines = [command.line];
@@ -46243,7 +46262,7 @@ function handlerWords(handler2, projectVar) {
   }
   return { words, lines };
 }
-function commandHooks(root, projectVar) {
+function commandHooks(root, runner) {
   const out = [];
   if (root.type !== "object") return out;
   const hooks = root.members.get("hooks")?.value;
@@ -46256,19 +46275,19 @@ function commandHooks(root, projectVar) {
       if (handlers?.type !== "array") continue;
       for (const handler2 of handlers.items) {
         if (out.length >= MAX_HOOK_COMMANDS_PER_FILE) return out;
-        const words = handlerWords(handler2, projectVar);
+        const words = handlerWords(handler2, runner);
         if (words !== null) out.push(words);
       }
     }
   }
   return out;
 }
-function scanHookCommands(text, projectVar = DEFAULT_PROJECT_VAR) {
+function scanHookCommands(text, runner = "claude-code") {
   const commands = [];
   const references = [];
   const parsed = parseSettingsJson(text, { jsonc: false });
   if (!parsed.ok) return { commands, references };
-  for (const { words, lines } of commandHooks(parsed.value, projectVar)) {
+  for (const { words, lines } of commandHooks(parsed.value, runner)) {
     const at = commandWordAt(words);
     const first = words[at];
     if (first === void 0 || isDirectoryWord(first)) continue;
@@ -46634,7 +46653,7 @@ function detectStaleInstructions(input) {
     const fileTouched = facts.touched.has(path);
     const anchor = hookAnchor(path);
     const anchorNormalized = anchor === "" || normalize3(anchor) + "/" === anchor;
-    const tokens2 = scanHookCommands(text, isCodexHooksPath(path) ? "CODEX_PROJECT_DIR" : "CLAUDE_PROJECT_DIR");
+    const tokens2 = scanHookCommands(text, isCodexHooksPath(path) ? "codex" : "claude-code");
     if (anchor === "") for (const command of tokens2.commands) commandFinding(command, path, fileTouched);
     for (const reference of tokens2.references) {
       const candidates = hookCandidates(reference, anchor, anchorNormalized);
@@ -57556,6 +57575,10 @@ function sortSignals2(signals) {
     (a, b) => byCodeUnit(a.id, b.id) || byCodeUnit(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || byCodeUnit(a.detail, b.detail)
   );
 }
+var SKILL_KINDS2 = /* @__PURE__ */ new Set(["claude-skill", "agents-skill"]);
+function isSkillHelperFile(file) {
+  return SKILL_KINDS2.has(file.kind) && !hasMarkdownExtension(file.path);
+}
 function check(input) {
   const excludePatterns = [...new Set((input.exclude ?? []).map((p) => parseExcludePattern(p)))];
   const matchers2 = excludePatterns.map(compileGlob);
@@ -57717,7 +57740,7 @@ function check(input) {
     }
   }
   const bytes = input.repoFileBytes;
-  const emptyAgentSetupFiles = bytes === void 0 ? [] : agentSetup.files.filter((file) => bytes.get(file.path) === 0).map((file) => file.path);
+  const emptyAgentSetupFiles = bytes === void 0 ? [] : agentSetup.files.filter((file) => bytes.get(file.path) === 0 && !isSkillHelperFile(file)).map((file) => file.path);
   const omittedBeforePolicy = [...comparison?.omitted ?? []];
   const overridden = input.signalOverrides === void 0 || testIntegrity2.mode === "off" ? void 0 : applySignalOverrides(testIntegritySignals, omittedBeforePolicy, input.signalOverrides, testIntegrity2.mode);
   const finalSignals = overridden?.signals ?? testIntegritySignals;
