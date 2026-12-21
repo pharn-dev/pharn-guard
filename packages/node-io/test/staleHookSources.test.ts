@@ -170,7 +170,7 @@ describe("readStaleInstructionSources: agent settings files (CORE-627)", () => {
 
   it("reads root and nested .codex/hooks.json at HEAD (never the working tree) and detects SI01 and SI02 (CORE-826)", async () => {
     write(".codex/hooks.json", settingsWith("npm run tsc"));
-    write("pkg/a/.codex/hooks.json", settingsWith(`node "\${CODEX_PROJECT_DIR}"/scripts/missing.mjs`));
+    write("pkg/a/.codex/hooks.json", settingsWith("node ./scripts/missing.mjs"));
     sh(["add", ".codex/hooks.json", "pkg/a/.codex/hooks.json"]);
     sh(["commit", "-q", "-m", "codex hooks"]);
     // Working-tree edit must not be read.

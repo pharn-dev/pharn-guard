@@ -24,6 +24,7 @@ import {
 } from "./gateInputs.js";
 import { compileGlob } from "./glob.js";
 import { injectionMessages } from "./injection/messages.js";
+import { hasMarkdownExtension } from "./injection/paths.js";
 import { injectionSettingsOf } from "./injection/policy.js";
 import { detectInjection, injectionTextPriority, keepInjectionText } from "./injection/scan.js";
 import { junitReport } from "./junit/flaky.js";
@@ -58,7 +59,7 @@ import {
 } from "./report.js";
 import { agentConfigSecretMessages } from "./secrets/messages.js";
 import { type AgentConfigSources, agentConfigSecretPaths } from "./secrets/scan.js";
-import { scanAgentSetup } from "./setup/scan.js";
+import { type AgentSetupFile, type AgentSetupKind, scanAgentSetup } from "./setup/scan.js";
 import { detectStaleInstructions, type StaleInstructionSources, staleInstructionMessages } from "./setup/stale.js";
 import { AGENT_TOOLS, summarizeAgentSetup } from "./setup/summary.js";
 import { detectUnexercisedChanges, exerciseCandidates } from "./signals/exercise.js";
@@ -468,6 +469,17 @@ function sortSignals(signals: TestIntegritySignal[]): TestIntegritySignal[] {
   );
 }
 
+/** The kinds that take every file of a skill folder, its scripts and data included. */
+const SKILL_KINDS: ReadonlySet<AgentSetupKind> = new Set(["claude-skill", "agents-skill"]);
+
+/**
+ * Whether a file is a skill's helper that is not Markdown (`scripts/__init__.py`, `py.typed`): such a file is often
+ * empty, so `AGENT_SETUP_FILE_EMPTY` leaves it out. An empty `SKILL.md` or other Markdown file of a skill still counts.
+ */
+function isSkillHelperFile(file: AgentSetupFile): boolean {
+  return SKILL_KINDS.has(file.kind) && !hasMarkdownExtension(file.path);
+}
+
 /** The whole pharn-guard check as one pure function: raw inputs in, Report v2 out. */
 export function check(input: CheckInput): Report {
   // Validate before any early return, so a bad pattern is an error even when nothing else is computed.
@@ -741,7 +753,11 @@ export function check(input: CheckInput): Report {
   }
   const bytes = input.repoFileBytes;
   const emptyAgentSetupFiles =
-    bytes === undefined ? [] : agentSetup.files.filter((file) => bytes.get(file.path) === 0).map((file) => file.path);
+    bytes === undefined
+      ? []
+      : agentSetup.files
+          .filter((file) => bytes.get(file.path) === 0 && !isSkillHelperFile(file))
+          .map((file) => file.path);
   const omittedBeforePolicy: OmittedSignals[] = [...(comparison?.omitted ?? [])];
   // Per-signal severities from the org policy, applied to what the detectors computed (mode off computed nothing).
   const overridden =
