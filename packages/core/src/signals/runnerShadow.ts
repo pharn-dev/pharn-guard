@@ -135,18 +135,24 @@ function bindingKey(text: string, names: ReadonlySet<string>): string | null {
 /**
  * The added lines of a file that bind one of `names` (a runner name the test file uses) with `const`, `let`, `var` or
  * `function`, sorted by line. A removed line of the same file that binds the same name the same way accounts for one
- * added binding (a multiset, one for one): that is an edit or a move, not a new binding. Scope-blind: a binding in a
- * helper counts as much as one in a test. Reads only the kept added and removed lines.
+ * added binding (a multiset, one for one): that is an edit or a move, not a new binding. Only a removed line whose base
+ * line number is in `baseBindingLines` may do so: one on which an exact reading of the base starts a declaration in
+ * code (`ComparedTestFile.baseBindingLines`). A removed line inside a string, a template, a comment or a regular
+ * expression, and every removed line of a base with no exact reading, accounts for nothing, so its removal cannot excuse
+ * a real binding the change adds. An added line that starts inside a string by `addedSpans` (CORE-1350) is no binding.
+ * Scope-blind: a binding in a helper counts as much as one in a test. Reads only the kept added and removed lines.
  */
 export function shadowBindingLines(
   file: DiffFile,
   names: ReadonlySet<string>,
+  baseBindingLines: ReadonlySet<number>,
   addedSpans: LineStringSpans = NO_STRING_SPANS,
 ): number[] {
   const hunks = file.hunks ?? [];
   const removed = new Map<string, number>();
   for (const hunk of hunks) {
     for (const entry of hunk.removed) {
+      if (!baseBindingLines.has(entry.line)) continue;
       const key = bindingKey(entry.text, names);
       if (key !== null) removed.set(key, (removed.get(key) ?? 0) + 1);
     }

@@ -221,9 +221,15 @@ function fileOf(path: string, hunks: Array<{ added: string[]; removed?: string[]
   };
 }
 
+/** Every removed line of a file, as if an exact reading of the base started a declaration on each. */
+function everyRemovedLine(file: DiffFile): Set<number> {
+  return new Set((file.hunks ?? []).flatMap((hunk) => hunk.removed.map((entry) => entry.line)));
+}
+
 describe("shadowBindingLines", () => {
   const NAMES = new Set(["expect", "assert", "it", "test", "describe"]);
-  const lines = (...added: string[]) => shadowBindingLines(fileOf("a.test.ts", [{ added }]), NAMES);
+  const lines = (...added: string[]) => shadowBindingLines(fileOf("a.test.ts", [{ added }]), NAMES, new Set());
+  const shadowLines = (file: DiffFile) => shadowBindingLines(file, NAMES, everyRemovedLine(file));
 
   it("reads const, let, var, function, async function and a generator function", () => {
     expect(lines("const expect = 1;", "let assert = 2;", "var it = 3;")).toEqual([1, 2, 3]);
@@ -246,11 +252,18 @@ describe("shadowBindingLines", () => {
     const hunks = [
       { added: ["const expect = 1;", "const expect = 2;", "function it() {}"], removed: ["const expect = 0;"] },
     ];
-    expect(shadowBindingLines(fileOf("a.test.ts", hunks), NAMES)).toEqual([2, 3]);
+    expect(shadowLines(fileOf("a.test.ts", hunks))).toEqual([2, 3]);
     const moved = [{ added: ["let assert = 1;"] }, { added: [], removed: ["let assert = 1;"] }];
-    expect(shadowBindingLines(fileOf("a.test.ts", moved), NAMES)).toEqual([]);
+    expect(shadowLines(fileOf("a.test.ts", moved))).toEqual([]);
     const otherForm = [{ added: ["function expect() {}"], removed: ["const expect = 0;"] }];
-    expect(shadowBindingLines(fileOf("a.test.ts", otherForm), NAMES)).toEqual([1]);
+    expect(shadowLines(fileOf("a.test.ts", otherForm))).toEqual([1]);
+  });
+
+  it("lets only a removed line the base reads as a declaration account for an added binding", () => {
+    const moved = fileOf("a.test.ts", [{ added: ["const expect = 1;"], removed: ["const expect = 1;"] }]);
+    expect(shadowBindingLines(moved, NAMES, new Set([1])), "a removed declaration accounts for it").toEqual([]);
+    expect(shadowBindingLines(moved, NAMES, new Set()), "a removed line in a string does not").toEqual([1]);
+    expect(shadowBindingLines(moved, NAMES, new Set([2])), "nor does a declaration on another line").toEqual([1]);
   });
 
   it("reads a require of a runner module as the runner itself, not a shadow (CORE-618)", () => {

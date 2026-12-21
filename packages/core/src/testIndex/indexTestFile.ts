@@ -78,7 +78,8 @@ export function indexTestFile(path: string, text: string): TestIndexResult {
  * of a runner spelling the file binds exactly once (`readConstAliases`); present only on a parsed file that has one.
  * `focus` (every focusing call in source order, `walkTestFile`) is present only on a parsed file, whatever its count of
  * syntax errors up to the refusal cap, and never on a refusal; `focusMoves` (the `FocusMove` of each, at the same
- * index) is present with it. Only TI04 reads them.
+ * index) is present with it. Only TI04 reads them. `declarationStarts` (`WalkResult.declarationStarts`) is present only on a
+ * parsed file; only TI17's shadow form reads it.
  */
 export function indexTestFileWithImports(
   path: string,
@@ -92,6 +93,7 @@ export function indexTestFileWithImports(
   focusMoves?: FocusMove[];
   selfComparisons?: SelfComparisonRecord[];
   stringRanges?: Array<readonly [number, number]>;
+  declarationStarts?: number[];
 } {
   if (typeof path !== "string" || typeof text !== "string") return { result: refuse("parser-threw"), imports: [] };
   if (text.length > MAX_TEST_INDEX_CHARS) return { result: refuse("too-large"), imports: [] };
@@ -114,6 +116,7 @@ export function indexTestFileWithImports(
     focus: walked.focus,
     focusMoves: walked.focusMoves,
     selfComparisons: walked.selfComparisons,
+    declarationStarts: walked.declarationStarts,
     ...(named.length === 0 ? {} : { aliases: named }),
     ...(stringRanges.length === 0 ? {} : { stringRanges }),
   };

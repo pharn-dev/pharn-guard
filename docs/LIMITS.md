@@ -2139,13 +2139,22 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   such line, at TI17's level (`block` in mode `block`, `warn` in mode `warn`). A `const`, `let` or `var` line whose
   value is exactly a `require` of a runner module (the six above, `node:assert/strict` or `assert/strict`, optionally
   with `.member` accesses, a `;` and a `//` comment after it) binds the runner itself and is not a shadow, so a file
-  switching from an ES import to `require` gives no finding. A removed line that binds the same name the same way accounts for one added binding. It is its own
+  switching from an ES import to `require` gives no finding. A removed line that binds the same name the same way accounts for one added binding, but only
+  where an exact reading of the merge base (the test index's parse, with no syntax error and no `<!--` or `-->` in the
+  file) starts a `const`, `let` or `var` declaration or a function declaration that binds when the code runs at the
+  start of that line, after spaces and tabs: a line that only looks like a binding inside a template, a string, a
+  comment or a regular expression at the merge base accounts for nothing, and so does a declaration in `declare global`,
+  `declare module` or `declare namespace` and a function overload signature without a body
+  (`fixtures/test-integrity/TI17-shadow-base/`). It is its own
   finding, so a file can now hold two TI17 findings (an always-true one and a shadow). The message
   `TEST_INTEGRITY_TI17` still speaks of assertions that always pass; the finding's `detail` carries the accurate
   sentence. Missed or wrong:
   - An import rename (`import { expect as check } from "vitest"`) is not followed: the local name `check` is not a
-    runner name. A destructured `const { expect } = …` binding and an `export const expect = …` are not read as added
-    bindings either.
+    runner name. A destructured `const { expect } = …` or `let [expect] = …` binding and an `export const expect = …`
+    are not read as added bindings either, nor is any added line whose text does not start, after spaces and tabs, with
+    the keyword, spaces or tabs, then the name (with `async` before `function` or a `*` after it allowed): a second declarator (`var x, expect = …`), a binding after a `;` on the
+    line, a comment or a non-breaking space between keyword and name, a Unicode escape in the name (`\u0065xpect`), the
+    keyword and the name on two lines, and a `class expect {}`.
   - The match ignores scope: a `const test = cases[0]` in a helper of a file that calls the global `test(` warns, and
     so does a same-file Vitest `test.extend` rebind.
   - A runner-module `require` written any other way (a template-literal specifier, a call with more after it such as
@@ -2159,6 +2168,14 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
     an `assert`-style helper is not read.
   - A binding added in a file other than the test file: a setup file, a helper module or a shared fixture that binds
     `expect` and is imported by the test is not read.
+  - A binding moved or edited in a file whose merge-base copy has a syntax error, or holds `<!--` or `-->` anywhere
+    (Node reads those as comments in a script, TypeScript's parser does not), is reported: such a base has no exact
+    reading, so its removed lines account for nothing. So is a named function expression (`x = function expect() {}`)
+    moved to a line of its own: its name binds only inside itself, so its removal accounts for nothing. So is a line
+    that only looks like a binding and that the change edits or moves inside a comment or JSX text, or inside a template
+    or a string in a file whose head copy has no exact reading (a syntax error, `<!--` or `-->`): its removed copy
+    accounts for nothing and its added copy is read whole (the head skips string and template text only, never a comment
+    or JSX text). Giving that credit back would reopen the hole, since the pull request decides what its head holds.
 - **Text inside a string (CORE-1350).** Every form skips an opener, a definition or a binding that stands inside a
   string or template literal of an added line, but only where a reading of the whole head file says so: the
   TypeScript parser's string and template-literal tokens of a JS/TS test file the test index parsed with no syntax
@@ -2171,7 +2188,8 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   file it runs with its types stripped included, where TypeScript does not), a Python head with a carriage return not followed by a line feed (CPython ends a line
   there), one that declares an encoding other than UTF-8, ASCII or Latin-1 anywhere on its first two lines, however
   long (under UTF-7 `+ACc-` is a quote), one nested
-  more than 64 strings and fields deep, a removed line, and every file read from the diff alone (compare-API diff,
+  more than 64 strings and fields deep, a removed line (except in the shadow form, where a removed line counts only
+  where the merge base, read exactly, starts a declaration on it), and every file read from the diff alone (compare-API diff,
   `pr-number` mode, shallow checkout, a refused or dropped file). These readings follow the languages as written; a
   runtime or loader that reads a test file another way (a custom import hook, a source transform) is outside them. The diff alone cannot tell whether a hunk starts inside
   a multi-line string, template or comment, nor a regular expression or JSX text from code, and a guess could hide a

@@ -69,8 +69,9 @@ function addedSpansOf(
  * A fifth form, the shadow form, also reads the already-parsed test index (`touched`, compared files only): a modified
  * or renamed JS/TS test file whose `runnerNames` is set and that adds a `const`, `let`, `var` or `function` binding of
  * one of those names (`shadowBindingLines`, skipping lines inside string or template literals) gets its own signal at
- * the lowest such line, with a fixed sentence. A file can so hold two TI17 signals, which are sorted by path and then
- * line.
+ * the lowest such line, with a fixed sentence. A removed binding accounts for an added one only on a line where an exact
+ * reading of the base starts a declaration in code (`pair.baseBindingLines`). A file can so hold two TI17 signals, which
+ * are sorted by path and then line.
  */
 export function detectTI17(
   diff: readonly DiffFile[],
@@ -79,21 +80,23 @@ export function detectTI17(
   sources?: TestSources,
 ): TestIntegritySignal[] {
   const signals: TestIntegritySignal[] = [];
-  const shadowNames = new Map<string, ReadonlySet<string>>();
+  const shadowNames = new Map<string, { names: ReadonlySet<string>; credit: ReadonlySet<number> }>();
   for (const pair of touched?.pairs ?? []) {
-    if (pair.runnerNames !== undefined) shadowNames.set(pair.headPath, new Set(pair.runnerNames));
+    if (pair.runnerNames !== undefined) {
+      shadowNames.set(pair.headPath, { names: new Set(pair.runnerNames), credit: new Set(pair.baseBindingLines) });
+    }
   }
   const headTexts = textsOf(sources?.head);
   for (const file of diff) {
     if (file.hunks === undefined || file.binary === true) continue;
-    const names = shadowNames.get(file.path);
+    const shadow = shadowNames.get(file.path);
     const language = isTestFile(file.path) ? testLanguage(file.path) : null;
     const jstsOrPy = language === "jsts" || language === "python";
-    if (names === undefined && !jstsOrPy) continue;
+    if (shadow === undefined && !jstsOrPy) continue;
     const addedSpans = addedSpansOf(file, language === "python" ? "python" : "jsts", touched, headTexts);
 
-    if (names !== undefined) {
-      const bindings = shadowBindingLines(file, names, addedSpans);
+    if (shadow !== undefined) {
+      const bindings = shadowBindingLines(file, shadow.names, shadow.credit, addedSpans);
       const first = bindings[0];
       if (first !== undefined) {
         signals.push({ id: "TI17", severity: mode, path: file.path, line: first, detail: SHADOW_DETAIL });

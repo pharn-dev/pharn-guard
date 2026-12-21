@@ -27713,11 +27713,12 @@ function bindingKey(text, names) {
   const name = text.slice(at, identifierEnd(text, at));
   return names.has(name) ? `function\0${name}` : null;
 }
-function shadowBindingLines(file, names, addedSpans = NO_STRING_SPANS) {
+function shadowBindingLines(file, names, baseBindingLines, addedSpans = NO_STRING_SPANS) {
   const hunks = file.hunks ?? [];
   const removed = /* @__PURE__ */ new Map();
   for (const hunk of hunks) {
     for (const entry of hunk.removed) {
+      if (!baseBindingLines.has(entry.line)) continue;
       const key = bindingKey(entry.text, names);
       if (key !== null) removed.set(key, (removed.get(key) ?? 0) + 1);
     }
@@ -48362,6 +48363,9 @@ function matchSingleAssertArg(arg) {
 }
 
 // ../core/src/testIndex/walk.ts
+function hasDeclareModifier(node) {
+  return ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword) ?? false);
+}
 function extend(trail, guard, name, filter = null) {
   const up = trail?.functions ?? null;
   const filters = trail?.filters ?? null;
@@ -48468,6 +48472,7 @@ function walkTestFile(sourceFile, aliases) {
   const focus = [];
   const focusMoves = [];
   const selfComparisons = [];
+  const declarationStarts = [];
   const lineOf4 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
   const stack = [
     {
@@ -48478,7 +48483,8 @@ function walkTestFile(sourceFile, aliases) {
       inTry: false,
       inFalseIf: false,
       isCallback: false,
-      trail: null
+      trail: null,
+      ambient: false
     }
   ];
   const runnerNames = createRunnerNameCollector();
@@ -48509,6 +48515,12 @@ function walkTestFile(sourceFile, aliases) {
         break;
       case ts.SyntaxKind.JsxText:
         ranges.push({ start: node.pos, end: node.end, kind: "shielded" });
+        break;
+      case ts.SyntaxKind.VariableDeclarationList:
+      case ts.SyntaxKind.FunctionDeclaration:
+        if (!entry.ambient && !hasDeclareModifier(node) && !(ts.isFunctionDeclaration(node) && node.body === void 0)) {
+          declarationStarts.push(node.getStart(sourceFile));
+        }
         break;
       case ts.SyntaxKind.ReturnStatement:
         if (fn !== null) fn.firstReturnEnd = Math.min(fn.firstReturnEnd, node.end);
@@ -48671,11 +48683,13 @@ function walkTestFile(sourceFile, aliases) {
     ts.forEachChild(node, (child) => {
       children.push(child);
     });
+    const ambient = entry.ambient || hasDeclareModifier(node);
     for (let i = children.length - 1; i >= 0; i--) {
       const child = children[i];
       const isCallback = child === callback;
       stack.push({
         node: child,
+        ambient,
         depth: depth + 1,
         owner: isCallback ? created : owner,
         fn,
@@ -48713,7 +48727,8 @@ function walkTestFile(sourceFile, aliases) {
     runner: runnerNames.result(),
     focus,
     focusMoves,
-    selfComparisons
+    selfComparisons,
+    declarationStarts
   };
 }
 
@@ -48774,6 +48789,7 @@ function indexTestFileWithImports(path, text) {
     focus: walked.focus,
     focusMoves: walked.focusMoves,
     selfComparisons: walked.selfComparisons,
+    declarationStarts: walked.declarationStarts,
     ...named.length === 0 ? {} : { aliases: named },
     ...stringRanges.length === 0 ? {} : { stringRanges }
   };
@@ -48790,7 +48806,7 @@ function lookupOf(side) {
   }
   return { texts, dropped };
 }
-function testsOf(result, imports, runner, aliases, focus, selfComparisons) {
+function testsOf(result, imports, runner, aliases, focus, selfComparisons, declarationStarts) {
   return result.parsed ? {
     ok: true,
     tests: result.tests.filter((block) => block.kind === "test"),
@@ -48800,7 +48816,8 @@ function testsOf(result, imports, runner, aliases, focus, selfComparisons) {
     runner,
     aliases,
     focus,
-    selfComparisons
+    selfComparisons,
+    declarationStarts
   } : { ok: false, reason: result.reason, hadText: true, fromPythonIndex: false };
 }
 function pythonLookupOf(index) {
@@ -48880,8 +48897,40 @@ function pythonNotFoundStopsComparison(diff, python) {
 function holdsHtmlLikeComment(text) {
   return text.includes("<!--") || text.includes("-->");
 }
+function exactDeclarationStarts(result, text, starts) {
+  const exact = result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
+  return exact && starts !== void 0 ? new Set(starts) : void 0;
+}
+function bindingLinesOf(text, removed, starts) {
+  if (removed.length === 0 || starts.size === 0) return [];
+  const lineStarts2 = [0];
+  for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) lineStarts2.push(at + 1);
+  const lines = /* @__PURE__ */ new Set();
+  for (const entry of removed) {
+    const start = lineStarts2[entry.line - 1];
+    if (start === void 0 || start >= text.length) continue;
+    const next = lineStarts2[entry.line];
+    let end = next === void 0 ? text.length : next - 1;
+    if (end > start && text[end - 1] === "\r") end--;
+    if (text.slice(start, Math.min(end, start + MAX_KEPT_LINE_CHARS)) !== entry.text) continue;
+    let ink = start;
+    while (ink < end && (text[ink] === " " || text[ink] === "	")) ink++;
+    if (starts.has(ink)) lines.add(entry.line);
+  }
+  return [...lines].sort((a, b) => a - b);
+}
 function indexTouchedTestFiles(diff, sources, python) {
   const { compared: comparedPaths, added: addedPaths } = touchedTestEntries(diff);
+  const removedByPair = /* @__PURE__ */ new Map();
+  for (const file of diff) {
+    if (file.hunks === void 0 || file.binary === true) continue;
+    const key = `${file.oldPath}\0${file.path}`;
+    if (!comparedPaths.has(key)) continue;
+    removedByPair.set(
+      key,
+      file.hunks.flatMap((hunk) => hunk.removed)
+    );
+  }
   if (comparedPaths.size > 0) {
     const why = [
       ...new Set([sources.base, sources.head].flatMap((side) => "unavailable" in side ? [side.unavailable] : []))
@@ -48922,6 +48971,7 @@ function indexTouchedTestFiles(diff, sources, python) {
     let aliases;
     let focus;
     let selfComparisons2 = [];
+    let declarationStarts;
     let fromPython = false;
     if (language === "py") {
       if (pythonSide.unavailable !== null) {
@@ -48946,8 +48996,9 @@ function indexTouchedTestFiles(diff, sources, python) {
       if (added2 !== void 0 && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text)) {
         jsStringSpans.set(path, projectRangesToLines(text, indexed2.stringRanges ?? [], added2));
       }
+      if (side === "base") declarationStarts = exactDeclarationStarts(result, text, indexed2.declarationStarts);
     }
-    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons2);
+    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons2, declarationStarts);
     if (indexed.ok) languages.add(language);
     if (indexed.ok && aliases !== void 0) jsAliases[side].set(path, aliases);
     return indexed.ok ? indexed : { ...indexed, fromPythonIndex: fromPython };
@@ -48975,6 +49026,9 @@ function indexTouchedTestFiles(diff, sources, python) {
           ...head.runner?.imported ?? []
         ])
       ].sort(byCodeUnit);
+      const baseText = baseSide.texts.get(file.basePath);
+      const removed = removedByPair.get(`${file.basePath}\0${file.headPath}`);
+      const baseBindingLines = base.declarationStarts === void 0 || baseText === void 0 || removed === void 0 ? [] : bindingLinesOf(baseText, removed, base.declarationStarts);
       pairs.push({
         basePath: file.basePath,
         headPath: file.headPath,
@@ -48985,7 +49039,8 @@ function indexTouchedTestFiles(diff, sources, python) {
         baseGroups: base.groups,
         headGroups: head.groups,
         ...head.imports === void 0 ? {} : { headImports: head.imports },
-        ...runnerNames.length === 0 ? {} : { runnerNames }
+        ...runnerNames.length === 0 ? {} : { runnerNames },
+        ...baseBindingLines.length === 0 ? {} : { baseBindingLines }
       });
     } else {
       const headReason = head.ok ? null : head.reason;
@@ -56763,18 +56818,20 @@ function detectTI17(diff, mode, touched, sources) {
   const signals = [];
   const shadowNames = /* @__PURE__ */ new Map();
   for (const pair of touched?.pairs ?? []) {
-    if (pair.runnerNames !== void 0) shadowNames.set(pair.headPath, new Set(pair.runnerNames));
+    if (pair.runnerNames !== void 0) {
+      shadowNames.set(pair.headPath, { names: new Set(pair.runnerNames), credit: new Set(pair.baseBindingLines) });
+    }
   }
   const headTexts = textsOf5(sources?.head);
   for (const file of diff) {
     if (file.hunks === void 0 || file.binary === true) continue;
-    const names = shadowNames.get(file.path);
+    const shadow = shadowNames.get(file.path);
     const language = isTestFile(file.path) ? testLanguage(file.path) : null;
     const jstsOrPy = language === "jsts" || language === "python";
-    if (names === void 0 && !jstsOrPy) continue;
+    if (shadow === void 0 && !jstsOrPy) continue;
     const addedSpans = addedSpansOf(file, language === "python" ? "python" : "jsts", touched, headTexts);
-    if (names !== void 0) {
-      const bindings = shadowBindingLines(file, names, addedSpans);
+    if (shadow !== void 0) {
+      const bindings = shadowBindingLines(file, shadow.names, shadow.credit, addedSpans);
       const first2 = bindings[0];
       if (first2 !== void 0) {
         signals.push({ id: "TI17", severity: mode, path: file.path, line: first2, detail: SHADOW_DETAIL });

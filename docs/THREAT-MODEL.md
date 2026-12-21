@@ -655,7 +655,12 @@ and the tests cite them.
     self-comparison over a call or over several lines, and any always-true form the signal does not name pass
     (`docs/LIMITS.md`, "What TI17 misses"); keep review on assertions a change weakens. Its
     shadow form (a local binding that shadows the runner's name) reads the already-parsed test index (residual 19) and
-    the kept added lines: no new read, parse or input, at most one more finding per file with a fixed sentence.
+    the kept added and removed lines: no new read, parse or input, at most one more finding per file with a fixed
+    sentence. A removed binding accounts for an added one only where that parse of the merge base, read exactly (no
+    syntax error, no `<!--` or `-->` in the file, the removed text equal to the base line the diff numbers), starts a
+    declaration that binds when the code runs (not an ambient one or an overload signature) at the start of the line, so a pull request cannot delete a look-alike line inside a template, a string,
+    a comment or a regular expression to excuse a real binding it adds elsewhere in the file
+    (`ti17-shadow-base-reading.test.ts`); a base with no exact reading gives no credit, so the error is toward reporting.
 45. **An older build skips the policy keys it does not know.** (A6) The app serves one policy to every pinned version of
     the Action, so a build older than the policy meets keys, ids and agent tools it has no meaning for. Voiding the whole
     policy for them would drop the threshold, the mode and the protected paths of every older pin at once, so the build

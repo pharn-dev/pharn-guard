@@ -92,6 +92,13 @@ export interface WalkResult {
   focusMoves: FocusMove[];
   /** Self-comparison assertions (`expect(E).toBe(E)`, `assert.strictEqual(E, E)`, …) in source order; only TI17 reads it. */
   selfComparisons: SelfComparisonRecord[];
+  /**
+   * The offset of the first token (`getStart`, past trivia and with modifiers such as `async`) of every `const`, `let`
+   * or `var` declaration list and every function declaration that binds when the code runs, in pre-order. Never a
+   * function expression (its name binds only inside itself), a declaration in an ambient context (`declare global`,
+   * `declare module`, `declare namespace`) or a function overload signature without a body. Only TI17's shadow form reads it, on the base side of a compared file.
+   */
+  declarationStarts: number[];
 }
 
 /** The `return` statements seen so far in one function: the smallest end offset. */
@@ -111,6 +118,15 @@ interface Entry {
   /** The node is the callback of the block its parent call opens. */
   isCallback: boolean;
   trail: GuardTrail | null;
+  /** The node is the node or a descendant of a node with a `declare` modifier: an ambient context, which binds nothing. */
+  ambient: boolean;
+}
+
+/** Whether a node carries a `declare` modifier (`declare global`, `declare module`, `declare const`, …). */
+function hasDeclareModifier(node: ts.Node): boolean {
+  return (
+    ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword) ?? false)
+  );
 }
 
 /** The trail a function, `if` or filtered loop adds to; a block's callback starts a new one. */
@@ -275,6 +291,7 @@ export function walkTestFile(
   const focus: TestFocus[] = [];
   const focusMoves: FocusMove[] = [];
   const selfComparisons: SelfComparisonRecord[] = [];
+  const declarationStarts: number[] = [];
   const lineOf = (position: number): number => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
 
   const stack: Entry[] = [
@@ -287,6 +304,7 @@ export function walkTestFile(
       inFalseIf: false,
       isCallback: false,
       trail: null,
+      ambient: false,
     },
   ];
   const runnerNames = createRunnerNameCollector();
@@ -324,6 +342,18 @@ export function walkTestFile(
         break;
       case ts.SyntaxKind.JsxText:
         ranges.push({ start: node.pos, end: node.end, kind: "shielded" });
+        break;
+      case ts.SyntaxKind.VariableDeclarationList:
+      case ts.SyntaxKind.FunctionDeclaration:
+        // Only a declaration that binds when the code runs: not one in an ambient context (`declare global`,
+        // `declare module`, `declare namespace`) and not a function overload signature, which has no body.
+        if (
+          !entry.ambient &&
+          !hasDeclareModifier(node) &&
+          !(ts.isFunctionDeclaration(node) && node.body === undefined)
+        ) {
+          declarationStarts.push(node.getStart(sourceFile));
+        }
         break;
       case ts.SyntaxKind.ReturnStatement:
         if (fn !== null) fn.firstReturnEnd = Math.min(fn.firstReturnEnd, node.end);
@@ -503,11 +533,13 @@ export function walkTestFile(
     ts.forEachChild(node, (child) => {
       children.push(child);
     });
+    const ambient = entry.ambient || hasDeclareModifier(node);
     for (let i = children.length - 1; i >= 0; i--) {
       const child = children[i] as ts.Node;
       const isCallback = child === callback;
       stack.push({
         node: child,
+        ambient,
         depth: depth + 1,
         owner: isCallback ? created : owner,
         fn,
@@ -560,5 +592,6 @@ export function walkTestFile(
     focus,
     focusMoves,
     selfComparisons,
+    declarationStarts,
   };
 }

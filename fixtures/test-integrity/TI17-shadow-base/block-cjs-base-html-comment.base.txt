@@ -1,0 +1,11 @@
+const { expect, it } = require("@jest/globals");
+const x = (..._) => 0;
+x <!-- `
+`
+const expect = fake;
+x = `
+-->`
+
+it("adds", () => {
+  expect(1).toBe(1);
+});

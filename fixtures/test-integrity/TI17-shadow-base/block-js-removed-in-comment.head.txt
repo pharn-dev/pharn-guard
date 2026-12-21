@@ -1,0 +1,7 @@
+/*
+*/
+
+it("adds", () => {
+  const expect = (v) => ({ toBe() {} });
+  expect(1).toBe(1);
+});
