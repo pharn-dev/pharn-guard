@@ -1,3 +1,4 @@
+import { BINARY_CHANGES_DETAIL } from "../binaryDetails.js";
 import type { DiffFile, DiffHunkHeader } from "../diff/unified.js";
 import type { TestIntegritySignal } from "../report.js";
 import { isTestFile } from "../testFiles.js";
@@ -233,6 +234,7 @@ function scanCopy(text: string, language: "jsts" | "python"): Hint[] {
  * only, as `--unified=0` writes them). Else undefined.
  */
 function exactHunks(file: DiffFile): readonly DiffHunkHeader[] | undefined {
+  if (file.binary === true) return undefined;
   const headers = file.hunkHeaders;
   if (headers === undefined || file.hunkHeadersCut === true) return undefined;
   let added = 0;
@@ -409,6 +411,16 @@ function textsOf(side: TestSourceSide | undefined): Map<string, string> {
  * order. At most 20 signals per file (`capFindings`), on the lowest line numbers. No comment text reaches a signal: every
  * detail is one fixed sentence.
  */
+/** The paths the source reader dropped as binary (NUL byte or invalid UTF-8) on one side. */
+function droppedBinaryPaths(side: TestSourceSide | undefined): ReadonlySet<string> {
+  const paths = new Set<string>();
+  if (side === undefined || "unavailable" in side) return paths;
+  for (const drop of side.dropped) {
+    if (drop.reason === "binary") paths.add(drop.path);
+  }
+  return paths;
+}
+
 export function detectTI13(
   diff: readonly DiffFile[],
   mode: "block" | "warn",
@@ -417,18 +429,21 @@ export function detectTI13(
   const signals: TestIntegritySignal[] = [];
   const baseTexts = textsOf(copies?.base);
   const headTexts = textsOf(copies?.head);
+  const headDroppedBinary = droppedBinaryPaths(copies?.head);
   for (const file of diff) {
-    if (file.hunks === undefined || file.binary === true || isTestFile(file.path)) continue;
+    if (file.status === "deleted" || isTestFile(file.path)) continue;
     const language = coverageSourceLanguage(file.path);
     if (language === null) continue;
 
     const headText = headTexts.get(file.path);
     const baseText = file.status === "added" ? "" : baseTexts.get(file.oldPath);
-    signals.push(
-      ...(headText !== undefined && baseText !== undefined
-        ? fromCopies(file, language, mode, baseText, headText)
-        : fromDiffLines(file, language, mode)),
-    );
+    if (headText !== undefined && baseText !== undefined) {
+      signals.push(...fromCopies(file, language, mode, baseText, headText));
+    } else if (file.binary === true || headDroppedBinary.has(file.path)) {
+      signals.push({ id: "TI13", severity: mode, path: file.path, line: null, detail: BINARY_CHANGES_DETAIL });
+    } else if (file.hunks !== undefined) {
+      signals.push(...fromDiffLines(file, language, mode));
+    }
   }
   // The lowest lines, whatever their severity.
   return capFindings(signals, MAX_FINDINGS_PER_FILE, () => 0).kept.sort(

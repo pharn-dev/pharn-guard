@@ -24,11 +24,12 @@ export const LOCAL_GIT_SUBCOMMANDS = [
 ] as const;
 
 /**
- * Environment variables git's children never get: `GIT_DIFF_OPTS` wins over `--unified=0` on the command line, and the
- * pathspec variables change what a pathspec such as `:/` matches (with `GIT_LITERAL_PATHSPECS=1`,
- * `git ls-files -- :/` lists nothing).
+ * Environment variables git's children never get: `GIT_ATTR_SOURCE` points git's attribute lookup at another tree,
+ * `GIT_DIFF_OPTS` wins over `--unified=0` on the command line, and the pathspec variables change what a pathspec such
+ * as `:/` matches (with `GIT_LITERAL_PATHSPECS=1`, `git ls-files -- :/` lists nothing).
  */
 export const GIT_ENV_REMOVED: readonly string[] = [
+  "GIT_ATTR_SOURCE",
   "GIT_DIFF_OPTS",
   "GIT_GLOB_PATHSPECS",
   "GIT_ICASE_PATHSPECS",
@@ -86,6 +87,40 @@ export function localGitArgs(args: readonly string[]): string[] {
   return safe;
 }
 
+const SAFE_ATTR_HEAD = /^(?:[0-9a-f]{40}|[0-9a-f]{64}|HEAD)$/i;
+
+/**
+ * The head revision whose committed `.gitattributes` a `git diff ... --end-of-options base...head` call should read,
+ * when `head` is a full commit id or `HEAD`. Undefined for any other diff call.
+ */
+function diffAttrHead(args: readonly string[]): string | undefined {
+  const end = args.indexOf("--end-of-options");
+  if (end === -1 || end + 1 >= args.length) return undefined;
+  const range = args[end + 1] ?? "";
+  const parts = range.split("...");
+  if (parts.length !== 2) return undefined;
+  const head = parts[1] ?? "";
+  return SAFE_ATTR_HEAD.test(head) ? head : undefined;
+}
+
+/**
+ * Hardened arguments and environment for a validated local git call. For `diff` (CORE-1347), isolates attribute lookup
+ * from `/etc/gitattributes`, user/repo `core.attributesFile`, low `core.bigFileThreshold`, and — on git 2.40+ when
+ * `base...head` names a commit id or `HEAD` — untracked or gitignored working-tree `.gitattributes` files via
+ * `GIT_ATTR_SOURCE` (git 2.40+) and `-c attr.tree=<head>` (git 2.42+).
+ */
+function gitExecution(safeArgs: string[]): { args: string[]; env: NodeJS.ProcessEnv } {
+  if (safeArgs[0] !== "diff") return { args: safeArgs, env: gitEnv() };
+  const head = diffAttrHead(safeArgs);
+  const config = ["-c", "core.attributesFile=/dev/null", "-c", "core.bigFileThreshold=512m"];
+  const extra: Record<string, string> = { GIT_ATTR_NOSYSTEM: "1" };
+  if (head !== undefined) {
+    config.push("-c", `attr.tree=${head}`);
+    extra.GIT_ATTR_SOURCE = head;
+  }
+  return { args: [...config, ...safeArgs], env: gitEnv(extra) };
+}
+
 /**
  * git's stdout as UTF-8 text chunks, with no buffer limit. Iteration throws git's stderr when git fails, and says
  * that git timed out when the timer killed it. Stdin stays an open pipe, as with `execFile`. Only a call
@@ -97,8 +132,9 @@ export async function* streamGit(
   gitArgs: string[],
   timeoutMs: number = GIT_TIMEOUT_MS,
 ): AsyncGenerator<string> {
-  const args = localGitArgs(gitArgs);
-  const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: gitEnv() });
+  const safe = localGitArgs(gitArgs);
+  const { args, env } = gitExecution(safe);
+  const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env });
   let stderr = "";
   let timedOut = false;
   // Nothing is written to stdin; a broken pipe on it must not become an uncaught error.
@@ -120,9 +156,9 @@ export async function* streamGit(
     child.stdout.setEncoding("utf8");
     for await (const chunk of child.stdout) yield chunk as string;
     const { code, error } = await closed;
-    if (timedOut) throw new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1000} s`);
+    if (timedOut) throw new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1000} s`);
     if (error) throw error;
-    if (code !== 0) throw new Error(stderr || `Command failed: git ${args.join(" ")}`);
+    if (code !== 0) throw new Error(stderr || `Command failed: git ${safe.join(" ")}`);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null && child.signalCode === null) child.kill();
@@ -135,19 +171,20 @@ export async function* streamGit(
  * `GIT_ENV_REMOVED` (`gitEnv`).
  */
 export function runGit(cwd: string, gitArgs: string[], timeoutMs: number = GIT_TIMEOUT_MS): Promise<string> {
-  let args: string[];
+  let safe: string[];
   try {
-    args = localGitArgs(gitArgs);
+    safe = localGitArgs(gitArgs);
   } catch (err) {
     return Promise.reject(err);
   }
+  const { args, env } = gitExecution(safe);
   return new Promise((ok, fail) => {
     execFile(
       "git",
       args,
-      { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env: gitEnv() },
+      { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env },
       (err, stdout, stderr) => {
-        if (err?.killed) fail(new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
+        if (err?.killed) fail(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
         else if (err) fail(new Error(stderr || err.message));
         else ok(stdout);
       },

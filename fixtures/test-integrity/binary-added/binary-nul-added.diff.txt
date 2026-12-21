@@ -1,0 +1,8 @@
+diff --git a/tests/nul.test.ts b/tests/nul.test.ts
+new file mode 100644
+index 0000000..4444444
+Binary files /dev/null and b/tests/nul.test.ts differ
+diff --git a/src/nul.ts b/src/nul.ts
+new file mode 100644
+index 0000000..5555555
+Binary files /dev/null and b/src/nul.ts differ

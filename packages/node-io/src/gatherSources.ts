@@ -11,6 +11,7 @@ import {
   type DiffFile,
   type DiffLinkMode,
   gitDiffArgs,
+  isUnsafeTestSourcePath,
   LINK_TARGET_LIMITS,
   mergeWorkflowSources,
   type PolicyFileBase,
@@ -24,12 +25,14 @@ import {
   pythonNotFoundStopsComparison,
   pythonTestSourceFiles,
   type ResolvedPolicy,
+  readBinaryTextChunks,
   readWholeTextChunks,
   resolveDependencySettings,
   resolveTestIntegrityMode,
   SOURCE_COPY_LIMITS,
   type StaleInstructionSources,
   scanAgentSetup,
+  selectBinaryInjectionPaths,
   selectDependencyPaths,
   selectPythonSourcePaths,
   selectRenamedTextPaths,
@@ -110,6 +113,7 @@ export interface GatheredSources {
   dependencySources?: TestSources;
   baseGitattributes?: string;
   renamedText?: DiffFile[];
+  binaryText?: DiffFile[];
 }
 
 /**
@@ -206,7 +210,49 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   if (baseGitattributes !== undefined) out.baseGitattributes = baseGitattributes;
   const renamedText = await gatherRenamedText(deps, options);
   if (renamedText !== undefined) out.renamedText = renamedText;
+  const binaryText = await gatherBinaryText(deps, options);
+  if (binaryText !== undefined) out.binaryText = binaryText;
   return out;
+}
+
+/**
+ * The added text of non-Markdown files that an attribute marked binary in the diff, for the prompt-injection scan
+ * (CORE-1347). Reads HEAD blobs first through `readTestSources` (bounded by `TEST_SOURCE_LIMITS`) so real binary files
+ * (NUL bytes or invalid UTF-8) are dropped before `git diff --text` runs. Undefined when none is selected or verified,
+ * the diff did not come from local git, or git failed.
+ */
+async function gatherBinaryText(
+  deps: GatherSourcesDeps,
+  options: GatherSourcesOptions,
+): Promise<DiffFile[] | undefined> {
+  const { diff, revisions } = options;
+  if (!("parsed" in diff) || revisions === undefined || deps.gitStream === undefined) return undefined;
+  const selected = selectBinaryInjectionPaths(diff.parsed);
+  if (selected.length === 0) return undefined;
+  const sources = await readTestSources(deps, {
+    revisions,
+    diff: diff.parsed,
+    select: () => ({ base: [], head: selected }),
+  });
+  if ("unavailable" in sources.head || sources.head.files.length === 0) return undefined;
+  const verified = new Set(sources.head.files.map((file) => file.path));
+  const diffPaths = new Set<string>();
+  for (const file of diff.parsed) {
+    if (file.status === "deleted" || !verified.has(file.path)) continue;
+    diffPaths.add(file.path);
+    if (file.status === "renamed" && !isUnsafeTestSourcePath(file.oldPath)) diffPaths.add(file.oldPath);
+  }
+  if (diffPaths.size === 0) return undefined;
+  const ends = await diffEnds(revisions);
+  try {
+    return await readBinaryTextChunks(
+      deps.gitStream(gitDiffArgs(ends.base, ends.head, { text: true, paths: [...diffPaths].sort(byCodeUnit) })),
+      verified,
+    );
+  } catch (err) {
+    options.warn(`pharn-guard: could not read the text of binary-marked text files: ${firstLine(err)}`);
+    return undefined;
+  }
 }
 
 /**

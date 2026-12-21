@@ -7,6 +7,7 @@ import {
   instructionKindOf,
   isDefaultExemptPath,
   isMarkdownPath,
+  isNonTextExtension,
   isPriorityInjectionPath,
   isProsePath,
   isRenamedIntoVendored,
@@ -353,6 +354,25 @@ const ALL_SCOPES = ["any", "line-start", "hidden"] as const;
  * whole, from `renamedText`; with no such text it is unread. A page that becomes an instruction file was read by every
  * signal but PI04, so only PI04 reads its old lines, when `renamedText` holds them.
  */
+/**
+ * The repo-relative paths of non-deleted binary-marked diff entries outside `isUnscannedReportedPath` and
+ * `.gitattributes` whose text the prompt-injection scan should still read when committed blobs are valid UTF-8
+ * (CORE-1347): skips known non-text extensions (images, fonts, archives, etc.), symlinks/submodules and default
+ * exemptions. Distinct and sorted in code-unit order.
+ */
+export function selectBinaryInjectionPaths(diff: readonly DiffFile[]): string[] {
+  const paths = new Set<string>();
+  for (const file of diff) {
+    if (file.status === "deleted" || file.binary !== true || file.linkMode !== undefined) continue;
+    if (isDefaultExemptPath(file.path) || isUnscannedReportedPath(file.path) || isGitattributesPath(file.path)) {
+      continue;
+    }
+    if (isNonTextExtension(file.path)) continue;
+    paths.add(file.path);
+  }
+  return [...paths].sort(byCodeUnit);
+}
+
 export function scanInjection(
   diff: readonly DiffFile[],
   options: {
@@ -363,6 +383,7 @@ export function scanInjection(
     repoLinks?: ReadonlyMap<string, DiffLinkMode>;
     repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
+    binaryText?: readonly DiffFile[];
     pi03Always?: boolean;
   } = {},
 ): { findings: InjectionFinding[]; cut: string[]; unread: Map<string, UnreadFile> } {
@@ -382,6 +403,11 @@ export function scanInjection(
     for (const id of ids) entry.ids.add(id);
   };
   const renamedText = new Map((options.renamedText ?? []).map((file) => [file.path, file]));
+  const binaryText = new Map(
+    (options.binaryText ?? [])
+      .filter((file) => file.status !== "deleted" && file.binary !== true && file.addedText !== undefined)
+      .map((file) => [file.path, file]),
+  );
   /** The entry that shows a changed file as it is now: for a renamed one that of the second diff, when there is one. */
   const shown = (file: DiffFile): DiffFile =>
     file.oldPath === file.path ? file : (renamedText.get(file.path) ?? file);
@@ -442,7 +468,8 @@ export function scanInjection(
       // Only a link or a submodule can stand at an agent's directory, and a rename without an edit prints no mode.
       if (isAgentDirectory(path) && !isUnnamedAgentFile(path, rules)) markUnread(path, "renamed", TEXT_SIGNALS);
     }
-    if (file.binary === true && !reported) continue;
+    const binarySource = file.binary === true && !reported ? binaryText.get(path) : undefined;
+    if (file.binary === true && !reported && binarySource === undefined) continue;
     const vendored = vendoredInstruction(path);
     if (
       vendored !== null &&
@@ -456,7 +483,7 @@ export function scanInjection(
       renamed && reported && linkMode === undefined && file.binary !== true
         ? missingSignals(file.oldPath, path, rules)
         : [];
-    const source = entered.length > 0 && whole?.addedText !== undefined ? whole : file;
+    const source = entered.length > 0 && whole?.addedText !== undefined ? whole : (binarySource ?? file);
     if (entered.length > 0 && source === file) markUnread(path, "renamed", entered);
     if (entered.length > 0 && whole?.addedTextCut === true) markUnread(path, "cut", entered);
     if (reported) {
@@ -476,9 +503,10 @@ export function scanInjection(
     const oldLines = becomes && whole !== undefined ? linesOf(file, whole) : undefined;
     for (const line of oldLines ?? []) findBlob(path, line);
     if (becomes && whole?.addedTextCut === true) markUnread(path, "cut", ["PI04"]);
-    const lines = source === file ? file.addedText : linesOf(file, source);
+    const lines =
+      source === file ? file.addedText : binarySource !== undefined ? binarySource.addedText : linesOf(file, source);
     if (source.binary === true || lines === undefined) continue;
-    if (file.addedTextCut === true) cut.add(path);
+    if (file.addedTextCut === true || binarySource?.addedTextCut === true) cut.add(path);
     const locale = rules.locale(path);
     const pi03 = !rules.pi03Exempt(path);
     const markdown = isMarkdownPath(path);
@@ -597,6 +625,7 @@ export function detectInjection(
     repoLinks?: ReadonlyMap<string, DiffLinkMode>;
     repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
+    binaryText?: readonly DiffFile[];
   } = {},
 ): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[]; unscanned: UnscannedFile[] } {
   const scan = scanInjection(diff, {

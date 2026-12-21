@@ -1692,11 +1692,11 @@ unknown it reads the added and removed lines of the diff instead.
   `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` further down so the range covers
   more lines, is not reported either: the hints of a range are counted, not paired, and the lines between them are not
   compared.
-- **A source file git shows as binary.** A JS/TS or Python source file that git shows as binary gives no TI13, although
-  the copies are read from the blobs, which ignore how git classes a file (section 6). git shows a file as binary when
-  `.gitattributes` gives it a `-diff` or `binary` attribute, and also when a NUL byte sits in its first 8000 bytes with
-  no attribute at all: a NUL inside a comment is valid JavaScript, so a `.ts` file holding one and an
-  `/* istanbul ignore file */` gives no TI13 with no `.gitattributes` change.
+- **A source file git shows as binary.** Since CORE-1347, a JS/TS or Python source file that git shows as binary is
+  still selected for `sourceCopies` and judged from its committed UTF-8 blobs (ignoring `.gitattributes`), so clean
+  source files marked `-diff` keep passing and ignore comments are caught. When a side cannot be read as UTF-8 (a NUL
+  byte anywhere in the file, invalid UTF-8, over the copy caps, or a diff-only run with no copies), TI13 fails closed
+  at the mode's level (`BINARY_CHANGES_DETAIL`).
 - **A file whose copy is unknown.** A file whose base or head copy is unknown (it passed a cap of the read, was not a
   blob or was not read, or git could not be read) is decided from the kept lines of the diff, as before: a removed marker
   of the same text accounts for one added marker of the same file, the text compared after lower-casing and collapsing

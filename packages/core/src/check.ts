@@ -241,8 +241,8 @@ export interface CheckInput {
    * `pythonTestIndex`). A file already unreadable at the merge base for another reason, a drop that hit both sides, and
    * an added JS/TS test file stay a warning. A renamed file whose new path is a test file and whose old path is not one
    * counts as an added test file. A modified or added JS/TS or Python test file whose diff entry git shows as binary is
-   * named with the reason `binary` even with no sources for it (a modified one is an error in mode `block` whatever the
-   * merge base held, an added one a warning); it is still compared when both its sides index. It also holds the
+   * named with the reason `binary` even with no sources for it (both modified and added fail closed as an error in mode
+   * `block` whatever the merge base held, CORE-50 / CORE-1347); it is still compared when both its sides index. It also holds the
    * copies of the changed workflow files, for TI11's path-filter rule, read with a budget of their own. That read also
    * carries the root `package.json` at HEAD, for TI11's in-place rule (a test command respelled in place). TI02's
    * subject-gone rule reads the test files' imports and the removed tests' calls from it, beside `subjectSources`.
@@ -309,6 +309,12 @@ export interface CheckInput {
    * the scope is then named in `INJECTION_TEXT_UNSCANNED`.
    */
   renamedText?: readonly DiffFile[] | undefined;
+  /**
+   * Non-Markdown UTF-8 text files that an attribute marked binary in the diff (`selectBinaryInjectionPaths`), each with
+   * its added lines read by the adapters through `git diff --text` (`readBinaryTextChunks`) after verifying valid UTF-8
+   * without NUL bytes. Absent means none were read (diff-only callers or no verified binary-marked text files).
+   */
+  binaryText?: readonly DiffFile[] | undefined;
   /**
    * The text of the agent config files (the machine-readable agent setup kinds) as committed at HEAD, gathered by the
    * CLI and the Action for the secret scan of check A7: the files read and the files dropped with a reason, or why
@@ -804,6 +810,7 @@ export function check(input: CheckInput): Report {
           ...(input.repoLinks === undefined ? {} : { repoLinks: input.repoLinks }),
           ...(input.repoLinkTargets === undefined ? {} : { repoLinkTargets: input.repoLinkTargets }),
           ...(input.renamedText === undefined ? {} : { renamedText: input.renamedText }),
+          ...(input.binaryText === undefined ? {} : { binaryText: input.binaryText }),
         });
   const injectionMessageList =
     injection === null

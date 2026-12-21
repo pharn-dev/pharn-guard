@@ -25,6 +25,18 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   merges over the check. The check itself is as strict as before.
 - Over the limit of 50 registry lookups, the packages a manifest declares are looked up before those only a lockfile shows.
 - Requirements files are read faster, above all the ones a change does not touch.
+- **Added binary test files now fail closed in `block` mode (CORE-1347).** An added (or renamed from a non-test path)
+  JS, TS or Python test file that git shows as binary (via `-diff`/`binary` in `.gitattributes` or a NUL byte, including
+  a NUL byte past git's 8,000-byte sniff window dropped by the source reader) now raises
+  `TEST_INTEGRITY_INDEX_UNAVAILABLE` at level `error` in mode `block` (matching modified test files since CORE-50,
+  `warn` in mode `warn`, exempt if `linguist-vendored` in base `.gitattributes`, and clearable on a PR with the accept
+  label). Repositories whose base `.gitattributes` marks test files `-diff` or `binary` will see added test files fail
+  in `block` mode unless cleared or marked `linguist-vendored`.
+- **TI13 now checks binary-marked JS/TS/Python source files (CORE-1347).** `selectSourceCopyPaths` now includes
+  binary-marked JS, TS and Python source files so `gatherSourceCopies` reads their committed git objects regardless of
+  `.gitattributes`: clean source files already marked `-diff` in base `.gitattributes` keep passing, ignore comments are
+  caught as TI13, and source files that contain NUL bytes or cannot be read as UTF-8 fail closed with TI13
+  (`BINARY_CHANGES_DETAIL`) at the mode's level.
 
 ### Fixed
 
@@ -62,6 +74,16 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The requirements lists that `[tool.setuptools.dynamic]` names in a `pyproject.toml` are judged, and a requirements file in
   an encoding that can hide what it includes is unread.
 - The prompt-injection scan follows links of an earlier change by their targets when a new link leads to them.
+- **Isolate `git diff` from untracked/ignored `.gitattributes` and external attribute files (CORE-1347).** Local
+  `git diff` calls now strip `GIT_ATTR_SOURCE` from the caller's environment, set `GIT_ATTR_NOSYSTEM=1`,
+  `-c core.attributesFile=/dev/null`, and `-c core.bigFileThreshold=512m`, and on git 2.40+ pin attribute lookup to the
+  committed head tree (`GIT_ATTR_SOURCE=<head>` and `-c attr.tree=<head>`), so an untracked `.gitattributes` listed in
+  `.gitignore` (with clean `git status`) can no longer hide `AGENTS.md` or other files from the diff or injection scan.
+- **Scan attribute-hidden non-Markdown UTF-8 text files for prompt injection (CORE-1347).** When an attribute (`-diff`
+  or `binary`) hides a non-Markdown file outside known non-text extensions, `gatherSources` verifies its HEAD blob is
+  valid UTF-8 without NUL bytes and streams `git diff --text` for verified paths so PI01 and PI03 still scan its added
+  lines (clean base-marked files keep passing; Markdown and agent instruction files continue to fail closed with
+  `INJECTION_TEXT_UNSCANNED`).
 
 ## [0.17.0] - 2026-12-20
 

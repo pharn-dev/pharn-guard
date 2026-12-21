@@ -262,9 +262,16 @@ export function resolveInputs(
  * An attribute that shows a file as binary (`-diff`, `binary`) still hides its lines (docs/LIMITS.md §1).
  * With `renames: false` (`--no-renames`) a renamed file is a delete and an add, so the diff shows its whole text: the
  * prompt-injection scan reads that for a file renamed into its scope (`readWholeTextChunks`).
- * `GIT_DIFF_OPTS` in the environment wins over `--unified`, so the git runners remove it from git's environment.
+ * With `text: true` (`--text`) git shows unified text lines even when an attribute marks the path binary: used only for
+ * verified UTF-8 paths (`readBinaryTextChunks`), bounded by `paths` (passed as literal pathspecs after `--`).
+ * `GIT_DIFF_OPTS` and `GIT_ATTR_SOURCE` in the environment are removed by the git runners, which also isolate `git diff`
+ * from external and untracked `.gitattributes` files.
  */
-export function gitDiffArgs(base: string, head = "HEAD", options: { renames?: boolean } = {}): string[] {
+export function gitDiffArgs(
+  base: string,
+  head = "HEAD",
+  options: { renames?: boolean; text?: boolean; paths?: readonly string[] } = {},
+): string[] {
   return [
     "diff",
     "--no-relative",
@@ -279,9 +286,13 @@ export function gitDiffArgs(base: string, head = "HEAD", options: { renames?: bo
     "--diff-algorithm=myers",
     "--indent-heuristic",
     ...(options.renames === false ? ["--no-renames"] : ["--find-renames", "-l1000"]),
+    ...(options.text === true ? ["--text"] : []),
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "--end-of-options",
     `${base}...${head}`,
+    ...(options.paths !== undefined && options.paths.length > 0
+      ? ["--", ...options.paths.map((path) => `:(literal)${path}`)]
+      : []),
   ];
 }

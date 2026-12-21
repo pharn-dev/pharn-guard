@@ -8,8 +8,8 @@ export const BASE_OID = "1".repeat(40);
 export const HEAD_OID = "2".repeat(40);
 export const MERGE_BASE_OID = "3".repeat(40);
 
-/** A file at the merge base: its text, or a symbolic link with the target it names. */
-export type BaseEntry = string | { symlink: string };
+/** A file at the merge base: its text, raw bytes, or a symbolic link with the target it names. */
+export type BaseEntry = string | Buffer | { symlink: string };
 
 export interface FakeBaseOptions {
   /** The files at the merge base, by repo-relative path. */
@@ -48,11 +48,19 @@ function buildTree(files: Record<string, BaseEntry>) {
       }
       dir = next;
     }
-    const bytes = Buffer.from(typeof entry === "string" ? entry : entry.symlink, "utf8");
+    const bytes =
+      typeof entry === "string"
+        ? Buffer.from(entry, "utf8")
+        : Buffer.isBuffer(entry)
+          ? entry
+          : Buffer.from(entry.symlink, "utf8");
     const oid = oidOf("blob", bytes);
     objects.set(oid, { type: "blob", bytes });
     paths.set(path, oid);
-    dir.set(segments.at(-1) as string, { mode: typeof entry === "string" ? "100644" : "120000", oid });
+    dir.set(segments.at(-1) as string, {
+      mode: typeof entry === "string" || Buffer.isBuffer(entry) ? "100644" : "120000",
+      oid,
+    });
   }
   const write = (dir: Dir, prefix: string): string => {
     const parts: Buffer[] = [];
