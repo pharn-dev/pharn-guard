@@ -2,6 +2,8 @@
 // thread's CPU time by default, in samples long enough to measure, so host load does not fake growth while quadratic
 // growth is still caught; and the eleven linear-time tests use it with their limits and 15 s ceilings unchanged.
 // growth.ts is loaded by a dynamic import inside each test body, so this file loads before the helper exists.
+// AC-1 and AC-2 burn on a paced deadline, so a thread CPU clock that moves in steps of milliseconds cannot decide their
+// ratios (CORE-1186).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -24,6 +26,31 @@ const burn = (ms: number): void => {
   let x = 0;
   while (cpuNow() - start < ms) x++;
   if (x < 0) throw new Error("unreachable");
+};
+
+/**
+ * The most CPU time, in milliseconds, a paced burn's deadline may trail the clock by (CORE-1186). It is above any clock
+ * step seen so far (0.36 to 2.7 ms on a coarse host), so an overshoot is credited in full, and it bounds the credit for
+ * CPU spent between calls.
+ */
+const PACE_CREDIT_MS = 10;
+
+/**
+ * A burn whose cost per call averages `ms` however coarsely this thread's CPU clock steps (CORE-1186). burn(ms) spins
+ * until the clock has moved by `ms`, so where the clock moves in steps of milliseconds a burn(1) lasts a whole step or
+ * more and a growth ratio measures the step, not the work. A paced burn spins until a running deadline instead, which
+ * each call moves on by `ms` from the previous call's deadline: time one call overshoots is time the next does not
+ * spin, so `n` calls last `n * ms` give or take one step. One pacer serves both inputs of one measureGrowth call, so
+ * their samples run back to back on the same deadline.
+ */
+const pacedBurner = (): ((ms: number) => void) => {
+  let deadline = cpuNow();
+  return (ms) => {
+    deadline = Math.max(deadline, cpuNow() - PACE_CREDIT_MS) + ms;
+    let x = 0;
+    while (cpuNow() < deadline) x++;
+    if (x < 0) throw new Error("unreachable");
+  };
 };
 
 /** Blocks this thread for `ms` milliseconds without using CPU. */
@@ -68,9 +95,10 @@ describe("growth-ratio-robust-3", () => {
     async () => {
       const { measureGrowth, MIN_SAMPLE_MS } = await loadGrowth();
       expect(MIN_SAMPLE_MS).toBe(50);
+      const burnPaced = pacedBurner();
       const growth = await measureGrowth(
-        () => burn(1),
-        () => burn(4),
+        () => burnPaced(1),
+        () => burnPaced(4),
       );
       expect(growth.clock).toBe("cpu");
       expect(growth.ratio, growth.detail).toBeGreaterThan(2);
@@ -89,9 +117,10 @@ describe("growth-ratio-robust-3", () => {
     "AC-2: a sixteen-fold cost reads as a ratio of at least 8",
     async () => {
       const { measureGrowth } = await loadGrowth();
+      const burnPaced = pacedBurner();
       const growth = await measureGrowth(
-        () => burn(1),
-        () => burn(16),
+        () => burnPaced(1),
+        () => burnPaced(16),
       );
       expect(growth.ratio, growth.detail).toBeGreaterThanOrEqual(8);
     },
