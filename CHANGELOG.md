@@ -9,6 +9,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- `pharn-guard check --agent-pr` declares the change an agent pull request, so org-policy rules P11, P13 and P14 run
+  under `--policy-file` (CORE-811). The flag only adds findings. The report names the evidence as a declaration by the
+  caller. The Action has no such input. A policy still comes only from a file inside the repository (`docs/policy.md`).
 - The Action input `upload-codeowners` (default `false`) lets the upload carry the CODEOWNERS rules of the default branch
   (CORE-1163). With `true`, and only on a `push` run of the default branch, `meta.json` gets a `codeowners` section: path
   patterns and `@user` or `@org/team` owners from the pushed commit, never a comment, or an e-mail address as either, at

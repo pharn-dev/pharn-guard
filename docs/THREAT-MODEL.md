@@ -25,7 +25,9 @@ Test names below are `file › test`; files are under `packages/*/test/`.
   mints for the audience `pharn.dev` when the job grants `id-token: write` (beside `GITHUB_TOKEN`); the
   pharn.dev app at `app-url`, for the policy it serves (validated for shape, not sense: residual 26) and as
   the recipient of the upload; the public npm and PyPI registries (`registry.npmjs.org`, `api.npmjs.org`, `pypi.org`)
-  for the facts the dependency lookups read, only when the `dependencies` mode is `lookup` (row D8, residual 43).
+  for the facts the dependency lookups read, only when the `dependencies` mode is `lookup` (row D8, residual 43);
+  the person or process that invokes the CLI, including a `--agent-pr` declaration (it can only add findings; the
+  Action has no such input, so a pull request cannot set it).
 - **Not trusted:** everything the change under review controls: the coverage file and the test run
   that produced it, a coverage report committed to the repository at the path the gate reads (the change can add or
   edit it; with a threshold, one the diff adds, edits or renames to is a `COVERAGE_FILE_TRACKED` error), `.pharn/ci.yml`, file names, diff content, refs passed as inputs; other users'

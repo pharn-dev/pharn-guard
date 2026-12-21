@@ -31419,13 +31419,17 @@ var EVIDENCE_ORDER = [
   "commit-extra-login",
   "co-author-known-agent",
   "co-author-extra-login",
-  "label"
+  "label",
+  "caller-declared"
 ];
 var strings = (value) => Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
 function detectAgentPr(facts, agents2 = KNOWN_AGENTS) {
   const pr = facts?.pr;
   if (pr === null || pr === void 0 || typeof pr !== "object") {
     return { isAgentPr: false, agentHint: null, evidence: [], incomplete: null, coAuthors: [] };
+  }
+  if (facts.declaredByCaller === true) {
+    return { isAgentPr: true, agentHint: null, evidence: ["caller-declared"], incomplete: null, coAuthors: [] };
   }
   const loginAgent = /* @__PURE__ */ new Map();
   const emailAgent = /* @__PURE__ */ new Map();
@@ -44054,7 +44058,8 @@ var EVIDENCE_WORDS = {
   "commit-extra-login": "a commit by a login the policy lists",
   "co-author-known-agent": "a known agent's Co-authored-by trailer",
   "co-author-extra-login": "a Co-authored-by trailer of a login the policy lists",
-  label: "an agent label"
+  label: "an agent label",
+  "caller-declared": "a declaration by the caller"
 };
 function locsOf(violations, omitted) {
   const seen = /* @__PURE__ */ new Set();
