@@ -46,6 +46,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Fixed
 
+- Org-policy rules P03 (`setup.required_permissions_deny`) and P06 (`setup.required_hooks`) no longer report a missing
+  `.claude/settings.json` in a repository with no tracked Claude Code settings file (root or nested) and no tracked
+  Claude Code setup file, while failing closed when the diff deletes or renames a Claude Code file or is unavailable
+  (CORE-825; `docs/policy.md`, `docs/LIMITS.md`).
 - D04 no longer reports a direct dependency that a pnpm override replaces: the lockfile then records the override's value.
 - D04 no longer reports a `catalog:` dependency of yarn berry, whose lockfile records the range the catalog holds.
 - D05 accepts `gh:^1.0.0` in a `package.json` when `npm.pkg.github.com` is in `dependency-allowed-hosts`, as it does the

@@ -154,10 +154,10 @@ at least one finding of that rule; when every finding of the rule was cut, the m
 
 - **P01**, required agent setup: `setup.require` or `setup.expect` set by the policy and not met; it reports the policy's own requirement in `NO_AGENT_SETUP_FILES` and `AGENT_SETUP_EXPECTED_MISSING` messages marked `rule: "P01"`, at the rule's severity (`error` by default). The requirement of the `require-agent-setup` and `expect-agent-setup` inputs and of `.pharn/ci.yml` keeps its own message and level, so P01 at `warn` or `info` lowers only the policy's requirement, never the workflow's (CORE-1251; [Setup messages per source](output.md#setup-messages-per-source)).
 - **P02**, forbidden permission allowed: an `allow` rule of a settings file is equal to, broader than or inside a `setup.forbidden_permissions` entry, `permissions.defaultMode` is `bypassPermissions` or `auto`, or `permissions.additionalDirectories` is not empty (`POLICY_P02`, `error`; `warn` for `additionalDirectories`).
-- **P03**, required deny missing: a settings directory has no `deny` rule equal to or broader than a `setup.required_permissions_deny` entry (`POLICY_P03`, `error`).
+- **P03**, required deny missing: in a repository that uses Claude Code (or when the diff deletes or renames a Claude Code file, or is unavailable), a settings directory has no `deny` rule equal to or broader than a `setup.required_permissions_deny` entry (`POLICY_P03`, `error`).
 - **P04**, MCP server not allowlisted: a server of an MCP file (`.codex/config.toml` included), or an `enabledMcpjsonServers` name, is not in `setup.allowed_mcp_servers`, or `enableAllProjectMcpServers` is on (`POLICY_P04`, `error`).
 - **P05**, forbidden MCP server: a server's name, command, command line or URL (a Codex server: its name) matches a `setup.forbidden_mcp_servers` entry (`POLICY_P05`, `error`).
-- **P06**, required hook missing: a settings directory has no command hook for a `setup.required_hooks` event whose matcher covers the required one, or `disableAllHooks` is on (`POLICY_P06`, `error`).
+- **P06**, required hook missing: in a repository that uses Claude Code (or when the diff deletes or renames a Claude Code file, or is unavailable), a settings directory has no command hook for a `setup.required_hooks` event whose matcher covers the required one, or `disableAllHooks` is on (`POLICY_P06`, `error`).
 - **P07**, agent instruction files disagree: instruction files in one directory name different package managers or JavaScript test runners (`POLICY_P07`, `warn`; `setup.consistency` sets its severity). See [Policy mode](#policy-mode).
 - **P08**, forbidden file tracked: a tracked file matches a `setup.forbidden_files` pattern (`POLICY_P08`, `error`).
 - **P09**, the pull request loosens the policy it is graded by: it edits the policy file, the config while it sets a value looser than the policy, a workflow while a workflow input is looser than the policy, or an agent settings or MCP file the policy checks (`POLICY_P09`; `error` when the file fails P02 to P06 or could not be checked, `warn` when it only warns, and `warn` when the files were not read; an edited file that complies or supplies a required deny rule or hook is no finding).
@@ -358,11 +358,16 @@ A tracked symbolic link is never followed.
 - **P02** compares each `allow` rule with `setup.forbidden_permissions`; a deny rule never excuses an allow rule. Its fixed
   checks need no list: `defaultMode` set to `bypassPermissions` or `auto`, and a non-empty `additionalDirectories`.
 - **P03** and **P06** judge each settings directory on its own (a nested `.claude/` gets no fallback from the root) and
-  report a missing deny rule or hook at its `settings.json`. A deny rule counts when it is equal to or broader than the
-  required one, a hook counts when it is a command hook without an `if` condition whose matcher covers the required one,
-  and `disableAllHooks` is one finding in place of the missing hooks. A hook whose command runs a missing script or an
-  untracked file still counts as present for P06; the stale-instruction check reports it as SI01 or SI02 (`warn`), with
-  or without a policy.
+  report a missing deny rule or hook at its `settings.json`. In a repository with no tracked Claude Code settings file
+  (root or nested) and no tracked Claude Code setup file (such as `CLAUDE.md` or `.claude/hooks/`), P03 and P06 do not
+  fire, so a Codex-only or other non-Claude-Code repository under an org policy does not have to commit a placeholder
+  `.claude/settings.json`; deleting or renaming a Claude Code file in the diff, or running without a diff, still fails
+  closed and judges the root `.claude/settings.json`. Organizations that want to guard Codex paths (`.codex/**`,
+  `.agents/**`, `AGENTS.override.md`) can use `setup.forbidden_files` (P08) and `agents.protected_paths` (P11). A deny
+  rule counts when it is equal to or broader than the required one, a hook counts when it is a command hook without an
+  `if` condition whose matcher covers the required one, and `disableAllHooks` is one finding in place of the missing
+  hooks. A hook whose command runs a missing script or an untracked file still counts as present for P06; the
+  stale-instruction check reports it as SI01 or SI02 (`warn`), with or without a policy.
 - **P04** and **P05** read the MCP servers: P04 also flags `enableAllProjectMcpServers`, and P05 never reads `env` or `headers`.
   Of `.codex/config.toml` only a server's name is read, so P05 matches a Codex server by its name.
 
