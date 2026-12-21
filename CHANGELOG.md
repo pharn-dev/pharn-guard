@@ -122,6 +122,47 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   2.40 or later) and it was not pushed past the read's shared 200-file or 16 MiB budget, or the diff did not come from
   local git: then it is a warning. An attribute the pull request adds, or files it adds to pad the read, cannot lower
   its own check, and a run of the CLI from a subdirectory judges the same files as one from the top.
+- Every git read in `node-io` (CLI and Action: `runGit`, `streamGit`, `runGitBatch` and `runGitWorktree`) now passes
+  `-c core.fsmonitor=` so a repository's, worktree's or environment's configured `core.fsmonitor` command does not run
+  (`CORE-1291`; `docs/THREAT-MODEL.md` C1, C13, `docs/LIMITS.md` §1).
+- TI03 now reports a JS/TS test registered in a loop or table call over a filtered table (`for (const r of rows.filter(...)) test(...)`,
+  `rows.filter(...).forEach(...)`, `test.each(rows.filter(...))`, an empty `[]` or ternary `cond ? a : b` loop iterable,
+  or a single-bound same-file `const` holding one) as a conditional skip (`warn`), both when wrapping an existing test
+  and when added on a new line (`CORE-1291`; `fixtures/test-integrity/TI03/warn-filtered-loop/`, `docs/LIMITS.md` "What
+  TI03 misses"). It also reports a test moved into a filtered loop that was already there, a filter narrowed on a
+  predicate line or in a same-file predicate it names, and a filter added around a test that was already conditionally
+  skipped; it reads `??`/`||`, empty `.slice`, `.flatMap` used as a filter, `new Set`/`new Map`, `{ length: 0 }`,
+  `for` loops that never run, single-bound `let` tables and named callbacks of a filtered `.forEach`, and a `while`
+  loop around a test is a guard like an `if`. A new test added to a filtered loop the change left alone is no longer
+  reported (`fixtures/test-integrity/TI03/warn-moved-into-filtered-loop/`, `warn-filter-predicate-line/`,
+  `warn-filtered-loop-skipif-base/`, `pass-new-test-in-existing-filtered-loop/`). A filter edit that only changes
+  comments or layout, or adds a row to a ternary table, is not reported; a test moved from one filtered loop into
+  another, a predicate edited up to four calls away, a test in a function a filtered loop calls by name, and an `if`
+  added inside an existing `if` or `while` are; the tests of one loop share its filter data, so a file with many
+  nested loops no longer costs memory per test (`filtered-forms/`, `unfiltered-forms/`, `warn-moved-between-filtered-loops/`,
+  `warn-predicate-two-hops/`, `warn-if-inside-existing-if/`, `pass-filter-predicate-comment/`). Each filter part is
+  compared by its own tokens with the filters around the same test at base, so an edit elsewhere on its line, a
+  renamed loop variable or a trailing comma gives nothing, while a spread filtered inside a ternary table or a filter
+  edited to read like another is reported; a helper also called outside the filtered loops, or declared twice, is not
+  followed; three more `flatMap` drop shapes are read; and a helper nested in filtered loops no longer costs memory with
+  the cube of the depth (`warn-spread-filter-in-ternary-branch/`, `warn-filter-edited-to-match-another/`,
+  `pass-helper-also-called-plainly/`, `pass-ternary-one-line-row-added/`). A filter is compared as the whole call, the
+  table it is called on included, so emptying, swapping or slicing that table is reported; predicates an arrow
+  callback calls are followed; only a call that surely runs stops a helper from carrying a filtered loop's filters; a
+  `flatMap` that fills and returns a local array is no filter; and a table part over 64 KiB is not tokenized
+  (`warn-filter-receiver-*`, `warn-helper-*`, `warn-predicate-in-arrow/`).
+- TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json`, each against the base copy of
+  the same role (the first, which `node --run` runs, and the last, which npm and pnpm run), so a weakening of either is
+  not hidden behind the other, and TI11 declines to resolve scripts from a `package.json`
+  with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses"). TI10 also
+  reports a `pretest` or `posttest` that now runs nothing (`""`, `null`, `true;`, `exit`, `exit 0 # x`, `echo skipped`)
+  or can no longer fail (`pnpm lint || true`) as removed, and no longer reports removing one that ran nothing or whose
+  commands moved into the `test` script, joined by `&&` alone; a comment is cut off before a hook is read, so
+  `"test": "vitest run # && pnpm lint"` no longer reads as holding a removed `pretest`
+  (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`, `pass-pretest-moved-into-test/`).
+  Hooks are split as `sh` splits them, so a `#` inside quotes is no comment, and the diff-line fallback decodes JSON
+  escapes as the `scripts` object does (`block-pretest-quoted-hash-removed/`, `block-pretest-unicode-hash/`,
+  `pass-pretest-banner-added/`, `pass-pretest-moved-*`).
 
 ## [0.17.0] - 2026-12-20
 

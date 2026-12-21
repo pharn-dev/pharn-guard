@@ -40,6 +40,13 @@ export const GIT_ENV_REMOVED: readonly string[] = [
 ];
 
 /**
+ * Git config overrides passed before every subcommand. An empty `core.fsmonitor` disables both hook commands and the
+ * builtin fsmonitor daemon on every supported git version (>= 2.30; git before 2.36 reads `false` as a command path),
+ * and `-c` on the command line wins over repository, worktree, global, system and environment config.
+ */
+export const GIT_SAFE_CONFIG_ARGS: readonly string[] = ["-c", "core.fsmonitor="];
+
+/**
  * The environment for a git child: `source` (`process.env`, read on each call) without `GIT_ENV_REMOVED`, with `extra`
  * set over it. Names are compared upper-cased, because Windows reads environment names case-insensitively; every other
  * variable keeps its own spelling (`PATH` or `Path`, `HOME`, `GIT_DIR`, `GIT_CONFIG_*`, proxies, locale).
@@ -151,8 +158,8 @@ function gitExecution(
 /**
  * git's stdout as UTF-8 text chunks, with no buffer limit. Iteration throws git's stderr when git fails, and says
  * that git timed out when the timer killed it. Stdin stays an open pipe, as with `execFile`. Only a call
- * `localGitArgs` allows is run; any other throws on the first iteration, before git starts. git gets the environment
- * without `GIT_ENV_REMOVED` (`gitEnv`).
+ * `localGitArgs` allows is run; any other throws on the first iteration, before git starts. git runs with
+ * `GIT_SAFE_CONFIG_ARGS` (`-c core.fsmonitor=`) and the environment without `GIT_ENV_REMOVED` (`gitEnv`).
  */
 export async function* streamGit(
   cwd: string,
@@ -161,7 +168,7 @@ export async function* streamGit(
 ): AsyncGenerator<string> {
   const safe = localGitArgs(gitArgs);
   const { args, env } = gitExecution(safe);
-  const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env });
+  const child = spawn("git", [...GIT_SAFE_CONFIG_ARGS, ...args], { cwd, stdio: ["pipe", "pipe", "pipe"], env });
   let stderr = "";
   let timedOut = false;
   // Nothing is written to stdin; a broken pipe on it must not become an uncaught error.
@@ -194,8 +201,8 @@ export async function* streamGit(
 
 /**
  * git's whole stdout as one text. Rejects with git's stderr when git fails, and says when git timed out. Only a call
- * `localGitArgs` allows is run; any other rejects before git starts. git gets the environment without
- * `GIT_ENV_REMOVED` (`gitEnv`).
+ * `localGitArgs` allows is run; any other rejects before git starts. git runs with `GIT_SAFE_CONFIG_ARGS`
+ * (`-c core.fsmonitor=`) and the environment without `GIT_ENV_REMOVED` (`gitEnv`).
  */
 export function runGit(cwd: string, gitArgs: string[], timeoutMs: number = GIT_TIMEOUT_MS): Promise<string> {
   let safe: string[];
@@ -210,7 +217,7 @@ export function runGit(cwd: string, gitArgs: string[], timeoutMs: number = GIT_T
   return new Promise((ok, fail) => {
     execFile(
       "git",
-      args,
+      [...GIT_SAFE_CONFIG_ARGS, ...args],
       { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env },
       (err, stdout, stderr) => {
         if (err?.killed) fail(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
@@ -227,9 +234,9 @@ const GIT_BATCH_MAX_BUFFER = 64 * 1024 * 1024;
 /**
  * Runs git with `input` written to its stdin and resolves its whole stdout as bytes (for `cat-file --batch`, whose
  * output is not text). Rejects with git's stderr when git fails, and says when git timed out. Only a call
- * `localGitArgs` allows is run; any other rejects before git starts. git gets the environment without
- * `GIT_ENV_REMOVED` (`gitEnv`), and `GIT_NO_LAZY_FETCH=1` keeps a partial clone from fetching a missing object from its
- * remote: the call stays local.
+ * `localGitArgs` allows is run; any other rejects before git starts. git runs with `GIT_SAFE_CONFIG_ARGS`
+ * (`-c core.fsmonitor=`), the environment without `GIT_ENV_REMOVED` (`gitEnv`), and `GIT_NO_LAZY_FETCH=1` keeps a
+ * partial clone from fetching a missing object from its remote: the call stays local.
  */
 export function runGitBatch(
   cwd: string,
@@ -249,7 +256,7 @@ export function runGitBatch(
   return new Promise((ok, fail) => {
     const child = execFile(
       "git",
-      args,
+      [...GIT_SAFE_CONFIG_ARGS, ...args],
       {
         cwd,
         maxBuffer: GIT_BATCH_MAX_BUFFER,

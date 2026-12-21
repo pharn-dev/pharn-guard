@@ -1,0 +1,10 @@
+{
+  "version": "1.0.1",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "scripts": {
+    "pretest": "pnpm lint",
+    "test": "vitest run"
+  }
+}

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -168,6 +168,24 @@ describe("gitEnv: the environment git gets", () => {
   });
 });
 
+/** The git subcommand in `args`, skipping any leading `-c key=value` config pairs. */
+function subcommandOf(args: readonly string[]): string | undefined {
+  let i = 0;
+  while (args[i] === "-c" && i + 1 < args.length) i += 2;
+  return args[i];
+}
+
+/** The leading `-c key=value` values in `args`, before the subcommand. */
+function configArgsOf(args: readonly string[]): string[] {
+  const configs: string[] = [];
+  let i = 0;
+  while (args[i] === "-c" && i + 1 < args.length) {
+    configs.push(args[i + 1] as string);
+    i += 2;
+  }
+  return configs;
+}
+
 describe("the git runners give git the environment without those variables", () => {
   it(
     "runGit lists the files with ls-files -z --full-name -- :/ under GIT_LITERAL_PATHSPECS=1",
@@ -243,7 +261,7 @@ describe("the git runners give git the environment without those variables", () 
         return runGitBatch(dir, ["ls-files", "-z", "--full-name", "--", ":/"], "");
       });
       expect(out.toString("utf8").split("\0").filter(Boolean)).toEqual(["a.ts", "b.ts"]);
-      expect(children.map((c) => (c.args[0] === "-c" ? c.args[2] : c.args[0]))).toEqual([
+      expect(children.map((c) => subcommandOf(c.args))).toEqual([
         "rev-parse",
         "rev-parse",
         "worktree",
@@ -251,6 +269,7 @@ describe("the git runners give git the environment without those variables", () 
         "ls-files",
       ]);
       for (const [i, child] of children.entries()) {
+        expect(configArgsOf(child.args), `child ${i} turns core.fsmonitor off`).toContain("core.fsmonitor=");
         const env = child.env;
         expect(env, `child ${i} has an env`).toBeDefined();
         for (const name of Object.keys(planted).filter((n) => n.startsWith("GIT_"))) {
@@ -260,6 +279,57 @@ describe("the git runners give git the environment without those variables", () 
         expect(env?.GIT_CONFIG_NOSYSTEM, `child ${i} keeps the rest`).toBe("1");
       }
       expect(children.map((c) => c.env?.GIT_NO_LAZY_FETCH)).toEqual([undefined, undefined, "1", "1", "1"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "CORE-1291: a configured core.fsmonitor command does not run in runGit, streamGit, runGitBatch or runGitWorktree",
+    async () => {
+      const { runGit, runGitBatch, streamGit } = await import("../src/io.js");
+      const { runGitWorktree } = await import("../src/swapTree.js");
+      const dir = repo();
+      const markerDir = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-fsmonitor-")));
+      dirs.push(markerDir);
+      const marker = join(markerDir, "ran");
+      const hook = `touch '${marker}'`;
+      const sh = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: fixtureEnv() });
+      sh("config", "core.fsmonitorHookVersion", "1");
+      sh("config", "core.fsmonitor", hook);
+
+      // Control: git as configured runs the fsmonitor command on ls-files.
+      sh("ls-files", "-z", "--full-name", "--", ":/");
+      expect(existsSync(marker), "git as configured ran core.fsmonitor").toBe(true);
+      rmSync(marker);
+
+      // Every node-io git runner disables core.fsmonitor via `-c core.fsmonitor=`.
+      const listed = await withProcessEnv(ISOLATED, () => runGit(dir, ["ls-files", "-z", "--full-name", "--", ":/"]));
+      expect(listed.split("\0").filter(Boolean)).toEqual(["a.ts", "b.ts"]);
+      let streamed = "";
+      await withProcessEnv(ISOLATED, async () => {
+        for await (const chunk of streamGit(dir, ["diff", "--unified=0", "--no-color", "main~1...main"])) {
+          streamed += chunk;
+        }
+      });
+      expect(streamed).toContain("+C");
+      const batch = await withProcessEnv(ISOLATED, () =>
+        runGitBatch(dir, ["cat-file", "--batch-check"], "HEAD:a.ts\n"),
+      );
+      expect(batch.toString("utf8")).toContain(" blob ");
+      const tree = join(dir, "fsmonitor-tree");
+      await withProcessEnv(ISOLATED, async () => {
+        await runGitWorktree(dir, ["add", tree, "HEAD"]);
+        await runGitWorktree(dir, ["remove", tree]);
+      });
+      expect(existsSync(marker), "node-io git calls ran core.fsmonitor from repo config").toBe(false);
+
+      // Even when core.fsmonitor is injected via GIT_CONFIG_PARAMETERS, `-c core.fsmonitor=` wins.
+      const envListed = await withProcessEnv(
+        { ...ISOLATED, GIT_CONFIG_PARAMETERS: `'core.fsmonitor=${hook.replaceAll("'", "'\\''")}'` },
+        () => runGit(dir, ["ls-files", "-z", "--full-name", "--", ":/"]),
+      );
+      expect(envListed.split("\0").filter(Boolean)).toEqual(["a.ts", "b.ts"]);
+      expect(existsSync(marker), "node-io git call ran core.fsmonitor from GIT_CONFIG_PARAMETERS").toBe(false);
     },
     TIMEOUT_MS,
   );

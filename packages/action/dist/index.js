@@ -28536,12 +28536,17 @@ function readJson(text) {
 
 // ../core/src/signals/packageScripts.ts
 var isJsonSpace = (ch) => ch === " " || ch === "	" || ch === "\n" || ch === "\r";
-function scriptKeyLines(text) {
+function scanPackageScripts(text) {
   let lines = /* @__PURE__ */ new Map();
+  const entries = /* @__PURE__ */ new Map();
+  let currentKeys = null;
+  let scriptsKeyCount = 0;
+  let hasDuplicates = false;
   const stack = [];
   let line = 1;
   let afterScriptsKey = false;
   let scriptsDepth = 0;
+  let pendingScriptKey = null;
   let i = text.charCodeAt(0) === 65279 ? 1 : 0;
   while (i < text.length) {
     const ch = text.charAt(i);
@@ -28559,43 +28564,83 @@ function scriptKeyLines(text) {
       if (isKey) {
         const name = JSON.parse(text.slice(start, i));
         if (stack.length === 1 && name === "scripts") {
+          scriptsKeyCount++;
+          if (scriptsKeyCount > 1) hasDuplicates = true;
           lines = /* @__PURE__ */ new Map();
           afterScriptsKey = true;
+          pendingScriptKey = null;
         } else if (scriptsDepth > 0 && stack.length === scriptsDepth) {
           lines.set(name, line);
+          if (currentKeys !== null) {
+            if (currentKeys.has(name)) hasDuplicates = true;
+            currentKeys.add(name);
+          }
+          pendingScriptKey = { name, line };
+          afterScriptsKey = false;
+        } else {
+          afterScriptsKey = false;
+          pendingScriptKey = null;
         }
       } else {
+        if (pendingScriptKey !== null && scriptsDepth > 0 && stack.length === scriptsDepth) {
+          const value = JSON.parse(text.slice(start, i));
+          const list = entries.get(pendingScriptKey.name);
+          const item = { value, line: pendingScriptKey.line };
+          if (list === void 0) entries.set(pendingScriptKey.name, [item]);
+          else list.push(item);
+        }
         afterScriptsKey = false;
+        pendingScriptKey = null;
       }
     } else if (ch === "{" || ch === "[") {
       stack.push(ch);
-      if (afterScriptsKey && ch === "{" && stack.length === 2) scriptsDepth = 2;
+      if (afterScriptsKey && ch === "{" && stack.length === 2) {
+        scriptsDepth = 2;
+        currentKeys = /* @__PURE__ */ new Set();
+      }
       afterScriptsKey = false;
+      pendingScriptKey = null;
       i++;
     } else if (ch === "}" || ch === "]") {
-      if (stack.length === scriptsDepth) scriptsDepth = 0;
+      if (stack.length === scriptsDepth) {
+        scriptsDepth = 0;
+        currentKeys = null;
+      }
+      pendingScriptKey = null;
       stack.pop();
       i++;
     } else {
-      if (ch !== ":" && !isJsonSpace(ch)) afterScriptsKey = false;
+      if (ch !== ":" && !isJsonSpace(ch)) {
+        afterScriptsKey = false;
+        pendingScriptKey = null;
+      }
       i++;
     }
   }
-  return lines;
+  return { lines, entries, hasDuplicates };
 }
 function readPackageScripts(text) {
   const read2 = readJson(text);
   if (!read2.ok || read2.root === null || read2.root.type !== "object") return null;
-  const scripts = read2.root.entries.get("scripts")?.value;
   const values = /* @__PURE__ */ new Map();
-  if (scripts === void 0 || scripts.type !== "object") return { values, lines: /* @__PURE__ */ new Map() };
-  const found2 = scriptKeyLines(text);
-  const lines = /* @__PURE__ */ new Map();
-  for (const [key, entry] of scripts.entries) {
-    if (entry.value.type === "string") values.set(key, entry.value.value);
-    lines.set(key, found2.get(key) ?? null);
+  if (!read2.root.entries.has("scripts")) {
+    return { values, lines: /* @__PURE__ */ new Map(), entries: /* @__PURE__ */ new Map(), hasDuplicates: false };
   }
-  return { values, lines };
+  const scanned = scanPackageScripts(text);
+  const scripts = read2.root.entries.get("scripts")?.value;
+  const lines = /* @__PURE__ */ new Map();
+  if (scripts !== void 0 && scripts.type === "object") {
+    for (const [key, entry] of scripts.entries) {
+      if (entry.value.type === "string") values.set(key, entry.value.value);
+      lines.set(key, scanned.lines.get(key) ?? null);
+    }
+  }
+  return {
+    values,
+    lines,
+    entries: scanned.entries,
+    hasDuplicates: scanned.hasDuplicates
+  };
 }
 
 // ../core/src/signals/packageManagerFlags.ts
@@ -28923,6 +28968,16 @@ var DETAILS = {
   "coverage-narrowed": "A test script now narrows what coverage measures or no longer measures it, so changed code can be missing from the coverage report."
 };
 var isBlank3 = (c) => c === " " || c === "	";
+var JSON_ESCAPES = {
+  '"': '"',
+  "\\": "\\",
+  "/": "/",
+  b: "\b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "	"
+};
 function readString(text, start) {
   let value = "";
   let i = start + 1;
@@ -28932,7 +28987,14 @@ function readString(text, start) {
     if (c === "\\") {
       const next = text.charAt(i + 1);
       if (next === "") return null;
-      value += next === '"' || next === "\\" || next === "/" ? next : c + next;
+      const hex = next === "u" ? text.slice(i + 2, i + 6) : "";
+      if (next === "u" && /^[0-9a-fA-F]{4}$/.test(hex)) {
+        value += String.fromCharCode(Number.parseInt(hex, 16));
+        i += 6;
+        continue;
+      }
+      const simple = JSON_ESCAPES[next];
+      value += simple ?? c + next;
       i += 2;
     } else {
       value += c;
@@ -29236,25 +29298,135 @@ function scriptsOf(sources, file) {
   const head = readPackageScripts(headText);
   return base === null || head === null ? null : { base, head };
 }
+function copiesOf(scripts, key) {
+  const copies = [...scripts.entries.get(key) ?? []];
+  const last = scripts.values.get(key);
+  if (last !== void 0 && copies[copies.length - 1]?.value !== last) {
+    copies.push({ value: last, line: scripts.lines.get(key) ?? null });
+  }
+  return copies;
+}
+var NOOP_HOOK = /^(?:|true|:|exit(?: 0+)?)$/;
+var PRINT_ONLY = /* @__PURE__ */ new Set(["echo", "printf"]);
+var HOOK_WEAKENING = ["or-true", "echo", "exit-0", "status-lost"];
+function splitScript(value) {
+  const commands = [];
+  const operators = [];
+  let substitution = false;
+  let current = "";
+  let quote = "";
+  const end = (operator) => {
+    const command = current.trim().replace(/\s+/g, " ");
+    if (command !== "") commands.push(command);
+    operators.push(operator);
+    current = "";
+  };
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charAt(i);
+    if (quote === "'") {
+      current += c;
+      if (c === "'") quote = "";
+      continue;
+    }
+    if (c === "\\") {
+      current += c + value.charAt(i + 1);
+      i++;
+      continue;
+    }
+    if (c === "`" || c === "$" && value.charAt(i + 1) === "(") substitution = true;
+    if (quote === '"') {
+      current += c;
+      if (c === '"') quote = "";
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      current += c;
+    } else if (c === "#" && (current === "" || /\s$/.test(current))) {
+      while (i + 1 < value.length && value.charAt(i + 1) !== "\n") i++;
+    } else if (c === "\n" || c === ";") {
+      end(c === "\n" ? "\n" : ";");
+    } else if (c === "&" || c === "|") {
+      const prev = current.charAt(current.length - 1);
+      if (c === "&" && (prev === ">" || prev === "<")) {
+        current += c;
+      } else if (value.charAt(i + 1) === c) {
+        end(c + c);
+        i++;
+      } else {
+        end(c);
+      }
+    } else {
+      current += c;
+    }
+  }
+  end("");
+  operators.pop();
+  return { commands, operators, substitution };
+}
+function hookCommands(value) {
+  return splitScript(value).commands;
+}
+function isNoopHook(value) {
+  if (value === void 0) return true;
+  return hookCommands(value).every(
+    (command) => NOOP_HOOK.test(command) || PRINT_ONLY.has(command.split(" ")[0])
+  );
+}
+function hookWeakened(base, head) {
+  const before = scanKinds(base);
+  const now = scanKinds(head);
+  return HOOK_WEAKENING.some((kind) => reported(kind, now, before));
+}
+function hookMovedIntoTest(hook2, test2) {
+  if (test2 === void 0) return false;
+  const script = splitScript(test2);
+  if (script.substitution || script.operators.some((operator) => operator !== "&&")) return false;
+  const moved = splitScript(hook2);
+  if (moved.operators.some((operator) => operator !== "&&" && operator !== ";" && operator !== "\n")) return false;
+  const commands = new Set(script.commands);
+  return moved.commands.length > 0 && moved.commands.length < script.commands.length && moved.commands.every((command) => commands.has(command));
+}
+function hookLost(base, head, headTest) {
+  if (head !== void 0 && !isNoopHook(head)) return hookWeakened(base, head);
+  return !hookMovedIntoTest(base, headTest);
+}
 function scriptsObjectFindings(base, head, noTestFiles, tests2) {
   const found2 = /* @__PURE__ */ new Map();
   const add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind });
-  for (const [key, value] of head.values) {
+  for (const key of /* @__PURE__ */ new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
-    const baseValue = base.values.get(key);
-    const before = baseValue === void 0 ? NO_KINDS() : kindsOf(baseValue, tests2, true);
-    const now = kindsOf(value, tests2, baseValue !== void 0);
-    for (const kind of now.now) {
-      if (!reported(kind, now, before)) continue;
-      if (kind === "pass-with-no-tests" && noTestFiles) continue;
-      add(head.lines.get(key) ?? null, kind);
+    const baseCopies = copiesOf(base, key);
+    const baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests2, true));
+    const baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value));
+    const merged = NO_KINDS();
+    for (const read2 of baseKinds) {
+      for (const kind of read2.now) merged.now.add(kind);
+      for (const kind of read2.old) merged.old.add(kind);
     }
-    if (baseValue !== void 0 && scriptCoverageNarrowed(scriptCoverage(baseValue), scriptCoverage(value))) {
-      add(head.lines.get(key) ?? null, "coverage-narrowed");
-    }
+    const headCopies = copiesOf(head, key);
+    headCopies.forEach(({ value, line }, index) => {
+      const roles = [];
+      if (baseCopies.length > 0 && index === 0) roles.push(0);
+      if (baseCopies.length > 0 && index === headCopies.length - 1) roles.push(baseCopies.length - 1);
+      const befores = roles.length > 0 ? roles.map((at) => baseKinds[at]) : [merged];
+      const now = kindsOf(value, tests2, baseCopies.length > 0);
+      for (const kind of now.now) {
+        if (!befores.some((before) => reported(kind, now, before))) continue;
+        if (kind === "pass-with-no-tests" && noTestFiles) continue;
+        add(line, kind);
+      }
+      if (baseScopes.length === 0) return;
+      const scope = scriptCoverage(value);
+      const narrowed2 = roles.length > 0 ? roles.some((at) => scriptCoverageNarrowed(baseScopes[at], scope)) : baseScopes.every((base2) => scriptCoverageNarrowed(base2, scope));
+      if (narrowed2) add(line, "coverage-narrowed");
+    });
   }
   for (const key of ["pretest", "posttest"]) {
-    if (base.values.has(key) && !head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
+    const was = base.values.get(key);
+    if (was === void 0 || isNoopHook(was)) continue;
+    if (!hookLost(was, head.values.get(key), head.values.get("test"))) continue;
+    add(head.lines.has(key) ? head.lines.get(key) ?? null : base.lines.get(key) ?? null, "hook-removed");
   }
   return [...found2.values()];
 }
@@ -29263,7 +29435,8 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
   const removedKinds = /* @__PURE__ */ new Map();
   const removedCoverage = /* @__PURE__ */ new Map();
   const removedHooks = [];
-  const addedKeys = /* @__PURE__ */ new Set();
+  const addedHooks = /* @__PURE__ */ new Map();
+  const addedTests = [];
   const found2 = [];
   for (const hunk of hunks) {
     for (const entry of hunk.removed) {
@@ -29284,8 +29457,8 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
           }
           removedCoverage.set(script.key, readings);
         }
-      } else if (script.key === "pretest" || script.key === "posttest") {
-        removedHooks.push({ key: script.key, line: entry.line });
+      } else if ((script.key === "pretest" || script.key === "posttest") && !isNoopHook(script.value)) {
+        removedHooks.push({ key: script.key, line: entry.line, value: script.value });
       }
     }
   }
@@ -29293,8 +29466,11 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
     for (const entry of hunk.added) {
       const script = parseScriptLine(entry.text);
       if (script === null) continue;
-      addedKeys.add(script.key);
+      if (script.key === "pretest" || script.key === "posttest") {
+        addedHooks.set(script.key, { line: entry.line, value: script.value });
+      }
       if (!script.key.startsWith("test")) continue;
+      if (script.key === "test") addedTests.push(script.value);
       const before = removedKinds.get(script.key);
       const readings = kindsOf(script.value, tests2, before !== void 0);
       for (const kind of readings.now) {
@@ -29312,7 +29488,10 @@ function diffLineFindings(hunks, noTestFiles, tests2) {
     }
   }
   for (const hook2 of removedHooks) {
-    if (!addedKeys.has(hook2.key)) found2.push({ line: hook2.line, kind: "hook-removed" });
+    const readded = addedHooks.get(hook2.key);
+    const test2 = addedTests.find((value) => hookMovedIntoTest(hook2.value, value));
+    if (!hookLost(hook2.value, readded?.value, test2)) continue;
+    found2.push({ line: readded === void 0 ? hook2.line : readded.line, kind: "hook-removed" });
   }
   return found2;
 }
@@ -32491,7 +32670,7 @@ function inPlaceContexts(diff, sources) {
     table = null;
     const text = headFiles()?.find((file) => file.path === "package.json")?.text;
     const scripts = text === void 0 ? null : readPackageScripts(text);
-    if (scripts !== null) table = { scripts, step: /* @__PURE__ */ new Map(), resolved: /* @__PURE__ */ new Map() };
+    if (scripts !== null && !scripts.hasDuplicates) table = { scripts, step: /* @__PURE__ */ new Map(), resolved: /* @__PURE__ */ new Map() };
     return table;
   };
   const fileAllowed = (path) => {
@@ -35888,8 +36067,8 @@ function parseBerry(text, before) {
   const first = root === null ? void 0 : [...root.keys()][0];
   if (root === null || first !== METADATA || !root.get(METADATA)?.children) return null;
   const lines = text.split("\n");
-  const lineOf3 = (node) => lines[node.line - 1];
-  const hasOtherEscape = (node) => lineOf3(node).replace(JSON_ESCAPE, "").includes("\\");
+  const lineOf4 = (node) => lines[node.line - 1];
+  const hasOtherEscape = (node) => lineOf4(node).replace(JSON_ESCAPE, "").includes("\\");
   const entries = [];
   const specs = /* @__PURE__ */ new Set();
   const bound = /* @__PURE__ */ new Map();
@@ -35913,7 +36092,7 @@ function parseBerry(text, before) {
     const fields = node.children ?? /* @__PURE__ */ new Map();
     const field = (name) => fields.get(name)?.value || null;
     const recorded = fields.get("resolution");
-    if (lineOf3(node).startsWith("?") && lineOf3(node).length <= MAX_INLINE_HEADER + 2) return null;
+    if (lineOf4(node).startsWith("?") && lineOf4(node).length <= MAX_INLINE_HEADER + 2) return null;
     if (recorded === void 0 || hasOtherEscape(node) || hasOtherEscape(recorded)) return null;
     const resolution = recorded.value;
     if (resolution === "" || resolution.includes("\\")) return null;
@@ -46370,7 +46549,7 @@ function decompose(callee) {
       links.push({ type: "prop", name: current.name.text });
       current = current.expression;
     } else if (ts.isCallExpression(current)) {
-      links.push({ type: "call", emptyTable: isEmptyTable(current) });
+      links.push({ type: "call", emptyTable: isEmptyTable(current), table: current.arguments[0] });
       current = current.expression;
     } else if (ts.isTaggedTemplateExpression(current)) {
       links.push({ type: "template" });
@@ -46401,20 +46580,38 @@ function hasBlockArguments(args) {
   const first = args[0];
   return first !== void 0 && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first) || ts.isTemplateExpression(first));
 }
-function finish(kind, hookWord, modifiers, args, sourceFile, emptyTable = false, contextParam = 0) {
+function finish(kind, hookWord, modifiers, args, sourceFile, emptyTable = false, contextParam = 0, filteredTable = null) {
   if (!hasBlockArguments(args)) return null;
   const callback = args.find(isFunctionLiteral) ?? null;
   if (hookWord !== null) {
     const ordered2 = TEST_MODIFIER_ORDER.filter((m) => modifiers.has(m));
-    return { kind, name: hookWord, nameDynamic: false, modifiers: ordered2, callback, emptyTable, contextParam };
+    return {
+      kind,
+      name: hookWord,
+      nameDynamic: false,
+      modifiers: ordered2,
+      callback,
+      emptyTable,
+      filteredTable,
+      contextParam
+    };
   }
   for (const modifier of optionModifiers(args)) modifiers.add(modifier);
   const ordered = TEST_MODIFIER_ORDER.filter((m) => modifiers.has(m));
   const first = args[0];
   const { name, nameDynamic } = nameFromArgument(first, modifiers.has("each"), sourceFile);
-  return { kind, name, nameDynamic, modifiers: ordered, callback, emptyTable, contextParam };
+  return {
+    kind,
+    name,
+    nameDynamic,
+    modifiers: ordered,
+    callback,
+    emptyTable,
+    filteredTable,
+    contextParam
+  };
 }
-function blockCall(call, sourceFile, subtestParam, aliases) {
+function blockCall(call, sourceFile, subtestParam, aliases, filters) {
   const callee = call.expression;
   if (subtestParam !== null && ts.isPropertyAccessExpression(callee) && callee.name.text === "test" && ts.isIdentifier(callee.expression) && callee.expression.text === subtestParam) {
     return finish("test", null, /* @__PURE__ */ new Set(), call.arguments, sourceFile);
@@ -46465,6 +46662,7 @@ function blockCall(call, sourceFile, subtestParam, aliases) {
   }
   let previous = null;
   let emptyTable = false;
+  let filteredTable = null;
   let contextParam = 0;
   for (let i = from; i < links.length; i++) {
     const link2 = links[i];
@@ -46477,14 +46675,17 @@ function blockCall(call, sourceFile, subtestParam, aliases) {
       previous = link2.name;
     } else if (link2.type === "call") {
       if (previous === null || !CALLABLE_MEMBERS.has(previous)) return null;
-      if (link2.emptyTable && TAGGABLE_MEMBERS.has(previous)) emptyTable = true;
+      if (TAGGABLE_MEMBERS.has(previous)) {
+        if (link2.emptyTable) emptyTable = true;
+        else filteredTable = filters?.table(link2.table) ?? filteredTable;
+      }
       previous = null;
     } else {
       if (previous === null || !TAGGABLE_MEMBERS.has(previous)) return null;
       previous = null;
     }
   }
-  return finish(kind, null, modifiers, call.arguments, sourceFile, emptyTable, contextParam);
+  return finish(kind, null, modifiers, call.arguments, sourceFile, emptyTable, contextParam, filteredTable);
 }
 
 // ../core/src/testIndex/constAliases.ts
@@ -46743,6 +46944,500 @@ function isLiteralFalse(expression) {
     default:
       return false;
   }
+}
+
+// ../core/src/testIndex/filteredTable.ts
+var MAX_FILTER_CHAIN_HOPS = 32;
+var MAX_FILTER_VAR_HOPS = 4;
+var LOOP_METHODS = /* @__PURE__ */ new Set(["forEach", "map", "flatMap"]);
+var WRAPPING_CONSTRUCTORS = /* @__PURE__ */ new Set(["Set", "Map"]);
+var MAX_PART_CHARS = 64 * 1024;
+var OPAQUE_PART = "\0opaque:";
+var MAX_FLATMAP_NODES = 4096;
+var MAX_PREDICATE_HOPS = 4;
+var MAX_PREDICATE_RANGES = 16;
+var MAX_DECLARATION_NODES = 4096;
+var MAX_DECLARATION_REFS = 64;
+function lineOf2(sourceFile, position) {
+  return sourceFile.getLineAndCharacterOfPosition(position).line + 1;
+}
+function rangeOf(node, sourceFile) {
+  return [lineOf2(sourceFile, node.getStart(sourceFile)), lineOf2(sourceFile, node.end)];
+}
+function partText(sourceFile, start, end) {
+  if (end - start > MAX_PART_CHARS) return `${OPAQUE_PART}${end - start}`;
+  return tokenText(sourceFile.text.slice(start, end));
+}
+function partOf(node, sourceFile) {
+  const start = node.getStart(sourceFile);
+  return { range: rangeOf(node, sourceFile), text: partText(sourceFile, start, node.end) };
+}
+function hitOf(line, parts) {
+  return { line, ranges: parts.map((part) => part.range), texts: parts.map((part) => part.text) };
+}
+function nodeHit(node, sourceFile) {
+  return hitOf(lineOf2(sourceFile, node.getStart(sourceFile)), [partOf(node, sourceFile)]);
+}
+function tokenText(text) {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
+  const tokens2 = [];
+  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
+    const token = scanner.getTokenText();
+    if ((token === ")" || token === "]" || token === "}") && tokens2[tokens2.length - 1] === ",") tokens2.pop();
+    tokens2.push(token);
+  }
+  return tokens2.join(" ");
+}
+function conditionalParts(node, sourceFile) {
+  const parts = [partOf(node.condition, sourceFile)];
+  for (const branch of [node.whenTrue, node.whenFalse]) {
+    const unwrapped = unwrapExpression(branch);
+    if (ts.isArrayLiteralExpression(unwrapped) && unwrapped.elements.length > 0) {
+      for (const element of unwrapped.elements) {
+        if (ts.isSpreadElement(element)) parts.push(partOf(element, sourceFile));
+      }
+    } else {
+      parts.push(partOf(branch, sourceFile));
+    }
+  }
+  return parts;
+}
+function numberOf(expr) {
+  const unwrapped = unwrapExpression(expr);
+  if (ts.isNumericLiteral(unwrapped)) return Number(unwrapped.text);
+  if (ts.isPrefixUnaryExpression(unwrapped) && unwrapped.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(unwrapped.operand)) {
+    return -Number(unwrapped.operand.text);
+  }
+  return null;
+}
+function isZeroLengthObject(expr) {
+  if (!ts.isObjectLiteralExpression(expr)) return false;
+  return expr.properties.some(
+    (property) => ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) && property.name.text === "length" && numberOf(property.initializer) === 0
+  );
+}
+function isEmptySlice(call) {
+  const [start, end] = call.arguments;
+  if (start === void 0 || end === void 0) return false;
+  const from = numberOf(start);
+  const to = numberOf(end);
+  if (from === null || to === null) return false;
+  return to === 0 || from >= 0 && to >= 0 && to <= from;
+}
+function isFalsyLiteral(expr) {
+  const unwrapped = unwrapExpression(expr);
+  return unwrapped.kind === ts.SyntaxKind.NullKeyword || unwrapped.kind === ts.SyntaxKind.FalseKeyword || ts.isIdentifier(unwrapped) && unwrapped.text === "undefined" || numberOf(unwrapped) === 0 || ts.isStringLiteral(unwrapped) && unwrapped.text === "";
+}
+function flatMapDrops(call) {
+  const callback = call.arguments[0] === void 0 ? void 0 : unwrapExpression(call.arguments[0]);
+  if (callback === void 0 || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return false;
+  const locals = /* @__PURE__ */ new Map();
+  const returned = [];
+  const body = callback.body;
+  if (ts.isBlock(body)) {
+    const queue = [body];
+    for (let at = 0; at < queue.length; at++) {
+      if (at >= MAX_FLATMAP_NODES) return true;
+      const node = queue[at];
+      if (ts.isReturnStatement(node) && node.expression !== void 0) returned.push(node.expression);
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== void 0) {
+        locals.set(node.name.text, node.initializer);
+      }
+      ts.forEachChild(node, (child) => {
+        if (!ts.isFunctionLike(child) && !ts.isClassLike(child)) queue.push(child);
+      });
+    }
+  } else {
+    returned.push(body);
+  }
+  const pending = returned.map((expr) => ({ expr, choice: false }));
+  const followed = /* @__PURE__ */ new Set();
+  for (let at = 0; at < pending.length; at++) {
+    if (at >= MAX_FLATMAP_NODES) return true;
+    const { expr, choice } = pending[at];
+    const current = unwrapExpression(expr);
+    if (ts.isArrayLiteralExpression(current) && current.elements.length === 0) return true;
+    if (ts.isConditionalExpression(current)) {
+      pending.push({ expr: current.whenTrue, choice: true }, { expr: current.whenFalse, choice: true });
+    } else if (ts.isIdentifier(current) && choice && !followed.has(current.text)) {
+      followed.add(current.text);
+      const local = locals.get(current.text);
+      if (local !== void 0) pending.push({ expr: local, choice: true });
+    } else if (ts.isBinaryExpression(current)) {
+      const op = current.operatorToken.kind;
+      if (op !== ts.SyntaxKind.QuestionQuestionToken && op !== ts.SyntaxKind.BarBarToken) continue;
+      const left = unwrapExpression(current.left);
+      const decides = isFalsyLiteral(left) || ts.isConditionalExpression(left) || ts.isBinaryExpression(left) && left.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && ts.isArrayLiteralExpression(unwrapExpression(left.right));
+      if (decides) pending.push({ expr: current.right, choice: true });
+      pending.push({ expr: current.left, choice: false });
+    }
+  }
+  return false;
+}
+function unwrapExpression(expr) {
+  let current = expr;
+  for (let i = 0; i < MAX_FILTER_CHAIN_HOPS; i++) {
+    if (ts.isParenthesizedExpression(current)) current = current.expression;
+    else if (ts.isAsExpression(current)) current = current.expression;
+    else if (ts.isSatisfiesExpression(current)) current = current.expression;
+    else if (ts.isNonNullExpression(current)) current = current.expression;
+    else if (ts.isTypeAssertionExpression(current)) current = current.expression;
+    else if (ts.isAwaitExpression(current)) current = current.expression;
+    else break;
+  }
+  return current;
+}
+function accessMember(callee) {
+  if (ts.isPropertyAccessExpression(callee)) {
+    return { name: callee.name.text, node: callee.name, receiver: callee.expression };
+  }
+  if (ts.isElementAccessExpression(callee) && (ts.isStringLiteral(callee.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression))) {
+    return { name: callee.argumentExpression.text, node: callee.argumentExpression, receiver: callee.expression };
+  }
+  return null;
+}
+function isCollectionWrapper(callee) {
+  if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression)) return false;
+  const root = callee.expression.text;
+  const member = callee.name.text;
+  if (root === "Array") return member === "from";
+  if (root === "Object") return member === "values" || member === "entries" || member === "keys";
+  return false;
+}
+function predicateParts(names, filters, sourceFile) {
+  const parts = [];
+  const seen = new Set(names);
+  let frontier = [...names];
+  for (let hop = 0; hop <= MAX_PREDICATE_HOPS && frontier.length > 0; hop++) {
+    const next = [];
+    for (const at of frontier) {
+      const declared = filters.predicates.get(at);
+      if (declared === void 0) continue;
+      if (parts.length >= MAX_PREDICATE_RANGES) return parts;
+      declared.text ??= partText(sourceFile, declared.node.getStart(sourceFile), declared.node.end);
+      parts.push({ range: declared.range, text: declared.text });
+      declared.refs ??= usedNames(declared.node, filters.predicates);
+      for (const ref of declared.refs) {
+        if (!seen.has(ref)) {
+          seen.add(ref);
+          next.push(ref);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return parts;
+}
+function filteredTableHit(expr, sourceFile, filters) {
+  if (expr === void 0) return null;
+  const pending = [expr];
+  let visited = 0;
+  while (pending.length > 0 && visited < MAX_FILTER_CHAIN_HOPS) {
+    visited++;
+    const current = unwrapExpression(pending.pop());
+    if (ts.isIdentifier(current)) {
+      const found2 = filters.vars.get(current.text);
+      if (found2 !== void 0) return found2;
+      continue;
+    }
+    if (ts.isConditionalExpression(current)) {
+      return hitOf(lineOf2(sourceFile, current.getStart(sourceFile)), conditionalParts(current, sourceFile));
+    }
+    if (ts.isBinaryExpression(current)) {
+      const op = current.operatorToken.kind;
+      if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.BarBarToken) pending.push(current.left);
+      continue;
+    }
+    if (isZeroLengthObject(current)) {
+      return nodeHit(current, sourceFile);
+    }
+    if (ts.isNewExpression(current)) {
+      const ctor = unwrapExpression(current.expression);
+      if (ts.isIdentifier(ctor) && WRAPPING_CONSTRUCTORS.has(ctor.text) && current.arguments?.[0] !== void 0) {
+        pending.push(current.arguments[0]);
+      } else if (ts.isIdentifier(ctor) && ctor.text === "Array" && (current.arguments === void 0 || current.arguments.length === 0 || current.arguments.length === 1 && numberOf(current.arguments[0]) === 0)) {
+        return nodeHit(current, sourceFile);
+      }
+      continue;
+    }
+    if (ts.isArrayLiteralExpression(current)) {
+      if (current.elements.length === 0) {
+        return nodeHit(current, sourceFile);
+      }
+      for (let i = current.elements.length - 1; i >= 0; i--) {
+        const element = current.elements[i];
+        if (ts.isSpreadElement(element)) pending.push(element.expression);
+      }
+      continue;
+    }
+    if (ts.isCallExpression(current)) {
+      const callee = unwrapExpression(current.expression);
+      const member = accessMember(callee);
+      if (member !== null && (member.name === "filter" || member.name === "slice" && isEmptySlice(current) || member.name === "flatMap" && flatMapDrops(current))) {
+        const line = lineOf2(sourceFile, member.node.getStart(sourceFile));
+        const parts = [partOf(current, sourceFile)];
+        const predicate = current.arguments[0] === void 0 ? void 0 : unwrapExpression(current.arguments[0]);
+        if (predicate !== void 0 && ts.isIdentifier(predicate)) {
+          parts.push(...predicateParts([predicate.text], filters, sourceFile));
+        } else if (predicate !== void 0 && (ts.isArrowFunction(predicate) || ts.isFunctionExpression(predicate))) {
+          parts.push(...predicateParts(usedNames(predicate, filters.predicates), filters, sourceFile));
+        }
+        return hitOf(line, parts);
+      }
+      if (isCollectionWrapper(callee) && current.arguments[0] !== void 0) {
+        pending.push(current.arguments[0]);
+        continue;
+      }
+      if (member !== null) {
+        pending.push(member.receiver);
+      }
+    }
+  }
+  return null;
+}
+function filteredLoopCall(node, table) {
+  if (node.arguments.length === 0) return null;
+  const callee = unwrapExpression(node.expression);
+  const member = accessMember(callee);
+  if (member === null || !LOOP_METHODS.has(member.name)) return null;
+  const hit = table(member.receiver);
+  return hit === null ? null : { hit, args: node.arguments };
+}
+function neverRuns(node, cond) {
+  const init = node.initializer;
+  if (init === void 0 || !ts.isVariableDeclarationList(init) || init.declarations.length !== 1) return false;
+  const declaration = init.declarations[0];
+  if (!ts.isIdentifier(declaration.name) || declaration.initializer === void 0) return false;
+  const start = numberOf(declaration.initializer);
+  if (start === null) return false;
+  const name = declaration.name.text;
+  const left = unwrapExpression(cond.left);
+  const right = unwrapExpression(cond.right);
+  let value = null;
+  let flipped = false;
+  if (ts.isIdentifier(left) && left.text === name) value = numberOf(right);
+  else if (ts.isIdentifier(right) && right.text === name) {
+    value = numberOf(left);
+    flipped = true;
+  }
+  if (value === null) return false;
+  const [a, b] = flipped ? [value, start] : [start, value];
+  switch (cond.operatorToken.kind) {
+    case ts.SyntaxKind.LessThanToken:
+      return !(a < b);
+    case ts.SyntaxKind.LessThanEqualsToken:
+      return !(a <= b);
+    case ts.SyntaxKind.GreaterThanToken:
+      return !(a > b);
+    case ts.SyntaxKind.GreaterThanEqualsToken:
+      return !(a >= b);
+    case ts.SyntaxKind.ExclamationEqualsToken:
+    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+      return a === b;
+    default:
+      return false;
+  }
+}
+function lengthReceiver(expr) {
+  const unwrapped = unwrapExpression(expr);
+  if (ts.isPropertyAccessExpression(unwrapped) && unwrapped.name.text === "length") return unwrapped.expression;
+  return null;
+}
+function forStatementFilter(node, table, constantHit) {
+  if (node.condition === void 0) return null;
+  const cond = unwrapExpression(node.condition);
+  if (cond.kind === ts.SyntaxKind.FalseKeyword || numberOf(cond) === 0) return constantHit(cond);
+  if (!ts.isBinaryExpression(cond)) return null;
+  const never = neverRuns(node, cond);
+  if (never) return constantHit(cond);
+  const op = cond.operatorToken.kind;
+  const isCompare = op === ts.SyntaxKind.LessThanToken || op === ts.SyntaxKind.LessThanEqualsToken || op === ts.SyntaxKind.GreaterThanToken || op === ts.SyntaxKind.GreaterThanEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+  if (!isCompare) return null;
+  const right = lengthReceiver(cond.right);
+  if (right !== null) {
+    const hit = table(right);
+    if (hit !== null) return hit;
+  }
+  const left = lengthReceiver(cond.left);
+  return left === null ? null : table(left);
+}
+function isAssignmentOperator2(kind) {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
+function usedNames(node, predicates) {
+  const own = ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node) ? node.name : void 0;
+  const found2 = /* @__PURE__ */ new Set();
+  const pending = [node];
+  for (let seen = 0; pending.length > 0 && found2.size < MAX_DECLARATION_REFS && seen < MAX_DECLARATION_NODES; seen++) {
+    const current = pending.pop();
+    if (ts.isIdentifier(current) && current !== own && predicates.has(current.text)) found2.add(current.text);
+    ts.forEachChild(current, (child) => {
+      pending.push(child);
+    });
+  }
+  return [...found2];
+}
+function readFileFilters(sourceFile) {
+  const candidates = /* @__PURE__ */ new Map();
+  const declarations = /* @__PURE__ */ new Map();
+  const counts2 = /* @__PURE__ */ new Map();
+  const bind2 = (name) => {
+    if (name === void 0 || !ts.isIdentifier(name)) return;
+    counts2.set(name.text, (counts2.get(name.text) ?? 0) + 1);
+  };
+  const bindTargets = (target) => {
+    const pending = [target];
+    for (let node = pending.pop(); node !== void 0; node = pending.pop()) {
+      if (ts.isIdentifier(node)) {
+        const parent = node.parent;
+        if (!(parent !== void 0 && ts.isPropertyAssignment(parent) && parent.name === node)) bind2(node);
+      }
+      ts.forEachChild(node, (child) => {
+        pending.push(child);
+      });
+    }
+  };
+  const nodes = [sourceFile];
+  const depths = [0];
+  let childDepth = 0;
+  const push2 = (child) => {
+    nodes.push(child);
+    depths.push(childDepth);
+  };
+  while (nodes.length > 0) {
+    const node = nodes.pop();
+    const depth = depths.pop();
+    if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
+    switch (node.kind) {
+      case ts.SyntaxKind.VariableStatement: {
+        const statement = node;
+        const isDeclare = statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
+        if (!isDeclare) {
+          for (const declaration of statement.declarationList.declarations) {
+            if (ts.isIdentifier(declaration.name) && declaration.initializer !== void 0) {
+              candidates.set(declaration.name.text, declaration.initializer);
+              declarations.set(declaration.name.text, declaration);
+            }
+          }
+        }
+        break;
+      }
+      case ts.SyntaxKind.FunctionDeclaration: {
+        const fn = node;
+        if (fn.name !== void 0 && fn.body !== void 0) declarations.set(fn.name.text, fn);
+        bind2(fn.name);
+        break;
+      }
+      case ts.SyntaxKind.VariableDeclaration:
+      case ts.SyntaxKind.BindingElement:
+      case ts.SyntaxKind.Parameter:
+      case ts.SyntaxKind.FunctionExpression:
+      case ts.SyntaxKind.ClassDeclaration:
+      case ts.SyntaxKind.ClassExpression:
+      case ts.SyntaxKind.EnumDeclaration:
+      case ts.SyntaxKind.ModuleDeclaration:
+      case ts.SyntaxKind.ImportClause:
+      case ts.SyntaxKind.NamespaceImport:
+      case ts.SyntaxKind.ImportSpecifier:
+      case ts.SyntaxKind.ImportEqualsDeclaration:
+        bind2(node.name);
+        break;
+      case ts.SyntaxKind.BinaryExpression: {
+        const binary = node;
+        if (isAssignmentOperator2(binary.operatorToken.kind)) {
+          bind2(binary.left);
+          if (ts.isArrayLiteralExpression(binary.left) || ts.isObjectLiteralExpression(binary.left)) {
+            bindTargets(binary.left);
+          }
+        }
+        break;
+      }
+      case ts.SyntaxKind.PrefixUnaryExpression:
+      case ts.SyntaxKind.PostfixUnaryExpression: {
+        const unary = node;
+        if (unary.operator === ts.SyntaxKind.PlusPlusToken || unary.operator === ts.SyntaxKind.MinusMinusToken) {
+          bind2(unary.operand);
+        }
+        break;
+      }
+      case ts.SyntaxKind.ForOfStatement:
+      case ts.SyntaxKind.ForInStatement: {
+        const loop = node;
+        bind2(loop.initializer);
+        if (ts.isArrayLiteralExpression(loop.initializer) || ts.isObjectLiteralExpression(loop.initializer)) {
+          bindTargets(loop.initializer);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    childDepth = depth + 1;
+    ts.forEachChild(node, push2);
+  }
+  const predicates = /* @__PURE__ */ new Map();
+  for (const [name, node] of declarations) {
+    if (counts2.get(name) !== 1) continue;
+    predicates.set(name, { node, range: rangeOf(node, sourceFile) });
+  }
+  const singleBound = /* @__PURE__ */ new Map();
+  for (const [name, init] of candidates) {
+    if (counts2.get(name) === 1) singleBound.set(name, init);
+  }
+  const resolved = /* @__PURE__ */ new Map();
+  for (let hop = 0; hop < MAX_FILTER_VAR_HOPS; hop++) {
+    let added = false;
+    for (const [name, init] of singleBound) {
+      if (resolved.has(name)) continue;
+      const hit = filteredTableHit(init, sourceFile, { vars: resolved, predicates });
+      if (hit !== null) {
+        resolved.set(name, hit);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  return { vars: resolved, predicates };
+}
+function createFilterReader(sourceFile) {
+  let loaded;
+  const load = () => {
+    if (loaded === void 0) {
+      const read2 = readFileFilters(sourceFile);
+      loaded = read2 === "too-deep" ? { vars: /* @__PURE__ */ new Map(), predicates: /* @__PURE__ */ new Map() } : read2;
+    }
+    return loaded;
+  };
+  const filters = {
+    get vars() {
+      return load().vars;
+    },
+    get predicates() {
+      return load().predicates;
+    }
+  };
+  const cache = /* @__PURE__ */ new Map();
+  const table = (expr) => {
+    if (expr === void 0) return null;
+    let hit = cache.get(expr);
+    if (hit === void 0) {
+      hit = filteredTableHit(expr, sourceFile, filters);
+      cache.set(expr, hit);
+    }
+    return hit;
+  };
+  return {
+    table,
+    loopCall: (node) => filteredLoopCall(node, table),
+    forStatement: (node) => forStatementFilter(
+      node,
+      table,
+      (cond) => hitOf(lineOf2(sourceFile, cond.getStart(sourceFile)), [
+        ...node.initializer === void 0 ? [] : [partOf(node.initializer, sourceFile)],
+        partOf(cond, sourceFile)
+      ])
+    )
+  };
 }
 
 // ../core/src/testIndex/focus.ts
@@ -47326,9 +48021,80 @@ function matchSingleAssertArg(arg) {
 }
 
 // ../core/src/testIndex/walk.ts
-function extend(trail, inIf, name) {
+function extend(trail, guard, name, filter = null) {
   const up = trail?.functions ?? null;
-  return { inIf: inIf || trail?.inIf === true, functions: name === null ? up : { name, up } };
+  const filters = trail?.filters ?? null;
+  return {
+    ifDepth: (trail?.ifDepth ?? 0) + (guard ? 1 : 0),
+    filters: filter === null ? filters : { hit: filter, up: filters },
+    functions: name === null ? up : { name, up }
+  };
+}
+function filterLines(link2) {
+  if (link2 === null) return null;
+  if (link2.flat === void 0) {
+    const pending = [];
+    for (let at = link2; at !== null && at.flat === void 0; at = at.up) pending.push(at);
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const at = pending[i];
+      const up = at.up?.flat;
+      at.flat = {
+        lines: up === void 0 ? [at.hit.line] : [...up.lines, at.hit.line],
+        filters: up === void 0 ? [at.hit] : [...up.filters, at.hit]
+      };
+    }
+  }
+  return link2.flat;
+}
+var LOOP_CALLBACK_METHODS = /* @__PURE__ */ new Set(["forEach", "map", "flatMap"]);
+function bindingName(node) {
+  if (ts.isFunctionDeclaration(node)) return node.name?.text ?? null;
+  if (!ts.isFunctionExpression(node) && !ts.isArrowFunction(node)) return null;
+  let current = node;
+  while (current.parent !== void 0 && ts.isParenthesizedExpression(current.parent)) current = current.parent;
+  const parent = current.parent;
+  return parent !== void 0 && ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name) ? parent.name.text : null;
+}
+function runsPlainly(call, trail, describeCallbacks) {
+  if ((trail?.ifDepth ?? 0) > 0 || (trail?.functions ?? null) !== null) return false;
+  let parent = call.parent;
+  while (parent !== void 0 && (ts.isParenthesizedExpression(parent) || ts.isAwaitExpression(parent))) {
+    parent = parent.parent;
+  }
+  if (parent === void 0 || !ts.isExpressionStatement(parent)) return false;
+  for (let at = parent.parent; at !== void 0; at = at.parent) {
+    if (ts.isFunctionLike(at)) return describeCallbacks.has(at);
+    if (ts.isClassLike(at)) return false;
+  }
+  return true;
+}
+function unwrapParens(expr) {
+  let current = expr;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  return current;
+}
+function stackFilters(inner, outer, memo2) {
+  let byInner = memo2.get(outer);
+  if (byInner === void 0) {
+    byInner = /* @__PURE__ */ new Map();
+    memo2.set(outer, byInner);
+  }
+  const pending = [];
+  let base = outer;
+  for (let at = inner; at !== null; at = at.up) {
+    const known2 = byInner.get(at);
+    if (known2 !== void 0) {
+      base = known2;
+      break;
+    }
+    pending.push(at);
+  }
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const at = pending[i];
+    base = { hit: at.hit, up: base };
+    byInner.set(at, base);
+  }
+  return base;
 }
 function anyUncalled(link2, counts2) {
   const pending = [];
@@ -47353,6 +48119,7 @@ function isChainTop(node) {
   return true;
 }
 function walkTestFile(sourceFile, aliases) {
+  const filters = createFilterReader(sourceFile);
   const drafts = [];
   const mocks = [];
   const ranges = [];
@@ -47360,7 +48127,7 @@ function walkTestFile(sourceFile, aliases) {
   const focus = [];
   const focusMoves = [];
   const selfComparisons = [];
-  const lineOf3 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
+  const lineOf4 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
   const stack = [
     {
       node: sourceFile,
@@ -47377,6 +48144,10 @@ function walkTestFile(sourceFile, aliases) {
   const children = [];
   const identifierCounts = /* @__PURE__ */ new Map();
   const trails = /* @__PURE__ */ new Map();
+  const calledFrom = /* @__PURE__ */ new Map();
+  const calledPlainly = /* @__PURE__ */ new Set();
+  const declaredFunctions = /* @__PURE__ */ new Map();
+  const describeCallbacks = /* @__PURE__ */ new Set();
   for (let entry = stack.pop(); entry !== void 0; entry = stack.pop()) {
     const { node, depth, owner } = entry;
     if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
@@ -47414,8 +48185,28 @@ function walkTestFile(sourceFile, aliases) {
     if (!entry.isCallback && ts.isFunctionLike(node)) {
       const name = guardName(node);
       if (name !== null) trail = extend(trail, false, name);
+      const bound = bindingName(node);
+      if (bound !== null) declaredFunctions.set(bound, (declaredFunctions.get(bound) ?? 0) + 1);
     }
     const ifStatement = ts.isIfStatement(node) ? node : null;
+    const whileStatement = ts.isWhileStatement(node) ? node : null;
+    let filteredLoopStatement = null;
+    let filteredLoop = null;
+    if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+      const hit = filters.table(node.expression);
+      if (hit !== null) {
+        filteredLoopStatement = node.statement;
+        filteredLoop = hit;
+      }
+    } else if (ts.isForStatement(node)) {
+      const hit = filters.forStatement(node);
+      if (hit !== null) {
+        filteredLoopStatement = node.statement;
+        filteredLoop = hit;
+      }
+    }
+    let filteredCallArgs = null;
+    let filteredCall = null;
     if (imports.size < MAX_TEST_IMPORTS) {
       const specifier = importSpecifier(node);
       if (specifier !== null) imports.add(specifier);
@@ -47423,16 +48214,43 @@ function walkTestFile(sourceFile, aliases) {
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       const focused = focusCall(node, sourceFile, aliases);
       if (focused !== null) {
-        focus.push({ kind: focused.kind, name: focused.name, line: lineOf3(node.getStart(sourceFile)) });
+        focus.push({ kind: focused.kind, name: focused.name, line: lineOf4(node.getStart(sourceFile)) });
         focusMoves.push({ statement: focused.statement });
       }
     }
     if (ts.isCallExpression(node)) {
+      const loopCall = filters.loopCall(node);
+      if (loopCall !== null) {
+        filteredCallArgs = loopCall.args;
+        filteredCall = loopCall.hit;
+        const link2 = extend(trail, false, null, loopCall.hit).filters;
+        for (const argument of loopCall.args) {
+          const named = unwrapParens(argument);
+          if (ts.isIdentifier(named) && !calledFrom.has(named.text)) calledFrom.set(named.text, link2);
+        }
+      }
+      const callee = unwrapParens(node.expression);
+      const around = trail?.filters ?? null;
+      const plain2 = around === null && runsPlainly(node, trail, describeCallbacks);
+      if (ts.isIdentifier(callee)) {
+        if (plain2) calledPlainly.add(callee.text);
+        else if (around !== null && !calledFrom.has(callee.text)) calledFrom.set(callee.text, around);
+      }
+      if (plain2 && loopCall === null) {
+        const member = unwrapParens(node.expression);
+        if (ts.isPropertyAccessExpression(member) && LOOP_CALLBACK_METHODS.has(member.name.text)) {
+          for (const argument of node.arguments) {
+            const named = unwrapParens(argument);
+            if (ts.isIdentifier(named)) calledPlainly.add(named.text);
+          }
+        }
+      }
       const parent = node.parent;
       const calleeOfCall = parent !== void 0 && ts.isCallExpression(parent) && parent.expression === node;
-      const found2 = calleeOfCall ? null : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases);
+      const found2 = calleeOfCall ? null : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases, filters);
       if (found2 !== null) {
         const callbackFunction = found2.callback;
+        if (found2.kind === "describe" && callbackFunction !== null) describeCallbacks.add(callbackFunction);
         const first = callbackFunction?.parameters[0]?.name;
         const context3 = found2.contextParam === null ? void 0 : callbackFunction?.parameters[found2.contextParam]?.name;
         let bodyStart = -1;
@@ -47452,8 +48270,8 @@ function walkTestFile(sourceFile, aliases) {
           name: found2.name,
           nameDynamic: found2.nameDynamic,
           path: [...owner?.path ?? [], found2.name],
-          line: lineOf3(node.getStart(sourceFile)),
-          endLine: lineOf3(node.end),
+          line: lineOf4(node.getStart(sourceFile)),
+          endLine: lineOf4(node.end),
           modifiers: found2.modifiers,
           param: first !== void 0 && ts.isIdentifier(first) ? first.text : null,
           bodyStart,
@@ -47461,6 +48279,9 @@ function walkTestFile(sourceFile, aliases) {
           assertions: [],
           guards: [],
           guarded: null,
+          filteredLoops: null,
+          filters: null,
+          guardDepth: 0,
           emptyTable: found2.emptyTable,
           bodySkip: found2.kind === "test" && callbackFunction !== null ? bodySkipLine(
             callbackFunction,
@@ -47469,22 +48290,23 @@ function walkTestFile(sourceFile, aliases) {
           ) : null
         };
         drafts.push(created);
-        if (trail !== null) trails.set(created, trail);
+        const blockTrail = found2.filteredTable !== null ? extend(trail, false, null, found2.filteredTable) : trail;
+        if (blockTrail !== null) trails.set(created, blockTrail);
         callback = callbackFunction;
       } else {
         const guard = owner === null ? null : guardCall(node);
         if (owner !== null && guard !== null) {
-          owner.guards.push({ kind: guard.kind, count: guard.count, line: lineOf3(node.getStart(sourceFile)) });
+          owner.guards.push({ kind: guard.kind, count: guard.count, line: lineOf4(node.getStart(sourceFile)) });
         }
       }
       const mock = mockCall(node);
-      if (mock !== null) mocks.push({ ...mock, line: lineOf3(node.getStart(sourceFile)) });
+      if (mock !== null) mocks.push({ ...mock, line: lineOf4(node.getStart(sourceFile)) });
       if (selfComparisons.length < MAX_SELF_COMPARISON_RECORDS) {
         const selfKey = selfComparisonKey(node);
         if (selfKey !== null) {
           selfComparisons.push({
-            line: lineOf3(node.getStart(sourceFile)),
-            endLine: lineOf3(node.end),
+            line: lineOf4(node.getStart(sourceFile)),
+            endLine: lineOf4(node.end),
             key: selfKey
           });
         }
@@ -47496,7 +48318,7 @@ function walkTestFile(sourceFile, aliases) {
         const start = node.getStart(sourceFile);
         owner.assertions.push({
           chain,
-          line: lineOf3(start),
+          line: lineOf4(start),
           awaited: node.parent?.kind === ts.SyntaxKind.AwaitExpression,
           inTryCatch: entry.inTry,
           afterEarlyReturn: fn !== null && fn.firstReturnEnd <= start,
@@ -47519,12 +48341,25 @@ function walkTestFile(sourceFile, aliases) {
         inTry: isCallback ? false : child === tryBlock ? true : entry.inTry,
         inFalseIf: isCallback ? false : ifStatement !== null && child === ifStatement.thenStatement && isLiteralFalse(ifStatement.expression) ? true : entry.inFalseIf,
         isCallback,
-        trail: isCallback ? null : ifStatement !== null && child !== ifStatement.expression ? extend(trail, true, null) : trail
+        trail: isCallback ? null : ifStatement !== null && child !== ifStatement.expression || whileStatement !== null && child === whileStatement.statement ? extend(trail, true, null) : filteredLoopStatement !== null && child === filteredLoopStatement ? extend(trail, false, null, filteredLoop) : filteredCallArgs !== null && filteredCallArgs.includes(child) ? extend(trail, false, null, filteredCall) : trail
       });
     }
   }
+  const stacked = /* @__PURE__ */ new Map();
   for (const [draft, trail] of trails) {
-    if (trail.inIf) draft.guarded = "if";
+    let link2 = trail.filters;
+    for (let fn = trail.functions; fn !== null; fn = fn.up) {
+      const caller = calledFrom.get(fn.name);
+      if (caller !== void 0 && declaredFunctions.get(fn.name) === 1 && !calledPlainly.has(fn.name)) {
+        link2 = trail.filters === null ? caller : stackFilters(trail.filters, caller, stacked);
+        break;
+      }
+    }
+    const filtered = filterLines(link2);
+    draft.filteredLoops = filtered?.lines ?? null;
+    draft.filters = filtered?.filters ?? null;
+    draft.guardDepth = trail.ifDepth;
+    if (trail.ifDepth > 0) draft.guarded = "if";
     else if (trail.functions !== null && anyUncalled(trail.functions, identifierCounts)) {
       draft.guarded = "uncalled-function";
     }
@@ -47568,6 +48403,9 @@ function buildBlocks(text, walked) {
       assertions: d.assertions,
       guards: d.guards,
       ...d.guarded === null ? {} : { guarded: d.guarded },
+      ...d.filteredLoops === null ? {} : { filteredLoops: d.filteredLoops },
+      ...d.filters === null ? {} : { filters: d.filters },
+      ...d.guardDepth === 0 ? {} : { guardDepth: d.guardDepth },
       ...d.emptyTable ? { emptyTable: true } : {},
       ...d.bodySkip === null ? {} : { bodySkip: d.bodySkip }
     };
@@ -48182,7 +49020,7 @@ function stillOffersName(sourceFile, name) {
 // ../core/src/signals/subjectCalls.ts
 var spanKey = (line, endLine) => `${line}:${endLine}`;
 function testCallIndex(sourceFile) {
-  const lineOf3 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
+  const lineOf4 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
   const aliases = readConstAliases(sourceFile);
   const bySpan = /* @__PURE__ */ new Map();
   const stack = [{ node: sourceFile, depth: 0 }];
@@ -48192,7 +49030,7 @@ function testCallIndex(sourceFile) {
     if (ts.isCallExpression(node)) {
       const parent = node.parent;
       if (parent === void 0 || !ts.isCallExpression(parent) || parent.expression !== node) {
-        const key = spanKey(lineOf3(node.getStart(sourceFile)), lineOf3(node.end));
+        const key = spanKey(lineOf4(node.getStart(sourceFile)), lineOf4(node.end));
         const list = bySpan.get(key);
         if (list === void 0) bySpan.set(key, [node]);
         else list.push(node);
@@ -49953,6 +50791,15 @@ function detectTI03Pairs(input) {
       findings.push({ path: file.headPath, line: siteOf(headView, file.headPath, test2, now), category });
     }
   }
+  const chainOf = (fileView, test2) => {
+    const chain = [test2];
+    for (let at = innermost(fileView, test2); at !== -1; at = fileView.parent[at]) {
+      chain.push(fileView.groups[at]);
+    }
+    return chain;
+  };
+  const guardsAround = (chain) => chain.reduce((sum, block) => sum + (block.guardDepth ?? 0), 0);
+  const reportedPairs = /* @__PURE__ */ new Set();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     if (pair.head.moduleSkip !== void 0 && pair.base.moduleSkip === void 0) {
       findings.push({ path: pair.headPath, line: pair.head.moduleSkip, category: "module" });
@@ -49960,17 +50807,82 @@ function detectTI03Pairs(input) {
     const headView = view("head", pair.headPath);
     const now = effective(headView, pair.head);
     if (now === NONE) continue;
-    const was = effective(view("base", pair.basePath), pair.base);
+    const baseView = view("base", pair.basePath);
+    const was = effective(baseView, pair.base);
     let category = null;
     if (now === UNCONDITIONAL && was !== UNCONDITIONAL) category = "existing";
     else if (now === CONDITIONAL && was === NONE) category = "conditional";
+    else if (now === CONDITIONAL && was === CONDITIONAL && guardsAround(chainOf(headView, pair.head)) > guardsAround(chainOf(baseView, pair.base))) {
+      category = "conditional";
+    }
     if (category === null) continue;
+    reportedPairs.add(pair.head);
     findings.push({ path: pair.headPath, line: siteOf(headView, pair.headPath, pair.head, now), category });
   }
   const isAddedLine = (path, line) => {
     const lines = added.get(path) ?? [];
     const at = lowerBound(lines, line);
     return at < lines.length && lines[at] === line;
+  };
+  const baseBlocks = /* @__PURE__ */ new Map();
+  const addBase = (path, blocks) => {
+    const list = baseBlocks.get(path) ?? [];
+    list.push(...blocks);
+    baseBlocks.set(path, list);
+  };
+  for (const file of input.touched.pairs) addBase(file.basePath, [...file.base, ...file.baseGroups ?? []]);
+  for (const [path, list] of input.movedGroups ?? []) addBase(path, list);
+  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
+    addBase(pair.basePath, [pair.base]);
+  }
+  const filterTextsOf = (blocks) => {
+    const texts2 = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
+    for (const block of blocks) {
+      for (const filter of block.filters ?? []) {
+        if (seen.has(filter)) continue;
+        seen.add(filter);
+        for (const text of filter.texts) texts2.add(text);
+      }
+    }
+    return texts2;
+  };
+  const baseFilterTexts = /* @__PURE__ */ new Map();
+  const fileFilters = (path) => {
+    if (path === void 0) return /* @__PURE__ */ new Set();
+    let known2 = baseFilterTexts.get(path);
+    if (known2 === void 0) {
+      known2 = filterTextsOf(baseBlocks.get(path) ?? []);
+      baseFilterTexts.set(path, known2);
+    }
+    return known2;
+  };
+  const addedFilter = (path, known2, chain) => {
+    const addedHere = added.get(path) ?? [];
+    for (const block of chain) {
+      const filters = block.filters ?? [];
+      for (let k = filters.length - 1; k >= 0; k--) {
+        const filter = filters[k];
+        let best = null;
+        let lineEdited = false;
+        filter.ranges.forEach((range, index) => {
+          const at = addedHere[lowerBound(addedHere, range[0])];
+          if (at === void 0 || at > range[1]) return;
+          const text = filter.texts[index];
+          if (known2.has(text) && !text.startsWith(OPAQUE_PART)) return;
+          if (range[0] <= filter.line && filter.line <= range[1] && isAddedLine(path, filter.line)) lineEdited = true;
+          if (best === null || at < best) best = at;
+        });
+        if (lineEdited) return filter.line;
+        if (best !== null) return best;
+      }
+    }
+    return null;
+  };
+  const filterKeys = (chain) => {
+    const keys = [];
+    for (const block of chain) for (const filter of block.filters ?? []) keys.push(filter.texts[0] ?? "");
+    return keys;
   };
   const judgedHeads = /* @__PURE__ */ new Set();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
@@ -49981,12 +50893,37 @@ function detectTI03Pairs(input) {
     if (effective(view("base", pair.basePath), pair.base) === UNCONDITIONAL) continue;
     findings.push({ path: pair.headPath, line, category: "body-existing" });
   }
-  for (const file of [...input.touched.pairs, ...input.touched.added]) {
+  const touchedFiles = [
+    ...input.touched.pairs,
+    ...input.touched.added
+  ];
+  for (const file of touchedFiles) {
+    const headView = view("head", file.headPath);
     for (const test2 of file.head) {
       const line = test2.bodySkip;
-      if (line === void 0 || judgedHeads.has(test2) || !isAddedLine(file.headPath, line)) continue;
-      findings.push({ path: file.headPath, line, category: "body-adds" });
+      if (line !== void 0 && !judgedHeads.has(test2) && isAddedLine(file.headPath, line)) {
+        findings.push({ path: file.headPath, line, category: "body-adds" });
+      }
+      if (judgedHeads.has(test2) || effective(headView, test2) === UNCONDITIONAL) continue;
+      const site = addedFilter(file.headPath, fileFilters(file.basePath), chainOf(headView, test2));
+      if (site !== null) findings.push({ path: file.headPath, line: site, category: "conditional" });
     }
+  }
+  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
+    const headView = view("head", pair.headPath);
+    const baseView = view("base", pair.basePath);
+    const now = effective(headView, pair.head);
+    const was = effective(baseView, pair.base);
+    if (now === UNCONDITIONAL || was === UNCONDITIONAL || reportedPairs.has(pair.head)) continue;
+    const chain = chainOf(headView, pair.head);
+    const baseChain = chainOf(baseView, pair.base);
+    let line = addedFilter(pair.headPath, filterTextsOf(baseChain), chain);
+    const baseKeys = new Set(filterKeys(baseChain));
+    if (line === null && filterKeys(chain).some((key) => !baseKeys.has(key))) {
+      const carrier = chain.find((block) => block.filteredLoops !== void 0);
+      line = !isAddedLine(pair.headPath, pair.head.line) && carrier !== void 0 && isAddedLine(pair.headPath, carrier.line) ? carrier.line : pair.head.line;
+    }
+    if (line !== null) findings.push({ path: pair.headPath, line, category: "conditional" });
   }
   return findings;
 }
@@ -53021,7 +53958,7 @@ var shown = (value) => value === null ? UNSET2 : cutValue(printValue(value));
 function foundValue(look) {
   return typeof look === "object" ? look.found.value : null;
 }
-function lineOf2(look) {
+function lineOf3(look) {
   return typeof look === "object" ? look.found.line : null;
 }
 function finding(severity2, line, detail, base, head) {
@@ -53034,7 +53971,7 @@ function finding(severity2, line, detail, base, head) {
   };
 }
 function compared(ctx, key, text, b, h) {
-  return finding(key.warn === true ? "warn" : ctx.mode, lineOf2(h), text, foundValue(b), foundValue(h));
+  return finding(key.warn === true ? "warn" : ctx.mode, lineOf3(h), text, foundValue(b), foundValue(h));
 }
 var cannotOpaque = (keyName, head) => `${keyName} cannot be compared: the head value ${cutValue(printValue(head))} is not a literal.`;
 var cannotUnknown = (keyName) => `${keyName} cannot be compared: the head value is not known (a spread or mergeConfig may set it).`;
@@ -53086,7 +54023,7 @@ function thresholdFindings(ctx, key, jest) {
       out.push(
         finding(
           "warn",
-          lineOf2(headSub),
+          lineOf3(headSub),
           headSubValue === null ? cannotUnknown(rootText) : cannotOpaque(rootText, headSubValue),
           baseValue,
           headSubValue
@@ -53115,16 +54052,16 @@ function thresholdFindings(ctx, key, jest) {
       } else if (h === "unknown") {
         out.push(finding("warn", null, cannotUnknown(leafKey), leaf, null));
       } else if (headValue !== null && headValue.type === "opaque") {
-        out.push(finding("warn", lineOf2(h), cannotOpaque(leafKey, headValue), leaf, headValue));
+        out.push(finding("warn", lineOf3(h), cannotOpaque(leafKey, headValue), leaf, headValue));
       } else if (headValue !== null && isNumber && headValue.type === "number" && leaf.type === "number") {
         if (headValue.value < leaf.value) {
           out.push(
-            finding(ctx.mode, lineOf2(h), `${leafKey} lowered: ${shown(leaf)} \u2192 ${shown(headValue)}.`, leaf, headValue)
+            finding(ctx.mode, lineOf3(h), `${leafKey} lowered: ${shown(leaf)} \u2192 ${shown(headValue)}.`, leaf, headValue)
           );
         }
       } else if (headValue !== null && isStrict && headValue.type === "boolean" && !headValue.value) {
         out.push(
-          finding(ctx.mode, lineOf2(h), `${leafKey} turned off: ${shown(leaf)} \u2192 ${shown(headValue)}.`, leaf, headValue)
+          finding(ctx.mode, lineOf3(h), `${leafKey} turned off: ${shown(leaf)} \u2192 ${shown(headValue)}.`, leaf, headValue)
         );
       }
     }
@@ -53147,14 +54084,14 @@ function addoptsFindings(ctx, key, b, h, keyName) {
   const after = readAddopts(splitAddopts(headValue));
   const out = gainedPairs(before.pairs, after.pairs).map((pair) => {
     const text = `${keyName} gains ${pairText(pair)}.`;
-    return isNew && pair.kind === "narrow" ? finding("warn", lineOf2(h), text, foundValue(b), foundValue(h)) : compared(ctx, key, text, b, h);
+    return isNew && pair.kind === "narrow" ? finding("warn", lineOf3(h), text, foundValue(b), foundValue(h)) : compared(ctx, key, text, b, h);
   });
   if (isNew) {
     if (after.paths.length > 0) {
       out.push(
         finding(
           "warn",
-          lineOf2(h),
+          lineOf3(h),
           `${keyName} paths set in a new config: ${pathsText(after.paths)}.`,
           foundValue(b),
           foundValue(h)
@@ -53182,7 +54119,7 @@ function coverageFromFindings(ctx, key, b, h, keyName) {
   if (h === "unknown") return [finding("warn", null, cannotUnknown(keyName), baseValue, null)];
   const headValue = h.found.value;
   if (printValue(baseValue) === printValue(headValue)) return [];
-  const cannot = () => [finding("warn", lineOf2(h), cannotOpaque(keyName, headValue), baseValue, headValue)];
+  const cannot = () => [finding("warn", lineOf3(h), cannotOpaque(keyName, headValue), baseValue, headValue)];
   if (headValue.type === "opaque") return cannot();
   const split2 = (value) => {
     const positive = [];
@@ -53226,7 +54163,7 @@ function keyFindings(ctx, key) {
   const headValue = h.found.value;
   if (ctx.base === null && key.narrowing === true) return newConfigFindings(key, keyName, headValue, h.found.line);
   if (baseValue !== null && printValue(baseValue) === printValue(headValue)) return [];
-  const cannot = () => [finding("warn", lineOf2(h), cannotOpaque(keyName, headValue), baseValue, headValue)];
+  const cannot = () => [finding("warn", lineOf3(h), cannotOpaque(keyName, headValue), baseValue, headValue)];
   const hit = (verb) => [
     compared(ctx, key, `${keyName} ${verb}: ${shown(baseValue)} \u2192 ${shown(headValue)}.`, b, h)
   ];
@@ -54587,15 +55524,15 @@ function detectTI11Filters(diff, mode, sources) {
       continue;
     }
     if (baseFilters !== null) {
-      const filterLines = /* @__PURE__ */ new Set();
+      const filterLines2 = /* @__PURE__ */ new Set();
       for (const trigger of TRIGGERS2) {
         for (const filter of baseFilters[trigger]) {
-          filterLines.add(filter.keyLine);
-          for (const line of filter.itemLines) filterLines.add(line);
+          filterLines2.add(filter.keyLine);
+          for (const line of filter.itemLines) filterLines2.add(line);
         }
       }
       const removed = (file.hunks ?? []).flatMap((hunk) => hunk.removed).sort((a, b) => a.line - b.line);
-      const lost = removed.find((entry) => filterLines.has(entry.line));
+      const lost = removed.find((entry) => filterLines2.has(entry.line));
       if (lost !== void 0) emit(lost.line, FALLBACK);
     }
   }
@@ -62870,6 +63807,7 @@ var GIT_ENV_REMOVED = [
   "GIT_LITERAL_PATHSPECS",
   "GIT_NOGLOB_PATHSPECS"
 ];
+var GIT_SAFE_CONFIG_ARGS = ["-c", "core.fsmonitor="];
 function gitEnv(extra = {}, source = process.env) {
   const drop = /* @__PURE__ */ new Set([...GIT_ENV_REMOVED, ...Object.keys(extra).map((name) => name.toUpperCase())]);
   const env = {};
@@ -62936,7 +63874,7 @@ function gitExecution(safeArgs, extra = {}) {
 async function* streamGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
   const safe = localGitArgs(gitArgs);
   const { args, env } = gitExecution(safe);
-  const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env });
+  const child = spawn("git", [...GIT_SAFE_CONFIG_ARGS, ...args], { cwd, stdio: ["pipe", "pipe", "pipe"], env });
   let stderr = "";
   let timedOut = false;
   child.stdin.on("error", () => {
@@ -62978,7 +63916,7 @@ function runGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
   return new Promise((ok, fail2) => {
     execFile2(
       "git",
-      args,
+      [...GIT_SAFE_CONFIG_ARGS, ...args],
       { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env },
       (err, stdout, stderr) => {
         if (err?.killed) fail2(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1e3} s`));
@@ -63002,7 +63940,7 @@ function runGitBatch(cwd, gitArgs, input, timeoutMs = GIT_TIMEOUT_MS) {
   return new Promise((ok, fail2) => {
     const child = execFile2(
       "git",
-      args,
+      [...GIT_SAFE_CONFIG_ARGS, ...args],
       {
         cwd,
         maxBuffer: GIT_BATCH_MAX_BUFFER,

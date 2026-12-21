@@ -105,7 +105,8 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
   `diff.suppressBlankEmpty`, `color.diff`, `diff.external`, `diff.renames` or `diff.renameLimit`; not
   `diff.submodule`, `diff.ignoreSubmodules`, `submodule.<name>.ignore`, `diff.algorithm` or `diff.indentHeuristic`;
   and not the `textconv`, `command` or `algorithm` of a `diff.<driver>` that `.gitattributes` names. No textconv or
-  external diff program runs. The order matters because the prompt-injection scan spends its added-text budgets in
+  external diff program runs, and every git call in `node-io` passes `-c core.fsmonitor=` so a configured
+  `core.fsmonitor` command does not run either (CORE-1291). The order matters because the prompt-injection scan spends its added-text budgets in
   diff order. The rename limit matters because a missed rename is a delete and an add, which adds every line of the
   file and which TI01 and TI14 judge apart from a rename. `-l1000` is git's default since 2.33 (2.30 to 2.32 used
   400): past it, git finds only exact renames and, from 2.33, moves that keep the file name. An attribute that makes
@@ -644,11 +645,56 @@ Both readings give one finding per line, the stronger one kept.
   `skip: "flaky"`) it is a conditional skip; `false`, other keys (`timeout`, `retry`) and spread properties are
   nothing. An `.each([])` or `.for([])` whose table is an empty array literal is an unconditional skip. A test is
   guarded, a conditional skip, when an `if` statement, or a function that is not a test callback and that nothing in
-  the file calls by name, sits between it and the `describe` or test that holds it (or the file); a `for` or
-  `for…of` loop, a `describe` callback, a function passed as an argument or called where it stands, and a helper the
-  file calls are not guards. A `describe` that is guarded, or has an empty table, passes that on to its tests. Only a
-  test that gains one of these between the merge base and HEAD is reported; one it already had at base gives nothing
-  new. Still missed: "a function nobody calls" is judged within the file only, and by name: a function counts as
+  the file calls by name, sits between it and the `describe` or test that holds it (or the file); a `for` or `for…of`
+  loop, a `describe` callback, a function passed as an argument or called where it stands, and a helper the file calls
+  are not guards. A `describe` that is guarded, or has an empty table, passes that on to its tests. Only a test that
+  gains one of these between the merge base and HEAD is reported; one it already had at base gives nothing new. A JS/TS
+  test registered in a loop or table call over a filtered or conditionally-emptied table (`for...of`,
+  `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`, `.forEach`/`.map`/`.flatMap` on a
+  `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or ternary `cond ? a : b` loop
+  iterable or one on the left of `??` or `||`, an empty `.slice(a, b)` with literal bounds, a `.flatMap` whose
+  callback returns `[]` (an expression body, a branch of a conditional, a `return`, a variable of the callback holding
+  one when it is reached through a conditional or a deciding `||`/`??`, or `a ?? []` / `a || []` whose `a` is a falsy
+  literal, a conditional or a `&&` whose right side is an array literal; a callback of more than 4,096 nodes counts as
+  one, so an edit inside such a callback warns, while `x.cases ?? []`, `(s.cases && s.cases.map(f)) || []`, a local
+  filled with `.push` and returned, and a `[]` used as data do not), `new Set`/`new Map` over a filtered table,
+  `new Array(0)` or `{ length: 0 }`, a `for` loop whose condition is constantly false, or a single-bound same-file
+  `const` or `let` holding one; not `rows ?? []`) is a conditional skip too (CORE-1291), and so is a test inside a
+  same-file function such a loop or callback calls by name (`.forEach(register)`, `.forEach((r) => register(r))`,
+  `for (...) register(r)`), when that name is bound once in the file (a `function` declaration or a variable; a
+  property or a method does not count) and no call that surely runs calls it outside the filtered loops: a statement of
+  its own at module level or directly in a `describe` callback, outside every `if`, `while` and named function, or
+  `rows.forEach(register)` run that way. A call that may never run (`if (NEVER) register(x)`, a call in a function
+  nobody calls, a name passed to another call) does not stop the following. It is not a guard: it is read like an added `skipIf` marker, so it is reported at an
+  added filter line around the test, the innermost first, or else at an added line that edits a filter: a line of
+  the whole `.filter(...)` call with the table it is called on and the rest of the chain before it, a conditional's
+  condition, a branch that is not an array literal or a spread inside one that is, or the declaration of a same-file
+  predicate the filter names or its callback calls (`.filter(keep)`, `.filter((x) => keep(x))`), directly or through
+  up to four others it calls (sixteen declarations at most; an edit past them gives nothing). A part longer than
+  64 KiB is not compared: an added line in it always counts as an edit. Each part is compared by its own tokens,
+  comments, layout and a trailing comma left out: with those of the filters around the same test at base for a test
+  that existed, with every filter of the base file for a new one. So a comment, a line break, a re-indent, an edit
+  elsewhere on the part's lines, a renamed loop variable and a row added to or taken from an array-literal branch of
+  a ternary table give nothing; any other edit of a part is reported, a widening one included, since the index
+  cannot tell which way a predicate moved.
+  This holds for a test that existed and for a new one alike. A test that existed and now sits under a filter none of
+  those around it at base has (moved into a filtered loop, or from one into another) is reported at its line. A new
+  test added to a filtered loop the change left alone gives nothing, as one added to an existing `describe.skipIf`
+  block does; under an org policy that raises TI03 to `block`, an added filter around new tests blocks as an added
+  `skipIf` does. A filtered loop already at the merge base that the change leaves alone gives nothing, and it does
+  not hide an `if` the test gains inside it. A test already skipped unconditionally at base gives nothing new for a
+  filter added around it; one skipped conditionally (`skipIf`, an `if`) is still reported. A `while` loop around a
+  test is a guard, as an `if` is, and an `if` or `while` added around a test already under one is a guard it gains,
+  so splitting `if (a && b)` into two nested `if`s is reported though it changes nothing.
+  Still missed: a name bound twice in the file (a parameter or a second declaration of the same name anywhere, which
+  the single-bound rule refuses so that a shadowed name is never misread), a table reached through an object
+  property (`cfg.rows`), a `.slice` or `Array.from({ length: n })` whose bounds are not literals, a `for` loop whose
+  bounds are not literals, a function reached other than by its own name (a method, a value stored or returned) or
+  called from inside a block callback in the filtered loop (`describe(r.name, () => register(r))`), a predicate more
+  than four calls away, a test moved into a loop whose filter reads the same as the one around it at base but whose
+  table name means another table in its scope (a shadowed name), an `if (...) continue;` inside a loop body, a filter hidden inside a helper
+  function or another file,
+  "a function nobody calls" is judged within the file only, and by name: a function counts as
   called when its name appears anywhere else in the file (a call, a value passed on, a property or a variable of the
   same name in another scope), so a helper exported and called only from another file reads as uncalled (a
   conditional `warn`), and a function returned, stored in an array or exported without a name is never read as a
@@ -1485,7 +1531,20 @@ the text and never runs or imports it.
 ### What TI10 misses
 
 TI10 compares the `scripts` objects of a modified or renamed `package.json` when both its text at the merge base and
-its text at `HEAD` are in the test sources and parse as JSON. Otherwise (no test sources, a side unavailable, a text
+its text at `HEAD` are in the test sources and parse as JSON. A repeated `scripts` or script key is read by its first
+copy by `node --run` and by its last by `JSON.parse`, npm and pnpm, so each copy of a head test script is compared with
+the base copy of the same role, first with first and last with last, and a copy in between with every base copy; a
+`pretest` or `posttest` is removed only when the last `scripts` object lost it, since `node --run` runs neither
+(CORE-1291), or when it now runs nothing (`""`, `null`, or only `true`, `:`, `exit`, `exit 0`, `exit 00`, `echo` or
+`printf` commands, however spelled with `;`, `&&`, blanks or a `#` comment, which is cut off before the value is split,
+the last copy of a repeated key included) or can no longer fail (it gained `|| true`, an `echo` or `exit 0` command,
+or a lost status, as a test script is read) while at base it ran something. A hook that ran nothing at base gives
+nothing when removed, and neither does one whose commands all moved into the `test` script, joined to its other
+commands by `&&` alone (`"test": "pnpm lint && vitest run"`); a `test` script with `;`, `||`, `|`, a background `&`, a
+line feed or a substitution outside quotes never counts as holding a moved hook. A hook is split into commands as `sh`
+splits it: a `#` starts a comment only at the start of a word outside quotes, and `>&` is a redirection. A hook changed to another command that checks
+something (`pnpm run lint`) is not read as removed, nor is one that now checks something else; quotes are not followed
+when a hook is split into commands, so `echo "a; b"` reads as two. Otherwise (no test sources, a side unavailable, a text
 dropped as too large, or text that is not JSON) it reads the added and removed lines of the diff, with no context lines
 and no JSON parser.
 
@@ -1502,15 +1561,11 @@ and no JSON parser.
   on one line with other keys) are not read. A `package.json` written on one line is read when both texts are in the
   sources; on the fallback it is still not read. A diff without kept text still yields TI10 when both texts are in the
   sources.
-- **Escapes are decoded only on the scripts object.** A JSON escape in a script value (`\n`, or a backslash followed
-  by `u` and four hex digits, which can spell a `|`, an `&` or a quote character) is decoded when the `scripts` objects
-  are compared, and read as written on the fallback, so on the fallback a command after an escaped line feed, or a `||`
-  written as escapes, is missed. On the scripts object a line feed in a value separates commands like `;`, and a line
-  feed after `&&`, `|` or `;` is a line break; a line feed inside balanced quotes is part of the word (the next
-  bullet). On the fallback an escape read as written is a backslash, so a value that holds one outside quotes is read
-  without the quote reading and without the pipe exception: an upload on the line after the run (`vitest run &&`, an
-  escaped line feed, then `cat coverage/lcov.info | coveralls`) still blocks on the fallback, though it passes on the
-  scripts object.
+- **Escapes.** A JSON escape in a script value (`\n`, or a backslash followed by `u` and four hex digits, which can
+  spell a `|`, an `&`, a `#` or a quote character) is decoded as `JSON.parse` decodes it, on the scripts object and on
+  the fallback alike (CORE-1291: the fallback read escapes as written until then). A line feed in a value separates
+  commands like `;`, and a line feed after `&&`, `|` or `;` is a line break; a line feed inside balanced quotes is part
+  of the word (the next bullet). An escape JSON does not have stays as written on the fallback.
 - **Quotes.** Quotes are read as `sh` reads them (POSIX `sh`, which npm runs scripts with on Linux and macOS). A
   script value whose quotes balance is read with its quoted text as part of the word: a `|`, `&`, `;`, `(`, `)`, white
   space or line feed inside single or double quotes is not an operator or a word break, and a word is compared without
