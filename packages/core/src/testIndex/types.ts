@@ -57,13 +57,15 @@ export interface TestAssertionGuard {
 /**
  * A filtered table around a JS/TS block (CORE-1291): `line` is where TI03 reports it (the `filter` name, the
  * conditional, the empty literal or the condition of a loop that never runs), and `ranges` are the lines (first and
- * last, 1-based, inclusive) whose edit changes what it keeps: the `.filter(...)` call, a conditional's condition and
- * branches (only the opening line of an array-literal branch), and the declarations of the same-file predicates it
- * names, directly or through each other.
+ * last, 1-based, inclusive) of the parts whose edit changes what it keeps: the `.filter(...)` call, a conditional's
+ * condition, a branch that is not an array literal with rows and each spread of one that is, and the declarations of
+ * the same-file predicates it names, directly or through each other. `texts` holds each part's tokens (`tokenText`),
+ * at the same index, so TI03 tells an edit of the part from an edit elsewhere on its lines.
  */
 export interface TestFilter {
   line: number;
   ranges: ReadonlyArray<readonly [number, number]>;
+  texts: readonly string[];
 }
 
 export interface TestBlock {

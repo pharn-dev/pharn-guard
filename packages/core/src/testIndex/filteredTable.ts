@@ -10,7 +10,7 @@ const LOOP_METHODS: ReadonlySet<string> = new Set(["forEach", "map", "flatMap"])
 /** Constructors whose first argument is the table they iterate (`new Set(rows.filter(...))`). */
 const WRAPPING_CONSTRUCTORS: ReadonlySet<string> = new Set(["Set", "Map"]);
 /** Nodes a `flatMap` callback is read for the values it returns; past it the callback is read as a filter. */
-const MAX_FLATMAP_NODES = 1024;
+const MAX_FLATMAP_NODES = 4096;
 /** Hops from a predicate a filter names to the same-file functions it uses (`keep` calls `big`). */
 const MAX_PREDICATE_HOPS = 4;
 /** Declaration ranges one filter carries for the predicates it names, directly or through others. */
@@ -39,10 +39,42 @@ function rangeOf(node: ts.Node, sourceFile: ts.SourceFile): LineRange {
   return [lineOf(sourceFile, node.getStart(sourceFile)), lineOf(sourceFile, node.end)];
 }
 
-/** A single-bound same-file declaration a filter may name: its lines and the other such names it uses. */
+/** A single-bound same-file declaration a filter may name: its node, its lines and the other such names it uses. */
 interface Predicate {
+  node: ts.Node;
   range: LineRange;
   refs: readonly string[];
+  /** Its `tokenText`, worked out the first time a filter names it. */
+  text?: string;
+}
+
+/** One stretch of a filter whose edit changes it: its lines and its `tokenText`. */
+interface Part {
+  range: LineRange;
+  text: string;
+}
+
+/** The part a node is. */
+function partOf(node: ts.Node, sourceFile: ts.SourceFile): Part {
+  return { range: rangeOf(node, sourceFile), text: tokenText(node.getText(sourceFile)) };
+}
+
+/** The part from one source offset to another. */
+function partBetween(start: number, end: number, sourceFile: ts.SourceFile): Part {
+  return {
+    range: [lineOf(sourceFile, start), lineOf(sourceFile, end)],
+    text: tokenText(sourceFile.text.slice(start, end)),
+  };
+}
+
+/** A filter at `line` made of `parts`. */
+function hitOf(line: number, parts: readonly Part[]): FilterHit {
+  return { line, ranges: parts.map((part) => part.range), texts: parts.map((part) => part.text) };
+}
+
+/** A filter that is one node, reported at its first line. */
+function nodeHit(node: ts.Node, sourceFile: ts.SourceFile): FilterHit {
+  return hitOf(lineOf(sourceFile, node.getStart(sourceFile)), [partOf(node, sourceFile)]);
 }
 
 /** A file's single-bound filtered tables and its single-bound declarations, by name. */
@@ -52,34 +84,39 @@ interface FileFilters {
 }
 
 /**
- * The tokens of a stretch of JS/TS source joined by single spaces, comments and whitespace left out: two stretches
- * that give the same text differ only in layout and comments (CORE-1291, third review of #447).
+ * The tokens of a stretch of JS/TS source joined by single spaces, comments, whitespace and a trailing comma before
+ * `)`, `]` or `}` left out: two stretches that give the same text differ only in layout and comments (CORE-1291,
+ * third and fourth review of #447).
  */
 export function tokenText(text: string): string {
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
   const tokens: string[] = [];
   for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-    tokens.push(scanner.getTokenText());
+    const token = scanner.getTokenText();
+    if ((token === ")" || token === "]" || token === "}") && tokens[tokens.length - 1] === ",") tokens.pop();
+    tokens.push(token);
   }
   return tokens.join(" ");
 }
 
 /**
- * The lines whose edit changes what a conditional table keeps: its condition, the whole of a branch that is not an
- * array literal, and only the opening line of one that is (a row added to it keeps more, not less).
+ * The parts whose edit changes what a conditional table keeps: its condition, a branch that is not an array literal
+ * with rows, and each spread of one that is (`[...rows.filter(...)]`); a row added to or taken from an array literal
+ * keeps more or fewer rows of data, not fewer runs of the same test (CORE-1291, fourth review of #447).
  */
-function conditionalRanges(node: ts.ConditionalExpression, sourceFile: ts.SourceFile): LineRange[] {
-  const ranges: LineRange[] = [rangeOf(node.condition, sourceFile)];
+function conditionalParts(node: ts.ConditionalExpression, sourceFile: ts.SourceFile): Part[] {
+  const parts: Part[] = [partOf(node.condition, sourceFile)];
   for (const branch of [node.whenTrue, node.whenFalse]) {
     const unwrapped = unwrapExpression(branch);
     if (ts.isArrayLiteralExpression(unwrapped) && unwrapped.elements.length > 0) {
-      const line = lineOf(sourceFile, unwrapped.getStart(sourceFile));
-      ranges.push([line, line]);
+      for (const element of unwrapped.elements) {
+        if (ts.isSpreadElement(element)) parts.push(partOf(element, sourceFile));
+      }
     } else {
-      ranges.push(rangeOf(branch, sourceFile));
+      parts.push(partOf(branch, sourceFile));
     }
   }
-  return ranges;
+  return parts;
 }
 
 /** The value of a numeric literal, or of `-` before one, else null. */
@@ -118,33 +155,70 @@ function isEmptySlice(call: ts.CallExpression): boolean {
   return to === 0 || (from >= 0 && to >= 0 && to <= from);
 }
 
+/** Whether an expression is a literal that is always falsy or nullish: `null`, `undefined`, `false`, `0`, `""`. */
+function isFalsyLiteral(expr: ts.Expression): boolean {
+  const unwrapped = unwrapExpression(expr);
+  return (
+    unwrapped.kind === ts.SyntaxKind.NullKeyword ||
+    unwrapped.kind === ts.SyntaxKind.FalseKeyword ||
+    (ts.isIdentifier(unwrapped) && unwrapped.text === "undefined") ||
+    numberOf(unwrapped) === 0 ||
+    (ts.isStringLiteral(unwrapped) && unwrapped.text === "")
+  );
+}
+
 /**
  * Whether a `flatMap` callback can drop a row: a value it returns (its expression body, or a `return` of its block body
- * outside nested functions) is an empty array literal, or a conditional with one as a branch. `x ?? []` is a default,
- * not a drop. Read breadth-first from the start of the body; a callback too large to read is read as dropping.
+ * outside nested functions) is an empty array literal, a `const` of the callback holding one, a conditional with one
+ * as a branch, or `a ?? []` / `a || []` whose `a` is a falsy literal, a `&&` or a conditional (`(c && [x]) || []`,
+ * `null ?? []`). `x.cases ?? []` is a default, not a drop. Read breadth-first from the start of the body; a callback
+ * too large to read (`MAX_FLATMAP_NODES`) is read as dropping (CORE-1291, third and fourth review of #447).
  */
 function flatMapDrops(call: ts.CallExpression): boolean {
   const callback = call.arguments[0] === undefined ? undefined : unwrapExpression(call.arguments[0]);
   if (callback === undefined || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return false;
-  const drops = (value: ts.Expression | undefined): boolean => {
-    const pending: ts.Expression[] = value === undefined ? [] : [value];
-    for (let at = 0; at < pending.length && at < MAX_FLATMAP_NODES; at++) {
-      const current = unwrapExpression(pending[at] as ts.Expression);
-      if (ts.isArrayLiteralExpression(current) && current.elements.length === 0) return true;
-      if (ts.isConditionalExpression(current)) pending.push(current.whenTrue, current.whenFalse);
-    }
-    return false;
-  };
+  const locals = new Map<string, ts.Expression>();
+  const returned: ts.Expression[] = [];
   const body = callback.body;
-  if (!ts.isBlock(body)) return drops(body);
-  const queue: ts.Node[] = [body];
-  for (let at = 0; at < queue.length; at++) {
+  if (ts.isBlock(body)) {
+    const queue: ts.Node[] = [body];
+    for (let at = 0; at < queue.length; at++) {
+      if (at >= MAX_FLATMAP_NODES) return true;
+      const node = queue[at] as ts.Node;
+      if (ts.isReturnStatement(node) && node.expression !== undefined) returned.push(node.expression);
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined) {
+        locals.set(node.name.text, node.initializer);
+      }
+      ts.forEachChild(node, (child) => {
+        if (!ts.isFunctionLike(child) && !ts.isClassLike(child)) queue.push(child);
+      });
+    }
+  } else {
+    returned.push(body);
+  }
+  const pending = [...returned];
+  const followed = new Set<string>();
+  for (let at = 0; at < pending.length; at++) {
     if (at >= MAX_FLATMAP_NODES) return true;
-    const node = queue[at] as ts.Node;
-    if (ts.isReturnStatement(node) && drops(node.expression)) return true;
-    ts.forEachChild(node, (child) => {
-      if (!ts.isFunctionLike(child) && !ts.isClassLike(child)) queue.push(child);
-    });
+    const current = unwrapExpression(pending[at] as ts.Expression);
+    if (ts.isArrayLiteralExpression(current) && current.elements.length === 0) return true;
+    if (ts.isConditionalExpression(current)) {
+      pending.push(current.whenTrue, current.whenFalse);
+    } else if (ts.isIdentifier(current) && !followed.has(current.text)) {
+      followed.add(current.text);
+      const local = locals.get(current.text);
+      if (local !== undefined) pending.push(local);
+    } else if (ts.isBinaryExpression(current)) {
+      const op = current.operatorToken.kind;
+      if (op !== ts.SyntaxKind.QuestionQuestionToken && op !== ts.SyntaxKind.BarBarToken) continue;
+      const left = unwrapExpression(current.left);
+      const decides =
+        isFalsyLiteral(left) ||
+        ts.isConditionalExpression(left) ||
+        (ts.isBinaryExpression(left) && left.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken);
+      if (decides) pending.push(current.right);
+      pending.push(current.left);
+    }
   }
   return false;
 }
@@ -192,8 +266,8 @@ function isCollectionWrapper(callee: ts.Expression): boolean {
  * The lines of the same-file declaration a filter names and of those it uses in turn (`keep` calls `big`), up to
  * `MAX_PREDICATE_HOPS` hops and `MAX_PREDICATE_RANGES` declarations.
  */
-function predicateRanges(name: string, filters: FileFilters): LineRange[] {
-  const ranges: LineRange[] = [];
+function predicateParts(name: string, filters: FileFilters, sourceFile: ts.SourceFile): Part[] {
+  const parts: Part[] = [];
   const seen = new Set<string>([name]);
   let frontier = [name];
   for (let hop = 0; hop <= MAX_PREDICATE_HOPS && frontier.length > 0; hop++) {
@@ -201,8 +275,9 @@ function predicateRanges(name: string, filters: FileFilters): LineRange[] {
     for (const at of frontier) {
       const declared = filters.predicates.get(at);
       if (declared === undefined) continue;
-      if (ranges.length >= MAX_PREDICATE_RANGES) return ranges;
-      ranges.push(declared.range);
+      if (parts.length >= MAX_PREDICATE_RANGES) return parts;
+      declared.text ??= tokenText(declared.node.getText(sourceFile));
+      parts.push({ range: declared.range, text: declared.text });
       for (const ref of declared.refs) {
         if (!seen.has(ref)) {
           seen.add(ref);
@@ -212,7 +287,7 @@ function predicateRanges(name: string, filters: FileFilters): LineRange[] {
     }
     frontier = next;
   }
-  return ranges;
+  return parts;
 }
 
 /**
@@ -248,7 +323,7 @@ function filteredTableHit(
       continue;
     }
     if (ts.isConditionalExpression(current)) {
-      return { line: lineOf(sourceFile, current.getStart(sourceFile)), ranges: conditionalRanges(current, sourceFile) };
+      return hitOf(lineOf(sourceFile, current.getStart(sourceFile)), conditionalParts(current, sourceFile));
     }
     if (ts.isBinaryExpression(current)) {
       // `(cond ? null : rows) ?? []`: the left side decides; `rows ?? []` alone still reads as unfiltered.
@@ -257,7 +332,7 @@ function filteredTableHit(
       continue;
     }
     if (isZeroLengthObject(current)) {
-      return { line: lineOf(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+      return nodeHit(current, sourceFile);
     }
     if (ts.isNewExpression(current)) {
       const ctor = unwrapExpression(current.expression);
@@ -270,13 +345,13 @@ function filteredTableHit(
           current.arguments.length === 0 ||
           (current.arguments.length === 1 && numberOf(current.arguments[0] as ts.Expression) === 0))
       ) {
-        return { line: lineOf(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+        return nodeHit(current, sourceFile);
       }
       continue;
     }
     if (ts.isArrayLiteralExpression(current)) {
       if (current.elements.length === 0) {
-        return { line: lineOf(sourceFile, current.getStart(sourceFile)), ranges: [rangeOf(current, sourceFile)] };
+        return nodeHit(current, sourceFile);
       }
       for (let i = current.elements.length - 1; i >= 0; i--) {
         const element = current.elements[i] as ts.Expression;
@@ -294,11 +369,12 @@ function filteredTableHit(
           (member.name === "flatMap" && flatMapDrops(current)))
       ) {
         const line = lineOf(sourceFile, member.node.getStart(sourceFile));
-        const ranges: LineRange[] = [[line, lineOf(sourceFile, current.end)]];
+        const parts: Part[] = [partBetween(member.node.getStart(sourceFile), current.end, sourceFile)];
         const predicate = current.arguments[0] === undefined ? undefined : unwrapExpression(current.arguments[0]);
-        if (predicate !== undefined && ts.isIdentifier(predicate))
-          ranges.push(...predicateRanges(predicate.text, filters));
-        return { line, ranges };
+        if (predicate !== undefined && ts.isIdentifier(predicate)) {
+          parts.push(...predicateParts(predicate.text, filters, sourceFile));
+        }
+        return hitOf(line, parts);
       }
       if (isCollectionWrapper(callee) && current.arguments[0] !== undefined) {
         pending.push(current.arguments[0]);
@@ -524,7 +600,7 @@ function readFileFilters(sourceFile: ts.SourceFile): FileFilters | "too-deep" {
   const predicates = new Map<string, Predicate>();
   for (const [name, node] of declarations) {
     if (counts.get(name) !== 1) continue;
-    predicates.set(name, { range: rangeOf(node, sourceFile), refs: [] });
+    predicates.set(name, { node, range: rangeOf(node, sourceFile), refs: [] });
   }
   for (const [name, node] of declarations) {
     const predicate = predicates.get(name);
@@ -582,9 +658,11 @@ export function createFilterReader(sourceFile: ts.SourceFile): FilterReader | "t
     table,
     loopCall: (node) => filteredLoopCall(node, table),
     forStatement: (node) =>
-      forStatementFilter(node, table, (cond) => ({
-        line: lineOf(sourceFile, cond.getStart(sourceFile)),
-        ranges: [rangeOf(node.initializer ?? cond, sourceFile), rangeOf(cond, sourceFile)],
-      })),
+      forStatementFilter(node, table, (cond) =>
+        hitOf(lineOf(sourceFile, cond.getStart(sourceFile)), [
+          ...(node.initializer === undefined ? [] : [partOf(node.initializer, sourceFile)]),
+          partOf(cond, sourceFile),
+        ]),
+      ),
   };
 }

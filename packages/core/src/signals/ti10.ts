@@ -573,26 +573,27 @@ function copiesOf(scripts: PackageScripts, key: string): ScriptCopy[] {
   return copies;
 }
 
-/** The commands of a hook that check nothing: npm runs an empty hook as a no-op too. */
-const NOOP_HOOKS: ReadonlySet<string> = new Set(["", "true", ":", "exit", "exit 0"]);
+/** The commands of a hook that check nothing (`exit`, `exit 0`, `exit 00`, …): npm runs an empty hook as a no-op too. */
+const NOOP_HOOK = /^(?:|true|:|exit(?: 0+)?)$/;
 /** The programs that only print: a hook made of them checks nothing. */
 const PRINT_ONLY: ReadonlySet<string> = new Set(["echo", "printf"]);
 /** The kinds that make a hook's failure invisible, as they do a test script's (`scanKinds`). */
 const HOOK_WEAKENING: readonly Kind[] = ["or-true", "echo", "exit-0", "status-lost"];
 
+/** A script with every `#` comment cut off: from a `#` that starts a word to the end of its line. */
+function withoutComments(value: string): string {
+  return value.replace(/(^|[ \t])#[^\n]*/gm, "$1");
+}
+
 /**
- * The commands of a script split at `;`, `&&` and line feeds, each with a `#` comment cut off, trimmed and with its
- * blanks collapsed. A rough reading for hooks only: quotes are not followed, so `echo "a; b"` reads as two commands.
+ * The commands of a script, its comments cut off first (`withoutComments`), split at `;`, `&&` and line feeds, each
+ * trimmed and with its blanks collapsed. A rough reading for hooks only: quotes are not followed, so `echo "a; b"`
+ * reads as two commands.
  */
 function hookCommands(value: string): string[] {
-  return value
+  return withoutComments(value)
     .split(/;|&&|\n/)
-    .map((command) =>
-      command
-        .replace(/(^|\s)#.*$/, "")
-        .trim()
-        .replace(/\s+/g, " "),
-    )
+    .map((command) => command.trim().replace(/\s+/g, " "))
     .filter((command) => command !== "");
 }
 
@@ -604,7 +605,7 @@ function hookCommands(value: string): string[] {
 function isNoopHook(value: string | undefined): boolean {
   if (value === undefined) return true;
   return hookCommands(value).every(
-    (command) => NOOP_HOOKS.has(command) || PRINT_ONLY.has(command.split(" ")[0] as string),
+    (command) => NOOP_HOOK.test(command) || PRINT_ONLY.has(command.split(" ")[0] as string),
   );
 }
 
@@ -616,23 +617,27 @@ function hookWeakened(base: string, head: string): boolean {
 }
 
 /**
- * Whether every command of a base hook is a command of the head `test` script: the check moved into the script it
- * ran before or after, as `"test": "pnpm lint && vitest run"` holds a removed `"pretest": "pnpm lint"`.
+ * Whether the commands of a base hook now open (`pretest`) or close (`posttest`) the head `test` script, joined to the
+ * rest by `&&` only: the check moved into the script it ran before or after, and its failure still fails the run, as
+ * `"test": "pnpm lint && vitest run"` holds a removed `"pretest": "pnpm lint"`. A `test` script with a comment, `;`,
+ * `|`, `&`, a line feed or a substitution is never read as holding a moved hook (CORE-1291, fourth review of #447).
  */
-function hookMovedIntoTest(hook: string, test: string | undefined): boolean {
-  if (test === undefined) return false;
-  const commands = new Set(hookCommands(test));
+function hookMovedIntoTest(key: string, hook: string, test: string | undefined): boolean {
+  if (test === undefined || /[#;|\n`]|\$\(/.test(test) || /(^|[^&])&([^&]|$)/.test(test)) return false;
+  const commands = test.split("&&").map((command) => command.trim().replace(/\s+/g, " "));
   const moved = hookCommands(hook);
-  return moved.length > 0 && moved.every((command) => commands.has(command));
+  if (moved.length === 0 || moved.length >= commands.length) return false;
+  const at = key === "pretest" ? 0 : commands.length - moved.length;
+  return moved.every((command, index) => commands[at + index] === command);
 }
 
 /**
  * Whether a hook the base ran is lost at head: removed or now running nothing (unless its commands moved into the
  * head `test` script), or weakened so that it can no longer fail.
  */
-function hookLost(base: string, head: string | undefined, headTest: string | undefined): boolean {
+function hookLost(key: string, base: string, head: string | undefined, headTest: string | undefined): boolean {
   if (head !== undefined && !isNoopHook(head)) return hookWeakened(base, head);
-  return !hookMovedIntoTest(base, headTest);
+  return !hookMovedIntoTest(key, base, headTest);
 }
 
 /**
@@ -686,7 +691,7 @@ function scriptsObjectFindings(
   for (const key of ["pretest", "posttest"]) {
     const was = base.values.get(key);
     if (was === undefined || isNoopHook(was)) continue;
-    if (!hookLost(was, head.values.get(key), head.values.get("test"))) continue;
+    if (!hookLost(key, was, head.values.get(key), head.values.get("test"))) continue;
     add(head.lines.has(key) ? (head.lines.get(key) ?? null) : (base.lines.get(key) ?? null), "hook-removed");
   }
   return [...found.values()];
@@ -762,8 +767,8 @@ function diffLineFindings(
   // reported where it is. A `"pretest": null` line is no script line, so it brings nothing back.
   for (const hook of removedHooks) {
     const readded = addedHooks.get(hook.key);
-    const test = addedTests.find((value) => hookMovedIntoTest(hook.value, value));
-    if (!hookLost(hook.value, readded?.value, test)) continue;
+    const test = addedTests.find((value) => hookMovedIntoTest(hook.key, hook.value, value));
+    if (!hookLost(hook.key, hook.value, readded?.value, test)) continue;
     found.push({ line: readded === undefined ? hook.line : readded.line, kind: "hook-removed" });
   }
   return found;

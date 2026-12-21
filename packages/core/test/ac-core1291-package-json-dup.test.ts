@@ -220,6 +220,10 @@ describe("CORE-1291 third review of #447: a hook that can no longer fail, or tha
     "block-pretest-exit-comment",
     "block-pretest-echo-words",
     "block-pretest-or-true",
+    "block-pretest-moved-behind-comment",
+    "block-pretest-moved-behind-semicolon",
+    "block-pretest-true-comment",
+    "block-pretest-exit-00",
   ])("fixture %s: hook-removed blocks at the hook's line, from the sources and from the diff lines", (name) => {
     for (const diffOnly of [false, true]) {
       const signals = hookSignals(name, diffOnly);

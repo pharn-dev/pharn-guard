@@ -9,7 +9,8 @@ index 1111111..2222222 100644
 @@ -13 +11 @@ for (const r of rows.filter((x) => x.on)) {
 -    expect(r.on).toBe(true);
 +    expect(rows[0]?.on).toBe(true);
-@@ -15,0 +14,3 @@ for (const r of rows.filter((x) => x.on)) {
+@@ -15,0 +14,4 @@ for (const r of rows.filter((x) => x.on)) {
 +
 +for (const r of rows.filter((x) => x.on)) {
++  void r;
 +}

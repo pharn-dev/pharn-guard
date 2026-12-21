@@ -157,25 +157,37 @@ function unwrapParens(expr: ts.Expression): ts.Expression {
   return current;
 }
 
-/** A chain of `inner` links laid on top of `outer`: new links over `outer`, built once per pair. */
+/**
+ * A chain of `inner` links laid on top of `outer`: each inner link gets one stacked copy per `outer`, built from the
+ * stacked copy of its parent, so chains that share links share their copies and the whole costs one link per inner
+ * link (CORE-1291, fourth review of #447: a copy per chain grew with the cube of the nesting depth).
+ */
 function stackFilters(
   inner: FilterLink | null,
   outer: FilterLink,
-  memo: Map<FilterLink, Map<FilterLink | null, FilterLink>>,
+  memo: Map<FilterLink, Map<FilterLink, FilterLink>>,
 ): FilterLink {
   let byInner = memo.get(outer);
   if (byInner === undefined) {
     byInner = new Map();
     memo.set(outer, byInner);
   }
-  const known = byInner.get(inner);
-  if (known !== undefined) return known;
   const pending: FilterLink[] = [];
-  for (let at = inner; at !== null; at = at.up) pending.push(at);
-  let stacked = outer;
-  for (let i = pending.length - 1; i >= 0; i--) stacked = { hit: (pending[i] as FilterLink).hit, up: stacked };
-  byInner.set(inner, stacked);
-  return stacked;
+  let base: FilterLink = outer;
+  for (let at = inner; at !== null; at = at.up) {
+    const known = byInner.get(at);
+    if (known !== undefined) {
+      base = known;
+      break;
+    }
+    pending.push(at);
+  }
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const at = pending[i] as FilterLink;
+    base = { hit: at.hit, up: base };
+    byInner.set(at, base);
+  }
+  return base;
 }
 
 /** Whether any function of the chain is named only once in the file (by its own declaration). Each link is judged once. */
@@ -243,6 +255,10 @@ export function walkTestFile(
   const trails = new Map<BlockDraft, GuardTrail>();
   /** The innermost filters around the first call of each function name made inside a filtered loop or callback. */
   const calledFrom = new Map<string, FilterLink>();
+  /** Names called at least once outside every filtered loop: such a helper runs whatever the loops keep. */
+  const calledPlainly = new Set<string>();
+  /** How many functions of the file carry each name (`guardName`): a name declared twice is never followed. */
+  const declaredFunctions = new Map<string, number>();
 
   for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
     const { node, depth, owner } = entry;
@@ -281,7 +297,10 @@ export function walkTestFile(
     let trail = entry.trail;
     if (!entry.isCallback && ts.isFunctionLike(node)) {
       const name = guardName(node);
-      if (name !== null) trail = extend(trail, false, name);
+      if (name !== null) {
+        trail = extend(trail, false, name);
+        declaredFunctions.set(name, (declaredFunctions.get(name) ?? 0) + 1);
+      }
     }
     const ifStatement = ts.isIfStatement(node) ? node : null;
     // A `while` loop decides whether its body runs at all, as an `if` does (CORE-1291, second review of #447).
@@ -330,8 +349,17 @@ export function walkTestFile(
       // `for (const r of rows.filter(...)) register(r)` or `.forEach((r) => register(r))`: the same.
       const callee = unwrapParens(node.expression);
       const around = trail?.filters ?? null;
-      if (around !== null && ts.isIdentifier(callee) && !calledFrom.has(callee.text))
-        calledFrom.set(callee.text, around);
+      if (ts.isIdentifier(callee)) {
+        if (around === null) calledPlainly.add(callee.text);
+        else if (!calledFrom.has(callee.text)) calledFrom.set(callee.text, around);
+      }
+      // A function passed by name to any other call outside the filtered loops (`rows.forEach(reg)`) runs plainly too.
+      if (around === null && loopCall === null) {
+        for (const argument of node.arguments) {
+          const named = unwrapParens(argument);
+          if (ts.isIdentifier(named)) calledPlainly.add(named.text);
+        }
+      }
       const parent = node.parent;
       const calleeOfCall = parent !== undefined && ts.isCallExpression(parent) && parent.expression === node;
       const found = calleeOfCall
@@ -456,14 +484,14 @@ export function walkTestFile(
       });
     }
   }
-  const stacked = new Map<FilterLink, Map<FilterLink | null, FilterLink>>();
+  const stacked = new Map<FilterLink, Map<FilterLink, FilterLink>>();
   for (const [draft, trail] of trails) {
     // A block inside a named function that a filtered loop calls carries that loop's filters under its own.
     let link = trail.filters;
     for (let fn = trail.functions; fn !== null; fn = fn.up) {
       const caller = calledFrom.get(fn.name);
-      if (caller !== undefined) {
-        link = stackFilters(trail.filters, caller, stacked);
+      if (caller !== undefined && declaredFunctions.get(fn.name) === 1 && !calledPlainly.has(fn.name)) {
+        link = trail.filters === null ? caller : stackFilters(trail.filters, caller, stacked);
         break;
       }
     }

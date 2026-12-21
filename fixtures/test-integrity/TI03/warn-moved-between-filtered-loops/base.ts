@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 const fixtures = [{ name: "a.json", legacy: false }];
 const isJson = (f: { name: string }) => f.name.endsWith(".json");

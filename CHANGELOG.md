@@ -85,15 +85,22 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   another, a predicate edited up to four calls away, a test in a function a filtered loop calls by name, and an `if`
   added inside an existing `if` or `while` are; the tests of one loop share its filter data, so a file with many
   nested loops no longer costs memory per test (`filtered-forms/`, `unfiltered-forms/`, `warn-moved-between-filtered-loops/`,
-  `warn-predicate-two-hops/`, `warn-if-inside-existing-if/`, `pass-filter-predicate-comment/`).
+  `warn-predicate-two-hops/`, `warn-if-inside-existing-if/`, `pass-filter-predicate-comment/`). Each filter part is
+  compared by its own tokens with the filters around the same test at base, so an edit elsewhere on its line, a
+  renamed loop variable or a trailing comma gives nothing, while a spread filtered inside a ternary table or a filter
+  edited to read like another is reported; a helper also called outside the filtered loops, or declared twice, is not
+  followed; three more `flatMap` drop shapes are read; and a helper nested in filtered loops no longer costs memory with
+  the cube of the depth (`warn-spread-filter-in-ternary-branch/`, `warn-filter-edited-to-match-another/`,
+  `pass-helper-also-called-plainly/`, `pass-ternary-one-line-row-added/`).
 - TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json`, each against the base copy of
   the same role (the first, which `node --run` runs, and the last, which npm and pnpm run), so a weakening of either is
   not hidden behind the other, and TI11 declines to resolve scripts from a `package.json`
   with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses"). TI10 also
   reports a `pretest` or `posttest` that now runs nothing (`""`, `null`, `true;`, `exit`, `exit 0 # x`, `echo skipped`)
   or can no longer fail (`pnpm lint || true`) as removed, and no longer reports removing one that ran nothing or whose
-  commands moved into the `test` script (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`,
-  `pass-pretest-moved-into-test/`).
+  commands moved into the `test` script, joined by `&&` alone; a comment is cut off before a hook is read, so
+  `"test": "vitest run # && pnpm lint"` no longer reads as holding a removed `pretest`
+  (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`, `pass-pretest-moved-into-test/`).
 
 ## [0.17.0] - 2026-12-20
 

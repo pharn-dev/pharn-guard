@@ -653,18 +653,23 @@ Both readings give one finding per line, the stronger one kept.
   `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`, `.forEach`/`.map`/`.flatMap` on a
   `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or ternary `cond ? a : b` loop
   iterable or one on the left of `??` or `||`, an empty `.slice(a, b)` with literal bounds, a `.flatMap` whose
-  callback returns `[]` (an expression body, a branch of a conditional or a `return`; a callback too large to read
-  counts as one, while `x ?? []` and a `[]` used as data do not), `new Set`/`new Map` over a filtered table,
+  callback returns `[]` (an expression body, a branch of a conditional, a `return`, a `const` of the callback holding
+  one, or `a ?? []` / `a || []` whose `a` is a falsy literal, a `&&` or a conditional; a callback of more than 4,096
+  nodes counts as one, so an edit inside such a callback warns, while `x.cases ?? []` and a `[]` used as data do not), `new Set`/`new Map` over a filtered table,
   `new Array(0)` or `{ length: 0 }`, a `for` loop whose condition is constantly false, or a single-bound same-file
   `const` or `let` holding one; not `rows ?? []`) is a conditional skip too (CORE-1291), and so is a test inside a
   same-file function such a loop or callback calls by name (`.forEach(register)`, `.forEach((r) => register(r))`,
-  `for (...) register(r)`). It is not a guard: it is read like an added `skipIf` marker, so it is reported at an
+  `for (...) register(r)`), when that name is declared once in the file and nothing outside a filtered loop calls it or
+  passes it on. It is not a guard: it is read like an added `skipIf` marker, so it is reported at an
   added filter line around the test, the innermost first, or else at an added line that edits a filter: a line of
-  a multi-line `.filter(` call, a conditional's condition or a branch that is not an array literal, or the
-  declaration of a same-file predicate the filter names, directly or through up to four others it calls. An edit
-  counts only when the edited lines' tokens match no filter of the base file, so a comment, a layout change or a
-  re-indent gives nothing, and a row added to an array-literal branch of a ternary table gives nothing; any other
-  edit of a filter is reported, a widening one included, since the index cannot tell which way a predicate moved.
+  a multi-line `.filter(` call, a conditional's condition, a branch that is not an array literal or a spread inside
+  one that is, or the declaration of a same-file predicate the filter names, directly or through up to four others
+  it calls (sixteen declarations at most; an edit past them gives nothing). Each part is compared by its own tokens,
+  comments, layout and a trailing comma left out: with those of the filters around the same test at base for a test
+  that existed, with every filter of the base file for a new one. So a comment, a line break, a re-indent, an edit
+  elsewhere on the part's lines, a renamed loop variable and a row added to or taken from an array-literal branch of
+  a ternary table give nothing; any other edit of a part is reported, a widening one included, since the index
+  cannot tell which way a predicate moved.
   This holds for a test that existed and for a new one alike. A test that existed and now sits under a filter none of
   those around it at base has (moved into a filtered loop, or from one into another) is reported at its line. A new
   test added to a filtered loop the change left alone gives nothing, as one added to an existing `describe.skipIf`
@@ -672,12 +677,15 @@ Both readings give one finding per line, the stronger one kept.
   `skipIf` does. A filtered loop already at the merge base that the change leaves alone gives nothing, and it does
   not hide an `if` the test gains inside it. A test already skipped unconditionally at base gives nothing new for a
   filter added around it; one skipped conditionally (`skipIf`, an `if`) is still reported. A `while` loop around a
-  test is a guard, as an `if` is, and an `if` or `while` added around a test already under one is a guard it gains.
+  test is a guard, as an `if` is, and an `if` or `while` added around a test already under one is a guard it gains,
+  so splitting `if (a && b)` into two nested `if`s is reported though it changes nothing.
   Still missed: a name bound twice in the file (a parameter or a second declaration of the same name anywhere, which
   the single-bound rule refuses so that a shadowed name is never misread), a table reached through an object
   property (`cfg.rows`), a `.slice` or `Array.from({ length: n })` whose bounds are not literals, a `for` loop whose
-  bounds are not literals, a function reached other than by its own name (a method, a value stored or returned), a
-  predicate more than four calls away, an `if (...) continue;` inside a loop body, a filter hidden inside a helper
+  bounds are not literals, a function reached other than by its own name (a method, a value stored or returned) or
+  called from inside a block callback in the filtered loop (`describe(r.name, () => register(r))`), a predicate more
+  than four calls away, a test moved into a loop whose filter reads the same as the one around it at base but names
+  a different table in its scope, an `if (...) continue;` inside a loop body, a filter hidden inside a helper
   function or another file,
   "a function nobody calls" is judged within the file only, and by name: a function counts as
   called when its name appears anywhere else in the file (a call, a value passed on, a property or a variable of the
@@ -1498,11 +1506,13 @@ its text at `HEAD` are in the test sources and parse as JSON. A repeated `script
 copy by `node --run` and by its last by `JSON.parse`, npm and pnpm, so each copy of a head test script is compared with
 the base copy of the same role, first with first and last with last, and a copy in between with every base copy; a
 `pretest` or `posttest` is removed only when the last `scripts` object lost it, since `node --run` runs neither
-(CORE-1291), or when it now runs nothing (`""`, `null`, or only `true`, `:`, `exit`, `exit 0`, `echo` or `printf`
-commands, however spelled with `;`, `&&`, blanks or a `#` comment, the last copy of a repeated key included) or can no
-longer fail (it gained `|| true`, an `echo` or `exit 0` command, or a lost status, as a test script is read) while at
-base it ran something. A hook that ran nothing at base gives nothing when removed, and neither does one whose commands
-all moved into the `test` script (`"test": "pnpm lint && vitest run"`). A hook changed to another command that checks
+(CORE-1291), or when it now runs nothing (`""`, `null`, or only `true`, `:`, `exit`, `exit 0`, `exit 00`, `echo` or
+`printf` commands, however spelled with `;`, `&&`, blanks or a `#` comment, which is cut off before the value is split,
+the last copy of a repeated key included) or can no longer fail (it gained `|| true`, an `echo` or `exit 0` command,
+or a lost status, as a test script is read) while at base it ran something. A hook that ran nothing at base gives
+nothing when removed, and neither does one whose commands moved into the `test` script as its first commands
+(`pretest`) or its last (`posttest`), joined by `&&` alone (`"test": "pnpm lint && vitest run"`); a `test` script with a
+comment, `;`, `|`, `&`, a line feed or a substitution never counts as holding a moved hook. A hook changed to another command that checks
 something (`pnpm run lint`) is not read as removed, nor is one that now checks something else; quotes are not followed
 when a hook is split into commands, so `echo "a; b"` reads as two. Otherwise (no test sources, a side unavailable, a text
 dropped as too large, or text that is not JSON) it reads the added and removed lines of the diff, with no context lines

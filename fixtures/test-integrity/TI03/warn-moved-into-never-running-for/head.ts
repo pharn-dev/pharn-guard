@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 const rows = [{ name: "a", on: true }];
 
@@ -13,4 +13,5 @@ for (let i = 0; i < 0; i++) {
 }
 
 for (const r of rows.filter((x) => x.on)) {
+  void r;
 }

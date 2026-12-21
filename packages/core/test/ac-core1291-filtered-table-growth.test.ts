@@ -29,4 +29,28 @@ describe("the test index stays linear in a method chain whose calls each carry a
     );
     expect(growth.ratio, growth.detail).toBeLessThan(LIMIT);
   });
+
+  // CORE-1291, fourth review of #447: a helper holding `depth` nested filtered loops, called from `depth` nested
+  // filtered loops, gave every helper loop its own stacked copy of the caller's chain, so the cost grew with the cube
+  // of the depth; the copies are now shared link by link.
+  it("indexing a helper with 4N nested filtered loops called from 4N nested filtered loops stays near-linear", async () => {
+    const file = (depth: number) => {
+      const loops = (name: string) =>
+        Array.from({ length: depth }, (_, i) => `for (const ${name}${i} of [1].filter((x) => x > ${i})) {`).join("\n");
+      const inner = Array.from(
+        { length: depth },
+        (_, i) => `for (const b${i} of [1].filter((x) => x > ${i})) { it("t${i}", () => {});`,
+      ).join("\n");
+      return `function reg() {\n${inner}\n${"}".repeat(depth)}\n}\n${loops("a")}\nreg();\n${"}".repeat(depth)}\n`;
+    };
+    const small = file(100);
+    const large = file(400);
+    expect(indexTestFile("src/nested.test.ts", small).parsed).toBe(true);
+    expect(indexTestFile("src/nested.test.ts", large).parsed).toBe(true);
+    const growth = await measureGrowth(
+      () => indexTestFile("src/nested.test.ts", small),
+      () => indexTestFile("src/nested.test.ts", large),
+    );
+    expect(growth.ratio, growth.detail).toBeLessThan(LIMIT);
+  });
 });

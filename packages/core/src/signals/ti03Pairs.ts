@@ -1,5 +1,4 @@
 import type { DiffFile } from "../diff/unified.js";
-import { tokenText } from "../testIndex/filteredTable.js";
 import type { TestBlock, TestFilter } from "../testIndex/types.js";
 import type { TestSourceSide, TestSources } from "../testSources.js";
 import { type PythonSkipLine, parseJsTestCall, parsePythonSkip } from "./testLines.js";
@@ -390,18 +389,6 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     const at = lowerBound(lines, line);
     return at < lines.length && lines[at] === line;
   };
-  /** The token text (`tokenText`) of a line range of one side of a file, or null without text. */
-  const rangeTexts = new Map<string, string | null>();
-  const rangeText = (side: "base" | "head", path: string, [from, to]: readonly [number, number]): string | null => {
-    const key = `${side}\0${path}\0${from}\0${to}`;
-    let text = rangeTexts.get(key);
-    if (text === undefined) {
-      const lines = view(side, path).lines;
-      text = lines === null ? null : tokenText(lines.slice(from - 1, to).join("\n"));
-      rangeTexts.set(key, text);
-    }
-    return text;
-  };
   /** The blocks of each base file the pass has: its tests, its groups and the base tests of the judged pairs. */
   const baseBlocks = new Map<string, TestBlock[]>();
   const addBase = (path: string, blocks: readonly TestBlock[]) => {
@@ -414,38 +401,39 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     addBase(pair.basePath, [pair.base]);
   }
-  /** The token texts of every edit range of every filter of a base file, each filter read once. */
+  /** The part texts (`TestFilter.texts`) of the filters of some blocks, each filter read once. */
+  const filterTextsOf = (blocks: readonly TestBlock[]): Set<string> => {
+    const texts = new Set<string>();
+    const seen = new Set<TestFilter>();
+    for (const block of blocks) {
+      for (const filter of block.filters ?? []) {
+        if (seen.has(filter)) continue;
+        seen.add(filter);
+        for (const text of filter.texts) texts.add(text);
+      }
+    }
+    return texts;
+  };
   const baseFilterTexts = new Map<string, ReadonlySet<string>>();
-  const knownFilters = (path: string | undefined): ReadonlySet<string> => {
+  /** The part texts of every filter of a base file: what a new test's filters are compared with. */
+  const fileFilters = (path: string | undefined): ReadonlySet<string> => {
     if (path === undefined) return new Set();
     let known = baseFilterTexts.get(path);
     if (known === undefined) {
-      const texts = new Set<string>();
-      const seen = new Set<TestFilter>();
-      for (const block of baseBlocks.get(path) ?? []) {
-        for (const filter of block.filters ?? []) {
-          if (seen.has(filter)) continue;
-          seen.add(filter);
-          for (const range of filter.ranges) {
-            const text = rangeText("base", path, range);
-            if (text !== null) texts.add(text);
-          }
-        }
-      }
-      known = texts;
+      known = filterTextsOf(baseBlocks.get(path) ?? []);
       baseFilterTexts.set(path, known);
     }
     return known;
   };
   /**
    * The site of a filter the change added or edited around a head test, innermost first: a filter's line when it is
-   * added in an edited range, else the lowest added line of its edited ranges (`TestFilter.ranges`: a predicate line of
-   * a multi-line `.filter(` call, a same-file predicate the filter names). A range counts as edited when it holds an
-   * added line and its token text (`tokenText`) matches no filter range of the base file, so a comment, a layout change
-   * or a re-indent gives nothing (CORE-1291, third review of #447); without base text every added range counts.
+   * added in an edited part, else the lowest added line of its edited parts (`TestFilter.ranges`: the `.filter(...)`
+   * call, a conditional's condition, a same-file predicate the filter names). A part counts as edited when its lines
+   * hold an added line and its tokens (`TestFilter.texts`) are none of `known`: for a judged pair the parts of the
+   * filters around its base test, for a new test those of every filter of the base file. So a comment, a layout change,
+   * a re-indent or an edit elsewhere on the part's lines gives nothing (CORE-1291, third and fourth review of #447).
    */
-  const addedFilter = (path: string, basePath: string | undefined, chain: readonly TestBlock[]): number | null => {
-    const known = knownFilters(basePath);
+  const addedFilter = (path: string, known: ReadonlySet<string>, chain: readonly TestBlock[]): number | null => {
     const addedHere = added.get(path) ?? [];
     for (const block of chain) {
       const filters = block.filters ?? [];
@@ -453,30 +441,23 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
         const filter = filters[k] as TestFilter;
         let best: number | null = null;
         let lineEdited = false;
-        for (const range of filter.ranges) {
+        filter.ranges.forEach((range, index) => {
           const at = addedHere[lowerBound(addedHere, range[0])];
-          if (at === undefined || at > range[1]) continue;
-          const text = rangeText("head", path, range);
-          if (text !== null && known.has(text)) continue;
+          if (at === undefined || at > range[1]) return;
+          if (known.has(filter.texts[index] as string)) return;
           if (range[0] <= filter.line && filter.line <= range[1] && isAddedLine(path, filter.line)) lineEdited = true;
           if (best === null || at < best) best = at;
-        }
+        });
         if (lineEdited) return filter.line;
         if (best !== null) return best;
       }
     }
     return null;
   };
-  /** The token texts of the filters around a test (each filter's first range), or a key of its own without text. */
-  const filterKeys = (side: "base" | "head", path: string, chain: readonly TestBlock[]): string[] => {
+  /** The texts of the filters around a test (each filter's first part). */
+  const filterKeys = (chain: readonly TestBlock[]): string[] => {
     const keys: string[] = [];
-    for (const block of chain) {
-      for (const filter of block.filters ?? []) {
-        const range = filter.ranges[0];
-        const text = range === undefined ? null : rangeText(side, path, range);
-        keys.push(text ?? `\0${side}:${filter.line}`);
-      }
-    }
+    for (const block of chain) for (const filter of block.filters ?? []) keys.push(filter.texts[0] ?? "");
     return keys;
   };
   const judgedHeads = new Set<TestBlock>();
@@ -503,7 +484,7 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
       // as an added `skipIf` marker is read. A new test in a filtered loop the change left alone gives nothing, as a new
       // test in an existing `describe.skipIf` block does (second review of #447).
       if (judgedHeads.has(test) || effective(headView, test) === UNCONDITIONAL) continue;
-      const site = addedFilter(file.headPath, file.basePath, chainOf(headView, test));
+      const site = addedFilter(file.headPath, fileFilters(file.basePath), chainOf(headView, test));
       if (site !== null) findings.push({ path: file.headPath, line: site, category: "conditional" });
     }
   }
@@ -523,9 +504,10 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     const was = effective(baseView, pair.base);
     if (now === UNCONDITIONAL || was === UNCONDITIONAL || reportedPairs.has(pair.head)) continue;
     const chain = chainOf(headView, pair.head);
-    let line = addedFilter(pair.headPath, pair.basePath, chain);
-    const baseKeys = new Set(filterKeys("base", pair.basePath, chainOf(baseView, pair.base)));
-    if (line === null && filterKeys("head", pair.headPath, chain).some((key) => !baseKeys.has(key))) {
+    const baseChain = chainOf(baseView, pair.base);
+    let line = addedFilter(pair.headPath, filterTextsOf(baseChain), chain);
+    const baseKeys = new Set(filterKeys(baseChain));
+    if (line === null && filterKeys(chain).some((key) => !baseKeys.has(key))) {
       // The test's line, or its innermost carrier's when only that is added; when git kept the test's lines as context
       // and moved the loops' braces around them instead, still the test's line, as `siteOf` falls back to it.
       const carrier = chain.find((block) => block.filteredLoops !== undefined);

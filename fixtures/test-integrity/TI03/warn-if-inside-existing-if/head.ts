@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 if (process.env.SLOW) {
   if (process.env.NEVER) {

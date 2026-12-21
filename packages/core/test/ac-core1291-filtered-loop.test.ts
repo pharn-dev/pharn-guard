@@ -480,11 +480,13 @@ describe("CORE-1291 third review of #447: filter edits, moves between loops, nes
   };
 
   it.each([
-    ["warn-moved-between-filtered-loops", 15],
+    ["warn-moved-between-filtered-loops", 16],
     ["warn-moved-into-never-running-for", 10],
     ["warn-predicate-two-hops", 6],
     ["warn-if-inside-existing-while", 5],
     ["warn-if-inside-existing-if", 5],
+    ["warn-spread-filter-in-ternary-branch", 7],
+    ["warn-filter-edited-to-match-another", 11],
   ])("fixture %s: a conditional skip at line %i", (name, line) => {
     const signals = ti03FromFixture(name);
     expect(signals).toHaveLength(1);
@@ -493,12 +495,17 @@ describe("CORE-1291 third review of #447: filter edits, moves between loops, nes
     expect(signals[0]?.detail).toBe(CONDITIONAL_DETAIL);
   });
 
-  it.each(["pass-filter-predicate-comment", "pass-ternary-table-row-added", "pass-filtered-loop-reindented"])(
-    "fixture %s: an edit that leaves the filter's tokens alone, or only adds rows, gives no TI03 finding",
-    (name) => {
-      expect(ti03FromFixture(name)).toEqual([]);
-    },
-  );
+  it.each([
+    "pass-filter-predicate-comment",
+    "pass-ternary-table-row-added",
+    "pass-filtered-loop-reindented",
+    "pass-helper-also-called-plainly",
+    "pass-ternary-one-line-row-added",
+    "pass-filter-broken-with-trailing-comma",
+    "pass-one-line-loop-test-edited",
+  ])("fixture %s: an edit that leaves the filter's tokens alone, or only adds rows, gives no TI03 finding", (name) => {
+    expect(ti03FromFixture(name)).toEqual([]);
+  });
 
   it("the tests of one filtered loop share its filter arrays instead of copying them", () => {
     const head = [
