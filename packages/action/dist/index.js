@@ -27446,10 +27446,12 @@ var EXPECT_OPEN = ["expect", "("].join("");
 var ASSERT_EQUAL_OPEN = ["assertEqual", "("].join("");
 var ASSERT_IS_OPEN = ["assertIs", "("].join("");
 var ASSERT_EQUALS_OPEN = ["assertEquals", "("].join("");
-var JS_ASSERT_OPENS = ["strictEqual", "deepStrictEqual", "equal", "deepEqual"].map(
-  (m) => ["assert", ".", m, "("].join("")
-);
+var jsAssertOpen = (method) => ["assert", ".", method, "("].join("");
+var JS_ASSERT_IDENTITY_OPENS = ["strictEqual", "equal"].map(jsAssertOpen);
+var JS_ASSERT_VALUE_OPENS = ["deepStrictEqual", "deepEqual"].map(jsAssertOpen);
+var JS_ASSERT_OPENS = [...JS_ASSERT_IDENTITY_OPENS, ...JS_ASSERT_VALUE_OPENS];
 var JS_MATCHERS = [".toBe(", ".toEqual(", ".toStrictEqual(", ".to.equal(", ".to.eql(", ".to.deep.equal("];
+var JS_IDENTITY_MATCHERS = /* @__PURE__ */ new Set([".toBe(", ".to.equal("]);
 var SELF_COMPARISON_TAIL_TRIGGERS = [
   {
     files: "test",
@@ -27469,120 +27471,456 @@ var SELF_COMPARISON_TAIL_TRIGGERS = [
 ];
 var JS_LITERALS = /* @__PURE__ */ new Set(["true", "false", "null", "undefined"]);
 var PY_LITERALS = /* @__PURE__ */ new Set(["True", "False", "None"]);
-var isDigit = (c) => c >= "0" && c <= "9";
-function isWordStart2(c, language) {
-  if (c === "$") return language === "jsts";
-  return isWordChar(c) && !isDigit(c);
+var REFUSED_OPS = /* @__PURE__ */ new Set([
+  "++",
+  "--",
+  ":=",
+  "=",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "%=",
+  "**=",
+  "&&=",
+  "||=",
+  "??=",
+  "&=",
+  "|=",
+  "^=",
+  "<<=",
+  ">>=",
+  ">>>="
+]);
+var REFUSED_WORDS_JS = /* @__PURE__ */ new Set(["delete", "yield"]);
+var REFUSED_WORDS_PY = /* @__PURE__ */ new Set(["yield", "lambda"]);
+var MULTI_OPS_LIST = [
+  "===",
+  "!==",
+  ">>>=",
+  "<<=",
+  ">>=",
+  "**=",
+  "&&=",
+  "||=",
+  "??=",
+  "==",
+  "!=",
+  "<=",
+  ">=",
+  "=>",
+  "?.",
+  "++",
+  "--",
+  ":=",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "%=",
+  "&=",
+  "|=",
+  "^=",
+  "**",
+  "//",
+  "&&",
+  "||",
+  "??"
+];
+var MULTI_OPS_BY_LENGTH = [4, 3, 2].map(
+  (n) => [n, new Set(MULTI_OPS_LIST.filter((op) => op.length === n))]
+);
+var MULTI_OP_FIRST = new Set(MULTI_OPS_LIST.map((op) => op.charAt(0)));
+function multiOpAt(raw, i) {
+  if (!MULTI_OP_FIRST.has(raw.charAt(i))) return void 0;
+  for (const [n, ops] of MULTI_OPS_BY_LENGTH) {
+    const slice = raw.slice(i, i + n);
+    if (ops.has(slice)) return slice;
+  }
+  return void 0;
 }
-function refused(text) {
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charAt(i);
-    if (c === "(" || c === "`") return true;
-    if ((c === "+" || c === "-") && text.charAt(i + 1) === c) return true;
-    if (isWordChar(c) && (i === 0 || !isWordChar(text.charAt(i - 1)))) {
-      const end = wordEnd(text, i);
-      const word = text.slice(i, end);
-      if (word === "await" || word === "new") return true;
-      i = end - 1;
+var NO_OPERAND = (end) => ({ end, raw: null });
+function sameOperands(first, second, language, identity) {
+  const a = canonicalFallbackKey(first, language);
+  if (a === null) return false;
+  const b = canonicalFallbackKey(second, language);
+  if (b === null || a.key !== b.key) return false;
+  return !(identity && (a.fresh || b.fresh));
+}
+var isDigit = (c) => c >= "0" && c <= "9";
+function hasInRange(sorted, low, high) {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo <= hi) {
+    const mid = lo + hi >>> 1;
+    const val = sorted[mid];
+    if (val < low) lo = mid + 1;
+    else if (val > high) hi = mid - 1;
+    else return true;
+  }
+  return false;
+}
+function newSelfComparisonLines(base, head, file) {
+  if (head.length === 0) return [];
+  const baseCounts = /* @__PURE__ */ new Map();
+  for (const record2 of base) baseCounts.set(record2.key, (baseCounts.get(record2.key) ?? 0) + 1);
+  const byKey = /* @__PURE__ */ new Map();
+  for (const record2 of head) {
+    const list = byKey.get(record2.key);
+    if (list === void 0) byKey.set(record2.key, [record2]);
+    else list.push(record2);
+  }
+  const addedSet = /* @__PURE__ */ new Set();
+  for (const hunk of file.hunks ?? []) {
+    for (const entry of hunk.added) addedSet.add(entry.line);
+  }
+  const addedSorted = [...addedSet].sort((a, b) => a - b);
+  const lines = /* @__PURE__ */ new Set();
+  for (const [key, records] of byKey) {
+    const excess = records.length - (baseCounts.get(key) ?? 0);
+    if (excess <= 0) continue;
+    const ranked = [...records].sort(
+      (a, b) => Number(hasInRange(addedSorted, b.line, b.endLine)) - Number(hasInRange(addedSorted, a.line, a.endLine)) || a.line - b.line
+    );
+    for (const record2 of ranked.slice(0, excess)) lines.add(record2.line);
+  }
+  return [...lines].sort((a, b) => a - b);
+}
+function tokenizeOperand(raw, language) {
+  const tokens2 = [];
+  const refusedWords = language === "jsts" ? REFUSED_WORDS_JS : REFUSED_WORDS_PY;
+  let depth = 0;
+  let i = 0;
+  while (i < raw.length) {
+    const c = raw.charAt(i);
+    if (isBlank(c)) {
+      i++;
+      continue;
+    }
+    if (language === "jsts" && c === "/" && raw.charAt(i + 1) === "*") {
+      const close = raw.indexOf("*/", i + 2);
+      if (close === -1) return null;
+      i = close + 2;
+      continue;
+    }
+    if (language === "jsts" && c === "/" && raw.charAt(i + 1) === "/") break;
+    if (language === "python" && c === "#") break;
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < raw.length) {
+        const ch = raw.charAt(j);
+        if (ch === "\\") {
+          j += 2;
+          continue;
+        }
+        if (ch === c) break;
+        j++;
+      }
+      if (j >= raw.length) return null;
+      const inner = raw.slice(i + 1, j);
+      tokens2.push({ kind: "str", text: JSON.stringify(inner) });
+      i = j + 1;
+      continue;
+    }
+    if (c === "`") return null;
+    if (isDigit(c)) {
+      let j = i;
+      while (j < raw.length && (isWordChar(raw.charAt(j)) || raw.charAt(j) === ".")) j++;
+      const text = raw.slice(i, j).replace(/_/g, "");
+      const num = Number(text);
+      tokens2.push({ kind: "num", text: Number.isFinite(num) ? String(num) : text });
+      i = j;
+      continue;
+    }
+    if (isWordChar(c)) {
+      const end = wordEnd(raw, i);
+      const word = raw.slice(i, end);
+      if (refusedWords.has(word)) return null;
+      tokens2.push({ kind: "word", text: word });
+      i = end;
+      continue;
+    }
+    const multi = multiOpAt(raw, i);
+    if (multi !== void 0) {
+      if (REFUSED_OPS.has(multi)) return null;
+      tokens2.push({ kind: "punct", text: multi });
+      i += multi.length;
+      continue;
+    }
+    if (c === "=" && language === "python" && depth > 0) {
+      tokens2.push({ kind: "punct", text: c });
+      i++;
+      continue;
+    }
+    if (REFUSED_OPS.has(c)) return null;
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
+    tokens2.push({ kind: "punct", text: c });
+    i++;
+  }
+  return tokens2;
+}
+function canBeCalleeEnd(prev) {
+  if (prev === void 0) return false;
+  if (prev.kind === "word") return prev.text !== "return" && prev.text !== "typeof" && prev.text !== "await";
+  return prev.kind === "punct" && (prev.text === ")" || prev.text === "]" || prev.text === "}" || prev.text === "?.");
+}
+var OPEN_BRACKETS = { "(": ")", "[": "]", "{": "}" };
+var CLOSE_BRACKETS = /* @__PURE__ */ new Set([")", "]", "}"]);
+var OPERATOR_WORDS_JS = /* @__PURE__ */ new Set([
+  "typeof",
+  "void",
+  "delete",
+  "await",
+  "new",
+  "in",
+  "instanceof",
+  "yield"
+]);
+var OPERATOR_WORDS_PY = /* @__PURE__ */ new Set([
+  "not",
+  "and",
+  "or",
+  "in",
+  "is",
+  "if",
+  "else",
+  "lambda",
+  "await"
+]);
+var isPunct = (tok, text) => tok !== void 0 && tok.kind === "punct" && tok.text === text;
+function matchBrackets(tokens2) {
+  const partner = new Array(tokens2.length).fill(-1);
+  const opens = [];
+  for (let i = 0; i < tokens2.length; i++) {
+    const tok = tokens2[i];
+    if (tok.kind !== "punct") continue;
+    if (OPEN_BRACKETS[tok.text] !== void 0) opens.push(i);
+    else if (CLOSE_BRACKETS.has(tok.text)) {
+      const open3 = opens.pop();
+      if (open3 === void 0 || OPEN_BRACKETS[tokens2[open3].text] !== tok.text) return null;
+      partner[open3] = i;
+      partner[i] = open3;
+    }
+  }
+  return opens.length > 0 ? null : partner;
+}
+function isSinglePrimary(tokens2, partner, from, to, language) {
+  const operatorWords = language === "jsts" ? OPERATOR_WORDS_JS : OPERATOR_WORDS_PY;
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens2[k];
+    if (tok.kind === "punct") {
+      if (OPEN_BRACKETS[tok.text] !== void 0) {
+        k = partner[k];
+        continue;
+      }
+      if (tok.text !== "." && tok.text !== "?.") return false;
+    } else if (tok.kind === "word" && operatorWords.has(tok.text)) {
+      return false;
+    }
+  }
+  return true;
+}
+function hasOwnComma(tokens2, partner, from, to) {
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens2[k];
+    if (tok.kind === "punct" && OPEN_BRACKETS[tok.text] !== void 0) k = partner[k];
+    else if (isPunct(tok, ",")) return true;
+  }
+  return false;
+}
+function stripGroupingParens(tokens2, language) {
+  const partner = matchBrackets(tokens2);
+  if (partner === null) return null;
+  let lo = 0;
+  let hi = tokens2.length - 1;
+  while (lo < hi && isPunct(tokens2[lo], "(") && partner[lo] === hi && !(language === "python" && hasOwnComma(tokens2, partner, lo, hi))) {
+    lo++;
+    hi--;
+  }
+  const drop = new Array(tokens2.length).fill(false);
+  for (let i = lo; i <= hi; i++) {
+    if (!isPunct(tokens2[i], "(")) continue;
+    const close = partner[i];
+    if (close - i <= 1) continue;
+    if (i > lo && canBeCalleeEnd(tokens2[i - 1])) continue;
+    if (language === "python" && hasOwnComma(tokens2, partner, i, close)) continue;
+    if (!isSinglePrimary(tokens2, partner, i, close, language)) continue;
+    drop[i] = true;
+    drop[close] = true;
+  }
+  const out = [];
+  for (let i = lo; i <= hi; i++) if (!drop[i]) out.push(tokens2[i]);
+  return out;
+}
+function holdsFreshTokens(tokens2, language) {
+  if (language === "jsts") {
+    for (let i2 = 0; i2 < tokens2.length; i2++) {
+      const tok = tokens2[i2];
+      const prev = tokens2[i2 - 1];
+      if (tok.kind === "word" && (tok.text === "new" || tok.text === "function" || tok.text === "class")) return true;
+      if (tok.kind !== "punct") continue;
+      if (tok.text === "=>" || tok.text === "{") return true;
+      if (tok.text === "(" && canBeCalleeEnd(prev)) return true;
+      if (tok.text === "[" && !canBeCalleeEnd(prev)) return true;
+    }
+    return false;
+  }
+  if (tokens2[0]?.kind !== "word") return true;
+  let i = 1;
+  while (i < tokens2.length) {
+    const tok = tokens2[i];
+    if (isPunct(tok, ".") && tokens2[i + 1]?.kind === "word") {
+      i += 2;
+    } else if (isPunct(tok, "[") && tokens2[i + 1]?.kind !== "punct" && isPunct(tokens2[i + 2], "]")) {
+      i += 3;
+    } else {
+      return true;
     }
   }
   return false;
 }
-function readIndex(text, open3, language) {
-  const first = skipBlanks(text, open3 + 1);
-  const c = text.charAt(first);
-  let keyEnd;
-  let key;
-  if (isDigit(c)) {
-    keyEnd = first;
-    while (isDigit(text.charAt(keyEnd))) keyEnd++;
-    key = text.slice(first, keyEnd);
-  } else if (isWordStart2(c, language)) {
-    keyEnd = wordEnd(text, first);
-    key = text.slice(first, keyEnd);
-  } else if (c === '"' || c === "'") {
-    const close = text.indexOf(c, first + 1);
-    if (close === -1) return { fail: text.length };
-    keyEnd = close + 1;
-    key = text.slice(first, keyEnd);
-    if (key.includes("\\")) return { fail: keyEnd };
-  } else {
-    return { fail: first };
+function isBareScalarTokens(tokens2, language) {
+  const literals = language === "jsts" ? JS_LITERALS : PY_LITERALS;
+  if (tokens2.length === 1) {
+    const only = tokens2[0];
+    return only.kind === "num" || only.kind === "str" || only.kind === "word" && literals.has(only.text);
   }
-  const closeAt = skipBlanks(text, keyEnd);
-  if (text.charAt(closeAt) !== "]") return { fail: closeAt };
-  return { next: closeAt + 1, key: `[${key}]` };
+  if (tokens2.length === 2) {
+    const first = tokens2[0];
+    const second = tokens2[1];
+    return first.kind === "punct" && (first.text === "-" || first.text === "+") && second.kind === "num";
+  }
+  return false;
 }
-function readOperand(text, from, language) {
+function canonicalFallbackKey(raw, language) {
+  const tokenized = tokenizeOperand(raw, language);
+  if (tokenized === null || tokenized.length === 0) return null;
+  const stripped = stripGroupingParens(tokenized, language);
+  if (stripped === null || stripped.length === 0 || isBareScalarTokens(stripped, language)) return null;
+  let out = "";
+  for (let i = 0; i < stripped.length; i++) {
+    const tok = stripped[i];
+    const prev = stripped[i - 1];
+    if (prev !== void 0 && prev.kind === "word" && (tok.kind === "word" || tok.kind === "num")) {
+      out += " ";
+    }
+    out += tok.text;
+  }
+  return { key: out, fresh: holdsFreshTokens(stripped, language) };
+}
+function scanOperand(text, from, language, stops, stopAtPyOp = false) {
   const start = skipBlanks(text, from);
-  if (!isWordStart2(text.charAt(start), language)) return { end: start, key: null };
-  const rootEnd = wordEnd(text, start);
-  const root = text.slice(start, rootEnd);
-  if ((language === "jsts" ? JS_LITERALS : PY_LITERALS).has(root)) return { end: rootEnd, key: null };
-  const parts = [root];
-  let j = rootEnd;
-  for (; ; ) {
-    const k = skipBlanks(text, j);
-    const c = text.charAt(k);
-    if (c === "." || language === "jsts" && c === "?" && text.charAt(k + 1) === ".") {
-      const dots = c === "." ? 1 : 2;
-      const m = skipBlanks(text, k + dots);
-      if (!isWordStart2(text.charAt(m), language)) break;
-      const e = wordEnd(text, m);
-      parts.push(c === "." ? "." : "?.", text.slice(m, e));
-      j = e;
-    } else if (c === "[") {
-      const link2 = readIndex(text, k, language);
-      if ("fail" in link2) return { end: Math.max(link2.fail, j), key: null };
-      parts.push(link2.key);
-      j = link2.next;
-    } else break;
+  let i = start;
+  let depth = 0;
+  let quote = "";
+  while (i < text.length) {
+    const c = text.charAt(i);
+    if (quote !== "") {
+      if (c === "\\") i += 2;
+      else {
+        if (c === quote) quote = "";
+        i++;
+      }
+      continue;
+    }
+    if (language === "jsts" && c === "/" && text.charAt(i + 1) === "*") {
+      const close = text.indexOf("*/", i + 2);
+      if (close === -1) return NO_OPERAND(text.length);
+      i = close + 2;
+      continue;
+    }
+    if (language === "jsts" && c === "/" && text.charAt(i + 1) === "/") break;
+    if (language === "python" && c === "#") break;
+    if (c === '"' || c === "'") {
+      quote = c;
+      i++;
+      continue;
+    }
+    if (c === "`") return NO_OPERAND(i + 1);
+    if (c === "(" || c === "[" || c === "{") {
+      depth++;
+      i++;
+      continue;
+    }
+    if (c === ")" || c === "]" || c === "}") {
+      if (depth === 0) {
+        if (stops.has(c)) break;
+        return NO_OPERAND(i);
+      }
+      depth--;
+      i++;
+      continue;
+    }
+    if (depth === 0) {
+      if (stops.has(c)) break;
+      if (stopAtPyOp) {
+        if (c === "=" && text.charAt(i + 1) === "=" && text.charAt(i + 2) !== "=") break;
+        if (c === "i" && text.charAt(i + 1) === "s" && isBlank(text.charAt(i + 2)) && i > start && isBlank(text.charAt(i - 1))) {
+          break;
+        }
+      }
+    }
+    i++;
   }
-  if (refused(text.slice(start, j))) return { end: j, key: null };
-  return { end: j, key: parts.join("") };
+  if (quote !== "" || depth !== 0) return NO_OPERAND(i);
+  const raw = text.slice(start, i).trim();
+  return raw === "" ? NO_OPERAND(i) : { end: i, raw };
 }
+var STOP_CLOSE = /* @__PURE__ */ new Set([")"]);
+var STOP_COMMA_OR_CLOSE = /* @__PURE__ */ new Set([",", ")"]);
+var STOP_COMMA = /* @__PURE__ */ new Set([","]);
+var STOP_PY_END = /* @__PURE__ */ new Set([",", "#"]);
 function jsAttempt(text, from) {
-  const first = readOperand(text, from, "jsts");
-  if (first.key === null) return { hit: false, end: first.end };
+  const first = scanOperand(text, from, "jsts", STOP_CLOSE);
+  if (first.raw === null) return false;
   let k = skipBlanks(text, first.end);
-  if (text.charAt(k) !== ")") return { hit: false, end: k };
+  if (text.charAt(k) !== ")") return false;
   k++;
   const matcher = JS_MATCHERS.find((m) => text.startsWith(m, k));
-  if (matcher === void 0) return { hit: false, end: k };
-  const second = readOperand(text, k + matcher.length, "jsts");
-  if (second.key === null) return { hit: false, end: second.end };
+  if (matcher === void 0) return false;
+  const second = scanOperand(text, k + matcher.length, "jsts", STOP_CLOSE);
+  if (second.raw === null) return false;
   k = skipBlanks(text, second.end);
-  if (text.charAt(k) !== ")") return { hit: false, end: k };
-  return { hit: first.key === second.key, end: k + 1 };
+  if (text.charAt(k) !== ")") return false;
+  return sameOperands(first.raw, second.raw, "jsts", JS_IDENTITY_MATCHERS.has(matcher));
 }
-function pairAttempt(language) {
+function pairAttempt(language, identity) {
   return (text, from) => {
-    const first = readOperand(text, from, language);
-    if (first.key === null) return { hit: false, end: first.end };
+    const first = scanOperand(text, from, language, STOP_COMMA);
+    if (first.raw === null) return false;
     let k = skipBlanks(text, first.end);
-    if (text.charAt(k) !== ",") return { hit: false, end: k };
-    const second = readOperand(text, k + 1, language);
-    if (second.key === null) return { hit: false, end: second.end };
+    if (text.charAt(k) !== ",") return false;
+    const second = scanOperand(text, k + 1, language, STOP_COMMA_OR_CLOSE);
+    if (second.raw === null) return false;
     k = skipBlanks(text, second.end);
     const after = text.charAt(k);
-    return { hit: first.key === second.key && (after === ")" || after === ","), end: k + 1 };
+    if (after !== ")" && after !== ",") return false;
+    return sameOperands(first.raw, second.raw, language, identity);
   };
 }
-var jsPairAttempt = pairAttempt("jsts");
-var pythonPairAttempt = pairAttempt("python");
+var jsIdentityPairAttempt = pairAttempt("jsts", true);
+var jsValuePairAttempt = pairAttempt("jsts", false);
+var pythonValuePairAttempt = pairAttempt("python", false);
+var pythonIdentityPairAttempt = pairAttempt("python", true);
 function openerHit(text, opener, attempt2) {
   const length = opener.length;
-  let pos = 0;
-  while (pos < text.length) {
-    const i = text.indexOf(opener, pos);
-    if (i === -1) return false;
-    let end = i + length;
-    if (i === 0 || !isWordChar(text.charAt(i - 1))) {
-      const result = attempt2(text, i + length);
-      if (result.hit) return true;
-      end = Math.max(end, result.end);
+  const firstChar = opener.charAt(0);
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
+    if (quote !== "") {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+      continue;
     }
-    pos = Math.max(i + 1, end - (length - 1));
+    if (c === '"' || c === "'" || c === "`") {
+      quote = c;
+      continue;
+    }
+    if (c === firstChar && text.startsWith(opener, i) && (i === 0 || !isWordChar(text.charAt(i - 1)))) {
+      if (attempt2(text, i + length)) return true;
+    }
   }
   return false;
 }
@@ -27590,10 +27928,11 @@ function pythonAssertHit(text) {
   const at = skipBlanks(text, 0);
   const wordAt2 = at + ASSERT_WORD.length;
   if (!text.startsWith(ASSERT_WORD, at) || !isBlank(text.charAt(wordAt2))) return false;
-  const first = readOperand(text, wordAt2, "python");
-  if (first.key === null) return false;
+  const first = scanOperand(text, wordAt2, "python", STOP_PY_END, true);
+  if (first.raw === null) return false;
   const k = skipBlanks(text, first.end);
   let operandsAt;
+  let identity = false;
   if (text.startsWith("==", k)) {
     if (text.charAt(k + 2) === "=") return false;
     operandsAt = k + 2;
@@ -27601,22 +27940,23 @@ function pythonAssertHit(text) {
     const next = skipBlanks(text, k + 2);
     if (text.slice(next, wordEnd(text, next)) === "not") return false;
     operandsAt = k + 2;
+    identity = true;
   } else {
     return false;
   }
-  const second = readOperand(text, operandsAt, "python");
-  if (second.key === null || second.key !== first.key) return false;
+  const second = scanOperand(text, operandsAt, "python", STOP_PY_END);
+  if (second.raw === null) return false;
   const end = skipBlanks(text, second.end);
-  if (end >= text.length) return true;
   const after = text.charAt(end);
-  return after === "," || after === "#";
+  if (end < text.length && after !== "," && after !== "#") return false;
+  return sameOperands(first.raw, second.raw, "python", identity);
 }
 function isSelfComparison(entry, language) {
   const text = entry.text.length > MAX_LINE ? entry.text.slice(0, MAX_LINE) : entry.text;
   if (language === "jsts") {
-    return openerHit(text, EXPECT_OPEN, jsAttempt) || JS_ASSERT_OPENS.some((opener) => openerHit(text, opener, jsPairAttempt));
+    return openerHit(text, EXPECT_OPEN, jsAttempt) || JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt)) || JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt));
   }
-  return pythonAssertHit(text) || openerHit(text, ASSERT_EQUAL_OPEN, pythonPairAttempt) || openerHit(text, ASSERT_IS_OPEN, pythonPairAttempt) || openerHit(text, ASSERT_EQUALS_OPEN, pythonPairAttempt);
+  return pythonAssertHit(text) || openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt) || openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt) || openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt);
 }
 var WHITE_SPACE = /\s/;
 function withoutWhiteSpace(text) {
@@ -36398,7 +36738,7 @@ function pipLines(text) {
   if (parts.length > 0) finish3();
   return lines;
 }
-function readIndex2(url, line, into) {
+function readIndex(url, line, into) {
   const allowed = isAllowedRegistryUrl(url, REGISTRY_HOSTS.pypi);
   into.indexes.push({ url, line, allowed, ...VARIABLE.test(url) ? { variable: true } : {} });
 }
@@ -36435,7 +36775,7 @@ function readAsPip(text, onlyIncludes = false) {
     if (t.startsWith("-")) {
       const read2 = optionLine(t);
       if (read2 === null) return null;
-      for (const url of read2.indexes) readIndex2(url, line, into);
+      for (const url of read2.indexes) readIndex(url, line, into);
       for (const { file, of } of read2.includes) readInclude(file, of, line, into);
       if (onlyIncludes) continue;
       for (const editable of read2.editables) readRequirement(editable, line, into, true);
@@ -36564,7 +36904,7 @@ function readAsUv(text, onlyIncludes = false) {
     if (links || eat("-i") || eat("--index-url") || eat("--extra-index-url")) {
       const url = lineValue();
       if (url === null || url === "" && !links) return false;
-      readIndex2(url, first, into);
+      readIndex(url, first, into);
       return true;
     }
     if (eatOption("--no-index") || eat("--require-hashes")) return true;
@@ -46151,6 +46491,401 @@ function importSpecifier(node) {
   }
 }
 
+// ../core/src/testIndex/selfComparison.ts
+var MAX_SELF_COMPARISON_NODES = 256;
+var MAX_SELF_COMPARISON_RECORDS = 1e3;
+var EXPECT_IDENTITY_CHAINS = /* @__PURE__ */ new Set(["toBe", "to.equal", "to.equals", "to.eq", "to.be.equal"]);
+var EXPECT_VALUE_CHAINS = /* @__PURE__ */ new Set([
+  "toEqual",
+  "toStrictEqual",
+  "toBeCloseTo",
+  "to.eql",
+  "to.deep.equal",
+  "to.deep.equals",
+  "to.deep.eql",
+  "to.be.eql"
+]);
+var ASSERT_IDENTITY_METHODS = /* @__PURE__ */ new Set(["strictEqual", "equal"]);
+var ASSERT_VALUE_METHODS = /* @__PURE__ */ new Set(["deepStrictEqual", "deepEqual"]);
+function hashKey(kind, canonical) {
+  const payload = `${kind}\0${canonical}`;
+  return `${fnv1a32Hex(payload)}${fnv1a32Hex(`#${payload}`)}`;
+}
+function unwrapNode(node) {
+  let current = node;
+  for (; ; ) {
+    if (ts.isParenthesizedExpression(current) || ts.isNonNullExpression(current) || ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isTypeAssertionExpression(current)) {
+      current = current.expression;
+    } else {
+      return current;
+    }
+  }
+}
+function unwrap2(expression) {
+  return unwrapNode(expression);
+}
+function isBareScalarLiteral(expression) {
+  switch (expression.kind) {
+    case ts.SyntaxKind.NumericLiteral:
+    case ts.SyntaxKind.BigIntLiteral:
+    case ts.SyntaxKind.StringLiteral:
+    case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
+    case ts.SyntaxKind.RegularExpressionLiteral:
+    case ts.SyntaxKind.TrueKeyword:
+    case ts.SyntaxKind.FalseKeyword:
+    case ts.SyntaxKind.NullKeyword:
+      return true;
+    case ts.SyntaxKind.Identifier:
+      return expression.text === "undefined";
+    case ts.SyntaxKind.PrefixUnaryExpression: {
+      const unary = expression;
+      if (unary.operator !== ts.SyntaxKind.PlusToken && unary.operator !== ts.SyntaxKind.MinusToken) return false;
+      const inner = unwrap2(unary.operand);
+      return inner.kind === ts.SyntaxKind.NumericLiteral || inner.kind === ts.SyntaxKind.BigIntLiteral;
+    }
+    default:
+      return false;
+  }
+}
+function isTopLevelFunctionOrClass(expression) {
+  return expression.kind === ts.SyntaxKind.ArrowFunction || expression.kind === ts.SyntaxKind.FunctionExpression || expression.kind === ts.SyntaxKind.ClassExpression;
+}
+function canonicalizeJs(root) {
+  const start = unwrap2(root);
+  if (isBareScalarLiteral(start) || isTopLevelFunctionOrClass(start)) return null;
+  let fresh = false;
+  const parts = [];
+  const stack = [{ kind: "node", node: start }];
+  let nodes = 0;
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (item.kind === "tok") {
+      parts.push(item.text);
+      continue;
+    }
+    const node = unwrapNode(item.node);
+    if (++nodes > MAX_SELF_COMPARISON_NODES) return null;
+    switch (node.kind) {
+      case ts.SyntaxKind.Identifier:
+        parts.push(`id:${node.text}`);
+        break;
+      case ts.SyntaxKind.PrivateIdentifier:
+        parts.push(`priv:${node.text}`);
+        break;
+      case ts.SyntaxKind.NumericLiteral: {
+        const text = node.text;
+        const num = Number(text);
+        parts.push(`num:${Number.isFinite(num) ? String(num) : text.replace(/_/g, "")}`);
+        break;
+      }
+      case ts.SyntaxKind.BigIntLiteral:
+        parts.push(`bigint:${node.text.replace(/_/g, "")}`);
+        break;
+      case ts.SyntaxKind.StringLiteral:
+      case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
+        parts.push(`str:${JSON.stringify(node.text)}`);
+        break;
+      case ts.SyntaxKind.RegularExpressionLiteral:
+        parts.push(`re:${node.text}`);
+        break;
+      case ts.SyntaxKind.TrueKeyword:
+      case ts.SyntaxKind.FalseKeyword:
+      case ts.SyntaxKind.NullKeyword:
+      case ts.SyntaxKind.ThisKeyword:
+      case ts.SyntaxKind.SuperKeyword:
+        parts.push(`kw:${node.kind}`);
+        break;
+      case ts.SyntaxKind.MetaProperty: {
+        const meta = node;
+        parts.push(`meta:${meta.keywordToken}:${meta.name.text}`);
+        break;
+      }
+      case ts.SyntaxKind.OmittedExpression:
+        parts.push("hole");
+        break;
+      case ts.SyntaxKind.PropertyAccessExpression: {
+        const prop = node;
+        const member = ts.isPrivateIdentifier(prop.name) ? `#${prop.name.text}` : prop.name.text;
+        stack.push({ kind: "tok", text: `.${member})` });
+        stack.push({ kind: "node", node: prop.expression });
+        parts.push(`prop(${prop.questionDotToken ? "q:" : ""}`);
+        break;
+      }
+      case ts.SyntaxKind.ElementAccessExpression: {
+        const elem = node;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: elem.argumentExpression });
+        stack.push({ kind: "tok", text: "," });
+        stack.push({ kind: "node", node: elem.expression });
+        parts.push(`elem(${elem.questionDotToken ? "q:" : ""}`);
+        break;
+      }
+      case ts.SyntaxKind.CallExpression: {
+        fresh = true;
+        const call = node;
+        stack.push({ kind: "tok", text: "))" });
+        for (let i = call.arguments.length - 1; i >= 0; i--) {
+          stack.push({ kind: "node", node: call.arguments[i] });
+          if (i > 0) stack.push({ kind: "tok", text: "," });
+        }
+        stack.push({ kind: "tok", text: ",(" });
+        stack.push({ kind: "node", node: call.expression });
+        parts.push(`call(${call.questionDotToken ? "q:" : ""}`);
+        break;
+      }
+      case ts.SyntaxKind.NewExpression: {
+        fresh = true;
+        const expr = node;
+        const args = expr.arguments ?? [];
+        stack.push({ kind: "tok", text: "))" });
+        for (let i = args.length - 1; i >= 0; i--) {
+          stack.push({ kind: "node", node: args[i] });
+          if (i > 0) stack.push({ kind: "tok", text: "," });
+        }
+        stack.push({ kind: "tok", text: ",(" });
+        stack.push({ kind: "node", node: expr.expression });
+        parts.push("new(");
+        break;
+      }
+      case ts.SyntaxKind.BinaryExpression: {
+        const bin = node;
+        const op = bin.operatorToken.kind;
+        if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment) return null;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: bin.right });
+        stack.push({ kind: "tok", text: `,op${op},` });
+        stack.push({ kind: "node", node: bin.left });
+        parts.push("bin(");
+        break;
+      }
+      case ts.SyntaxKind.PrefixUnaryExpression: {
+        const unary = node;
+        if (unary.operator === ts.SyntaxKind.PlusPlusToken || unary.operator === ts.SyntaxKind.MinusMinusToken) {
+          return null;
+        }
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: unary.operand });
+        parts.push(`pre(${unary.operator},`);
+        break;
+      }
+      case ts.SyntaxKind.PostfixUnaryExpression: {
+        const unary = node;
+        if (unary.operator === ts.SyntaxKind.PlusPlusToken || unary.operator === ts.SyntaxKind.MinusMinusToken) {
+          return null;
+        }
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: unary.operand });
+        parts.push(`post(${unary.operator},`);
+        break;
+      }
+      case ts.SyntaxKind.ConditionalExpression: {
+        const cond = node;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: cond.whenFalse });
+        stack.push({ kind: "tok", text: ":" });
+        stack.push({ kind: "node", node: cond.whenTrue });
+        stack.push({ kind: "tok", text: "?" });
+        stack.push({ kind: "node", node: cond.condition });
+        parts.push("cond(");
+        break;
+      }
+      case ts.SyntaxKind.ArrayLiteralExpression: {
+        fresh = true;
+        const arr = node;
+        stack.push({ kind: "tok", text: "]" });
+        for (let i = arr.elements.length - 1; i >= 0; i--) {
+          stack.push({ kind: "node", node: arr.elements[i] });
+          if (i > 0) stack.push({ kind: "tok", text: "," });
+        }
+        parts.push("arr[");
+        break;
+      }
+      case ts.SyntaxKind.ObjectLiteralExpression: {
+        fresh = true;
+        const obj = node;
+        stack.push({ kind: "tok", text: "}" });
+        for (let i = obj.properties.length - 1; i >= 0; i--) {
+          const prop = obj.properties[i];
+          if (ts.isSpreadAssignment(prop)) {
+            stack.push({ kind: "tok", text: ")" });
+            stack.push({ kind: "node", node: prop.expression });
+            stack.push({ kind: "tok", text: "spread(" });
+          } else if (ts.isShorthandPropertyAssignment(prop)) {
+            if (prop.objectAssignmentInitializer !== void 0) return null;
+            stack.push({ kind: "tok", text: `k:${JSON.stringify(prop.name.text)}:id:${prop.name.text}` });
+          } else if (ts.isPropertyAssignment(prop)) {
+            stack.push({ kind: "node", node: prop.initializer });
+            stack.push({ kind: "tok", text: ":" });
+            const name = prop.name;
+            if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
+              stack.push({ kind: "tok", text: `k:${JSON.stringify(name.text)}` });
+            } else if (ts.isNumericLiteral(name)) {
+              const num = Number(name.text);
+              stack.push({ kind: "tok", text: `k:${JSON.stringify(Number.isFinite(num) ? String(num) : name.text)}` });
+            } else if (ts.isComputedPropertyName(name)) {
+              stack.push({ kind: "tok", text: "]" });
+              stack.push({ kind: "node", node: name.expression });
+              stack.push({ kind: "tok", text: "comp[" });
+            } else {
+              return null;
+            }
+          } else {
+            return null;
+          }
+          if (i > 0) stack.push({ kind: "tok", text: "," });
+        }
+        parts.push("obj{");
+        break;
+      }
+      case ts.SyntaxKind.SpreadElement: {
+        const spread = node;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: spread.expression });
+        parts.push("spread(");
+        break;
+      }
+      case ts.SyntaxKind.AwaitExpression: {
+        const expr = node;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: expr.expression });
+        parts.push("await(");
+        break;
+      }
+      case ts.SyntaxKind.TypeOfExpression: {
+        const expr = node;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: expr.expression });
+        parts.push("typeof(");
+        break;
+      }
+      case ts.SyntaxKind.VoidExpression: {
+        const expr = node;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: expr.expression });
+        parts.push("void(");
+        break;
+      }
+      case ts.SyntaxKind.TemplateExpression: {
+        const tpl = node;
+        stack.push({ kind: "tok", text: ")" });
+        for (let i = tpl.templateSpans.length - 1; i >= 0; i--) {
+          const span2 = tpl.templateSpans[i];
+          stack.push({ kind: "tok", text: `,${JSON.stringify(span2.literal.text)}` });
+          stack.push({ kind: "node", node: span2.expression });
+          stack.push({ kind: "tok", text: "," });
+        }
+        parts.push(`tpl(${JSON.stringify(tpl.head.text)}`);
+        break;
+      }
+      case ts.SyntaxKind.TaggedTemplateExpression: {
+        fresh = true;
+        const tagged = node;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: tagged.template });
+        stack.push({ kind: "tok", text: "," });
+        stack.push({ kind: "node", node: tagged.tag });
+        parts.push("tagged(");
+        break;
+      }
+      case ts.SyntaxKind.ArrowFunction: {
+        fresh = true;
+        const arrow = node;
+        if (ts.isBlock(arrow.body)) return null;
+        const paramNames = [];
+        for (const p of arrow.parameters) {
+          if (!ts.isIdentifier(p.name) || p.initializer !== void 0) return null;
+          paramNames.push(`${p.dotDotDotToken ? "..." : ""}${p.name.text}`);
+        }
+        const isAsync = arrow.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) === true;
+        stack.push({ kind: "tok", text: ")" });
+        stack.push({ kind: "node", node: arrow.body });
+        parts.push(`arrow(${isAsync ? "a:" : ""}${paramNames.join(",")}=>`);
+        break;
+      }
+      default:
+        return null;
+    }
+  }
+  return { text: parts.join(""), fresh };
+}
+function isExpectCallee(callee) {
+  const expr = unwrap2(callee);
+  if (ts.isIdentifier(expr)) return expr.text === "expect";
+  if (!ts.isPropertyAccessExpression(expr)) return false;
+  if (expr.name.text === "expect") return true;
+  if (expr.name.text === "soft") {
+    const inner = unwrap2(expr.expression);
+    if (ts.isIdentifier(inner)) return inner.text === "expect";
+    return ts.isPropertyAccessExpression(inner) && inner.name.text === "expect";
+  }
+  return false;
+}
+function isAssertReceiver(expr) {
+  let current = unwrap2(expr);
+  if (ts.isPropertyAccessExpression(current) && current.name.text === "strict") {
+    current = unwrap2(current.expression);
+  }
+  if (ts.isIdentifier(current)) return current.text === "assert";
+  return ts.isPropertyAccessExpression(current) && current.name.text === "assert";
+}
+function matchPair(kind, left, right, identity) {
+  if (left === void 0 || right === void 0) return null;
+  if (ts.isSpreadElement(left) || ts.isSpreadElement(right)) return null;
+  const a = canonicalizeJs(left);
+  if (a === null || identity && a.fresh) return null;
+  const b = canonicalizeJs(right);
+  if (b === null || identity && b.fresh || a.text !== b.text) return null;
+  return hashKey(kind, a.text);
+}
+function selfComparisonKey(call) {
+  const callee = unwrap2(call.expression);
+  if (ts.isPropertyAccessExpression(callee)) {
+    const members = [];
+    let current = callee;
+    while (ts.isPropertyAccessExpression(current)) {
+      if (current.questionDotToken !== void 0) break;
+      members.push(current.name.text);
+      current = unwrap2(current.expression);
+    }
+    if (members.length > 0 && ts.isCallExpression(current) && isExpectCallee(current.expression)) {
+      members.reverse();
+      const chain = members.join(".");
+      if (EXPECT_IDENTITY_CHAINS.has(chain) || EXPECT_VALUE_CHAINS.has(chain)) {
+        return matchPair("expect", current.arguments[0], call.arguments[0], EXPECT_IDENTITY_CHAINS.has(chain));
+      }
+    }
+    const method = callee.name.text;
+    if ((ASSERT_IDENTITY_METHODS.has(method) || ASSERT_VALUE_METHODS.has(method)) && isAssertReceiver(callee.expression)) {
+      return matchPair("assert", call.arguments[0], call.arguments[1], ASSERT_IDENTITY_METHODS.has(method));
+    }
+    if (callee.name.text === "ok" && isAssertReceiver(callee.expression)) {
+      return matchSingleAssertArg(call.arguments[0]);
+    }
+  }
+  if (isAssertReceiver(callee)) {
+    return matchSingleAssertArg(call.arguments[0]);
+  }
+  return null;
+}
+function matchSingleAssertArg(arg) {
+  if (arg === void 0 || ts.isSpreadElement(arg)) return null;
+  const inner = unwrap2(arg);
+  if (ts.isBinaryExpression(inner)) {
+    const op = inner.operatorToken.kind;
+    if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) {
+      return matchPair("assert-eq", inner.left, inner.right, true);
+    }
+    return null;
+  }
+  if (ts.isCallExpression(inner)) {
+    const fn = unwrap2(inner.expression);
+    if (ts.isPropertyAccessExpression(fn) && fn.name.text === "is" && ts.isIdentifier(unwrap2(fn.expression)) && unwrap2(fn.expression).text === "Object") {
+      return matchPair("assert-eq", inner.arguments[0], inner.arguments[1], true);
+    }
+  }
+  return null;
+}
+
 // ../core/src/testIndex/walk.ts
 function extend(trail, inIf, name) {
   const up = trail?.functions ?? null;
@@ -46185,6 +46920,7 @@ function walkTestFile(sourceFile, aliases) {
   const imports = /* @__PURE__ */ new Set();
   const focus = [];
   const focusMoves = [];
+  const selfComparisons = [];
   const lineOf3 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
   const stack = [
     {
@@ -46304,6 +47040,16 @@ function walkTestFile(sourceFile, aliases) {
       }
       const mock = mockCall(node);
       if (mock !== null) mocks.push({ ...mock, line: lineOf3(node.getStart(sourceFile)) });
+      if (selfComparisons.length < MAX_SELF_COMPARISON_RECORDS) {
+        const selfKey = selfComparisonKey(node);
+        if (selfKey !== null) {
+          selfComparisons.push({
+            line: lineOf3(node.getStart(sourceFile)),
+            endLine: lineOf3(node.end),
+            key: selfKey
+          });
+        }
+      }
     }
     if (owner !== null && (node.kind === ts.SyntaxKind.PropertyAccessExpression || node.kind === ts.SyntaxKind.CallExpression) && isChainTop(node)) {
       const chain = assertionChain(node);
@@ -46344,7 +47090,16 @@ function walkTestFile(sourceFile, aliases) {
       draft.guarded = "uncalled-function";
     }
   }
-  return { drafts, mocks, ranges, imports: [...imports], runner: runnerNames.result(), focus, focusMoves };
+  return {
+    drafts,
+    mocks,
+    ranges,
+    imports: [...imports],
+    runner: runnerNames.result(),
+    focus,
+    focusMoves,
+    selfComparisons
+  };
 }
 
 // ../core/src/testIndex/indexTestFile.ts
@@ -46396,6 +47151,7 @@ function indexTestFileWithImports(path, text) {
     runner: walked.runner,
     focus: walked.focus,
     focusMoves: walked.focusMoves,
+    selfComparisons: walked.selfComparisons,
     ...named.length === 0 ? {} : { aliases: named }
   };
 }
@@ -46411,7 +47167,7 @@ function lookupOf(side) {
   }
   return { texts, dropped };
 }
-function testsOf(result, imports, runner, aliases, focus) {
+function testsOf(result, imports, runner, aliases, focus, selfComparisons) {
   return result.parsed ? {
     ok: true,
     tests: result.tests.filter((block) => block.kind === "test"),
@@ -46420,7 +47176,8 @@ function testsOf(result, imports, runner, aliases, focus) {
     imports,
     runner,
     aliases,
-    focus
+    focus,
+    selfComparisons
   } : { ok: false, reason: result.reason, hadText: true, fromPythonIndex: false };
 }
 function pythonLookupOf(index) {
@@ -46531,6 +47288,7 @@ function indexTouchedTestFiles(diff, sources, python) {
     let runner;
     let aliases;
     let focus;
+    let selfComparisons2 = [];
     let fromPython = false;
     if (language === "py") {
       if (pythonSide.unavailable !== null) {
@@ -46540,6 +47298,7 @@ function indexTouchedTestFiles(diff, sources, python) {
       if (found2 === void 0) return { ok: false, reason: "missing", hadText: true, fromPythonIndex: false };
       result = found2.result;
       imports = found2.imports ?? [];
+      selfComparisons2 = found2.selfComparisons ?? [];
       fromPython = !result.parsed && PYTHON_FILE_REFUSAL_REASONS.includes(result.reason);
     } else {
       const indexed2 = indexTestFileWithImports(path, text);
@@ -46548,14 +47307,16 @@ function indexTouchedTestFiles(diff, sources, python) {
       runner = indexed2.runner;
       const moves = indexed2.focusMoves ?? [];
       focus = indexed2.focus?.map((record2, i) => ({ ...record2, statement: moves[i]?.statement ?? false }));
+      selfComparisons2 = indexed2.selfComparisons ?? [];
       if (indexed2.aliases !== void 0 && indexed2.aliases.length > 0) aliases = new Map(indexed2.aliases);
     }
-    const indexed = testsOf(result, imports, runner, aliases, focus);
+    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons2);
     if (indexed.ok) languages.add(language);
     if (indexed.ok && aliases !== void 0) jsAliases[side].set(path, aliases);
     return indexed.ok ? indexed : { ...indexed, fromPythonIndex: fromPython };
   };
   const jsFocus = /* @__PURE__ */ new Map();
+  const selfComparisons = /* @__PURE__ */ new Map();
   const pairs = [];
   const unavailable2 = [];
   const headOnly = [];
@@ -46569,6 +47330,7 @@ function indexTouchedTestFiles(diff, sources, python) {
       if (base.focus !== void 0 && head.focus !== void 0) {
         jsFocus.set(file.headPath, { base: base.focus, head: head.focus });
       }
+      selfComparisons.set(file.headPath, { base: base.selfComparisons, head: head.selfComparisons });
       const runnerNames = [
         .../* @__PURE__ */ new Set([
           ...base.runner?.imported ?? [],
@@ -46600,8 +47362,8 @@ function indexTouchedTestFiles(diff, sources, python) {
         ...closed ? { failsClosed: true } : {}
       });
       if (file.language === "py" && head.ok && !base.ok) {
-        const refused2 = base.hadText && PYTHON_FILE_REFUSAL_REASONS.includes(base.reason);
-        if (refused2 || !base.hadText && base.reason === "missing") {
+        const refused = base.hadText && PYTHON_FILE_REFUSAL_REASONS.includes(base.reason);
+        if (refused || !base.hadText && base.reason === "missing") {
           headOnly.push({
             headPath: file.headPath,
             head: head.tests,
@@ -46620,6 +47382,7 @@ function indexTouchedTestFiles(diff, sources, python) {
     const head = indexSide4("head", headPath, language);
     if (head.ok) {
       if (head.focus !== void 0) jsFocus.set(headPath, { base: [], head: head.focus });
+      selfComparisons.set(headPath, { base: [], head: head.selfComparisons });
       added.push({
         headPath,
         head: head.tests,
@@ -46641,7 +47404,8 @@ function indexTouchedTestFiles(diff, sources, python) {
     notRun: null,
     languages: [...languages].sort(byCodeUnit),
     ...jsAliases.base.size > 0 || jsAliases.head.size > 0 ? { jsAliases } : {},
-    ...jsFocus.size > 0 ? { jsFocus } : {}
+    ...jsFocus.size > 0 ? { jsFocus } : {},
+    ...selfComparisons.size > 0 ? { selfComparisons } : {}
   };
 }
 
@@ -52132,14 +52896,14 @@ var KIND_OF = {
 };
 var isOwnFile = (file) => file === ".coveragerc" || file === ".coveragerc.toml";
 var DEFAULTS2 = { run: null, report: null };
-function scanSide(files, side, refused2, readFiles) {
+function scanSide(files, side, refused, readFiles) {
   for (const file of files) {
     const text = sideText(side, file);
     if ("reason" in text) return { unbuilt: { file, reason: text.reason, noText: true } };
     readFiles.add(file);
     const read2 = readCoverageFile(KIND_OF[file], text.text);
     if ("refused" in read2) {
-      if (!refused2.has(file)) refused2.set(file, read2.refused);
+      if (!refused.has(file)) refused.set(file, read2.refused);
       return { unbuilt: { file, reason: read2.refused, noText: false } };
     }
     if (isOwnFile(file) || read2.setsAny) return { built: { file, settings: read2.settings } };
@@ -52148,10 +52912,10 @@ function scanSide(files, side, refused2, readFiles) {
 }
 var winnerName = (winner) => winner.file === null ? "no config file (its defaults)" : winner.file;
 function compareRootCoverage(sides, base, head, mode, rootShadow) {
-  const refused2 = /* @__PURE__ */ new Map();
+  const refused = /* @__PURE__ */ new Map();
   const readFiles = /* @__PURE__ */ new Set();
-  const baseScan = scanSide(sides.base, base, refused2, readFiles);
-  const headScan = scanSide(sides.head, head, refused2, readFiles);
+  const baseScan = scanSide(sides.base, base, refused, readFiles);
+  const headScan = scanSide(sides.head, head, refused, readFiles);
   const unavailable2 = /* @__PURE__ */ new Map();
   for (const [lookup2, files] of [
     [base, sides.base],
@@ -52162,7 +52926,7 @@ function compareRootCoverage(sides, base, head, mode, rootShadow) {
       if ("reason" in text && !unavailable2.has(file)) unavailable2.set(file, text.reason);
     }
   }
-  for (const [file, reason] of refused2) if (!unavailable2.has(file)) unavailable2.set(file, reason);
+  for (const [file, reason] of refused) if (!unavailable2.has(file)) unavailable2.set(file, reason);
   const unreadable = [...unavailable2].map(([path, reason]) => ({ path, reason }));
   const findings = (() => {
     if ("unbuilt" in baseScan) {
@@ -54268,10 +55032,12 @@ function detectTI17(diff, mode, touched) {
     if (file.hunks === void 0 || file.binary === true || !isTestFile(file.path)) continue;
     const language = testLanguage(file.path);
     if (language !== "jsts" && language !== "python") continue;
+    const indexedSelf = touched?.selfComparisons?.get(file.path);
+    const selfLines = indexedSelf !== void 0 ? newSelfComparisonLines(indexedSelf.base, indexedSelf.head, file) : selfComparisonLines(file, language);
     const lines = /* @__PURE__ */ new Set([
       ...language === "jsts" ? alwaysTrueMatcherLines(file) : alwaysTrueHelperLines(file),
       ...wildcardReplacementLines(file, language),
-      ...selfComparisonLines(file, language)
+      ...selfLines
     ]);
     if (lines.size === 0) continue;
     let first = Number.POSITIVE_INFINITY;
@@ -57956,7 +58722,9 @@ var BLOCK_KINDS = ["describe", "test", "hook"];
 var REFUSAL_REASONS2 = ["syntax-error", "too-deep", "too-large", "parser-threw"];
 var REFUSED_KEYS2 = ["id", "parsed", "reason"];
 var PARSED_KEYS2 = ["id", "parsed", "normalized", "tests", "mocks"];
-var OPTIONAL_PARSED_KEYS = ["imports", "aliases"];
+var OPTIONAL_PARSED_KEYS = ["imports", "aliases", "selfComparisons"];
+var SELF_COMPARISON_KEYS = ["line", "endLine", "key"];
+var SELF_COMPARISON_KEY_HEX = /^[0-9a-f]{16}$/;
 var BLOCK_KEYS = [
   "kind",
   "name",
@@ -58071,6 +58839,21 @@ function mapAliases(raw, where) {
     return [local, target];
   });
 }
+function mapSelfComparisons(raw, where) {
+  if (!Object.hasOwn(raw, "selfComparisons")) return void 0;
+  const list = checkArray(raw.selfComparisons, where, "selfComparisons");
+  if (list.length > MAX_SELF_COMPARISON_RECORDS) {
+    return bad(where, `selfComparisons is longer than ${MAX_SELF_COMPARISON_RECORDS}`);
+  }
+  return list.map((entry) => {
+    const item = checkKeys(entry, SELF_COMPARISON_KEYS, where, "a self-comparison");
+    const line = checkInt(item.line, where, "self-comparison line", 1);
+    const endLine = checkInt(item.endLine, where, "self-comparison endLine", line);
+    const key = checkString(item.key, where, "self-comparison key");
+    if (!SELF_COMPARISON_KEY_HEX.test(key)) return bad(where, "self-comparison key is invalid");
+    return { line, endLine, key };
+  });
+}
 function mapEntry(value, index) {
   const where = `entry ${index}`;
   if (!isObject2(value)) return bad(where, "is not an object");
@@ -58082,7 +58865,8 @@ function mapEntry(value, index) {
     return {
       result: { parsed: false, reason },
       imports: void 0,
-      aliases: void 0
+      aliases: void 0,
+      selfComparisons: void 0
     };
   }
   const raw = checkKeys(value, PARSED_KEYS2, where, "a parsed entry", OPTIONAL_PARSED_KEYS);
@@ -58096,7 +58880,8 @@ function mapEntry(value, index) {
   return {
     result: { parsed: true, syntaxErrors: 0, tests: tests2, mocks },
     imports: mapImports(raw, where),
-    aliases: mapAliases(raw, where)
+    aliases: mapAliases(raw, where),
+    selfComparisons: mapSelfComparisons(raw, where)
   };
 }
 function pythonIndexFromRaw(stdout, count2, sources = 0) {
@@ -58118,6 +58903,7 @@ function pythonIndexFromRaw(stdout, count2, sources = 0) {
       results: mapped.map((entry) => entry.result),
       imports: mapped.map((entry) => entry.imports),
       aliases: mapped.map((entry) => entry.aliases),
+      selfComparisons: mapped.map((entry) => entry.selfComparisons),
       ...sources > 0 ? { sources: mappedSources } : {}
     };
   } catch (error2) {
@@ -59459,6 +60245,15 @@ SKIP_MODIFIERS = ("skip", "skipIf", "runIf", "fails")
 MAX_NAME = 500
 # The most distinct module names the index writes per file, as core's MAX_TEST_IMPORTS for the TS index's imports.
 MAX_IMPORTS = 1000
+# The most AST nodes read per operand expression of a self-comparison, and the most records kept per file.
+MAX_SELF_COMPARISON_NODES = 256
+MAX_SELF_COMPARISON_RECORDS = 1000
+UNITTEST_EQUAL_METHODS = (
+    "assertEqual", "assertEquals", "assertIs",
+    "assertListEqual", "assertDictEqual", "assertTupleEqual",
+    "assertSetEqual", "assertSequenceEqual", "assertMultiLineEqual",
+    "assertCountEqual", "assertAlmostEqual",
+)
 # The most bytes of output the script means to write, counted in UTF-8 bytes as core's cap (utf8ByteLength in
 # pythonOutcome.ts) and the spawn's maxBuffer are, as core's PYTHON_INDEX_MAX_STDOUT_BYTES. Best effort: it only turns a
 # source into a too-large refusal; a test entry is never refused for it.
@@ -59517,6 +60312,165 @@ def dotted(node):
 
 def is_string(node):
     return isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes))
+
+
+def fnv1a32_hex(text):
+    h = 0x811C9DC5
+    for ch in text:
+        h = ((h ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
+    return "{:08x}".format(h)
+
+
+def self_cmp_key(kind, canonical):
+    payload = kind + chr(0) + canonical
+    return fnv1a32_hex(payload) + fnv1a32_hex("#" + payload)
+
+
+def is_bare_scalar_py(node):
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return isinstance(node.operand, ast.Constant)
+    return False
+
+
+def canonical_py_expr(root):
+    """Iterative bounded structural serialization of a Python expression; None for bare literals, top-level lambdas,
+    mutating/stateful expressions (walrus, yield), or expressions past MAX_SELF_COMPARISON_NODES."""
+    if is_bare_scalar_py(root) or isinstance(root, ast.Lambda):
+        return None
+    parts = []
+    stack = [root]
+    nodes = 0
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            parts.append(item)
+            continue
+        if isinstance(item, ast.expr_context):
+            continue
+        if isinstance(item, (ast.NamedExpr, ast.Yield, ast.YieldFrom)):
+            return None
+        nodes += 1
+        if nodes > MAX_SELF_COMPARISON_NODES:
+            return None
+        if isinstance(item, ast.Constant):
+            parts.append("Const:" + type(item.value).__name__ + ":" + repr(item.value))
+            continue
+        parts.append(type(item).__name__ + "(")
+        stack.append(")")
+        fields = item._fields
+        for i in range(len(fields) - 1, -1, -1):
+            field = fields[i]
+            if field in ("ctx", "type_comment"):
+                continue
+            value = getattr(item, field)
+            if isinstance(value, ast.AST):
+                if isinstance(value, ast.expr_context):
+                    continue
+                stack.append(",")
+                stack.append(value)
+                stack.append(field + "=")
+            elif isinstance(value, list):
+                stack.append("],")
+                for j in range(len(value) - 1, -1, -1):
+                    elem = value[j]
+                    if j < len(value) - 1:
+                        stack.append(",")
+                    if isinstance(elem, ast.AST):
+                        stack.append(elem)
+                    else:
+                        stack.append(repr(elem))
+                stack.append(field + "=[")
+            else:
+                stack.append(field + "=" + repr(value) + ",")
+    return "".join(parts)
+
+
+_INDEX = getattr(ast, "Index", None)
+
+
+def is_reference_py(node):
+    """True for a name, an attribute chain, or a subscript keyed by a constant or a name (a, a.b, a["k"], a[i]): the
+    operands an identity form (is, assertIs) is read with. Anything computed (a call, an operator, a literal, a
+    comprehension, an f-string) can make a fresh object each time, so f(x) is f(x) is an honest identity test, not an
+    always-true one (CORE-1245). Iterative."""
+    while True:
+        if isinstance(node, ast.Name):
+            return True
+        if isinstance(node, ast.Attribute):
+            node = node.value
+            continue
+        if isinstance(node, ast.Subscript):
+            key = node.slice
+            if _INDEX is not None and isinstance(key, _INDEX):
+                key = key.value
+            if not isinstance(key, (ast.Constant, ast.Name)):
+                return False
+            node = node.value
+            continue
+        return False
+
+
+def assert_self_comparison(node, aliases):
+    test = node.test
+    if not isinstance(test, ast.Compare) or len(test.ops) != 1:
+        return None
+    if not isinstance(test.ops[0], (ast.Eq, ast.Is)):
+        return None
+    left = test.left
+    right = test.comparators[0]
+    if isinstance(test.ops[0], ast.Is):
+        if not (is_reference_py(left) and is_reference_py(right)):
+            return None
+    elif (
+        isinstance(right, ast.Call)
+        and canonical(dotted(right.func), APPROX, aliases) is not None
+        and len(right.args) == 1
+        and not isinstance(right.args[0], ast.Starred)
+        and not right.keywords
+    ):
+        right = right.args[0]
+    a = canonical_py_expr(left)
+    if a is None:
+        return None
+    b = canonical_py_expr(right)
+    if b is None or a != b:
+        return None
+    return self_cmp_key("assert", a)
+
+
+def call_self_comparison(node):
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        method = func.attr
+    elif isinstance(func, ast.Name):
+        method = func.id
+    else:
+        return None
+    if method not in UNITTEST_EQUAL_METHODS:
+        return None
+    if any(isinstance(arg, ast.Starred) for arg in node.args[:2]):
+        return None
+    first = node.args[0] if len(node.args) >= 1 else None
+    second = node.args[1] if len(node.args) >= 2 else None
+    if first is None or second is None:
+        for kw in node.keywords:
+            if kw.arg == "first" and first is None:
+                first = kw.value
+            elif kw.arg == "second" and second is None:
+                second = kw.value
+    if first is None or second is None:
+        return None
+    if method == "assertIs" and not (is_reference_py(first) and is_reference_py(second)):
+        return None
+    a = canonical_py_expr(first)
+    if a is None:
+        return None
+    b = canonical_py_expr(second)
+    if b is None or a != b:
+        return None
+    return self_cmp_key("unittest", a)
 
 
 def import_aliases(tree):
@@ -60019,6 +60973,7 @@ def build(text):
     blocks = []
     mocks = []
     assertions = []
+    self_comparisons = []
     ranges = []
     awaited = set()
     removed = {}
@@ -60134,6 +61089,12 @@ def build(text):
             block = ctx[BLOCK]
             if block is not None:
                 assertions.append((block, node.lineno, node.col_offset, assert_chain(node.test, aliases), False, ctx))
+            sc_key = assert_self_comparison(node, aliases)
+            if sc_key is not None:
+                if len(self_comparisons) >= MAX_SELF_COMPARISON_RECORDS:
+                    return {"parsed": False, "reason": "too-large"}
+                end_line = node.end_lineno if getattr(node, "end_lineno", None) is not None else node.lineno
+                self_comparisons.append((node.lineno, max(end_line, node.lineno), sc_key))
         elif kind_of is ast.Raise:
             block = ctx[BLOCK]
             if block is not None and block["kind"] != "describe" and not ctx[NESTED] and node.exc is not None:
@@ -60142,6 +61103,12 @@ def build(text):
                     block["mods"].append("skipIf" if ctx[COND] else "skip")
         elif kind_of is ast.Call:
             callee = dotted(node.func)
+            sc_key = call_self_comparison(node)
+            if sc_key is not None:
+                if len(self_comparisons) >= MAX_SELF_COMPARISON_RECORDS:
+                    return {"parsed": False, "reason": "too-large"}
+                end_line = node.end_lineno if getattr(node, "end_lineno", None) is not None else node.lineno
+                self_comparisons.append((node.lineno, max(end_line, node.lineno), sc_key))
             block = ctx[BLOCK]
             if block is None and ctx[SCOPE] == 0 and not ctx[NESTED]:
                 module_call = canonical(callee, MODULE_SKIPS, aliases)
@@ -60215,6 +61182,11 @@ def build(text):
         out["imports"] = imports
     if pairs:
         out["aliases"] = pairs
+    if self_comparisons:
+        self_comparisons.sort()
+        out["selfComparisons"] = [
+            {"line": r[0], "endLine": r[1], "key": r[2]} for r in self_comparisons
+        ]
     return out
 
 
@@ -60724,6 +61696,7 @@ async function indexPythonTests(files, deps = {}, changed = []) {
   const results = outcome.results;
   const imports = outcome.imports;
   const aliases = outcome.aliases;
+  const selfComparisons = outcome.selfComparisons;
   const sourceResults = outcome.sources ?? [];
   const sources = sourcePlan.entries.map((entry) => {
     if ("refused" in entry) return { path: entry.path, result: { parsed: false, reason: entry.refused } };
@@ -60740,9 +61713,11 @@ async function indexPythonTests(files, deps = {}, changed = []) {
       const result = results[entry.id];
       const names = imports[entry.id];
       const pairs = aliases[entry.id];
+      const selfCmps = selfComparisons[entry.id];
       const file = { path: entry.path, result };
       if (names !== void 0) file.imports = names;
       if (pairs !== void 0) file.aliases = pairs;
+      if (selfCmps !== void 0) file.selfComparisons = selfCmps;
       return file;
     })
   };

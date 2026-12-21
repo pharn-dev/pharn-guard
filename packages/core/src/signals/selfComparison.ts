@@ -1,46 +1,28 @@
 import type { DiffFile, DiffLineText } from "../diff/unified.js";
+import type { SelfComparisonRecord } from "../testIndex/selfComparison.js";
 import { ASSERT_WORD, isBlank, isWordChar, skipBlanks, wordEnd } from "./alwaysTrue.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
 
 /**
- * The value-compared-with-itself scanner behind TI17. It reads only the added and removed lines of one test file's
- * hunks (never a test source or the Python index), and reports an added line whose whole assertion stands on that one
- * line, with the same operand on both sides, in one of these spellings:
+ * The expression-compared-with-itself detector behind TI17.
  *
- * - JavaScript and TypeScript: `expect(E1).toBe(E2)`, `.toEqual(`, `.toStrictEqual(` or chai's `.to.equal(`, `.to.eql(`
- *   and `.to.deep.equal(`, with no blank and no other chain link before the matcher, so `.not.`, `.resolves.`,
- *   `.rejects.`, `.to.not.equal(`, `.not.to.equal(`, `.to.be.equal(` and `.to.equals(` are not read. `expect` takes no
- *   message argument in this read, inside `expect(` or inside the matcher;
- * - JavaScript and TypeScript: `assert.strictEqual(E1, E2)`, `assert.deepStrictEqual(`, `assert.equal(` and
- *   `assert.deepEqual(` (node:assert and chai's `assert`) on any receiver, or none, with `)` or a `,` (a message) after
- *   the second operand. `notStrictEqual`, `notEqual` and the other negated spellings, and `assert.strict.equal(`, are
- *   not read, and there is no import check;
- * - Python: an `assert E1 == E2` or `assert E1 is E2` line that opens with `assert`, the operands followed by the end of
- *   the line, a `,` (a message) or a `#`; `assert E1 is not E2` is not read;
- * - Python: `assertEqual(E1, E2)`, `assertEquals(`, or `assertIs(` on any receiver, or none, with `)` or a `,` (a
- *   message) after the second operand; `assertIsNot(` and `assertNotEquals(` are not read.
+ * Two paths decide, by file:
  *
- * An operand is read left to right with no regular expression: an identifier root, then any number of `.` members,
- * `?.` members (JavaScript only) and `[key]` indexes, where a key is digits, an identifier or a quoted string with no
- * backslash. A literal root (`true`, `false`, `null`, `undefined`; `True`, `False`, `None`) is not read, since a literal
- * compared with itself is TI06's. An operand whose text holds `(`, a backtick, `++`, `--` or the whole word `await` or
- * `new` anywhere (a string key included) is refused. Two operands are equal when their texts are equal with blanks
- * removed outside string keys.
+ * 1. Indexed files (`newSelfComparisonLines`): for every JS/TS or Python test file the test index parsed on both sides
+ *    (or at head for an added file), the AST records (`testIndex/selfComparison.ts` and `pythonIndexScript.ts`) decide.
+ *    They compare expressions by structure (ignoring whitespace, comments, grouping parentheses, trailing commas, and
+ *    TypeScript type wrappers) across single-line and multi-line assertions, including calls (`sub(3, 2)`).
+ * 2. Unindexed files (`selfComparisonLines`): diff-only fallback (compare-API diff, `pr-number` mode, shallow checkout,
+ *    refused/dropped file, or direct calls without `touched`). Reads single kept lines (at most 400 characters) for
+ *    `expect(E1).toBe|toEqual|toStrictEqual|to.equal|to.eql|to.deep.equal(E2)`, `assert.strictEqual|deepStrictEqual|
+ *    equal|deepEqual(E1, E2)`, Python `assert E1 == E2` / `assert E1 is E2`, and unittest `assertEqual|assertEquals|
+ *    assertIs(E1, E2)`. Operands may hold balanced calls, brackets, grouping parentheses (stripped only around the whole
+ *    operand or a single primary, so precedence is kept), Python keyword arguments, and inline JS block comments; bare
+ *    scalar literals (left to TI06) and mutating operators (`++`, `--`, assignment `=`, walrus `:=`) are refused.
  *
- * An opener counts after any character that is not a word character, so a nested opener (`foo(expect(x).toBe(x))`), a
- * dot-prefixed one (`b.expect(`) and any `assertEqual` receiver are read. A line is scanned once per opener of its
- * language (at most five passes, a fixed set), each with one forward cursor: after the opener at `i`, the cursor resumes
- * at the larger of `i + 1` and the furthest index a read reached minus the opener length less one. A read may consume
- * the word of a following opener as an identifier or a member name and stop on its `(`, and that opener begins exactly
- * that far before the stop. An opener is skipped in two cases: when it lies wholly inside a string key a read consumed
- * (or an unclosed key that runs to the end of the line), and when it opens the second argument of a two-argument call
- * with the same opener (`self.assertEqual(a, self.assertEqual(c, c))`), because that read reports its end one past the
- * character after the second operand. Each read is therefore disjoint from the next but for that overlap, and the time
- * is linear in the kept text.
- *
- * A candidate that a removed line of the same file matches with white space removed is a move or a re-indent, not a new
- * line, and is not reported; the pairing is one pass over the removed lines, then one map lookup per candidate. What
- * the scanner misses is named in docs/LIMITS.md ("What TI17 misses").
+ * Both paths read the identity forms (`toBe`, chai `to.equal`, `assert.strictEqual`, `assert.equal`, `assert(a === b)`,
+ * Python `is` and `assertIs`) only on operands that cannot make a fresh value: `expect(make()).toBe(make())` and
+ * `assert get_config() is get_config()` are honest identity tests (CORE-1245). The value forms read calls.
  */
 
 /** The most characters of a kept line that are read (the diff reader already cuts lines at 400). */
@@ -51,10 +33,14 @@ const EXPECT_OPEN = ["expect", "("].join("");
 export const ASSERT_EQUAL_OPEN = ["assertEqual", "("].join("");
 const ASSERT_IS_OPEN = ["assertIs", "("].join("");
 const ASSERT_EQUALS_OPEN = ["assertEquals", "("].join("");
-const JS_ASSERT_OPENS: readonly string[] = ["strictEqual", "deepStrictEqual", "equal", "deepEqual"].map((m) =>
-  ["assert", ".", m, "("].join(""),
-);
+const jsAssertOpen = (method: string): string => ["assert", ".", method, "("].join("");
+/** The `assert.*` openers that compare by identity (`Object.is` or `==`) and by value. */
+const JS_ASSERT_IDENTITY_OPENS: readonly string[] = ["strictEqual", "equal"].map(jsAssertOpen);
+const JS_ASSERT_VALUE_OPENS: readonly string[] = ["deepStrictEqual", "deepEqual"].map(jsAssertOpen);
+const JS_ASSERT_OPENS: readonly string[] = [...JS_ASSERT_IDENTITY_OPENS, ...JS_ASSERT_VALUE_OPENS];
 const JS_MATCHERS = [".toBe(", ".toEqual(", ".toStrictEqual(", ".to.equal(", ".to.eql(", ".to.deep.equal("] as const;
+/** The matchers above that compare by identity. */
+const JS_IDENTITY_MATCHERS: ReadonlySet<string> = new Set([".toBe(", ".to.equal("]);
 
 /**
  * The openers above, for the diff reader's tail scan (`../diff/tailScan.ts`): matched as substrings, as `openerHit`
@@ -81,154 +67,591 @@ export const SELF_COMPARISON_TAIL_TRIGGERS: readonly TailTriggerTable[] = [
 
 const JS_LITERALS: ReadonlySet<string> = new Set(["true", "false", "null", "undefined"]);
 const PY_LITERALS: ReadonlySet<string> = new Set(["True", "False", "None"]);
+const REFUSED_OPS: ReadonlySet<string> = new Set([
+  "++",
+  "--",
+  ":=",
+  "=",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "%=",
+  "**=",
+  "&&=",
+  "||=",
+  "??=",
+  "&=",
+  "|=",
+  "^=",
+  "<<=",
+  ">>=",
+  ">>>=",
+]);
+const REFUSED_WORDS_JS: ReadonlySet<string> = new Set(["delete", "yield"]);
+const REFUSED_WORDS_PY: ReadonlySet<string> = new Set(["yield", "lambda"]);
+
+const MULTI_OPS_LIST = [
+  "===",
+  "!==",
+  ">>>=",
+  "<<=",
+  ">>=",
+  "**=",
+  "&&=",
+  "||=",
+  "??=",
+  "==",
+  "!=",
+  "<=",
+  ">=",
+  "=>",
+  "?.",
+  "++",
+  "--",
+  ":=",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "%=",
+  "&=",
+  "|=",
+  "^=",
+  "**",
+  "//",
+  "&&",
+  "||",
+  "??",
+] as const;
+/** The multi-character operators by length, longest first, so a lookup costs one slice and one set probe per length. */
+const MULTI_OPS_BY_LENGTH: readonly (readonly [number, ReadonlySet<string>])[] = [4, 3, 2].map(
+  (n) => [n, new Set<string>(MULTI_OPS_LIST.filter((op) => op.length === n))] as const,
+);
+/** The characters a multi-character operator can start with; brackets, commas and dots skip the lookup. */
+const MULTI_OP_FIRST: ReadonlySet<string> = new Set(MULTI_OPS_LIST.map((op) => op.charAt(0)));
+/** The longest multi-character operator at `i`, or undefined. */
+function multiOpAt(raw: string, i: number): string | undefined {
+  if (!MULTI_OP_FIRST.has(raw.charAt(i))) return undefined;
+  for (const [n, ops] of MULTI_OPS_BY_LENGTH) {
+    const slice = raw.slice(i, i + n);
+    if (ops.has(slice)) return slice;
+  }
+  return undefined;
+}
 
 type Language = "jsts" | "python";
 
-interface Operand {
+/**
+ * One operand's slice of the line, found by a cheap character scan. It is canonicalized (tokenized, stripped) only once
+ * the whole assertion around it has the right shape, so a line of failed or nested openers costs a scan, not a
+ * tokenization, per opener.
+ */
+interface OperandSpan {
   /** The index of the first character not consumed, never less than where the read began. */
   end: number;
-  /** The operand with blanks removed outside string keys; null when none was read or it is refused. */
-  key: string | null;
+  /** The operand's trimmed text; null when none was read or it is unbalanced. */
+  raw: string | null;
 }
 
-interface Attempt {
-  hit: boolean;
-  /** The furthest index the attempt reached. */
-  end: number;
+interface CanonicalOperand {
+  /** The canonical operand key. */
+  key: string;
+  /**
+   * Whether the operand can make a fresh value each time it is evaluated (a call, `new`, a literal object or array, a
+   * function; in Python anything but a name, an attribute chain or a constant or name subscript). An identity form
+   * (`toBe`, `strictEqual`, `is`, `assertIs`) on such an operand is not read (CORE-1245).
+   */
+  fresh: boolean;
+}
+
+const NO_OPERAND = (end: number): OperandSpan => ({ end, raw: null });
+
+/**
+ * Whether two scanned operands are the same canonical expression. With `identity`, an operand that can make a fresh
+ * value is not read, so the pair is no hit.
+ */
+function sameOperands(first: string, second: string, language: Language, identity: boolean): boolean {
+  const a = canonicalFallbackKey(first, language);
+  if (a === null) return false;
+  const b = canonicalFallbackKey(second, language);
+  if (b === null || a.key !== b.key) return false;
+  return !(identity && (a.fresh || b.fresh));
+}
+
+interface FallbackToken {
+  kind: "word" | "num" | "str" | "punct";
+  text: string;
 }
 
 const isDigit = (c: string): boolean => c >= "0" && c <= "9";
 
-function isWordStart(c: string, language: Language): boolean {
-  if (c === "$") return language === "jsts";
-  return isWordChar(c) && !isDigit(c);
-}
-
-/** True when the text holds `(`, a backtick, `++`, `--` or the whole word `await` or `new` anywhere. */
-function refused(text: string): boolean {
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charAt(i);
-    if (c === "(" || c === "`") return true;
-    if ((c === "+" || c === "-") && text.charAt(i + 1) === c) return true;
-    if (isWordChar(c) && (i === 0 || !isWordChar(text.charAt(i - 1)))) {
-      const end = wordEnd(text, i);
-      const word = text.slice(i, end);
-      if (word === "await" || word === "new") return true;
-      i = end - 1;
-    }
+/** Whether `sorted` (ascending) holds any integer in `[low, high]`. */
+function hasInRange(sorted: readonly number[], low: number, high: number): boolean {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const val = sorted[mid] as number;
+    if (val < low) lo = mid + 1;
+    else if (val > high) hi = mid - 1;
+    else return true;
   }
   return false;
 }
 
 /**
- * Reads one `[key]` link whose `[` is at `open`. Returns the index after `]` and the key text as written, or, when the
- * link is not a plain key, the furthest index the read reached.
+ * The head start lines, ascending and distinct, of self-comparison assertions that the change adds, from the test
+ * index's AST records: for each canonical key, the excess of head records over base records, preferring records whose
+ * `[line, endLine]` span overlaps an added line of the diff, then the earliest start line.
  */
-function readIndex(text: string, open: number, language: Language): { next: number; key: string } | { fail: number } {
-  const first = skipBlanks(text, open + 1);
-  const c = text.charAt(first);
-  let keyEnd: number;
-  let key: string;
-  if (isDigit(c)) {
-    keyEnd = first;
-    while (isDigit(text.charAt(keyEnd))) keyEnd++;
-    key = text.slice(first, keyEnd);
-  } else if (isWordStart(c, language)) {
-    keyEnd = wordEnd(text, first);
-    key = text.slice(first, keyEnd);
-  } else if (c === '"' || c === "'") {
-    const close = text.indexOf(c, first + 1);
-    if (close === -1) return { fail: text.length };
-    keyEnd = close + 1;
-    key = text.slice(first, keyEnd);
-    if (key.includes("\\")) return { fail: keyEnd };
-  } else {
-    return { fail: first };
+export function newSelfComparisonLines(
+  base: readonly SelfComparisonRecord[],
+  head: readonly SelfComparisonRecord[],
+  file: DiffFile,
+): number[] {
+  if (head.length === 0) return [];
+  const baseCounts = new Map<string, number>();
+  for (const record of base) baseCounts.set(record.key, (baseCounts.get(record.key) ?? 0) + 1);
+  const byKey = new Map<string, SelfComparisonRecord[]>();
+  for (const record of head) {
+    const list = byKey.get(record.key);
+    if (list === undefined) byKey.set(record.key, [record]);
+    else list.push(record);
   }
-  const closeAt = skipBlanks(text, keyEnd);
-  if (text.charAt(closeAt) !== "]") return { fail: closeAt };
-  return { next: closeAt + 1, key: `[${key}]` };
+  const addedSet = new Set<number>();
+  for (const hunk of file.hunks ?? []) {
+    for (const entry of hunk.added) addedSet.add(entry.line);
+  }
+  const addedSorted = [...addedSet].sort((a, b) => a - b);
+  const lines = new Set<number>();
+  for (const [key, records] of byKey) {
+    const excess = records.length - (baseCounts.get(key) ?? 0);
+    if (excess <= 0) continue;
+    const ranked = [...records].sort(
+      (a, b) =>
+        Number(hasInRange(addedSorted, b.line, b.endLine)) - Number(hasInRange(addedSorted, a.line, a.endLine)) ||
+        a.line - b.line,
+    );
+    for (const record of ranked.slice(0, excess)) lines.add(record.line);
+  }
+  return [...lines].sort((a, b) => a - b);
 }
 
-/** Reads one operand from `from`: see the header for the grammar. */
-function readOperand(text: string, from: number, language: Language): Operand {
+/** Tokenizes one single-line operand slice, skipping blanks and JS block comments. Returns null if malformed/refused. */
+function tokenizeOperand(raw: string, language: Language): FallbackToken[] | null {
+  const tokens: FallbackToken[] = [];
+  const refusedWords = language === "jsts" ? REFUSED_WORDS_JS : REFUSED_WORDS_PY;
+  /** The bracket depth so far: a Python `=` inside brackets is a keyword argument (`f(x=1)`), not an assignment. */
+  let depth = 0;
+  let i = 0;
+  while (i < raw.length) {
+    const c = raw.charAt(i);
+    if (isBlank(c)) {
+      i++;
+      continue;
+    }
+    if (language === "jsts" && c === "/" && raw.charAt(i + 1) === "*") {
+      const close = raw.indexOf("*/", i + 2);
+      if (close === -1) return null;
+      i = close + 2;
+      continue;
+    }
+    if (language === "jsts" && c === "/" && raw.charAt(i + 1) === "/") break;
+    if (language === "python" && c === "#") break;
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < raw.length) {
+        const ch = raw.charAt(j);
+        if (ch === "\\") {
+          j += 2;
+          continue;
+        }
+        if (ch === c) break;
+        j++;
+      }
+      if (j >= raw.length) return null;
+      const inner = raw.slice(i + 1, j);
+      tokens.push({ kind: "str", text: JSON.stringify(inner) });
+      i = j + 1;
+      continue;
+    }
+    if (c === "`") return null;
+    if (isDigit(c)) {
+      let j = i;
+      while (j < raw.length && (isWordChar(raw.charAt(j)) || raw.charAt(j) === ".")) j++;
+      const text = raw.slice(i, j).replace(/_/g, "");
+      const num = Number(text);
+      tokens.push({ kind: "num", text: Number.isFinite(num) ? String(num) : text });
+      i = j;
+      continue;
+    }
+    if (isWordChar(c)) {
+      const end = wordEnd(raw, i);
+      const word = raw.slice(i, end);
+      if (refusedWords.has(word)) return null;
+      tokens.push({ kind: "word", text: word });
+      i = end;
+      continue;
+    }
+    const multi = multiOpAt(raw, i);
+    if (multi !== undefined) {
+      if (REFUSED_OPS.has(multi)) return null;
+      tokens.push({ kind: "punct", text: multi });
+      i += multi.length;
+      continue;
+    }
+    if (c === "=" && language === "python" && depth > 0) {
+      tokens.push({ kind: "punct", text: c });
+      i++;
+      continue;
+    }
+    if (REFUSED_OPS.has(c)) return null;
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
+    tokens.push({ kind: "punct", text: c });
+    i++;
+  }
+  return tokens;
+}
+
+/**
+ * Whether `prev` can immediately precede a call's `(` or an element access's `[` (so that `(` is a call, not a grouping
+ * parenthesis, and `[` is an index, not an array literal). `?.` counts: `f?.(x)` is an optional call and `a?.[0]` an
+ * optional index.
+ */
+function canBeCalleeEnd(prev: FallbackToken | undefined): boolean {
+  if (prev === undefined) return false;
+  if (prev.kind === "word") return prev.text !== "return" && prev.text !== "typeof" && prev.text !== "await";
+  return prev.kind === "punct" && (prev.text === ")" || prev.text === "]" || prev.text === "}" || prev.text === "?.");
+}
+
+const OPEN_BRACKETS: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}" };
+const CLOSE_BRACKETS: ReadonlySet<string> = new Set([")", "]", "}"]);
+/** Words that are operators: a group holding one at its own level is not a single primary. */
+const OPERATOR_WORDS_JS: ReadonlySet<string> = new Set([
+  "typeof",
+  "void",
+  "delete",
+  "await",
+  "new",
+  "in",
+  "instanceof",
+  "yield",
+]);
+const OPERATOR_WORDS_PY: ReadonlySet<string> = new Set([
+  "not",
+  "and",
+  "or",
+  "in",
+  "is",
+  "if",
+  "else",
+  "lambda",
+  "await",
+]);
+
+const isPunct = (tok: FallbackToken | undefined, text: string): boolean =>
+  tok !== undefined && tok.kind === "punct" && tok.text === text;
+
+/** The index of each bracket's partner, or null when the brackets do not balance or pair up. */
+function matchBrackets(tokens: readonly FallbackToken[]): number[] | null {
+  const partner = new Array<number>(tokens.length).fill(-1);
+  const opens: number[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i] as FallbackToken;
+    if (tok.kind !== "punct") continue;
+    if (OPEN_BRACKETS[tok.text] !== undefined) opens.push(i);
+    else if (CLOSE_BRACKETS.has(tok.text)) {
+      const open = opens.pop();
+      if (open === undefined || OPEN_BRACKETS[(tokens[open] as FallbackToken).text] !== tok.text) return null;
+      partner[open] = i;
+      partner[i] = open;
+    }
+  }
+  return opens.length > 0 ? null : partner;
+}
+
+/**
+ * Whether the tokens strictly between `from` and `to` hold, at their own level (nested brackets skipped), only one
+ * primary: words that are not operators, numbers, strings, `.`, `?.` and bracket groups. A comma or any other operator
+ * there means the parentheses around them may set precedence, so they are kept.
+ */
+function isSinglePrimary(
+  tokens: readonly FallbackToken[],
+  partner: readonly number[],
+  from: number,
+  to: number,
+  language: Language,
+): boolean {
+  const operatorWords = language === "jsts" ? OPERATOR_WORDS_JS : OPERATOR_WORDS_PY;
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens[k] as FallbackToken;
+    if (tok.kind === "punct") {
+      if (OPEN_BRACKETS[tok.text] !== undefined) {
+        k = partner[k] as number;
+        continue;
+      }
+      if (tok.text !== "." && tok.text !== "?.") return false;
+    } else if (tok.kind === "word" && operatorWords.has(tok.text)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Whether the group `(`…`)` from `from` to `to` holds a comma at its own level (a Python tuple, a JS comma operator). */
+function hasOwnComma(tokens: readonly FallbackToken[], partner: readonly number[], from: number, to: number): boolean {
+  for (let k = from + 1; k < to; k++) {
+    const tok = tokens[k] as FallbackToken;
+    if (tok.kind === "punct" && OPEN_BRACKETS[tok.text] !== undefined) k = partner[k] as number;
+    else if (isPunct(tok, ",")) return true;
+  }
+  return false;
+}
+
+/**
+ * Strips grouping parentheses from a balanced token list without changing what it means: parentheses around the whole
+ * operand, repeatedly, and an inner pair only around a single primary (`sub((3), (2))`, `(a.b)[0]`). A pair whose own
+ * level holds an operator is kept, so `(a + b) * c` and `a + b * c` stay distinct. Call parentheses and Python tuples
+ * are never stripped. Null when the brackets do not balance.
+ */
+function stripGroupingParens(tokens: FallbackToken[], language: Language): FallbackToken[] | null {
+  const partner = matchBrackets(tokens);
+  if (partner === null) return null;
+  let lo = 0;
+  let hi = tokens.length - 1;
+  while (
+    lo < hi &&
+    isPunct(tokens[lo], "(") &&
+    partner[lo] === hi &&
+    !(language === "python" && hasOwnComma(tokens, partner, lo, hi))
+  ) {
+    lo++;
+    hi--;
+  }
+  const drop = new Array<boolean>(tokens.length).fill(false);
+  for (let i = lo; i <= hi; i++) {
+    if (!isPunct(tokens[i], "(")) continue;
+    const close = partner[i] as number;
+    if (close - i <= 1) continue;
+    if (i > lo && canBeCalleeEnd(tokens[i - 1])) continue;
+    if (language === "python" && hasOwnComma(tokens, partner, i, close)) continue;
+    if (!isSinglePrimary(tokens, partner, i, close, language)) continue;
+    drop[i] = true;
+    drop[close] = true;
+  }
+  const out: FallbackToken[] = [];
+  for (let i = lo; i <= hi; i++) if (!drop[i]) out.push(tokens[i] as FallbackToken);
+  return out;
+}
+
+/**
+ * Whether a stripped operand can make a fresh value each time (see `CanonicalOperand.fresh`). JS: a call (a `(` after a
+ * callee end, `?.(` included), `new`, `function`, `class`, `=>`, an object literal or an array literal (a `[` not after a callee end). Python:
+ * anything but a name followed by `.name` and `[key]` links, where a key is one word, number or string.
+ */
+function holdsFreshTokens(tokens: readonly FallbackToken[], language: Language): boolean {
+  if (language === "jsts") {
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i] as FallbackToken;
+      const prev = tokens[i - 1];
+      if (tok.kind === "word" && (tok.text === "new" || tok.text === "function" || tok.text === "class")) return true;
+      if (tok.kind !== "punct") continue;
+      if (tok.text === "=>" || tok.text === "{") return true;
+      if (tok.text === "(" && canBeCalleeEnd(prev)) return true;
+      if (tok.text === "[" && !canBeCalleeEnd(prev)) return true;
+    }
+    return false;
+  }
+  if ((tokens[0] as FallbackToken | undefined)?.kind !== "word") return true;
+  let i = 1;
+  while (i < tokens.length) {
+    const tok = tokens[i] as FallbackToken;
+    if (isPunct(tok, ".") && tokens[i + 1]?.kind === "word") {
+      i += 2;
+    } else if (isPunct(tok, "[") && tokens[i + 1]?.kind !== "punct" && isPunct(tokens[i + 2], "]")) {
+      i += 3;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether the stripped token list is a bare scalar literal (left to TI06). */
+function isBareScalarTokens(tokens: readonly FallbackToken[], language: Language): boolean {
+  const literals = language === "jsts" ? JS_LITERALS : PY_LITERALS;
+  if (tokens.length === 1) {
+    const only = tokens[0] as FallbackToken;
+    return only.kind === "num" || only.kind === "str" || (only.kind === "word" && literals.has(only.text));
+  }
+  if (tokens.length === 2) {
+    const first = tokens[0] as FallbackToken;
+    const second = tokens[1] as FallbackToken;
+    return first.kind === "punct" && (first.text === "-" || first.text === "+") && second.kind === "num";
+  }
+  return false;
+}
+
+/** Canonical key of a single-line operand slice and whether it can make a fresh value; null when empty, bare literal, or refused. */
+function canonicalFallbackKey(raw: string, language: Language): CanonicalOperand | null {
+  const tokenized = tokenizeOperand(raw, language);
+  if (tokenized === null || tokenized.length === 0) return null;
+  const stripped = stripGroupingParens(tokenized, language);
+  if (stripped === null || stripped.length === 0 || isBareScalarTokens(stripped, language)) return null;
+  let out = "";
+  for (let i = 0; i < stripped.length; i++) {
+    const tok = stripped[i] as FallbackToken;
+    const prev = stripped[i - 1];
+    if (prev !== undefined && prev.kind === "word" && (tok.kind === "word" || tok.kind === "num")) {
+      out += " ";
+    }
+    out += tok.text;
+  }
+  return { key: out, fresh: holdsFreshTokens(stripped, language) };
+}
+
+/**
+ * Scans one balanced single-line operand starting at `from` up to a top-level delimiter in `stops` (or, when
+ * `stopAtPyOp` is true, up to top-level `==` or word `is`). Tracks nested `()`, `[]`, `{}`, quotes, and JS block
+ * comments. Linear in the characters it passes; the slice is canonicalized later (`sameOperands`).
+ */
+function scanOperand(
+  text: string,
+  from: number,
+  language: Language,
+  stops: ReadonlySet<string>,
+  stopAtPyOp = false,
+): OperandSpan {
   const start = skipBlanks(text, from);
-  if (!isWordStart(text.charAt(start), language)) return { end: start, key: null };
-  const rootEnd = wordEnd(text, start);
-  const root = text.slice(start, rootEnd);
-  if ((language === "jsts" ? JS_LITERALS : PY_LITERALS).has(root)) return { end: rootEnd, key: null };
-
-  const parts: string[] = [root];
-  let j = rootEnd;
-  for (;;) {
-    const k = skipBlanks(text, j);
-    const c = text.charAt(k);
-    if (c === "." || (language === "jsts" && c === "?" && text.charAt(k + 1) === ".")) {
-      const dots = c === "." ? 1 : 2;
-      const m = skipBlanks(text, k + dots);
-      if (!isWordStart(text.charAt(m), language)) break;
-      const e = wordEnd(text, m);
-      parts.push(c === "." ? "." : "?.", text.slice(m, e));
-      j = e;
-    } else if (c === "[") {
-      const link = readIndex(text, k, language);
-      if ("fail" in link) return { end: Math.max(link.fail, j), key: null };
-      parts.push(link.key);
-      j = link.next;
-    } else break;
+  let i = start;
+  let depth = 0;
+  let quote = "";
+  while (i < text.length) {
+    const c = text.charAt(i);
+    if (quote !== "") {
+      if (c === "\\") i += 2;
+      else {
+        if (c === quote) quote = "";
+        i++;
+      }
+      continue;
+    }
+    if (language === "jsts" && c === "/" && text.charAt(i + 1) === "*") {
+      const close = text.indexOf("*/", i + 2);
+      if (close === -1) return NO_OPERAND(text.length);
+      i = close + 2;
+      continue;
+    }
+    if (language === "jsts" && c === "/" && text.charAt(i + 1) === "/") break;
+    if (language === "python" && c === "#") break;
+    if (c === '"' || c === "'") {
+      quote = c;
+      i++;
+      continue;
+    }
+    if (c === "`") return NO_OPERAND(i + 1);
+    if (c === "(" || c === "[" || c === "{") {
+      depth++;
+      i++;
+      continue;
+    }
+    if (c === ")" || c === "]" || c === "}") {
+      if (depth === 0) {
+        if (stops.has(c)) break;
+        return NO_OPERAND(i);
+      }
+      depth--;
+      i++;
+      continue;
+    }
+    if (depth === 0) {
+      if (stops.has(c)) break;
+      if (stopAtPyOp) {
+        if (c === "=" && text.charAt(i + 1) === "=" && text.charAt(i + 2) !== "=") break;
+        if (
+          c === "i" &&
+          text.charAt(i + 1) === "s" &&
+          isBlank(text.charAt(i + 2)) &&
+          i > start &&
+          isBlank(text.charAt(i - 1))
+        ) {
+          break;
+        }
+      }
+    }
+    i++;
   }
-  if (refused(text.slice(start, j))) return { end: j, key: null };
-  return { end: j, key: parts.join("") };
+  if (quote !== "" || depth !== 0) return NO_OPERAND(i);
+  const raw = text.slice(start, i).trim();
+  return raw === "" ? NO_OPERAND(i) : { end: i, raw };
 }
 
-/** One `expect(E1).toBe(E2)` read whose `(` ends at `from`, the index just after the opener. */
-function jsAttempt(text: string, from: number): Attempt {
-  const first = readOperand(text, from, "jsts");
-  if (first.key === null) return { hit: false, end: first.end };
+const STOP_CLOSE = new Set([")"]);
+const STOP_COMMA_OR_CLOSE = new Set([",", ")"]);
+const STOP_COMMA = new Set([","]);
+const STOP_PY_END = new Set([",", "#"]);
+
+/** Whether the `expect(E1).toBe(E2)` read whose `(` ends at `from`, the index just after the opener, is a hit. */
+function jsAttempt(text: string, from: number): boolean {
+  const first = scanOperand(text, from, "jsts", STOP_CLOSE);
+  if (first.raw === null) return false;
   let k = skipBlanks(text, first.end);
-  if (text.charAt(k) !== ")") return { hit: false, end: k };
+  if (text.charAt(k) !== ")") return false;
   k++;
   const matcher = JS_MATCHERS.find((m) => text.startsWith(m, k));
-  if (matcher === undefined) return { hit: false, end: k };
-  const second = readOperand(text, k + matcher.length, "jsts");
-  if (second.key === null) return { hit: false, end: second.end };
+  if (matcher === undefined) return false;
+  const second = scanOperand(text, k + matcher.length, "jsts", STOP_CLOSE);
+  if (second.raw === null) return false;
   k = skipBlanks(text, second.end);
-  if (text.charAt(k) !== ")") return { hit: false, end: k };
-  return { hit: first.key === second.key, end: k + 1 };
+  if (text.charAt(k) !== ")") return false;
+  return sameOperands(first.raw, second.raw, "jsts", JS_IDENTITY_MATCHERS.has(matcher));
 }
 
-/** The attempt for one two-argument call `opener(E1, E2` whose `(` ends at `from`, in one language. */
-function pairAttempt(language: Language): (text: string, from: number) => Attempt {
+/**
+ * The attempt for one two-argument call `opener(E1, E2` whose `(` ends at `from`, in one language. For an identity
+ * opener (`identity`), an operand that can make a fresh value is not read.
+ */
+function pairAttempt(language: Language, identity: boolean): (text: string, from: number) => boolean {
   return (text, from) => {
-    const first = readOperand(text, from, language);
-    if (first.key === null) return { hit: false, end: first.end };
+    const first = scanOperand(text, from, language, STOP_COMMA);
+    if (first.raw === null) return false;
     let k = skipBlanks(text, first.end);
-    if (text.charAt(k) !== ",") return { hit: false, end: k };
-    const second = readOperand(text, k + 1, language);
-    if (second.key === null) return { hit: false, end: second.end };
+    if (text.charAt(k) !== ",") return false;
+    const second = scanOperand(text, k + 1, language, STOP_COMMA_OR_CLOSE);
+    if (second.raw === null) return false;
     k = skipBlanks(text, second.end);
     const after = text.charAt(k);
-    return { hit: first.key === second.key && (after === ")" || after === ","), end: k + 1 };
+    if (after !== ")" && after !== ",") return false;
+    return sameOperands(first.raw, second.raw, language, identity);
   };
 }
 
-const jsPairAttempt = pairAttempt("jsts");
-const pythonPairAttempt = pairAttempt("python");
+const jsIdentityPairAttempt = pairAttempt("jsts", true);
+const jsValuePairAttempt = pairAttempt("jsts", false);
+const pythonValuePairAttempt = pairAttempt("python", false);
+const pythonIdentityPairAttempt = pairAttempt("python", true);
 
-/** Scans a line for an opener with one forward cursor; true at the first read that is a self-comparison. */
-function openerHit(text: string, opener: string, attempt: (text: string, from: number) => Attempt): boolean {
+/** Scans a line for an opener outside quoted strings; true at the first read that is a self-comparison. */
+function openerHit(text: string, opener: string, attempt: (text: string, from: number) => boolean): boolean {
   const length = opener.length;
-  let pos = 0;
-  while (pos < text.length) {
-    const i = text.indexOf(opener, pos);
-    if (i === -1) return false;
-    let end = i + length;
-    if (i === 0 || !isWordChar(text.charAt(i - 1))) {
-      const result = attempt(text, i + length);
-      if (result.hit) return true;
-      end = Math.max(end, result.end);
+  const firstChar = opener.charAt(0);
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
+    if (quote !== "") {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+      continue;
     }
-    pos = Math.max(i + 1, end - (length - 1));
+    if (c === '"' || c === "'" || c === "`") {
+      quote = c;
+      continue;
+    }
+    if (c === firstChar && text.startsWith(opener, i) && (i === 0 || !isWordChar(text.charAt(i - 1)))) {
+      if (attempt(text, i + length)) return true;
+    }
   }
   return false;
 }
@@ -238,10 +661,11 @@ function pythonAssertHit(text: string): boolean {
   const at = skipBlanks(text, 0);
   const wordAt = at + ASSERT_WORD.length;
   if (!text.startsWith(ASSERT_WORD, at) || !isBlank(text.charAt(wordAt))) return false;
-  const first = readOperand(text, wordAt, "python");
-  if (first.key === null) return false;
+  const first = scanOperand(text, wordAt, "python", STOP_PY_END, true);
+  if (first.raw === null) return false;
   const k = skipBlanks(text, first.end);
   let operandsAt: number;
+  let identity = false;
   if (text.startsWith("==", k)) {
     if (text.charAt(k + 2) === "=") return false;
     operandsAt = k + 2;
@@ -249,15 +673,16 @@ function pythonAssertHit(text: string): boolean {
     const next = skipBlanks(text, k + 2);
     if (text.slice(next, wordEnd(text, next)) === "not") return false;
     operandsAt = k + 2;
+    identity = true;
   } else {
     return false;
   }
-  const second = readOperand(text, operandsAt, "python");
-  if (second.key === null || second.key !== first.key) return false;
+  const second = scanOperand(text, operandsAt, "python", STOP_PY_END);
+  if (second.raw === null) return false;
   const end = skipBlanks(text, second.end);
-  if (end >= text.length) return true;
   const after = text.charAt(end);
-  return after === "," || after === "#";
+  if (end < text.length && after !== "," && after !== "#") return false;
+  return sameOperands(first.raw, second.raw, "python", identity);
 }
 
 function isSelfComparison(entry: DiffLineText, language: Language): boolean {
@@ -265,14 +690,15 @@ function isSelfComparison(entry: DiffLineText, language: Language): boolean {
   if (language === "jsts") {
     return (
       openerHit(text, EXPECT_OPEN, jsAttempt) ||
-      JS_ASSERT_OPENS.some((opener) => openerHit(text, opener, jsPairAttempt))
+      JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt)) ||
+      JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt))
     );
   }
   return (
     pythonAssertHit(text) ||
-    openerHit(text, ASSERT_EQUAL_OPEN, pythonPairAttempt) ||
-    openerHit(text, ASSERT_IS_OPEN, pythonPairAttempt) ||
-    openerHit(text, ASSERT_EQUALS_OPEN, pythonPairAttempt)
+    openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt) ||
+    openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt) ||
+    openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt)
   );
 }
 
@@ -311,8 +737,8 @@ function cut(text: string): string {
 }
 
 /**
- * The lines, ascending and distinct, of the added lines of a test file that compare a value with itself and that no
- * removed line of the same file repeats (white space outside quoted strings aside).
+ * The lines, ascending and distinct, of the added lines of a test file that compare a value or expression with itself
+ * and that no removed line of the same file repeats (white space outside quoted strings aside).
  */
 export function selfComparisonLines(file: DiffFile, language: Language): number[] {
   const candidates: DiffLineText[] = [];

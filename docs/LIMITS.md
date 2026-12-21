@@ -919,7 +919,12 @@ measured cases are in [`precision/core-618/TI07.md`](precision/core-618/TI07.md)
   another file, is not inside an assertion's arguments, so a change to it is not seen. Only literals written in the
   arguments count: strings, template literals without a substitution, numbers, regular expressions, `true`, `false`,
   `null` and `undefined` (in Python: strings, numbers, `True`, `False` and `None`; an f-string is not a literal here).
-- **Expected values built from helpers.** `toBe(price("five"))` or `toEqual(buildOrder())` hold no literal to compare.
+- **Expected values built from helpers or arbitrary expressions.** `toBe(price("five"))`, `toEqual(buildOrder())` or
+  `expect(fast(x)).toEqual(reference(x))` hold no literal to compare. By design (CORE-1245;
+  [`docs/checks/test-integrity.md`](checks/test-integrity.md#expected-literal-replaced-by-an-expression-ti07-vs-ti17)),
+  replacing an expected literal with an arbitrary expression next to a source edit is not reported as TI07, so honest
+  oracle tests, named constants and fixture helpers are not blocked; wildcards and expressions compared with themselves
+  by value block under TI17 instead (an identity form on a call is a TI17 miss, see "What TI17 misses").
 - **Matchers outside the fixed lists.** Only the Jest and Vitest matchers that take an expected value (`toBe`, `toEqual`,
   `toStrictEqual`, `toMatchObject`, `toHaveLength`, `toContain`, `toMatch`, `toBeCloseTo`, `toThrow`, the
   `toHaveBeenCalledWith` family, the `toBeGreaterThan` and `toBeLessThan` families and the others the code lists), chai's
@@ -1981,51 +1986,54 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   not add, so an added `def` and `return True` above existing indented lines is read as the whole helper.
 - The text past the kept-text caps: a file's changed lines are read up to 5000 lines of at most 400 characters each,
   and a file cut there is named by `TEST_INTEGRITY_TEXT_TRUNCATED`.
-- **A value compared with itself.** What is read: only identifiers, `.` members, `?.` members (JS/TS only) and index
-  keys that are digits, an identifier or a plain quoted string, all on one line, and the Python `assert` form only when
-  `assert` opens the line. The spellings read, each with the same operand twice: in JS/TS, `expect(E)` followed
-  directly by `.toBe`, `.toEqual`, `.toStrictEqual`, or chai's `.to.equal`, `.to.eql` or `.to.deep.equal`, and
-  `assert.strictEqual`, `assert.deepStrictEqual`, `assert.equal` and `assert.deepEqual` (`node:assert` and chai's
-  `assert`), on any receiver and with an optional message (`chai.assert.equal(x, x)` and `assert.strictEqual(x, x, "m")`
-  are read); in Python, `assertEqual`, `assertEquals` and `assertIs`, on any receiver or none and with an optional
-  message, and `assert E == E` or `assert E is E`, opening the line, with an optional message. There is no import check,
-  so a project's own `assert` object is read like the runner's. An opener counts after any character that is not a
-  letter, digit, `_` or `$`, a dot included, so a self-comparison nested inside another assertion or a call is read:
-  `expect(a).toBe(b.expect(c).toBe(c))` and `foo(expect(x).toBe(x))` warn, though `b.expect` is not the runner's
-  `expect`. The receiver of `assertEqual` is not checked: `self.assertEqual(r, r)`, `tc.assertEqual(r, r)` and a bare
-  `assertEqual(r, r)` all warn. Two operands are the
-  same when their text is the same with blanks removed (`rows[ 0 ]` and `rows[0]`), and a line a removed line of the
-  file repeats, white space outside quoted strings aside, is a move and is not reported. So a TypeScript `cart!.total`
-  or `x as T`,
-  `expect<T>(x)`, a `#private` field, a parenthesized operand or `assert (x == x)`, `def test_a(): assert x == x`,
-  `xs[-1]`, `a?.[0]`, a slice, a key with an escape, and the same key quoted two ways are not read. Missed: an
-  expression holding a call, `await`, `new`, `++`, `--` or a template literal (a string key holding `(` is refused too);
-  an assertion written over more than one line; the negated forms, which are never reported (`.not.toBe`,
-  `.to.not.equal`, `.not.to.equal`, `notStrictEqual`, `notDeepStrictEqual`, `notEqual`, `notDeepEqual`, `assertIsNot`,
-  `assertNotEqual`, `assertNotEquals`, `is not` and `!=`); `.resolves` and `.rejects`; the spellings nobody named
-  (`.to.be.equal`, `.to.equals`, `.to.eq`, `.to.be.eql`, `should`, `assert.strict.equal`, `assert(E === E)`,
-  `assert.ok(E === E)`, `t.equal`, `assertListEqual`, `assertDictEqual`, `assertCountEqual` and `assertAlmostEqual`);
-  chai's two message forms, `expect(E).to.equal(E, "m")` (the same with `.to.eql` and `.to.deep.equal`) and
-  `expect(E, "m").to.equal(E)`, because, unlike the `assert.*` and unittest spellings, the `expect` read takes no
-  message argument; a self-comparison written as the second argument of another call with the same opener
-  (`self.assertEqual(a, self.assertEqual(c, c))`, `assert.equal(a, assert.equal(c, c))` and
-  `self.assertIs(a, self.assertIs(c, c))` are not read), because that read ends one character past its second
-  operand, while a different inner opener (`self.assertEqual(a, self.assertIs(c, c))`) is read; a literal on both
-  sides, left to TI06; and, wrong rather than missed, a comparison that can fail at run time (a `NaN` compared with
-  `==` in Python, or with chai's `assert.equal`, `assert.strictEqual` and `.to.equal`, which fail when both sides are
-  `NaN`, a custom `__eq__`, a getter that returns a new value), which is still reported. `NaN` is read as an
-  identifier, not as a literal, so a variable holding `NaN` counts as well as the bare word. Every `node:assert` method
-  and chai's `deepEqual`, `deepStrictEqual`, `.to.eql` and `.to.deep.equal` pass on `NaN`, so those lines do always
-  pass. Also wrong: on Python 3.12 and later unittest has no `assertEquals` (the alias was removed), so a
-  `self.assertEquals(E, E)` line fails with `AttributeError` instead of always passing, and is still reported at TI17's
-  level; up to Python 3.11 the alias exists and the line passes. Design-caused: a self-comparison moved to another
-  file, or in a file deleted and added again, is reported as new; a pre-existing one whose matcher or trailing text changes is reported as new (the pairing keys on the
-  whole line); one that leaves one test for another test of the same file is not reported; comment and string lines
-  are read unevenly: a `//` comment or a JS/TS string literal holding a JS/TS spelling is read (`// expect(x).toBe(x)`,
-  `// assert.strictEqual(x, x)` and `// expect(x).to.equal(x)`), and so is a `#` comment or a Python string literal
-  holding `assertEqual`, `assertIs` or `assertEquals` (`# self.assertEqual(r, r)` and `# self.assertIs(r, r)`), but a
-  `#` comment holding the line-opening `assert` form is not (`# assert x == x` and `# assert x is x`). A false positive
-  there is reported at TI17's level, a block in mode `block` and a warning in mode `warn`.
+- **An expression compared with itself (CORE-1245).** For every JS/TS and Python test file the test index parses (both
+  sides for a modified or renamed test file, the head side for an added one), TI17 compares the two sides of positive
+  equality assertions as parsed AST expressions rather than raw text: whitespace, comments, grouping parentheses,
+  trailing commas, string quote styles, numeric separators and TypeScript compile-time wrappers (`as`, `!`, `satisfies`,
+  type arguments) do not hide a match, assertions written over more than one line are read whole, and expressions
+  holding a call, `await` or `new` are included. The spellings read: in JS/TS, `expect(E)` and `expect.soft(E)`
+  followed directly by `.toBe`, `.toEqual`, `.toStrictEqual`, `.toBeCloseTo`, or chai's `.to.equal`, `.to.eql` and
+  `.to.deep.equal`, plus `assert.strictEqual`, `assert.deepStrictEqual`, `assert.equal`, `assert.deepEqual`,
+  `assert.strict.equal`, `assert(E === E)` and `assert.ok(E === E)`; in Python, `assert E == E`, `assert E is E` (and
+  `pytest.approx`), and `unittest` `assertEqual`, `assertEquals`, `assertIs` and `assert*Equal` (including
+  `first=`/`second=` keywords). The identity forms (`.toBe`, chai's `.to.equal` and its `.to.equals`, `.to.eq` and
+  `.to.be.equal` spellings, `assert.strictEqual`, `assert.equal`, `assert(E === E)`, `assert(E == E)`, `assert.ok(...)`
+  and `Object.is`; Python `is` and `assertIs`) are read only when neither operand can make a fresh value: in JS/TS, an
+  operand with no call, `new`, tagged template, or array, object or arrow literal; in Python, a name, an attribute chain
+  or a subscript keyed by a constant or a name. The value forms (`.toEqual`, `.toStrictEqual`, `.toBeCloseTo`, chai's
+  `.to.eql` and `.to.deep.*`, `deepStrictEqual`, `deepEqual`, Python `==` and the `assert*Equal` family) read calls.
+  Nested openers such as `self.assertEqual(a, self.assertEqual(c, c))` in the second
+  argument are also read. Honest oracle tests such as `expect(fast(x)).toEqual(reference(x))` are not flagged,
+  pre-existing self-comparisons kept from the base are accounted for by canonical key count, and commented-out lines or
+  string literals are not flagged on indexed files. Never reported: a literal on both sides (left to `TI06`); the
+  negated forms (`.not.toBe`, `.to.not.equal`, `.not.to.equal`, `notStrictEqual`, `notDeepStrictEqual`, `notEqual`,
+  `notDeepEqual`, `assertIsNot`, `assertNotEqual`, `assertNotEquals`, `is not` and `!=`); `.resolves` and `.rejects`;
+  state-mutating expressions (`++`, `--`, assignments, `delete`, `yield`, Python `:=`); top-level
+  function/class/lambda expressions; and expressions larger than 256 AST nodes. Still missed: an identity form on an
+  operand that can make a fresh value (`assert.strictEqual(sub(3, 2), sub(3, 2))`, `expect(f(x)).toBe(f(x))`,
+  `assert f(x) is f(x)`, `self.assertIs(make(), make())`), because the same spelling is an honest singleton or cache
+  test (`expect(getInstance()).toBe(getInstance())`, `assert get_config() is get_config()`) that fails when the cache
+  breaks; `pharn-guard test --swap-check` catches such a test when it still passes on the base code. Also missed: an
+  indirect local alias (`const expected = sub(3, 2); assert.deepStrictEqual(sub(3, 2), expected)`) and custom assertion
+  wrappers. Still wrong
+  rather than missed: a comparison that can fail at run time (`NaN` with `==`, a custom `__eq__`, a stateful getter or a
+  nondeterministic function called twice), which is still reported at TI17's level (cleared with the accept label). A
+  self-comparison moved in from another test file is reported as new, because each file is compared with its own base.
+  On an indexed file, an operand holding a function expression, a block-bodied arrow or JSX
+  (`expect(run(function () {})).toEqual(run(function () {}))`) is not read, and at most 1000 self-comparisons are kept
+  per file: a JS/TS file's later ones are not read, while a Python file with more is refused as too large and read by
+  the line reader below. For an unindexed file (compare-API diff, `pr-number` mode, shallow checkout, refused or
+  dropped file), TI17 falls back to a single-line diff reader (at most 400 characters) with fewer spellings: only
+  `expect(E)` followed by `.toBe`, `.toEqual`, `.toStrictEqual`, `.to.equal`, `.to.eql` or `.to.deep.equal`,
+  `assert.strictEqual`, `assert.deepStrictEqual`, `assert.equal` and `assert.deepEqual`, Python `assert E == E` and
+  `assert E is E`, and `unittest` `assertEqual`, `assertEquals` and `assertIs`. It misses `expect.soft`,
+  `.toBeCloseTo`, `assert.strict.equal`, `assert(E === E)`, `assert.ok`, chai's `.to.be.eql`, the other `assert*Equal`
+  methods and `pytest.approx` there. It reads calls, Python keyword arguments (`f(n=3)`) and inline JS `/* ... */`
+  comments on one line, and applies the same identity rule (an optional call `f?.()` counts as a call). It drops
+  grouping parentheses only around the whole operand or around a single primary (`sub((3), (2))`), so `(a + b) * c`
+  and `a + b * c` stay distinct. It misses a template literal and an assertion written over more than one line. It does
+  not tell code from a trailing `//` or `#` comment, so an added `x = 1  # self.assertEqual(f(r), f(r))` is reported
+  there.
 - **A local binding that shadows the runner's name.** A fifth form, read for a JS/TS test file the change modifies or
   renames, from the already-parsed test index and the added lines. The index gives the runner names of the file: a
   local name bound by an import (default, namespace or named, not type-only) from `vitest`, `@jest/globals`,

@@ -65,7 +65,7 @@ describe("pythonIndexFromRaw with a source part", () => {
 
   it("keeps today's result shape when no source is expected", () => {
     const result = pythonIndexFromRaw("[]", 0);
-    expect(result).toEqual({ available: true, results: [], imports: [], aliases: [] });
+    expect(result).toEqual({ available: true, results: [], imports: [], aliases: [], selfComparisons: [] });
     expect("sources" in result).toBe(false);
   });
 

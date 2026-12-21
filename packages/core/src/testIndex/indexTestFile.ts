@@ -5,6 +5,7 @@ import { fnv1a32Hex } from "./hash.js";
 import { parseTestFile } from "./parse.js";
 import type { RunnerNames } from "./runnerNames.js";
 import { scriptKindOf } from "./scriptKind.js";
+import type { SelfComparisonRecord } from "./selfComparison.js";
 import { bodySlice, normalizeFile } from "./text.js";
 import {
   MAX_TEST_BODY_CHARS,
@@ -86,6 +87,7 @@ export function indexTestFileWithImports(
   aliases?: Array<[string, string]>;
   focus?: TestFocus[];
   focusMoves?: FocusMove[];
+  selfComparisons?: SelfComparisonRecord[];
 } {
   if (typeof path !== "string" || typeof text !== "string") return { result: refuse("parser-threw"), imports: [] };
   if (text.length > MAX_TEST_INDEX_CHARS) return { result: refuse("too-large"), imports: [] };
@@ -103,6 +105,7 @@ export function indexTestFileWithImports(
     runner: walked.runner,
     focus: walked.focus,
     focusMoves: walked.focusMoves,
+    selfComparisons: walked.selfComparisons,
     ...(named.length === 0 ? {} : { aliases: named }),
   };
 }
