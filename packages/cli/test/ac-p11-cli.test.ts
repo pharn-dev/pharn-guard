@@ -89,7 +89,7 @@ async function cliReport(extra: string[]): Promise<Report> {
   }
 }
 
-describe("the CLI never sets the agent flag unless the caller declares it", { timeout: 60_000 }, () => {
+describe("the CLI never sets the agent flag", { timeout: 60_000 }, () => {
   it("AC-18: check --policy-file with protected paths, an agent label and login gives no P11 violation, no POLICY_P11 or incomplete message and no isAgentPr, while the same policy blocks an agent PR in check()", async () => {
     // Control: the policy protects src/a.ts for an agent PR.
     const { check } = await import("../../core/test/text-coverage.js");
@@ -114,7 +114,9 @@ describe("the CLI never sets the agent flag unless the caller declares it", { ti
     expect(codes).not.toContain("AGENT_PR_DETECTION_INCOMPLETE");
     expect(JSON.stringify(report)).not.toContain("isAgentPr");
   });
+});
 
+describe("the CLI treats the change as an agent PR when the caller declares it", { timeout: 60_000 }, () => {
   it("CORE-811: --agent-pr with the same policy file reports P11 and names the evidence as a declaration by the caller", async () => {
     const report = await cliReport(["--agent-pr"]);
     expectValidReport(report);
