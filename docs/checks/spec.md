@@ -89,19 +89,22 @@ line can do that. Pharn Guard does not render Markdown. Further down, it lets th
 - HTML comments that are whole on their line, or start at the first column;
 - HTML blocks whose lines start at the first column (`<details>`, `<p>`, `<table>` and the like) with every element
   closed again in order, up to the block;
-- inline tags such as `<b>` and `<kbd>`, closed on the same line, and words such as `Promise<string>` that are no element.
+- inline tags such as `<b>` and `<kbd>` that are closed again, on the same line or in the same kind of plain text, and
+  words such as `Promise<string>` that are no element.
 
 It refuses a block under anything else that could be HTML, such as an indented `</details>`, one after other text on its
-line, or a `<div>` in a list. A `<details>` in backticks is fine unless the paragraph also holds other HTML, a table, a `$`
-or a backslash. Very deep nesting is refused too, because GitHub drops what follows it.
+line, a tag cut off at the end of a line, or a code block with HTML or JSX in a list. A `<details>` in backticks is fine
+unless the paragraph also holds other HTML, a `|`, or a `$` or a backslash outside backticks. More than about 50 tags,
+100 open emphases or 15 nested lists above the block are refused too, because GitHub drops what follows very deep nesting.
 
 The rest of the rules:
 
 - The opening line starts at the first column, in this letter case, with nothing after it but spaces. The next line that is
   only three backticks closes the block. Tildes, more backticks, an indent, another info string, or a block shown inside
   another code fence are not a block.
-- One block. With two or more, none is used, and also when one of the look-alikes above (an indented one, say) stands
-  beside it: a reviewer could not tell which one counts.
+- One block. With two or more, none is used, and also when something that looks like one stands beside it, because a reviewer
+  could not tell which one counts: one of the forms above (an indented one, say), or other text with `"task-contract.v1"` in
+  it.
 - At most 32 KiB of UTF-8 between the fences. No `\u` escape, no blank line, no run of more than 40 characters of white space,
   and no invisible character.
 - A block that breaks a rule gives one `TASK_CONTRACT_UNUSABLE` warning and no contract, never a failed step.

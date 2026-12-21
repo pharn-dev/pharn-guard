@@ -60994,7 +60994,7 @@ function parseTaskContract(text) {
 var MAX_DESCRIPTION_UNITS = 262144;
 var LONG_GAP = /[^\S\n\r]{41}/u;
 var BRAILLE_BLANK = /\u2800/g;
-var MAX_RAW_DEPTH = 30;
+var MAX_RAW_DEPTH = 20;
 var MAX_TEXT_TAGS = 50;
 var MAX_CONTAINERS = 30;
 var MAX_EMPHASIS_MARKS = 200;
@@ -61019,13 +61019,17 @@ var OTHER_ELEMENTS = names(
 );
 var TAG = /<([A-Za-z][A-Za-z0-9-]*)(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"<>`]*"|'[^'<>`]*'|[^\s"'=<>`]+))?)*[ \t]*\/?>/y;
 var CLOSING_TAG = /<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>/y;
+var ODD_TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*[ \t]*(?:(?<=[ \t])[A-Za-z_:][\w.:-]*[ \t]*=[ \t]*(?:"[^"]*|'[^']*)?)?(\/?>|$)/y;
 var TAG_NAME = /<(\/?)([A-Za-z][A-Za-z0-9-]*)/y;
 var HIDING_ATTRIBUTE = /[ \t](?:hidden|style|popover|inert|class)\b/i;
 var AUTOLINK = /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>`"']*|[\w.+-]+@[\w.-]+)>/y;
 var PLAIN_COMMENT = /<!--(?!-?>)(?:(?!--)[^<>])*-->/y;
-var RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>).)*-->/y;
+var RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>)[^\n])*-->/y;
 var SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])|\[\^(?![^\]`]*\])|(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*`/i;
 var EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
+var WHOLE_EMPHASIS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?![ \t])[^*_~`\\[\]<>|]*[^ \t*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
+var RAW_START = /^[ \t>*+\-0-9.)]*(?:\[\^[^\]]*\]:[ \t]*)?<[/A-Za-z!?]/;
+var CONTRACT_TYPE = /["']task-contract\.v1["']/;
 var matchAt = (pattern, text, at) => {
   pattern.lastIndex = at;
   return pattern.exec(text);
@@ -61061,30 +61065,41 @@ function textLines(lines) {
     const masked = [];
     let certain = true;
     let plain2 = true;
+    let mayBeRaw = false;
+    let lastEnd = -1;
     while (end < lines.length && !BLANK.test(lines[end])) {
       const line = lines[end];
       const mask2 = maskCodeSpans(line);
-      const broken = SPAN_BREAKER.test(line);
-      if (mask2 === null || broken || /<[A-Za-z/!?]/.test(mask2)) certain = false;
-      if (broken || line.includes("`")) plain2 = false;
+      if (mask2 === null || line.includes("|") || SPAN_BREAKER.test(mask2) || /<[A-Za-z/!?]/.test(mask2)) certain = false;
+      if (line.includes("`") || SPAN_BREAKER.test(line)) plain2 = false;
+      if (RAW_START.test(line) && matchAt(AUTOLINK, line, line.indexOf("<")) === null) mayBeRaw = true;
+      if (line.includes(">")) lastEnd = end;
       masked.push(mask2 ?? line);
       end++;
     }
     for (let k = i; k < end; k++) {
-      out.push({ text: certain ? masked[k - i] : lines[k], plain: plain2 });
+      out.push({ text: certain ? masked[k - i] : lines[k], plain: plain2, mayBeRaw, tagCanEndBelow: lastEnd > k });
     }
-    if (end < lines.length) out.push({ text: lines[end], plain: true });
+    if (end < lines.length) out.push({ text: "", plain: true, mayBeRaw: false, tagCanEndBelow: false });
     i = end + 1;
   }
   return out;
 }
 function simplePairEnd(line, from, name) {
-  const at = line.indexOf("</", from);
-  if (at === -1) return null;
-  const closing = matchAt(CLOSING_TAG, line, at);
-  if (closing === null || closing[1].toLowerCase() !== name) return null;
-  const between = line.slice(from, at).replace(/<(?:img|br|wbr)(?:[ \t][^<>`]*)?>/gi, "");
-  return /[<>`]/.test(between) || SPAN_BREAKER.test(between) ? null : at + closing[0].length;
+  let between = "";
+  for (let i = from; ; ) {
+    const at = line.indexOf("<", i);
+    if (at === -1) return null;
+    between += `${line.slice(i, at)} `;
+    const inner = matchAt(TAG, line, at);
+    if (inner !== null && VOID.has(inner[1].toLowerCase())) {
+      i = at + inner[0].length;
+      continue;
+    }
+    const closing = matchAt(CLOSING_TAG, line, at);
+    if (closing === null || closing[1].toLowerCase() !== name) return null;
+    return /[>`]/.test(between) || SPAN_BREAKER.test(between) ? null : at + closing[0].length;
+  }
 }
 function containersOf(line) {
   const prefix = /^[ \t>*+\-0-9.)]*/.exec(line)[0];
@@ -61096,9 +61111,9 @@ var Above = class {
   unclear = false;
   /** The open elements of raw HTML blocks, which have to nest. */
   raw = [];
-  /** The inline elements opened in text and not closed yet, innermost last, each with the number of its line. */
+  /** The inline elements opened in text and not closed yet, innermost last, with their line and the raw elements around. */
   inline = [];
-  /** Tags GitHub may leave open one inside the other. */
+  /** Tags GitHub may leave open one inside the other, and what only looks like one: this bounds the work too. */
   textTags = 0;
   emphasisMarks = 0;
   get hides() {
@@ -61140,9 +61155,9 @@ var Above = class {
    * Reads a line of any other text. GitHub may read a tag here or show it as text (in a list's code, a link, a table, an
    * escape), so only a tag for which that makes no difference is let through: one of an inline element, or of none.
    */
-  readText({ text: line, plain: plain2 }, number) {
+  readText({ text: line, plain: plain2, mayBeRaw, tagCanEndBelow }, number) {
     if (containersOf(line) > MAX_CONTAINERS) this.unclear = true;
-    this.emphasisMarks += line.match(EMPHASIS_MARK)?.length ?? 0;
+    this.emphasisMarks += line.replace(WHOLE_EMPHASIS, "").match(EMPHASIS_MARK)?.length ?? 0;
     if (this.emphasisMarks > MAX_EMPHASIS_MARKS) this.unclear = true;
     for (let i = line.indexOf("<"); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
       const skipped = matchAt(PLAIN_COMMENT, line, i) ?? matchAt(AUTOLINK, line, i);
@@ -61158,6 +61173,11 @@ var Above = class {
       }
       const name = found2[2].toLowerCase();
       const closes = found2[1] === "/";
+      if (matchAt(TAG, line, i) === null && matchAt(CLOSING_TAG, line, i) === null) {
+        if (closes) this.countTextTag();
+        const odd = matchAt(ODD_TAG, line, i);
+        if (mayBeRaw || odd !== null && (odd[1] !== "" || tagCanEndBelow)) this.unclear = true;
+      }
       const known2 = /[\s/>]/.test(line[i + found2[0].length] ?? " ");
       if (known2 && (RAW.has(name) || OTHER_ELEMENTS.has(name) || name.includes("-"))) this.unclear = true;
       else if (known2 && (INLINE.has(name) || VOID.has(name))) {
@@ -61171,7 +61191,7 @@ var Above = class {
           else {
             const end = simplePairEnd(line, i, name);
             if (end === null) {
-              this.inline.push({ name, line: number });
+              this.inline.push({ name, line: number, depth: this.raw.length });
               this.countTextTag();
             } else i = end;
           }
@@ -61186,9 +61206,11 @@ var Above = class {
    * open: `plain` is a line that rules that out, and `line` one where it holds for both tags of the line or for neither.
    */
   closeInline(name, line, sure) {
-    const at = this.inline.findLastIndex((open3) => open3.name === name);
+    const at = this.inline.findLastIndex((open4) => open4.name === name);
     if (at === -1) return;
-    if (sure === "plain" || sure === "line" && this.inline[at]?.line === line) this.inline.splice(at, 1);
+    const open3 = this.inline[at];
+    const same = open3?.depth === this.raw.length;
+    if (same && (sure === "plain" || sure === "line" && open3.line === line)) this.inline.splice(at, 1);
     else this.unclear = true;
   }
   countTextTag() {
@@ -61226,6 +61248,7 @@ function findBlock(description) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const blank = BLANK.test(line);
+    if (!OPENING.test(line) && (LOOKALIKE.test(line) || CONTRACT_TYPE.test(line))) lookalikes++;
     if (state.kind === "fence") {
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
       if (closing?.[0] === state.char && closing.length >= state.length) state = text;
@@ -61251,7 +61274,6 @@ function findBlock(description) {
       if (state.kind === "text" && closed) i = end;
       continue;
     }
-    if (LOOKALIKE.test(line)) lookalikes++;
     if (state.kind === "comment") {
       const end = line.indexOf("-->");
       if (line.slice(0, end === -1 ? void 0 : end).includes("--!>")) above.unclear = true;
@@ -61268,7 +61290,7 @@ function findBlock(description) {
     }
     if (state.kind === "text" && line.startsWith("<!--")) {
       if (line.includes("-->", 4)) above.readRaw(line, 0);
-      else if (mayBeRaw || /^<!--(?:-?>|.*--!>)/.test(line)) above.unclear = true;
+      else if (mayBeRaw || /^<!---?>/.test(line) || line.includes("--!>")) above.unclear = true;
       else state = { kind: "comment" };
       continue;
     }
@@ -61299,7 +61321,7 @@ function findBlock(description) {
     if (/^[-+*][ \t]+[^ \t]/.test(line)) above.endInline();
     above.readText(readable[i], i);
   }
-  return blocks > 1 || blocks === 1 && lookalikes > 0 ? refused("several-blocks") : first;
+  return blocks > 1 || first.kind === "block" && lookalikes > 0 ? refused("several-blocks") : first;
 }
 function hidesText(text) {
   if (text === "") return false;

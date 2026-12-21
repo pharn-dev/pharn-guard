@@ -2985,7 +2985,8 @@ that does not do:
 - **Some blocks a reviewer can see are refused.** Whether GitHub folds or hides a block depends on everything above it, and
   Pharn Guard does not render Markdown. It lets a short list of things stand above a block
   ([the list](checks/spec.md#the-block)) and refuses the rest: an indented nested `<details>`, `text</details>` on one line, a
-  `<div>` in a list's code block, or a `<table>` in backticks in a paragraph that also holds a `|`. A block at the start of the
+  code block with HTML or JSX in a list, a `<picture>` or `<video>` outside another element, or a `<table>` in backticks in
+  a paragraph that also holds a `|`. A block at the start of the
   description is never refused for this.
 - **The scan is not GitHub's renderer.** It was compared with GitHub's Markdown API on generated descriptions, and every way
   to hide a block that was found is a fixture. A way nobody found, or a later change of GitHub's renderer, could still let a

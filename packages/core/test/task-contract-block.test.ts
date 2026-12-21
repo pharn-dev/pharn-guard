@@ -114,7 +114,17 @@ describe("the task contract block", () => {
     const bullets = Array.from({ length: 300 }, (_, i) => `- **Bold ${i}** and _some_ \`code\``).join("\n");
     const nested = "- a\n  - b\n    - c\n      - d\n\n> > quoted";
     const html = "<table>\n<tr><td>a</td><td><b>b</b></td></tr>\n</table>\n\n".repeat(60);
-    for (const above of [bullets, nested, html]) expect(outcomeOf(`${above}\n\n${REFERENCE}`)).toBe("used");
+    const table = `| a | b |\n|---|---|\n${"| **x** | _y_ |\n".repeat(200)}`;
+    const items = `- Core\n${"  - **Item** text\n".repeat(200)}`;
+    for (const above of [bullets, nested, html, table, items])
+      expect(outcomeOf(`${above}\n\n${REFERENCE}`)).toBe("used");
+  });
+
+  it("sees a comment end at --!> also behind a line separator, which a pattern's dot does not match", () => {
+    for (const code of [0x2028, 0x2029]) {
+      const separator = String.fromCodePoint(code);
+      expect(outcomeOf(`<!-- ${separator} --!> <details>\n-->\n\n${REFERENCE}`)).toBe("not-visible");
+    }
   });
 
   it("refuses a block under a byte order mark, which GitHub reads past", () => {
@@ -140,6 +150,10 @@ describe("the task contract block", () => {
       "<a ".repeat(60_000),
       `<a ${"b ".repeat(90_000)}`,
       `<a${" ".repeat(200_000)}x`,
+      `${"<a b='<a b=' ".repeat(18_000)}!`,
+      `${"</foo b='</foo b=' ".repeat(12_000)}!`,
+      "**a ".repeat(60_000),
+      `*${"a".repeat(200_000)}`,
       "```pharn-task-contract\n".repeat(10_000),
       "<!-- ".repeat(40_000),
       "` ".repeat(90_000),
