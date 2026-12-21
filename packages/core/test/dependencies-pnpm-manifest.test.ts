@@ -107,6 +107,9 @@ describe("an override on a direct dependency", () => {
     expect(adding("ms", ms, { "other>ms": "2.0.0" })).toEqual(drift);
     expect(adding("ms", ms, { "demo@^2.0.0>ms": "2.0.0" })).toEqual(drift);
     expect(adding("ms", ms, { "x>demo>ms": "2.0.0" })).toEqual(drift);
+    // A parent with the name of the package it replaces is another package, not the project.
+    expect(adding("ms", ms, { "ms@^1>ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "ms>ms": "2.0.0" })).toEqual(drift);
     // pnpm reads a `>` after a space or `|` as part of a range, so these name no parent.
     expect(adding("ms", ms, { "demo@1.0.0 >ms": "2.0.0" })).toEqual(drift);
     expect(adding("ms", ms, { "demo@^1.0.0 >ms": "2.0.0" })).toEqual(drift);

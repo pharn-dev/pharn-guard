@@ -35644,12 +35644,13 @@ function parsePnpmLock(text) {
     for (const [selector, { value, line }] of applied?.children ?? []) {
       const name = pnpmTarget(selector);
       overridden.set(selector, appliedOverride(name, value, line, selector));
-      if (selector === name || selector.startsWith(`${name}@`)) {
-        overrideSpecs.set(name, (overrideSpecs.get(name) ?? /* @__PURE__ */ new Set()).add(value.trim()));
+      const parent = pnpmOverrideParent(selector);
+      if (parent === null) {
+        if (selector === name || selector.startsWith(`${name}@`)) {
+          overrideSpecs.set(name, (overrideSpecs.get(name) ?? /* @__PURE__ */ new Set()).add(value.trim()));
+        }
         continue;
       }
-      const parent = pnpmOverrideParent(selector);
-      if (parent === null) continue;
       const known2 = parentOverrideSpecs.get(name);
       const each = { parent: parent.name, range: parent.range, spec: value.trim() };
       if (known2 === void 0) parentOverrideSpecs.set(name, [each]);
@@ -38346,20 +38347,22 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
   function movedIntoCatalog(path, head, before) {
     const had = new Set(before.map((dep) => dep.key));
     const entryOf3 = catalogLookup(head);
+    const moves = catalogMoves();
     const moved = /* @__PURE__ */ new Map();
-    for (const { manifest: where, dep, old } of catalogMoves()) {
-      if (!appliesTo(path, where)) continue;
-      const entry = entryOf3(dep);
-      if (entry?.key === void 0 || had.has(entry.key) || entry.kind !== "registry") continue;
-      const known2 = moved.get(entry.key);
-      if (known2 !== void 0 && (known2.kind !== "registry" || isWorkspaceSpec(known2.spec))) continue;
-      moved.set(entry.key, { ...old, section: entry.section, key: entry.key, line: entry.line });
+    for (const entry of head.deps) {
+      if (entry.key === void 0 || had.has(entry.key) || entry.kind !== "registry") continue;
+      for (const { manifest: where, dep, old } of moves.get(entry.name) ?? []) {
+        if (!appliesTo(path, where) || entryOf3(dep)?.key !== entry.key) continue;
+        const known2 = moved.get(entry.key);
+        if (known2 !== void 0 && (known2.kind !== "registry" || isWorkspaceSpec(known2.spec))) continue;
+        moved.set(entry.key, { ...old, section: entry.section, key: entry.key, line: entry.line });
+      }
     }
     return [...moved.values()];
   }
   function catalogMoves() {
     if (movesIntoCatalogs !== null) return movesIntoCatalogs;
-    movesIntoCatalogs = [];
+    movesIntoCatalogs = /* @__PURE__ */ new Map();
     for (const file of files) {
       if (file.status !== "modified" && file.status !== "renamed") continue;
       const kind = classifyDependencyFile(file.path);
@@ -38374,7 +38377,11 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       }
       for (const dep of now.deps) {
         const old = isCatalogSpec(dep.spec) ? before.get(`${dep.section}\0${dep.name}`) : void 0;
-        if (old !== void 0) movesIntoCatalogs.push({ manifest: file.path, dep, old });
+        if (old === void 0) continue;
+        const known2 = movesIntoCatalogs.get(dep.name);
+        const move = { manifest: file.path, dep, old };
+        if (known2 === void 0) movesIntoCatalogs.set(dep.name, [move]);
+        else known2.push(move);
       }
     }
     return movesIntoCatalogs;

@@ -975,13 +975,15 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     for (const [selector, { value, line }] of applied?.children ?? []) {
       const name = pnpmTarget(selector);
       overridden.set(selector, appliedOverride(name, value, line, selector));
-      if (selector === name || selector.startsWith(`${name}@`)) {
-        overrideSpecs.set(name, (overrideSpecs.get(name) ?? new Set()).add(value.trim()));
+      // `parent>name` replaces it for the project named `parent` only, or for a package of that name, also where the
+      // parent has the same name as the package it replaces (`ms@^2>ms`).
+      const parent = pnpmOverrideParent(selector);
+      if (parent === null) {
+        if (selector === name || selector.startsWith(`${name}@`)) {
+          overrideSpecs.set(name, (overrideSpecs.get(name) ?? new Set()).add(value.trim()));
+        }
         continue;
       }
-      // `parent>name` replaces it for the project named `parent` only, or for a package of that name.
-      const parent = pnpmOverrideParent(selector);
-      if (parent === null) continue;
       const known = parentOverrideSpecs.get(name);
       const each: ParentOverride = { parent: parent.name, range: parent.range, spec: value.trim() };
       if (known === undefined) parentOverrideSpecs.set(name, [each]);

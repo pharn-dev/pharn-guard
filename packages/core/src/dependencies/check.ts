@@ -90,6 +90,13 @@ export interface ReportDependencies {
   unread?: { path: string; reason: DependencyUnreadReason }[];
 }
 
+/** A dependency a package.json of the change now takes by `catalog:`, and what it declared at the merge base. */
+interface CatalogMove {
+  manifest: string;
+  dep: ManifestDependency;
+  old: ManifestDependency;
+}
+
 /** A yarn.lock header spec or pnpm key that asks for a URL: `name@https://…`. */
 const URL_RANGE = /^@?[^@]*@https?:\/\//i;
 
@@ -404,7 +411,7 @@ function analyze(
   const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
   const catalogs = new Map<string, ReturnType<typeof catalogsFor>>();
   const projects = new Map<string, ReturnType<typeof projectOf>>();
-  let movesIntoCatalogs: ReturnType<typeof catalogMoves> | null = null;
+  let movesIntoCatalogs: Map<string, CatalogMove[]> | null = null;
   const linksOf = new Map<ParsedLockfile, WorkspaceLinks | null>();
   const identities = new Map<string, ReturnType<typeof siblingAt>>();
   // The pnpm lockfiles of the change, and what they show that a manifest of the change declares too (`shownInLockfiles`).
@@ -540,22 +547,28 @@ function analyze(
   ): ManifestDependency[] {
     const had = new Set(before.map((dep) => dep.key));
     const entryOf = catalogLookup(head);
+    const moves = catalogMoves();
     const moved = new Map<string, ManifestDependency>();
-    for (const { manifest: where, dep, old } of catalogMoves()) {
-      if (!appliesTo(path, where)) continue;
-      const entry = entryOf(dep);
-      if (entry?.key === undefined || had.has(entry.key) || entry.kind !== "registry") continue;
-      const known = moved.get(entry.key);
-      if (known !== undefined && (known.kind !== "registry" || isWorkspaceSpec(known.spec))) continue;
-      moved.set(entry.key, { ...old, section: entry.section, key: entry.key, line: entry.line });
+    // By the entries of this file, each looked up by name: the cost is the entries and their moves, not every move.
+    for (const entry of head.deps) {
+      if (entry.key === undefined || had.has(entry.key) || entry.kind !== "registry") continue;
+      for (const { manifest: where, dep, old } of moves.get(entry.name) ?? []) {
+        if (!appliesTo(path, where) || entryOf(dep)?.key !== entry.key) continue;
+        const known = moved.get(entry.key);
+        if (known !== undefined && (known.kind !== "registry" || isWorkspaceSpec(known.spec))) continue;
+        moved.set(entry.key, { ...old, section: entry.section, key: entry.key, line: entry.line });
+      }
     }
     return [...moved.values()];
   }
 
-  /** The `catalog:` dependencies of the package.json files of the change that had another spec at the merge base. */
-  function catalogMoves(): Array<{ manifest: string; dep: ManifestDependency; old: ManifestDependency }> {
+  /**
+   * The `catalog:` dependencies of the package.json files of the change that had another spec at the merge base, by
+   * name, read once for all the settings files.
+   */
+  function catalogMoves(): Map<string, CatalogMove[]> {
     if (movesIntoCatalogs !== null) return movesIntoCatalogs;
-    movesIntoCatalogs = [];
+    movesIntoCatalogs = new Map();
     for (const file of files) {
       if (file.status !== "modified" && file.status !== "renamed") continue;
       const kind = classifyDependencyFile(file.path);
@@ -570,7 +583,11 @@ function analyze(
       }
       for (const dep of now.deps) {
         const old = isCatalogSpec(dep.spec) ? before.get(`${dep.section}\u0000${dep.name}`) : undefined;
-        if (old !== undefined) movesIntoCatalogs.push({ manifest: file.path, dep, old });
+        if (old === undefined) continue;
+        const known = movesIntoCatalogs.get(dep.name);
+        const move = { manifest: file.path, dep, old };
+        if (known === undefined) movesIntoCatalogs.set(dep.name, [move]);
+        else known.push(move);
       }
     }
     return movesIntoCatalogs;

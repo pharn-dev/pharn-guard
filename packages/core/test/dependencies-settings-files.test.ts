@@ -226,6 +226,29 @@ describe("the readers of settings files", () => {
       expect(threadCpuMs() - start).toBeLessThan(15_000);
     }
   });
+
+  it("take no more time with more settings files beside the dependencies that move into catalogs", async () => {
+    // Each settings file is weighed against the moves of its own entries, not against every move of the change.
+    const make = (rcs: number) => {
+      const moves = 40_000;
+      const range = Object.fromEntries(Array.from({ length: moves }, (_, i) => [`p${i}`, "^1.0.0"]));
+      const catalog = Object.fromEntries(Array.from({ length: moves }, (_, i) => [`p${i}`, "catalog:"]));
+      const lock = berry(["p0@npm:^1.0.0", "p0@npm:1.0.0"]);
+      const base = { "package.json": manifest({ dependencies: range }), "yarn.lock": lock };
+      const head: Files = { "package.json": manifest({ dependencies: catalog }), "yarn.lock": `${lock}\n` };
+      for (let i = 0; i < rcs; i++) head[`packages/m${i}/.yarnrc.yml`] = `catalog:\n  p${i}: ^1.0.0\n`;
+      return change(base, head);
+    };
+    const small = make(6);
+    const large = make(96);
+    const start = threadCpuMs();
+    const growth = await measureGrowth(
+      () => names(small),
+      () => names(large),
+    );
+    expect(growth.ratio, growth.detail).toBeLessThan(1.8);
+    expect(threadCpuMs() - start).toBeLessThan(15_000);
+  });
 });
 
 describe("what the second review found in the settings files", () => {
