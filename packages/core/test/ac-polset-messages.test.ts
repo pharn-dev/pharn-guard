@@ -34,7 +34,8 @@ async function run(document: PolicyDocument, files: Record<string, string>): Pro
     diff: { text: fixture("diff/empty.diff") },
     repoRoot: REPO_ROOT,
     threshold: null,
-    repoFiles: ["AGENTS.md", "src/a.ts", ...Object.keys(files)],
+    // CORE-825: P03 and P06 require the root unit only when the repository uses Claude Code.
+    repoFiles: ["AGENTS.md", "CLAUDE.md", "src/a.ts", ...Object.keys(files)],
     policy: FILE(document),
     policySettingsSources: sourcesOf(files),
   });

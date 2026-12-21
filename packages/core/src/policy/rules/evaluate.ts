@@ -1,5 +1,8 @@
+import { classifySetupPath } from "../../setup/scan.js";
+import { setupKindConfigures } from "../../setup/summary.js";
 import { byCodeUnit } from "../../text.js";
 import { readSettingsModel, type SettingsReader } from "../settings/model.js";
+import { isPolicySettingsPath } from "../settings/paths.js";
 import type { PolicySettingsOutcome } from "../settings/types.js";
 import type { PolicyRuleId } from "../types.js";
 import { COMPARE_BUDGET, compareUnits } from "./budget.js";
@@ -28,6 +31,30 @@ const SETTINGS_READERS = ["P02", "P03", "P04", "P05", "P06"] as const satisfies 
 const SETTINGS_RULES: readonly string[] = SETTINGS_READERS;
 /** The cap's order of severities: block first, then warn, then info. */
 const SEVERITY_RANK: Record<PolicyViolation["severity"], number> = { block: 0, warn: 1, info: 2 };
+
+/** True when `path` is a Claude Code settings file or an agent setup file that configures Claude Code. */
+function isClaudeCodePath(path: string): boolean {
+  if (isPolicySettingsPath(path)) return true;
+  const kind = classifySetupPath(path);
+  return kind !== null && setupKindConfigures(kind, "claude-code");
+}
+
+/**
+ * True when the repository uses Claude Code, or the check cannot prove it did not before this change (fail closed):
+ * any tracked Claude Code setup file or settings file (root or nested), any readable or non-missing Claude Code
+ * settings source, an unavailable diff, or a diff entry touching or removing a Claude Code path.
+ */
+function repositoryUsesClaudeCode(input: PolicyRuleInput): boolean {
+  if (input.agentTools.includes("claude-code")) return true;
+  if (input.repoFiles.some(isClaudeCodePath)) return true;
+  const sources = input.settingsSources;
+  if (sources !== undefined && !("unavailable" in sources)) {
+    if (sources.files.some((file) => isPolicySettingsPath(file.path))) return true;
+    if (sources.dropped.some((drop) => drop.reason !== "missing" && isPolicySettingsPath(drop.path))) return true;
+  }
+  if (input.diff === null) return true;
+  return input.diff.some((entry) => isClaudeCodePath(entry.oldPath) || isClaudeCodePath(entry.path));
+}
 
 /**
  * Run the org-policy rules (P01 to P11 and P13 to P15; there is no P12) over what the check already has, apply the policy's
@@ -116,7 +143,7 @@ export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
         P05: on("P05", listed.P05),
         P06: on("P06", listed.P06),
       };
-      const model = readSettingsModel(sources, document);
+      const model = readSettingsModel(sources, document, { rootUnit: repositoryUsesClaudeCode(input) });
       const over = compareUnits(model, setup, { p02: active.P02, p03: active.P03, p05: active.P05 }) > COMPARE_BUDGET;
       if (active.P02 && !over) settingsFindings.push(...detectP02(model, setup?.forbidden_permissions ?? []));
       if (active.P03 && !over) settingsFindings.push(...detectP03(model, setup?.required_permissions_deny ?? []));

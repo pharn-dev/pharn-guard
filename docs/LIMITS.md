@@ -3347,6 +3347,13 @@ P02 to P06 read the committed agent settings and MCP files in policy mode. They 
   and untracked files are not read. A form the reader cannot decide (an array of tables or a root inline table
   `mcp_servers`, a multi-line string holding an `mcp_servers` header or key line, invalid TOML) is
   `POLICY_SETTINGS_INVALID` with `not-toml`.
+- **Repositories without Claude Code setup:** P03 and P06 do not fire in a repository with no tracked Claude Code
+  settings file (root or nested) and no tracked Claude Code setup file (such as `CLAUDE.md` or `.claude/hooks/`),
+  unless the diff deletes or renames one or the diff is unavailable. Once any Claude Code setup file is tracked (for
+  example `CLAUDE.md` with no `.claude/settings.json`), or when the diff removes one or is unavailable, P03 and P06
+  judge the root `.claude/settings.json`. A developer running Claude Code locally in a repository with no tracked Claude
+  Code setup files is not covered by P03 or P06 unless the org policy also requires Claude Code setup via `setup.expect`
+  (P01).
 - **`defaultMode`:** `bypassPermissions` and `auto` are flagged whatever the Claude Code version.
 - **Sandboxing is the boundary.** None of this stops a command from doing what a rule's text did not name.
 

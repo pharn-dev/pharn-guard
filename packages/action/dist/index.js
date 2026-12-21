@@ -30741,6 +30741,9 @@ var KIND_TOOLS = {
   "opencode-config": ["opencode"],
   "gemini-settings": ["gemini"]
 };
+function setupKindConfigures(kind, tool) {
+  return KIND_TOOLS[kind].includes(tool);
+}
 function summarizeAgentSetup(files) {
   const counts2 = /* @__PURE__ */ new Map();
   for (const f of files) counts2.set(f.kind, (counts2.get(f.kind) ?? 0) + 1);
@@ -42667,13 +42670,13 @@ function newUnit(anchor) {
     enableAllProjectMcpServers: []
   };
 }
-function readSettingsModel(sources, document2) {
+function readSettingsModel(sources, document2, options) {
   const setup2 = document2.setup;
   const readMcp = (setup2?.allowed_mcp_servers?.length ?? 0) > 0 || (setup2?.forbidden_mcp_servers?.length ?? 0) > 0;
   const walked = new Set((setup2?.required_hooks ?? []).map((hook2) => hook2.event));
   const problems = [];
   const mcpServers = [];
-  const units = /* @__PURE__ */ new Map([["", newUnit("")]]);
+  const units = new Map(options?.rootUnit === false ? [] : [["", newUnit("")]]);
   const parsed = /* @__PURE__ */ new Map();
   const codex = /* @__PURE__ */ new Map();
   const problem = (path, line, reason, readers, problemClass) => problems.push({ path, line, reason, readers, problemClass });
@@ -42864,7 +42867,7 @@ function readSettingsModel(sources, document2) {
   }
   const root = units.get("");
   const rest = [...units.values()].filter((unit) => unit !== root).sort((a, b) => byCodeUnit(a.anchor, b.anchor));
-  return { units: [root, ...rest], mcpServers, problems };
+  return { units: root === void 0 ? rest : [root, ...rest], mcpServers, problems };
 }
 
 // ../core/src/policy/rules/shown.ts
@@ -43996,6 +43999,22 @@ var MAX_RULE_VIOLATIONS = 50;
 var SETTINGS_READERS = ["P02", "P03", "P04", "P05", "P06"];
 var SETTINGS_RULES = SETTINGS_READERS;
 var SEVERITY_RANK = { block: 0, warn: 1, info: 2 };
+function isClaudeCodePath(path) {
+  if (isPolicySettingsPath(path)) return true;
+  const kind = classifySetupPath(path);
+  return kind !== null && setupKindConfigures(kind, "claude-code");
+}
+function repositoryUsesClaudeCode(input) {
+  if (input.agentTools.includes("claude-code")) return true;
+  if (input.repoFiles.some(isClaudeCodePath)) return true;
+  const sources = input.settingsSources;
+  if (sources !== void 0 && !("unavailable" in sources)) {
+    if (sources.files.some((file) => isPolicySettingsPath(file.path))) return true;
+    if (sources.dropped.some((drop) => drop.reason !== "missing" && isPolicySettingsPath(drop.path))) return true;
+  }
+  if (input.diff === null) return true;
+  return input.diff.some((entry) => isClaudeCodePath(entry.oldPath) || isClaudeCodePath(entry.path));
+}
 function evaluatePolicyRules(input) {
   const { policy } = input;
   const document2 = policy.document;
@@ -44058,7 +44077,7 @@ function evaluatePolicyRules(input) {
         P05: on("P05", listed2.P05),
         P06: on("P06", listed2.P06)
       };
-      const model = readSettingsModel(sources, document2);
+      const model = readSettingsModel(sources, document2, { rootUnit: repositoryUsesClaudeCode(input) });
       const over = compareUnits(model, setup2, { p02: active.P02, p03: active.P03, p05: active.P05 }) > COMPARE_BUDGET;
       if (active.P02 && !over) settingsFindings.push(...detectP02(model, setup2?.forbidden_permissions ?? []));
       if (active.P03 && !over) settingsFindings.push(...detectP03(model, setup2?.required_permissions_deny ?? []));
