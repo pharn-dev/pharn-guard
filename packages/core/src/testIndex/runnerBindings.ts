@@ -21,12 +21,17 @@ export interface RunnerBinding {
   nameLine: number;
   lineHash: string;
   /**
-   * A hash of what the binding is apart from its text: the declaration's keyword (`const`, `let`, `var`, `using`,
-   * `await using`, `function`, `class`), the path to the name in its binding pattern, and the chain of functions that
-   * hold it, each named by its own name or, for a callback, by the call's callee and first string argument
-   * (`it("adds")`). A base binding the change removes pays for an added one in the same hunk only when both have it.
+   * A hash of the binding's declaration keyword (`const`, `let`, `var`, `using`, `await using`, `function`, `class`)
+   * and the path to the name in its binding pattern. A base binding the change removes pays for an added one in the same
+   * hunk only when both have it (and `scope` matches through the diff).
    */
   shapeHash: string;
+  /**
+   * Where the innermost function that holds the binding starts (`getStart`, so not a comment above it): its line (by
+   * `\n`) and its column on that line; line 0 at the top level of the file. TI17 maps the line through the diff's hunks
+   * to tie an edited binding to the same function at the base.
+   */
+  scope: { line: number; column: number };
 }
 
 /** The most characters of a name line `lineHash` reads, so a long line with many bindings costs a bounded hash each. */
@@ -37,39 +42,17 @@ export function lineHashOfText(text: string): string {
   return fnv1a32Hex(text.slice(0, LINE_HASH_CHARS).trim());
 }
 
-/** The most characters of a callee or a first string argument a scope label keeps. */
-const SCOPE_LABEL_CHARS = 120;
-
 /**
  * What `collectRunnerBindings` reads of a file beyond a node: line numbers as git and the diff count them (a line ends
  * only at `\n`; TypeScript's own line map also ends one at a lone `\r`, U+2028 and U+2029, which would put a binding on
- * another line than the diff's), the hash of a line, and the scope label of a node (`RunnerBinding.shapeHash`). Built
- * once per file, on the first declaration; a position is found by binary search, and each node's scope is worked out
- * once.
+ * another line than the diff's), the hash of a line, and the line where the innermost function holding a node starts
+ * (`RunnerBinding.scope`). Built once per file, on the first declaration; a position is found by binary search, and
+ * each node's function is found once.
  */
 export interface BindingContext {
   lineOf(position: number): number;
   hashOf(line: number): string;
-  scopeOf(node: ts.Node): string;
-}
-
-/** The label of one function-like node in a scope chain: its name, or the call it is an argument of. */
-function scopeLabel(node: ts.Node, text: string): string {
-  const parent = node.parent;
-  if (parent !== undefined && ts.isCallExpression(parent) && parent.arguments.some((arg) => arg === node)) {
-    const callee = text.slice(parent.expression.pos, parent.expression.end).trim().slice(0, SCOPE_LABEL_CHARS);
-    const first = parent.arguments[0];
-    const title =
-      first !== undefined && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))
-        ? first.text.slice(0, SCOPE_LABEL_CHARS)
-        : "";
-    return `call\u0000${callee}\u0000${title}`;
-  }
-  const name = (node as ts.NamedDeclaration).name;
-  if (name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name))) {
-    return `named\u0000${node.kind}\u0000${name.text.slice(0, SCOPE_LABEL_CHARS)}`;
-  }
-  return `kind\u0000${node.kind}`;
+  scopeOf(node: ts.Node): { line: number; column: number };
 }
 
 /** `BindingContext` of a parsed file. */
@@ -77,42 +60,48 @@ export function createBindingContext(sourceFile: ts.SourceFile): BindingContext 
   const text = sourceFile.text;
   const starts: number[] = [0];
   for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) starts.push(at + 1);
-  const scopes = new Map<ts.Node, string>();
+  const scopes = new Map<ts.Node, { line: number; column: number }>();
+  const lineOf = (position: number): number => {
+    let lo = 0;
+    let hi = starts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((starts[mid] as number) <= position) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const top = { line: 0, column: 0 };
   return {
-    lineOf(position) {
-      let lo = 0;
-      let hi = starts.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if ((starts[mid] as number) <= position) lo = mid + 1;
-        else hi = mid;
-      }
-      return lo;
-    },
+    lineOf,
     hashOf(line) {
       const start = starts[line - 1] ?? text.length;
       const end = Math.min(starts[line] ?? text.length, start + LINE_HASH_CHARS);
       return lineHashOfText(text.slice(start, end));
     },
     scopeOf(node) {
-      // Up the parents to the first node whose scope is known (or the file), then back down: each node once per file.
+      // Up the parents to the first node whose function is known, a function, or the file; then each node on the way
+      // is filled in, so every node is visited once per file.
       const chain: ts.Node[] = [];
       let at: ts.Node | undefined = node;
-      let known = "";
+      let known = top;
       while (at !== undefined) {
         const memo = scopes.get(at);
         if (memo !== undefined) {
           known = memo;
           break;
         }
+        if (ts.isFunctionLike(at)) {
+          const start = at.getStart(sourceFile);
+          const line = lineOf(start);
+          known = { line, column: start - (starts[line - 1] ?? 0) };
+          scopes.set(at, known);
+          break;
+        }
         chain.push(at);
         at = at.parent;
       }
-      for (let i = chain.length - 1; i >= 0; i--) {
-        const step = chain[i] as ts.Node;
-        if (ts.isFunctionLike(step) || ts.isClassLike(step)) known = fnv1a32Hex(`${known}/${scopeLabel(step, text)}`);
-        scopes.set(step, known);
-      }
+      for (const step of chain) scopes.set(step, known);
       return known;
     },
   };
@@ -306,7 +295,7 @@ export function collectRunnerBindings(
       for (const { id, path } of shadowNames(declaration)) {
         if (prefix === null) {
           startLine = context.lineOf(node.getStart(sourceFile));
-          prefix = `${listKeyword(node)}\u0000${context.scopeOf(node)}`;
+          prefix = listKeyword(node);
         }
         const nameLine = context.lineOf(id.getStart(sourceFile));
         into.push({
@@ -316,6 +305,7 @@ export function collectRunnerBindings(
           nameLine,
           lineHash: context.hashOf(nameLine),
           shapeHash: fnv1a32Hex(`${prefix}\u0000${path}`),
+          scope: context.scopeOf(node),
         });
       }
     }
@@ -327,14 +317,15 @@ export function collectRunnerBindings(
     if (id === undefined || !RUNNER_NAMES.has(id.text)) return;
     const nameLine = context.lineOf(id.getStart(sourceFile));
     const form = ts.isFunctionDeclaration(node) ? "function" : "class";
-    const scope = node.parent === undefined ? "" : context.scopeOf(node.parent);
+    const scope = node.parent === undefined ? { line: 0, column: 0 } : context.scopeOf(node.parent);
     into.push({
       name: id.text,
       form,
       startLine: context.lineOf(node.getStart(sourceFile)),
       nameLine,
       lineHash: context.hashOf(nameLine),
-      shapeHash: fnv1a32Hex(`${form}\u0000${scope}`),
+      shapeHash: fnv1a32Hex(form),
+      scope,
     });
   }
 }

@@ -27643,37 +27643,24 @@ var LINE_HASH_CHARS = 400;
 function lineHashOfText(text) {
   return fnv1a32Hex(text.slice(0, LINE_HASH_CHARS).trim());
 }
-var SCOPE_LABEL_CHARS = 120;
-function scopeLabel(node, text) {
-  const parent = node.parent;
-  if (parent !== void 0 && ts.isCallExpression(parent) && parent.arguments.some((arg) => arg === node)) {
-    const callee = text.slice(parent.expression.pos, parent.expression.end).trim().slice(0, SCOPE_LABEL_CHARS);
-    const first = parent.arguments[0];
-    const title = first !== void 0 && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) ? first.text.slice(0, SCOPE_LABEL_CHARS) : "";
-    return `call\0${callee}\0${title}`;
-  }
-  const name = node.name;
-  if (name !== void 0 && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name))) {
-    return `named\0${node.kind}\0${name.text.slice(0, SCOPE_LABEL_CHARS)}`;
-  }
-  return `kind\0${node.kind}`;
-}
 function createBindingContext(sourceFile) {
   const text = sourceFile.text;
   const starts = [0];
   for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) starts.push(at + 1);
   const scopes = /* @__PURE__ */ new Map();
+  const lineOf4 = (position) => {
+    let lo = 0;
+    let hi = starts.length;
+    while (lo < hi) {
+      const mid = lo + hi >>> 1;
+      if (starts[mid] <= position) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const top = { line: 0, column: 0 };
   return {
-    lineOf(position) {
-      let lo = 0;
-      let hi = starts.length;
-      while (lo < hi) {
-        const mid = lo + hi >>> 1;
-        if (starts[mid] <= position) lo = mid + 1;
-        else hi = mid;
-      }
-      return lo;
-    },
+    lineOf: lineOf4,
     hashOf(line) {
       const start = starts[line - 1] ?? text.length;
       const end = Math.min(starts[line] ?? text.length, start + LINE_HASH_CHARS);
@@ -27682,21 +27669,24 @@ function createBindingContext(sourceFile) {
     scopeOf(node) {
       const chain = [];
       let at = node;
-      let known2 = "";
+      let known2 = top;
       while (at !== void 0) {
         const memo2 = scopes.get(at);
         if (memo2 !== void 0) {
           known2 = memo2;
           break;
         }
+        if (ts.isFunctionLike(at)) {
+          const start = at.getStart(sourceFile);
+          const line = lineOf4(start);
+          known2 = { line, column: start - (starts[line - 1] ?? 0) };
+          scopes.set(at, known2);
+          break;
+        }
         chain.push(at);
         at = at.parent;
       }
-      for (let i = chain.length - 1; i >= 0; i--) {
-        const step = chain[i];
-        if (ts.isFunctionLike(step) || ts.isClassLike(step)) known2 = fnv1a32Hex(`${known2}/${scopeLabel(step, text)}`);
-        scopes.set(step, known2);
-      }
+      for (const step of chain) scopes.set(step, known2);
       return known2;
     }
   };
@@ -27807,7 +27797,7 @@ function collectRunnerBindings(node, sourceFile, context3, into) {
       for (const { id, path } of shadowNames(declaration)) {
         if (prefix === null) {
           startLine = context3.lineOf(node.getStart(sourceFile));
-          prefix = `${listKeyword(node)}\0${context3.scopeOf(node)}`;
+          prefix = listKeyword(node);
         }
         const nameLine = context3.lineOf(id.getStart(sourceFile));
         into.push({
@@ -27816,7 +27806,8 @@ function collectRunnerBindings(node, sourceFile, context3, into) {
           startLine,
           nameLine,
           lineHash: context3.hashOf(nameLine),
-          shapeHash: fnv1a32Hex(`${prefix}\0${path}`)
+          shapeHash: fnv1a32Hex(`${prefix}\0${path}`),
+          scope: context3.scopeOf(node)
         });
       }
     }
@@ -27828,14 +27819,15 @@ function collectRunnerBindings(node, sourceFile, context3, into) {
     if (id === void 0 || !RUNNER_NAMES.has(id.text)) return;
     const nameLine = context3.lineOf(id.getStart(sourceFile));
     const form = ts.isFunctionDeclaration(node) ? "function" : "class";
-    const scope = node.parent === void 0 ? "" : context3.scopeOf(node.parent);
+    const scope = node.parent === void 0 ? { line: 0, column: 0 } : context3.scopeOf(node.parent);
     into.push({
       name: id.text,
       form,
       startLine: context3.lineOf(node.getStart(sourceFile)),
       nameLine,
       lineHash: context3.hashOf(nameLine),
-      shapeHash: fnv1a32Hex(`${form}\0${scope}`)
+      shapeHash: fnv1a32Hex(form),
+      scope
     });
   }
 }
@@ -27985,11 +27977,52 @@ function hunkOf(headers, line, side) {
   const count2 = side === "old" ? header2.oldLines : header2.newLines;
   return line < start + count2 ? lo - 1 : -1;
 }
+function countBelow(sorted, limit) {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (sorted[mid] < limit) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function createLineMap(file, sortedAdded) {
+  const headers = file.hunkHeaders;
+  if (file.hunkHeadersCut === true || headers === void 0) return (line) => line === 0 ? 0 : null;
+  const sortedRemoved = (file.hunks ?? []).flatMap((hunk) => hunk.removed.map((entry) => entry.line)).sort((a, b) => a - b);
+  const ends = headers.map((h) => h.newLines > 0 ? h.newStart + h.newLines - 1 : h.newStart);
+  const shifts = [0];
+  for (const h of headers) shifts.push(shifts[shifts.length - 1] + h.newLines - h.oldLines);
+  const added = new Set(sortedAdded);
+  return (line) => {
+    if (line === 0) return 0;
+    if (added.has(line)) return null;
+    const at = countBelow(ends, line);
+    const hunk = headers[at];
+    if (hunk === void 0 || hunk.newLines === 0 || hunk.newStart > line) return line - shifts[at];
+    if (file.textTruncated === true) return null;
+    const kept = line - hunk.newStart - (countBelow(sortedAdded, line) - countBelow(sortedAdded, hunk.newStart));
+    const removedBefore = countBelow(sortedRemoved, hunk.oldStart);
+    let lo = hunk.oldStart + kept;
+    let hi = hunk.oldStart + hunk.oldLines - 1;
+    if (lo > hi) return null;
+    while (lo < hi) {
+      const mid = lo + hi >>> 1;
+      const keptUpTo = mid - hunk.oldStart - (countBelow(sortedRemoved, mid + 1) - removedBefore);
+      if (keptUpTo >= kept) hi = mid;
+      else lo = mid + 1;
+    }
+    const keptAt = lo - hunk.oldStart - (countBelow(sortedRemoved, lo + 1) - removedBefore);
+    return keptAt === kept ? lo : null;
+  };
+}
 function exactShadowLines(file, names, head, base, baseBindingLines) {
   const sortedAdded = [...file.addedLines].sort((a, b) => a - b);
   const headers = file.hunkHeaders ?? [];
   const keyOf3 = (binding) => `${binding.form}\0${binding.name}`;
   const touchOf = (binding) => firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
+  const toBase = createLineMap(file, sortedAdded);
   if (base === void 0) {
     const lines2 = [];
     for (const binding of head) {
@@ -28040,7 +28073,7 @@ function exactShadowLines(file, names, head, base, baseBindingLines) {
       const credit = { used: false };
       const hunk = hunkOf(headers, binding.nameLine, "old");
       if (hunk >= 0) {
-        const slot = `${hunk}\0${binding.shapeHash}`;
+        const slot = `${hunk}\0${binding.shapeHash}\0${binding.scope.line}:${binding.scope.column}`;
         const queue = sameHunk.get(slot);
         if (queue === void 0) sameHunk.set(slot, [credit]);
         else queue.push(credit);
@@ -28062,11 +28095,16 @@ function exactShadowLines(file, names, head, base, baseBindingLines) {
     for (const { binding, touch } of ordered) {
       if (paired.has(binding)) continue;
       if (touch === null) untouched.push(binding.startLine);
-      else left.push({ line: touch, hunk: hunkOf(headers, touch, "new"), shapeHash: binding.shapeHash });
+      else {
+        const hunk = hunkOf(headers, touch, "new");
+        const scopeAtBase = toBase(binding.scope.line);
+        const slot = hunk < 0 || scopeAtBase === null ? null : `${hunk}\0${binding.shapeHash}\0${scopeAtBase}:${binding.scope.column}`;
+        left.push({ line: touch, hunk, slot });
+      }
     }
     left.sort((a, b) => a.line - b.line);
     for (const candidate of left) {
-      const inPlace = candidate.hunk >= 0 && take(sameHunk.get(`${candidate.hunk}\0${candidate.shapeHash}`));
+      const inPlace = candidate.slot !== null && take(sameHunk.get(candidate.slot));
       if (!inPlace && !take(plainQueue)) lines.push(candidate.line);
     }
     lines.push(...untouched);

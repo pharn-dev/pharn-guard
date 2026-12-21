@@ -666,7 +666,9 @@ and the tests cite them.
     non-breaking space before the name, a Unicode escape in it, a binding pattern, `export`, a line break after the
     keyword, a class (`ti17-shadow-head-reading.test.ts`). With an exact base a head binding is the base's own only when
     a base binding of the same name and form has the same name-line text (kept or moved; the first 400 characters,
-    trimmed), is removed in the same hunk with the same keyword, pattern path and enclosing functions (edited in place),
+    trimmed), is removed in the same hunk with the same keyword and pattern path, in the same innermost function (edited
+    in place: the head binding's function starts on a line the change leaves as it was, which maps through the hunks to
+    the line and column of the base binding's function; no name or label is compared, so two scopes cannot collide),
     or is a removed plain line the line reader already credited. The text match holds wherever the base copy went, so a
     base binding deleted, commented out or turned into the runner module still pays for a head binding of the same text
     anywhere in the file; a base binding of another text pays only in place or as a plain line. A name bound to a

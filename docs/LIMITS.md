@@ -2163,11 +2163,15 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   form (a declarator, a function, a class) are paired one for one, and a head binding is the base's own when: its name
   line has the same text as a base binding's (kept or moved); or it touches the change and a base binding whose name
   line the diff removes is in the same hunk with the same keyword, the same path in its binding pattern and the same
-  enclosing functions (each named by its own name, or a callback by its call's callee and first string argument, so
-  `it("a")` and `it("b")` differ): edited in place; or it touches the change and the removed base binding is a plain
-  `const`, `let` or `var` line the line reader credits (below), anywhere in the file. Any other head binding is
-  reported, so a binding turned from a `const` into a class is new, and one moved into another test and edited on the
-  way is new. The text match compares the name line's first 400 characters, trimmed, and holds wherever the base copy
+  innermost function: the head binding's function must start on a line the change leaves as it was, at the line and
+  column where the base binding's function starts once the diff's hunks are accounted for (or both stand at the top
+  level of the file). So two tests with the same title, two describes over `Cart.name` and `Order.name` and two
+  anonymous functions are told apart: edited in place; or it touches the change and the removed base binding is a
+  plain `const`, `let` or `var` line the line reader credits (below), anywhere in the file. Any other head binding is
+  reported, so a binding turned from a `const` into a class is new, one moved into another test and edited on the way
+  is new, and so is one edited in place in a change that also edits the line its function starts on (or, read from a
+  diff with context lines whose kept text was cut, any one edited in place). Two blocks of one function are not told
+  apart. The text match compares the name line's first 400 characters, trimmed, and holds wherever the base copy
   went: a base binding deleted, commented out or turned into the runner module still pays for a head binding of the
   same text anywhere in the file. Otherwise a base binding the change deletes or turns into a parameter or the runner
   module pays for nothing, except a plain line the line reader credits.

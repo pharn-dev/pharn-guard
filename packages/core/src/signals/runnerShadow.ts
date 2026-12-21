@@ -218,6 +218,61 @@ function hunkOf(headers: readonly DiffHunkHeader[], line: number, side: "old" | 
   return line < start + count ? lo - 1 : -1;
 }
 
+/** How many of `sorted` (ascending) are below `limit`: a binary search. */
+function countBelow(sorted: readonly number[], limit: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((sorted[mid] as number) < limit) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Maps a head line the change leaves as it was to its base line, through the hunk headers (sorted) and, for a context
+ * line inside a hunk, the hunk's added and removed lines. Null for an added line, and null whenever the map could be
+ * wrong: hunk headers cut (`hunkHeadersCut`) or absent, or a context line inside a hunk of a file whose kept text was
+ * cut (`textTruncated`), whose removed lines are then not all known. Line 0 (the top level of the file) maps to 0.
+ */
+function createLineMap(file: DiffFile, sortedAdded: readonly number[]): (line: number) => number | null {
+  const headers = file.hunkHeaders;
+  if (file.hunkHeadersCut === true || headers === undefined) return (line) => (line === 0 ? 0 : null);
+  const sortedRemoved = (file.hunks ?? [])
+    .flatMap((hunk) => hunk.removed.map((entry) => entry.line))
+    .sort((a, b) => a - b);
+  // The last head line each hunk covers (for a hunk with no head line, the head line it follows), and the shift of the
+  // hunks before each index.
+  const ends = headers.map((h) => (h.newLines > 0 ? h.newStart + h.newLines - 1 : h.newStart));
+  const shifts: number[] = [0];
+  for (const h of headers) shifts.push((shifts[shifts.length - 1] as number) + h.newLines - h.oldLines);
+  const added = new Set(sortedAdded);
+  return (line) => {
+    if (line === 0) return 0;
+    if (added.has(line)) return null;
+    const at = countBelow(ends, line);
+    const hunk = headers[at];
+    if (hunk === undefined || hunk.newLines === 0 || hunk.newStart > line) return line - (shifts[at] as number);
+    // A context line inside the hunk: the how-manyth line the hunk keeps, then that kept line on the base side.
+    if (file.textTruncated === true) return null;
+    const kept = line - hunk.newStart - (countBelow(sortedAdded, line) - countBelow(sortedAdded, hunk.newStart));
+    const removedBefore = countBelow(sortedRemoved, hunk.oldStart);
+    // The lowest base line o of the hunk with o - oldStart - (removed lines of the hunk up to o) >= kept.
+    let lo = hunk.oldStart + kept;
+    let hi = hunk.oldStart + hunk.oldLines - 1;
+    if (lo > hi) return null;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const keptUpTo = mid - hunk.oldStart - (countBelow(sortedRemoved, mid + 1) - removedBefore);
+      if (keptUpTo >= kept) hi = mid;
+      else lo = mid + 1;
+    }
+    const keptAt = lo - hunk.oldStart - (countBelow(sortedRemoved, lo + 1) - removedBefore);
+    return keptAt === kept ? lo : null;
+  };
+}
+
 /**
  * The shadow form from the parse of the head (`ComparedTestFile.shadowBindings`): the lines of the runner-name bindings
  * the change adds, sorted. `head` and `base` are every binding of the file's runner names in the whole head and base
@@ -230,9 +285,10 @@ function hunkOf(headers: readonly DiffHunkHeader[], line: number, side: "old" | 
  * reported. With `base`, by name and form (`var`, `function`, `class`), one for one, a head binding is the base's own
  * and gives nothing when:
  * 1. its name line has the same text as a base binding's (`lineHash`): kept or moved; or else
- * 2. it touches the change, and a base binding whose name line the diff removes (with that text) lies in the same hunk
- *    and has the same `shapeHash` (keyword, path in the binding pattern, and the functions that hold it): edited in
- *    place; or else
+ * 2. it touches the change, and a base binding whose name line the diff removes (with that text) lies in the same hunk,
+ *    has the same `shapeHash` (keyword and path in the binding pattern), and sits in the same innermost function: the
+ *    head binding's function starts on a line the change leaves as it was, which maps through the hunks to the line
+ *    (and column) where the base binding's function starts, or both are at the top level: edited in place; or else
  * 3. it touches the change, and a base binding whose name line the diff removes is one the line reader credits
  *    (`baseBindingLines` and `bindingKey`, a plain `const expect = …` at the start of its line), anywhere in the file, as
  *    PR 458 did.
@@ -253,6 +309,7 @@ export function exactShadowLines(
   const keyOf = (binding: RunnerBinding): string => `${binding.form}\u0000${binding.name}`;
   const touchOf = (binding: RunnerBinding): number | null =>
     firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
+  const toBase = createLineMap(file, sortedAdded);
 
   if (base === undefined) {
     const lines: number[] = [];
@@ -312,7 +369,7 @@ export function exactShadowLines(
       const credit = { used: false };
       const hunk = hunkOf(headers, binding.nameLine, "old");
       if (hunk >= 0) {
-        const slot = `${hunk}\u0000${binding.shapeHash}`;
+        const slot = `${hunk}\u0000${binding.shapeHash}\u0000${binding.scope.line}:${binding.scope.column}`;
         const queue = sameHunk.get(slot);
         if (queue === undefined) sameHunk.set(slot, [credit]);
         else queue.push(credit);
@@ -329,18 +386,26 @@ export function exactShadowLines(
       }
       return false;
     };
-    const left: Array<{ line: number; hunk: number; shapeHash: string }> = [];
+    const left: Array<{ line: number; hunk: number; slot: string | null }> = [];
     const untouched: number[] = [];
     for (const { binding, touch } of ordered) {
       if (paired.has(binding)) continue;
       if (touch === null) untouched.push(binding.startLine);
-      else left.push({ line: touch, hunk: hunkOf(headers, touch, "new"), shapeHash: binding.shapeHash });
+      else {
+        const hunk = hunkOf(headers, touch, "new");
+        const scopeAtBase = toBase(binding.scope.line);
+        const slot =
+          hunk < 0 || scopeAtBase === null
+            ? null
+            : `${hunk}\u0000${binding.shapeHash}\u0000${scopeAtBase}:${binding.scope.column}`;
+        left.push({ line: touch, hunk, slot });
+      }
     }
     left.sort((a, b) => a.line - b.line);
     for (const candidate of left) {
       // 2. Edited in place: a removed base binding of the same shape and scope in the same hunk. 3. The line reader's
       // credit for a plain line, anywhere in the file.
-      const inPlace = candidate.hunk >= 0 && take(sameHunk.get(`${candidate.hunk}\u0000${candidate.shapeHash}`));
+      const inPlace = candidate.slot !== null && take(sameHunk.get(candidate.slot));
       if (!inPlace && !take(plainQueue)) lines.push(candidate.line);
     }
     lines.push(...untouched);

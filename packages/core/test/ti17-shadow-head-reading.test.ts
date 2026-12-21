@@ -412,4 +412,79 @@ describe("TI17's shadow form reads the added bindings from an exact parse of the
     expect(shadowSignals(base, head, "block", 0)).toEqual([]);
     expect(performance.now() - started).toBeLessThan(30000);
   }, 120000);
+
+  it("credits an edit in place only inside the same function at the base, however the two scopes are named", () => {
+    const stub = "(v: number) => ({ toBe(_: number) {} })";
+    const top = ['import { describe, expect, it } from "vitest";', "const strictExpect = expect;"];
+    // Two scopes the old scope labels could not tell apart: same callee with a non-literal title, same literal title,
+    // or anonymous functions that are no call arguments.
+    const scopes: Array<[string, string[], string, string, string]> = [
+      [
+        "describe(Cart.name) and describe(Order.name)",
+        ["class Cart {}", "class Order {}"],
+        "describe(Cart.name, () => {",
+        "describe(Order.name, () => {",
+        "});",
+      ],
+      [
+        "template titles",
+        ['const A = "a";', 'const B = "b";'],
+        "describe(`${A}`, () => {",
+        "describe(`${B}`, () => {",
+        "});",
+      ],
+      ['two sibling it("works")', [], 'it("works", () => {', 'it("works", () => {', "});"],
+      ["anonymous functions", [], "const suiteA = () => {", "const suiteB = () => {", "};"],
+    ];
+    for (const [label, extra, first, second, close] of scopes) {
+      const base = [
+        ...top,
+        ...extra,
+        first,
+        "  let n = 0, expect = strictExpect;",
+        "  expect(n).toBe(0);",
+        close,
+        second,
+        "  expect(2).toBe(2);",
+        close,
+        "",
+      ].join("\n");
+      const head = [
+        ...top,
+        ...extra,
+        first,
+        "  let n = 0;",
+        "  expect(n).toBe(0); // a",
+        `${close} // a`,
+        `${second} // b`,
+        `  let expect = ${stub};`,
+        "  expect(2).toBe(3);",
+        `${close} // b`,
+        "",
+      ].join("\n");
+      expect(inputsOf(base, head, 0).diff.match(/^@@/gm), `${label}: one hunk`).toHaveLength(1);
+      const line = head.split("\n").findIndex((l) => l.startsWith("  let expect")) + 1;
+      expect(shadowSignals(base, head, "block", 0), label).toEqual([{ severity: "block", line }]);
+      // The same binding edited where it stands, its function's first line untouched, is credited.
+      const edited = base.replace("let n = 0, expect", "let n = 1, expect");
+      expect(shadowSignals(base, edited, "block", 0), `${label}: in place`).toEqual([]);
+    }
+  });
+
+  it("finds a binding's function past a comment added above it", () => {
+    const base = [
+      'import { describe, expect } from "vitest";',
+      "const strictExpect = expect;",
+      'describe("a", () => {',
+      "  let n = 0, expect = strictExpect;",
+      "  expect(n).toBe(0);",
+      "});",
+      "",
+    ].join("\n");
+    const head = base
+      .replace('describe("a"', '// note\ndescribe("a"')
+      .replace("let n = 0, expect", "let n = 1, expect");
+    expect(shadowSignals(base, head, "block", 0)).toEqual([]);
+    expect(shadowSignals(base, head)).toEqual([]);
+  });
 });
