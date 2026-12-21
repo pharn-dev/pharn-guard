@@ -664,11 +664,14 @@ and the tests cite them.
     Where the head is read exactly by the same rule, the added bindings come from that parse of the whole head file, not
     from an added line's text, so no spelling of a declaration hides one: a second declarator, a `;`, a comment or a
     non-breaking space before the name, a Unicode escape in it, a binding pattern, `export`, a line break after the
-    keyword, a class (`ti17-shadow-head-reading.test.ts`). With an exact base the bindings of each name and form are
-    counted in both files and only an excess is reported, so a move or an edit cancels out whatever lines the diff
-    shows; the line a finding names is chosen by line text, which never decides whether there is one. A value that is a
-    `require` or `import()` of a runner module is the runner and binds nothing; a PR author who rebinds `require` itself
-    can still pass that off (`docs/LIMITS.md`, "What TI17 misses"). A head with a syntax error or `<!--`/`-->` is read
+    keyword, a class (`ti17-shadow-head-reading.test.ts`). With an exact base a head binding is the base's own only when
+    a base binding of the same name and form has the same line text (kept or moved), is removed in the same hunk (edited
+    in place), or is a removed plain line the line reader already credited; so deleting a binding, or turning it into a
+    parameter or the runner module, pays for nothing in another hunk. A name bound to a `require` or `import()` of a
+    runner module, or to its one property of the same name (`.strict` or `.default` for `assert`), is the runner; any
+    longer path (`.it.skip`), another property (`{ skip: test }`), a default, a nested or array pattern is a shadow, on
+    the parse and on the line reader alike. Binding lines are counted at `\n` only, as the diff counts them, so a lone
+    carriage return, U+2028 or U+2029 above a binding cannot move it off the added lines. A PR author who rebinds `require` itself can still pass that off (`docs/LIMITS.md`, "What TI17 misses"). A head with a syntax error or `<!--`/`-->` is read
     both from its parse and from its added lines, so adding `// -->` to a file does not hand it back to the line
     reader; what remains is a binding TypeScript reads inside a template or comment that Node, reading `<!--` as a
     comment in a script, runs as code, in a spelling the line reader misses.

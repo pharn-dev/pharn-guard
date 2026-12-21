@@ -1,5 +1,5 @@
-import type { DiffFile } from "../diff/unified.js";
-import type { RunnerBinding } from "../testIndex/runnerBindings.js";
+import type { DiffFile, DiffHunkHeader } from "../diff/unified.js";
+import { isRunnerProperty, lineHashOfText, type RunnerBinding } from "../testIndex/runnerBindings.js";
 import { RUNNER_NAMES } from "../testIndex/runnerNames.js";
 import { type LineStringSpans, NO_STRING_SPANS, startsInSpan } from "./stringSpans.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
@@ -71,11 +71,13 @@ const RUNNER_REQUIRE_MODULES: ReadonlySet<string> = new Set([
 
 /**
  * Whether the rest of a `const`/`let`/`var` line, from just after the bound name, is exactly `=`, then a `require` call
- * whose one argument is a runner module, optionally followed by `.member` accesses, a `;` and a `//` comment, with white
- * space allowed between the parts. The module is a `'` or `"` string with no backslash. Anything else after the call
- * (`|| stub`, a second statement, an unclosed call) is not a runner require, so the binding is still read as a shadow.
+ * whose one argument is a runner module, optionally followed by one `.member` access that names the bound `name` itself
+ * (or `strict` or `default` for `assert`, `isRunnerProperty`), a `;` and a `//` comment, with white space allowed
+ * between the parts. The module is a `'` or `"` string with no backslash. Anything else after the call (`|| stub`, a
+ * second statement, an unclosed call, a longer path such as `.it.skip`) is not a runner require, so the binding is
+ * still read as a shadow.
  */
-function isRunnerRequire(text: string, from: number): boolean {
+function isRunnerRequire(text: string, from: number, name: string): boolean {
   let at = skipBlanks(text, from);
   if (text[at] !== "=" || text[at + 1] === "=") return false;
   at = skipBlanks(text, at + 1);
@@ -92,10 +94,10 @@ function isRunnerRequire(text: string, from: number): boolean {
   at = skipBlanks(text, close + 1);
   if (text[at] !== ")") return false;
   at = skipBlanks(text, at + 1);
-  while (text[at] === ".") {
+  if (text[at] === ".") {
     const start = skipBlanks(text, at + 1);
     const end = identifierEnd(text, start);
-    if (end === start) return false;
+    if (end === start || !isRunnerProperty(text.slice(start, end), name)) return false;
     at = skipBlanks(text, end);
   }
   if (text[at] === ";") at = skipBlanks(text, at + 1);
@@ -119,7 +121,7 @@ function bindingKey(text: string, names: ReadonlySet<string>): string | null {
     const start = skipBlanks(text, at + keyword.length);
     const end = identifierEnd(text, start);
     const name = text.slice(start, end);
-    if (!names.has(name) || isRunnerRequire(text, end)) return null;
+    if (!names.has(name) || isRunnerRequire(text, end, name)) return null;
     return `var\u0000${name}`;
   }
   if (text.startsWith("async", at) && isBlank(text[at + 5])) at = skipBlanks(text, at + 5);
@@ -195,70 +197,130 @@ function firstAddedIn(sortedAdded: readonly number[], from: number, to: number):
   return line !== undefined && line <= to ? line : null;
 }
 
+/** The index of the hunk whose old (`side` "old") or new range holds `line`, by the hunk headers; -1 when none does. */
+function hunkOf(headers: readonly DiffHunkHeader[], line: number, side: "old" | "new"): number {
+  let lo = 0;
+  let hi = headers.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const header = headers[mid] as DiffHunkHeader;
+    if ((side === "old" ? header.oldStart : header.newStart) <= line) lo = mid + 1;
+    else hi = mid;
+  }
+  const header = headers[lo - 1];
+  if (header === undefined) return -1;
+  const start = side === "old" ? header.oldStart : header.newStart;
+  const count = side === "old" ? header.oldLines : header.newLines;
+  return line < start + count ? lo - 1 : -1;
+}
+
 /**
  * The shadow form from the parse of the head (`ComparedTestFile.shadowBindings`): the lines of the runner-name bindings
  * the change adds, sorted. `head` and `base` are every binding of the file's runner names in the whole head and base
- * file, by the test index's parse (the base's only where it is exact), so a binding is read however it is spelled (a second declarator, after a `;`, a comment
- * or any white space between keyword and name, a Unicode escape in the name, a binding pattern, keyword and name on two
- * lines, a class). A binding touches the change when a line from its declaration's first token to its name is added
- * (`addedLines`); its line is the lowest such line.
+ * file, by the test index's parse (the base's only where it is exact), so a binding is read however it is spelled (a
+ * second declarator, after a `;`, a comment or any white space between keyword and name, a Unicode escape in the name,
+ * a binding pattern, keyword and name on two lines, a class). A binding touches the change when a line from its
+ * declaration's first token to its name is added; its line is the lowest such line.
  *
- * With `base` (the base is read exactly too), the bindings are counted by name and form (`var`, `function`, `class`):
- * where the head holds more of one than the base, that many are added. So a binding moved or edited counts once on each
- * side and gives nothing, wherever the diff cuts it. Which ones a finding names: a head binding whose name line has the
- * same text as a base binding's (`lineHash`, one for one) is the base's moved or kept; of the rest, the ones that touch
- * the change come first (lowest line first), then any other at its declaration's first line. Without `base` (no exact reading of the base), nothing is credited:
- * every binding that touches the change is reported. Reads no diff text.
+ * Without `base` (no exact reading of the base), nothing is credited: every binding that touches the change is
+ * reported. With `base`, by name and form (`var`, `function`, `class`), one for one, a head binding is the base's own
+ * and gives nothing when:
+ * 1. its name line has the same text as a base binding's (`lineHash`): kept or moved; or else
+ * 2. it touches the change, and a base binding whose name line the diff removes (with that text) lies in the same hunk:
+ *    edited in place; or else
+ * 3. it touches the change, and a base binding whose name line the diff removes is one the line reader credits
+ *    (`baseBindingLines` and `bindingKey`, a plain `const expect = …` at the start of its line), anywhere in the file, as
+ *    PR 458 did.
+ * Any other head binding is added: one that touches the change at its lowest added line, any other at its declaration's
+ * first line. A base binding that is deleted, or becomes a parameter or the runner module, so pays for nothing outside
+ * its own hunk unless the line reader would have credited it. Reads the kept removed lines and the hunk headers.
  */
 export function exactShadowLines(
-  addedLines: readonly number[],
+  file: DiffFile,
+  names: ReadonlySet<string>,
   head: readonly RunnerBinding[],
   base: readonly RunnerBinding[] | undefined,
+  baseBindingLines: ReadonlySet<number>,
 ): number[] {
-  const sortedAdded = [...addedLines].sort((a, b) => a - b);
+  const sortedAdded = [...file.addedLines].sort((a, b) => a - b);
+  const headers = file.hunkHeaders ?? [];
   const keyOf = (binding: RunnerBinding): string => `${binding.form}\u0000${binding.name}`;
-  const byKey = new Map<string, RunnerBinding[]>();
-  for (const binding of head) {
-    const key = keyOf(binding);
-    const list = byKey.get(key);
-    if (list === undefined) byKey.set(key, [binding]);
-    else list.push(binding);
-  }
-  const baseCount = new Map<string, number>();
-  const baseTexts = new Map<string, number>();
-  for (const binding of base ?? []) {
-    baseCount.set(keyOf(binding), (baseCount.get(keyOf(binding)) ?? 0) + 1);
-    const text = `${keyOf(binding)}\u0000${binding.lineHash}`;
-    baseTexts.set(text, (baseTexts.get(text) ?? 0) + 1);
+  const touchOf = (binding: RunnerBinding): number | null =>
+    firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
+
+  if (base === undefined) {
+    const lines: number[] = [];
+    for (const binding of head) {
+      const line = touchOf(binding);
+      if (line !== null) lines.push(line);
+    }
+    return lines.sort((a, b) => a - b);
   }
 
+  const removedText = new Map<number, string>();
+  for (const hunk of file.hunks ?? []) for (const entry of hunk.removed) removedText.set(entry.line, entry.text);
+
+  const group = <T>(list: readonly T[], key: (item: T) => string): Map<string, T[]> => {
+    const groups = new Map<string, T[]>();
+    for (const item of list) {
+      const k = key(item);
+      const at = groups.get(k);
+      if (at === undefined) groups.set(k, [item]);
+      else at.push(item);
+    }
+    return groups;
+  };
+  const baseByKey = group(base, keyOf);
   const lines: number[] = [];
-  for (const [key, list] of byKey) {
-    if (base === undefined) {
-      for (const binding of list) {
-        const line = firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
-        if (line !== null) lines.push(line);
-      }
-      continue;
-    }
-    const excess = list.length - (baseCount.get(key) ?? 0);
-    if (excess <= 0) continue;
-    // Paired by text first, so the finding names a binding the base does not hold rather than one it moved or kept.
-    const paired: number[] = [];
-    const touching: number[] = [];
-    const other: number[] = [];
-    for (const binding of list) {
-      const line = firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
-      const text = `${key}\u0000${binding.lineHash}`;
-      const room = baseTexts.get(text) ?? 0;
+  for (const [key, list] of group(head, keyOf)) {
+    const ofBase = baseByKey.get(key) ?? [];
+    // 1. Kept or moved: same name-line text. An untouched head binding is paired first, so a copy the change adds is
+    // the one left over.
+    const texts = new Map<string, number>();
+    for (const binding of ofBase) texts.set(binding.lineHash, (texts.get(binding.lineHash) ?? 0) + 1);
+    const paired = new Set<RunnerBinding>();
+    const pairedBase = new Map<string, number>();
+    const ordered = list
+      .map((binding) => ({ binding, touch: touchOf(binding) }))
+      .sort((a, b) => (a.touch === null ? 0 : 1) - (b.touch === null ? 0 : 1));
+    for (const { binding } of ordered) {
+      const room = texts.get(binding.lineHash) ?? 0;
       if (room > 0) {
-        baseTexts.set(text, room - 1);
-        paired.push(line ?? binding.startLine);
-      } else if (line !== null) touching.push(line);
-      else other.push(binding.startLine);
+        texts.set(binding.lineHash, room - 1);
+        pairedBase.set(binding.lineHash, (pairedBase.get(binding.lineHash) ?? 0) + 1);
+        paired.add(binding);
+      }
     }
-    const byLine = (a: number, b: number): number => a - b;
-    lines.push(...[...touching.sort(byLine), ...other.sort(byLine), ...paired.sort(byLine)].slice(0, excess));
+    // The base bindings left unpaired whose name line the diff removes, with the text it holds at the base.
+    const removed: Array<{ hunk: number; plain: boolean; used: boolean }> = [];
+    for (const binding of ofBase) {
+      const taken = pairedBase.get(binding.lineHash) ?? 0;
+      if (taken > 0) {
+        pairedBase.set(binding.lineHash, taken - 1);
+        continue;
+      }
+      const text = removedText.get(binding.nameLine);
+      if (text === undefined || lineHashOfText(text) !== binding.lineHash) continue;
+      const plain = baseBindingLines.has(binding.nameLine) && bindingKey(text, names) === key;
+      removed.push({ hunk: hunkOf(headers, binding.nameLine, "old"), plain, used: false });
+    }
+    const left: Array<{ line: number; hunk: number }> = [];
+    const untouched: number[] = [];
+    for (const { binding, touch } of ordered) {
+      if (paired.has(binding)) continue;
+      if (touch === null) untouched.push(binding.startLine);
+      else left.push({ line: touch, hunk: hunkOf(headers, touch, "new") });
+    }
+    left.sort((a, b) => a.line - b.line);
+    for (const candidate of left) {
+      // 2. Edited in place: a removed base binding in the same hunk.
+      let credit = removed.find((r) => !r.used && candidate.hunk >= 0 && r.hunk === candidate.hunk);
+      // 3. The line reader's credit, anywhere in the file.
+      credit ??= removed.find((r) => !r.used && r.plain);
+      if (credit !== undefined) credit.used = true;
+      else lines.push(candidate.line);
+    }
+    lines.push(...untouched);
   }
   return lines.sort((a, b) => a - b);
 }

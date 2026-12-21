@@ -70,7 +70,7 @@ function addedSpansOf(
  * or renamed JS/TS test file whose `runnerNames` is set and that adds a `const`, `let`, `var` or `function` binding of
  * one of those names (`shadowBindingLines`, skipping lines inside string or template literals) gets its own signal at
  * the lowest such line, with a fixed sentence. The bindings come from the test index's parse of the head
- * (`pair.shadowBindings`), counted against the base's where the base is read exactly (`exactShadowLines`). Where the
+ * (`pair.shadowBindings`), paired with the base's where the base is read exactly (`exactShadowLines`). Where the
  * head's parse is not exact, the added lines are read as well (`shadowBindingLines`), and there a removed binding
  * accounts for an added one only on a line where an exact reading of the base starts a declaration in code
  * (`pair.baseBindingLines`). A file can so hold two TI17 signals, which are sorted by path and then line.
@@ -108,7 +108,8 @@ export function detectTI17(
       const { parsed } = shadow;
       // An exact head is read from its parse alone. A head parsed with a syntax error or an HTML-like comment is read
       // from its added lines and from its parse both, so neither reading can hide a binding the other finds.
-      const fromParse = parsed === undefined ? [] : exactShadowLines(file.addedLines, parsed.head, parsed.base);
+      const fromParse =
+        parsed === undefined ? [] : exactShadowLines(file, shadow.names, parsed.head, parsed.base, shadow.credit);
       const fromLines =
         parsed?.headExact === true ? [] : shadowBindingLines(file, shadow.names, shadow.credit, addedSpans);
       const bindings = [...new Set([...fromParse, ...fromLines])].sort((a, b) => a - b);
