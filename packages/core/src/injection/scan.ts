@@ -7,6 +7,7 @@ import {
   instructionKindOf,
   isDefaultExemptPath,
   isMarkdownPath,
+  isNonTextExtension,
   isPriorityInjectionPath,
   isProsePath,
   isRenamedIntoVendored,
@@ -77,10 +78,15 @@ export const UNREAD_CAUSES = [
 ] as const;
 export type UnreadCause = (typeof UNREAD_CAUSES)[number];
 
-/** A file whose text the scan could not read: each reason found, and every signal one of them kept from reading it. */
+/**
+ * A file whose text the scan could not read: each reason found, and every signal one of them kept from reading it.
+ * `warnOnly` is true when every reason was marked at most a warning (a non-Markdown file an attribute hides whose text
+ * the adapters could not verify or read, CORE-1347), so it never fails the check on its own.
+ */
 interface UnreadFile {
   causes: Set<UnreadCause>;
   ids: Set<InjectionSignalId>;
+  warnOnly: boolean;
 }
 
 /** A file whose text the scan could not read, and the highest severity among the signals that would have read it. */
@@ -353,6 +359,43 @@ const ALL_SCOPES = ["any", "line-start", "hidden"] as const;
  * whole, from `renamedText`; with no such text it is unread. A page that becomes an instruction file was read by every
  * signal but PI04, so only PI04 reads its old lines, when `renamedText` holds them.
  */
+/**
+ * The non-deleted binary-shown diff entries outside `isUnscannedReportedPath` and `.gitattributes`, symlinks,
+ * submodules and the default exemptions, whose extension is (`nonText: true`) or is not a known non-text format.
+ */
+function binaryInjectionPaths(diff: readonly DiffFile[], nonText: boolean): string[] {
+  const paths = new Set<string>();
+  for (const file of diff) {
+    if (file.status === "deleted" || file.binary !== true || file.linkMode !== undefined) continue;
+    if (isDefaultExemptPath(file.path) || isUnscannedReportedPath(file.path) || isGitattributesPath(file.path)) {
+      continue;
+    }
+    if (isNonTextExtension(file.path) !== nonText) continue;
+    paths.add(file.path);
+  }
+  return [...paths].sort(byCodeUnit);
+}
+
+/**
+ * The repo-relative paths of non-deleted binary-shown diff entries outside `isUnscannedReportedPath` and
+ * `.gitattributes` whose text the prompt-injection scan should still read when their committed copies are text
+ * (CORE-1347): skips known non-text extensions (images, fonts, archives, etc.; `selectNonTextBinaryPaths`),
+ * symlinks/submodules and default exemptions. Distinct and sorted in code-unit order.
+ */
+export function selectBinaryInjectionPaths(diff: readonly DiffFile[]): string[] {
+  return binaryInjectionPaths(diff, false);
+}
+
+/**
+ * The binary-shown diff entries `selectBinaryInjectionPaths` skips only for a known non-text extension. The adapters
+ * read one of them only when an attribute at `HEAD` marks it, or the path it was renamed from, and the merge base's
+ * attributes do not: a pull request cannot hide text by naming a file `notes.pdf` and marking it, or the path it renames
+ * it from, `-diff` (CORE-1347). Distinct and sorted in code-unit order.
+ */
+export function selectNonTextBinaryPaths(diff: readonly DiffFile[]): string[] {
+  return binaryInjectionPaths(diff, true);
+}
+
 export function scanInjection(
   diff: readonly DiffFile[],
   options: {
@@ -363,6 +406,9 @@ export function scanInjection(
     repoLinks?: ReadonlyMap<string, DiffLinkMode>;
     repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
+    binaryText?: readonly DiffFile[];
+    binaryTextUnread?: readonly string[];
+    binaryTextUnreadAtMostWarn?: readonly string[];
     pi03Always?: boolean;
   } = {},
 ): { findings: InjectionFinding[]; cut: string[]; unread: Map<string, UnreadFile> } {
@@ -374,14 +420,27 @@ export function scanInjection(
   const findings: InjectionFinding[] = [];
   const cut = new Set<string>();
   const unread = new Map<string, UnreadFile>();
-  const markUnread = (path: string, cause: UnreadCause, ids: readonly InjectionSignalId[]): void => {
+  const markUnread = (
+    path: string,
+    cause: UnreadCause,
+    ids: readonly InjectionSignalId[],
+    atMostWarn = false,
+  ): void => {
     if (ids.length === 0) return;
-    const entry = unread.get(path) ?? { causes: new Set(), ids: new Set() };
+    const entry = unread.get(path) ?? { causes: new Set(), ids: new Set(), warnOnly: atMostWarn };
     unread.set(path, entry);
     entry.causes.add(cause);
+    if (!atMostWarn) entry.warnOnly = false;
     for (const id of ids) entry.ids.add(id);
   };
   const renamedText = new Map((options.renamedText ?? []).map((file) => [file.path, file]));
+  const binaryText = new Map(
+    (options.binaryText ?? [])
+      .filter((file) => file.status !== "deleted" && file.binary !== true && file.addedText !== undefined)
+      .map((file) => [file.path, file]),
+  );
+  const binaryTextUnread = new Set(options.binaryTextUnread ?? []);
+  const binaryTextUnreadAtMostWarn = new Set(options.binaryTextUnreadAtMostWarn ?? []);
   /** The entry that shows a changed file as it is now: for a renamed one that of the second diff, when there is one. */
   const shown = (file: DiffFile): DiffFile =>
     file.oldPath === file.path ? file : (renamedText.get(file.path) ?? file);
@@ -442,7 +501,19 @@ export function scanInjection(
       // Only a link or a submodule can stand at an agent's directory, and a rename without an edit prints no mode.
       if (isAgentDirectory(path) && !isUnnamedAgentFile(path, rules)) markUnread(path, "renamed", TEXT_SIGNALS);
     }
-    if (file.binary === true && !reported) continue;
+    const binarySource = file.binary === true && !reported ? binaryText.get(path) : undefined;
+    if (file.binary === true && !reported && binarySource === undefined) {
+      // A non-Markdown file an attribute hides whose committed text the adapters selected but could not verify or read
+      // (a cap, an unreadable side, a failed `git diff --text`, a compare-API diff): named, so a pull request cannot pad
+      // the read to push a planted file out unseen. At its signals' severity, unless the merge base already marked it
+      // or the diff did not come from local git: an attribute the pull request adds cannot lower its own check
+      // (CORE-1347).
+      if (binaryTextUnread.has(path)) {
+        const ids: InjectionSignalId[] = rules.pi03Exempt(path) ? ["PI01"] : ["PI01", "PI03"];
+        markUnread(path, "binary", ids, binaryTextUnreadAtMostWarn.has(path));
+      }
+      continue;
+    }
     const vendored = vendoredInstruction(path);
     if (
       vendored !== null &&
@@ -456,7 +527,7 @@ export function scanInjection(
       renamed && reported && linkMode === undefined && file.binary !== true
         ? missingSignals(file.oldPath, path, rules)
         : [];
-    const source = entered.length > 0 && whole?.addedText !== undefined ? whole : file;
+    const source = entered.length > 0 && whole?.addedText !== undefined ? whole : (binarySource ?? file);
     if (entered.length > 0 && source === file) markUnread(path, "renamed", entered);
     if (entered.length > 0 && whole?.addedTextCut === true) markUnread(path, "cut", entered);
     if (reported) {
@@ -476,9 +547,10 @@ export function scanInjection(
     const oldLines = becomes && whole !== undefined ? linesOf(file, whole) : undefined;
     for (const line of oldLines ?? []) findBlob(path, line);
     if (becomes && whole?.addedTextCut === true) markUnread(path, "cut", ["PI04"]);
-    const lines = source === file ? file.addedText : linesOf(file, source);
+    const lines =
+      source === file ? file.addedText : binarySource !== undefined ? binarySource.addedText : linesOf(file, source);
     if (source.binary === true || lines === undefined) continue;
-    if (file.addedTextCut === true) cut.add(path);
+    if (file.addedTextCut === true || binarySource?.addedTextCut === true) cut.add(path);
     const locale = rules.locale(path);
     const pi03 = !rules.pi03Exempt(path);
     const markdown = isMarkdownPath(path);
@@ -538,16 +610,18 @@ function isPi03Stricter(severities: InjectionSettings["severities"]): boolean {
 
 /**
  * The unread files with the severity each one has in this run: the highest among the signals that would have read it,
- * so a file only switched-off signals read is left out. Highest severity first, then by path.
+ * so a file only switched-off signals read is left out, and a `warnOnly` file is at most a warning. Highest severity
+ * first, then by path.
  */
 function unscannedFiles(
   unread: ReadonlyMap<string, UnreadFile>,
   severities: InjectionSettings["severities"],
 ): UnscannedFile[] {
   const files: UnscannedFile[] = [];
-  for (const [path, { causes, ids }] of unread) {
-    const severity = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
-    if (severity !== undefined) files.push({ path, causes, severity });
+  for (const [path, { causes, ids, warnOnly }] of unread) {
+    const highest = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
+    if (highest === undefined) continue;
+    files.push({ path, causes, severity: warnOnly && highest === "block" ? "warn" : highest });
   }
   const rank = (file: UnscannedFile): number => SEVERITY_ORDER.indexOf(file.severity);
   return files.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.path, b.path));
@@ -597,6 +671,9 @@ export function detectInjection(
     repoLinks?: ReadonlyMap<string, DiffLinkMode>;
     repoLinkTargets?: ReadonlyMap<string, string>;
     renamedText?: readonly DiffFile[];
+    binaryText?: readonly DiffFile[];
+    binaryTextUnread?: readonly string[];
+    binaryTextUnreadAtMostWarn?: readonly string[];
   } = {},
 ): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[]; unscanned: UnscannedFile[] } {
   const scan = scanInjection(diff, {

@@ -1714,11 +1714,16 @@ unknown it reads the added and removed lines of the diff instead.
   `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` or `node:coverage enable` further down so the range covers
   more lines, is not reported either: the hints of a range are counted, not paired, and the lines between them are not
   compared.
-- **A source file git shows as binary.** A JS/TS or Python source file that git shows as binary gives no TI13, although
-  the copies are read from the blobs, which ignore how git classes a file (section 6). git shows a file as binary when
-  `.gitattributes` gives it a `-diff` or `binary` attribute, and also when a NUL byte sits in its first 8000 bytes with
-  no attribute at all: a NUL inside a comment is valid JavaScript, so a `.ts` file holding one and an
-  `/* istanbul ignore file */` gives no TI13 with no `.gitattributes` change.
+- **A source file git shows as binary.** Since CORE-1347, a JS/TS or Python source file that git shows as binary is
+  still selected for `sourceCopies` and judged from its committed UTF-8 blobs (ignoring `.gitattributes`), so clean
+  source files marked `-diff` keep passing and ignore comments are caught. When a side cannot be read as UTF-8 (a NUL
+  byte anywhere in the file, invalid UTF-8, over the copy caps, or a diff-only run with no copies), TI13 fails closed
+  at the mode's level (`BINARY_CHANGES_DETAIL`). This holds for a file the base already marks: a `-diff` bundle over
+  524,288 bytes, or one past the read's 200 files or 16 MiB in all, fails every change that edits it, because a pull
+  request could pad such a file to hide an ignore comment. It holds for a real binary file with a source extension too:
+  an MPEG transport stream segment named `*.ts` (HLS video) fails as well, since a NUL byte in a comment is valid
+  JavaScript and the bytes alone cannot tell the two apart. Mark such files `linguist-vendored` in the base branch's
+  `.gitattributes` to leave them out of the test-integrity signals, or clear the run with the accept label.
 - **A file whose copy is unknown.** A file whose base or head copy is unknown (it passed a cap of the read, was not a
   blob or was not read, or git could not be read) is decided from the kept lines of the diff, as before: a removed marker
   of the same text accounts for one added marker of the same file, the text compared after lower-casing and collapsing
@@ -2509,9 +2514,32 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   `INJECTION_TEXT_UNSCANNED` fails the check when a `-diff` or `binary` attribute (a line the change adds to
   `.gitattributes`, such as `AGENTS.md -diff`, included; [section 1](#1-what-diff-coverage-measures)) or non-text
   content hides its added lines, when an added line holds a NUL character, as UTF-16 text does where a `diff`
-  attribute makes git print it, and when the file is a Git LFS pointer (next entry). For any other file no message
-  says so: a change can hide text in `notes.txt`, or in a file of an agent directory named like an image
-  (`.claude/skills/x/data.png`), and point to it from a line that is scanned. A README or a dot-file without a
+  attribute makes git print it, and when the file is a Git LFS pointer (next entry). Since CORE-1347 any other file
+  an attribute hides is read from its committed copy (see "Other files an attribute hides" in
+  [the prompt-injection check](checks/prompt-injection.md)); still not read is a file whose copy holds a NUL byte in
+  its first 8,000 bytes, or whose extension is a known non-text format and that the merge base already marks binary,
+  with no message: a change can hide text in `notes.dat` that starts with a NUL byte, or in `logo.png` that the base
+  branch's `*.png binary` covers, and point to it from a line that is scanned. A file with a non-text extension is read
+  only when an attribute the change carries hides it: one at `HEAD` marks it, or the path it was renamed from, and the
+  merge base's attributes do not. So a text file named `notes.pdf` that the change marks `-diff`, or renames from a path
+  it marks, is scanned, while a real image, PDF or archive is not read. With no attribute, git's own diff decides, as
+  before CORE-1347: a binary `logo.png` overwritten with text is shown as binary (its old copy is) and is not read or
+  named. Such files have a read budget of their own (200 files, 16 MiB), so they never push a text file out; one the
+  change marks that is past that budget is named as an error, so a change that adds its own `*.png binary` with more
+  than 200 icons fails until the attribute moves to the base branch first. One the change marks that is too large to
+  read is named unless the first 8,000 bytes of its committed copy hold a NUL byte, which a real image's do (32 such
+  files are checked per run; past that, each is named). A real PDF whose first 8,000 bytes hold no NUL byte (about a
+  quarter of them) is a text diff to git when nothing marks it, and so is one the change itself marks `binary`, which
+  this read then scans: its XMP packet can hold a U+FEFF that PI01 flags. Mark `*.pdf binary` in the base branch. When the merge base already marks a text file
+  too large to read, it is a warning, unless more than 200 such files, or 16 MiB of them, pushed it out of the read:
+  then it is an error again, so padding cannot lower it, and neither the mode nor the accept label lowers that error.
+  A change that legitimately touches more than 200 base-marked text files can exempt them in an app policy
+  (`injection.exempt`) or be split. The merge base is the one the run compares with: a branch cut from an old commit
+  whose attributes marked a path gets that path's warning too. These lookups need git 2.40 or later
+  (`git check-attr --source`): on older git no file is lowered to a warning, and every file with a non-text extension
+  that the diff shows as binary is judged by its committed copy (a real PDF with no NUL byte early is then scanned, and
+  one past the read's budget is not named). A name that cannot be
+  given to git safely (a control character, a `..` segment) is named as an error. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
   `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's
@@ -3682,13 +3710,14 @@ that added it. What those numbers cannot tell:
   test file, `package.json`, workflow file, test-runner config or Pharn Guard config, so these are reported too, at the
   mode's level (error in mode `block`, warn in mode `warn`): a deleted or renamed-away JS/TS, Python or Go test file
   that git shows as binary is TI01; a modified or renamed JS/TS or Python test file that git shows as binary makes
-  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block` (an added one is named there as a warning); a binary
+  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block`, and since CORE-1347 an added one does too; a binary
   `package.json` is judged by TI10 from its base and head text when both are in the test sources and read as JSON,
   otherwise it is one TI10 finding; a binary workflow file is one TI11 finding; a binary Pharn Guard config that the
   change modifies, renames or deletes is one TI14 finding; a binary test-runner config is judged by TI09 from its
   base and head text, as a text one is. A finding on a binary file has a fixed sentence and no line number, because
   no file text reaches it. The accept label lowers each of them. An agent instruction or Markdown file hidden this way
-  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. Still missed: TI13 in a binary source file,
+  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. TI13 reads a binary source file from its
+  committed copies or fails closed ("A source file git shows as binary", below). Still missed:
   TI08 in a binary `package.json` or pytest config, a modified or added binary test file in a language the index does
   not read (only JS/TS and Python are indexed), snapshot files, and a deleted or renamed binary file that is not a test
   file. Pharn Guard does not read the base branch's copies of these files and does not detect changes to

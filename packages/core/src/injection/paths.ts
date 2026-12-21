@@ -417,4 +417,9 @@ export function hasMarkdownExtension(path: string): boolean {
   return MARKDOWN_EXTENSIONS.has(extensionOf(path));
 }
 
+/** Whether the file's extension names a known non-text format (images, fonts, audio, video, archives, office docs). */
+export function isNonTextExtension(path: string): boolean {
+  return NON_TEXT_EXTENSIONS.has(extensionOf(path));
+}
+
 export { foldCase, isAgentLoaded, isInLoadAllRulesDir, MARKDOWN_EXTENSIONS };

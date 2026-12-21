@@ -25567,6 +25567,7 @@ var TEST_INTEGRITY_SIGNALS = [
       hint: "Remove the added coverage pragma and add a test that runs those lines, or say in the PR why they cannot be tested."
     },
     accept: "always",
+    binary: true,
     message: {
       text: (_top, paths) => `This change adds comments that leave code out of coverage: ${paths}. Check that each was meant.`
     }
@@ -29641,6 +29642,7 @@ function scanCopy(text, language) {
   return found2;
 }
 function exactHunks(file) {
+  if (file.binary === true) return void 0;
   const headers = file.hunkHeaders;
   if (headers === void 0 || file.hunkHeadersCut === true) return void 0;
   let added = 0;
@@ -29754,19 +29756,32 @@ function fromCopies(file, language, mode, baseText, headText) {
 function textsOf(side) {
   return new Map(side === void 0 || "unavailable" in side ? [] : side.files.map((f) => [f.path, f.text]));
 }
+function droppedBinaryPaths(side) {
+  const paths = /* @__PURE__ */ new Set();
+  if (side === void 0 || "unavailable" in side) return paths;
+  for (const drop of side.dropped) {
+    if (drop.reason === "binary") paths.add(drop.path);
+  }
+  return paths;
+}
 function detectTI13(diff, mode, copies) {
   const signals = [];
   const baseTexts = textsOf(copies?.base);
   const headTexts = textsOf(copies?.head);
+  const headDroppedBinary = droppedBinaryPaths(copies?.head);
   for (const file of diff) {
-    if (file.hunks === void 0 || file.binary === true || isTestFile(file.path)) continue;
+    if (file.status === "deleted" || isTestFile(file.path)) continue;
     const language = coverageSourceLanguage(file.path);
     if (language === null) continue;
     const headText = headTexts.get(file.path);
     const baseText = file.status === "added" ? "" : baseTexts.get(file.oldPath);
-    signals.push(
-      ...headText !== void 0 && baseText !== void 0 ? fromCopies(file, language, mode, baseText, headText) : fromDiffLines(file, language, mode)
-    );
+    if (headText !== void 0 && baseText !== void 0) {
+      signals.push(...fromCopies(file, language, mode, baseText, headText));
+    } else if (file.binary === true || headDroppedBinary.has(file.path)) {
+      signals.push({ id: "TI13", severity: mode, path: file.path, line: null, detail: BINARY_CHANGES_DETAIL });
+    } else if (file.hunks !== void 0) {
+      signals.push(...fromDiffLines(file, language, mode));
+    }
   }
   return capFindings(signals, MAX_FINDINGS_PER_FILE, () => 0).kept.sort(
     (a, b) => byCodeUnit(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || byCodeUnit(a.detail, b.detail)
@@ -40682,6 +40697,9 @@ function isInSkillDir(path) {
 function hasMarkdownExtension(path) {
   return MARKDOWN_EXTENSIONS.has(extensionOf(path));
 }
+function isNonTextExtension(path) {
+  return NON_TEXT_EXTENSIONS.has(extensionOf(path));
+}
 
 // ../core/src/injection/scope.ts
 function pathRules(extraExempt) {
@@ -41367,6 +41385,24 @@ function linesOf(file, whole) {
   return [...read2.filter(({ line }) => line < last), ...(file.addedText ?? []).filter(({ line }) => line >= last)];
 }
 var ALL_SCOPES = ["any", "line-start", "hidden"];
+function binaryInjectionPaths(diff, nonText) {
+  const paths = /* @__PURE__ */ new Set();
+  for (const file of diff) {
+    if (file.status === "deleted" || file.binary !== true || file.linkMode !== void 0) continue;
+    if (isDefaultExemptPath(file.path) || isUnscannedReportedPath(file.path) || isGitattributesPath(file.path)) {
+      continue;
+    }
+    if (isNonTextExtension(file.path) !== nonText) continue;
+    paths.add(file.path);
+  }
+  return [...paths].sort(byCodeUnit);
+}
+function selectBinaryInjectionPaths(diff) {
+  return binaryInjectionPaths(diff, false);
+}
+function selectNonTextBinaryPaths(diff) {
+  return binaryInjectionPaths(diff, true);
+}
 function scanInjection(diff, options = {}) {
   const rules = pathRules(options.exempt ?? []);
   const matchers2 = [
@@ -41376,14 +41412,20 @@ function scanInjection(diff, options = {}) {
   const findings = [];
   const cut2 = /* @__PURE__ */ new Set();
   const unread = /* @__PURE__ */ new Map();
-  const markUnread = (path, cause, ids) => {
+  const markUnread = (path, cause, ids, atMostWarn = false) => {
     if (ids.length === 0) return;
-    const entry = unread.get(path) ?? { causes: /* @__PURE__ */ new Set(), ids: /* @__PURE__ */ new Set() };
+    const entry = unread.get(path) ?? { causes: /* @__PURE__ */ new Set(), ids: /* @__PURE__ */ new Set(), warnOnly: atMostWarn };
     unread.set(path, entry);
     entry.causes.add(cause);
+    if (!atMostWarn) entry.warnOnly = false;
     for (const id of ids) entry.ids.add(id);
   };
   const renamedText = new Map((options.renamedText ?? []).map((file) => [file.path, file]));
+  const binaryText = new Map(
+    (options.binaryText ?? []).filter((file) => file.status !== "deleted" && file.binary !== true && file.addedText !== void 0).map((file) => [file.path, file])
+  );
+  const binaryTextUnread = new Set(options.binaryTextUnread ?? []);
+  const binaryTextUnreadAtMostWarn = new Set(options.binaryTextUnreadAtMostWarn ?? []);
   const shown2 = (file) => file.oldPath === file.path ? file : renamedText.get(file.path) ?? file;
   const changed = diff.filter((file) => file.status !== "deleted");
   const links = options.repoLinks?.keys() ?? [];
@@ -41435,13 +41477,20 @@ function scanInjection(diff, options = {}) {
     if (renamed && !reported2 && whole === void 0 && linkMode === void 0 && file.hunkHeaders?.length === 0) {
       if (isAgentDirectory(path) && !isUnnamedAgentFile(path, rules)) markUnread(path, "renamed", TEXT_SIGNALS);
     }
-    if (file.binary === true && !reported2) continue;
+    const binarySource = file.binary === true && !reported2 ? binaryText.get(path) : void 0;
+    if (file.binary === true && !reported2 && binarySource === void 0) {
+      if (binaryTextUnread.has(path)) {
+        const ids = rules.pi03Exempt(path) ? ["PI01"] : ["PI01", "PI03"];
+        markUnread(path, "binary", ids, binaryTextUnreadAtMostWarn.has(path));
+      }
+      continue;
+    }
     const vendored2 = vendoredInstruction(path);
     if (vendored2 !== null && (file.status === "added" || file.status === "renamed" && isRenamedIntoVendored(file.oldPath, path, vendoredBefore(path)))) {
       findings.push({ id: "PI05", path, line: null, detail: `${vendored2.kind} file under ${vendored2.dir}/` });
     }
     const entered = renamed && reported2 && linkMode === void 0 && file.binary !== true ? missingSignals(file.oldPath, path, rules) : [];
-    const source = entered.length > 0 && whole?.addedText !== void 0 ? whole : file;
+    const source = entered.length > 0 && whole?.addedText !== void 0 ? whole : binarySource ?? file;
     if (entered.length > 0 && source === file) markUnread(path, "renamed", entered);
     if (entered.length > 0 && whole?.addedTextCut === true) markUnread(path, "cut", entered);
     if (reported2) {
@@ -41455,9 +41504,9 @@ function scanInjection(diff, options = {}) {
     const oldLines = becomes && whole !== void 0 ? linesOf(file, whole) : void 0;
     for (const line of oldLines ?? []) findBlob(path, line);
     if (becomes && whole?.addedTextCut === true) markUnread(path, "cut", ["PI04"]);
-    const lines = source === file ? file.addedText : linesOf(file, source);
+    const lines = source === file ? file.addedText : binarySource !== void 0 ? binarySource.addedText : linesOf(file, source);
     if (source.binary === true || lines === void 0) continue;
-    if (file.addedTextCut === true) cut2.add(path);
+    if (file.addedTextCut === true || binarySource?.addedTextCut === true) cut2.add(path);
     const locale = rules.locale(path);
     const pi03 = !rules.pi03Exempt(path);
     const markdown = isMarkdownPath(path);
@@ -41509,9 +41558,10 @@ function isPi03Stricter(severities) {
 }
 function unscannedFiles(unread, severities) {
   const files = [];
-  for (const [path, { causes, ids }] of unread) {
-    const severity2 = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
-    if (severity2 !== void 0) files.push({ path, causes, severity: severity2 });
+  for (const [path, { causes, ids, warnOnly }] of unread) {
+    const highest = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
+    if (highest === void 0) continue;
+    files.push({ path, causes, severity: warnOnly && highest === "block" ? "warn" : highest });
   }
   const rank = (file) => SEVERITY_ORDER.indexOf(file.severity);
   return files.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.path, b.path));
@@ -47579,7 +47629,7 @@ function binaryTouchedTestFiles(diff) {
     if (compared2.has(`${file.oldPath}\0${file.path}`)) {
       modified.push({ path: file.path, reason: BINARY_DIFF_REASON, changeMadeUnreadable: true });
     } else if (addedPaths.has(file.path)) {
-      added.push({ path: file.path, reason: BINARY_DIFF_REASON });
+      added.push({ path: file.path, reason: BINARY_DIFF_REASON, failsClosed: true });
     }
   }
   const byPath = (a, b) => byCodeUnit(a.path, b.path);
@@ -47761,7 +47811,7 @@ function indexTouchedTestFiles(diff, sources, python) {
         ...head.imports === void 0 ? {} : { headImports: head.imports }
       });
     } else {
-      const closed = language === "py" && pythonHeadFailsClosed(head);
+      const closed = !head.hadText && head.reason === BINARY_DIFF_REASON || language === "py" && pythonHeadFailsClosed(head);
       unreadAdded.push({ path: headPath, reason: head.reason, ...closed ? { failsClosed: true } : {} });
     }
   }
@@ -55869,7 +55919,10 @@ function check(input) {
     repoFiles: input.repoFiles,
     ...input.repoLinks === void 0 ? {} : { repoLinks: input.repoLinks },
     ...input.repoLinkTargets === void 0 ? {} : { repoLinkTargets: input.repoLinkTargets },
-    ...input.renamedText === void 0 ? {} : { renamedText: input.renamedText }
+    ...input.renamedText === void 0 ? {} : { renamedText: input.renamedText },
+    ...input.binaryText === void 0 ? {} : { binaryText: input.binaryText },
+    ...input.binaryTextUnread === void 0 ? {} : { binaryTextUnread: input.binaryTextUnread },
+    ...input.binaryTextUnreadAtMostWarn === void 0 ? {} : { binaryTextUnreadAtMostWarn: input.binaryTextUnreadAtMostWarn }
   });
   const injectionMessageList = injection2 === null ? [] : injectionMessages(injection2.signals, injection2.omitted, injection2.cut, injection2.unscanned);
   const policyIgnored = [
@@ -56641,6 +56694,17 @@ async function readWholeTextChunks(chunks, paths) {
   for (const line of splitter.finish()) reader.push(line);
   return reader.finish().filter((file) => file.status === "added" && paths.has(file.path));
 }
+async function readBinaryTextChunks(chunks, paths) {
+  const splitter = createLineSplitter();
+  const reader = createUnifiedDiffReader({
+    keepAddedText: ({ path }) => paths.has(path)
+  });
+  for await (const chunk of chunks) {
+    for (const line of splitter.push(chunk)) reader.push(line);
+  }
+  for (const line of splitter.finish()) reader.push(line);
+  return reader.finish().filter((file) => file.status !== "deleted" && paths.has(file.path));
+}
 
 // ../core/src/globWalk.ts
 var WalkLimitError = class extends Error {
@@ -56998,10 +57062,12 @@ function gitDiffArgs(base, head = "HEAD", options = {}) {
     "--diff-algorithm=myers",
     "--indent-heuristic",
     ...options.renames === false ? ["--no-renames"] : ["--find-renames", "-l1000"],
+    ...options.text === true ? ["--text"] : [],
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "--end-of-options",
-    `${base}...${head}`
+    `${base}...${head}`,
+    ...options.paths !== void 0 && options.paths.length > 0 ? ["--", ...options.paths.map((path) => `:(top,literal)${path}`)] : []
   ];
 }
 
@@ -58780,7 +58846,7 @@ function selectSourceCopyPaths(diff) {
   const base = /* @__PURE__ */ new Set();
   const head = /* @__PURE__ */ new Set();
   for (const file of diff) {
-    if (file.binary === true || file.status === "deleted") continue;
+    if (file.status === "deleted") continue;
     if (isTestFile(file.path) || coverageSourceLanguage(file.path) === null) continue;
     if (file.status !== "added") base.add(file.oldPath);
     head.add(file.path);
@@ -62316,7 +62382,161 @@ async function gatherSources(deps, options) {
   if (baseTsconfig !== void 0) out.baseTsconfig = baseTsconfig;
   const renamedText = await gatherRenamedText(deps, options);
   if (renamedText !== void 0) out.renamedText = renamedText;
+  const binary = await gatherBinaryText(deps, options);
+  if (binary.text !== void 0) out.binaryText = binary.text;
+  if (binary.unread !== void 0) out.binaryTextUnread = binary.unread;
+  if (binary.unreadAtMostWarn !== void 0) out.binaryTextUnreadAtMostWarn = binary.unreadAtMostWarn;
   return out;
+}
+var GIT_BINARY_SNIFF_BYTES = 8e3;
+function gitTextOrNull(bytes) {
+  return bytes.subarray(0, GIT_BINARY_SNIFF_BYTES).includes(0) ? null : "";
+}
+var BUDGET_DROP_REASONS = /* @__PURE__ */ new Set(["over-file-cap", "over-total-cap"]);
+async function gatherBinaryText(deps, options) {
+  const { diff, revisions } = options;
+  if (!("parsed" in diff)) return {};
+  const textual = selectBinaryInjectionPaths(diff.parsed);
+  const nonText = selectNonTextBinaryPaths(diff.parsed);
+  if (textual.length === 0 && nonText.length === 0) return {};
+  if (revisions === void 0 || deps.gitStream === void 0) {
+    return textual.length === 0 ? {} : { unread: textual, unreadAtMostWarn: textual };
+  }
+  const resolved = await revisions.resolve();
+  const commits = "unresolved" in resolved ? void 0 : resolved;
+  const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
+  const unsafeNonText = nonText.filter((path) => {
+    const old = oldPathOf.get(path);
+    return isUnsafeTestSourcePath(path) || old !== void 0 && old !== path && isUnsafeTestSourcePath(old);
+  });
+  const safeNonText = nonText.filter((path) => !unsafeNonText.includes(path));
+  const nonTextRead = [];
+  let attributesKnown = true;
+  if (safeNonText.length > 0 && commits !== void 0) {
+    const olds = safeNonText.flatMap((path) => {
+      const old = oldPathOf.get(path);
+      return old === void 0 || old === path ? [] : [old];
+    });
+    const [atHead, atBase] = await Promise.all([
+      markedBinaryAt(deps, options, commits.head, [...safeNonText, ...olds]),
+      markedBinaryAt(deps, options, commits.mergeBase, safeNonText)
+    ]);
+    const head = atHead === null ? null : new Set(atHead);
+    const base = new Set(atBase ?? []);
+    attributesKnown = head !== null;
+    for (const path of safeNonText) {
+      if (base.has(path)) continue;
+      const old = oldPathOf.get(path);
+      const marked = head === null || head.has(path) || old !== void 0 && old !== path && head.has(old);
+      if (marked) nonTextRead.push(path);
+    }
+  }
+  if (textual.length === 0 && nonTextRead.length === 0 && unsafeNonText.length === 0) return {};
+  const budgetDropped = /* @__PURE__ */ new Set();
+  const unreadOf = async (paths) => {
+    const sorted = [.../* @__PURE__ */ new Set([...paths, ...unsafeNonText])].sort(byCodeUnit);
+    if (sorted.length === 0) return {};
+    const candidates = sorted.filter((path) => !budgetDropped.has(path));
+    const marked = commits === void 0 || candidates.length === 0 ? [] : await markedBinaryAt(deps, options, commits.mergeBase, candidates) ?? [];
+    return { unread: sorted, ...marked.length === 0 ? {} : { unreadAtMostWarn: marked } };
+  };
+  const selected = [...textual, ...nonTextRead];
+  if (selected.length === 0) return unreadOf([]);
+  const sources = await readTestSources(deps, {
+    revisions,
+    diff: diff.parsed,
+    select: () => ({ base: [], head: textual, beside: nonTextRead }),
+    decode: gitTextOrNull
+  });
+  if ("unavailable" in sources.head) return unreadOf(attributesKnown ? selected : textual);
+  for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
+  const verified = new Set(sources.head.files.map((file) => file.path));
+  const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
+  const nonTextSet = new Set(nonTextRead);
+  let sniffed = 0;
+  for (const drop of sources.head.dropped) {
+    if (!nonTextSet.has(drop.path) || binary.has(drop.path)) continue;
+    if (drop.reason === "too-large" && commits !== void 0 && sniffed < MAX_NON_TEXT_SNIFFS) {
+      sniffed++;
+      if (await headCopyStartsBinary(deps, commits.head, drop.path) === true) binary.add(drop.path);
+    } else if (!attributesKnown && BUDGET_DROP_REASONS.has(drop.reason)) {
+      binary.add(drop.path);
+    }
+  }
+  const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
+  const diffPaths = /* @__PURE__ */ new Set();
+  for (const file of diff.parsed) {
+    if (file.status === "deleted" || !verified.has(file.path)) continue;
+    diffPaths.add(file.path);
+    if (file.status === "renamed" && !isUnsafeTestSourcePath(file.oldPath)) diffPaths.add(file.oldPath);
+  }
+  if (diffPaths.size === 0) return unreadOf([...notVerified, ...verified]);
+  const ends = await diffEnds(revisions);
+  try {
+    const text = await readBinaryTextChunks(
+      deps.gitStream(gitDiffArgs(ends.base, ends.head, { text: true, paths: [...diffPaths].sort(byCodeUnit) })),
+      verified
+    );
+    const shown2 = new Set(
+      text.filter((file) => file.binary !== true && file.addedText !== void 0).map((file) => file.path)
+    );
+    return {
+      ...text.length === 0 ? {} : { text },
+      ...await unreadOf([...notVerified, ...[...verified].filter((path) => !shown2.has(path))])
+    };
+  } catch (err) {
+    options.warn(`pharn-guard: could not read the text of binary-marked text files: ${firstLine(err)}`);
+    return unreadOf([...notVerified, ...verified]);
+  }
+}
+var MAX_NON_TEXT_SNIFFS = 32;
+async function headCopyStartsBinary(deps, head, path) {
+  try {
+    const out = await deps.gitBatch(["cat-file", "--batch"], `${head}:${path}
+`);
+    const end = out.indexOf(10);
+    if (end < 0) return null;
+    const header2 = new TextDecoder().decode(out.subarray(0, end));
+    if (!/^[0-9a-f]{40,64} blob \d+$/.test(header2)) return null;
+    return out.subarray(end + 1, end + 1 + GIT_BINARY_SNIFF_BYTES).includes(0);
+  } catch {
+    return null;
+  }
+}
+async function topPrefix(deps) {
+  try {
+    const cdup = (await deps.git(["rev-parse", "--show-cdup"])).replace(/\r?\n$/, "");
+    return /^(?:\.\.\/)*$/.test(cdup) ? cdup : null;
+  } catch {
+    return null;
+  }
+}
+async function markedBinaryAt(deps, options, commit, paths) {
+  const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
+  if (safe.length === 0) return [];
+  try {
+    if (!OBJECT_ID2.test(commit)) throw new Error("the commit is not a full object id");
+    const prefix = await topPrefix(deps);
+    if (prefix === null) throw new Error("the top of the repository could not be found");
+    const out = await deps.gitBatch(
+      ["check-attr", "-z", "--stdin", `--source=${commit}`, "diff"],
+      safe.map((path) => `${prefix}${path}\0`).join("")
+    );
+    const fields = new TextDecoder().decode(out).split("\0");
+    const wanted = new Set(safe);
+    const marked = /* @__PURE__ */ new Set();
+    for (let i = 0; i + 2 < fields.length; i += 3) {
+      const given = fields[i] ?? "";
+      const path = given.startsWith(prefix) ? given.slice(prefix.length) : given;
+      if (fields[i + 1] === "diff" && fields[i + 2] === "unset" && wanted.has(path)) marked.add(path);
+    }
+    return [...marked].sort(byCodeUnit);
+  } catch (err) {
+    options.log(
+      `pharn-guard: could not read the committed attributes (${firstLine(err)}): no unread binary-marked file is lowered to a warning, and every file with a non-text extension that the diff shows as binary is judged by its committed copy`
+    );
+    return null;
+  }
 }
 async function gatherRenamedText(deps, options) {
   const { diff, revisions } = options;
@@ -62614,6 +62834,7 @@ import { open as open2, readdir as readdir2, readFile as readFileText } from "no
 var GIT_TIMEOUT_MS = 12e4;
 var LOCAL_GIT_SUBCOMMANDS = [
   "cat-file",
+  "check-attr",
   "diff",
   "hash-object",
   "log",
@@ -62623,6 +62844,7 @@ var LOCAL_GIT_SUBCOMMANDS = [
   "rev-parse"
 ];
 var GIT_ENV_REMOVED = [
+  "GIT_ATTR_SOURCE",
   "GIT_DIFF_OPTS",
   "GIT_GLOB_PATHSPECS",
   "GIT_ICASE_PATHSPECS",
@@ -62657,9 +62879,45 @@ function localGitArgs(args) {
   }
   return safe;
 }
+var SAFE_ATTR_HEAD = /^(?:[0-9a-f]{40}|[0-9a-f]{64}|HEAD)$/i;
+function diffAttrHead(args) {
+  const end = args.indexOf("--end-of-options");
+  if (end === -1 || end + 1 >= args.length) return void 0;
+  const range = args[end + 1] ?? "";
+  const parts = range.split("...");
+  if (parts.length !== 2) return void 0;
+  const head = parts[1] ?? "";
+  return SAFE_ATTR_HEAD.test(head) ? head : void 0;
+}
+var SAFE_ATTR_SOURCE = /^--source=(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+var CHECK_ATTR_OPTIONS = /* @__PURE__ */ new Set(["-z", "--stdin"]);
+function gitExecution(safeArgs, extra = {}) {
+  if (safeArgs[0] === "check-attr") {
+    const stop = safeArgs.findIndex((arg) => arg === "--" || arg === "--end-of-options");
+    const optionArgs = (stop === -1 ? safeArgs : safeArgs.slice(0, stop)).slice(1).filter((arg) => arg.startsWith("-"));
+    const sources = optionArgs.filter((arg) => SAFE_ATTR_SOURCE.test(arg));
+    if (sources.length !== 1 || !optionArgs.every((arg) => CHECK_ATTR_OPTIONS.has(arg) || SAFE_ATTR_SOURCE.test(arg))) {
+      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>, -z and --stdin");
+    }
+    return {
+      args: ["-c", "core.attributesFile=/dev/null", ...safeArgs],
+      env: gitEnv({ ...extra, GIT_ATTR_NOSYSTEM: "1" })
+    };
+  }
+  if (safeArgs[0] !== "diff") return { args: safeArgs, env: gitEnv(extra) };
+  const head = diffAttrHead(safeArgs);
+  const config = ["-c", "core.attributesFile=/dev/null", "-c", "core.bigFileThreshold=512m"];
+  const attrs = { ...extra, GIT_ATTR_NOSYSTEM: "1" };
+  if (head !== void 0) {
+    config.push("-c", `attr.tree=${head}`);
+    attrs.GIT_ATTR_SOURCE = head;
+  }
+  return { args: [...config, ...safeArgs], env: gitEnv(attrs) };
+}
 async function* streamGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
-  const args = localGitArgs(gitArgs);
-  const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: gitEnv() });
+  const safe = localGitArgs(gitArgs);
+  const { args, env } = gitExecution(safe);
+  const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env });
   let stderr = "";
   let timedOut = false;
   child.stdin.on("error", () => {
@@ -62680,28 +62938,31 @@ async function* streamGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
     child.stdout.setEncoding("utf8");
     for await (const chunk of child.stdout) yield chunk;
     const { code: code2, error: error2 } = await closed;
-    if (timedOut) throw new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1e3} s`);
+    if (timedOut) throw new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1e3} s`);
     if (error2) throw error2;
-    if (code2 !== 0) throw new Error(stderr || `Command failed: git ${args.join(" ")}`);
+    if (code2 !== 0) throw new Error(stderr || `Command failed: git ${safe.join(" ")}`);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null && child.signalCode === null) child.kill();
   }
 }
 function runGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
-  let args;
+  let safe;
+  let execution;
   try {
-    args = localGitArgs(gitArgs);
+    safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe);
   } catch (err) {
     return Promise.reject(err);
   }
+  const { args, env } = execution;
   return new Promise((ok, fail2) => {
     execFile2(
       "git",
       args,
-      { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env: gitEnv() },
+      { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env },
       (err, stdout, stderr) => {
-        if (err?.killed) fail2(new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1e3} s`));
+        if (err?.killed) fail2(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1e3} s`));
         else if (err) fail2(new Error(stderr || err.message));
         else ok(stdout);
       }
@@ -62710,12 +62971,15 @@ function runGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
 }
 var GIT_BATCH_MAX_BUFFER = 64 * 1024 * 1024;
 function runGitBatch(cwd, gitArgs, input, timeoutMs = GIT_TIMEOUT_MS) {
-  let args;
+  let safe;
+  let execution;
   try {
-    args = localGitArgs(gitArgs);
+    safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe, { GIT_NO_LAZY_FETCH: "1" });
   } catch (err) {
     return Promise.reject(err);
   }
+  const { args, env } = execution;
   return new Promise((ok, fail2) => {
     const child = execFile2(
       "git",
@@ -62725,10 +62989,10 @@ function runGitBatch(cwd, gitArgs, input, timeoutMs = GIT_TIMEOUT_MS) {
         maxBuffer: GIT_BATCH_MAX_BUFFER,
         encoding: "buffer",
         timeout: timeoutMs,
-        env: gitEnv({ GIT_NO_LAZY_FETCH: "1" })
+        env
       },
       (err, stdout, stderr) => {
-        if (err?.killed) fail2(new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1e3} s`));
+        if (err?.killed) fail2(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1e3} s`));
         else if (err) fail2(new Error(stderr.toString("utf8") || err.message));
         else ok(stdout);
       }

@@ -243,11 +243,12 @@ function touchedTestEntries(diff: readonly DiffFile[]): {
 }
 
 /**
- * The touched test files whose diff entry git shows as binary (CORE-50), by the same compared and added sets the index
- * uses: a modified entry (or a renamed one with a test-file path on both sides) or an added entry (or a renamed one
- * from a non-test path) whose new path is a test file with a JS/TS or `.py` extension. A modified one is a change made unreadable whatever the merge base held
- * (`BINARY_DIFF_REASON`): it carries `changeMadeUnreadable`. Each list is sorted by path. It reads no test source, so it
- * holds with no sources at all.
+ * The touched test files whose diff entry git shows as binary (CORE-50, CORE-1347), by the same compared and added sets
+ * the index uses: a modified entry (or a renamed one with a test-file path on both sides) or an added entry (or a
+ * renamed one from a non-test path) whose new path is a test file with a JS/TS or `.py` extension. A modified one is a
+ * change made unreadable whatever the merge base held (`BINARY_DIFF_REASON`): it carries `changeMadeUnreadable`. An
+ * added one carries `failsClosed` so block mode fails closed when diff-based signals (TI04, TI17) cannot read it. Each
+ * list is sorted by path. It reads no test source, so it holds with no sources at all.
  */
 export function binaryTouchedTestFiles(diff: readonly DiffFile[]): {
   modified: UncomparedTestFile[];
@@ -261,7 +262,7 @@ export function binaryTouchedTestFiles(diff: readonly DiffFile[]): {
     if (compared.has(`${file.oldPath}\0${file.path}`)) {
       modified.push({ path: file.path, reason: BINARY_DIFF_REASON, changeMadeUnreadable: true });
     } else if (addedPaths.has(file.path)) {
-      added.push({ path: file.path, reason: BINARY_DIFF_REASON });
+      added.push({ path: file.path, reason: BINARY_DIFF_REASON, failsClosed: true });
     }
   }
   const byPath = (a: UncomparedTestFile, b: UncomparedTestFile) => byCodeUnit(a.path, b.path);
@@ -515,7 +516,8 @@ export function indexTouchedTestFiles(
         ...(head.imports === undefined ? {} : { headImports: head.imports }),
       });
     } else {
-      const closed = language === "py" && pythonHeadFailsClosed(head);
+      const closed =
+        (!head.hadText && head.reason === BINARY_DIFF_REASON) || (language === "py" && pythonHeadFailsClosed(head));
       unreadAdded.push({ path: headPath, reason: head.reason, ...(closed ? { failsClosed: true as const } : {}) });
     }
   }

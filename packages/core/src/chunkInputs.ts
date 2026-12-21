@@ -138,3 +138,22 @@ export async function readWholeTextChunks(
   for (const line of splitter.finish()) reader.push(line);
   return reader.finish().filter((file) => file.status === "added" && paths.has(file.path));
 }
+
+/**
+ * Read a diff made with `--text` (`gitDiffArgs` with `text: true`) for verified UTF-8 paths that an attribute marked
+ * binary (`selectBinaryInjectionPaths`), keeping their added lines in `addedText` within the reader's bounds.
+ */
+export async function readBinaryTextChunks(
+  chunks: AsyncIterable<string>,
+  paths: ReadonlySet<string>,
+): Promise<DiffFile[]> {
+  const splitter = createLineSplitter();
+  const reader = createUnifiedDiffReader({
+    keepAddedText: ({ path }) => paths.has(path),
+  });
+  for await (const chunk of chunks) {
+    for (const line of splitter.push(chunk)) reader.push(line);
+  }
+  for (const line of splitter.finish()) reader.push(line);
+  return reader.finish().filter((file) => file.status !== "deleted" && paths.has(file.path));
+}
