@@ -47,7 +47,8 @@ function rangeOf(node: ts.Node, sourceFile: ts.SourceFile): LineRange {
 interface Predicate {
   node: ts.Node;
   range: LineRange;
-  refs: readonly string[];
+  /** The other predicates it uses (`usedNames`), worked out the first time a filter reaches it. */
+  refs?: readonly string[];
   /** Its `tokenText`, worked out the first time a filter names it. */
   text?: string;
 }
@@ -291,6 +292,7 @@ function predicateParts(names: readonly string[], filters: FileFilters, sourceFi
       if (parts.length >= MAX_PREDICATE_RANGES) return parts;
       declared.text ??= partText(sourceFile, declared.node.getStart(sourceFile), declared.node.end);
       parts.push({ range: declared.range, text: declared.text });
+      declared.refs ??= usedNames(declared.node, filters.predicates);
       for (const ref of declared.refs) {
         if (!seen.has(ref)) {
           seen.add(ref);
@@ -506,12 +508,6 @@ function isAssignmentOperator(kind: ts.SyntaxKind): boolean {
   return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
 }
 
-interface WalkEntry {
-  node: ts.Node;
-  depth: number;
-  target: boolean;
-}
-
 /**
  * The names of `predicates` a declaration uses, other than its own: at most `MAX_DECLARATION_REFS`, read from at most
  * `MAX_DECLARATION_NODES` nodes, so declarations nested in each other cost no more than that each.
@@ -546,82 +542,107 @@ function readFileFilters(sourceFile: ts.SourceFile): FileFilters | "too-deep" {
     counts.set(name.text, (counts.get(name.text) ?? 0) + 1);
   };
 
-  const stack: WalkEntry[] = [{ node: sourceFile, depth: 0, target: false }];
-  const children: ts.Node[] = [];
-  for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
-    const { node, depth } = entry;
-    if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
-
-    let targetChild: ts.Node | undefined;
-    if (entry.target && ts.isIdentifier(node)) {
-      const parent = node.parent;
-      if (!(parent !== undefined && ts.isPropertyAssignment(parent) && parent.name === node)) bind(node);
+  /** Every identifier of a destructuring target binds its name, but not the property names of the pattern. */
+  const bindTargets = (target: ts.Node): void => {
+    const pending: ts.Node[] = [target];
+    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+      if (ts.isIdentifier(node)) {
+        const parent = node.parent;
+        if (!(parent !== undefined && ts.isPropertyAssignment(parent) && parent.name === node)) bind(node);
+      }
+      ts.forEachChild(node, (child) => {
+        pending.push(child);
+      });
     }
-    if (ts.isVariableStatement(node)) {
-      // A `let` or `var` counts as a `const` while nothing else binds or assigns its name (`counts` is 1).
-      const isDeclare = node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
-      if (!isDeclare) {
-        for (const declaration of node.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined) {
-            candidates.set(declaration.name.text, declaration.initializer);
-            declarations.set(declaration.name.text, declaration);
+  };
+
+  // One iterative pass with parallel node and depth stacks: no object per node (CORE-1291, fifth review of #447: the
+  // earlier pass cost a fifth of the index time on a file of thousands of tests). Order does not matter here.
+  const nodes: ts.Node[] = [sourceFile];
+  const depths: number[] = [0];
+  let childDepth = 0;
+  const push = (child: ts.Node): void => {
+    nodes.push(child);
+    depths.push(childDepth);
+  };
+  while (nodes.length > 0) {
+    const node = nodes.pop() as ts.Node;
+    const depth = depths.pop() as number;
+    if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
+    switch (node.kind) {
+      case ts.SyntaxKind.VariableStatement: {
+        // A `let` or `var` counts as a `const` while nothing else binds or assigns its name (`counts` is 1).
+        const statement = node as ts.VariableStatement;
+        const isDeclare =
+          statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
+        if (!isDeclare) {
+          for (const declaration of statement.declarationList.declarations) {
+            if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined) {
+              candidates.set(declaration.name.text, declaration.initializer);
+              declarations.set(declaration.name.text, declaration);
+            }
           }
         }
+        break;
       }
-    }
-    if (ts.isFunctionDeclaration(node) && node.name !== undefined && node.body !== undefined) {
-      declarations.set(node.name.text, node);
-    }
-    if (
-      ts.isVariableDeclaration(node) ||
-      ts.isBindingElement(node) ||
-      ts.isParameter(node) ||
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isClassDeclaration(node) ||
-      ts.isClassExpression(node) ||
-      ts.isEnumDeclaration(node) ||
-      ts.isModuleDeclaration(node) ||
-      ts.isImportClause(node) ||
-      ts.isNamespaceImport(node) ||
-      ts.isImportSpecifier(node) ||
-      ts.isImportEqualsDeclaration(node)
-    ) {
-      bind(node.name);
-    } else if (ts.isBinaryExpression(node)) {
-      if (isAssignmentOperator(node.operatorToken.kind)) {
-        bind(node.left);
-        if (ts.isArrayLiteralExpression(node.left) || ts.isObjectLiteralExpression(node.left)) targetChild = node.left;
+      case ts.SyntaxKind.FunctionDeclaration: {
+        const fn = node as ts.FunctionDeclaration;
+        if (fn.name !== undefined && fn.body !== undefined) declarations.set(fn.name.text, fn);
+        bind(fn.name);
+        break;
       }
-    } else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-      if (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) {
-        bind(node.operand);
+      case ts.SyntaxKind.VariableDeclaration:
+      case ts.SyntaxKind.BindingElement:
+      case ts.SyntaxKind.Parameter:
+      case ts.SyntaxKind.FunctionExpression:
+      case ts.SyntaxKind.ClassDeclaration:
+      case ts.SyntaxKind.ClassExpression:
+      case ts.SyntaxKind.EnumDeclaration:
+      case ts.SyntaxKind.ModuleDeclaration:
+      case ts.SyntaxKind.ImportClause:
+      case ts.SyntaxKind.NamespaceImport:
+      case ts.SyntaxKind.ImportSpecifier:
+      case ts.SyntaxKind.ImportEqualsDeclaration:
+        bind((node as ts.NamedDeclaration).name);
+        break;
+      case ts.SyntaxKind.BinaryExpression: {
+        const binary = node as ts.BinaryExpression;
+        if (isAssignmentOperator(binary.operatorToken.kind)) {
+          bind(binary.left);
+          if (ts.isArrayLiteralExpression(binary.left) || ts.isObjectLiteralExpression(binary.left)) {
+            bindTargets(binary.left);
+          }
+        }
+        break;
       }
-    } else if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
-      bind(node.initializer);
-      if (ts.isArrayLiteralExpression(node.initializer) || ts.isObjectLiteralExpression(node.initializer)) {
-        targetChild = node.initializer;
+      case ts.SyntaxKind.PrefixUnaryExpression:
+      case ts.SyntaxKind.PostfixUnaryExpression: {
+        const unary = node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression;
+        if (unary.operator === ts.SyntaxKind.PlusPlusToken || unary.operator === ts.SyntaxKind.MinusMinusToken) {
+          bind(unary.operand);
+        }
+        break;
       }
+      case ts.SyntaxKind.ForOfStatement:
+      case ts.SyntaxKind.ForInStatement: {
+        const loop = node as ts.ForOfStatement | ts.ForInStatement;
+        bind(loop.initializer);
+        if (ts.isArrayLiteralExpression(loop.initializer) || ts.isObjectLiteralExpression(loop.initializer)) {
+          bindTargets(loop.initializer);
+        }
+        break;
+      }
+      default:
+        break;
     }
-
-    children.length = 0;
-    ts.forEachChild(node, (child) => {
-      children.push(child);
-    });
-    for (let i = children.length - 1; i >= 0; i--) {
-      const child = children[i] as ts.Node;
-      stack.push({ node: child, depth: depth + 1, target: entry.target || child === targetChild });
-    }
+    childDepth = depth + 1;
+    ts.forEachChild(node, push);
   }
 
   const predicates = new Map<string, Predicate>();
   for (const [name, node] of declarations) {
     if (counts.get(name) !== 1) continue;
-    predicates.set(name, { node, range: rangeOf(node, sourceFile), refs: [] });
-  }
-  for (const [name, node] of declarations) {
-    const predicate = predicates.get(name);
-    if (predicate !== undefined) predicate.refs = usedNames(node, predicates);
+    predicates.set(name, { node, range: rangeOf(node, sourceFile) });
   }
   const singleBound = new Map<string, ts.Expression>();
   for (const [name, init] of candidates) {
@@ -654,13 +675,31 @@ export interface FilterReader {
 }
 
 /**
- * The filtered-table reader of one file, or `"too-deep"` when the tree exceeds `MAX_TEST_INDEX_DEPTH`. The cache keeps
+ * The filtered-table reader of one file. The cache keeps
  * a file whose method chains each carry a large array literal linear: without it every call of a chain rescans the
  * tables of the calls inside it.
  */
-export function createFilterReader(sourceFile: ts.SourceFile): FilterReader | "too-deep" {
-  const filters = readFileFilters(sourceFile);
-  if (filters === "too-deep") return "too-deep";
+export function createFilterReader(sourceFile: ts.SourceFile): FilterReader {
+  // The file pass (`readFileFilters`) runs the first time a table names a variable or a filter names a predicate, so a
+  // file whose tables are literals never pays for it (CORE-1291, fifth review of #447: it cost a fifth of the index
+  // time on a file of thousands of tests). A tree too deep for it gives no variables or predicates; the walk that
+  // asked stops at the same depth and reports the file as too deep.
+  let loaded: FileFilters | undefined;
+  const load = (): FileFilters => {
+    if (loaded === undefined) {
+      const read = readFileFilters(sourceFile);
+      loaded = read === "too-deep" ? { vars: new Map(), predicates: new Map() } : read;
+    }
+    return loaded;
+  };
+  const filters: FileFilters = {
+    get vars() {
+      return load().vars;
+    },
+    get predicates() {
+      return load().predicates;
+    },
+  };
   const cache = new Map<ts.Expression, FilterHit | null>();
   const table = (expr: ts.Expression | undefined): FilterHit | null => {
     if (expr === undefined) return null;

@@ -268,7 +268,6 @@ export function walkTestFile(
   aliases?: ReadonlyMap<string, ConstAlias>,
 ): WalkResult | "too-deep" {
   const filters = createFilterReader(sourceFile);
-  if (filters === "too-deep") return "too-deep";
   const drafts: BlockDraft[] = [];
   const mocks: TestModuleMock[] = [];
   const ranges: LiteralRange[] = [];

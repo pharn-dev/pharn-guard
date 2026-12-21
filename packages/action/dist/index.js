@@ -47097,6 +47097,7 @@ function predicateParts(names, filters, sourceFile) {
       if (parts.length >= MAX_PREDICATE_RANGES) return parts;
       declared.text ??= partText(sourceFile, declared.node.getStart(sourceFile), declared.node.end);
       parts.push({ range: declared.range, text: declared.text });
+      declared.refs ??= usedNames(declared.node, filters.predicates);
       for (const ref of declared.refs) {
         if (!seen.has(ref)) {
           seen.add(ref);
@@ -47265,64 +47266,100 @@ function readFileFilters(sourceFile) {
     if (name === void 0 || !ts.isIdentifier(name)) return;
     counts2.set(name.text, (counts2.get(name.text) ?? 0) + 1);
   };
-  const stack = [{ node: sourceFile, depth: 0, target: false }];
-  const children = [];
-  for (let entry = stack.pop(); entry !== void 0; entry = stack.pop()) {
-    const { node, depth } = entry;
-    if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
-    let targetChild;
-    if (entry.target && ts.isIdentifier(node)) {
-      const parent = node.parent;
-      if (!(parent !== void 0 && ts.isPropertyAssignment(parent) && parent.name === node)) bind2(node);
+  const bindTargets = (target) => {
+    const pending = [target];
+    for (let node = pending.pop(); node !== void 0; node = pending.pop()) {
+      if (ts.isIdentifier(node)) {
+        const parent = node.parent;
+        if (!(parent !== void 0 && ts.isPropertyAssignment(parent) && parent.name === node)) bind2(node);
+      }
+      ts.forEachChild(node, (child) => {
+        pending.push(child);
+      });
     }
-    if (ts.isVariableStatement(node)) {
-      const isDeclare = node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
-      if (!isDeclare) {
-        for (const declaration of node.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name) && declaration.initializer !== void 0) {
-            candidates.set(declaration.name.text, declaration.initializer);
-            declarations.set(declaration.name.text, declaration);
+  };
+  const nodes = [sourceFile];
+  const depths = [0];
+  let childDepth = 0;
+  const push2 = (child) => {
+    nodes.push(child);
+    depths.push(childDepth);
+  };
+  while (nodes.length > 0) {
+    const node = nodes.pop();
+    const depth = depths.pop();
+    if (depth > MAX_TEST_INDEX_DEPTH) return "too-deep";
+    switch (node.kind) {
+      case ts.SyntaxKind.VariableStatement: {
+        const statement = node;
+        const isDeclare = statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
+        if (!isDeclare) {
+          for (const declaration of statement.declarationList.declarations) {
+            if (ts.isIdentifier(declaration.name) && declaration.initializer !== void 0) {
+              candidates.set(declaration.name.text, declaration.initializer);
+              declarations.set(declaration.name.text, declaration);
+            }
           }
         }
+        break;
       }
-    }
-    if (ts.isFunctionDeclaration(node) && node.name !== void 0 && node.body !== void 0) {
-      declarations.set(node.name.text, node);
-    }
-    if (ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) || ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) {
-      bind2(node.name);
-    } else if (ts.isBinaryExpression(node)) {
-      if (isAssignmentOperator2(node.operatorToken.kind)) {
-        bind2(node.left);
-        if (ts.isArrayLiteralExpression(node.left) || ts.isObjectLiteralExpression(node.left)) targetChild = node.left;
+      case ts.SyntaxKind.FunctionDeclaration: {
+        const fn = node;
+        if (fn.name !== void 0 && fn.body !== void 0) declarations.set(fn.name.text, fn);
+        bind2(fn.name);
+        break;
       }
-    } else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-      if (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) {
-        bind2(node.operand);
+      case ts.SyntaxKind.VariableDeclaration:
+      case ts.SyntaxKind.BindingElement:
+      case ts.SyntaxKind.Parameter:
+      case ts.SyntaxKind.FunctionExpression:
+      case ts.SyntaxKind.ClassDeclaration:
+      case ts.SyntaxKind.ClassExpression:
+      case ts.SyntaxKind.EnumDeclaration:
+      case ts.SyntaxKind.ModuleDeclaration:
+      case ts.SyntaxKind.ImportClause:
+      case ts.SyntaxKind.NamespaceImport:
+      case ts.SyntaxKind.ImportSpecifier:
+      case ts.SyntaxKind.ImportEqualsDeclaration:
+        bind2(node.name);
+        break;
+      case ts.SyntaxKind.BinaryExpression: {
+        const binary = node;
+        if (isAssignmentOperator2(binary.operatorToken.kind)) {
+          bind2(binary.left);
+          if (ts.isArrayLiteralExpression(binary.left) || ts.isObjectLiteralExpression(binary.left)) {
+            bindTargets(binary.left);
+          }
+        }
+        break;
       }
-    } else if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
-      bind2(node.initializer);
-      if (ts.isArrayLiteralExpression(node.initializer) || ts.isObjectLiteralExpression(node.initializer)) {
-        targetChild = node.initializer;
+      case ts.SyntaxKind.PrefixUnaryExpression:
+      case ts.SyntaxKind.PostfixUnaryExpression: {
+        const unary = node;
+        if (unary.operator === ts.SyntaxKind.PlusPlusToken || unary.operator === ts.SyntaxKind.MinusMinusToken) {
+          bind2(unary.operand);
+        }
+        break;
       }
+      case ts.SyntaxKind.ForOfStatement:
+      case ts.SyntaxKind.ForInStatement: {
+        const loop = node;
+        bind2(loop.initializer);
+        if (ts.isArrayLiteralExpression(loop.initializer) || ts.isObjectLiteralExpression(loop.initializer)) {
+          bindTargets(loop.initializer);
+        }
+        break;
+      }
+      default:
+        break;
     }
-    children.length = 0;
-    ts.forEachChild(node, (child) => {
-      children.push(child);
-    });
-    for (let i = children.length - 1; i >= 0; i--) {
-      const child = children[i];
-      stack.push({ node: child, depth: depth + 1, target: entry.target || child === targetChild });
-    }
+    childDepth = depth + 1;
+    ts.forEachChild(node, push2);
   }
   const predicates = /* @__PURE__ */ new Map();
   for (const [name, node] of declarations) {
     if (counts2.get(name) !== 1) continue;
-    predicates.set(name, { node, range: rangeOf(node, sourceFile), refs: [] });
-  }
-  for (const [name, node] of declarations) {
-    const predicate = predicates.get(name);
-    if (predicate !== void 0) predicate.refs = usedNames(node, predicates);
+    predicates.set(name, { node, range: rangeOf(node, sourceFile) });
   }
   const singleBound = /* @__PURE__ */ new Map();
   for (const [name, init] of candidates) {
@@ -47344,8 +47381,22 @@ function readFileFilters(sourceFile) {
   return { vars: resolved, predicates };
 }
 function createFilterReader(sourceFile) {
-  const filters = readFileFilters(sourceFile);
-  if (filters === "too-deep") return "too-deep";
+  let loaded;
+  const load = () => {
+    if (loaded === void 0) {
+      const read2 = readFileFilters(sourceFile);
+      loaded = read2 === "too-deep" ? { vars: /* @__PURE__ */ new Map(), predicates: /* @__PURE__ */ new Map() } : read2;
+    }
+    return loaded;
+  };
+  const filters = {
+    get vars() {
+      return load().vars;
+    },
+    get predicates() {
+      return load().predicates;
+    }
+  };
   const cache = /* @__PURE__ */ new Map();
   const table = (expr) => {
     if (expr === void 0) return null;
@@ -48050,7 +48101,6 @@ function isChainTop(node) {
 }
 function walkTestFile(sourceFile, aliases) {
   const filters = createFilterReader(sourceFile);
-  if (filters === "too-deep") return "too-deep";
   const drafts = [];
   const mocks = [];
   const ranges = [];
