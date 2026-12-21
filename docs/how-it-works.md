@@ -38,7 +38,7 @@ Pharn Guard runs in your CI on every pull request and reports:
 | `copilot-prompts`             | files under `.github/prompts/`                                                                 | copilot                                           |
 | `vscode-mcp`                  | `.vscode/mcp.json`, repo root                                                                  | copilot, mcp                                      |
 | `codex-config`                | `.codex/config.toml`, repo root                                                                | codex                                             |
-| `codex-hooks`                 | `.codex/hooks.json`, repo root                                                                 | codex                                             |
+| `codex-hooks`                 | `.codex/hooks.json`, any directory                                                             | codex                                             |
 | `codex-agent`                 | `*.toml` files under `.codex/agents/`, any directory                                           | codex                                             |
 | `codex-rule`                  | `*.rules` files under `.codex/rules/`, any directory                                           | codex                                             |
 | `windsurf-rules`              | `.windsurfrules`, files under `.windsurf/rules/`                                               | windsurf                                          |
