@@ -2172,10 +2172,10 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
     (Node reads those as comments in a script, TypeScript's parser does not), is reported: such a base has no exact
     reading, so its removed lines account for nothing. So is a named function expression (`x = function expect() {}`)
     moved to a line of its own: its name binds only inside itself, so its removal accounts for nothing. So is a line
-    that only looks like a binding and that the change edits or moves inside a comment, or inside a template or a
-    string in a file whose head copy has no exact reading (a syntax error, `<!--` or `-->`): its removed copy accounts
-    for nothing and its added copy is read whole (the head skips string and template text only, never a comment). Giving
-    that credit back would reopen the hole, since the pull request decides what its head holds.
+    that only looks like a binding and that the change edits or moves inside a comment or JSX text, or inside a template
+    or a string in a file whose head copy has no exact reading (a syntax error, `<!--` or `-->`): its removed copy
+    accounts for nothing and its added copy is read whole (the head skips string and template text only, never a comment
+    or JSX text). Giving that credit back would reopen the hole, since the pull request decides what its head holds.
 - **Text inside a string (CORE-1350).** Every form skips an opener, a definition or a binding that stands inside a
   string or template literal of an added line, but only where a reading of the whole head file says so: the
   TypeScript parser's string and template-literal tokens of a JS/TS test file the test index parsed with no syntax
