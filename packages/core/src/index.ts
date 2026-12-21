@@ -49,7 +49,7 @@ export { type DiffFile, type DiffLinkMode, parseUnifiedDiff } from "./diff/unifi
 export { incidentIdsOf, withFixesMeta } from "./fixes.js";
 export { type ConfigSource, configDiffState, configRepoPath } from "./gateInputs.js";
 export { type DirEntry, type WalkBudget, WalkLimitError, walkGlob } from "./globWalk.js";
-export { selectBinaryInjectionPaths, selectRenamedTextPaths } from "./injection/scan.js";
+export { selectBinaryInjectionPaths, selectNonTextBinaryPaths, selectRenamedTextPaths } from "./injection/scan.js";
 export { gitDiffArgs, type InputErrorText, type RawInputs, resolveInputs } from "./inputs.js";
 export { failuresAllQuarantined, junitReport, tallyJunit } from "./junit/flaky.js";
 export type { JunitCase } from "./junit/parse.js";

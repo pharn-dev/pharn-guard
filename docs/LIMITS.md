@@ -2492,10 +2492,16 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   content hides its added lines, when an added line holds a NUL character, as UTF-16 text does where a `diff`
   attribute makes git print it, and when the file is a Git LFS pointer (next entry). Since CORE-1347 any other file
   an attribute hides is read from its committed copy (see "Other files an attribute hides" in
-  [the prompt-injection check](checks/prompt-injection.md)); still not read is a file whose copy holds a NUL byte, or
-  whose extension is a known non-text format, with no message: a change can hide text in `notes.dat` with one NUL byte
-  in it, or in a file of an agent directory named like an image (`.claude/skills/x/data.png`), and point to it from a
-  line that is scanned. A README or a dot-file without a
+  [the prompt-injection check](checks/prompt-injection.md)); still not read is a file whose copy holds a NUL byte in
+  its first 8,000 bytes, or whose extension is a known non-text format and that the merge base already marks binary,
+  with no message: a change can hide text in `notes.dat` that starts with a NUL byte, or in a file of an agent
+  directory named like an image (`.claude/skills/x/data.png`) that git shows as binary by its content, and point to it
+  from a line that is scanned. A file too large to read is named as an error when the change itself marks it; when the
+  merge base already marks it, it is a warning, unless more than 200 such files, or 16 MiB of them, pushed it out of the
+  read (then an error again, so padding cannot lower it). The merge base is the one the run compares with: a branch cut
+  from an old commit whose attributes marked a path gets that path's warning too. A change that adds a binary-marked
+  image over 512 KiB with an attribute of its own (`*.png binary` in the same change) is named as an error; mark the
+  images in the base branch first. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
   `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's

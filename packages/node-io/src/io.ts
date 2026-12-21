@@ -107,24 +107,30 @@ function diffAttrHead(args: readonly string[]): string | undefined {
 
 const SAFE_ATTR_SOURCE = /^--source=(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 
+/** The options `git check-attr` may take besides its one `--source=<commit id>`. */
+const CHECK_ATTR_OPTIONS: ReadonlySet<string> = new Set(["-z", "--stdin"]);
+
 /**
  * Hardened arguments and environment for a validated local git call, with `extra` set in its environment. For `diff`
  * (CORE-1347), isolates attribute lookup from `/etc/gitattributes`, user/repo `core.attributesFile`, low
- * `core.bigFileThreshold`, and — on git 2.40+ when `base...head` names a commit id or `HEAD` — untracked or gitignored
- * working-tree `.gitattributes` files via `GIT_ATTR_SOURCE` (git 2.40+) and `-c attr.tree=<head>` (git 2.42+). For
- * `check-attr`, which must name the tree it reads with `--source=<commit id>` (git 2.40+, else the call is refused before
- * git starts), the same isolation from `/etc/gitattributes` and `core.attributesFile`.
+ * `core.bigFileThreshold`, and — on git 2.41+ when `base...head` names a commit id or `HEAD` — untracked or gitignored
+ * working-tree `.gitattributes` files via `GIT_ATTR_SOURCE` (git 2.41+) and `-c attr.tree=<head>` (git 2.43+). For
+ * `check-attr`, which must name the tree it reads with exactly one `--source=<commit id>` (git 2.40+) and may take no
+ * other option than `-z` and `--stdin` (else the call is refused before git starts), the same isolation from
+ * `/etc/gitattributes` and `core.attributesFile`.
  */
 function gitExecution(
   safeArgs: string[],
   extra: Readonly<Record<string, string>> = {},
 ): { args: string[]; env: NodeJS.ProcessEnv } {
   if (safeArgs[0] === "check-attr") {
+    // Every option is one of these exact spellings: git takes an unambiguous abbreviation (`--sourc=HEAD`) as the
+    // option itself, so a prefix check would let another tree through.
     const stop = safeArgs.findIndex((arg) => arg === "--" || arg === "--end-of-options");
-    const optionArgs = stop === -1 ? safeArgs : safeArgs.slice(0, stop);
-    const sources = optionArgs.filter((arg) => arg.startsWith("--source"));
-    if (sources.length === 0 || !sources.every((arg) => SAFE_ATTR_SOURCE.test(arg))) {
-      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>");
+    const optionArgs = (stop === -1 ? safeArgs : safeArgs.slice(0, stop)).slice(1).filter((arg) => arg.startsWith("-"));
+    const sources = optionArgs.filter((arg) => SAFE_ATTR_SOURCE.test(arg));
+    if (sources.length !== 1 || !optionArgs.every((arg) => CHECK_ATTR_OPTIONS.has(arg) || SAFE_ATTR_SOURCE.test(arg))) {
+      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>, -z and --stdin");
     }
     return {
       args: ["-c", "core.attributesFile=/dev/null", ...safeArgs],

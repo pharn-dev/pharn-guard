@@ -108,13 +108,19 @@ describe("@pharn-guard/node-io git allowlist", () => {
   });
 
   it("runs check-attr only with --source at a commit id, so no working-tree attribute file is read (CORE-1347)", async () => {
-    const message = "git check-attr: Pharn Guard runs it only with --source=<commit id>";
+    const message = "git check-attr: Pharn Guard runs it only with --source=<commit id>, -z and --stdin";
+    const oid = "a".repeat(40);
     for (const args of [
+      // git takes an unambiguous abbreviation as the option itself, so only exact spellings pass.
+      ["check-attr", "-z", "--stdin", "--sourc=HEAD", "diff"],
+      ["check-attr", "-z", "--stdin", `--sourc=${oid}`, `--source=${oid}`, "diff"],
+      ["check-attr", "-z", "--stdin", `--source=${oid}`, "--all"],
+      ["check-attr", "-z", "--stdin", `--source=${oid}`, "--cached", "diff"],
       ["check-attr", "-z", "--stdin", "diff"],
       ["check-attr", "-z", "--stdin", "--source=HEAD", "diff"],
       ["check-attr", "-z", "--stdin", "--source=main", "diff"],
-      ["check-attr", "-z", "--stdin", `--source=${"a".repeat(40)}`, "--source", "main", "diff"],
-      ["check-attr", "diff", "--", `--source=${"a".repeat(40)}`],
+      ["check-attr", "-z", "--stdin", `--source=${oid}`, "--source", "main", "diff"],
+      ["check-attr", "diff", "--", `--source=${oid}`],
     ]) {
       if (args.includes("--")) {
         // After `--` the argument is a path, so the call has no --source of its own.

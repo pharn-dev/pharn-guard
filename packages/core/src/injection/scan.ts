@@ -360,22 +360,40 @@ const ALL_SCOPES = ["any", "line-start", "hidden"] as const;
  * signal but PI04, so only PI04 reads its old lines, when `renamedText` holds them.
  */
 /**
- * The repo-relative paths of non-deleted binary-marked diff entries outside `isUnscannedReportedPath` and
- * `.gitattributes` whose text the prompt-injection scan should still read when committed blobs are valid UTF-8
- * (CORE-1347): skips known non-text extensions (images, fonts, archives, etc.), symlinks/submodules and default
- * exemptions. Distinct and sorted in code-unit order.
+ * The non-deleted binary-shown diff entries outside `isUnscannedReportedPath` and `.gitattributes`, symlinks,
+ * submodules and the default exemptions, whose extension is (`nonText: true`) or is not a known non-text format.
  */
-export function selectBinaryInjectionPaths(diff: readonly DiffFile[]): string[] {
+function binaryInjectionPaths(diff: readonly DiffFile[], nonText: boolean): string[] {
   const paths = new Set<string>();
   for (const file of diff) {
     if (file.status === "deleted" || file.binary !== true || file.linkMode !== undefined) continue;
     if (isDefaultExemptPath(file.path) || isUnscannedReportedPath(file.path) || isGitattributesPath(file.path)) {
       continue;
     }
-    if (isNonTextExtension(file.path)) continue;
+    if (isNonTextExtension(file.path) !== nonText) continue;
     paths.add(file.path);
   }
   return [...paths].sort(byCodeUnit);
+}
+
+/**
+ * The repo-relative paths of non-deleted binary-shown diff entries outside `isUnscannedReportedPath` and
+ * `.gitattributes` whose text the prompt-injection scan should still read when their committed copies are text
+ * (CORE-1347): skips known non-text extensions (images, fonts, archives, etc.; `selectNonTextBinaryPaths`),
+ * symlinks/submodules and default exemptions. Distinct and sorted in code-unit order.
+ */
+export function selectBinaryInjectionPaths(diff: readonly DiffFile[]): string[] {
+  return binaryInjectionPaths(diff, false);
+}
+
+/**
+ * The binary-shown diff entries `selectBinaryInjectionPaths` skips only for a known non-text extension. The adapters
+ * read one of them too when an attribute at `HEAD` marks it binary and the merge base's attributes do not, so a
+ * pull request cannot hide text by naming a file `notes.pdf` and marking it `-diff` (CORE-1347). Distinct and sorted
+ * in code-unit order.
+ */
+export function selectNonTextBinaryPaths(diff: readonly DiffFile[]): string[] {
+  return binaryInjectionPaths(diff, true);
 }
 
 export function scanInjection(

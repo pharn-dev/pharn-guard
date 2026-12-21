@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeConfigGit, MERGE_BASE_OID } from "../../cli/test/config-git-fake.js";
+import { fakeConfigGit, HEAD_OID, MERGE_BASE_OID } from "../../cli/test/config-git-fake.js";
 import { type GatherSourcesOptions, gatherSources, runRevisions } from "../src/index.js";
 
 // CORE-1347: gatherSources reads added text via `git diff --text` for non-Markdown binary-marked files only after
@@ -32,10 +32,12 @@ async function gather(
   stream: () => AsyncIterable<string> = async function* () {
     yield TEXT_DIFF;
   },
-  checkAttr?: (paths: string[]) => Record<string, string>,
+  checkAttr?: (paths: string[], source: string) => Record<string, string>,
+  cdup = "",
 ) {
   const fake = fakeConfigGit({ files: {}, headFiles: files }, async (args) => {
     if (args[0] === "ls-tree") return "";
+    if (args.join(" ") === "rev-parse --show-cdup") return `${cdup}\n`;
     throw new Error(`unexpected git ${args.join(" ")}`);
   });
   const calls: string[][] = [];
@@ -47,7 +49,7 @@ async function gather(
     attrCalls.push(args);
     if (checkAttr === undefined) throw new Error("error: unknown option `source=...'");
     const paths = input.split("\0").filter((path) => path !== "");
-    const values = checkAttr(paths);
+    const values = checkAttr(paths, args[3] ?? "");
     return new TextEncoder().encode(paths.map((path) => `${path}\0diff\0${values[path] ?? "unspecified"}\0`).join(""));
   };
   const gathered = await gatherSources(
@@ -86,9 +88,9 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
     );
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("--text");
-    expect(calls[0]).toContain(":(literal)notes.txt");
-    expect(calls[0]).not.toContain(":(literal)raw.bin");
-    expect(calls[0]).not.toContain(":(literal)logo.png");
+    expect(calls[0]).toContain(":(top,literal)notes.txt");
+    expect(calls[0]).not.toContain(":(top,literal)raw.bin");
+    expect(calls[0]).not.toContain(":(top,literal)logo.png");
     expect(gathered.binaryText?.map((file) => [file.path, file.addedText?.length])).toEqual([["notes.txt", 2]]);
     expect("binaryTextUnread" in gathered, "raw.bin is binary and logo.png is not selected: neither is unread").toBe(
       false,
@@ -112,8 +114,8 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
       { diff: { parsed: [binaryEntry("big.txt"), binaryEntry("notes.txt")] } },
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain(":(literal)notes.txt");
-    expect(calls[0]).not.toContain(":(literal)big.txt");
+    expect(calls[0]).toContain(":(top,literal)notes.txt");
+    expect(calls[0]).not.toContain(":(top,literal)big.txt");
     expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.txt"]);
     expect(gathered.binaryTextUnread).toEqual(["big.txt"]);
   });
@@ -144,7 +146,7 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
       { diff: { parsed: [binaryEntry("notes.txt")] } },
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain(":(literal)notes.txt");
+    expect(calls[0]).toContain(":(top,literal)notes.txt");
     expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.txt"]);
     expect("binaryTextUnread" in gathered).toBe(false);
   });
@@ -174,11 +176,79 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
     expect(gathered.binaryTextUnreadAtMostWarn).toEqual(["big.txt"]);
   });
 
-  it("caps none at a warning, and logs why, when git cannot read the merge base's attributes", async () => {
+  it("caps none at a warning, and logs why, when git cannot read the committed attributes", async () => {
     const big = `${"x".repeat(80)}\n`.repeat(7000);
     const { gathered, logs } = await gather({ "big.txt": big }, { diff: { parsed: [binaryEntry("big.txt")] } });
     expect(gathered.binaryTextUnread).toEqual(["big.txt"]);
     expect("binaryTextUnreadAtMostWarn" in gathered).toBe(false);
-    expect(logs.some((line) => line.includes("could not read the merge base's attributes"))).toBe(true);
+    expect(logs.some((line) => line.includes("could not read the committed attributes"))).toBe(true);
+  });
+
+  it("reads a file whose only NUL byte lies past the 8,000 bytes git looks at, as git would without the attribute", async () => {
+    const late = Buffer.concat([Buffer.from(`${"a".repeat(79)}\n`.repeat(101)), Buffer.from([0x00, 0x0a])]);
+    const early = Buffer.concat([Buffer.from("hello\n"), Buffer.from([0x00, 0x0a])]);
+    const { gathered, calls } = await gather(
+      { "notes.txt": late, "raw.bin": early },
+      { diff: { parsed: [binaryEntry("notes.txt"), binaryEntry("raw.bin")] } },
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(":(top,literal)notes.txt");
+    expect(calls[0], "a NUL byte in the first 8,000 bytes is binary").not.toContain(":(top,literal)raw.bin");
+    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.txt"]);
+  });
+
+  it("keeps the full severity of a base-marked file pushed out of the read by the shared file cap", async () => {
+    const parsed = Array.from({ length: 201 }, (_, i) => binaryEntry(`gen/f${String(i).padStart(3, "0")}.txt`));
+    const files = Object.fromEntries(parsed.map((file) => [file.path, "x\n"]));
+    const { gathered } = await gather(files, { diff: { parsed } }, undefined, (paths) =>
+      Object.fromEntries(paths.map((path) => [path, "unset"])),
+    );
+    // 200 files are read; the 201st is dropped as over-file-cap, a budget the pull request can spend.
+    expect(gathered.binaryTextUnread).toContain("gen/f200.txt");
+    expect(gathered.binaryTextUnreadAtMostWarn ?? []).not.toContain("gen/f200.txt");
+  });
+
+  it("reads a file with a non-text extension only when the pull request's own attribute marks it binary", async () => {
+    const { gathered, calls, attrCalls } = await gather(
+      { "notes.pdf": "plain text\n", "logo.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]) },
+      { diff: { parsed: [binaryEntry("notes.pdf"), binaryEntry("logo.png"), binaryEntry("old.pdf")] } },
+      async function* () {
+        yield TEXT_DIFF.replaceAll("notes.txt", "notes.pdf");
+      },
+      (paths, source) =>
+        Object.fromEntries(
+          paths.map((path) => [
+            path,
+            // HEAD marks both PDFs; the merge base already marked old.pdf; nothing marks the PNG.
+            path.endsWith(".pdf") && (source === `--source=${HEAD_OID}` || path === "old.pdf")
+              ? "unset"
+              : "unspecified",
+          ]),
+        ),
+    );
+    expect(attrCalls.map((args) => args[3]).sort()).toEqual([`--source=${HEAD_OID}`, `--source=${MERGE_BASE_OID}`]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(":(top,literal)notes.pdf");
+    expect(calls[0]).not.toContain(":(top,literal)old.pdf");
+    expect(calls[0]).not.toContain(":(top,literal)logo.png");
+    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.pdf"]);
+    expect("binaryTextUnread" in gathered).toBe(false);
+  });
+
+  it("asks git check-attr about paths from the top of the repository when git runs in a subdirectory", async () => {
+    const big = `${"x".repeat(80)}\n`.repeat(7000);
+    const asked: string[] = [];
+    const { gathered } = await gather(
+      { "deploy.txt": big },
+      { diff: { parsed: [binaryEntry("deploy.txt")] } },
+      undefined,
+      (paths) => {
+        asked.push(...paths);
+        return Object.fromEntries(paths.map((path) => [path, "unset"]));
+      },
+      "../",
+    );
+    expect(asked).toEqual(["../deploy.txt"]);
+    expect(gathered.binaryTextUnreadAtMostWarn).toEqual(["deploy.txt"]);
   });
 });

@@ -34,6 +34,7 @@ import {
   scanAgentSetup,
   selectBinaryInjectionPaths,
   selectDependencyPaths,
+  selectNonTextBinaryPaths,
   selectPythonSourcePaths,
   selectRenamedTextPaths,
   selectSelfModificationPaths,
@@ -226,48 +227,80 @@ interface BinaryTextSources {
   unreadAtMostWarn?: string[];
 }
 
+/** How many bytes git reads to tell a binary file by its content (`FIRST_FEW_BYTES` in git's xdiff-interface.c). */
+const GIT_BINARY_SNIFF_BYTES = 8000;
+
 /**
- * A blob's text for the binary-marked read, or null when it holds a NUL byte: git's own test for binary content. A file
- * of text that is not valid UTF-8 is still read (the diff is decoded with replacement characters), so one stray byte
- * cannot hide the characters around it from the scan (CORE-1347). Only its verification needs it: the text itself comes
- * from `git diff --text`.
+ * A blob's text for the binary-marked read, or null when git would show it as binary with no attribute: a NUL byte in
+ * its first 8,000 bytes, git's own test. A NUL byte further in, or text that is not valid UTF-8, does not stop the
+ * read (the diff is decoded with replacement characters), so a byte a pull request plants cannot hide the characters
+ * around it from the scan (CORE-1347). Only its verification needs it: the text itself comes from `git diff --text`.
  */
-function nulFreeText(bytes: Uint8Array): string | null {
-  return bytes.includes(0) ? null : "";
+function gitTextOrNull(bytes: Uint8Array): string | null {
+  return bytes.subarray(0, GIT_BINARY_SNIFF_BYTES).includes(0) ? null : "";
 }
+
+/** Drop reasons a pull request can cause by adding or padding other files: a shared budget, not the file itself. */
+const BUDGET_DROP_REASONS: ReadonlySet<string> = new Set(["over-file-cap", "over-total-cap"]);
 
 /**
  * The added text of non-Markdown files that an attribute marked binary in the diff, for the prompt-injection scan
  * (CORE-1347). Reads HEAD blobs first through `readTestSources` (bounded by `TEST_SOURCE_LIMITS`) so real binary files
- * (a NUL byte) are dropped before `git diff --text` runs. `text` is undefined when none is selected or read, or git
- * failed. `unread` names, in code-unit order, every selected path whose text was not read for another reason than a NUL
- * byte (a cap, an unsafe path, an unreadable side, a failed or silent `git diff --text`, or a diff that did not come
- * from local git), so the scan names it instead of passing it unseen; undefined when there is none.
- * `unreadAtMostWarn` holds the ones the scan names at most as a warning: those the merge base's own attributes already
- * mark binary (`baseMarkedBinary`), and all of them when the diff did not come from local git (a compare-API diff, where
- * a real binary file cannot be told apart). An attribute the pull request adds never lowers the severity.
+ * (a NUL byte where git looks for one) are dropped before `git diff --text` runs. A file with a known non-text extension
+ * (`selectNonTextBinaryPaths`) is read only when an attribute at `HEAD` marks it binary and the merge base's
+ * attributes do not. `text` is undefined when none is selected or read, or git failed. `unread` names, in code-unit
+ * order, every selected path whose text was not read for another reason than being binary by content (a cap, an unsafe
+ * path, an unreadable side, a failed or silent `git diff --text`, or a diff that did not come from local git), so the
+ * scan names it instead of passing it unseen; undefined when there is none. `unreadAtMostWarn` holds the ones the scan
+ * names at most as a warning: those the merge base's own attributes already mark binary (`markedBinaryAt`) and that
+ * were not pushed out of the read by its shared file or byte budget, and all of them when the diff did not come from
+ * local git (a compare-API diff, where a real binary file cannot be told apart). An attribute the pull request adds,
+ * or files it adds to pad the read, never lower the severity.
  */
 async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesOptions): Promise<BinaryTextSources> {
   const { diff, revisions } = options;
   if (!("parsed" in diff)) return {};
-  const selected = selectBinaryInjectionPaths(diff.parsed);
-  if (selected.length === 0) return {};
+  const textual = selectBinaryInjectionPaths(diff.parsed);
+  const nonText = selectNonTextBinaryPaths(diff.parsed);
+  if (textual.length === 0 && nonText.length === 0) return {};
   if (revisions === undefined || deps.gitStream === undefined) {
-    return { unread: selected, unreadAtMostWarn: selected };
+    return textual.length === 0 ? {} : { unread: textual, unreadAtMostWarn: textual };
   }
+  const resolved = await revisions.resolve();
+  const commits = "unresolved" in resolved ? undefined : resolved;
+  const baseMarked = new Set<string>();
+  const selected = [...textual];
+  if (nonText.length > 0 && commits !== undefined) {
+    // Only a non-text file whose binary mark the pull request itself set is read: one the merge base already marked,
+    // or that git shows as binary by its content with no attribute, is the image or archive its name says.
+    const [atHead, atBase] = await Promise.all([
+      markedBinaryAt(deps, options, commits.head, nonText),
+      markedBinaryAt(deps, options, commits.mergeBase, nonText),
+    ]);
+    for (const path of atBase) baseMarked.add(path);
+    selected.push(...atHead.filter((path) => !baseMarked.has(path)));
+    selected.sort(byCodeUnit);
+  }
+  if (selected.length === 0) return {};
+  const budgetDropped = new Set<string>();
   const unreadOf = async (paths: Iterable<string>): Promise<Pick<BinaryTextSources, "unread" | "unreadAtMostWarn">> => {
     const sorted = [...new Set(paths)].sort(byCodeUnit);
     if (sorted.length === 0) return {};
-    const marked = await baseMarkedBinary(deps, options, sorted);
+    const candidates = sorted.filter((path) => !budgetDropped.has(path));
+    const marked =
+      commits === undefined || candidates.length === 0
+        ? []
+        : await markedBinaryAt(deps, options, commits.mergeBase, candidates);
     return { unread: sorted, ...(marked.length === 0 ? {} : { unreadAtMostWarn: marked }) };
   };
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
     select: () => ({ base: [], head: selected }),
-    decode: nulFreeText,
+    decode: gitTextOrNull,
   });
   if ("unavailable" in sources.head) return unreadOf(selected);
+  for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
   const verified = new Set(sources.head.files.map((file) => file.path));
   const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
   const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
@@ -297,38 +330,51 @@ async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesO
   }
 }
 
+/** The way from git's working directory up to the top of the repository (`../` per level), or null when unknown. */
+async function topPrefix(deps: GatherSourcesDeps): Promise<string | null> {
+  try {
+    const cdup = (await deps.git(["rev-parse", "--show-cdup"])).replace(/\r?\n$/, "");
+    return /^(?:\.\.\/)*$/.test(cdup) ? cdup : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Which of `paths` (sorted) the merge base's committed attributes already mark binary (`-diff`, or the `binary` macro),
- * asked of `git check-attr --source=<merge base>` so git applies its own rules, every `.gitattributes` of that tree
- * included, and no file of the checkout or the pull request counts. Empty (every path keeps its full severity) when the
- * merge base does not resolve or git cannot answer, as git before 2.40 cannot: fail closed.
+ * Which of `paths` (sorted) the committed attributes of `commit` mark binary (`-diff`, or the `binary` macro), asked of
+ * `git check-attr --source=<commit>` so git applies its own rules, every `.gitattributes` of that tree included, and no
+ * file of the checkout counts. Paths are given from the top of the repository, so a run from a subdirectory asks about
+ * the same files. Empty (every path keeps its full severity, and no non-text file is read) when git cannot answer, as
+ * git before 2.40 cannot: fail closed.
  */
-async function baseMarkedBinary(
+async function markedBinaryAt(
   deps: GatherSourcesDeps,
   options: GatherSourcesOptions,
+  commit: string,
   paths: readonly string[],
 ): Promise<string[]> {
-  const { revisions } = options;
   const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
-  if (revisions === undefined || safe.length === 0) return [];
+  if (safe.length === 0) return [];
   try {
-    const resolved = await revisions.resolve();
-    if ("unresolved" in resolved || !OBJECT_ID.test(resolved.mergeBase)) return [];
+    if (!OBJECT_ID.test(commit)) return [];
+    const prefix = await topPrefix(deps);
+    if (prefix === null) throw new Error("the top of the repository could not be found");
     const out = await deps.gitBatch(
-      ["check-attr", "-z", "--stdin", `--source=${resolved.mergeBase}`, "diff"],
-      safe.map((path) => `${path}\0`).join(""),
+      ["check-attr", "-z", "--stdin", `--source=${commit}`, "diff"],
+      safe.map((path) => `${prefix}${path}\0`).join(""),
     );
     const fields = new TextDecoder().decode(out).split("\0");
     const wanted = new Set(safe);
     const marked = new Set<string>();
     for (let i = 0; i + 2 < fields.length; i += 3) {
-      const path = fields[i] ?? "";
+      const given = fields[i] ?? "";
+      const path = given.startsWith(prefix) ? given.slice(prefix.length) : given;
       if (fields[i + 1] === "diff" && fields[i + 2] === "unset" && wanted.has(path)) marked.add(path);
     }
     return [...marked].sort(byCodeUnit);
   } catch (err) {
     options.log(
-      `pharn-guard: could not read the merge base's attributes (${firstLine(err)}), so no binary-marked file is named only as a warning`,
+      `pharn-guard: could not read the committed attributes (${firstLine(err)}), so no binary-marked file is named only as a warning`,
     );
     return [];
   }

@@ -41266,17 +41266,23 @@ function linesOf(file, whole) {
   return [...read2.filter(({ line }) => line < last), ...(file.addedText ?? []).filter(({ line }) => line >= last)];
 }
 var ALL_SCOPES = ["any", "line-start", "hidden"];
-function selectBinaryInjectionPaths(diff) {
+function binaryInjectionPaths(diff, nonText) {
   const paths = /* @__PURE__ */ new Set();
   for (const file of diff) {
     if (file.status === "deleted" || file.binary !== true || file.linkMode !== void 0) continue;
     if (isDefaultExemptPath(file.path) || isUnscannedReportedPath(file.path) || isGitattributesPath(file.path)) {
       continue;
     }
-    if (isNonTextExtension(file.path)) continue;
+    if (isNonTextExtension(file.path) !== nonText) continue;
     paths.add(file.path);
   }
   return [...paths].sort(byCodeUnit);
+}
+function selectBinaryInjectionPaths(diff) {
+  return binaryInjectionPaths(diff, false);
+}
+function selectNonTextBinaryPaths(diff) {
+  return binaryInjectionPaths(diff, true);
 }
 function scanInjection(diff, options = {}) {
   const rules = pathRules(options.exempt ?? []);
@@ -56690,7 +56696,7 @@ function gitDiffArgs(base, head = "HEAD", options = {}) {
     "--dst-prefix=b/",
     "--end-of-options",
     `${base}...${head}`,
-    ...options.paths !== void 0 && options.paths.length > 0 ? ["--", ...options.paths.map((path) => `:(literal)${path}`)] : []
+    ...options.paths !== void 0 && options.paths.length > 0 ? ["--", ...options.paths.map((path) => `:(top,literal)${path}`)] : []
   ];
 }
 
@@ -62009,30 +62015,50 @@ async function gatherSources(deps, options) {
   if (binary.unreadAtMostWarn !== void 0) out.binaryTextUnreadAtMostWarn = binary.unreadAtMostWarn;
   return out;
 }
-function nulFreeText(bytes) {
-  return bytes.includes(0) ? null : "";
+var GIT_BINARY_SNIFF_BYTES = 8e3;
+function gitTextOrNull(bytes) {
+  return bytes.subarray(0, GIT_BINARY_SNIFF_BYTES).includes(0) ? null : "";
 }
+var BUDGET_DROP_REASONS = /* @__PURE__ */ new Set(["over-file-cap", "over-total-cap"]);
 async function gatherBinaryText(deps, options) {
   const { diff, revisions } = options;
   if (!("parsed" in diff)) return {};
-  const selected = selectBinaryInjectionPaths(diff.parsed);
-  if (selected.length === 0) return {};
+  const textual = selectBinaryInjectionPaths(diff.parsed);
+  const nonText = selectNonTextBinaryPaths(diff.parsed);
+  if (textual.length === 0 && nonText.length === 0) return {};
   if (revisions === void 0 || deps.gitStream === void 0) {
-    return { unread: selected, unreadAtMostWarn: selected };
+    return textual.length === 0 ? {} : { unread: textual, unreadAtMostWarn: textual };
   }
+  const resolved = await revisions.resolve();
+  const commits = "unresolved" in resolved ? void 0 : resolved;
+  const baseMarked = /* @__PURE__ */ new Set();
+  const selected = [...textual];
+  if (nonText.length > 0 && commits !== void 0) {
+    const [atHead, atBase] = await Promise.all([
+      markedBinaryAt(deps, options, commits.head, nonText),
+      markedBinaryAt(deps, options, commits.mergeBase, nonText)
+    ]);
+    for (const path of atBase) baseMarked.add(path);
+    selected.push(...atHead.filter((path) => !baseMarked.has(path)));
+    selected.sort(byCodeUnit);
+  }
+  if (selected.length === 0) return {};
+  const budgetDropped = /* @__PURE__ */ new Set();
   const unreadOf = async (paths) => {
     const sorted = [...new Set(paths)].sort(byCodeUnit);
     if (sorted.length === 0) return {};
-    const marked = await baseMarkedBinary(deps, options, sorted);
+    const candidates = sorted.filter((path) => !budgetDropped.has(path));
+    const marked = commits === void 0 || candidates.length === 0 ? [] : await markedBinaryAt(deps, options, commits.mergeBase, candidates);
     return { unread: sorted, ...marked.length === 0 ? {} : { unreadAtMostWarn: marked } };
   };
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
     select: () => ({ base: [], head: selected }),
-    decode: nulFreeText
+    decode: gitTextOrNull
   });
   if ("unavailable" in sources.head) return unreadOf(selected);
+  for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
   const verified = new Set(sources.head.files.map((file) => file.path));
   const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
   const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
@@ -62061,28 +62087,37 @@ async function gatherBinaryText(deps, options) {
     return unreadOf([...notVerified, ...verified]);
   }
 }
-async function baseMarkedBinary(deps, options, paths) {
-  const { revisions } = options;
-  const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
-  if (revisions === void 0 || safe.length === 0) return [];
+async function topPrefix(deps) {
   try {
-    const resolved = await revisions.resolve();
-    if ("unresolved" in resolved || !OBJECT_ID2.test(resolved.mergeBase)) return [];
+    const cdup = (await deps.git(["rev-parse", "--show-cdup"])).replace(/\r?\n$/, "");
+    return /^(?:\.\.\/)*$/.test(cdup) ? cdup : null;
+  } catch {
+    return null;
+  }
+}
+async function markedBinaryAt(deps, options, commit, paths) {
+  const safe = paths.filter((path) => !isUnsafeTestSourcePath(path));
+  if (safe.length === 0) return [];
+  try {
+    if (!OBJECT_ID2.test(commit)) return [];
+    const prefix = await topPrefix(deps);
+    if (prefix === null) throw new Error("the top of the repository could not be found");
     const out = await deps.gitBatch(
-      ["check-attr", "-z", "--stdin", `--source=${resolved.mergeBase}`, "diff"],
-      safe.map((path) => `${path}\0`).join("")
+      ["check-attr", "-z", "--stdin", `--source=${commit}`, "diff"],
+      safe.map((path) => `${prefix}${path}\0`).join("")
     );
     const fields = new TextDecoder().decode(out).split("\0");
     const wanted = new Set(safe);
     const marked = /* @__PURE__ */ new Set();
     for (let i = 0; i + 2 < fields.length; i += 3) {
-      const path = fields[i] ?? "";
+      const given = fields[i] ?? "";
+      const path = given.startsWith(prefix) ? given.slice(prefix.length) : given;
       if (fields[i + 1] === "diff" && fields[i + 2] === "unset" && wanted.has(path)) marked.add(path);
     }
     return [...marked].sort(byCodeUnit);
   } catch (err) {
     options.log(
-      `pharn-guard: could not read the merge base's attributes (${firstLine(err)}), so no binary-marked file is named only as a warning`
+      `pharn-guard: could not read the committed attributes (${firstLine(err)}), so no binary-marked file is named only as a warning`
     );
     return [];
   }
@@ -62425,13 +62460,14 @@ function diffAttrHead(args) {
   return SAFE_ATTR_HEAD.test(head) ? head : void 0;
 }
 var SAFE_ATTR_SOURCE = /^--source=(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+var CHECK_ATTR_OPTIONS = /* @__PURE__ */ new Set(["-z", "--stdin"]);
 function gitExecution(safeArgs, extra = {}) {
   if (safeArgs[0] === "check-attr") {
     const stop = safeArgs.findIndex((arg) => arg === "--" || arg === "--end-of-options");
-    const optionArgs = stop === -1 ? safeArgs : safeArgs.slice(0, stop);
-    const sources = optionArgs.filter((arg) => arg.startsWith("--source"));
-    if (sources.length === 0 || !sources.every((arg) => SAFE_ATTR_SOURCE.test(arg))) {
-      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>");
+    const optionArgs = (stop === -1 ? safeArgs : safeArgs.slice(0, stop)).slice(1).filter((arg) => arg.startsWith("-"));
+    const sources = optionArgs.filter((arg) => SAFE_ATTR_SOURCE.test(arg));
+    if (sources.length !== 1 || !optionArgs.every((arg) => CHECK_ATTR_OPTIONS.has(arg) || SAFE_ATTR_SOURCE.test(arg))) {
+      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>, -z and --stdin");
     }
     return {
       args: ["-c", "core.attributesFile=/dev/null", ...safeArgs],

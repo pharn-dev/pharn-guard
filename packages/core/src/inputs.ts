@@ -263,7 +263,8 @@ export function resolveInputs(
  * With `renames: false` (`--no-renames`) a renamed file is a delete and an add, so the diff shows its whole text: the
  * prompt-injection scan reads that for a file renamed into its scope (`readWholeTextChunks`).
  * With `text: true` (`--text`) git shows unified text lines even when an attribute marks the path binary: used only for
- * verified UTF-8 paths (`readBinaryTextChunks`), bounded by `paths` (passed as literal pathspecs after `--`).
+ * verified text paths (`readBinaryTextChunks`), bounded by `paths` (passed as literal pathspecs from the top of the
+ * repository after `--`, so a run from a subdirectory reads the same files).
  * `GIT_DIFF_OPTS` and `GIT_ATTR_SOURCE` in the environment are removed by the git runners, which also isolate `git diff`
  * from external and untracked `.gitattributes` files.
  */
@@ -292,7 +293,7 @@ export function gitDiffArgs(
     "--end-of-options",
     `${base}...${head}`,
     ...(options.paths !== undefined && options.paths.length > 0
-      ? ["--", ...options.paths.map((path) => `:(literal)${path}`)]
+      ? ["--", ...options.paths.map((path) => `:(top,literal)${path}`)]
       : []),
   ];
 }

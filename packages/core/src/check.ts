@@ -312,7 +312,8 @@ export interface CheckInput {
   /**
    * Non-Markdown text files that an attribute marked binary in the diff (`selectBinaryInjectionPaths`), each with its
    * added lines read by the adapters through `git diff --text` (`readBinaryTextChunks`) after verifying the HEAD copy
-   * holds no NUL byte (text that is not valid UTF-8 is read with replacement characters). Absent means none were read
+   * holds no NUL byte in its first 8,000 bytes (text that is not valid UTF-8 is read with replacement characters); a
+   * file with a known non-text extension only when an attribute at `HEAD` marks it and the merge base's does not. Absent means none were read
    * (diff-only callers or no verified binary-marked text files).
    */
   binaryText?: readonly DiffFile[] | undefined;
@@ -326,7 +327,8 @@ export interface CheckInput {
   binaryTextUnread?: readonly string[] | undefined;
   /**
    * The paths of `binaryTextUnread` named at most as a warning: those the merge base's own attributes already mark
-   * binary, and every one when the diff did not come from local git (a real binary file cannot then be told apart). An
+   * binary that the read's shared file or byte budget did not push out, and every one when the diff did not come from
+   * local git (a real binary file cannot then be told apart). An
    * attribute the pull request itself adds never puts a path here, so it cannot lower its own check.
    */
   binaryTextUnreadAtMostWarn?: readonly string[] | undefined;
