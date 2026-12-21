@@ -226,6 +226,33 @@ describe("the readers of settings files", () => {
       expect(threadCpuMs() - start).toBeLessThan(15_000);
     }
   });
+
+  // The timeout is a hang ceiling, not a measure, as in the other growth tests: the clock is this thread's CPU time, and
+  // a loaded host (coverage, all test files) waits longer in wall time for the same CPU time.
+  it("take no more time with more settings files beside the dependencies that move into catalogs", {
+    timeout: 300_000,
+  }, async () => {
+    // Each settings file is weighed against the moves of its own entries, not against every move of the change.
+    const make = (rcs: number) => {
+      const moves = 20_000;
+      const range = Object.fromEntries(Array.from({ length: moves }, (_, i) => [`p${i}`, "^1.0.0"]));
+      const catalog = Object.fromEntries(Array.from({ length: moves }, (_, i) => [`p${i}`, "catalog:"]));
+      const lock = berry(["p0@npm:^1.0.0", "p0@npm:1.0.0"]);
+      const base = { "package.json": manifest({ dependencies: range }), "yarn.lock": lock };
+      const head: Files = { "package.json": manifest({ dependencies: catalog }), "yarn.lock": `${lock}\n` };
+      for (let i = 0; i < rcs; i++) head[`packages/m${i}/.yarnrc.yml`] = `catalog:\n  p${i}: ^1.0.0\n`;
+      return change(base, head);
+    };
+    const small = make(6);
+    const large = make(96);
+    const start = threadCpuMs();
+    const growth = await measureGrowth(
+      () => names(small),
+      () => names(large),
+    );
+    expect(growth.ratio, growth.detail).toBeLessThan(1.8);
+    expect(threadCpuMs() - start).toBeLessThan(15_000);
+  });
 });
 
 describe("what the second review found in the settings files", () => {
@@ -254,6 +281,125 @@ describe("what the second review found in the settings files", () => {
       "yarn.lock": catalogLock,
     };
     expect(names(change(base, moved))).toEqual([]);
+  });
+
+  it("does not look up a package that moves onto yarn's catalog when the lock still shows a public range entry", () => {
+    const lockBase = berry([
+      "corp-ui@npm:^1.0.0",
+      "corp-ui@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fc.tgz",
+    ]);
+    const lockHeadText = berry(
+      ["corp-ui@catalog:", "corp-ui@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.corp.example%2Fc.tgz"],
+      ["corp-ui@npm:^1.0.0", "corp-ui@npm:1.0.0"],
+    );
+    const base = { "package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" } }), "yarn.lock": lockBase };
+    const moved = {
+      "package.json": manifest({ dependencies: { "corp-ui": "catalog:" } }),
+      [RC]: "catalog:\n  corp-ui: ^1.0.0\n",
+      "yarn.lock": lockHeadText,
+    };
+    expect(names(change(base, moved))).toEqual([]);
+  });
+
+  it("sends no name a package.json declared when the dependency moves into yarn's catalog with the yarn.lock updated", () => {
+    // A registry set in `.yarnrc.yml` with the usual tarball paths leaves no URL in the yarn.lock: only the move shows
+    // that the package was there.
+    const plain = (...headers: string[]) => berry(...headers.map((h): [string, string] => [h, "corp-ui@npm:1.0.0"]));
+    const base = {
+      "package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" } }),
+      "yarn.lock": plain("corp-ui@npm:^1.0.0"),
+    };
+    const moved = (entries: string, spec = "catalog:") => ({
+      "package.json": manifest({ dependencies: { "corp-ui": spec } }),
+      [RC]: entries,
+      "yarn.lock": plain("corp-ui@catalog:", "corp-ui@npm:^1.0.0"),
+    });
+    expect(names(change(base, moved("catalog:\n  corp-ui: ^1.0.0\n")))).toEqual([]);
+    expect(names(change(base, moved("catalog:\n  corp-ui: ^1.2.0\n")))).toEqual([]);
+    expect(names(change(base, moved("catalogs:\n  ui:\n    corp-ui: ^1.0.0\n", "catalog:ui")))).toEqual([]);
+    // In a workspace below the settings file too.
+    const member = {
+      "packages/a/package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" } }),
+      "yarn.lock": plain("corp-ui@npm:^1.0.0"),
+    };
+    const memberMoved = {
+      "packages/a/package.json": manifest({ dependencies: { "corp-ui": "catalog:" } }),
+      [RC]: "catalog:\n  corp-ui: ^1.0.0\n",
+      "yarn.lock": plain("corp-ui@catalog:"),
+    };
+    expect(names(change(member, memberMoved))).toEqual([]);
+  });
+
+  it("still looks up what a catalog entry newly brings in beside a dependency that moves into it", () => {
+    const plain = (...headers: string[]) => berry(...headers.map((h): [string, string] => [h, "corp-ui@npm:1.0.0"]));
+    const base = {
+      "package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" } }),
+      "yarn.lock": plain("corp-ui@npm:^1.0.0"),
+    };
+    const moved = (entries: string, deps: Record<string, string> = { "corp-ui": "catalog:" }) => ({
+      "package.json": manifest({ dependencies: deps }),
+      [RC]: entries,
+      "yarn.lock": plain("corp-ui@catalog:"),
+    });
+    // A new entry no package.json declared before.
+    expect(names(change(base, moved("catalog:\n  corp-ui: ^1.0.0\n  fresh: ^1.0.0\n")))).toEqual(["fresh"]);
+    // The package an alias entry newly installs.
+    expect(names(change(base, moved("catalog:\n  corp-ui: npm:evil@^1.0.0\n")))).toEqual(["evil"]);
+    // An entry whose name the package.json does not move onto the catalog.
+    const kept = moved("catalog:\n  corp-ui: ^1.0.0\n", { "corp-ui": "^1.0.0" });
+    expect(names(change(base, kept))).toEqual(["corp-ui"]);
+    // A dependency that was a git source, not a range, may be private: its catalog entry is new.
+    const git = { ...base, "package.json": manifest({ dependencies: { "corp-ui": "github:corp/ui" } }) };
+    expect(names(change(git, moved("catalog:\n  corp-ui: ^1.0.0\n")))).toEqual([]);
+  });
+
+  it("is still D05 when a dependency moves into a catalog entry off the registries that others now take", () => {
+    const d05 = (input: CheckInput) =>
+      findings(input)
+        .filter(([id, path]) => id === "D05" && path === RC)
+        .map(([, , , name]) => name);
+    const plain = (...headers: string[]) => berry(...headers.map((h): [string, string] => [h, "corp-ui@npm:1.0.0"]));
+    const git = "github:corp/ui#v1";
+    const entry = `catalog:\n  corp-ui: ${git}\n`;
+    const workspaces = (a: Record<string, unknown>, b: Record<string, unknown>, more: Files = {}) => ({
+      "packages/a/package.json": manifest(a),
+      "packages/b/package.json": manifest(b),
+      ...more,
+    });
+    const moved = { dependencies: { "corp-ui": "catalog:" } };
+    // Two workspaces moved, one from the git source and one from a registry range.
+    const base = workspaces(
+      { dependencies: { "corp-ui": git } },
+      { dependencies: { "corp-ui": "^1.0.0" } },
+      { "yarn.lock": plain("corp-ui@npm:^1.0.0") },
+    );
+    const head = workspaces(moved, moved, { [RC]: entry, "yarn.lock": plain("corp-ui@catalog:") });
+    expect(d05(change(base, head))).toEqual(["corp-ui"]);
+    // The other workspace takes the entry as a new dependency.
+    const fresh = workspaces({ dependencies: { "corp-ui": git } }, {}, { "yarn.lock": plain("corp-ui@npm:^1.0.0") });
+    expect(d05(change(fresh, head))).toEqual(["corp-ui"]);
+    // Another section of the same package.json moved from a registry range.
+    const sections = {
+      "package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" }, devDependencies: { "corp-ui": git } }),
+      "yarn.lock": plain("corp-ui@npm:^1.0.0"),
+    };
+    const both = {
+      "package.json": manifest({ dependencies: { "corp-ui": "catalog:" }, devDependencies: { "corp-ui": "catalog:" } }),
+      [RC]: entry,
+      "yarn.lock": plain("corp-ui@catalog:"),
+    };
+    expect(d05(change(sections, both))).toEqual(["corp-ui"]);
+    // A local path, which yarn may read from another directory once it is in the catalog.
+    const local = workspaces(
+      { dependencies: { "corp-ui": "file:../shared" } },
+      {},
+      { "yarn.lock": plain("corp-ui@npm:^1.0.0") },
+    );
+    const localHead = workspaces(moved, moved, {
+      [RC]: "catalog:\n  corp-ui: file:../shared\n",
+      "yarn.lock": plain("corp-ui@catalog:"),
+    });
+    expect(d05(change(local, localHead))).toEqual(["corp-ui"]);
   });
 
   it("passes over the options of a catalog plugin, which no catalog of yarn holds", () => {
