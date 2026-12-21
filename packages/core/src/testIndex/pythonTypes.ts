@@ -153,8 +153,7 @@ export interface PythonSourceIndexFile {
  * never in `files`, so no message and no signal other than TI12 sees a source.
  */
 export type PythonIndexRun =
-  | { available: true; files: PythonIndexFile[]; sources?: PythonSourceIndexFile[] }
-  | PythonIndexUnavailable;
+  { available: true; files: PythonIndexFile[]; sources?: PythonSourceIndexFile[] } | PythonIndexUnavailable;
 
 /** What one interpreter run gave, as node-io's spawn reports it. */
 export interface PythonSpawnResult {

@@ -32,9 +32,7 @@ export type CoverageDiscoveryNotFound = { kind: "not-found" };
  * - `not-found`: nothing matched.
  */
 export type CoverageDiscovery =
-  | { kind: "found"; files: string[] }
-  | { kind: "ambiguous"; found: string[] }
-  | CoverageDiscoveryNotFound;
+  { kind: "found"; files: string[] } | { kind: "ambiguous"; found: string[] } | CoverageDiscoveryNotFound;
 
 const GLOB_CANDIDATE = "**/coverage.cobertura.xml";
 const matchesGlobCandidate = compileGlob(GLOB_CANDIDATE);

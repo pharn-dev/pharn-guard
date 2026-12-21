@@ -34,15 +34,11 @@ export function registryLookupUrls(
 
 /** How one registry request ended: an answer (its body read only for a 200, only up to the cap), a timeout or a network error. */
 export type RegistryAnswer =
-  | { kind: "response"; status: number; body?: string; tooLarge?: boolean }
-  | { kind: "timeout" }
-  | { kind: "network" };
+  { kind: "response"; status: number; body?: string; tooLarge?: boolean } | { kind: "timeout" } | { kind: "network" };
 
 /** What a package lookup found. `firstPublished` is milliseconds since the epoch, or null when the answer did not say. */
 export type PackageFacts =
-  | { outcome: "found"; firstPublished: number | null }
-  | { outcome: "not-found" }
-  | { outcome: "unavailable" };
+  { outcome: "found"; firstPublished: number | null } | { outcome: "not-found" } | { outcome: "unavailable" };
 
 function parseJson(body: string): unknown {
   try {

@@ -111,8 +111,7 @@ export function planSwapCheck(input: SwapPlanInput): SwapPlan {
 
 /** How the base run ended: its JUnit cases (read with `details`), or why there are none. */
 export type SwapBaseRun =
-  | { cases: readonly JunitCase[] }
-  | { failure: "worktree-failed" | "base-run-failed-to-start" | "base-timeout" };
+  { cases: readonly JunitCase[] } | { failure: "worktree-failed" | "base-run-failed-to-start" | "base-timeout" };
 
 const RANK: Readonly<Record<SwapOutcome, number>> = {
   "assertion-failed": 0,

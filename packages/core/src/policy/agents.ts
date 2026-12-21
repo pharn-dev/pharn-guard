@@ -10,9 +10,7 @@ import type { PolicyDocument } from "./types.js";
  * that path (`absent`), or a file that could not be read or is not a valid policy (`unreadable`).
  */
 export type PolicyFileBase =
-  | { kind: "document"; document: PolicyDocument }
-  | { kind: "absent" }
-  | { kind: "unreadable" };
+  { kind: "document"; document: PolicyDocument } | { kind: "absent" } | { kind: "unreadable" };
 
 /** The agent settings in effect for one run, derived from the resolved policy. */
 export interface AgentPolicy {

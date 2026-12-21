@@ -38,8 +38,7 @@ export interface PolicyResponse {
  * they are left out (with the rest applied) instead of voiding the policy. `unknown.total` is 0 when there were none.
  */
 export type PolicyResponseValidation =
-  | { ok: true; response: PolicyResponse; unknown: UnknownNames }
-  | { ok: false; errors: PolicyError[] };
+  { ok: true; response: PolicyResponse; unknown: UnknownNames } | { ok: false; errors: PolicyError[] };
 
 const MESSAGE_TEXT = {
   versionMin: "must be an integer of at least 1",

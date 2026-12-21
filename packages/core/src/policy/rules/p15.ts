@@ -55,8 +55,7 @@ export function policyFileBaseUnknown(
  * when the change asks about no source file, so only a change with a file to ask about fails closed.
  */
 export type P15Exercise =
-  | { checked: number; notExercised: readonly string[] }
-  | { unavailable: "diff" | "sources" | "index" };
+  { checked: number; notExercised: readonly string[] } | { unavailable: "diff" | "sources" | "index" };
 
 /**
  * What P15 reads of the swap check (L3.5, CORE-786): only the `result` of the report's `swapCheck`, which `check()` passes

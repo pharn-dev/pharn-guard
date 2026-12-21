@@ -62,13 +62,7 @@ export interface McpServer {
 }
 export type SettingsReader = "P02" | "P03" | "P04" | "P05" | "P06";
 export type SettingsProblemClass =
-  | "drop"
-  | "unparseable-settings"
-  | "unparseable-mcp"
-  | "allow-syntax"
-  | "deny"
-  | "hooks"
-  | "other";
+  "drop" | "unparseable-settings" | "unparseable-mcp" | "allow-syntax" | "deny" | "hooks" | "other";
 export interface SettingsModelProblem extends SettingsProblem {
   readers: SettingsReader[];
   problemClass: SettingsProblemClass;
