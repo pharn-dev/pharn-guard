@@ -215,8 +215,9 @@ measure is in [What it proves, and what it does not](docs/what-it-proves.md) and
 | **Pharn Guard**                                        | The CI check: diff coverage and agent setup on every PR, whatever wrote the code.                                                |
 | [skills](https://github.com/pharn-dev/skills)         | Agent skills that set up Pharn Guard, explain its verdicts, cover untested lines and act on its fix hints.                          |
 
-Pharn Guard needs no agent tool installed and reads no tool's files. It is useful on its own in any
-repo with an lcov- or Cobertura-producing test run.
+Pharn Guard needs no agent tool installed. The agent setup files it checks are the ones you commit, and it looks for no
+tool's plans, task files or run records in your repository. It is useful on its own in any repo with an lcov- or
+Cobertura-producing test run.
 
 **Pharn Guard is free, and stays free.** It is the free part of Pharn: Apache-2.0, with no account,
 license key, usage limit or paid tier, and nothing in it phones home unless the job grants `id-token: write`:
