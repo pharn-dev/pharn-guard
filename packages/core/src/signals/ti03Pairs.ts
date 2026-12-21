@@ -249,6 +249,9 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
       return at < lines.length && lines[at] === line;
     };
     let best: number | null = isAdded(carrier.line) ? carrier.line : null;
+    if (target === CONDITIONAL && carrier.guardLine !== undefined && isAdded(carrier.guardLine)) {
+      return carrier.guardLine;
+    }
     const text = headView.lines;
     if (!headView.python || text === null) return best;
     const take = (line: number) => {
@@ -369,10 +372,28 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     findings.push({ path: pair.headPath, line, category: "body-existing" });
   }
   for (const file of [...input.touched.pairs, ...input.touched.added]) {
+    const headView = view("head", file.headPath);
     for (const test of file.head) {
       const line = test.bodySkip;
-      if (line === undefined || judgedHeads.has(test) || !isAddedLine(file.headPath, line)) continue;
-      findings.push({ path: file.headPath, line, category: "body-adds" });
+      if (line !== undefined && !judgedHeads.has(test) && isAddedLine(file.headPath, line)) {
+        findings.push({ path: file.headPath, line, category: "body-adds" });
+      }
+      if (judgedHeads.has(test) || effective(headView, test) === UNCONDITIONAL) continue;
+      const chain: TestBlock[] = [test];
+      for (let at = innermost(headView, test); at !== -1; at = headView.parent[at] as number) {
+        chain.push(headView.groups[at] as TestBlock);
+      }
+      const carrier = chain.find((block) => block.guarded === "filtered-loop" && block.guardLine !== undefined);
+      if (carrier === undefined || carrier.guardLine === undefined) continue;
+      const filterAdded = isAddedLine(file.headPath, carrier.guardLine);
+      if (!filterAdded && !isAddedLine(file.headPath, test.line) && !isAddedLine(file.headPath, carrier.line)) {
+        continue;
+      }
+      findings.push({
+        path: file.headPath,
+        line: filterAdded ? carrier.guardLine : isAddedLine(file.headPath, carrier.line) ? carrier.line : test.line,
+        category: "conditional",
+      });
     }
   }
   return findings;

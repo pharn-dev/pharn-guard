@@ -105,7 +105,8 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
   `diff.suppressBlankEmpty`, `color.diff`, `diff.external`, `diff.renames` or `diff.renameLimit`; not
   `diff.submodule`, `diff.ignoreSubmodules`, `submodule.<name>.ignore`, `diff.algorithm` or `diff.indentHeuristic`;
   and not the `textconv`, `command` or `algorithm` of a `diff.<driver>` that `.gitattributes` names. No textconv or
-  external diff program runs. The order matters because the prompt-injection scan spends its added-text budgets in
+  external diff program runs, and every git call in `node-io` passes `-c core.fsmonitor=` so a configured
+  `core.fsmonitor` command does not run either (CORE-1291). The order matters because the prompt-injection scan spends its added-text budgets in
   diff order. The rename limit matters because a missed rename is a delete and an add, which adds every line of the
   file and which TI01 and TI14 judge apart from a rename. `-l1000` is git's default since 2.33 (2.30 to 2.32 used
   400): past it, git finds only exact renames and, from 2.33, moves that keep the file name. An attribute that makes
@@ -643,12 +644,18 @@ Both readings give one finding per line, the stronger one kept.
   skip, read like `it.skip`; set to any other expression (a variable, a call, a reason string such as node:test's
   `skip: "flaky"`) it is a conditional skip; `false`, other keys (`timeout`, `retry`) and spread properties are
   nothing. An `.each([])` or `.for([])` whose table is an empty array literal is an unconditional skip. A test is
-  guarded, a conditional skip, when an `if` statement, or a function that is not a test callback and that nothing in
-  the file calls by name, sits between it and the `describe` or test that holds it (or the file); a `for` or
-  `for…of` loop, a `describe` callback, a function passed as an argument or called where it stands, and a helper the
-  file calls are not guards. A `describe` that is guarded, or has an empty table, passes that on to its tests. Only a
-  test that gains one of these between the merge base and HEAD is reported; one it already had at base gives nothing
-  new. Still missed: "a function nobody calls" is judged within the file only, and by name: a function counts as
+  guarded, a conditional skip, when an `if` statement, a loop or table call over a filtered or conditionally-emptied
+  table (`for...of`, `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`,
+  `.forEach`/`.map`/`.flatMap` on a `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or
+  ternary `cond ? a : b` loop iterable, or a single-bound same-file `const` holding one, CORE-1291), or a function that
+  is not a test callback and that nothing in the file calls by name, sits between it and the `describe` or test that
+  holds it (or the file); an unfiltered `for` or `for…of` loop (including `rows ?? []`), a `describe` callback, a
+  function passed as an argument or called where it stands, and a helper the file calls are not guards. A `describe`
+  that is guarded, or has an empty table, passes that on to its tests. For `if` and uncalled-function guards, only a
+  test that gains one between the merge base and HEAD is reported; a filtered-table loop is also reported when added on
+  a new line in a modified or added JS/TS test file, while one already present at base and untouched gives nothing new.
+  Still missed: an `if (...) continue;` inside a loop body, a filter hidden inside a helper function or another file,
+  "a function nobody calls" is judged within the file only, and by name: a function counts as
   called when its name appears anywhere else in the file (a call, a value passed on, a property or a variable of the
   same name in another scope), so a helper exported and called only from another file reads as uncalled (a
   conditional `warn`), and a function returned, stored in an array or exported without a name is never read as a
@@ -1458,7 +1465,8 @@ the text and never runs or imports it.
 ### What TI10 misses
 
 TI10 compares the `scripts` objects of a modified or renamed `package.json` when both its text at the merge base and
-its text at `HEAD` are in the test sources and parse as JSON. Otherwise (no test sources, a side unavailable, a text
+its text at `HEAD` are in the test sources and parse as JSON (checking every copy of a repeated `scripts` or script key
+so a first-key weakening that `node --run` executes is not hidden behind the last key, CORE-1291). Otherwise (no test sources, a side unavailable, a text
 dropped as too large, or text that is not JSON) it reads the added and removed lines of the diff, with no context lines
 and no JSON parser.
 

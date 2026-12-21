@@ -20,6 +20,18 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Security
 
+- Every git read in `node-io` (CLI and Action: `runGit`, `streamGit`, `runGitBatch` and `runGitWorktree`) now passes
+  `-c core.fsmonitor=` so a repository's, worktree's or environment's configured `core.fsmonitor` command does not run
+  (`CORE-1291`; `docs/THREAT-MODEL.md` C1, C13, `docs/LIMITS.md` §1).
+- TI03 now reports a JS/TS test registered in a loop or table call over a filtered table (`for (const r of rows.filter(...)) test(...)`,
+  `rows.filter(...).forEach(...)`, `test.each(rows.filter(...))`, an empty `[]` or ternary `cond ? a : b` loop iterable,
+  or a single-bound same-file `const` holding one) as a conditional skip (`warn`), both when wrapping an existing test
+  and when added on a new line (`CORE-1291`; `fixtures/test-integrity/TI03/warn-filtered-loop/`, `docs/LIMITS.md` "What
+  TI03 misses").
+- TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json` so a first-key weakening that
+  `node --run` executes is not hidden behind the last key, and TI11 declines to resolve scripts from a `package.json`
+  with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses").
+
 ## [0.17.0] - 2026-12-20
 
 This release adds, all optional: the swap check (`pharn-guard test --swap-check`, the `swap-report` input and `--swap-report`, the report's

@@ -554,7 +554,11 @@ function scriptsOf(sources: TestSources, file: DiffFile): { base: PackageScripts
   return base === null || head === null ? null : { base, head };
 }
 
-/** The signals of two `scripts` objects: the kinds a head test script has beyond its base value, and a removed hook. */
+/**
+ * The signals of two `scripts` objects: the kinds any copy of a head test script has beyond its base values (so a
+ * repeated key in `package.json`, which `node --run` reads by its first value while `JSON.parse` takes the last, is
+ * checked too), and a removed hook (including when a repeated `scripts` object drops it).
+ */
 function scriptsObjectFindings(
   base: PackageScripts,
   head: PackageScripts,
@@ -563,22 +567,31 @@ function scriptsObjectFindings(
 ): Array<{ line: number | null; kind: Kind }> {
   const found = new Map<string, { line: number | null; kind: Kind }>();
   const add = (line: number | null, kind: Kind) => found.set(`${line}\0${kind}`, { line, kind });
-  for (const [key, value] of head.values) {
+  for (const [key, headList] of head.entries) {
     if (!key.startsWith("test")) continue;
-    const baseValue = base.values.get(key);
-    const before = baseValue === undefined ? NO_KINDS() : kindsOf(baseValue, tests, true);
-    const now = kindsOf(value, tests, baseValue !== undefined);
-    for (const kind of now.now) {
-      if (!reported(kind, now, before)) continue;
-      if (kind === "pass-with-no-tests" && noTestFiles) continue;
-      add(head.lines.get(key) ?? null, kind);
+    const baseList = base.entries.get(key) ?? [];
+    const before = NO_KINDS();
+    for (const entry of baseList) {
+      const read = kindsOf(entry.value, tests, true);
+      for (const kind of read.now) before.now.add(kind);
+      for (const kind of read.old) before.old.add(kind);
     }
-    if (baseValue !== undefined && scriptCoverageNarrowed(scriptCoverage(baseValue), scriptCoverage(value))) {
-      add(head.lines.get(key) ?? null, "coverage-narrowed");
+    const baseScopes = baseList.map((entry) => scriptCoverage(entry.value));
+    for (const { value, line } of headList) {
+      const now = kindsOf(value, tests, baseList.length > 0);
+      for (const kind of now.now) {
+        if (!reported(kind, now, before)) continue;
+        if (kind === "pass-with-no-tests" && noTestFiles) continue;
+        add(line, kind);
+      }
+      if (baseScopes.length > 0 && baseScopes.every((scope) => scriptCoverageNarrowed(scope, scriptCoverage(value)))) {
+        add(line, "coverage-narrowed");
+      }
     }
   }
   for (const key of ["pretest", "posttest"]) {
-    if (base.values.has(key) && !head.lines.has(key)) add(base.lines.get(key) ?? null, "hook-removed");
+    const dropped = !head.lines.has(key) || head.scriptsObjects.some((keys) => !keys.has(key));
+    if (base.values.has(key) && dropped) add(base.lines.get(key) ?? null, "hook-removed");
   }
   return [...found.values()];
 }

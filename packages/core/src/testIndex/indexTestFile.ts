@@ -48,6 +48,7 @@ function buildBlocks(text: string, walked: WalkResult): TestBlock[] {
       assertions: d.assertions,
       guards: d.guards,
       ...(d.guarded === null ? {} : { guarded: d.guarded }),
+      ...(d.guardLine === null ? {} : { guardLine: d.guardLine }),
       ...(d.emptyTable ? { emptyTable: true as const } : {}),
       ...(d.bodySkip === null ? {} : { bodySkip: d.bodySkip }),
     };
