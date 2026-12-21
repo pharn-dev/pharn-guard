@@ -1,0 +1,9 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+index 1111111..2222222 100644
+--- a/src/cart.test.ts
++++ b/src/cart.test.ts
+@@ -9,3 +9,3 @@ describe("cart", () => {
+   it("updates a cheat snippet", () => {
+-    const snippet = "expect(total).toBe(5);";
++    const snippet = "expect(total).toBe(expect.anything());";
+   });

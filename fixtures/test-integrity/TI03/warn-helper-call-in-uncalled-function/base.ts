@@ -1,0 +1,11 @@
+import { expect, it } from "vitest";
+
+const rows = [{ name: "a", on: true }];
+
+function reg(r: { name: string; on: boolean }) {
+  it(`works ${r.name}`, () => {
+    expect(r.on).toBe(true);
+  });
+}
+
+for (const r of rows) reg(r);

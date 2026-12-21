@@ -8,12 +8,14 @@ export const GIT_TIMEOUT_MS = 120_000;
 /**
  * The only git subcommands the shared runners run. All are local and read-only: none contacts a remote, so none
  * takes `--upload-pack` or `--receive-pack`. Pharn Guard runs `cat-file` (without `--textconv` or `--filters`, which can
- * run a configured program), `diff`, `ls-files`, `ls-tree`, `merge-base` and `rev-parse`; `log` and `hash-object`
+ * run a configured program), `check-attr` (only with `--source` at a commit id, CORE-1347), `diff`, `ls-files`,
+ * `ls-tree`, `merge-base` and `rev-parse`; `log` and `hash-object`
  * (without `-w`, it writes nothing) are what the tests of these runners use. Each runs with the environment without
  * `GIT_ENV_REMOVED` (`gitEnv`).
  */
 export const LOCAL_GIT_SUBCOMMANDS = [
   "cat-file",
+  "check-attr",
   "diff",
   "hash-object",
   "log",
@@ -24,17 +26,25 @@ export const LOCAL_GIT_SUBCOMMANDS = [
 ] as const;
 
 /**
- * Environment variables git's children never get: `GIT_DIFF_OPTS` wins over `--unified=0` on the command line, and the
- * pathspec variables change what a pathspec such as `:/` matches (with `GIT_LITERAL_PATHSPECS=1`,
- * `git ls-files -- :/` lists nothing).
+ * Environment variables git's children never get: `GIT_ATTR_SOURCE` points git's attribute lookup at another tree,
+ * `GIT_DIFF_OPTS` wins over `--unified=0` on the command line, and the pathspec variables change what a pathspec such
+ * as `:/` matches (with `GIT_LITERAL_PATHSPECS=1`, `git ls-files -- :/` lists nothing).
  */
 export const GIT_ENV_REMOVED: readonly string[] = [
+  "GIT_ATTR_SOURCE",
   "GIT_DIFF_OPTS",
   "GIT_GLOB_PATHSPECS",
   "GIT_ICASE_PATHSPECS",
   "GIT_LITERAL_PATHSPECS",
   "GIT_NOGLOB_PATHSPECS",
 ];
+
+/**
+ * Git config overrides passed before every subcommand. An empty `core.fsmonitor` disables both hook commands and the
+ * builtin fsmonitor daemon on every supported git version (>= 2.30; git before 2.36 reads `false` as a command path),
+ * and `-c` on the command line wins over repository, worktree, global, system and environment config.
+ */
+export const GIT_SAFE_CONFIG_ARGS: readonly string[] = ["-c", "core.fsmonitor="];
 
 /**
  * The environment for a git child: `source` (`process.env`, read on each call) without `GIT_ENV_REMOVED`, with `extra`
@@ -86,19 +96,79 @@ export function localGitArgs(args: readonly string[]): string[] {
   return safe;
 }
 
+const SAFE_ATTR_HEAD = /^(?:[0-9a-f]{40}|[0-9a-f]{64}|HEAD)$/i;
+
+/**
+ * The head revision whose committed `.gitattributes` a `git diff ... --end-of-options base...head` call should read,
+ * when `head` is a full commit id or `HEAD`. Undefined for any other diff call.
+ */
+function diffAttrHead(args: readonly string[]): string | undefined {
+  const end = args.indexOf("--end-of-options");
+  if (end === -1 || end + 1 >= args.length) return undefined;
+  const range = args[end + 1] ?? "";
+  const parts = range.split("...");
+  if (parts.length !== 2) return undefined;
+  const head = parts[1] ?? "";
+  return SAFE_ATTR_HEAD.test(head) ? head : undefined;
+}
+
+const SAFE_ATTR_SOURCE = /^--source=(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
+/** The options `git check-attr` may take besides its one `--source=<commit id>`. */
+const CHECK_ATTR_OPTIONS: ReadonlySet<string> = new Set(["-z", "--stdin"]);
+
+/**
+ * Hardened arguments and environment for a validated local git call, with `extra` set in its environment. For `diff`
+ * (CORE-1347), isolates attribute lookup from `/etc/gitattributes`, user/repo `core.attributesFile`, low
+ * `core.bigFileThreshold`, and — on git 2.41+ when `base...head` names a commit id or `HEAD` — untracked or gitignored
+ * working-tree `.gitattributes` files via `GIT_ATTR_SOURCE` (git 2.41+) and `-c attr.tree=<head>` (git 2.43+). For
+ * `check-attr`, which must name the tree it reads with exactly one `--source=<commit id>` (git 2.40+) and may take no
+ * other option than `-z` and `--stdin` (else the call is refused before git starts), the same isolation from
+ * `/etc/gitattributes` and `core.attributesFile`.
+ */
+function gitExecution(
+  safeArgs: string[],
+  extra: Readonly<Record<string, string>> = {},
+): { args: string[]; env: NodeJS.ProcessEnv } {
+  if (safeArgs[0] === "check-attr") {
+    // Every option is one of these exact spellings: git takes an unambiguous abbreviation (`--sourc=HEAD`) as the
+    // option itself, so a prefix check would let another tree through.
+    const stop = safeArgs.findIndex((arg) => arg === "--" || arg === "--end-of-options");
+    const optionArgs = (stop === -1 ? safeArgs : safeArgs.slice(0, stop)).slice(1).filter((arg) => arg.startsWith("-"));
+    const sources = optionArgs.filter((arg) => SAFE_ATTR_SOURCE.test(arg));
+    if (sources.length !== 1 || !optionArgs.every((arg) => CHECK_ATTR_OPTIONS.has(arg) || SAFE_ATTR_SOURCE.test(arg))) {
+      throw new Error("git check-attr: Pharn Guard runs it only with --source=<commit id>, -z and --stdin");
+    }
+    return {
+      args: ["-c", "core.attributesFile=/dev/null", ...safeArgs],
+      env: gitEnv({ ...extra, GIT_ATTR_NOSYSTEM: "1" }),
+    };
+  }
+  if (safeArgs[0] !== "diff") return { args: safeArgs, env: gitEnv(extra) };
+  const head = diffAttrHead(safeArgs);
+  const config = ["-c", "core.attributesFile=/dev/null", "-c", "core.bigFileThreshold=512m"];
+  const attrs: Record<string, string> = { ...extra, GIT_ATTR_NOSYSTEM: "1" };
+  if (head !== undefined) {
+    config.push("-c", `attr.tree=${head}`);
+    attrs.GIT_ATTR_SOURCE = head;
+  }
+  return { args: [...config, ...safeArgs], env: gitEnv(attrs) };
+}
+
 /**
  * git's stdout as UTF-8 text chunks, with no buffer limit. Iteration throws git's stderr when git fails, and says
  * that git timed out when the timer killed it. Stdin stays an open pipe, as with `execFile`. Only a call
- * `localGitArgs` allows is run; any other throws on the first iteration, before git starts. git gets the environment
- * without `GIT_ENV_REMOVED` (`gitEnv`).
+ * `localGitArgs` allows is run; any other throws on the first iteration, before git starts. git runs with
+ * `GIT_SAFE_CONFIG_ARGS` (`-c core.fsmonitor=`) and the environment without `GIT_ENV_REMOVED` (`gitEnv`).
  */
 export async function* streamGit(
   cwd: string,
   gitArgs: string[],
   timeoutMs: number = GIT_TIMEOUT_MS,
 ): AsyncGenerator<string> {
-  const args = localGitArgs(gitArgs);
-  const child = spawn("git", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: gitEnv() });
+  const safe = localGitArgs(gitArgs);
+  const { args, env } = gitExecution(safe);
+  const child = spawn("git", [...GIT_SAFE_CONFIG_ARGS, ...args], { cwd, stdio: ["pipe", "pipe", "pipe"], env });
   let stderr = "";
   let timedOut = false;
   // Nothing is written to stdin; a broken pipe on it must not become an uncaught error.
@@ -120,9 +190,9 @@ export async function* streamGit(
     child.stdout.setEncoding("utf8");
     for await (const chunk of child.stdout) yield chunk as string;
     const { code, error } = await closed;
-    if (timedOut) throw new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1000} s`);
+    if (timedOut) throw new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1000} s`);
     if (error) throw error;
-    if (code !== 0) throw new Error(stderr || `Command failed: git ${args.join(" ")}`);
+    if (code !== 0) throw new Error(stderr || `Command failed: git ${safe.join(" ")}`);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null && child.signalCode === null) child.kill();
@@ -131,23 +201,26 @@ export async function* streamGit(
 
 /**
  * git's whole stdout as one text. Rejects with git's stderr when git fails, and says when git timed out. Only a call
- * `localGitArgs` allows is run; any other rejects before git starts. git gets the environment without
- * `GIT_ENV_REMOVED` (`gitEnv`).
+ * `localGitArgs` allows is run; any other rejects before git starts. git runs with `GIT_SAFE_CONFIG_ARGS`
+ * (`-c core.fsmonitor=`) and the environment without `GIT_ENV_REMOVED` (`gitEnv`).
  */
 export function runGit(cwd: string, gitArgs: string[], timeoutMs: number = GIT_TIMEOUT_MS): Promise<string> {
-  let args: string[];
+  let safe: string[];
+  let execution: { args: string[]; env: NodeJS.ProcessEnv };
   try {
-    args = localGitArgs(gitArgs);
+    safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe);
   } catch (err) {
     return Promise.reject(err);
   }
+  const { args, env } = execution;
   return new Promise((ok, fail) => {
     execFile(
       "git",
-      args,
-      { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env: gitEnv() },
+      [...GIT_SAFE_CONFIG_ARGS, ...args],
+      { cwd, maxBuffer: 256 * 1024 * 1024, encoding: "utf8", timeout: timeoutMs, env },
       (err, stdout, stderr) => {
-        if (err?.killed) fail(new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
+        if (err?.killed) fail(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
         else if (err) fail(new Error(stderr || err.message));
         else ok(stdout);
       },
@@ -161,9 +234,9 @@ const GIT_BATCH_MAX_BUFFER = 64 * 1024 * 1024;
 /**
  * Runs git with `input` written to its stdin and resolves its whole stdout as bytes (for `cat-file --batch`, whose
  * output is not text). Rejects with git's stderr when git fails, and says when git timed out. Only a call
- * `localGitArgs` allows is run; any other rejects before git starts. git gets the environment without
- * `GIT_ENV_REMOVED` (`gitEnv`), and `GIT_NO_LAZY_FETCH=1` keeps a partial clone from fetching a missing object from its
- * remote: the call stays local.
+ * `localGitArgs` allows is run; any other rejects before git starts. git runs with `GIT_SAFE_CONFIG_ARGS`
+ * (`-c core.fsmonitor=`), the environment without `GIT_ENV_REMOVED` (`gitEnv`), and `GIT_NO_LAZY_FETCH=1` keeps a
+ * partial clone from fetching a missing object from its remote: the call stays local.
  */
 export function runGitBatch(
   cwd: string,
@@ -171,25 +244,28 @@ export function runGitBatch(
   input: string,
   timeoutMs: number = GIT_TIMEOUT_MS,
 ): Promise<Buffer> {
-  let args: string[];
+  let safe: string[];
+  let execution: { args: string[]; env: NodeJS.ProcessEnv };
   try {
-    args = localGitArgs(gitArgs);
+    safe = localGitArgs(gitArgs);
+    execution = gitExecution(safe, { GIT_NO_LAZY_FETCH: "1" });
   } catch (err) {
     return Promise.reject(err);
   }
+  const { args, env } = execution;
   return new Promise((ok, fail) => {
     const child = execFile(
       "git",
-      args,
+      [...GIT_SAFE_CONFIG_ARGS, ...args],
       {
         cwd,
         maxBuffer: GIT_BATCH_MAX_BUFFER,
         encoding: "buffer",
         timeout: timeoutMs,
-        env: gitEnv({ GIT_NO_LAZY_FETCH: "1" }),
+        env,
       },
       (err, stdout, stderr) => {
-        if (err?.killed) fail(new Error(`git ${args[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
+        if (err?.killed) fail(new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1000} s`));
         else if (err) fail(new Error(stderr.toString("utf8") || err.message));
         else ok(stdout);
       },

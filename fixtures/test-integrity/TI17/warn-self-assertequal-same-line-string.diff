@@ -1,0 +1,8 @@
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+index 1111111..2222222 100644
+--- a/tests/test_cart.py
++++ b/tests/test_cart.py
+@@ -9,2 +9,3 @@ def test_adds_up(self):
+     r = 5
++    label = "self.assertEqual(a, a)"; self.assertEqual(r, r)
+     return r

@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "pretest": "echo \"lint #1\" && pnpm lint",
+    "test": "vitest run"
+  }
+}

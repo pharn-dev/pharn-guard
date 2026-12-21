@@ -98,6 +98,14 @@ function newUnit(anchor: string): SettingsUnit {
   };
 }
 
+export interface ReadSettingsModelOptions {
+  /**
+   * Whether to always include the root `.claude/` settings unit (`""`), even when no root settings file is tracked.
+   * Defaults to `true`. Pass `false` when the repository does not use Claude Code so P03 and P06 do not fire there.
+   */
+  rootUnit?: boolean;
+}
+
 /**
  * Parse each settings and MCP file once and build the per-unit model the rules P02 to P06 judge. A server of
  * `.codex/config.toml` carries its name only (`command`, `args` and `url` are `null`).
@@ -105,13 +113,14 @@ function newUnit(anchor: string): SettingsUnit {
 export function readSettingsModel(
   sources: { files: TestSourceFile[]; dropped: PolicySettingsDrop[] },
   document: PolicyDocument,
+  options?: ReadSettingsModelOptions,
 ): SettingsModel {
   const setup = document.setup;
   const readMcp = (setup?.allowed_mcp_servers?.length ?? 0) > 0 || (setup?.forbidden_mcp_servers?.length ?? 0) > 0;
   const walked = new Set((setup?.required_hooks ?? []).map((hook) => hook.event));
   const problems: SettingsModelProblem[] = [];
   const mcpServers: McpServer[] = [];
-  const units = new Map<string, SettingsUnit>([["", newUnit("")]]);
+  const units = new Map<string, SettingsUnit>(options?.rootUnit === false ? [] : [["", newUnit("")]]);
   const parsed = new Map<string, JsonValue>();
   const codex = new Map<string, CodexMcpRead & { ok: true }>();
 
@@ -321,7 +330,7 @@ export function readSettingsModel(
     }
   }
 
-  const root = units.get("") as SettingsUnit;
+  const root = units.get("");
   const rest = [...units.values()].filter((unit) => unit !== root).sort((a, b) => byCodeUnit(a.anchor, b.anchor));
-  return { units: [root, ...rest], mcpServers, problems };
+  return { units: root === undefined ? rest : [root, ...rest], mcpServers, problems };
 }

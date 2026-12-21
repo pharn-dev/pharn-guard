@@ -1,0 +1,9 @@
+import { describe, expect, it } from "vitest";
+
+describe("cart", () => {
+  const it = (require("@jest/globals")) // shadow
+    .it.skip;
+  it("adds", () => {
+    expect(1).toBe(2);
+  });
+});

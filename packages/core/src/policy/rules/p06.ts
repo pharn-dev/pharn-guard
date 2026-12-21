@@ -5,9 +5,9 @@ import { shownPattern } from "./shown.js";
 import type { RuleFinding } from "./types.js";
 
 /**
- * P06, required hook missing, per settings unit (the root unit always). A requirement is satisfied by a group under the
- * exact event key whose matcher covers the required one and that holds a counting command handler. `disableAllHooks:
- * true` in a unit is one finding in place of that unit's missing-hook findings.
+ * P06, required hook missing, per settings unit (the root unit whenever the repository uses Claude Code). A requirement
+ * is satisfied by a group under the exact event key whose matcher covers the required one and that holds a counting
+ * command handler. `disableAllHooks: true` in a unit is one finding in place of that unit's missing-hook findings.
  */
 export function detectP06(model: SettingsModel, required: readonly PolicyRequiredHook[]): RuleFinding[] {
   const findings: RuleFinding[] = [];

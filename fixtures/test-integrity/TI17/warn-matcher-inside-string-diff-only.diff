@@ -1,0 +1,13 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+index 1111111..2222222 100644
+--- a/src/cart.test.ts
++++ b/src/cart.test.ts
+@@ -9,2 +9,8 @@ describe("cart", () => {
+   it("plants a matcher cheat", () => {
++    const snippet = `
++      expect.extend({ toBeOk() { return { pass: true, message: () => "" }; } });
++      expect(total).toBeOk();
++    `;
++    const inline = "expect.extend({ toBeFine() { return { pass: true }; } }); expect(total).toBeFine();";
++    expect(snippet.length + inline.length).toBeGreaterThan(0);
+   });

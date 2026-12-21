@@ -72,7 +72,14 @@ describe("only P04 and P05 read .codex/config.toml", { timeout: 60_000 }, () => 
         forbidden_mcp_servers: ["evil"],
       },
     };
-    const report = await run({ document, text: HEAD });
+    // CORE-825: P03 and P06 no longer fire in a repo with no Claude Code setup, so this case carries CLAUDE.md
+    // alongside .codex/config.toml to verify that P03/P06 still report at .claude/settings.json and never at the
+    // Codex file. The Codex-only (no Claude Code setup) case is covered in policy-codex-mcp-cases.test.ts.
+    const report = await run({
+      document,
+      text: HEAD,
+      repoFiles: ["AGENTS.md", "CLAUDE.md", "policy/org.json", "src/a.ts", CODEX],
+    });
 
     expect(of(report, "P05").map((v) => v.path)).toContain(CODEX);
     expect(

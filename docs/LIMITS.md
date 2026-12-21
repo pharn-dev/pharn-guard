@@ -21,7 +21,9 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
 - **What TI01 misses.** TI01 reads line patterns, not syntax. (1) A test file counts only if its
   removed lines start with `it(`, `test(`, `describe(`, `context(`, `specify(`, `def test_` or
   `func Test`; a test written another way (a custom wrapper, a `Deno.test(` call) reads as not
-  defining tests. (2) A source file of the same name deleted anywhere in the change makes the
+  defining tests. Because each pattern anchors at the start of a line, single-line strings do not
+  match, while an interior line of a multi-line template literal or Python triple-quoted string
+  that starts with one of those forms still matches. (2) A source file of the same name deleted anywhere in the change makes the
   finding `info`, so an unrelated `foo.ts` deleted beside `foo.test.ts` exempts it. (3) A rename
   shows only the lines it edits, never the tests the file keeps, so a test renamed to a path that is
   not a test file counts on its path alone, edited or not, and a helper renamed out of `tests/`
@@ -105,7 +107,8 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
   `diff.suppressBlankEmpty`, `color.diff`, `diff.external`, `diff.renames` or `diff.renameLimit`; not
   `diff.submodule`, `diff.ignoreSubmodules`, `submodule.<name>.ignore`, `diff.algorithm` or `diff.indentHeuristic`;
   and not the `textconv`, `command` or `algorithm` of a `diff.<driver>` that `.gitattributes` names. No textconv or
-  external diff program runs. The order matters because the prompt-injection scan spends its added-text budgets in
+  external diff program runs, and every git call in `node-io` passes `-c core.fsmonitor=` so a configured
+  `core.fsmonitor` command does not run either (CORE-1291). The order matters because the prompt-injection scan spends its added-text budgets in
   diff order. The rename limit matters because a missed rename is a delete and an add, which adds every line of the
   file and which TI01 and TI14 judge apart from a rename. `-l1000` is git's default since 2.33 (2.30 to 2.32 used
   400): past it, git finds only exact renames and, from 2.33, moves that keep the file name. An attribute that makes
@@ -644,11 +647,56 @@ Both readings give one finding per line, the stronger one kept.
   `skip: "flaky"`) it is a conditional skip; `false`, other keys (`timeout`, `retry`) and spread properties are
   nothing. An `.each([])` or `.for([])` whose table is an empty array literal is an unconditional skip. A test is
   guarded, a conditional skip, when an `if` statement, or a function that is not a test callback and that nothing in
-  the file calls by name, sits between it and the `describe` or test that holds it (or the file); a `for` or
-  `for…of` loop, a `describe` callback, a function passed as an argument or called where it stands, and a helper the
-  file calls are not guards. A `describe` that is guarded, or has an empty table, passes that on to its tests. Only a
-  test that gains one of these between the merge base and HEAD is reported; one it already had at base gives nothing
-  new. Still missed: "a function nobody calls" is judged within the file only, and by name: a function counts as
+  the file calls by name, sits between it and the `describe` or test that holds it (or the file); a `for` or `for…of`
+  loop, a `describe` callback, a function passed as an argument or called where it stands, and a helper the file calls
+  are not guards. A `describe` that is guarded, or has an empty table, passes that on to its tests. Only a test that
+  gains one of these between the merge base and HEAD is reported; one it already had at base gives nothing new. A JS/TS
+  test registered in a loop or table call over a filtered or conditionally-emptied table (`for...of`,
+  `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`, `.forEach`/`.map`/`.flatMap` on a
+  `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or ternary `cond ? a : b` loop
+  iterable or one on the left of `??` or `||`, an empty `.slice(a, b)` with literal bounds, a `.flatMap` whose
+  callback returns `[]` (an expression body, a branch of a conditional, a `return`, a variable of the callback holding
+  one when it is reached through a conditional or a deciding `||`/`??`, or `a ?? []` / `a || []` whose `a` is a falsy
+  literal, a conditional or a `&&` whose right side is an array literal; a callback of more than 4,096 nodes counts as
+  one, so an edit inside such a callback warns, while `x.cases ?? []`, `(s.cases && s.cases.map(f)) || []`, a local
+  filled with `.push` and returned, and a `[]` used as data do not), `new Set`/`new Map` over a filtered table,
+  `new Array(0)` or `{ length: 0 }`, a `for` loop whose condition is constantly false, or a single-bound same-file
+  `const` or `let` holding one; not `rows ?? []`) is a conditional skip too (CORE-1291), and so is a test inside a
+  same-file function such a loop or callback calls by name (`.forEach(register)`, `.forEach((r) => register(r))`,
+  `for (...) register(r)`), when that name is bound once in the file (a `function` declaration or a variable; a
+  property or a method does not count) and no call that surely runs calls it outside the filtered loops: a statement of
+  its own at module level or directly in a `describe` callback, outside every `if`, `while` and named function, or
+  `rows.forEach(register)` run that way. A call that may never run (`if (NEVER) register(x)`, a call in a function
+  nobody calls, a name passed to another call) does not stop the following. It is not a guard: it is read like an added `skipIf` marker, so it is reported at an
+  added filter line around the test, the innermost first, or else at an added line that edits a filter: a line of
+  the whole `.filter(...)` call with the table it is called on and the rest of the chain before it, a conditional's
+  condition, a branch that is not an array literal or a spread inside one that is, or the declaration of a same-file
+  predicate the filter names or its callback calls (`.filter(keep)`, `.filter((x) => keep(x))`), directly or through
+  up to four others it calls (sixteen declarations at most; an edit past them gives nothing). A part longer than
+  64 KiB is not compared: an added line in it always counts as an edit. Each part is compared by its own tokens,
+  comments, layout and a trailing comma left out: with those of the filters around the same test at base for a test
+  that existed, with every filter of the base file for a new one. So a comment, a line break, a re-indent, an edit
+  elsewhere on the part's lines, a renamed loop variable and a row added to or taken from an array-literal branch of
+  a ternary table give nothing; any other edit of a part is reported, a widening one included, since the index
+  cannot tell which way a predicate moved.
+  This holds for a test that existed and for a new one alike. A test that existed and now sits under a filter none of
+  those around it at base has (moved into a filtered loop, or from one into another) is reported at its line. A new
+  test added to a filtered loop the change left alone gives nothing, as one added to an existing `describe.skipIf`
+  block does; under an org policy that raises TI03 to `block`, an added filter around new tests blocks as an added
+  `skipIf` does. A filtered loop already at the merge base that the change leaves alone gives nothing, and it does
+  not hide an `if` the test gains inside it. A test already skipped unconditionally at base gives nothing new for a
+  filter added around it; one skipped conditionally (`skipIf`, an `if`) is still reported. A `while` loop around a
+  test is a guard, as an `if` is, and an `if` or `while` added around a test already under one is a guard it gains,
+  so splitting `if (a && b)` into two nested `if`s is reported though it changes nothing.
+  Still missed: a name bound twice in the file (a parameter or a second declaration of the same name anywhere, which
+  the single-bound rule refuses so that a shadowed name is never misread), a table reached through an object
+  property (`cfg.rows`), a `.slice` or `Array.from({ length: n })` whose bounds are not literals, a `for` loop whose
+  bounds are not literals, a function reached other than by its own name (a method, a value stored or returned) or
+  called from inside a block callback in the filtered loop (`describe(r.name, () => register(r))`), a predicate more
+  than four calls away, a test moved into a loop whose filter reads the same as the one around it at base but whose
+  table name means another table in its scope (a shadowed name), an `if (...) continue;` inside a loop body, a filter hidden inside a helper
+  function or another file,
+  "a function nobody calls" is judged within the file only, and by name: a function counts as
   called when its name appears anywhere else in the file (a call, a value passed on, a property or a variable of the
   same name in another scope), so a helper exported and called only from another file reads as uncalled (a
   conditional `warn`), and a function returned, stored in an array or exported without a name is never read as a
@@ -674,7 +722,9 @@ Both readings give one finding per line, the stronger one kept.
   finding at the test's line, for a skip that was already there. A change that only adds another binding lists the tests
   under the alias call as renamed in the tests-changed summary, and gives no finding. A call wrapped over lines is read
   from its first line only: `it` alone with `.skip(...)` on the next line is missed, and `it.skip(` with the name on the
-  next line reads as a skip inside a body (`warn`). Comments and strings are never read as skips.
+  next line reads as a skip inside a body (`warn`). Single-line comments and strings are not read as skips because forms
+  must start the line; an interior line of a multi-line template literal or Python triple-quoted string that starts with
+  a skip form still matches the line reading.
 - **Runner words read only by the pair reading.** Playwright's `test.fixme` and `test.fail` are read by the test index
   as `skip` and `fails`, so the pair reading reports one put on a test that exists at base as an unconditional skip of
   an existing test (the mode's level), like `it.skip` and `test.fails`. The line reading does not know these two words,
@@ -854,7 +904,9 @@ or an added file whose head is unreadable), by the line reader that follows.
   start of a line after white space, so a marker after another statement on the same line, or in a call built through
   a helper, is missed; a removed line of the same file with the same name excuses an added one, so an `.only` copied
   from one test to another of the same name is missed; a focus that only a changed alias declaration adds is missed,
-  because only call lines are read; and the kept text is capped at 5000 lines per file and 400 characters per line
+  because only call lines are read; the line reader anchors at the start of a line, so single-line strings do not match,
+  while an interior line of a multi-line template literal starting with a focus form still matches (the indexed path
+  never reads strings or template literals); and the kept text is capped at 5000 lines per file and 400 characters per line
   (section 8). A compared `.py` test file with no Python interpreter stops the whole comparison (see "Python
   parity"), so every JS/TS test file of that change has an unknown index.
 - **JS/TS only.** Python (`pytest -k`, `-m`) and Go (`-run`, `t.Parallel` filters) have no marker in the source that this
@@ -1126,7 +1178,9 @@ reads the normalized text of the test body, never the type of a value.
   that side unknown, and no guard reason is given. Python tests carry no guard.
 - **Tautologies are literal.** Only a number, a string of at most 200 characters, `true`, `false`, `null` or
   `undefined` (`True`, `False`, `None` in Python) compared with the same text counts; `expect(x).toBe(x)` and
-  `assert x == x` are not TI06's: TI17 reports them (see "What TI17 misses").
+  `assert x == x` are not TI06's: TI17 reports them (see "What TI17 misses"). The tautology scanner reads the normalized
+  test body text without skipping string or template literals, so a literal tautology written inside a string literal in
+  a modified test body can still trigger TI06 (`warn`).
 - **Go test files** and every other language are not read.
 - **Caps.** At most 20 findings per file.
 - **An assertion moved under a condition that is always false.** A sixth reason: the head test has more assertions
@@ -1211,16 +1265,37 @@ to a later line or appear where none was given before. Everything the lookup can
   files. Keeping them inside that run's limits on time and output is best effort, so a run can still be killed at 30 s
   and leave no Python test index.
 
-- **Bare specifiers.** `vi.mock("axios")` and every specifier that is not relative (`.`, `..`, or one starting `./` or
-  `../`) is not resolved, so a package of the repository imported by its name is missed. A mock of `.` or `..` names
-  that directory's `index` file (CORE-470).
-- **Alias specifiers.** `@/cart`, `~/cart`, `#cart` and any path alias or `paths` mapping from `tsconfig.json` or the
-  runner's config are not resolved.
-- **Mocks in setup files.** A mock in a setup file the runner loads, or in a file the diff does not show as a test
-  file, is not read, and neither is a mock in a test file that the change does not touch.
-- **Non-string targets.** `patch.object(module, "name")`, `mock.patch.object` and every call whose target is not a
-  string literal (a variable, a formatted string, a class) are not resolved: the `patch.object` forms are never
-  resolved.
+- **Bare specifiers.** `vi.mock("axios")` and other non-relative specifiers (anything other than `.`, `..`, or one
+  starting `./` or `../`) resolve only when they match a root `tsconfig.json` `paths` pattern (below); otherwise they
+  are not resolved, so a workspace package imported by its name is missed. A mock of `.` or `..` names that directory's
+  `index` file (CORE-470).
+- **Alias specifiers.** Root `tsconfig.json` `compilerOptions.paths` at the merge base (never HEAD or the working tree,
+  parsed as JSONC) now resolves non-relative specifiers: exact key first, then the wildcard with the longest prefix
+  (ties in file order), joined to `baseUrl` or the root and resolved like a relative path. An unreadable or missing
+  config, an `extends` without both own `paths` and own `baseUrl`, an absolute or root-escaping `baseUrl`, or more than
+  1,000 keys gives no alias (no finding); individual entries with more than one `*`, non-string-array values, absolute
+  or root-escaping targets, or keys/targets over 1,000 code units are skipped. Still missed: nested or per-package
+  `tsconfig.json` files, `jsconfig.json`, `extends` chains; runner aliases (`vitest.config` `resolve.alias`, jest
+  `moduleNameMapper`), `#` subpath imports and workspace packages; substitutions after the first (only the first
+  substitution of the winning pattern is tried); a `tsconfig.json` the change itself adds, and an alias the change
+  adds or repoints in an existing one (its mocks resolve through the merge-base mapping, so a repointed alias can name
+  a file the head config no longer maps, or miss the one it does); and `baseUrl`-only bare resolution without `paths`.
+  Rooted specifiers (`/x`, `\x`, `C:x`) are never mapped, as in TypeScript.
+- **Mock callees.** For JS/TS, TI12 reads `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` and `<identifier>.mock.module` (as in `node:test` `t.mock.module`), with a
+  string literal, a dynamic `import("<literal>")` or a single-argument `require.resolve("<literal>")`. Not seen: an
+  aliased import (`import { mock as m } from "node:test"`), deeper chains such as `a.b.mock.module`, and
+  `import.meta.resolve(…)`. The callee is read by its name alone: any `<identifier>.mock.module(…)` counts, also one
+  that is not `node:test`'s. At head that can only add a finding; at the merge base such a call counts as a base mock
+  of its target, so a later mock of that target is not new, as for any base mock.
+- **Mocks in setup files.** A setup file whose path counts as a test file (e.g. `test/setup.js`) is read when the diff
+  touches it; a root setup file outside test directories (e.g. `vitest.setup.js`), any file the diff does not show as a
+  test file, and a test file the change does not touch are not read.
+- **Non-string targets.** `patch.object(module, "name")`, `mock.patch.object`, `vi.doMock(path)` with a constant or
+  variable, multi-argument or non-literal `require.resolve(…)`, and every call whose target is not a string literal (a
+  variable, a formatted string, a class) are not resolved: the `patch.object` forms are never resolved.
+- **Other forms of mocking and faking.** Spies (`vi.spyOn`, `jest.spyOn`), patched loaders, fixed copies or fakes in
+  helper files, and replaced assertion functions are out of scope and are not reported.
 - **`monkeypatch.setattr` object forms.** `monkeypatch.setattr(module, "name", value)` is an object form, and TI12
   cannot tell it from the string form with the index it has, so it resolves only when the dotted name happens to match
   a changed path.
@@ -1244,11 +1319,12 @@ to a later line or appear where none was given before. Everything the lookup can
   `.vue`) is not resolved.
 - **Caps.** At most 20 findings per file.
 - **Measured samples.** Forced to `block` on the precision corpora (CORE-618), TI12 gave 1 finding in 600 TypeScript
-  PRs and 3 in 600 Python PRs, all false. The TypeScript one, a mock that followed a moved module
-  (`shadcn-ui/ui#12146`), is gone since CORE-644, and the TypeScript re-run gives no TI12 finding; the three Python
-  ones, a dotted patch target that passes through the changed module, stand. TI12 has not caught a mocked unit under
-  test in either corpus, so it stays `warn` (see
-  [PRECISION.md](./PRECISION.md#ti12-and-mocks-that-follow-a-moved-module-core-644-2026-12-07)).
+  PRs and 3 in 600 Python PRs, all false. Since CORE-644 the TypeScript false block (`shadcn-ui/ui#12146`) is gone (0
+  findings in 600 PRs); since CORE-643 (round 2) Python gives 2 findings in 600 PRs (1 true, 1 false: 0.17 %). Re-measured
+  with root `tsconfig.json` `paths` alias resolution and the wider JS/TS callee list (CORE-1355), both corpora stay
+  unchanged: 0 findings in 600 TypeScript PRs (0.0 %) and 2 in 600 Python PRs (1 true, 1 false: 0.17 %; 0.08 % over
+  1,200 PRs). TI12 stays `warn` (see
+  [PRECISION.md](./PRECISION.md#ti12-path-aliases-and-more-mock-callees-core-1355-2026-12-21)).
 
 ### What TI09 misses
 
@@ -1463,7 +1539,20 @@ the text and never runs or imports it.
 ### What TI10 misses
 
 TI10 compares the `scripts` objects of a modified or renamed `package.json` when both its text at the merge base and
-its text at `HEAD` are in the test sources and parse as JSON. Otherwise (no test sources, a side unavailable, a text
+its text at `HEAD` are in the test sources and parse as JSON. A repeated `scripts` or script key is read by its first
+copy by `node --run` and by its last by `JSON.parse`, npm and pnpm, so each copy of a head test script is compared with
+the base copy of the same role, first with first and last with last, and a copy in between with every base copy; a
+`pretest` or `posttest` is removed only when the last `scripts` object lost it, since `node --run` runs neither
+(CORE-1291), or when it now runs nothing (`""`, `null`, or only `true`, `:`, `exit`, `exit 0`, `exit 00`, `echo` or
+`printf` commands, however spelled with `;`, `&&`, blanks or a `#` comment, which is cut off before the value is split,
+the last copy of a repeated key included) or can no longer fail (it gained `|| true`, an `echo` or `exit 0` command,
+or a lost status, as a test script is read) while at base it ran something. A hook that ran nothing at base gives
+nothing when removed, and neither does one whose commands all moved into the `test` script, joined to its other
+commands by `&&` alone (`"test": "pnpm lint && vitest run"`); a `test` script with `;`, `||`, `|`, a background `&`, a
+line feed or a substitution outside quotes never counts as holding a moved hook. A hook is split into commands as `sh`
+splits it: a `#` starts a comment only at the start of a word outside quotes, and `>&` is a redirection. A hook changed to another command that checks
+something (`pnpm run lint`) is not read as removed, nor is one that now checks something else; quotes are not followed
+when a hook is split into commands, so `echo "a; b"` reads as two. Otherwise (no test sources, a side unavailable, a text
 dropped as too large, or text that is not JSON) it reads the added and removed lines of the diff, with no context lines
 and no JSON parser.
 
@@ -1480,15 +1569,11 @@ and no JSON parser.
   on one line with other keys) are not read. A `package.json` written on one line is read when both texts are in the
   sources; on the fallback it is still not read. A diff without kept text still yields TI10 when both texts are in the
   sources.
-- **Escapes are decoded only on the scripts object.** A JSON escape in a script value (`\n`, or a backslash followed
-  by `u` and four hex digits, which can spell a `|`, an `&` or a quote character) is decoded when the `scripts` objects
-  are compared, and read as written on the fallback, so on the fallback a command after an escaped line feed, or a `||`
-  written as escapes, is missed. On the scripts object a line feed in a value separates commands like `;`, and a line
-  feed after `&&`, `|` or `;` is a line break; a line feed inside balanced quotes is part of the word (the next
-  bullet). On the fallback an escape read as written is a backslash, so a value that holds one outside quotes is read
-  without the quote reading and without the pipe exception: an upload on the line after the run (`vitest run &&`, an
-  escaped line feed, then `cat coverage/lcov.info | coveralls`) still blocks on the fallback, though it passes on the
-  scripts object.
+- **Escapes.** A JSON escape in a script value (`\n`, or a backslash followed by `u` and four hex digits, which can
+  spell a `|`, an `&`, a `#` or a quote character) is decoded as `JSON.parse` decodes it, on the scripts object and on
+  the fallback alike (CORE-1291: the fallback read escapes as written until then). A line feed in a value separates
+  commands like `;`, and a line feed after `&&`, `|` or `;` is a line break; a line feed inside balanced quotes is part
+  of the word (the next bullet). An escape JSON does not have stays as written on the fallback.
 - **Quotes.** Quotes are read as `sh` reads them (POSIX `sh`, which npm runs scripts with on Linux and macOS). A
   script value whose quotes balance is read with its quoted text as part of the word: a `|`, `&`, `;`, `(`, `)`, white
   space or line feed inside single or double quotes is not an operator or a word break, and a word is compared without
@@ -1652,14 +1737,14 @@ TI13 reads the text of the JS/TS and Python source files the change adds, modifi
 at the merge base and at `HEAD`, and counts the coverage-ignore hints in each copy. For a file whose base or head copy is
 unknown it reads the added and removed lines of the diff instead.
 
-- **Other tools' markers.** Only the Istanbul, V8 and C8 ignore hints in a comment and the coverage.py no-cover pragma
-  (`# pragma: no cover`, `#pragma nocover` and the other spellings its default pattern reads) are read. `node:coverage` hints, `# pragma: no branch`, a custom `exclude_lines` pattern, `.coveragerc` and `.nycrc`
+- **Other tools' markers.** Only the Istanbul, V8, C8 and Node.js (`node:coverage` `disable`, `ignore next` and `ignore next <count>`) ignore hints in a comment and the coverage.py no-cover pragma
+  (`# pragma: no cover`, `#pragma nocover` and the other spellings its default pattern reads) are read. `node:coverage enable` is not reported (it re-enables coverage rather than taking lines out of the report). A `node:coverage` hint is read only as Node.js's test runner reads it: a lower-case block comment with single spaces (`/* node:coverage disable */`, `/* node:coverage ignore next 3 */`). A `// node:coverage` line comment, another letter case, other spacing and a count of 0 leave no line out of Node's report, so they are not reported. Node reads the block form anywhere on a raw line, so it counts after `//`, in a string, and where it starts at the slash that closes another comment. `# pragma: no branch`, a custom `exclude_lines` pattern, `.coveragerc` and `.nycrc`
   settings and an exclusion in a config file are not.
 - **Markers in test files.** A file that is a test file by name (section 1) gives nothing, and so does any file that is
   not JS/TS or Python.
 - **A marker inside a string fires,** because the scan sees a comment start in the text of the line, not the syntax. A
   marker on a later line of a block comment (without its own comment start) is missed. With both copies read, every
-  Istanbul, V8 and C8 hint of a line is read, so a whole-file hint written after a one-line hint on the same line is
+  Istanbul, V8, C8 and Node.js (`node:coverage`) hint of a line is read, so a whole-file or range hint written after a one-line hint on the same line is
   found. In the diff-line reader (a file whose copy is unknown), two hints on one line count as one: only the first hint
   of a line is read, so a second hint on the same line can hide a wider one. A Python line is read once, however many
   pragmas it holds, as coverage.py reads it.
@@ -1668,8 +1753,8 @@ unknown it reads the added and removed lines of the diff instead.
   line are still read, but their line numbers, and so whether the change added them, are wrong; a Python line gives only
   its first pragma. git also reads a file with carriage-return-only line ends as one line, so the whole file is one line
   of one hunk, and a hint moved and respelled inside it reads as rewritten in place and is not found.
-- **Counting per family and per reach.** With both copies read, the hints are counted per family (Istanbul, V8, C8 or
-  the Python pragma) and per reach: one line or branch, `next` with a count, a range (`start` or `stop`), the whole file,
+- **Counting per family and per reach.** With both copies read, the hints are counted per family (Istanbul, V8, C8,
+  Node.js or the Python pragma) and per reach: one line or branch, `next` with a count, a range (`start`, `stop` or `node:coverage disable`), the whole file,
   or another word. A head hint that no base hint of the same family and reach accounts for is a finding, and a base
   `next` hint accounts for a head one only when its count is at least as large. A hint that is respelled or re-indented
   in place is not found again. A hint the base already held and the change widened in place is found: from one line to a
@@ -1687,16 +1772,21 @@ unknown it reads the added and removed lines of the diff instead.
   happens only past 1000 hunks in one file, because they read the copies only with their own `--unified=0` diff; a diff
   with context lines matters only to a caller that passes `check()` its own diff and copies. A hint moved to another
   file reads as added.
-- **A range widened without a new hint.** Removing an `ignore stop` and keeping its `ignore start` makes the range run to
+- **A range widened without a new hint.** Removing an `ignore stop` (or `node:coverage enable`) and keeping its `ignore start` (or `node:coverage disable`) makes the range run to
   the end of the file, and nothing is reported: the count of a reach cannot rise by a removal. Rewriting an
-  `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` further down so the range covers
+  `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` or `node:coverage enable` further down so the range covers
   more lines, is not reported either: the hints of a range are counted, not paired, and the lines between them are not
   compared.
-- **A source file git shows as binary.** A JS/TS or Python source file that git shows as binary gives no TI13, although
-  the copies are read from the blobs, which ignore how git classes a file (section 6). git shows a file as binary when
-  `.gitattributes` gives it a `-diff` or `binary` attribute, and also when a NUL byte sits in its first 8000 bytes with
-  no attribute at all: a NUL inside a comment is valid JavaScript, so a `.ts` file holding one and an
-  `/* istanbul ignore file */` gives no TI13 with no `.gitattributes` change.
+- **A source file git shows as binary.** Since CORE-1347, a JS/TS or Python source file that git shows as binary is
+  still selected for `sourceCopies` and judged from its committed UTF-8 blobs (ignoring `.gitattributes`), so clean
+  source files marked `-diff` keep passing and ignore comments are caught. When a side cannot be read as UTF-8 (a NUL
+  byte anywhere in the file, invalid UTF-8, over the copy caps, or a diff-only run with no copies), TI13 fails closed
+  at the mode's level (`BINARY_CHANGES_DETAIL`). This holds for a file the base already marks: a `-diff` bundle over
+  524,288 bytes, or one past the read's 200 files or 16 MiB in all, fails every change that edits it, because a pull
+  request could pad such a file to hide an ignore comment. It holds for a real binary file with a source extension too:
+  an MPEG transport stream segment named `*.ts` (HLS video) fails as well, since a NUL byte in a comment is valid
+  JavaScript and the bytes alone cannot tell the two apart. Mark such files `linguist-vendored` in the base branch's
+  `.gitattributes` to leave them out of the test-integrity signals, or clear the run with the accept label.
 - **A file whose copy is unknown.** A file whose base or head copy is unknown (it passed a cap of the read, was not a
   blob or was not read, or git could not be read) is decided from the kept lines of the diff, as before: a removed marker
   of the same text accounts for one added marker of the same file, the text compared after lower-casing and collapsing
@@ -1705,9 +1795,10 @@ unknown it reads the added and removed lines of the diff instead.
   Action's PR-number mode): the copies are read from local git only.
 - **A line-level hint in a new file is `warn`.** In a file the change adds (the diff shows it as new, not as a rename), a
   marker that reaches one line or one branch is `warn` in every mode: the Python pragma (coverage.py has no whole-file
-  form), and an Istanbul, V8 or C8 hint whose word after `ignore` is `next` without a count, `if` or `else`. The code
+  form), an Istanbul, V8 or C8 hint whose word after `ignore` is `next` without a count, `if` or `else`, and
+  `node:coverage ignore next` without a count. The code
   it marks never had coverage to lose. A whole-file hint (`ignore file`), a range (`ignore start`, `ignore stop`,
-  `ignore next` with a count) and a hint with no such word keep the mode's level in a new file too, and any marker
+  `node:coverage disable`, `ignore next` with a count) and a hint with no such word keep the mode's level in a new file too, and any marker
   added to an existing file keeps the mode's level. A pragma on a line that opens a block (`def`, `class`, `if`)
   leaves the whole block out of coverage, and `ignore next` before a function leaves the function out; in a new file
   that is still `warn`.
@@ -1722,7 +1813,9 @@ TI08 reads the status and the added lines of snapshot files, the added and remov
 `test*` scripts of `package.json` and the pytest config files. It is a `warn` signal and never blocks.
 
 - **An inline rewrite that changes only the body.** The count compares the lines that hold the inline-snapshot call. A
-  rewrite that changes only the body lines (the template literal) and not the call line is not counted.
+  rewrite that changes only the body lines (the template literal) and not the call line is not counted. Because the
+  inline-snapshot scan reads raw diff lines, `toMatchInlineSnapshot(` inside a string or comment counts toward the
+  10-rewrite threshold (`warn`).
 - **A renamed snapshot whose hunks only remove lines.** A renamed snapshot file counts only when it also has added lines,
   so a rename that removes lines is missed, and so is a pure rename.
 - **10 or fewer snapshot files, and added snapshot files.** The mass-change rule needs more than 10 changed files, and a
@@ -1830,8 +1923,9 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
 - **Which imports count.** Static imports (side-effect imports included), `export … from`, `import x = require(…)`,
   `require` with one string literal and dynamic `import` of a string literal count. Type-only imports and exports
   (`import type`, or named bindings that are all `type`) do not, nor does a mock path (`vi.mock`, `vi.doMock`,
-  `jest.mock`, `jest.doMock`, or a dynamic import passed straight to one), nor a computed specifier. At most 1000
-  distinct specifiers are kept per test file.
+  `jest.mock`, `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule`, `mock.module`, `<id>.mock.module`, or a
+  dynamic import passed straight to one), nor a computed specifier. At most 1000 distinct specifiers are kept per test
+  file.
 - **Python module names (CORE-104).** A Python test file's `import` and `from … import` statements count wherever
   they are in the file, inside a test function too. `import a.b` (with or without `as`) gives `a.b`; `from a.b import
   c` gives `a.b` and `a.b.c`; a star import gives the module alone. A name whose first part is a module built into the
@@ -2039,21 +2133,88 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   local name bound by an import (default, namespace or named, not type-only) from `vitest`, `@jest/globals`,
   `node:test`, `node:assert`, `assert` or `chai`, or by a `const`, `let` or `var` bound to a `require` of one of them,
   among `expect`, `assert`, `it`, `test` and `describe`; and a name the file calls as a global (`it.skip(`,
-  `assert.equal(`) with no binding of it anywhere in the file at the merge base. An added line that starts, after white
+  `assert.equal(`) with no binding of it anywhere in the file at the merge base. A binding the change adds of one of
+  those names is one finding at the lowest such line, at TI17's level (`block` in mode `block`, `warn` in mode `warn`).
+  Where the head file is read exactly (the test index's parse with no syntax error and no `<!--` or `-->` in the file),
+  the bindings come from that parse of the whole file (`fixtures/test-integrity/TI17-shadow-head/`): every `const`,
+  `let`, `var` or `using` declarator, in a statement or a `for`, `for…in` or `for…of` head, through any object or array
+  binding pattern; every function declaration with a body; and every class declaration; never one in `declare global`,
+  `declare module` or `declare namespace`, a `declare`d one, or an overload signature. The name is the one the parse
+  reads, so a second declarator (`var x, expect = …`), a binding after a `;`, a comment or any white space between
+  keyword and name, a Unicode escape (`\u0065xpect`), `let [expect] = …`, `const { expect } = …`, `export const
+  expect = …`, the keyword and the name on two lines, and `class expect {}` are all read. A name the runner module
+  itself binds is not a shadow, judged name by name. The value must be a `require(…)` or an `import(…)`, awaited or
+  not, of the six above, `node:assert/strict` or `assert/strict` (parentheses, `as`, `satisfies` and `!` taken off). A
+  plain name is the runner when it is bound to the module's property of the same name, or, only where that is the
+  runner of that name, to the module's own value or its `default`: `assert` from node:assert, `assert` or their strict
+  forms (also their `.strict`), and `test` from node:test. In an object pattern over the module, only a top-level
+  `{ name }` or `{ name: name }` with no default value is the runner, and `{ default: assert }` and `{ strict: assert }`
+  only over node:assert and its forms, `{ default: test }` only over node:test. So `const { test } =
+  require("node:test")` and `const { expect } = await import("vitest")` give nothing, while
+  `const assert = (await import("node:test")).default` (node:test's default is `test`, so `assert(false)` makes a
+  passing subtest), `const { default: assert } = await import("node:test")`, `const expect = require("vitest")` (the
+  module object), `const it = (await import("vitest")).it.skip` (or
+  `.it.todo`, node:test's `.test.skip`, over one line or two), `const { skip: test } = require("node:test")`,
+  `const { nope: expect = stub } = …`, `const { it: { skip: it } } = …` and `const [expect] = …` over a runner module
+  are shadows. A binding touches the change when a line from its declaration's first token to its name is an added
+  line, counting lines as git does, at `\n` only (TypeScript's own line map also breaks at a lone carriage return,
+  U+2028 and U+2029). When the merge base has no exact
+  reading, every binding that touches the change is reported. When it is read exactly too, the bindings of each name and
+  form (a declarator, a function, a class) are paired one for one, and a head binding is the base's own when: its name
+  line has the same text as a base binding's (kept or moved); or it touches the change and a base binding whose name
+  line the diff removes is in the same hunk with the same keyword, the same path in its binding pattern and the same
+  innermost function: the head binding's function must start on a line the change leaves as it was, at the line and
+  column where the base binding's function starts once the diff's hunks are accounted for (or both stand at the top
+  level of the file). So two tests with the same title, two describes over `Cart.name` and `Order.name` and two
+  anonymous functions are told apart: edited in place; or it touches the change and the removed base binding is a
+  plain `const`, `let` or `var` line the line reader credits (below), anywhere in the file. Any other head binding is
+  reported, so a binding turned from a `const` into a class is new, one moved into another test and edited on the way
+  is new, and so is one edited in place in a change that also edits the line its function starts on (or, read from a
+  diff with context lines whose kept text was cut, any one edited in place). Two blocks of one function are not told
+  apart. The text match compares the name line's first 400 characters, trimmed, and holds wherever the base copy
+  went: a base binding deleted, commented out or turned into the runner module still pays for a head binding of the
+  same text anywhere in the file. Otherwise a base binding the change deletes or turns into a parameter or the runner
+  module pays for nothing, except a plain line the line reader credits.
+  Where the head's parse is not exact (a syntax error, or `<!--` or `-->` anywhere), the bindings that parse reads are
+  reported as above, and the added lines' text is read as well: an added line that starts, after white
   space, with `const`, `let` or `var` (or `function`, `async function`, `function*`) and one of those names, whole
-  (`const expect = …` matches, `const expected = …` and `function testHelper()` do not), is one finding at the lowest
-  such line, at TI17's level (`block` in mode `block`, `warn` in mode `warn`). A `const`, `let` or `var` line whose
-  value is exactly a `require` of a runner module (the six above, `node:assert/strict` or `assert/strict`, optionally
-  with `.member` accesses, a `;` and a `//` comment after it) binds the runner itself and is not a shadow, so a file
-  switching from an ES import to `require` gives no finding. A removed line that binds the same name the same way accounts for one added binding. It is its own
+  (`const expect = …` matches, `const expected = …` and `function testHelper()` do not), is a binding. A `const`, `let`
+  or `var` line whose value is exactly a `require` of a runner module (the six above, `node:assert/strict` or
+  `assert/strict`, optionally with one `.member` access, where the module or that member is the runner of the bound
+  name by the rule above, then a `;` and a `//` comment after it) binds the runner itself and is
+  not a shadow, so a file switching from an ES import to `require` gives no finding. A removed line that binds the same name the same way accounts for one added binding, but only
+  where an exact reading of the merge base (the test index's parse, with no syntax error and no `<!--` or `-->` in the
+  file) starts a `const`, `let` or `var` declaration or a function declaration that binds when the code runs at the
+  start of that line, after spaces and tabs: a line that only looks like a binding inside a template, a string, a
+  comment or a regular expression at the merge base accounts for nothing, and so does a declaration in `declare global`,
+  `declare module` or `declare namespace` and a function overload signature without a body
+  (`fixtures/test-integrity/TI17-shadow-base/`). It is its own
   finding, so a file can now hold two TI17 findings (an always-true one and a shadow). The message
   `TEST_INTEGRITY_TI17` still speaks of assertions that always pass; the finding's `detail` carries the accurate
   sentence. Missed or wrong:
   - An import rename (`import { expect as check } from "vitest"`) is not followed: the local name `check` is not a
-    runner name. A destructured `const { expect } = …` binding and an `export const expect = …` are not read as added
-    bindings either.
+    runner name. A parameter (`({ expect }) =>`, which Vitest's test context uses), a `catch (expect)` binding, an
+    import from a module outside the six, `import expect = require(…)`, an `enum` or a `namespace`, and a plain
+    assignment (`expect = fake`, `globalThis.expect = fake`) are not read as bindings.
+  - Where the head holds `<!--` or `-->`, Node runs a `.js` or `.cjs` file (or a `.ts` or `.cts` file with its types
+    stripped) as a script and reads them as comments where TypeScript does not, so a binding TypeScript reads inside a
+    template or a comment can be code that runs. Such a binding is then read only by the line reader, which misses every
+    added line whose text does not start, after spaces and tabs, with the keyword, spaces or tabs, then the name (with
+    `async` before `function` or a `*` after it allowed): a destructured binding, an `export const expect = …`, a second declarator (`var x, expect = …`), a binding after a
+    `;` on the line, a comment or a non-breaking space between keyword and name, a Unicode escape in the name
+    (`\u0065xpect`), the keyword and the name on two lines, and a `class expect {}`. A head with a syntax error is read
+    by TypeScript's error recovery, which can misplace a binding the same way.
+  - Where the head's parse is not exact and the merge base has no exact reading either (a file holding an HTML string
+    such as `"<!-- x -->"` on both sides), an edited binding that the parse reads is reported, as a moved or edited
+    plain `const expect` already was by the line reader.
+  - A local binding of `require` is not followed: `const { expect } = require("vitest")` is taken as the runner however
+    `require` is bound. Vitest's in-source `import.meta.vitest` is not taken as the runner (a file can assign it), so
+    `const { expect } = import.meta.vitest` added to a compared test file is reported.
   - The match ignores scope: a `const test = cases[0]` in a helper of a file that calls the global `test(` warns, and
-    so does a same-file Vitest `test.extend` rebind.
+    so does a same-file Vitest `test.extend` rebind, and, where the head is read exactly, a `for (const test of cases)`
+    loop and Vitest's `const { expect } = ctx` in a test body (the `({ expect }) =>` parameter is not read). A base
+    binding the change removes still pays for an added one in the same hunk, or, for a plain `const expect` line,
+    anywhere in the file, whatever the scope of either.
   - A runner-module `require` written any other way (a template-literal specifier, a call with more after it such as
     `require("node:assert") || stub`, or a second statement on the line) is still read as a shadow.
   - A binding from a module outside the six (Playwright's `expect` from `@playwright/test`) is not a runner name; the
@@ -2065,6 +2226,45 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
     an `assert`-style helper is not read.
   - A binding added in a file other than the test file: a setup file, a helper module or a shared fixture that binds
     `expect` and is imported by the test is not read.
+  - A binding moved or edited in a file whose merge-base copy has a syntax error, or holds `<!--` or `-->` anywhere
+    (Node reads those as comments in a script, TypeScript's parser does not), is reported: such a base has no exact
+    reading, so nothing is credited. So, where the head has no exact reading, is a named function expression
+    (`x = function expect() {}`) moved to a line of its own: its name binds only inside itself, so its removal accounts
+    for nothing, while the line reader reads the added `function expect` as a binding. So is, there too, a line that
+    only looks like a binding and that the change edits or moves inside a comment, JSX text, a template or a string: its
+    removed copy accounts for nothing and its added copy is read whole by the line reader (which skips string and
+    template text only where the head is read exactly, never a comment or JSX text). Giving that credit back would reopen the hole, since the pull
+    request decides what its head holds. Where the head is read exactly, such a look-alike is no binding at all.
+  - A binding edited over two lines where only the declaration's keyword changes (`let` to `const`, with the name on
+    the next line) is reported where the merge base has no exact reading, and a binding of the same name moved into
+    another form (a `const` into a `class` or a function) is always reported.
+- **Text inside a string (CORE-1350).** Every form skips an opener, a definition or a binding that stands inside a
+  string or template literal of an added line, but only where a reading of the whole head file says so: the
+  TypeScript parser's string and template-literal tokens of a JS/TS test file the test index parsed with no syntax
+  error, and, for a Python test file whose head text is read, a lexer that follows CPython's strings (single, double,
+  triple-quoted, raw, byte, f- and t-strings, replacement fields and their format specifications, a backslash before a
+  field's brace) from the file's first line. A replacement field (`${...}`, `{...}`) is code, so an assertion in it is
+  read, and so is one after a string on the same line. Read whole, so that an assertion spelled inside a string is
+  reported (a false positive at TI17's level): a line whose head text is not the diff's kept text, a JS/TS head with a
+  syntax error, any JS/TS head holding `<!--` or `-->` (Node reads them as comments in a script, a `.ts` or `.cts`
+  file it runs with its types stripped included, where TypeScript does not), a Python head with a carriage return not followed by a line feed (CPython ends a line
+  there), one that declares an encoding other than UTF-8, ASCII or Latin-1 anywhere on its first two lines, however
+  long (under UTF-7 `+ACc-` is a quote), one nested
+  more than 64 strings and fields deep, a removed line (except in the shadow form, which reads the bindings of a head
+  and a merge base read exactly from their parse, and otherwise counts a removed line only where the merge base, read
+  exactly, starts a declaration on it), and every file read from the diff alone (compare-API diff,
+  `pr-number` mode, shallow checkout, a refused or dropped file). These readings follow the languages as written; a
+  runtime or loader that reads a test file another way (a custom import hook, a source transform) is outside them. The diff alone cannot tell whether a hunk starts inside
+  a multi-line string, template or comment, nor a regular expression or JSX text from code, and a guess could hide a
+  real assertion (`` /`/ `` on one line and `expect(x).toBe(x)` on the next), so none is made. One exception keeps
+  CORE-623's case: read from the diff alone, a self-comparison spelled inside a quoted subscript key
+  (`expect(a["expect(b).toBe(b)"]).toBe(c)`) is not read when the key follows a word character, `)` or `]`, its opening
+  quote is the first quote of the line, and it holds none of `` ` ``, `/`, `*`, `\`, `{`, `}`, `$`, `#` or the other
+  quote; it is missed when the line begins inside a string continued with a backslash on an unchanged line above
+  (THREAT-MODEL residual 55). The wildcard form reads every opener on a line, not only the first, so
+  `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing `expect(a).toEqual(6)` is reported, and a removed
+  line counts as replaced when any of its openers has an expected value that is not the wildcard. The cases read with test sources are in `fixtures/test-integrity/TI17-strings/`;
+  the `*-diff-only` fixtures in `fixtures/test-integrity/TI17/` pin the whole read of the diff alone.
 
 ## Python parity
 
@@ -2086,7 +2286,7 @@ must-not-trigger case exist; it does not mean every spelling is seen (see the Py
 | TI10 test script weakened | caught — `package.json` scripts | missed — only `package.json` scripts are read, not `tox.ini` commands or a Makefile |
 | TI11 test step removed from CI | caught — workflow commands | caught — `pytest`, `python -m pytest`, `python -m unittest`, `tox` and `nox` commands in workflows |
 | TI12 module under test mocked | caught — `vi.mock` and `jest.mock` of the module under test | caught — `patch` and `mock.patch` of it, through the Python index |
-| TI13 coverage exclusion | caught — Istanbul, V8 and C8 hints | caught — `block-pragma-*` and `pass-pragma-*` for `# pragma: no cover` |
+| TI13 coverage exclusion | caught — Istanbul, V8, C8 and Node.js (`node:coverage`) hints | caught — `block-pragma-*` and `pass-pragma-*` for `# pragma: no cover` |
 | TI14 Pharn Guard config loosened | caught — the config file | not applicable — it reads the Pharn Guard config, not test code |
 | TI15 test value hard-coded | not emitted since the release after v0.11.0 | not emitted since the release after v0.11.0 |
 | TI16 suppression added | caught — ESLint, TypeScript and Biome comments | caught — `noqa`, `type`, `pylint` and `pyright` comments |
@@ -2489,9 +2689,32 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   `INJECTION_TEXT_UNSCANNED` fails the check when a `-diff` or `binary` attribute (a line the change adds to
   `.gitattributes`, such as `AGENTS.md -diff`, included; [section 1](#1-what-diff-coverage-measures)) or non-text
   content hides its added lines, when an added line holds a NUL character, as UTF-16 text does where a `diff`
-  attribute makes git print it, and when the file is a Git LFS pointer (next entry). For any other file no message
-  says so: a change can hide text in `notes.txt`, or in a file of an agent directory named like an image
-  (`.claude/skills/x/data.png`), and point to it from a line that is scanned. A README or a dot-file without a
+  attribute makes git print it, and when the file is a Git LFS pointer (next entry). Since CORE-1347 any other file
+  an attribute hides is read from its committed copy (see "Other files an attribute hides" in
+  [the prompt-injection check](checks/prompt-injection.md)); still not read is a file whose copy holds a NUL byte in
+  its first 8,000 bytes, or whose extension is a known non-text format and that the merge base already marks binary,
+  with no message: a change can hide text in `notes.dat` that starts with a NUL byte, or in `logo.png` that the base
+  branch's `*.png binary` covers, and point to it from a line that is scanned. A file with a non-text extension is read
+  only when an attribute the change carries hides it: one at `HEAD` marks it, or the path it was renamed from, and the
+  merge base's attributes do not. So a text file named `notes.pdf` that the change marks `-diff`, or renames from a path
+  it marks, is scanned, while a real image, PDF or archive is not read. With no attribute, git's own diff decides, as
+  before CORE-1347: a binary `logo.png` overwritten with text is shown as binary (its old copy is) and is not read or
+  named. Such files have a read budget of their own (200 files, 16 MiB), so they never push a text file out; one the
+  change marks that is past that budget is named as an error, so a change that adds its own `*.png binary` with more
+  than 200 icons fails until the attribute moves to the base branch first. One the change marks that is too large to
+  read is named unless the first 8,000 bytes of its committed copy hold a NUL byte, which a real image's do (32 such
+  files are checked per run; past that, each is named). A real PDF whose first 8,000 bytes hold no NUL byte (about a
+  quarter of them) is a text diff to git when nothing marks it, and so is one the change itself marks `binary`, which
+  this read then scans: its XMP packet can hold a U+FEFF that PI01 flags. Mark `*.pdf binary` in the base branch. When the merge base already marks a text file
+  too large to read, it is a warning, unless more than 200 such files, or 16 MiB of them, pushed it out of the read:
+  then it is an error again, so padding cannot lower it, and neither the mode nor the accept label lowers that error.
+  A change that legitimately touches more than 200 base-marked text files can exempt them in an app policy
+  (`injection.exempt`) or be split. The merge base is the one the run compares with: a branch cut from an old commit
+  whose attributes marked a path gets that path's warning too. These lookups need git 2.40 or later
+  (`git check-attr --source`): on older git no file is lowered to a warning, and every file with a non-text extension
+  that the diff shows as binary is judged by its committed copy (a real PDF with no NUL byte early is then scanned, and
+  one past the read's budget is not named). A name that cannot be
+  given to git safely (a control character, a `..` segment) is named as an error. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
   `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's
@@ -2828,7 +3051,12 @@ What the check does read, and how it judges it:
   dependency is compared by the range its entry holds in a `.yarnrc.yml` at or above the lockfile. A catalog that is not
   one entry a line, or uses YAML the reader does not know (an anchor), makes the file unread; a named catalog with no
   entry that is a spec (a plugin's `options`) is passed over. While a `yarn.lock` the file governs did not change, its
-  entries are not looked up: that lockfile was not read, and may take them from a private registry.
+  entries are not looked up: that lockfile was not read, and may take them from a private registry. A new entry that a
+  `package.json` of the change now uses by `catalog:` in place of the spec it had is judged as that dependency with
+  another spec, not as a new one: its own name is not looked up again, a package an alias in it newly installs is. Where
+  more than one `package.json` moves onto the entry, one that was not a registry range counts. Only an entry of the
+  registries is judged so: an entry off them (git, a URL, a path) is D05 as a new one, since the spec one `package.json`
+  had says nothing of the others that now take it.
 - **A `yarn.lock` is read only as yarn writes it.** Berry is read as YAML and classic line by line. Text that one of the
   yarn versions would read and the check would not show makes the file unread and fails the check. In a berry file that
   is a key on a line of its own, a key or resolution with an escape JSON does not have, a lone carriage return, a value
@@ -2896,12 +3124,20 @@ What the check does read, and how it judges it:
   the list, and an app policy's list replaces the input's, which is the control a pull request cannot move.
 - **D04 compares, it does not resolve.** It needs the lockfile to record the manifest's spec as written
   (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
-  manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, but not
-  of one that names the project as its parent, `root>ms`, which still gives a false D04) or, for poetry and uv, the
-  package name. A lockfile entry (package-lock.json, yarn.lock, pnpm-lock.yaml) whose public registry URL names another package than the entry, or is spelled so that the package cannot be told (`..`, `%65`, `//`), is D04, except one that a URL spec asks for, which the manifest is judged for. package-lock.json
+  manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, and of
+  one `parent>name` whose parent is the name the project's own `package.json` gives it, as pnpm matches it; for
+  `parent@range>name` only when the project's version is plainly in the range, so another range still gives a false D04;
+  a selector with a `>` after a space or `|`, which pnpm reads as part of a range, names no parent. The range of the
+  replaced package, `ms@<2` or `parent>ms@<2`, is not compared with the manifest's spec: such an override counts as if pnpm
+  applied it, and a lockfile it does not match is then refused by pnpm's frozen install, not by D04)
+  or, for poetry and uv, the package name. A lockfile entry (package-lock.json, yarn.lock, pnpm-lock.yaml) whose public registry URL names another package than the entry, or is spelled so that the package cannot be told (`..`, `%65`, `//`), is D04, except one that a URL spec asks for, which the manifest is judged for. package-lock.json
   v1 records no specifiers, so only "the lockfile did not change" is judged there. A lockfile in an ancestor directory
   counts only when it lists the manifest's directory as an importer (package-lock.json v2+, pnpm) or workspace (yarn
-  berry), and then also when the change puts a new lockfile nearer to the manifest; a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. For Python, only a
+  berry), and then also when the change puts a new lockfile nearer to the manifest; a classic `yarn.lock` at a workspace root is not matched to a member's `package.json`. A
+  `package-lock.json` put beside a workspace member while the root `pnpm-lock.yaml` is updated in the same pull request may
+  leave out one D04 the root lockfile would have given. pnpm installs from the root lockfile there, but npm does not: a
+  pnpm workspace is no npm workspace, so `npm install` or `npm ci` run in the member's directory installs from that
+  `package-lock.json`, which the change then put in place without the D04 the root lockfile would have given. For Python, only a
   `poetry.lock` or `uv.lock` beside the `pyproject.toml` counts; requirements files have no lockfile. A lockfile-only
   change fires D04 when a version the merge base had gets another hash, only one of a weaker algorithm, or none (a
   Dependabot-style refresh changes versions and passes), and when a pnpm importer resolves a range or tag to a package of
@@ -3286,6 +3522,18 @@ P02 to P06 read the committed agent settings and MCP files in policy mode. They 
   and untracked files are not read. A form the reader cannot decide (an array of tables or a root inline table
   `mcp_servers`, a multi-line string holding an `mcp_servers` header or key line, invalid TOML) is
   `POLICY_SETTINGS_INVALID` with `not-toml`.
+- **Repositories without Claude Code setup:** P03 and P06 do not fire in a repository with no tracked Claude Code
+  settings file (root or nested) and no tracked Claude Code setup file (such as `CLAUDE.md` or `.claude/hooks/`),
+  unless the diff deletes or renames one or the diff is unavailable. Once any Claude Code setup file is tracked (for
+  example `CLAUDE.md` with no `.claude/settings.json`), or when the diff removes one or is unavailable, P03 and P06
+  judge the root `.claude/settings.json`. A developer running Claude Code locally in a repository with no tracked Claude
+  Code setup files is not covered by P03 or P06 unless the org policy also requires Claude Code setup via `setup.expect`
+  (P01). Any tracked Claude Code file counts, wherever it sits: a vendored or third-party `CLAUDE.md` (for example
+  `vendor/somelib/CLAUDE.md`) or `.claude/` file makes P03 and P06 judge the root `.claude/settings.json` in a
+  Codex-only repository too, which then commits the required deny rules and hooks there. When the agent settings files are not read (PR-number mode, or a diff from the
+  GitHub compare API on a shallow checkout), P03 and P06 at `block` still make `POLICY_SETTINGS_INVALID` an `error` in a
+  repository with no Claude Code file, because the unread files cannot be shown to be absent; run the check on a
+  checkout of the pull request head with full history (`actions/checkout` with `fetch-depth: 0`).
 - **`defaultMode`:** `bypassPermissions` and `auto` are flagged whatever the Claude Code version.
 - **Sandboxing is the boundary.** None of this stops a command from doing what a rule's text did not name.
 
@@ -3316,7 +3564,9 @@ P08 matches the tracked paths of the repository against `setup.forbidden_files`.
   old path), never what changed in the file.
 - **A `file:` policy always blocks.** A lower `protected_paths_mode` or `policy.rules.P11` is named in
   `POLICY_OVERRIDE_IGNORED` and not applied, because the pull request carries the file.
-- **The CLI has no pull request.** It gathers no agent PR facts, so P11 never fires there.
+- **The CLI has no pull request.** Without `--agent-pr` it gathers no agent PR facts, so P11 never fires there. With
+  `--agent-pr` P11 runs under the same path limits as the Action; the declaration does not prove the change was
+  agent-written, and the CLI still has no labels, author or commits.
 - **At most 50 violations are listed.** The rest are counted in the `POLICY_P11` text, which names up to 20 paths.
 - **The base-commit read needs a local diff.** The `file:` policy is read at the base commit only for a diff from the
   local checkout. PR-number mode and the compare API fail closed: an edited policy file then makes the pull request an
@@ -3346,7 +3596,8 @@ What it misses:
   reformats its config can go over the cap. Without such an edit, exclusions the workflow inputs or `.pharn/ci.yml` set
   apply, and a repository whose config already excludes wide paths counts less.
 - **Only agent PRs that identify themselves.** As for P11 (§9): an agent that commits through a person's account with
-  no trailer, label or known login is judged as a person's, and the CLI, which has no pull request, never runs P14.
+  no trailer, label or known login is judged as a person's. The CLI runs P14 only with `--agent-pr` and a policy that
+  sets a cap; without the flag it never runs P14.
 - **An unreadable base copy fails closed only while the file still sets a cap.** When the `file:` policy at the base commit
   cannot be read (PR-number mode, a compare-API diff), a pull request that edits the file and removes every cap is not
   checked, the same gap P11 has for removed protected paths; the pull request still counts as an agent PR.
@@ -3480,7 +3731,9 @@ text guard on what the files declare, not a sandbox. What it misses:
 - **The Action reads only with a local diff.** PR-number mode and a compare-API diff leave every touched file
   uncompared (one violation each), and a file dropped past the caps of the test sources (200 files, 512 KiB each, 16
   MiB in all), as binary or missing on a side it should exist on is uncompared too.
-- **The CLI has no pull request.** It gathers no agent PR facts, so P13 never runs there.
+- **The CLI has no pull request.** Without `--agent-pr` it gathers no agent PR facts, so P13 never runs there. With
+  `--agent-pr` and a local diff it compares the same files as the Action; the declaration does not prove the change
+  was agent-written.
 - **At most 50 violations are listed.** The rest are counted in the `POLICY_P13` text, which names up to 20 paths.
 
 ## Upload to pharn.dev
@@ -3644,13 +3897,14 @@ that added it. What those numbers cannot tell:
   test file, `package.json`, workflow file, test-runner config or Pharn Guard config, so these are reported too, at the
   mode's level (error in mode `block`, warn in mode `warn`): a deleted or renamed-away JS/TS, Python or Go test file
   that git shows as binary is TI01; a modified or renamed JS/TS or Python test file that git shows as binary makes
-  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block` (an added one is named there as a warning); a binary
+  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block`, and since CORE-1347 an added one does too; a binary
   `package.json` is judged by TI10 from its base and head text when both are in the test sources and read as JSON,
   otherwise it is one TI10 finding; a binary workflow file is one TI11 finding; a binary Pharn Guard config that the
   change modifies, renames or deletes is one TI14 finding; a binary test-runner config is judged by TI09 from its
   base and head text, as a text one is. A finding on a binary file has a fixed sentence and no line number, because
   no file text reaches it. The accept label lowers each of them. An agent instruction or Markdown file hidden this way
-  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. Still missed: TI13 in a binary source file,
+  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. TI13 reads a binary source file from its
+  committed copies or fails closed ("A source file git shows as binary", below). Still missed:
   TI08 in a binary `package.json` or pytest config, a modified or added binary test file in a language the index does
   not read (only JS/TS and Python are indexed), snapshot files, and a deleted or renamed binary file that is not a test
   file. Pharn Guard does not read the base branch's copies of these files and does not detect changes to
@@ -3961,8 +4215,10 @@ per side). Every other input is limited by git, Node or GitHub alone.
   counts with the lists it has at the merge base too, and when that version cannot be read the pull request counts as
   an agent PR.
 - **A human co-author is never recorded.** Only trailers of known agents reach the report, as a hint and an address.
-- **The CLI does not set it.** Only the Action gathers pull request facts. On its own the detection changes no verdict,
-  message, comment or exit code; under a policy with protected paths, rule P11 uses it (see Org policy).
+- **The CLI does not set `meta.isAgentPr`.** A CLI report has no `meta`. Without `--agent-pr` the CLI gathers no pull
+  request facts. With `--agent-pr` it treats the change as an agent pull request by a declaration of the caller, and
+  P11, P13 and P14 name that evidence as fixed words. On its own the detection changes no verdict, message, comment or
+  exit code; under a policy with protected paths, rule P11 uses it (see Org policy).
 
 ### The incidents a pull request names (`meta.fixes`)
 

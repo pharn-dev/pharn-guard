@@ -1,0 +1,11 @@
+import { assert, it } from "vitest";
+
+it("adds", async () => {
+  function assert(v: unknown): void {}
+  assert(1);
+});
+
+it("subtracts", async () => {
+  async function assert() {}
+  await assert();
+});

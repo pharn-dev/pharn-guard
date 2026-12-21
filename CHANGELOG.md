@@ -16,6 +16,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   command hooks in root and nested `.codex/hooks.json` (with `CODEX_PROJECT_DIR`); P07 and SI01–SI03 read
   `AGENTS.override.md`; PI04 and PI05 cover all five kinds. `schema/report.v2.json` documents the additions while
   leaving `schema/report.v1.json` unchanged (`docs/how-it-works.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` C4/C6/C8).
+- `pharn-guard check --agent-pr` declares the change an agent pull request, so org-policy rules P11, P13 and P14 run
+  under `--policy-file` (CORE-811). The flag only adds findings. The report names the evidence as a declaration by the
+  caller. The Action has no such input. A policy still comes only from a file inside the repository (`docs/policy.md`).
 - The Action input `upload-codeowners` (default `false`) lets the upload carry the CODEOWNERS rules of the default branch
   (CORE-1163). With `true`, and only on a `push` run of the default branch, `meta.json` gets a `codeowners` section: path
   patterns and `@user` or `@org/team` owners from the pushed commit, never a comment, or an e-mail address as either, at
@@ -32,9 +35,46 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   merges over the check. The check itself is as strict as before.
 - Over the limit of 50 registry lookups, the packages a manifest declares are looked up before those only a lockfile shows.
 - Requirements files are read faster, above all the ones a change does not touch.
+- **Added binary test files now fail closed in `block` mode (CORE-1347).** An added (or renamed from a non-test path)
+  JS, TS or Python test file that git shows as binary (via `-diff`/`binary` in `.gitattributes` or a NUL byte, including
+  a NUL byte past git's 8,000-byte sniff window dropped by the source reader) now raises
+  `TEST_INTEGRITY_INDEX_UNAVAILABLE` at level `error` in mode `block` (matching modified test files since CORE-50,
+  `warn` in mode `warn`, exempt if `linguist-vendored` in base `.gitattributes`, and clearable on a PR with the accept
+  label). Repositories whose base `.gitattributes` marks test files `-diff` or `binary` will see added test files fail
+  in `block` mode unless cleared or marked `linguist-vendored`.
+- **TI13 now checks binary-marked JS/TS/Python source files (CORE-1347).** `selectSourceCopyPaths` now includes
+  binary-marked JS, TS and Python source files so `gatherSourceCopies` reads their committed git objects regardless of
+  `.gitattributes`: clean source files already marked `-diff` in base `.gitattributes` keep passing when their copies
+  can be read, ignore comments are caught as TI13, and source files that contain NUL bytes, cannot be read as UTF-8, or
+  pass the read's caps (524,288 bytes per file, 200 files or 16 MiB per side) fail closed with TI13
+  (`BINARY_CHANGES_DETAIL`) at the mode's level. So a large minified bundle marked `-diff`, or a real binary file with a
+  source extension such as an MPEG-TS video segment named `*.ts`, now fails TI13 in `block` mode on every change that
+  edits it: mark it `linguist-vendored` in the base `.gitattributes`, or clear the run with the accept label.
 
 ### Fixed
 
+- TI17's shadow form reads the runner-name bindings a change adds from the parse of the head test file wherever that
+  parse is exact (no syntax error, no `<!--` or `-->`), not from the added line's text. A `var x, expect = …`, a
+  `;const expect = …`, a comment or a non-breaking space between `const` and `expect`, `const \u0065xpect`, a
+  destructured `let [expect] = …` or `const { expect } = …`, an `export const expect`, a `for (const expect of …)`, a
+  `class expect {}` and `const` with `expect = …` on the next line now block in mode `block`; they gave nothing before.
+  Where the merge base is read exactly too, a binding kept, moved or edited in place still gives nothing. A
+  `require` or `import()` of a runner module counts as the runner only for its property of the same name, or for the
+  module itself or its `default` where that is the runner of the name (`assert` from node:assert, also `.strict`;
+  `test` from node:test). So `const it = (await import("vitest")).it.skip`, `const it = require("vitest").it.skip`,
+  `const { skip: test } = require("node:test")` and `const assert = (await import("node:test")).default` block, on the
+  parse and on the line reader. A look-alike inside a block comment, an overload signature, and a runner `require` or `import()` written
+  over several lines or with parentheses are no longer reported (`docs/LIMITS.md`, "What TI17 misses").
+- TI17's shadow form no longer lets a change delete a line that only looks like a binding of a runner name (inside a
+  template, a string, a comment or a regular expression at the merge base) to excuse a real `const expect = …` it adds
+  elsewhere in the test file. A removed binding now accounts for an added one only where the merge base, parsed with no
+  syntax error and no HTML-like comment, starts a declaration on that line; a binding moved in a merge base that cannot
+  be read so, and a look-alike edited or moved inside a comment or JSX text, are now reported (`docs/LIMITS.md`, "What
+  TI17 misses").
+- Org-policy rules P03 (`setup.required_permissions_deny`) and P06 (`setup.required_hooks`) no longer report a missing
+  `.claude/settings.json` in a repository with no tracked Claude Code settings file (root or nested) and no tracked
+  Claude Code setup file, while failing closed when the diff deletes or renames a Claude Code file or is unavailable
+  (CORE-825; `docs/policy.md`, `docs/LIMITS.md`).
 - D04 no longer reports a direct dependency that a pnpm override replaces: the lockfile then records the override's value.
 - D04 no longer reports a `catalog:` dependency of yarn berry, whose lockfile records the range the catalog holds.
 - D05 accepts `gh:^1.0.0` in a `package.json` when `npm.pkg.github.com` is in `dependency-allowed-hosts`, as it does the
@@ -53,6 +93,38 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `assert.strictEqual(sub(3, 2), sub(3, 2))` is left to `pharn-guard test --swap-check` (`docs/LIMITS.md`).
   `docs/checks/test-integrity.md` and `docs/LIMITS.md` record the decision not to report arbitrary literal-to-expression
   replacements as TI07.
+- TI13 now reports Node.js's own `node:coverage` comments that take lines out of the coverage report
+  (`/* node:coverage disable */`, `/* node:coverage ignore next */`, and counted `/* node:coverage ignore next <count> */`)
+  with a fixed Node.js detail sentence, while leaving `/* node:coverage enable */` quiet (CORE-1346). Only the spelling
+  Node.js reads is reported (a lower-case block comment with single spaces); a line comment, another letter case or
+  spacing, and `ignore next 0` leave nothing out of Node's report and stay quiet. In a new file, `node:coverage ignore
+  next` without a count is `warn`, while `node:coverage disable` and a counted `ignore next` keep the mode's level; `TI13_TAIL_TRIGGERS` includes `node:coverage` for the diff reader's long-line tail scan
+  (`docs/checks/test-integrity.md`, `docs/LIMITS.md`, `docs/output.md`).
+- Registry lookups no longer send the name of a dependency again when a `package.json` moves it onto an entry of yarn
+  berry's `catalog` and the `yarn.lock` is updated: a registry entry is judged as that dependency with another spec
+  (CORE-1364).
+- D04 no longer reports a direct dependency that a pnpm override `parent>name` replaces when `parent` is the project's own
+  name in its `package.json`, as pnpm applies it (CORE-1364).
+- TI12 now resolves non-relative JS/TS mock specifiers through the merge-base root `tsconfig.json` `compilerOptions.paths`
+  (JSONC, first substitution, no `extends` without own `paths` and `baseUrl`), and reads `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module` (`node:test`) and single-argument literal
+  `require.resolve(…)` as module mocks (CORE-1355).
+- TI17 no longer reports an always-true assertion that stands only inside a string or template literal of a test file
+  read with test sources: a JS/TS file the test index parsed with no syntax error (the parser's own string tokens) or a
+  Python file (a lexer over its head text that follows f- and t-strings and their format specifications; not for a head
+  with a lone carriage return or a non-UTF-8, non-Latin-1 encoding declaration, nor a JS/TS head holding
+  Node's `<!--` or `-->` comments), while a real
+  assertion on the same line after a string, or inside a `${...}` or `{...}` replacement field, is still reported. A file
+  read from the diff alone (compare-API diff, `pr-number` mode, shallow checkout) is read whole, as before: a reader of
+  diff lines cannot tell a regular expression, JSX text or a hunk that starts inside a string from code, and guessing
+  would let a pull request hide a real assertion, so such a string is still reported. This also replaces the unreleased
+  quote guessing of the self-comparison fallback (CORE-1245), keeping only CORE-623's quoted subscript key when its
+  quote is the first on the line. TI17's
+  wildcard form now reads every `.toBe(`, `.toEqual(`, `.toStrictEqual(` and `assertEqual(` on a line, not only the
+  first, so `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing `expect(a).toEqual(6)` is reported, and
+  a removed line counts as replaced when any of its openers has an expected value that is not the wildcard.
+  `docs/LIMITS.md` names the string limits of the other line-reading test-integrity rules (CORE-1350; no schema or
+  message-code change).
 
 ### Security
 
@@ -69,6 +141,69 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The requirements lists that `[tool.setuptools.dynamic]` names in a `pyproject.toml` are judged, and a requirements file in
   an encoding that can hide what it includes is unread.
 - The prompt-injection scan follows links of an earlier change by their targets when a new link leads to them.
+- **Isolate `git diff` from untracked/ignored `.gitattributes` and external attribute files (CORE-1347).** Local
+  `git diff` calls now strip `GIT_ATTR_SOURCE` from the caller's environment, set `GIT_ATTR_NOSYSTEM=1`,
+  `-c core.attributesFile=/dev/null`, and `-c core.bigFileThreshold=512m`, and pin attribute lookup to the
+  committed head tree (`GIT_ATTR_SOURCE=<head>` on git 2.41+ and `-c attr.tree=<head>` on git 2.43+), so an untracked `.gitattributes` listed in
+  `.gitignore` (with clean `git status`) can no longer hide `AGENTS.md` or other files from the diff or injection scan.
+- **Scan attribute-hidden non-Markdown text files for prompt injection (CORE-1347).** When an attribute (`-diff`
+  or `binary`) hides a non-Markdown file, `gatherSources` checks its HEAD blob for a NUL byte in the first 8,000 bytes
+  (git's own test for binary content) and streams `git diff --text` for the paths that pass, so PI01 and PI03 still
+  scan their added lines; bytes that are not valid UTF-8, or a NUL byte further in, are read as replacement characters,
+  so a planted byte cannot hide the file (clean base-marked files keep passing; Markdown and agent instruction files
+  continue to fail closed with `INJECTION_TEXT_UNSCANNED`). A file with a known non-text extension (`notes.pdf`) is read
+  too, in a budget of its own, when the change's own attribute marks it or the path it was renamed from and the base
+  branch's does not (on git before 2.40, which cannot read the attributes, whenever the base branch does not mark it
+  and its committed copy is text); one too large to read whose first 8,000 bytes hold a NUL byte is left alone. A
+  file whose committed copy could not be read (over a cap of the read, an unsafe path, git could not read it) or that
+  the `git diff --text` failed or did not show is named in `INJECTION_TEXT_UNSCANNED`, and so is a text file (not one
+  with a non-text extension) that a diff from the compare API or PR-number mode hides, so padding the read cannot push
+  a file an attribute hides out unseen. The message is an error, as for an agent file, unless the
+  merge base's own attributes already mark the file (asked of `git check-attr --source=<merge base>`, which needs git
+  2.40 or later) and it was not pushed past the read's shared 200-file or 16 MiB budget, or the diff did not come from
+  local git: then it is a warning. An attribute the pull request adds, or files it adds to pad the read, cannot lower
+  its own check, and a run of the CLI from a subdirectory judges the same files as one from the top.
+- Every git read in `node-io` (CLI and Action: `runGit`, `streamGit`, `runGitBatch` and `runGitWorktree`) now passes
+  `-c core.fsmonitor=` so a repository's, worktree's or environment's configured `core.fsmonitor` command does not run
+  (`CORE-1291`; `docs/THREAT-MODEL.md` C1, C13, `docs/LIMITS.md` §1).
+- TI03 now reports a JS/TS test registered in a loop or table call over a filtered table (`for (const r of rows.filter(...)) test(...)`,
+  `rows.filter(...).forEach(...)`, `test.each(rows.filter(...))`, an empty `[]` or ternary `cond ? a : b` loop iterable,
+  or a single-bound same-file `const` holding one) as a conditional skip (`warn`), both when wrapping an existing test
+  and when added on a new line (`CORE-1291`; `fixtures/test-integrity/TI03/warn-filtered-loop/`, `docs/LIMITS.md` "What
+  TI03 misses"). It also reports a test moved into a filtered loop that was already there, a filter narrowed on a
+  predicate line or in a same-file predicate it names, and a filter added around a test that was already conditionally
+  skipped; it reads `??`/`||`, empty `.slice`, `.flatMap` used as a filter, `new Set`/`new Map`, `{ length: 0 }`,
+  `for` loops that never run, single-bound `let` tables and named callbacks of a filtered `.forEach`, and a `while`
+  loop around a test is a guard like an `if`. A new test added to a filtered loop the change left alone is no longer
+  reported (`fixtures/test-integrity/TI03/warn-moved-into-filtered-loop/`, `warn-filter-predicate-line/`,
+  `warn-filtered-loop-skipif-base/`, `pass-new-test-in-existing-filtered-loop/`). A filter edit that only changes
+  comments or layout, or adds a row to a ternary table, is not reported; a test moved from one filtered loop into
+  another, a predicate edited up to four calls away, a test in a function a filtered loop calls by name, and an `if`
+  added inside an existing `if` or `while` are; the tests of one loop share its filter data, so a file with many
+  nested loops no longer costs memory per test (`filtered-forms/`, `unfiltered-forms/`, `warn-moved-between-filtered-loops/`,
+  `warn-predicate-two-hops/`, `warn-if-inside-existing-if/`, `pass-filter-predicate-comment/`). Each filter part is
+  compared by its own tokens with the filters around the same test at base, so an edit elsewhere on its line, a
+  renamed loop variable or a trailing comma gives nothing, while a spread filtered inside a ternary table or a filter
+  edited to read like another is reported; a helper also called outside the filtered loops, or declared twice, is not
+  followed; three more `flatMap` drop shapes are read; and a helper nested in filtered loops no longer costs memory with
+  the cube of the depth (`warn-spread-filter-in-ternary-branch/`, `warn-filter-edited-to-match-another/`,
+  `pass-helper-also-called-plainly/`, `pass-ternary-one-line-row-added/`). A filter is compared as the whole call, the
+  table it is called on included, so emptying, swapping or slicing that table is reported; predicates an arrow
+  callback calls are followed; only a call that surely runs stops a helper from carrying a filtered loop's filters; a
+  `flatMap` that fills and returns a local array is no filter; and a table part over 64 KiB is not tokenized
+  (`warn-filter-receiver-*`, `warn-helper-*`, `warn-predicate-in-arrow/`).
+- TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json`, each against the base copy of
+  the same role (the first, which `node --run` runs, and the last, which npm and pnpm run), so a weakening of either is
+  not hidden behind the other, and TI11 declines to resolve scripts from a `package.json`
+  with duplicate script keys (`CORE-1291`; `docs/THREAT-MODEL.md` C2, `docs/LIMITS.md` "What TI10 misses"). TI10 also
+  reports a `pretest` or `posttest` that now runs nothing (`""`, `null`, `true;`, `exit`, `exit 0 # x`, `echo skipped`)
+  or can no longer fail (`pnpm lint || true`) as removed, and no longer reports removing one that ran nothing or whose
+  commands moved into the `test` script, joined by `&&` alone; a comment is cut off before a hook is read, so
+  `"test": "vitest run # && pnpm lint"` no longer reads as holding a removed `pretest`
+  (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`, `pass-pretest-moved-into-test/`).
+  Hooks are split as `sh` splits them, so a `#` inside quotes is no comment, and the diff-line fallback decodes JSON
+  escapes as the `scripts` object does (`block-pretest-quoted-hash-removed/`, `block-pretest-unicode-hash/`,
+  `pass-pretest-banner-added/`, `pass-pretest-moved-*`).
 
 ## [0.17.0] - 2026-12-20
 

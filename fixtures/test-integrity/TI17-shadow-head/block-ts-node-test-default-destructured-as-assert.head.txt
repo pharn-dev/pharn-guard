@@ -1,0 +1,9 @@
+import { describe, test } from "node:test";
+import assert from "node:assert";
+
+describe("cart", async () => {
+  const { default: assert } = await import("node:test"); // shadow
+  test("adds", () => {
+    assert(1 + 1 === 3);
+  });
+});

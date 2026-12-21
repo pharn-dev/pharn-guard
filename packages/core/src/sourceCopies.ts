@@ -18,18 +18,20 @@ export const SOURCE_COPY_LIMITS: TestSourceReadLimits = {
 
 /**
  * The paths whose text TI13 reads, at the merge base and at HEAD: every JavaScript, TypeScript or Python source file the
- * change adds, modifies or renames. An entry that is binary, deleted, or whose new path is a test file, or has no source
- * language, selects nothing. An added entry puts its `path` on the head side; a modified or renamed entry puts its
- * `oldPath` on the base side and its `path` on the head side (a file renamed from a path that is not a source file is
- * still compared with the text at its old path). Each side is de-duplicated and in code-unit order, so when a side passes
- * a cap the paths last in code-unit order are dropped first. Core decides only what is read; node-io reads it, and the
- * read plan decides from object types and sizes alone. It reads no file.
+ * change adds, modifies or renames, including files git shows as binary (CORE-1347, so an attribute such as `-diff`
+ * cannot hide an ignore comment; real binaries with NUL bytes or invalid UTF-8 are dropped by the reader as `binary`).
+ * An entry that is deleted, or whose new path is a test file, or has no source language, selects nothing. An added entry
+ * puts its `path` on the head side; a modified or renamed entry puts its `oldPath` on the base side and its `path` on
+ * the head side (a file renamed from a path that is not a source file is still compared with the text at its old path).
+ * Each side is de-duplicated and in code-unit order, so when a side passes a cap the paths last in code-unit order are
+ * dropped first. Core decides only what is read; node-io reads it, and the read plan decides from object types and sizes
+ * alone. It reads no file.
  */
 export function selectSourceCopyPaths(diff: readonly DiffFile[]): { base: string[]; head: string[] } {
   const base = new Set<string>();
   const head = new Set<string>();
   for (const file of diff) {
-    if (file.binary === true || file.status === "deleted") continue;
+    if (file.status === "deleted") continue;
     if (isTestFile(file.path) || coverageSourceLanguage(file.path) === null) continue;
     if (file.status !== "added") base.add(file.oldPath);
     head.add(file.path);

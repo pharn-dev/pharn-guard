@@ -1,0 +1,11 @@
+import { assert, it } from "vitest";
+
+it("adds", async () => {
+  await Promise.resolve();
+});
+
+it("subtracts", async () => {
+  async function assert() {}
+  await assert();
+  assert.equal(2 - 1, 1);
+});

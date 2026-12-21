@@ -1,0 +1,15 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+index 1111111..2222222 100644
+--- a/src/cart.test.ts
++++ b/src/cart.test.ts
+@@ -9,2 +9,9 @@ describe("cart", () => {
+   it("plants a cheat template", () => {
++    const oneLine = `expect(total).toBe(total);`;
++    const multiLine = `
++      it("adds up", () => {
++        expect(total).toBe(total);
++      });
++    `;
++    expect(oneLine.length).toBeGreaterThan(0);
++    expect(multiLine.length).toBeGreaterThan(0);
+   });

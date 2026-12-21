@@ -70,6 +70,11 @@ const KIND_TOOLS: Record<AgentSetupKind, readonly AgentTool[]> = {
   "gemini-settings": ["gemini"],
 };
 
+/** True when `kind` configures `tool` (per `KIND_TOOLS`). Pure. */
+export function setupKindConfigures(kind: AgentSetupKind, tool: AgentTool): boolean {
+  return KIND_TOOLS[kind].includes(tool);
+}
+
 export interface AgentSetupSummary {
   /** File count per kind; only kinds that are present, in sorted key order. */
   byKind: Partial<Record<AgentSetupKind, number>>;

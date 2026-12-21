@@ -275,9 +275,12 @@ run("CORE-591: kinds kept from the old reading inside quotes", [
   plain("sh -c 'vitest run --exclude lib'", null, "sh -c 'vitest run --exclude dist'"),
 ]);
 
-run("CORE-591: an escaped line feed is a backslash outside quotes on the diff lines only", [
-  { ...plain(["vitest run &&", "cat coverage/lcov.info | coveralls"].join(NL), PIPE), only: "diff lines" },
-  { ...plain(["tsc", "vitest run && cat coverage/lcov.info | coveralls"].join(NL), PIPE), only: "diff lines" },
+// CORE-591 pinned these uploads after an escaped line feed as blocking on the diff lines only, where the escape was read
+// as a backslash. CORE-1291 (fifth review of #447) decodes JSON escapes on the diff lines as the scripts object does,
+// so both readings now keep the pipe exception and neither blocks.
+run("CORE-1291: an escaped line feed is a line feed on the diff lines too", [
+  plain(["vitest run &&", "cat coverage/lcov.info | coveralls"].join(NL), null),
+  plain(["tsc", "vitest run && cat coverage/lcov.info | coveralls"].join(NL), null),
 ]);
 
 run("CORE-591: values that keep today's skip-files, quote and pipe results", [

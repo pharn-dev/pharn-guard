@@ -1,0 +1,8 @@
+const assert = require("node:assert").default;
+import { describe, test } from "node:test";
+
+describe("cart", () => {
+  test("adds", () => {
+    assert.equal(1, 2);
+  });
+});

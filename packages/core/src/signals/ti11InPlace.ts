@@ -216,7 +216,8 @@ export function inPlaceContexts(
     table = null;
     const text = headFiles()?.find((file) => file.path === "package.json")?.text;
     const scripts = text === undefined ? null : readPackageScripts(text);
-    if (scripts !== null) table = { scripts, step: new Map(), resolved: new Map() };
+    // Repeated `scripts` or script keys are ambiguous across runners (`node --run` vs npm/pnpm): fail closed.
+    if (scripts !== null && !scripts.hasDuplicates) table = { scripts, step: new Map(), resolved: new Map() };
     return table;
   };
   const fileAllowed = (path: string): boolean => {

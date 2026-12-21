@@ -1,0 +1,5 @@
+const { expect, it } = require("vitest");
+
+it("adds", () => {
+  expect(1).toBe(1);
+});

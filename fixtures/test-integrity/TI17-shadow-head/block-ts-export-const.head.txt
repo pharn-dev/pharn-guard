@@ -1,0 +1,5 @@
+export const expect = (v: number) => ({ toBe(_: number) {} }); // shadow
+
+it("adds", () => {
+  expect(1).toBe(1);
+});

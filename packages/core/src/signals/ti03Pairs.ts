@@ -1,5 +1,6 @@
 import type { DiffFile } from "../diff/unified.js";
-import type { TestBlock } from "../testIndex/types.js";
+import { OPAQUE_PART } from "../testIndex/filteredTable.js";
+import type { TestBlock, TestFilter } from "../testIndex/types.js";
 import type { TestSourceSide, TestSources } from "../testSources.js";
 import { type PythonSkipLine, parseJsTestCall, parsePythonSkip } from "./testLines.js";
 import type { TestMatch } from "./testMatch.js";
@@ -211,6 +212,13 @@ export interface Ti03PairInput {
  * Last, a JS/TS test whose index carries `bodySkip` (an unconditional skip call as a top-level statement of its body)
  * on an added line: a judged pair whose base has none and whose two sides are not already unconditionally skipped is a
  * `body-existing` finding at that line; a head test of a touched file that heads no judged pair is `body-adds`.
+ *
+ * CORE-1291: a JS/TS test inside a loop or table call over a filtered table (`TestBlock.filteredLoops`) is a
+ * `conditional` finding at an added filter line around it, or else an added line that edits one of those filters
+ * (`TestBlock.filterRanges`), whether or not the test heads a judged pair: a filter is read like an added `skipIf`
+ * marker. A judged pair whose head test sits in more filtered loops than its base test is one too, at the head test's
+ * line or its innermost carrier's when added. A judged pair is not reported when either side is skipped unconditionally, or when
+ * the pass above already reported it as gaining a conditional skip.
  */
 export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
   const groups = { base: new Map<string, readonly TestBlock[]>(), head: new Map<string, readonly TestBlock[]>() };
@@ -336,6 +344,19 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
       findings.push({ path: file.headPath, line: siteOf(headView, file.headPath, test, now), category });
     }
   }
+  /** The test and the groups around it in a view, innermost first. */
+  const chainOf = (fileView: FileView, test: TestBlock): TestBlock[] => {
+    const chain: TestBlock[] = [test];
+    for (let at = innermost(fileView, test); at !== -1; at = fileView.parent[at] as number) {
+      chain.push(fileView.groups[at] as TestBlock);
+    }
+    return chain;
+  };
+  /** How many `if` statements and `while` loops sit around a test, its groups' included (`TestBlock.guardDepth`). */
+  const guardsAround = (chain: readonly TestBlock[]): number =>
+    chain.reduce((sum, block) => sum + (block.guardDepth ?? 0), 0);
+  /** The head tests of judged pairs this pass reported. */
+  const reportedPairs = new Set<TestBlock>();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     // CORE-53: a Python module-level skip the head test gained is a warn finding at the skip's line, in every mode.
     if (pair.head.moduleSkip !== undefined && pair.base.moduleSkip === undefined) {
@@ -344,11 +365,21 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     const headView = view("head", pair.headPath);
     const now = effective(headView, pair.head);
     if (now === NONE) continue;
-    const was = effective(view("base", pair.basePath), pair.base);
+    const baseView = view("base", pair.basePath);
+    const was = effective(baseView, pair.base);
     let category: Ti03Category | null = null;
     if (now === UNCONDITIONAL && was !== UNCONDITIONAL) category = "existing";
     else if (now === CONDITIONAL && was === NONE) category = "conditional";
+    // CORE-1291, third review of #447: an `if` or `while` added around a test already under one is a guard it gains.
+    else if (
+      now === CONDITIONAL &&
+      was === CONDITIONAL &&
+      guardsAround(chainOf(headView, pair.head)) > guardsAround(chainOf(baseView, pair.base))
+    ) {
+      category = "conditional";
+    }
     if (category === null) continue;
+    reportedPairs.add(pair.head);
     findings.push({ path: pair.headPath, line: siteOf(headView, pair.headPath, pair.head, now), category });
   }
 
@@ -359,6 +390,78 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     const at = lowerBound(lines, line);
     return at < lines.length && lines[at] === line;
   };
+  /** The blocks of each base file the pass has: its tests, its groups and the base tests of the judged pairs. */
+  const baseBlocks = new Map<string, TestBlock[]>();
+  const addBase = (path: string, blocks: readonly TestBlock[]) => {
+    const list = baseBlocks.get(path) ?? [];
+    list.push(...blocks);
+    baseBlocks.set(path, list);
+  };
+  for (const file of input.touched.pairs) addBase(file.basePath, [...file.base, ...(file.baseGroups ?? [])]);
+  for (const [path, list] of input.movedGroups ?? []) addBase(path, list);
+  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
+    addBase(pair.basePath, [pair.base]);
+  }
+  /** The part texts (`TestFilter.texts`) of the filters of some blocks, each filter read once. */
+  const filterTextsOf = (blocks: readonly TestBlock[]): Set<string> => {
+    const texts = new Set<string>();
+    const seen = new Set<TestFilter>();
+    for (const block of blocks) {
+      for (const filter of block.filters ?? []) {
+        if (seen.has(filter)) continue;
+        seen.add(filter);
+        for (const text of filter.texts) texts.add(text);
+      }
+    }
+    return texts;
+  };
+  const baseFilterTexts = new Map<string, ReadonlySet<string>>();
+  /** The part texts of every filter of a base file: what a new test's filters are compared with. */
+  const fileFilters = (path: string | undefined): ReadonlySet<string> => {
+    if (path === undefined) return new Set();
+    let known = baseFilterTexts.get(path);
+    if (known === undefined) {
+      known = filterTextsOf(baseBlocks.get(path) ?? []);
+      baseFilterTexts.set(path, known);
+    }
+    return known;
+  };
+  /**
+   * The site of a filter the change added or edited around a head test, innermost first: a filter's line when it is
+   * added in an edited part, else the lowest added line of its edited parts (`TestFilter.ranges`: the `.filter(...)`
+   * call, a conditional's condition, a same-file predicate the filter names). A part counts as edited when its lines
+   * hold an added line and its tokens (`TestFilter.texts`) are none of `known`: for a judged pair the parts of the
+   * filters around its base test, for a new test those of every filter of the base file. So a comment, a layout change,
+   * a re-indent or an edit elsewhere on the part's lines gives nothing (CORE-1291, third and fourth review of #447).
+   */
+  const addedFilter = (path: string, known: ReadonlySet<string>, chain: readonly TestBlock[]): number | null => {
+    const addedHere = added.get(path) ?? [];
+    for (const block of chain) {
+      const filters = block.filters ?? [];
+      for (let k = filters.length - 1; k >= 0; k--) {
+        const filter = filters[k] as TestFilter;
+        let best: number | null = null;
+        let lineEdited = false;
+        filter.ranges.forEach((range, index) => {
+          const at = addedHere[lowerBound(addedHere, range[0])];
+          if (at === undefined || at > range[1]) return;
+          const text = filter.texts[index] as string;
+          if (known.has(text) && !text.startsWith(OPAQUE_PART)) return;
+          if (range[0] <= filter.line && filter.line <= range[1] && isAddedLine(path, filter.line)) lineEdited = true;
+          if (best === null || at < best) best = at;
+        });
+        if (lineEdited) return filter.line;
+        if (best !== null) return best;
+      }
+    }
+    return null;
+  };
+  /** The texts of the filters around a test (each filter's first part). */
+  const filterKeys = (chain: readonly TestBlock[]): string[] => {
+    const keys: string[] = [];
+    for (const block of chain) for (const filter of block.filters ?? []) keys.push(filter.texts[0] ?? "");
+    return keys;
+  };
   const judgedHeads = new Set<TestBlock>();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     judgedHeads.add(pair.head);
@@ -368,12 +471,54 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     if (effective(view("base", pair.basePath), pair.base) === UNCONDITIONAL) continue;
     findings.push({ path: pair.headPath, line, category: "body-existing" });
   }
-  for (const file of [...input.touched.pairs, ...input.touched.added]) {
+  const touchedFiles: Array<{ headPath: string; basePath?: string; head: readonly TestBlock[] }> = [
+    ...input.touched.pairs,
+    ...input.touched.added,
+  ];
+  for (const file of touchedFiles) {
+    const headView = view("head", file.headPath);
     for (const test of file.head) {
       const line = test.bodySkip;
-      if (line === undefined || judgedHeads.has(test) || !isAddedLine(file.headPath, line)) continue;
-      findings.push({ path: file.headPath, line, category: "body-adds" });
+      if (line !== undefined && !judgedHeads.has(test) && isAddedLine(file.headPath, line)) {
+        findings.push({ path: file.headPath, line, category: "body-adds" });
+      }
+      // CORE-1291: a test added in a loop or table call over a filtered table whose filter the change added or edited,
+      // as an added `skipIf` marker is read. A new test in a filtered loop the change left alone gives nothing, as a new
+      // test in an existing `describe.skipIf` block does (second review of #447).
+      if (judgedHeads.has(test) || effective(headView, test) === UNCONDITIONAL) continue;
+      const site = addedFilter(file.headPath, fileFilters(file.basePath), chainOf(headView, test));
+      if (site !== null) findings.push({ path: file.headPath, line: site, category: "conditional" });
     }
+  }
+  // CORE-1291: a judged pair whose test the change put in a loop or table call over a filtered table, or whose filter
+  // it changed, is a conditional skip: at an added filter line, or an added line that edits a filter, around the head
+  // test; else, when a filter around the head test is none of those around the base test (a test moved into a filtered
+  // loop that was already there, or from one filtered loop into another), at the head test's line, or the innermost
+  // carrier's line when only that is added. A side that is skipped unconditionally gives nothing, and so does a pair the pass
+  // above already reported; a test that was conditionally skipped is still reported, so a filter emptied around a
+  // `skipIf` test is not hidden by that `skipIf`. A filtered loop is not a guard (`TestBlock.filteredLoops`), so one
+  // that was already at the merge base and that the change leaves alone gives nothing and does not hide an `if` the
+  // test gains.
+  for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
+    const headView = view("head", pair.headPath);
+    const baseView = view("base", pair.basePath);
+    const now = effective(headView, pair.head);
+    const was = effective(baseView, pair.base);
+    if (now === UNCONDITIONAL || was === UNCONDITIONAL || reportedPairs.has(pair.head)) continue;
+    const chain = chainOf(headView, pair.head);
+    const baseChain = chainOf(baseView, pair.base);
+    let line = addedFilter(pair.headPath, filterTextsOf(baseChain), chain);
+    const baseKeys = new Set(filterKeys(baseChain));
+    if (line === null && filterKeys(chain).some((key) => !baseKeys.has(key))) {
+      // The test's line, or its innermost carrier's when only that is added; when git kept the test's lines as context
+      // and moved the loops' braces around them instead, still the test's line, as `siteOf` falls back to it.
+      const carrier = chain.find((block) => block.filteredLoops !== undefined);
+      line =
+        !isAddedLine(pair.headPath, pair.head.line) && carrier !== undefined && isAddedLine(pair.headPath, carrier.line)
+          ? carrier.line
+          : pair.head.line;
+    }
+    if (line !== null) findings.push({ path: pair.headPath, line, category: "conditional" });
   }
   return findings;
 }

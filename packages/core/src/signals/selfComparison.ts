@@ -1,6 +1,7 @@
 import type { DiffFile, DiffLineText } from "../diff/unified.js";
 import type { SelfComparisonRecord } from "../testIndex/selfComparison.js";
 import { ASSERT_WORD, isBlank, isWordChar, skipBlanks, wordEnd } from "./alwaysTrue.js";
+import { type LineStringSpans, type StringSpan, stringSpanEndAt } from "./stringSpans.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
 
 /**
@@ -633,32 +634,77 @@ const jsValuePairAttempt = pairAttempt("jsts", false);
 const pythonValuePairAttempt = pairAttempt("python", false);
 const pythonIdentityPairAttempt = pairAttempt("python", true);
 
-/** Scans a line for an opener outside quoted strings; true at the first read that is a self-comparison. */
-function openerHit(text: string, opener: string, attempt: (text: string, from: number) => boolean): boolean {
+/**
+ * Characters that may not stand in a quoted key the diff-only reader skips (`insideQuotedKey`): each is what a line
+ * needs to turn a quote that looks like code into text, or text into code (a template's backtick, `${`, `{` of JSX
+ * text, a regular expression's or a comment's `/` and `*`, an escape, the other quote, a Python comment).
+ */
+const KEY_FORBIDDEN = new Set(["`", "/", "*", "\\", "{", "}", "$", "#", "'", '"']);
+
+/** The quote characters of JS/TS and Python. */
+const QUOTES = new Set(["`", "'", '"']);
+
+/**
+ * Whether index `i` of a line read from the diff alone lies inside a quoted subscript key, `x["..."]` or `x['...']`
+ * (after a word character, `)` or `]`), whose opening quote is the first quote of the line and whose text holds none of
+ * `KEY_FORBIDDEN` (CORE-623: an opener inside a string key is not read). The rule needs no string state: a line that starts inside a template, a block comment, a regular
+ * expression or JSX text can only turn such a key into code through one of the forbidden characters. A line that starts
+ * inside a string continued with a backslash on an unchanged line above is the one case it cannot see
+ * (docs/LIMITS.md).
+ */
+function insideQuotedKey(text: string, i: number): boolean {
+  let open = i - 1;
+  while (open >= 0 && text.charAt(open) !== '"' && text.charAt(open) !== "'") open--;
+  if (open < 2 || text.charAt(open - 1) !== "[") return false;
+  // The key's quote must be the first quote of the line: otherwise it may close an earlier string and the next quote
+  // open another, with code between them (`s = "k x["; expect(a).toBe(a); t = "]"`).
+  for (let k = 0; k < open; k++) if (QUOTES.has(text.charAt(k))) return false;
+  const before = text.charAt(open - 2);
+  if (!isWordChar(before) && before !== ")" && before !== "]") return false;
+  const quote = text.charAt(open);
+  const close = text.indexOf(quote, i);
+  if (close === -1 || text.charAt(close + 1) !== "]") return false;
+  for (let k = open + 1; k < close; k++) if (KEY_FORBIDDEN.has(text.charAt(k))) return false;
+  return true;
+}
+
+/**
+ * Scans a line for every opener (nested ones included) outside text; true at the first read that is a
+ * self-comparison. With `spans` (an exact reading of the head file, `stringSpans.ts`), text is the line's string spans.
+ * Without (`undefined`, the diff alone), no quote is guessed at, so an opener in a string is read too (a false
+ * positive, never a hidden assertion), save one inside a quoted subscript key (`insideQuotedKey`).
+ */
+function openerHit(
+  text: string,
+  opener: string,
+  attempt: (text: string, from: number) => boolean,
+  spans: readonly StringSpan[] | undefined,
+  exact: boolean,
+): boolean {
   const length = opener.length;
-  const firstChar = opener.charAt(0);
-  let quote = "";
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charAt(i);
-    if (quote !== "") {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
+  let i = text.indexOf(opener);
+  while (i !== -1) {
+    const spanEnd = exact ? stringSpanEndAt(spans, i) : -1;
+    if (spanEnd !== -1) {
+      i = text.indexOf(opener, spanEnd);
       continue;
     }
-    if (c === '"' || c === "'" || c === "`") {
-      quote = c;
-      continue;
+    if (
+      (i === 0 || !isWordChar(text.charAt(i - 1))) &&
+      (exact || !insideQuotedKey(text, i)) &&
+      attempt(text, i + length)
+    ) {
+      return true;
     }
-    if (c === firstChar && text.startsWith(opener, i) && (i === 0 || !isWordChar(text.charAt(i - 1)))) {
-      if (attempt(text, i + length)) return true;
-    }
+    i = text.indexOf(opener, i + 1);
   }
   return false;
 }
 
-/** `assert E1 == E2` or `assert E1 is E2` opening the line. */
-function pythonAssertHit(text: string): boolean {
+/** `assert E1 == E2` or `assert E1 is E2` opening the line outside string spans. */
+function pythonAssertHit(text: string, spans: readonly StringSpan[] | undefined): boolean {
   const at = skipBlanks(text, 0);
+  if (stringSpanEndAt(spans, at) !== -1) return false;
   const wordAt = at + ASSERT_WORD.length;
   if (!text.startsWith(ASSERT_WORD, at) || !isBlank(text.charAt(wordAt))) return false;
   const first = scanOperand(text, wordAt, "python", STOP_PY_END, true);
@@ -685,20 +731,25 @@ function pythonAssertHit(text: string): boolean {
   return sameOperands(first.raw, second.raw, "python", identity);
 }
 
-function isSelfComparison(entry: DiffLineText, language: Language): boolean {
+function isSelfComparison(
+  entry: DiffLineText,
+  language: Language,
+  spans: readonly StringSpan[] | undefined,
+  exact: boolean,
+): boolean {
   const text = entry.text.length > MAX_LINE ? entry.text.slice(0, MAX_LINE) : entry.text;
   if (language === "jsts") {
     return (
-      openerHit(text, EXPECT_OPEN, jsAttempt) ||
-      JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt)) ||
-      JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt))
+      openerHit(text, EXPECT_OPEN, jsAttempt, spans, exact) ||
+      JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt, spans, exact)) ||
+      JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt, spans, exact))
     );
   }
   return (
-    pythonAssertHit(text) ||
-    openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt) ||
-    openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt) ||
-    openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt)
+    pythonAssertHit(text, spans) ||
+    openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt, spans, exact) ||
+    openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt, spans, exact) ||
+    openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt, spans, exact)
   );
 }
 
@@ -740,10 +791,12 @@ function cut(text: string): string {
  * The lines, ascending and distinct, of the added lines of a test file that compare a value or expression with itself
  * and that no removed line of the same file repeats (white space outside quoted strings aside).
  */
-export function selfComparisonLines(file: DiffFile, language: Language): number[] {
+export function selfComparisonLines(file: DiffFile, language: Language, spans?: LineStringSpans): number[] {
   const candidates: DiffLineText[] = [];
   for (const hunk of file.hunks ?? []) {
-    for (const entry of hunk.added) if (isSelfComparison(entry, language)) candidates.push(entry);
+    for (const entry of hunk.added) {
+      if (isSelfComparison(entry, language, spans?.get(entry.line), spans !== undefined)) candidates.push(entry);
+    }
   }
   if (candidates.length === 0) return [];
 

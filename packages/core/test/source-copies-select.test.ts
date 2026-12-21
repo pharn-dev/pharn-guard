@@ -25,7 +25,7 @@ describe("selectSourceCopyPaths", () => {
     });
   });
 
-  it("selects nothing for a deleted, binary, test or non-source file, or a source file renamed to a test file", () => {
+  it("selects nothing for a deleted, test or non-source file, or a source file renamed to a test file, while selecting binary-marked source files (CORE-1347)", () => {
     const selected = selectSourceCopyPaths([
       entry({ path: "src/gone.ts", status: "deleted" }),
       entry({ path: "src/img.ts", binary: true }),
@@ -33,7 +33,7 @@ describe("selectSourceCopyPaths", () => {
       entry({ path: "README.md" }),
       entry({ path: "src/b.test.ts", oldPath: "src/b.ts", status: "renamed" }),
     ]);
-    expect(selected).toEqual({ base: [], head: [] });
+    expect(selected).toEqual({ base: ["src/img.ts"], head: ["src/img.ts"] });
   });
 
   it("reads a source file renamed from a non-source path at its old path", () => {

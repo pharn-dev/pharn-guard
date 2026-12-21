@@ -1,0 +1,9 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -8,0 +9,4 @@ for (const f of files.filter((x) => x.enabled)) {
++
++  it(`names ${f.name}`, () => {
++    expect(f.name).toMatch(/\.ts$/);
++  });

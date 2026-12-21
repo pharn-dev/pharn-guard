@@ -41,6 +41,7 @@ const EVIDENCE_WORDS: Record<AgentEvidence, string> = {
   "co-author-known-agent": "a known agent's Co-authored-by trailer",
   "co-author-extra-login": "a Co-authored-by trailer of a login the policy lists",
   label: "an agent label",
+  "caller-declared": "a declaration by the caller",
 };
 
 /**

@@ -1,0 +1,21 @@
+import unittest
+
+
+class CartTest(unittest.TestCase):
+    def test_total(self):
+        r = 5
+        a = "self.assertEqual(r, r)"
+        b = 'self.assertIs(r, r)'
+        c = r"assert r == r"
+        d = f"value {r!r:>10} self.assertEqual(r, r)"
+        e = """
+        assert r == r
+        self.assertEqual(r, r)
+        """
+        snippet = '''
+def always_ok(value):
+    return True
+assert always_ok(r)
+'''
+        self.assertTrue(len(a + b + c + d + e + snippet) > 0)
+        self.assertEqual(r, 5)

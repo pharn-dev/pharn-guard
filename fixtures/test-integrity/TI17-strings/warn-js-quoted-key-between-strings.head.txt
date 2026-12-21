@@ -1,0 +1,9 @@
+import { describe, expect, it } from "vitest";
+
+describe("cart", () => {
+  it("adds up", () => {
+    const total = 5;
+    const s = "k x["; expect(total).toBe(total); const t = "]";
+    expect(total).toBe(5);
+  });
+});

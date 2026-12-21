@@ -143,7 +143,7 @@ describe("CORE-426: the docs say what TI13 reads from the source copies", () => 
       rows.some((row) => row.startsWith("| C11 ")),
       "the table has the C11 row",
     ).toBe(true);
-    const ti13Rows = rows.filter((row) => row.includes("TI13"));
+    const ti13Rows = rows.filter((row) => (row.split("|")[2] ?? "").includes("TI13"));
     expect(ti13Rows, "exactly one row of the table names TI13").toHaveLength(1);
     const row = fold(ti13Rows[0] as string).toLowerCase();
     for (const phrase of [

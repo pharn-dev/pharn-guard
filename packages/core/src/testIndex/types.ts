@@ -54,6 +54,20 @@ export interface TestAssertionGuard {
 }
 
 /** One `describe`, `it`, `test` or hook call of a test file. */
+/**
+ * A filtered table around a JS/TS block (CORE-1291): `line` is where TI03 reports it (the `filter` name, the
+ * conditional, the empty literal or the condition of a loop that never runs), and `ranges` are the lines (first and
+ * last, 1-based, inclusive) of the parts whose edit changes what it keeps: the `.filter(...)` call, a conditional's
+ * condition, a branch that is not an array literal with rows and each spread of one that is, and the declarations of
+ * the same-file predicates it names, directly or through each other. `texts` holds each part's tokens (`tokenText`),
+ * at the same index, so TI03 tells an edit of the part from an edit elsewhere on its lines.
+ */
+export interface TestFilter {
+  line: number;
+  ranges: ReadonlyArray<readonly [number, number]>;
+  texts: readonly string[];
+}
+
 export interface TestBlock {
   kind: TestBlockKind;
   name: string;
@@ -72,12 +86,29 @@ export interface TestBlock {
   assertions: TestAssertion[];
   guards: TestAssertionGuard[];
   /**
-   * Present when something between the block and its owner can keep it from being declared: an `if` statement
-   * (`"if"`), or a function that is not a test callback and that nothing in the file calls by name
+   * Present when something between the block and its owner can keep it from being declared: an `if` statement or a
+   * `while` loop (`"if"`), or a function that is not a test callback and that nothing in the file calls by name
    * (`"uncalled-function"`). A loop, a `describe` callback and a helper the file calls are not guards. Absent otherwise.
    * The Python index sets only `"if"`: a def or class under an `if` of its module or test class.
    */
   guarded?: TestGuard;
+  /**
+   * JS/TS only (CORE-1291): the 1-based lines of the `.filter(...)` calls or empty or conditional iterables of the loops
+   * and table calls over a filtered table between the block and its owner, the block's own `.each`/`.for` table
+   * included, outermost first. Kept apart from `guarded`: TI03 reports a filtered table only where one of these lines
+   * is added, so a filtered loop that was already at the merge base never hides an `if` added later. Absent when none.
+   */
+  filteredLoops?: readonly number[];
+  /**
+   * JS/TS only (CORE-1291): the filters of `filteredLoops`, in the same order, each with the line ranges whose edit
+   * changes it (`TestFilter`). Shared between the blocks of one loop, not copied. Absent when `filteredLoops` is.
+   */
+  filters?: readonly TestFilter[];
+  /**
+   * JS/TS only: how many `if` statements and `while` loops sit between the block and its owner, when `guarded` is
+   * `"if"` (CORE-1291, third review of #447: an `if` added inside an existing one is a guard the test gains).
+   */
+  guardDepth?: number;
   /**
    * Present, and `true`, when the block's `.each` or `.for` table is an empty array literal: it declares no test. The
    * Python index sets it for a `parametrize` decorator whose argument values are an empty list or tuple literal.
@@ -124,8 +155,9 @@ export const PYTHON_MOCK_CALLEES = [
 ] as const;
 
 /**
- * A `vi.mock`, `vi.doMock`, `jest.mock` or `jest.doMock` call, or one of the Python mock calls (`patch`,
- * `mock.patch`, `unittest.mock.patch`, `mocker.patch`, their `.object` forms and `monkeypatch.setattr`).
+ * A `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule` or `mock.module`
+ * call, or one of the Python mock calls (`patch`, `mock.patch`, `unittest.mock.patch`, `mocker.patch`, their `.object`
+ * forms and `monkeypatch.setattr`).
  */
 export interface TestModuleMock {
   callee:
@@ -133,6 +165,9 @@ export interface TestModuleMock {
     | "vi.doMock"
     | "jest.mock"
     | "jest.doMock"
+    | "jest.setMock"
+    | "jest.unstable_mockModule"
+    | "mock.module"
     | "patch"
     | "mock.patch"
     | "unittest.mock.patch"
@@ -142,7 +177,10 @@ export interface TestModuleMock {
     | "unittest.mock.patch.object"
     | "mocker.patch.object"
     | "monkeypatch.setattr";
-  /** The module specifier when it is a string literal (or a dynamic import of one), else `null`. For the Python forms, the patch target. */
+  /**
+   * The module specifier when it is a string literal (or a dynamic import or a `resolve` call on `require` of one),
+   * else `null`. For the Python forms, the patch target.
+   */
   specifier: string | null;
   line: number;
 }
