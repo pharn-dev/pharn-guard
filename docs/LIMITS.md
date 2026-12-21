@@ -2152,7 +2152,7 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   - An import rename (`import { expect as check } from "vitest"`) is not followed: the local name `check` is not a
     runner name. A destructured `const { expect } = …` or `let [expect] = …` binding and an `export const expect = …`
     are not read as added bindings either, nor is any added line whose text does not start, after spaces and tabs, with
-    the keyword, one space or tab and the name: a second declarator (`var x, expect = …`), a binding after a `;` on the
+    the keyword, spaces or tabs, then the name (with `async` before `function` or a `*` after it allowed): a second declarator (`var x, expect = …`), a binding after a `;` on the
     line, a comment or a non-breaking space between keyword and name, a Unicode escape in the name (`\u0065xpect`), the
     keyword and the name on two lines, and a `class expect {}`.
   - The match ignores scope: a `const test = cases[0]` in a helper of a file that calls the global `test(` warns, and
@@ -2171,7 +2171,11 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   - A binding moved or edited in a file whose merge-base copy has a syntax error, or holds `<!--` or `-->` anywhere
     (Node reads those as comments in a script, TypeScript's parser does not), is reported: such a base has no exact
     reading, so its removed lines account for nothing. So is a named function expression (`x = function expect() {}`)
-    moved to a line of its own: its name binds only inside itself, so its removal accounts for nothing.
+    moved to a line of its own: its name binds only inside itself, so its removal accounts for nothing. So is a line
+    that only looks like a binding and that the change edits or moves inside a comment, or inside a template or a
+    string in a file whose head copy has no exact reading (a syntax error, `<!--` or `-->`): its removed copy accounts
+    for nothing and its added copy is read whole (the head skips string and template text only, never a comment). Giving
+    that credit back would reopen the hole, since the pull request decides what its head holds.
 - **Text inside a string (CORE-1350).** Every form skips an opener, a definition or a binding that stands inside a
   string or template literal of an added line, but only where a reading of the whole head file says so: the
   TypeScript parser's string and template-literal tokens of a JS/TS test file the test index parsed with no syntax

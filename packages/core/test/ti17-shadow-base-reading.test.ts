@@ -101,8 +101,9 @@ const passes = cases.filter((n) => n.startsWith("pass-"));
 
 describe("TI17's shadow form credits a removed binding only where an exact reading of the base places one", () => {
   it("the fixtures hold must-trigger and must-not-trigger cases", () => {
-    expect(blocks.length).toBeGreaterThanOrEqual(7);
-    expect(passes.length).toBeGreaterThanOrEqual(3);
+    expect(blocks.length + passes.length, "every fixture is a block or a pass case").toBe(cases.length);
+    expect(blocks.length).toBe(7);
+    expect(passes.length).toBe(4);
   });
 
   it.each(blocks)("%s gives one shadow TI17 at the added binding, at the mode's level", (name) => {
