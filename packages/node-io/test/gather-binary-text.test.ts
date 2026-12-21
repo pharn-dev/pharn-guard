@@ -208,31 +208,76 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
     expect(gathered.binaryTextUnreadAtMostWarn ?? []).not.toContain("gen/f200.txt");
   });
 
-  it("reads a file with a non-text extension only when the pull request's own attribute marks it binary", async () => {
+  it("judges a file with a non-text extension by its HEAD copy, unless the merge base already marks it", async () => {
     const { gathered, calls, attrCalls } = await gather(
-      { "notes.pdf": "plain text\n", "logo.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]) },
+      {
+        "notes.pdf": "plain text\n",
+        "old.pdf": "plain text too\n",
+        "logo.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]),
+      },
       { diff: { parsed: [binaryEntry("notes.pdf"), binaryEntry("logo.png"), binaryEntry("old.pdf")] } },
       async function* () {
         yield TEXT_DIFF.replaceAll("notes.txt", "notes.pdf");
       },
+      // The merge base already marked old.pdf; nothing marks the others.
+      (paths) => Object.fromEntries(paths.map((path) => [path, path === "old.pdf" ? "unset" : "unspecified"])),
+    );
+    expect(attrCalls.map((args) => args[3])).toEqual([`--source=${MERGE_BASE_OID}`]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(":(top,literal)notes.pdf");
+    expect(calls[0], "the merge base marked it").not.toContain(":(top,literal)old.pdf");
+    expect(calls[0], "a NUL byte in its first 8,000 bytes").not.toContain(":(top,literal)logo.png");
+    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.pdf"]);
+    expect("binaryTextUnread" in gathered).toBe(false);
+  });
+
+  it("reads a text file renamed to a non-text name, whatever marks its old path", async () => {
+    const renamed = { ...binaryEntry("notes.pdf"), oldPath: "docs/guide.txt", status: "renamed" as const };
+    const { gathered, calls } = await gather(
+      { "notes.pdf": "plain text\n" },
+      { diff: { parsed: [renamed] } },
+      async function* () {
+        yield TEXT_DIFF.replaceAll("notes.txt", "notes.pdf");
+      },
+      (paths) => Object.fromEntries(paths.map((path) => [path, "unspecified"])),
+    );
+    expect(calls[0]).toContain(":(top,literal)notes.pdf");
+    expect(calls[0]).toContain(":(top,literal)docs/guide.txt");
+    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.pdf"]);
+  });
+
+  it("names a non-text file whose path git cannot be given safely, at its full severity", async () => {
+    const { gathered, calls } = await gather(
+      {},
+      { diff: { parsed: [binaryEntry("a\tb.pdf")] } },
+      undefined,
+      () => ({}),
+    );
+    expect(calls).toEqual([]);
+    expect(gathered.binaryTextUnread).toEqual(["a\tb.pdf"]);
+    expect("binaryTextUnreadAtMostWarn" in gathered).toBe(false);
+  });
+
+  it("names a non-text file too large to read only when an attribute at HEAD marks it or its old path", async () => {
+    const big = `${"x".repeat(80)}\n`.repeat(7000);
+    const renamed = { ...binaryEntry("moved.pdf"), oldPath: "docs/guide.txt", status: "renamed" as const };
+    const { gathered, attrCalls } = await gather(
+      { "marked.pdf": big, "photo.png": big, "moved.pdf": big },
+      { diff: { parsed: [binaryEntry("marked.pdf"), binaryEntry("photo.png"), renamed] } },
+      undefined,
       (paths, source) =>
         Object.fromEntries(
           paths.map((path) => [
             path,
-            // HEAD marks both PDFs; the merge base already marked old.pdf; nothing marks the PNG.
-            path.endsWith(".pdf") && (source === `--source=${HEAD_OID}` || path === "old.pdf")
+            source === `--source=${HEAD_OID}` && (path === "marked.pdf" || path === "docs/guide.txt")
               ? "unset"
               : "unspecified",
           ]),
         ),
     );
-    expect(attrCalls.map((args) => args[3]).sort()).toEqual([`--source=${HEAD_OID}`, `--source=${MERGE_BASE_OID}`]);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain(":(top,literal)notes.pdf");
-    expect(calls[0]).not.toContain(":(top,literal)old.pdf");
-    expect(calls[0]).not.toContain(":(top,literal)logo.png");
-    expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.pdf"]);
-    expect("binaryTextUnread" in gathered).toBe(false);
+    expect(attrCalls.map((args) => args[3])).toContain(`--source=${HEAD_OID}`);
+    expect(gathered.binaryTextUnread).toEqual(["marked.pdf", "moved.pdf"]);
+    expect("binaryTextUnreadAtMostWarn" in gathered).toBe(false);
   });
 
   it("asks git check-attr about paths from the top of the repository when git runs in a subdirectory", async () => {

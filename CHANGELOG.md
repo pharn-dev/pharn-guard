@@ -87,8 +87,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   (git's own test for binary content) and streams `git diff --text` for the paths that pass, so PI01 and PI03 still
   scan their added lines; bytes that are not valid UTF-8, or a NUL byte further in, are read as replacement characters,
   so a planted byte cannot hide the file (clean base-marked files keep passing; Markdown and agent instruction files
-  continue to fail closed with `INJECTION_TEXT_UNSCANNED`). A file with a known non-text extension (`notes.pdf`) is read
-  too when the change's own attribute marks it and the base branch's does not. Such a file whose committed copy could
+  continue to fail closed with `INJECTION_TEXT_UNSCANNED`). A file with a known non-text extension (`notes.pdf`) is judged
+  by its committed copy the same way, unless the base branch's attributes already mark it, so a text file with such a
+  name, renamed to it or replacing a real one is scanned. Such a file whose committed copy could
   not be read (over a cap of the read, an unsafe path, git could not read it), that the `git diff --text` failed or did
   not show, or that a diff from the compare API or PR-number mode hides is named in `INJECTION_TEXT_UNSCANNED`, so
   padding the read cannot push a planted file out unseen. The message is an error, as for an agent file, unless the

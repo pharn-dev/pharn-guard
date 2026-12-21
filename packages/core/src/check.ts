@@ -313,7 +313,7 @@ export interface CheckInput {
    * Non-Markdown text files that an attribute marked binary in the diff (`selectBinaryInjectionPaths`), each with its
    * added lines read by the adapters through `git diff --text` (`readBinaryTextChunks`) after verifying the HEAD copy
    * holds no NUL byte in its first 8,000 bytes (text that is not valid UTF-8 is read with replacement characters); a
-   * file with a known non-text extension only when an attribute at `HEAD` marks it and the merge base's does not. Absent means none were read
+   * file with a known non-text extension too, unless the merge base's attributes already mark it. Absent means none were read
    * (diff-only callers or no verified binary-marked text files).
    */
   binaryText?: readonly DiffFile[] | undefined;

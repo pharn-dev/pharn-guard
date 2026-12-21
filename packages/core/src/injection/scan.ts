@@ -388,9 +388,9 @@ export function selectBinaryInjectionPaths(diff: readonly DiffFile[]): string[] 
 
 /**
  * The binary-shown diff entries `selectBinaryInjectionPaths` skips only for a known non-text extension. The adapters
- * read one of them too when an attribute at `HEAD` marks it binary and the merge base's attributes do not, so a
- * pull request cannot hide text by naming a file `notes.pdf` and marking it `-diff` (CORE-1347). Distinct and sorted
- * in code-unit order.
+ * judge each by its committed copy at `HEAD`, as git judges a file with no attribute, and read it when it is text,
+ * unless the merge base's attributes already mark it: a pull request cannot hide text by naming a file `notes.pdf` and
+ * marking it, or the path it renames it from, `-diff` (CORE-1347). Distinct and sorted in code-unit order.
  */
 export function selectNonTextBinaryPaths(diff: readonly DiffFile[]): string[] {
   return binaryInjectionPaths(diff, true);

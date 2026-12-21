@@ -122,9 +122,11 @@ that the diff shows as binary is read from its committed copy at `HEAD`: when th
 `git diff --text` of those paths, and PI01 and PI03 scan them. Bytes that are not valid UTF-8 are read as replacement
 characters, so one stray byte does not hide the rest. A copy with a NUL byte where git looks is binary by its content and
 is not named. A file whose extension is a known non-text format (images, fonts, audio, video, archives, office documents)
-is read only when an attribute at `HEAD` marks it binary and the merge base's attributes do not, so `notes.pdf` with a
-`-diff` line the change adds is scanned, and an image the repository already marks, or that git shows as binary by its
-content, is not read.
+is judged the same way by its committed copy, unless the merge base's attributes already mark it: `notes.pdf` that
+holds text is scanned whether the change marks it, renames a text file to that name or replaces a real PDF with text,
+while an image the repository already marks, or that git shows as binary by its content, is not read. Such a file too
+large to read is named only when an attribute at `HEAD` marks it or the path it was renamed from, and one whose name
+cannot be given to git safely is always named.
 
 A file whose copy could not be read for another reason (over 512 KiB, past 200 files or 16 MiB in all, an unsafe path,
 git could not read it) or that the second diff did not show, and every such file when that diff failed, is named in

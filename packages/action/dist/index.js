@@ -62031,37 +62031,49 @@ async function gatherBinaryText(deps, options) {
   }
   const resolved = await revisions.resolve();
   const commits = "unresolved" in resolved ? void 0 : resolved;
-  const baseMarked = /* @__PURE__ */ new Set();
-  const selected = [...textual];
-  if (nonText.length > 0 && commits !== void 0) {
-    const [atHead, atBase] = await Promise.all([
-      markedBinaryAt(deps, options, commits.head, nonText),
-      markedBinaryAt(deps, options, commits.mergeBase, nonText)
-    ]);
-    for (const path of atBase) baseMarked.add(path);
-    selected.push(...atHead.filter((path) => !baseMarked.has(path)));
-    selected.sort(byCodeUnit);
-  }
-  if (selected.length === 0) return {};
+  const unsafeNonText = nonText.filter((path) => isUnsafeTestSourcePath(path));
+  const safeNonText = nonText.filter((path) => !isUnsafeTestSourcePath(path));
+  const nonTextBaseMarked = commits === void 0 || safeNonText.length === 0 ? /* @__PURE__ */ new Set() : new Set(await markedBinaryAt(deps, options, commits.mergeBase, safeNonText));
+  const nonTextRead = safeNonText.filter((path) => !nonTextBaseMarked.has(path));
+  const selected = [...textual, ...nonTextRead];
+  if (selected.length === 0 && unsafeNonText.length === 0) return {};
   const budgetDropped = /* @__PURE__ */ new Set();
   const unreadOf = async (paths) => {
-    const sorted = [...new Set(paths)].sort(byCodeUnit);
+    const sorted = [.../* @__PURE__ */ new Set([...paths, ...unsafeNonText])].sort(byCodeUnit);
     if (sorted.length === 0) return {};
     const candidates = sorted.filter((path) => !budgetDropped.has(path));
     const marked = commits === void 0 || candidates.length === 0 ? [] : await markedBinaryAt(deps, options, commits.mergeBase, candidates);
     return { unread: sorted, ...marked.length === 0 ? {} : { unreadAtMostWarn: marked } };
   };
+  if (selected.length === 0) return unreadOf([]);
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
     select: () => ({ base: [], head: selected }),
     decode: gitTextOrNull
   });
-  if ("unavailable" in sources.head) return unreadOf(selected);
+  if ("unavailable" in sources.head) return unreadOf(textual);
   for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
+  const nonTextSet = new Set(nonTextRead);
+  const nonTextUnreadable = sources.head.dropped.filter((drop) => nonTextSet.has(drop.path) && drop.reason !== "binary").map((drop) => drop.path);
+  const nonTextNamed = /* @__PURE__ */ new Set();
+  if (nonTextUnreadable.length > 0 && commits !== void 0) {
+    const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
+    const asked = nonTextUnreadable.flatMap((path) => {
+      const old = oldPathOf.get(path);
+      return old === void 0 || old === path ? [path] : [path, old];
+    });
+    const atHead = new Set(await markedBinaryAt(deps, options, commits.head, asked));
+    for (const path of nonTextUnreadable) {
+      const old = oldPathOf.get(path);
+      if (atHead.has(path) || old !== void 0 && atHead.has(old)) nonTextNamed.add(path);
+    }
+  }
   const verified = new Set(sources.head.files.map((file) => file.path));
   const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
-  const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
+  const notVerified = selected.filter(
+    (path) => !verified.has(path) && !binary.has(path) && (!nonTextSet.has(path) || nonTextNamed.has(path))
+  );
   const diffPaths = /* @__PURE__ */ new Set();
   for (const file of diff.parsed) {
     if (file.status === "deleted" || !verified.has(file.path)) continue;
@@ -62117,7 +62129,7 @@ async function markedBinaryAt(deps, options, commit, paths) {
     return [...marked].sort(byCodeUnit);
   } catch (err) {
     options.log(
-      `pharn-guard: could not read the committed attributes (${firstLine(err)}), so no binary-marked file is named only as a warning`
+      `pharn-guard: could not read the committed attributes (${firstLine(err)}): no unread binary-marked file is lowered to a warning, a file with a non-text extension is judged by its content alone, and one too large to read is not named`
     );
     return [];
   }
