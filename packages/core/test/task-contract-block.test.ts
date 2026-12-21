@@ -76,7 +76,7 @@ describe("the task contract block", () => {
     for (const code of [0xad, 0x200b, 0x202e, 0xfe0f, 0xfeff]) {
       const char = String.fromCodePoint(code);
       expect(outcomeOf(WHOLE.replace("An expired", `An${char} expired`))).toBe("hidden-text");
-      expect(outcomeOf(REFERENCE.replace("{", `${char}{`))).toBe("hidden-text");
+      expect(outcomeOf(REFERENCE.replace("\n", `\n${char}`))).toBe("hidden-text");
     }
   });
 
@@ -84,6 +84,42 @@ describe("the task contract block", () => {
     const text = WHOLE.replace("An expired token", "A \\\\u0065 path");
     expect(outcomeOf(text)).toBe("used");
     expect(outcomeOf(WHOLE.replace('"id": "AC1"', `"id":${" ".repeat(40)}"AC1"`))).toBe("used");
+  });
+
+  it("refuses a long gap of any white space, and takes one of 40", () => {
+    // No-break, em, figure, thin and ideographic space, and the Braille blank.
+    for (const code of [0x20, 0xa0, 0x2003, 0x2007, 0x2009, 0x3000, 0x2800]) {
+      const gap = (n: number) => WHOLE.replace("An expired", `An${String.fromCodePoint(code).repeat(n)}expired`);
+      expect(outcomeOf(gap(40))).toBe("used");
+      expect(outcomeOf(gap(41))).toBe("hidden-text");
+    }
+  });
+
+  // GitHub drops the rest of a description below about 256 nested elements: seen on 2026-12-21 with 260 quotes.
+  it.each<[string, string]>([
+    ["quotes", `${"> ".repeat(260)}x`],
+    ["quotes without spaces", `${">".repeat(260)}x`],
+    ["lists", `${"- ".repeat(130)}x`],
+    ["lists over lines", Array.from({ length: 130 }, (_, i) => `${"  ".repeat(i)}- x`).join("\n")],
+    ["HTML", `${"<div>".repeat(260)}${"</div>".repeat(260)}`],
+    ["inline tags", `x ${"<b>".repeat(260)}y${"</b>".repeat(260)}`],
+    ["tags of no element", "x <foo> ".repeat(260)],
+    ["emphasis", `${"*a ".repeat(260)}${"b* ".repeat(260)}`],
+    ["emphasis over empty bullets", "*a *b *c\n+ \n".repeat(90)],
+  ])("refuses a block under deep nesting: %s", (_name, above) => {
+    expect(outcomeOf(`${above}\n\n${REFERENCE}`)).toBe("not-visible");
+  });
+
+  it("is not put off by ordinary amounts of the same", () => {
+    const bullets = Array.from({ length: 300 }, (_, i) => `- **Bold ${i}** and _some_ \`code\``).join("\n");
+    const nested = "- a\n  - b\n    - c\n      - d\n\n> > quoted";
+    const html = "<table>\n<tr><td>a</td><td><b>b</b></td></tr>\n</table>\n\n".repeat(60);
+    for (const above of [bullets, nested, html]) expect(outcomeOf(`${above}\n\n${REFERENCE}`)).toBe("used");
+  });
+
+  it("refuses a block under a byte order mark, which GitHub reads past", () => {
+    const mark = String.fromCodePoint(0xfeff);
+    expect(outcomeOf(`${mark}~~~\n~~~\n<details>\n~~~\n\n${REFERENCE}`)).toBe("not-visible");
   });
 
   it("reads white space as HTML and Markdown do: a no-break space ends no HTML block and closes no tag", () => {

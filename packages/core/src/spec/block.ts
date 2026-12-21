@@ -5,51 +5,92 @@ import { TASK_CONTRACT_MAX_BYTES, type TaskContractDocument, type TaskContractPr
 /**
  * Finds the task contract block in a pull request description: one fenced code block whose opening line is exactly three
  * backticks and `pharn-task-contract`. A reviewer has to be able to see what is read, and the author writes the whole
- * description, so this is not a Markdown parser but a scan that refuses whenever the text above the block could hide it
- * or change what it is on GitHub. A refusal costs the author one edit (the block goes first, where nothing is above it);
- * a wrong guess would let a folded block pass for one a reviewer saw.
+ * description, so this is not a Markdown parser. It believes only what cannot be misread, which starts at the first
+ * column: a code fence, an HTML comment and a raw HTML block there are GitHub's too, whatever stands above them. All other
+ * text is read as if every tag in it were real, and a tag that could fold, hide or swallow what follows refuses the block.
+ * A refusal costs the author one edit (the block goes first, where nothing is above it); a wrong guess would let a folded
+ * block pass for one a reviewer saw.
  */
 
 /** A longer description is refused unread; GitHub's own limit is 65,536 characters. */
 const MAX_DESCRIPTION_UNITS = 262_144;
-/** The longest run of spaces and tabs in a block: a longer one can push text out of a reviewer's view. */
-const MAX_BLANK_RUN = 40;
+/** The longest run of white space in a line of a block: a longer one can push text out of a reviewer's view. */
+const LONG_GAP = /[^\S\n\r]{41}/u;
+/** White space that `\s` does not know: the Braille blank. */
+const BRAILLE_BLANK = /\u2800/g;
+
+/**
+ * GitHub drops the rest of a description below about 256 nested elements. Each limit is far over an ordinary description,
+ * and together they stay under that (an emphasis takes two marks, and a list is two elements a level).
+ */
+const MAX_RAW_DEPTH = 30;
+const MAX_TEXT_TAGS = 50;
+const MAX_CONTAINERS = 30;
+const MAX_EMPHASIS_MARKS = 200;
 
 const OPENING = /^```pharn-task-contract *$/;
 const CLOSING = /^``` *$/;
+/** A fence with the block's name that is no block: indented, in a list or a quote, of other marks or in another case. */
+const LOOKALIKE = /^[ \t>*+\-0-9.)]*(?:`{3,}|~{3,})[ \t]*pharn-task-contract\b/i;
 const BLANK = /^[ \t]*$/;
-/** An opening code fence: at most 3 spaces, 3 or more backticks (none in the info string) or tildes. */
-const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})/;
-const LINE_COMMENT = /^ {0,3}<!--/;
+/** A fence indented by 1 to 3 spaces: at the top level or in a list, which end at different lines. */
+const INDENTED_FENCE = /^( {1,3})(`{3,}(?=[^`]*$)|~{3,})/;
+/** A code fence at the first column: 3 or more backticks (none in the info string) or tildes. */
+const FENCE = /^(`{3,}(?=[^`]*$)|~{3,})/;
+/** A line that can begin a raw HTML block, which lasts to the next blank line. */
 const LINE_TAG = /^ {0,3}<\/?[A-Za-z]/;
-
 /** Elements that begin a raw HTML block on any line, also inside a paragraph (CommonMark's sixth kind), that we allow. */
 const BLOCK_TAG =
-  /^ {0,3}<\/?(?:blockquote|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[ \t>]|\/>|$)/i;
+  /^<\/?(?:blockquote|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[ \t>]|\/>|$)/i;
 
-const VOID = new Set(["area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+const names = (list: string): ReadonlySet<string> => new Set(list.split(" "));
 
-/** Elements that can fold, hide or swallow what follows them. `details` is read in a raw HTML block only. */
-const HIDING = new Set(
-  (
-    "applet audio canvas datalist details dialog embed frame frameset head iframe input link math meta noembed " +
-    "noframes noscript object optgroup option plaintext pre script select style svg template textarea title video xmp"
-  ).split(" "),
+/** Inline elements that only change how text looks. In text each has to be closed again, by a tag that surely is one. */
+const INLINE = names(
+  "a abbr b big cite code del dfn em i ins kbd mark q s samp small span strike strong sub sup time tt u var",
+);
+const VOID = names("br hr img source wbr");
+/** Block elements for a raw HTML block, where the tags are certain and have to nest. */
+const RAW = names(
+  "blockquote caption center dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 li ol p picture summary table " +
+    "tbody td tfoot th thead tr ul",
+);
+/**
+ * Every other name of an HTML element, old ones too: each can hide, fold or swallow text, or change what a later tag does.
+ * A name in none of these lists is no element (`Promise<string>`, `<version>`): GitHub drops the tag and shows the rest.
+ */
+const OTHER_ELEMENTS = names(
+  "acronym address applet area article aside audio base basefont bdi bdo bgsound blink body button canvas col colgroup " +
+    "data datalist dialog dir embed fieldset font footer form frame frameset head header hgroup html iframe image input " +
+    "isindex keygen label legend link listing main map marquee math menu menuitem meta meter multicol nav nextid noembed nobr " +
+    "noframes noscript object optgroup option output param plaintext portal pre progress rb rbc rp rt rtc ruby script " +
+    "search section select selectedcontent shadow slot spacer style svg template textarea title track video xmp",
 );
 
 /** A tag as CommonMark spells one, with attribute values that hold no `<`, `>` or backtick, on one line. */
 const TAG =
   /<([A-Za-z][A-Za-z0-9-]*)(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"<>`]*"|'[^'<>`]*'|[^\s"'=<>`]+))?)*[ \t]*\/?>/y;
 const CLOSING_TAG = /<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>/y;
-const TAG_NAME = /<\/?([A-Za-z][^\s/<>`]*)/y;
-/** `<https://…>`: a link in text, and in raw HTML an unknown tag; a quote in it could open an attribute value there. */
+/** The name after `<` or `</`, as far as it can be an element's. */
+const TAG_NAME = /<(\/?)([A-Za-z][A-Za-z0-9-]*)/y;
+/** An attribute that can hide an element. */
+const HIDING_ATTRIBUTE = /[ \t](?:hidden|style|popover|inert|class)\b/i;
+/** `<https://…>` or `<name@host>`: a link in text, and in raw HTML an unknown tag. */
 const AUTOLINK = /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>`"']*|[\w.+-]+@[\w.-]+)>/y;
+/** A comment that is one everywhere: whole on its line, and with nothing in it that ends it early or makes it text. */
+const PLAIN_COMMENT = /<!--(?!-?>)(?:(?!--)[^<>])*-->/y;
+
+/** A comment on one line of raw HTML, which a browser ends at the first `-->` or `--!>`. */
+const RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>).)*-->/y;
 
 /**
- * Text that can make a backtick mean something else than a code span's edge (an escape, a link target or label, a bare
- * URL, a table cell, a formula). A paragraph that holds any of it proves nothing about what its code spans cover.
+ * Text that can make a backtick mean something else than a code span's edge: an escape, a formula, a table cell, or a link
+ * target, link label or bare URL that holds the backtick itself.
  */
-const SPAN_BREAKER = /[\\$|]|\]\(|\]\[|:\/\/|www\.|mailto:|xmpp:/i;
+const SPAN_BREAKER =
+  /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])|\[\^(?![^\]`]*\])|(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*`/i;
+/** An emphasis mark; a `_` inside a word is none. */
+const EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
 
 const matchAt = (pattern: RegExp, text: string, at: number): RegExpExecArray | null => {
   pattern.lastIndex = at;
@@ -85,151 +126,185 @@ function maskCodeSpans(line: string): string | null {
   return out + line.slice(from);
 }
 
-interface Paragraph {
-  /** Every backtick run pairs on its own line. */
-  paired: boolean;
-  /** `paired`, and nothing in the paragraph can change what a backtick means. */
-  certain: boolean;
+interface TextLine {
+  /** The line as its tags are to be read: code spans that are certain are blanked. */
+  text: string;
+  /** No backtick and nothing else in the paragraph can turn a tag into text, so a closing tag here is one. */
+  plain: boolean;
 }
 
-/** The paragraph of each line: a run of lines that are neither blank nor a fence, so never less than GitHub's own. */
-function paragraphs(lines: readonly string[], masked: readonly (string | null)[]): Paragraph[] {
-  const out: Paragraph[] = [];
-  let current: Paragraph = { paired: true, certain: true };
-  for (const [i, line] of lines.entries()) {
-    if (BLANK.test(line) || FENCE.test(line)) {
-      out.push({ paired: true, certain: true });
-      current = { paired: true, certain: true };
-      continue;
+/**
+ * The lines as text. In a run of non-blank lines (never less than a paragraph of GitHub's) whose code spans are certain,
+ * the spans are blanked: every backtick run pairs on its own line, no text can take a backtick away, and nothing outside
+ * the spans could be a tag, whose attributes would. Any other run stays as it is, spans included.
+ */
+function textLines(lines: readonly string[]): TextLine[] {
+  const out: TextLine[] = [];
+  for (let i = 0; i < lines.length; ) {
+    let end = i;
+    const masked: string[] = [];
+    let certain = true;
+    let plain = true;
+    while (end < lines.length && !BLANK.test(lines[end] as string)) {
+      const line = lines[end] as string;
+      const mask = maskCodeSpans(line);
+      const broken = SPAN_BREAKER.test(line);
+      if (mask === null || broken || /<[A-Za-z/!?]/.test(mask)) certain = false;
+      if (broken || line.includes("`")) plain = false;
+      masked.push(mask ?? line);
+      end++;
     }
-    if (masked[i] === null) current.paired = false;
-    if (!current.paired || SPAN_BREAKER.test(line)) current.certain = false;
-    out.push(current);
+    for (let k = i; k < end; k++) {
+      out.push({ text: (certain ? masked[k - i] : lines[k]) as string, plain });
+    }
+    if (end < lines.length) out.push({ text: lines[end] as string, plain: true });
+    i = end + 1;
   }
   return out;
 }
 
-const indentOf = (line: string): number => (/^ */.exec(line) as RegExpExecArray)[0].length;
+/**
+ * The end of `</name>` when an element opened before `from` holds only simple text and images up to it on its line, so
+ * that GitHub reads both tags or neither; else null.
+ */
+function simplePairEnd(line: string, from: number, name: string): number | null {
+  const at = line.indexOf("</", from);
+  if (at === -1) return null;
+  const closing = matchAt(CLOSING_TAG, line, at);
+  if (closing === null || (closing[1] as string).toLowerCase() !== name) return null;
+  const between = line.slice(from, at).replace(/<(?:img|br|wbr)(?:[ \t][^<>`]*)?>/gi, "");
+  return /[<>`]/.test(between) || SPAN_BREAKER.test(between) ? null : at + closing[0].length;
+}
+
+/** The most lists and quotes a line can stand in, from what is left of its text. */
+function containersOf(line: string): number {
+  const prefix = (/^[ \t>*+\-0-9.)]*/.exec(line) as RegExpExecArray)[0];
+  const spaces = prefix.replace(/[^ ]/g, "").length + 4 * prefix.replace(/[^\t]/g, "").length;
+  return prefix.replace(/[^>]/g, "").length + (prefix.match(/[-+*.)][ \t]/g)?.length ?? 0) + spaces / 2;
+}
 
 type State =
   | { kind: "text" }
-  | { kind: "fence"; char: string; length: number; indent: number }
-  | { kind: "comment"; indent: number }
-  /** A raw HTML block, up to the next blank line. `certain`: GitHub reads it as one too, whatever stands above. */
-  | { kind: "html"; indent: number; certain: boolean; opened: number };
+  | { kind: "fence"; char: string; length: number }
+  | { kind: "comment" }
+  /** A raw HTML block that began at the first column. */
+  | { kind: "raw" };
 
 /** What the text above a block can still do to it. */
 class Above {
   /** Something above could hide the block, or we cannot tell. */
   unclear = false;
-  readonly open: string[] = [];
+  /** The open elements of raw HTML blocks, which have to nest. */
+  private readonly raw: string[] = [];
+  /** The inline elements opened in text and not closed yet, innermost last, each with the number of its line. */
+  private readonly inline: { name: string; line: number }[] = [];
+  /** Tags GitHub may leave open one inside the other. */
+  private textTags = 0;
+  private emphasisMarks = 0;
 
-  /** Reads the rest of a line that is raw HTML: every tag is real, and `openedHere` is the stack when the block began. */
-  readRaw(line: string, from: number, closes: (depth: number) => boolean): void {
-    for (let i = line.indexOf("<", from); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
-      if (line.startsWith("<!--", i)) {
-        i = this.skipComment(line, i);
-        continue;
-      }
-      const autolink = matchAt(AUTOLINK, line, i);
-      if (autolink !== null) {
-        i += autolink[0].length;
-        continue;
-      }
-      const tag = matchAt(TAG, line, i);
-      if (tag !== null) {
-        this.push(tag[1] as string, "raw");
-        i += tag[0].length;
-        continue;
-      }
-      const closing = matchAt(CLOSING_TAG, line, i);
-      if (closing !== null) {
-        this.pop(closing[1] as string, closes);
-        i += closing[0].length;
-        continue;
-      }
-      if (/[A-Za-z/!?]/.test(line[i + 1] ?? "")) this.unclear = true;
-      i++;
-    }
+  get hides(): boolean {
+    return this.unclear || this.raw.length > 0 || this.inline.length > 0;
   }
 
-  /**
-   * Reads a line of ordinary text (or of an HTML block GitHub may read as a paragraph). Tags inside a code span count
-   * for nothing, except one that hides what follows: that is believed only in a paragraph whose spans are certain.
-   */
-  readText(line: string, masked: string | null, paragraph: Paragraph, mayBeRaw: boolean): void {
-    const text = paragraph.paired && masked !== null ? masked : line;
-    if (text !== line && (mayBeRaw || !paragraph.certain) && this.namesHiding(line)) {
-      this.unclear = true;
-      return;
-    }
-    const depth = this.open.length;
-    for (let i = text.indexOf("<"); i !== -1 && !this.unclear; i = text.indexOf("<", i)) {
-      if (text.startsWith("<!--", i)) {
-        i = this.skipComment(text, i, true);
+  /** A blank line or a new list item at the top: emphasis does not reach over it. */
+  endInline(): void {
+    this.emphasisMarks = 0;
+  }
+
+  /** Reads the rest of a raw HTML line: every tag is real, and closes only the innermost open element. */
+  readRaw(line: string, from: number): void {
+    for (let i = line.indexOf("<", from); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
+      const skipped = matchAt(RAW_COMMENT, line, i) ?? matchAt(AUTOLINK, line, i);
+      if (skipped !== null) {
+        i += skipped[0].length;
         continue;
       }
-      const autolink = matchAt(AUTOLINK, text, i);
-      if (autolink !== null) {
-        i += autolink[0].length;
-        continue;
-      }
-      const name = matchAt(TAG_NAME, text, i)?.[1]?.toLowerCase();
-      if (name === undefined) {
-        if (/[!?]/.test(text[i + 1] ?? "")) this.unclear = true;
+      const tag = matchAt(TAG, line, i) ?? matchAt(CLOSING_TAG, line, i);
+      if (tag === null) {
+        if (/[A-Za-z/!?]/.test(line[i + 1] ?? "")) this.unclear = true;
         i++;
         continue;
       }
-      const tag = matchAt(TAG, text, i);
-      const closing = tag === null ? matchAt(CLOSING_TAG, text, i) : null;
-      if (HIDING.has(name)) this.unclear = true;
-      else if (tag !== null) this.push(name, "text");
-      // Only a tag opened on this line: GitHub may show a closing tag as text (in a link, a table, indented code).
-      else if (closing !== null) this.pop(name, (top) => top >= depth);
-      i += (tag ?? closing)?.[0].length ?? 1;
+      const name = (tag[1] as string).toLowerCase();
+      const closes = line[i + 1] === "/";
+      if (OTHER_ELEMENTS.has(name) || name.includes("-")) this.unclear = true;
+      else if (!RAW.has(name) && !INLINE.has(name)) {
+        // A void element holds nothing. An unknown one is dropped, and ends with the element around it.
+        if (!VOID.has(name) && !closes) this.countTextTag();
+      } else if (closes) {
+        // With nothing open, a stray closing tag hides nothing.
+        if (this.raw.length > 0 && this.raw.pop() !== name) this.unclear = true;
+      } else {
+        // `/>` closes nothing in HTML, so `<details/>` stays open.
+        this.raw.push(name);
+        if (this.raw.length > MAX_RAW_DEPTH) this.unclear = true;
+      }
+      i += tag[0].length;
     }
-  }
-
-  /** Whether the text spells a tag of an element that hides what follows, also one that is cut off. */
-  private namesHiding(text: string): boolean {
-    for (const m of text.matchAll(/<\/?([A-Za-z][A-Za-z0-9-]*)/g)) {
-      if (HIDING.has((m[1] as string).toLowerCase())) return true;
-    }
-    return false;
   }
 
   /**
-   * The index after a comment that ends on its line. In text, GitHub shows a comment that holds `--` as text, so the
-   * tags in it would be real: one that holds `--` or `<` is unclear. A browser also ends a comment at `--!>`, and
-   * reads `<!-->` as a whole one.
+   * Reads a line of any other text. GitHub may read a tag here or show it as text (in a list's code, a link, a table, an
+   * escape), so only a tag for which that makes no difference is let through: one of an inline element, or of none.
    */
-  private skipComment(line: string, at: number, inText = false): number {
-    const end = line.indexOf("-->", at + 4);
-    const body = end === -1 ? "" : line.slice(at + 4, end);
-    if (end === -1 || /^-?>/.test(body) || body.includes("--!>") || (inText && /--|<|-$/.test(body))) {
-      this.unclear = true;
+  readText({ text: line, plain }: TextLine, number: number): void {
+    if (containersOf(line) > MAX_CONTAINERS) this.unclear = true;
+    this.emphasisMarks += line.match(EMPHASIS_MARK)?.length ?? 0;
+    if (this.emphasisMarks > MAX_EMPHASIS_MARKS) this.unclear = true;
+    for (let i = line.indexOf("<"); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
+      const skipped = matchAt(PLAIN_COMMENT, line, i) ?? matchAt(AUTOLINK, line, i);
+      if (skipped !== null) {
+        i += skipped[0].length;
+        continue;
+      }
+      const found = matchAt(TAG_NAME, line, i);
+      if (found === null) {
+        if (/[!?/]/.test(line[i + 1] ?? "")) this.unclear = true;
+        i++;
+        continue;
+      }
+      const name = (found[2] as string).toLowerCase();
+      const closes = found[1] === "/";
+      // `<T,U>` and `<string[]>` are no tag in text, and in HTML a name of no element.
+      const known = /[\s/>]/.test(line[i + found[0].length] ?? " ");
+      if (known && (RAW.has(name) || OTHER_ELEMENTS.has(name) || name.includes("-"))) this.unclear = true;
+      else if (known && (INLINE.has(name) || VOID.has(name))) {
+        // Whole on its line: the rest of one that is not could take the text after it along.
+        const tag = matchAt(closes ? CLOSING_TAG : TAG, line, i);
+        if (tag === null || HIDING_ATTRIBUTE.test(tag[0])) this.unclear = true;
+        else {
+          i += tag[0].length;
+          if (VOID.has(name)) continue;
+          if (closes)
+            this.closeInline(name, number, plain && /^[^ \t>*+\-0-9]/.test(line) ? "plain" : plain ? "line" : "no");
+          else {
+            const end = simplePairEnd(line, i, name);
+            if (end === null) {
+              this.inline.push({ name, line: number });
+              this.countTextTag();
+            } else i = end;
+          }
+          continue;
+        }
+      } else if (!closes) this.countTextTag();
+      i += found[0].length;
     }
-    return end === -1 ? line.length : end + 3;
   }
 
-  private push(rawName: string, where: "raw" | "text"): void {
-    const name = rawName.toLowerCase();
-    if (HIDING.has(name) && !(where === "raw" && name === "details")) this.unclear = true;
-    // `/>` closes nothing in HTML, so `<details/>` stays open.
-    if (!VOID.has(name)) this.open.push(name);
+  /**
+   * Closes the innermost inline element of the name. GitHub shows some closing tags as text, and the element then stays
+   * open: `plain` is a line that rules that out, and `line` one where it holds for both tags of the line or for neither.
+   */
+  private closeInline(name: string, line: number, sure: "plain" | "line" | "no"): void {
+    const at = this.inline.findLastIndex((open) => open.name === name);
+    // Nothing of the name is open: a stray closing tag hides nothing.
+    if (at === -1) return;
+    if (sure === "plain" || (sure === "line" && this.inline[at]?.line === line)) this.inline.splice(at, 1);
+    else this.unclear = true;
   }
 
-  /** Closes the innermost open element; any other order, or a tag that may not be real, is unclear. */
-  private pop(rawName: string, closes: (depth: number) => boolean): void {
-    const top = this.open.length - 1;
-    // Nothing is open: a stray closing tag hides nothing.
-    if (top === -1) return;
-    if (this.open[top] !== rawName.toLowerCase() || !closes(top)) this.unclear = true;
-    else this.open.pop();
-  }
-
-  get hides(): boolean {
-    return this.unclear || this.open.length > 0;
+  private countTextTag(): void {
+    if (++this.textTags > MAX_TEXT_TAGS) this.unclear = true;
   }
 }
 
@@ -257,27 +332,33 @@ function findBlock(description: string): FoundBlock {
   lines.push(description.slice(from));
   starts.push(from);
 
-  const masked = lines.map(maskCodeSpans);
-  const paragraph = paragraphs(lines, masked);
+  const readable = textLines(lines);
   const above = new Above();
   const text: State = { kind: "text" };
   let state: State = text;
+  /** The lines since the last blank one may be a raw HTML block, in which a fence is text and a comment ends nowhere. */
+  let mayBeRaw = false;
+  /** An indented fence that may be open. Its text is read like any other; what counts is where it ends. */
+  let indented: { char: string; length: number; indent: number } | undefined;
   let blocks = 0;
+  let lookalikes = 0;
   let unclosed = false;
   let first: FoundBlock = { kind: "none" };
+  // GitHub reads past a byte order mark, so the first line could be a fence or a tag at the first column.
+  if (/^\uFEFF|\0/.test(description)) above.unclear = true;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
     const blank = BLANK.test(line);
-    const indent = indentOf(line);
-    // A line further left can end the list an indented fence, comment or HTML block stands in, and the block with it.
-    if (state.kind !== "text" && !blank && indent < state.indent) above.unclear = true;
 
-    if (state.kind === "fence" && !(state.indent > 0 && OPENING.test(line))) {
+    if (state.kind === "fence") {
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
       if (closing?.[0] === state.char && closing.length >= state.length) state = text;
       continue;
     }
+    // A line further left ends a list with the fence in it, and does not end a fence at the top level.
+    const indent = (/^ */.exec(line) as RegExpExecArray)[0].length;
+    if (indented !== undefined && !blank && indent < indented.indent) above.unclear = true;
     if (OPENING.test(line)) {
       blocks++;
       // Where no later line closes a block, none closes the next one either: the lines are searched once.
@@ -288,7 +369,7 @@ function findBlock(description: string): FoundBlock {
       }
       const closed = !unclosed;
       if (blocks === 1) {
-        if (state.kind !== "text" || above.hides) first = refused("not-visible");
+        if (state.kind !== "text" || mayBeRaw || above.hides) first = refused("not-visible");
         else if (!closed) first = refused("not-closed");
         else if (utf8ByteLength(description.slice(starts[i + 1], starts[end])) > TASK_CONTRACT_MAX_BYTES) {
           first = refused("too-large");
@@ -298,49 +379,59 @@ function findBlock(description: string): FoundBlock {
       if (state.kind === "text" && closed) i = end;
       continue;
     }
+    if (LOOKALIKE.test(line)) lookalikes++;
 
     if (state.kind === "comment") {
       const end = line.indexOf("-->");
+      // A browser also ends a comment at `--!>`.
       if (line.slice(0, end === -1 ? undefined : end).includes("--!>")) above.unclear = true;
       if (end === -1) continue;
-      const topLevel = state.indent === 0;
       state = text;
-      above.readRaw(line, end + 3, () => topLevel);
+      above.readRaw(line, end + 3);
       continue;
     }
-    if (line.includes("$$")) above.unclear = true;
-    if (state.kind === "html" && blank) state = text;
-    if (blank) continue;
-
-    if (LINE_COMMENT.test(line)) {
-      if (state.kind === "html") above.unclear = true;
-      else if (line.includes("-->", indent + 4)) above.readRaw(line, 0, () => indent === 0);
-      else if (/^<!---?>|--!>/.test(line.slice(indent))) above.unclear = true;
-      else state = { kind: "comment", indent };
+    if (blank) {
+      if (state.kind === "raw") state = text;
+      mayBeRaw = false;
+      above.endInline();
       continue;
     }
-    const fence = FENCE.exec(line);
-    if (fence !== null) {
-      // In an HTML block a fence is text, and in a paragraph it is a fence.
-      if (state.kind === "html") above.unclear = true;
-      const marks = fence[2] as string;
-      state = { kind: "fence", char: marks[0] as string, length: marks.length, indent };
+    if (state.kind === "text" && line.startsWith("<!--")) {
+      if (line.includes("-->", 4)) above.readRaw(line, 0);
+      else if (mayBeRaw || /^<!--(?:-?>|.*--!>)/.test(line)) above.unclear = true;
+      else state = { kind: "comment" };
       continue;
     }
-    if (BLOCK_TAG.test(line) && !(state.kind === "html" && state.certain)) {
-      state = { kind: "html", indent, certain: true, opened: above.open.length };
-    } else if (LINE_TAG.test(line) && state.kind === "text" && matchAt(AUTOLINK, line, indent) === null) {
-      state = { kind: "html", indent, certain: false, opened: above.open.length };
+    const fence = FENCE.exec(line)?.[1];
+    if (fence !== undefined) {
+      if (state.kind === "raw" || mayBeRaw) above.unclear = true;
+      state = { kind: "fence", char: fence[0] as string, length: fence.length };
+      continue;
     }
-    if (state.kind === "html" && state.certain) {
-      const { opened } = state;
-      // An indented closing tag may be in a list's code, so it closes only what this same HTML block opened.
-      above.readRaw(line, 0, (depth) => indent === 0 || depth >= opened);
-    } else {
-      above.readText(line, masked[i] as string | null, paragraph[i] as Paragraph, state.kind === "html");
+    if (BLOCK_TAG.test(line)) state = { kind: "raw" };
+    if (state.kind === "raw") {
+      above.readRaw(line, 0);
+      continue;
     }
+    const marks = INDENTED_FENCE.exec(line);
+    if (indented !== undefined) {
+      const closing = /^ *(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+      if (closing?.[0] === indented.char && closing.length >= indented.length) {
+        // Too far right to end one at the top level, and not too far for one in a list.
+        if (indent > 3) above.unclear = true;
+        indented = undefined;
+      }
+    } else if (marks !== null) {
+      const fence = marks[2] as string;
+      if (mayBeRaw) above.unclear = true;
+      indented = { char: fence[0] as string, length: fence.length, indent };
+    }
+    if (LINE_TAG.test(line) && matchAt(AUTOLINK, line, line.indexOf("<")) === null) mayBeRaw = true;
+    if (/^[-+*][ \t]+[^ \t]/.test(line)) above.endInline();
+    above.readText(readable[i] as TextLine, i);
   }
-  return blocks > 1 ? refused("several-blocks") : first;
+  // One that looks the same to a reviewer may say something else.
+  return blocks > 1 || (blocks === 1 && lookalikes > 0) ? refused("several-blocks") : first;
 }
 
 /** Text in a block that a reviewer would not see as it is read: `\u` escapes, blank lines, long gaps, hidden characters. */
@@ -348,11 +439,7 @@ function hidesText(text: string): boolean {
   // An empty block hides nothing: it is no JSON.
   if (text === "") return false;
   for (const pair of text.matchAll(/\\[\s\S]/g)) if (pair[0] === "\\u") return true;
-  let run = 0;
-  for (let i = 0; i < text.length; i++) {
-    run = text[i] === " " || text[i] === "\t" ? run + 1 : 0;
-    if (run > MAX_BLANK_RUN) return true;
-  }
+  if (LONG_GAP.test(text.replace(BRAILLE_BLANK, " "))) return true;
   return text.split("\n").some((line) => BLANK.test(line) || hasHiddenChar(line.replaceAll("\t", "")));
 }
 

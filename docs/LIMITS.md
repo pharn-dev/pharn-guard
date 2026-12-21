@@ -2983,9 +2983,15 @@ that does not do:
 - **The description can change at any time.** It is read once per run. An edit after the run is not seen until the next one,
   and an edit starts no run unless the workflow lists `edited`.
 - **Some blocks a reviewer can see are refused.** Whether GitHub folds or hides a block depends on everything above it, and
-  Pharn Guard does not render Markdown: it refuses whatever it cannot judge, such as an unclosed `<!--` in mid-line, a
-  closing tag that shares its line with other text, or a mention of `<details>` in a paragraph that also holds a link. A
-  block at the start of the description is never refused for this.
+  Pharn Guard does not render Markdown. It lets a short list of things stand above a block
+  ([the list](checks/spec.md#the-block)) and refuses the rest: an indented nested `<details>`, `text</details>` on one line, a
+  `<div>` in a list's code block, or a `<table>` in backticks in a paragraph that also holds a `|`. A block at the start of the
+  description is never refused for this.
+- **The scan is not GitHub's renderer.** It was compared with GitHub's Markdown API on generated descriptions, and every way
+  to hide a block that was found is a fixture. A way nobody found, or a later change of GitHub's renderer, could still let a
+  block through that a reviewer does not see. The report names the task id, and no check reads the contract yet.
+- **Letters that look alike are not told apart.** A path in `protected_paths` with a Cyrillic letter in it looks right and
+  matches nothing.
 - **Visible is not read.** A block is refused when it could be folded or hidden, not when it is long: a line of JSON can still
   run past the edge of the page.
 

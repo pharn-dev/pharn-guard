@@ -76,7 +76,7 @@ describe("a contract in use", () => {
     expect(spec).toEqual({ source: "file", taskId: "a-B_9", counts, signals: [] });
     expect(messages).toEqual([]);
     expect(section).toContain("from the file the caller named: ");
-    expect(section).toContain("It is the author's own statement.\n");
+    expect(section).toContain("It is the caller's own statement.\n");
   });
 
   it("does not change the verdict", () => {

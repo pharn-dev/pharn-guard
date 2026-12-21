@@ -665,11 +665,13 @@ function specLines(report: Report): string[] {
   const own =
     source === "app"
       ? ""
-      : ` It is the author's own statement${
-          app !== undefined && Object.hasOwn(SPEC_APP_WORDS, app)
-            ? `: ${SPEC_APP_WORDS[app as keyof typeof SPEC_APP_WORDS]}`
-            : "."
-        }`;
+      : source === "file"
+        ? " It is the caller's own statement."
+        : ` It is the author's own statement${
+            app !== undefined && Object.hasOwn(SPEC_APP_WORDS, app)
+              ? `: ${SPEC_APP_WORDS[app as keyof typeof SPEC_APP_WORDS]}`
+              : "."
+          }`;
   return [
     ...heading,
     `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed}.${own}`,

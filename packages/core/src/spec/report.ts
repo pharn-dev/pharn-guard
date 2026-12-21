@@ -2,7 +2,7 @@ import type { Message, ReportSpec } from "../report.js";
 import type { TaskContract, TaskContractAppAnswer, TaskContractInput, TaskContractProblem } from "./types.js";
 
 const PROBLEM_WORDS: Readonly<Record<Exclude<TaskContractProblem["reason"], "invalid">, string>> = {
-  "several-blocks": "there is more than one, so none is used",
+  "several-blocks": "there is more than one, or another fence that looks like it, so none is used",
   "not-visible": "the text above it may hide it from a reviewer",
   "not-closed": "its code fence is never closed",
   "hidden-text": "it holds an escaped or invisible character, a blank line or a long gap",

@@ -83,18 +83,27 @@ For a task that started on pharn.dev, the id is enough:
 
 **Put the block first in the description.** A reviewer has to be able to see what is read, so a block is refused when the
 text above it could fold it, hide it or change what it is, and also when Pharn Guard cannot tell. Nothing above the first
-line can do that. Further down, these are refused: a block under an open `<details>` or any other element that is not
-closed, in or after an unfinished HTML comment, directly under an HTML line with no blank line between, and after HTML that
-is unusual enough to be read in two ways. A closed `<details>`, comments, lists and code blocks above it are fine.
+line can do that. Pharn Guard does not render Markdown. Further down, it lets these stand above a block:
+
+- text, lists, quotes, tables and code blocks, and code spans that hold no HTML tag;
+- HTML comments that are whole on their line, or start at the first column;
+- HTML blocks whose lines start at the first column (`<details>`, `<p>`, `<table>` and the like) with every element
+  closed again in order, up to the block;
+- inline tags such as `<b>` and `<kbd>`, closed on the same line, and words such as `Promise<string>` that are no element.
+
+It refuses a block under anything else that could be HTML, such as an indented `</details>`, one after other text on its
+line, or a `<div>` in a list. A `<details>` in backticks is fine unless the paragraph also holds other HTML, a table, a `$`
+or a backslash. Very deep nesting is refused too, because GitHub drops what follows it.
 
 The rest of the rules:
 
 - The opening line starts at the first column, in this letter case, with nothing after it but spaces. The next line that is
   only three backticks closes the block. Tildes, more backticks, an indent, another info string, or a block shown inside
   another code fence are not a block.
-- One block. With two or more, none is used.
-- At most 32 KiB of UTF-8 between the fences. No `\u` escape, no blank line, no run of more than 40 spaces or tabs, and no
-  invisible character.
+- One block. With two or more, none is used, and also when one of the look-alikes above (an indented one, say) stands
+  beside it: a reviewer could not tell which one counts.
+- At most 32 KiB of UTF-8 between the fences. No `\u` escape, no blank line, no run of more than 40 characters of white space,
+  and no invisible character.
 - A block that breaks a rule gives one `TASK_CONTRACT_UNUSABLE` warning and no contract, never a failed step.
 
 ## The fields

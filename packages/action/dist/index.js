@@ -12283,13 +12283,13 @@ var require_headers = __commonJS({
           return this.#headersList[kHeadersSortedMap];
         }
         const headers = [];
-        const names = this.#headersList.toSortedArray();
+        const names2 = this.#headersList.toSortedArray();
         const cookies = this.#headersList.cookies;
         if (cookies === null || cookies.length === 1) {
-          return this.#headersList[kHeadersSortedMap] = names;
+          return this.#headersList[kHeadersSortedMap] = names2;
         }
-        for (let i = 0; i < names.length; ++i) {
-          const { 0: name, 1: value } = names[i];
+        for (let i = 0; i < names2.length; ++i) {
+          const { 0: name, 1: value } = names2[i];
           if (name === "set-cookie") {
             for (let j = 0; j < cookies.length; ++j) {
               headers.push([name, cookies[j]]);
@@ -21564,11 +21564,11 @@ function merge(defaults2, route, options) {
 }
 function addQueryParameters(url, parameters) {
   const separator = /\?/.test(url) ? "&" : "?";
-  const names = Object.keys(parameters);
-  if (names.length === 0) {
+  const names2 = Object.keys(parameters);
+  if (names2.length === 0) {
     return url;
   }
-  return url + separator + names.map((name) => {
+  return url + separator + names2.map((name) => {
     if (name === "q") {
       return "q=" + parameters.q.split("+").map(encodeURIComponent).join("+");
     }
@@ -26902,7 +26902,7 @@ function endSpan(state, found2) {
   if (!alwaysTrue) found2.set(current.name, false);
 }
 function scanMatchers(lines, lineSpans) {
-  const names = /* @__PURE__ */ new Map();
+  const names2 = /* @__PURE__ */ new Map();
   const spans = [];
   let i = 0;
   let col = 0;
@@ -26948,16 +26948,16 @@ function scanMatchers(lines, lineSpans) {
       continue;
     }
     for (const [name, value] of found2) {
-      const earlier = names.get(name);
-      if (names.size < MAX_ALWAYS_TRUE_NAMES || earlier !== void 0)
-        names.set(name, earlier === void 0 ? value : earlier && value);
+      const earlier = names2.get(name);
+      if (names2.size < MAX_ALWAYS_TRUE_NAMES || earlier !== void 0)
+        names2.set(name, earlier === void 0 ? value : earlier && value);
     }
     i = at;
     col = closedAt;
   }
-  return { names, spans };
+  return { names: names2, spans };
 }
-function callsAnyOf(text, names, spans) {
+function callsAnyOf(text, names2, spans) {
   for (let i = text.indexOf("."); i !== -1; ) {
     const spanEnd = stringSpanEndAt(spans, i);
     if (spanEnd !== -1) {
@@ -26967,7 +26967,7 @@ function callsAnyOf(text, names, spans) {
     const start = i + 1;
     if (start < text.length && isWordStart(text.charAt(start))) {
       const end = wordEnd(text, start);
-      if (names.get(text.slice(start, end)) === true && text.charAt(skipBlanks(text, end)) === "(") return true;
+      if (names2.get(text.slice(start, end)) === true && text.charAt(skipBlanks(text, end)) === "(") return true;
     }
     i = text.indexOf(".", i + 1);
   }
@@ -26976,9 +26976,9 @@ function callsAnyOf(text, names, spans) {
 function alwaysTrueMatcherLines(file, addedSpans) {
   const lines = addedLinesOf(file);
   const lineSpans = addedSpans ?? NO_STRING_SPANS;
-  const { names, spans } = scanMatchers(lines, lineSpans);
+  const { names: names2, spans } = scanMatchers(lines, lineSpans);
   let any = false;
-  for (const value of names.values()) if (value) any = true;
+  for (const value of names2.values()) if (value) any = true;
   if (!any) return [];
   const out = [];
   let span2 = 0;
@@ -26986,7 +26986,7 @@ function alwaysTrueMatcherLines(file, addedSpans) {
     while (span2 < spans.length && spans[span2][1] < entry.line) span2++;
     const here = spans[span2];
     if (here !== void 0 && entry.line >= here[0] && entry.line <= here[1]) continue;
-    if (callsAnyOf(entry.text, names, lineSpans.get(entry.line))) out.push(entry.line);
+    if (callsAnyOf(entry.text, names2, lineSpans.get(entry.line))) out.push(entry.line);
   }
   return out;
 }
@@ -27908,14 +27908,14 @@ function isRunnerRequire(text, from, name) {
   if (text[at] === ";") at = skipBlanks2(text, at + 1);
   return at === text.length || text.startsWith("//", at);
 }
-function bindingKey(text, names) {
+function bindingKey(text, names2) {
   let at = skipBlanks2(text, 0);
   for (const keyword of BINDING_KEYWORDS) {
     if (!text.startsWith(keyword, at) || !isBlank2(text[at + keyword.length])) continue;
     const start = skipBlanks2(text, at + keyword.length);
     const end = identifierEnd(text, start);
     const name2 = text.slice(start, end);
-    if (!names.has(name2) || isRunnerRequire(text, end, name2)) return null;
+    if (!names2.has(name2) || isRunnerRequire(text, end, name2)) return null;
     return `var\0${name2}`;
   }
   if (text.startsWith("async", at) && isBlank2(text[at + 5])) at = skipBlanks2(text, at + 5);
@@ -27926,22 +27926,22 @@ function bindingKey(text, names) {
   if (text[at] === "*") at = skipBlanks2(text, at + 1);
   else if (at === afterKeyword2) return null;
   const name = text.slice(at, identifierEnd(text, at));
-  return names.has(name) ? `function\0${name}` : null;
+  return names2.has(name) ? `function\0${name}` : null;
 }
-function shadowBindingLines(file, names, baseBindingLines, addedSpans = NO_STRING_SPANS) {
+function shadowBindingLines(file, names2, baseBindingLines, addedSpans = NO_STRING_SPANS) {
   const hunks = file.hunks ?? [];
   const removed = /* @__PURE__ */ new Map();
   for (const hunk of hunks) {
     for (const entry of hunk.removed) {
       if (!baseBindingLines.has(entry.line)) continue;
-      const key = bindingKey(entry.text, names);
+      const key = bindingKey(entry.text, names2);
       if (key !== null) removed.set(key, (removed.get(key) ?? 0) + 1);
     }
   }
   const real = [];
   for (const hunk of hunks) {
     for (const entry of hunk.added) {
-      const key = bindingKey(entry.text, names);
+      const key = bindingKey(entry.text, names2);
       if (key === null) continue;
       if (startsInSpan(addedSpans.get(entry.line), entry.text)) {
         const room = removed.get(key) ?? 0;
@@ -28025,7 +28025,7 @@ function createLineMap(file, sortedAdded) {
     return keptAt === kept ? lo : null;
   };
 }
-function exactShadowLines(file, names, head, base, baseBindingLines) {
+function exactShadowLines(file, names2, head, base, baseBindingLines) {
   const sortedAdded = [...file.addedLines].sort((a, b) => a - b);
   const headers = file.hunkHeaders ?? [];
   const keyOf3 = (binding) => `${binding.form}\0${binding.name}`;
@@ -28086,7 +28086,7 @@ function exactShadowLines(file, names, head, base, baseBindingLines) {
         if (queue === void 0) sameHunk.set(slot, [credit]);
         else queue.push(credit);
       }
-      if (baseBindingLines.has(binding.nameLine) && bindingKey(text, names) === key) plainQueue.push(credit);
+      if (baseBindingLines.has(binding.nameLine) && bindingKey(text, names2) === key) plainQueue.push(credit);
     }
     const take = (queue) => {
       while (queue !== void 0 && queue.length > 0) {
@@ -28932,8 +28932,8 @@ var JS_EXCLUDE_FLAGS = ["--coverage.exclude", "--coveragePathIgnorePatterns"];
 var JS_ALL_OFF_WORDS = ["--coverage.all=false", "--no-coverage.all"];
 var COV_FLAG = "--cov";
 var COV_CONFIG_FLAG = "--cov-config";
-function flagWord(word, names, role) {
-  for (const name of names) {
+function flagWord(word, names2, role) {
+  for (const name of names2) {
     if (word === name) return { role, name, value: null };
     if (word.startsWith(`${name}=`)) return { role, name, value: word.slice(name.length + 1) };
   }
@@ -29549,7 +29549,7 @@ function narrowsByPositionals(value, tests2) {
     const start = runnerStart(words);
     if (start < 0) continue;
     runnerCommands += 1;
-    let names = false;
+    let names2 = false;
     for (let i = start; i < words.length; i++) {
       const word = words[i];
       if (word.startsWith("-")) {
@@ -29565,11 +29565,11 @@ function narrowsByPositionals(value, tests2) {
       if (positionals > MAX_POSITIONALS) return true;
       const path = normalisePositional(word);
       if (path !== "" && !path.includes("*") && (hasTestBasename(path) || tests2.under.has(path))) {
-        names = true;
+        names2 = true;
         named.push(path);
       }
     }
-    if (!names) everyCommandNames = false;
+    if (!names2) everyCommandNames = false;
   }
   if (runnerCommands === 0 || !everyCommandNames) return false;
   if (tests2.size === 0) return named.some(isTestName);
@@ -33008,14 +33008,14 @@ function validateSetup(value) {
         break;
       case "expect": {
         if (!Array.isArray(entry)) throw new ConfigError(`"setup.expect" must be a list of agent tool names`);
-        const names = [];
+        const names2 = [];
         for (const item of entry) {
           if (typeof item !== "string" || item.trim() === "") {
             throw new ConfigError(`"setup.expect" items must be non-empty strings`);
           }
-          names.push(item);
+          names2.push(item);
         }
-        setup2.expect = parseAgentToolNames(names, '"setup.expect" item');
+        setup2.expect = parseAgentToolNames(names2, '"setup.expect" item');
         break;
       }
       default:
@@ -33114,9 +33114,9 @@ function parseExcludePattern(pattern, label = "exclude pattern") {
   }
   return p;
 }
-function parseAgentToolNames(names, label) {
+function parseAgentToolNames(names2, label) {
   const tools = [];
-  for (const raw of names) {
+  for (const raw of names2) {
     const name = raw.trim();
     const tool = AGENT_TOOLS.find((known2) => known2 === name);
     if (tool === void 0) {
@@ -34755,11 +34755,11 @@ function candidateLockfiles(manifest, ecosystem, format, tracked, isNew = () => 
   return found2;
 }
 function lockfilesAbove(manifest, ecosystem, tracked) {
-  const names = ecosystem === "npm" ? NPM_LOCKFILES : PYTHON_LOCKFILES;
+  const names2 = ecosystem === "npm" ? NPM_LOCKFILES : PYTHON_LOCKFILES;
   const found2 = [];
   let dir = dirOf(manifest);
   while (dir !== null) {
-    for (const name of names) if (tracked.has(joinPath(dir, name))) found2.push(joinPath(dir, name));
+    for (const name of names2) if (tracked.has(joinPath(dir, name))) found2.push(joinPath(dir, name));
     dir = dir === "" ? null : dirOf(dir);
   }
   return found2;
@@ -35257,16 +35257,16 @@ function isWorkspaceSpec(spec) {
   return inner !== "unread" && inner.spec.trim().toLowerCase().startsWith("workspace:");
 }
 function wrappedPackages(spec) {
-  const names = [];
+  const names2 = [];
   let at = spec;
   for (let i = 0; i <= MAX_WRAPPERS; i++) {
     const inner = wrappedSpec(at);
     if (inner === null || inner === "unread") break;
-    names.push(inner.name);
+    names2.push(inner.name);
     at = inner.spec;
   }
   const linked = /^workspace:([^@]+)@/i.exec(at.trim())?.[1];
-  return linked === void 0 ? names : [...names, linked];
+  return linked === void 0 ? names2 : [...names2, linked];
 }
 function npmBareSelector(spec) {
   const text = spec.trim();
@@ -35949,8 +35949,8 @@ function shownChanges(base, head) {
     const was = base?.overrides?.get(selector);
     places.push({ before: was === void 0 ? [] : [was], after: [dep] });
   }
-  for (const [dir, names] of head.catalogued ?? []) {
-    for (const [name, after] of names) places.push({ before: base?.catalogued?.get(dir)?.get(name) ?? [], after });
+  for (const [dir, names2] of head.catalogued ?? []) {
+    for (const [name, after] of names2) places.push({ before: base?.catalogued?.get(dir)?.get(name) ?? [], after });
   }
   return places.flatMap(({ before, after }) => {
     const known2 = new Map(before.map((was) => [npmAliasTarget(was.spec), was]));
@@ -36725,11 +36725,11 @@ function berrySource(resolution, soft) {
 }
 function entryNames(specs, resolution) {
   const header2 = specs.map((spec) => ({ name: nameOfSpec(spec), spec }));
-  const names = header2.flatMap(({ name: name2 }) => name2 === null ? [] : [name2]);
+  const names2 = header2.flatMap(({ name: name2 }) => name2 === null ? [] : [name2]);
   const first = header2[0];
   const target = resolution !== null ? nameOfSpec(resolution) : first === void 0 || first.name === null ? null : npmAliasTarget(first.spec.slice(first.name.length + 1));
   const name = target ?? first?.name ?? null;
-  const aliases = [...new Set(names)].filter((other) => other !== name);
+  const aliases = [...new Set(names2)].filter((other) => other !== name);
   return { name, ...aliases.length === 0 ? {} : { aliases } };
 }
 var DEPENDENCY_BLOCKS = /* @__PURE__ */ new Set(["dependencies", "optionalDependencies"]);
@@ -36833,7 +36833,7 @@ function parseBerry(text, before) {
       const locator = spec.slice(at + LOCATOR.length);
       paths.set(range, locators.set(locator, kept && locators.get(locator) !== false));
     }
-    const names = [...new Set(header2.map(nameOfSpec))].sort();
+    const names2 = [...new Set(header2.map(nameOfSpec))].sort();
     const sameRegistry = !reference.startsWith("jsr:") || header2.every((spec) => splitSpec(spec)?.spec.startsWith("jsr:"));
     const archive = source.kind === "url" && versionOf(reference) !== null && sameRegistry;
     const entry = {
@@ -36846,7 +36846,7 @@ function parseBerry(text, before) {
       ranges: header2,
       // yarn downloads a package for other systems only there, and may then have no checksum to write.
       ...fields.has("conditions") ? { hashOptional: true } : {},
-      ...archive ? { locator: `${names.join()} ${resolution}` } : {},
+      ...archive ? { locator: `${names2.join()} ${resolution}` } : {},
       ...source.kind === "link" ? {} : { hashed: berryHashed(resolution, reference, source) },
       line: node.line
     };
@@ -36957,7 +36957,7 @@ function parseClassic(text) {
     if (source === null) return false;
     const version2 = current.fields.get("version") ?? null;
     const ranges = resolved !== void 0 && header2.every((spec) => classicDependency(spec, 0) === null);
-    const names = [...new Set(header2.map(nameOfSpec))].sort();
+    const names2 = [...new Set(header2.map(nameOfSpec))].sort();
     const entry = {
       key: current.key,
       ...entryNames(header2, null),
@@ -36965,7 +36965,7 @@ function parseClassic(text) {
       integrity: current.fields.get("integrity") ?? null,
       source,
       ranges: header2,
-      ...ranges ? { locator: `${names.join()} ${version2} ${resolved}` } : {},
+      ...ranges ? { locator: `${names2.join()} ${version2} ${resolved}` } : {},
       ...resolved === void 0 ? {} : { hashed: classicHashed(resolved, source) },
       line: current.line
     };
@@ -37097,18 +37097,18 @@ function workspaceLinks(lockPath, lock) {
     if (at > 0) member2(spec.slice(at + WORKSPACE.length));
   }
   for (const entry of lock.entries) {
-    const names = /* @__PURE__ */ new Set();
-    for (const name of [entry.name, ...entry.aliases ?? []]) if (name !== null) names.add(nameOf2(name));
+    const names2 = /* @__PURE__ */ new Set();
+    for (const name of [entry.name, ...entry.aliases ?? []]) if (name !== null) names2.add(nameOf2(name));
     const at = lock.format === "package-lock" ? entry.key.lastIndexOf(NODE_MODULES2) : -1;
-    if (at !== -1) names.add(entry.key.slice(at + NODE_MODULES2.length));
+    if (at !== -1) names2.add(entry.key.slice(at + NODE_MODULES2.length));
     const link2 = entry.source.kind === "link" ? entry.source : null;
     if (lock.format === "uv" && link2?.target !== void 0) member2(link2.target);
-    if (link2 !== null && names.size === 1) for (const name of names) addLink(name, lockDir, link2.target);
-    else for (const name of names) copies.add(name);
+    if (link2 !== null && names2.size === 1) for (const name of names2) addLink(name, lockDir, link2.target);
+    else for (const name of names2) copies.add(name);
   }
-  for (const [importer, names] of lock.links ?? []) {
+  for (const [importer, names2] of lock.links ?? []) {
     const from = importer === "" ? lockDir : siblingDirectory(lockDir, importer);
-    for (const [name, link2] of names) addLink(name, from ?? lockDir, from === null ? void 0 : link2);
+    for (const [name, link2] of names2) addLink(name, from ?? lockDir, from === null ? void 0 : link2);
   }
   return { members, links, copies };
 }
@@ -37479,8 +37479,8 @@ function lookupNames(ecosystem, dep, locks = []) {
   return asked.filter((found2, i) => asked.findIndex(({ name }) => name === found2.name) === i);
 }
 function newLookupNames({ ecosystem, dep, locks = [], changed }) {
-  const names = lookupNames(ecosystem, dep, locks);
-  if (changed === void 0) return names;
+  const names2 = lookupNames(ecosystem, dep, locks);
+  if (changed === void 0) return names2;
   const { was } = changed;
   const nameOf2 = (name) => ecosystem === "pypi" ? normalizePypiName(name) : name;
   const same = (old, found2) => nameOf2(old.name) === found2.name && old.tentative !== true && (found2.from !== "url" || old.from === "url");
@@ -37489,7 +37489,7 @@ function newLookupNames({ ecosystem, dep, locks = [], changed }) {
   );
   const held = was.kind === "registry" && !isWorkspaceSpec(was.spec) ? [] : wrappedPackages(was.spec);
   const maySend = ({ name, from }) => from === "url" || name !== nameOf2(dep.name) && !held.includes(name) || changed.onRegistry.some((installed) => installed.has(name));
-  return names.filter((found2) => maySend(found2) && isNew(found2));
+  return names2.filter((found2) => maySend(found2) && isNew(found2));
 }
 function dependenciesByLookup(added, offRegistry) {
   const byKey = /* @__PURE__ */ new Map();
@@ -37845,7 +37845,7 @@ function parsePythonLock(text, format) {
   const packages = valueAt(document2.root, ["package"]);
   if (packages !== void 0 && packages.type !== "array") return null;
   const entries = [];
-  const names = /* @__PURE__ */ new Set();
+  const names2 = /* @__PURE__ */ new Set();
   for (const item of packages?.items ?? []) {
     if (item.type !== "table") return null;
     const source = item.entries.get("source");
@@ -37862,7 +37862,7 @@ function parsePythonLock(text, format) {
     if (rawName === null) continue;
     const version2 = stringIn(item.entries, "version");
     const name = normalizePypiName(rawName);
-    names.add(name);
+    names2.add(name);
     entries.push({
       key: `${name}@${version2 ?? ""}`,
       name: rawName,
@@ -37873,7 +37873,7 @@ function parsePythonLock(text, format) {
       line: item.line
     });
   }
-  return { ecosystem: "pypi", format, entries, importers: null, specs: null, names };
+  return { ecosystem: "pypi", format, entries, importers: null, specs: null, names: names2 };
 }
 
 // ../core/src/dependencies/pythonManifest.ts
@@ -38047,9 +38047,9 @@ var PIP_25 = 4;
 var PIP_26 = 8;
 var PIP_VERSIONS = [PIP_20, PIP_23, PIP_25, PIP_26];
 var EVERY_PIP = PIP_20 | PIP_23 | PIP_25 | PIP_26;
-var pipOption = (names, value, role = "other", pip = EVERY_PIP) => ({
-  short: names.filter((name) => !name.startsWith("--")),
-  long: names.filter((name) => name.startsWith("--")),
+var pipOption = (names2, value, role = "other", pip = EVERY_PIP) => ({
+  short: names2.filter((name) => !name.startsWith("--")),
+  long: names2.filter((name) => name.startsWith("--")),
   value,
   role,
   pip
@@ -38611,10 +38611,10 @@ function treeOf(paths) {
   let count2 = 0;
   const root = { id: count2++, name: "", up: null, path: "", entries: /* @__PURE__ */ new Map() };
   for (const path of paths) {
-    const names = path.split("/");
-    const last = names.length - 1;
+    const names2 = path.split("/");
+    const last = names2.length - 1;
     let at = root;
-    names.forEach((name, i) => {
+    names2.forEach((name, i) => {
       const known2 = at.entries?.get(name);
       const next = known2 ?? {
         id: count2++,
@@ -38711,13 +38711,13 @@ function reach(tree, roots, read2, includesIn) {
   };
   const lead = (from, file) => {
     if (isElsewhere(file)) return [{ to: "outside", text: null, place: null }];
-    const names = file.split("/");
-    while (names.length > 0 && (names.at(-1) === "" || names.at(-1) === ".")) names.pop();
-    const name = names.pop();
+    const names2 = file.split("/");
+    while (names2.length > 0 && (names2.at(-1) === "" || names2.at(-1) === ".")) names2.pop();
+    const name = names2.pop();
     if (name === void 0 || name === "..") return [];
     let text = from.text;
     let place = from.place;
-    for (const each of names) {
+    for (const each of names2) {
       if (text !== null) text = beside(text, each);
       if (place !== null) place = step(place, each);
     }
@@ -38982,7 +38982,7 @@ function renamedLockfiles(diff, head, repoFiles) {
   }
   const texts = new Map(head.files.map((file) => [file.path, file.text]));
   const dropped = new Map(head.dropped.map((drop) => [drop.path, drop.reason]));
-  const names = new Set([...touchedPaths(diff)].map(basename));
+  const names2 = new Set([...touchedPaths(diff)].map(basename));
   const nameIn = (path, text) => {
     const target = linkTarget(text, dirOf(path), tracked);
     if (target === void 0) return yarnLockfileName(text);
@@ -39003,7 +39003,7 @@ function renamedLockfiles(diff, head, repoFiles) {
     found2.push({
       path,
       reason: "unparsable",
-      touched: changed.has(path) || set === "unknown" || names.has(set.name)
+      touched: changed.has(path) || set === "unknown" || names2.has(set.name)
     });
   }
   return found2;
@@ -39099,12 +39099,12 @@ function nameFields(ecosystem, name, version2) {
     ...version2 !== null && isReportableVersion(version2.trim()) ? { version: version2.trim() } : {}
   };
 }
-function signal(id, ecosystem, path, line, detail, names = {}) {
+function signal(id, ecosystem, path, line, detail, names2 = {}) {
   return {
     id,
     severity: SEVERITY[id],
     ecosystem,
-    ...names,
+    ...names2,
     path,
     line,
     detail: cutCodePoints(detail, MAX_DETAIL_CHARS)
@@ -39613,9 +39613,9 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
           shown: true,
           ...was === null ? {} : { changed: { was, onRegistry } }
         };
-        const names = keys(added).filter((name) => !asked.has(name));
-        if (names.length === 0) continue;
-        for (const name of names) asked.add(name);
+        const names2 = keys(added).filter((name) => !asked.has(name));
+        if (names2.length === 0) continue;
+        for (const name of names2) asked.add(name);
         analysis.added.push(added);
       }
     }
@@ -39720,7 +39720,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     }
     return (entry) => {
       const replaced = ["", entry.name, entry.resolution].flatMap((parent) => byParent.get(parent ?? "") ?? []);
-      return (dep) => replaced.some((names) => names.has(dep.name));
+      return (dep) => replaced.some((names2) => names2.has(dep.name));
     };
   }
   function lockfile(file, eco, base, head) {
@@ -39840,14 +39840,14 @@ function checkDependencies(input) {
         for (const { added, name } of at) {
           if (id === "D01" && name.tentative) continue;
           const { ecosystem, dep, path } = added;
-          const names = {
+          const names2 = {
             ...manifestNames(ecosystem, dep),
             ...name.from === "own" ? {} : nameFields(ecosystem, name.name, null)
           };
-          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, names.name, detail]);
+          const key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, names2.name, detail]);
           if (emitted.has(key)) continue;
           emitted.add(key);
-          signals.push(signal(id, ecosystem, path, dep.line, detail, names));
+          signals.push(signal(id, ecosystem, path, dep.line, detail, names2));
         }
       };
       if (result.outcome === "not-found") {
@@ -43236,8 +43236,8 @@ function matcherCovers(group, required) {
   const g = group;
   const r = required;
   if (PLAIN_LIST.test(g) && PLAIN_LIST.test(r)) {
-    const names = new Set(g.split("|"));
-    return r.split("|").every((name) => names.has(name));
+    const names2 = new Set(g.split("|"));
+    return r.split("|").every((name) => names2.has(name));
   }
   return g === r;
 }
@@ -44213,11 +44213,11 @@ var SETTINGS_LISTS = [
   "required_hooks"
 ];
 function settings(ignored, layer) {
-  const names = [...new Set(ignored.filter((record2) => record2.layer === layer).map((record2) => record2.setting))].sort(
+  const names2 = [...new Set(ignored.filter((record2) => record2.layer === layer).map((record2) => record2.setting))].sort(
     byCodeUnit
   );
-  const shown2 = names.slice(0, MAX_SETTINGS).join(", ");
-  return names.length > MAX_SETTINGS ? `${shown2}, and ${names.length - MAX_SETTINGS} more` : shown2;
+  const shown2 = names2.slice(0, MAX_SETTINGS).join(", ");
+  return names2.length > MAX_SETTINGS ? `${shown2}, and ${names2.length - MAX_SETTINGS} more` : shown2;
 }
 function detectP09(input, view) {
   const { policy, diff } = input;
@@ -47900,10 +47900,10 @@ function isCollectionWrapper(callee) {
   if (root === "Object") return member2 === "values" || member2 === "entries" || member2 === "keys";
   return false;
 }
-function predicateParts(names, filters, sourceFile) {
+function predicateParts(names2, filters, sourceFile) {
   const parts = [];
-  const seen = new Set(names);
-  let frontier = [...names];
+  const seen = new Set(names2);
+  let frontier = [...names2];
   for (let hop = 0; hop <= MAX_PREDICATE_HOPS && frontier.length > 0; hop++) {
     const next = [];
     for (const at of frontier) {
@@ -49371,8 +49371,8 @@ function exactDeclarationStarts(result, text, starts) {
 function isExactReading(result, text) {
   return result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
 }
-function bindingsOf2(bindings, names) {
-  return bindings.filter((binding) => names.includes(binding.name));
+function bindingsOf2(bindings, names2) {
+  return bindings.filter((binding) => names2.includes(binding.name));
 }
 function bindingLinesOf(text, removed, starts) {
   if (removed.length === 0 || starts.size === 0) return [];
@@ -49392,13 +49392,13 @@ function bindingLinesOf(text, removed, starts) {
   }
   return [...lines].sort((a, b) => a - b);
 }
-function shadowBindingsOf(base, head, names) {
-  if (head === void 0 || names.length === 0) return {};
+function shadowBindingsOf(base, head, names2) {
+  if (head === void 0 || names2.length === 0) return {};
   return {
     shadowBindings: {
-      head: bindingsOf2(head.bindings, names),
+      head: bindingsOf2(head.bindings, names2),
       headExact: head.exact,
-      ...base?.exact === true ? { base: bindingsOf2(base.bindings, names) } : {}
+      ...base?.exact === true ? { base: bindingsOf2(base.bindings, names2) } : {}
     }
   };
 }
@@ -49965,17 +49965,17 @@ function calledNames(calls, block) {
     }
   }
   if (callbacks.length !== 1) return null;
-  const names = /* @__PURE__ */ new Set();
+  const names2 = /* @__PURE__ */ new Set();
   const stack = [{ node: callbacks[0], depth: 0 }];
   for (let entry = stack.pop(); entry !== void 0; entry = stack.pop()) {
     const { node, depth } = entry;
     if (depth > MAX_TEST_INDEX_DEPTH) return null;
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) names.add(node.expression.text);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) names2.add(node.expression.text);
     ts.forEachChild(node, (child) => {
       stack.push({ node: child, depth: depth + 1 });
     });
   }
-  return names;
+  return names2;
 }
 
 // ../core/src/signals/subjectImports.ts
@@ -50020,33 +50020,33 @@ function bindingIdentifiers(name, into) {
   }
 }
 function importedNames(sourceFile) {
-  const names = /* @__PURE__ */ new Set();
+  const names2 = /* @__PURE__ */ new Set();
   for (const statement of sourceFile.statements) {
     if (ts.isImportDeclaration(statement)) {
       const clause = statement.importClause;
       if (clause === void 0) continue;
-      if (clause.name !== void 0) names.add(clause.name.text);
+      if (clause.name !== void 0) names2.add(clause.name.text);
       const bindings = clause.namedBindings;
       if (bindings === void 0) continue;
       if (ts.isNamespaceImport(bindings)) {
-        names.add(bindings.name.text);
+        names2.add(bindings.name.text);
         continue;
       }
       for (const element of bindings.elements) {
-        names.add(element.name.text);
-        if (element.propertyName !== void 0) names.add(element.propertyName.text);
+        names2.add(element.name.text);
+        if (element.propertyName !== void 0) names2.add(element.propertyName.text);
       }
     } else if (ts.isImportEqualsDeclaration(statement)) {
-      names.add(statement.name.text);
+      names2.add(statement.name.text);
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         if (declaration.initializer !== void 0 && readsRequire(declaration.initializer)) {
-          bindingIdentifiers(declaration.name, names);
+          bindingIdentifiers(declaration.name, names2);
         }
       }
     }
   }
-  return names;
+  return names2;
 }
 function declaredName(node) {
   if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isImportEqualsDeclaration(node) || ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node)) {
@@ -50496,12 +50496,12 @@ function stemPattern(stem) {
 }
 function renamedFullName(block, pattern, to) {
   let changed = false;
-  const names = block.path.map((name) => {
+  const names2 = block.path.map((name) => {
     const renamed = name.replace(pattern, () => to);
     if (renamed !== name) changed = true;
     return renamed;
   });
-  return changed ? fullTestName({ ...block, path: names }) : null;
+  return changed ? fullTestName({ ...block, path: names2 }) : null;
 }
 function holdsRenamedBody(before, after, tokensOf) {
   const old = tokensOf(before);
@@ -51314,14 +51314,14 @@ function readSkip(language, text, aliases) {
   return parsed === null ? null : jsSkip(parsed);
 }
 function removedOpenings(hunks, aliases) {
-  const names = /* @__PURE__ */ new Set();
+  const names2 = /* @__PURE__ */ new Set();
   for (const hunk of hunks) {
     for (const entry of hunk.removed) {
       const parsed = parseJsTestCall(entry.text, aliases);
-      if (parsed !== null && parsed.kind === "call") names.add(parsed.name);
+      if (parsed !== null && parsed.kind === "call") names2.add(parsed.name);
     }
   }
-  return names;
+  return names2;
 }
 function removedSkips(hunks, language, aliases) {
   const keys = /* @__PURE__ */ new Set();
@@ -51436,21 +51436,21 @@ function pythonSkipSpellings() {
 }
 function tailAliasNames(map, path) {
   if (map === void 0) return [];
-  const names = [];
+  const names2 = [];
   const language = sourceLanguage(path);
   if (language === "ts" || language === "js") {
     for (const [name, spelling] of map) {
       const parsed = parseJsTestCall(`${spelling}()`);
-      if (parsed !== null && parsed.token !== "none") names.push(name);
+      if (parsed !== null && parsed.token !== "none") names2.push(name);
     }
-    return names;
+    return names2;
   }
-  if (language !== "py") return names;
+  if (language !== "py") return names2;
   const spellings = pythonSkipSpellings();
   for (const [name, target] of map) {
-    if (spellings.some((spelling) => spelling === target || spelling.startsWith(`${target}.`))) names.push(name);
+    if (spellings.some((spelling) => spelling === target || spelling.startsWith(`${target}.`))) names2.push(name);
   }
-  return names;
+  return names2;
 }
 function pairsOf(file) {
   const map = /* @__PURE__ */ new Map();
@@ -55400,8 +55400,8 @@ function eventsOf(lines) {
       childIndent = -1;
       if (inOn && kv !== null && kv.value !== "") {
         const mapping = flowMapping(kv.value);
-        const names = mapping !== null ? [...mapping.keys()] : flowItems(kv.value) ?? [unquote3(kv.value)];
-        for (const name2 of names) events.add(name2);
+        const names2 = mapping !== null ? [...mapping.keys()] : flowItems(kv.value) ?? [unquote3(kv.value)];
+        for (const name2 of names2) events.add(name2);
       }
       continue;
     }
@@ -57505,7 +57505,7 @@ function splitVendoredFiles(diff, baseGitattributes, configPath, repoRoot) {
 
 // ../core/src/spec/report.ts
 var PROBLEM_WORDS = {
-  "several-blocks": "there is more than one, so none is used",
+  "several-blocks": "there is more than one, or another fence that looks like it, so none is used",
   "not-visible": "the text above it may hide it from a reviewer",
   "not-closed": "its code fence is never closed",
   "hidden-text": "it holds an escaped or invisible character, a blank line or a long gap",
@@ -57703,8 +57703,8 @@ function check(input) {
   const tailAliasHit = (file) => {
     const words = file.textAddedTailWords;
     if (words === void 0 || ti03AliasMaps === void 0) return false;
-    const names = tailAliasNames(ti03AliasMaps.forFile(file).head, file.path);
-    return names.some((name) => tailWordsHold(words, name));
+    const names2 = tailAliasNames(ti03AliasMaps.forFile(file).head, file.path);
+    return names2.some((name) => tailWordsHold(words, name));
   };
   const testIntegritySignals = signalDiff === null || testIntegrity2.mode === "off" ? [] : sortSignals2([
     ...detectTI01(
@@ -60441,7 +60441,7 @@ function specLines(report) {
     countOf(count(counts2?.allowedPaths), "allowed path", "allowed paths"),
     countOf(count(counts2?.protectedPaths), "protected path", "protected paths")
   ].join(", ");
-  const own = source === "app" ? "" : ` It is the author's own statement${app !== void 0 && Object.hasOwn(SPEC_APP_WORDS, app) ? `: ${SPEC_APP_WORDS[app]}` : "."}`;
+  const own = source === "app" ? "" : source === "file" ? " It is the caller's own statement." : ` It is the author's own statement${app !== void 0 && Object.hasOwn(SPEC_APP_WORDS, app) ? `: ${SPEC_APP_WORDS[app]}` : "."}`;
   return [
     ...heading,
     `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed2}.${own}`,
@@ -60992,23 +60992,40 @@ function parseTaskContract(text) {
 
 // ../core/src/spec/block.ts
 var MAX_DESCRIPTION_UNITS = 262144;
-var MAX_BLANK_RUN = 40;
+var LONG_GAP = /[^\S\n\r]{41}/u;
+var BRAILLE_BLANK = /\u2800/g;
+var MAX_RAW_DEPTH = 30;
+var MAX_TEXT_TAGS = 50;
+var MAX_CONTAINERS = 30;
+var MAX_EMPHASIS_MARKS = 200;
 var OPENING = /^```pharn-task-contract *$/;
 var CLOSING = /^``` *$/;
+var LOOKALIKE = /^[ \t>*+\-0-9.)]*(?:`{3,}|~{3,})[ \t]*pharn-task-contract\b/i;
 var BLANK = /^[ \t]*$/;
-var FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})/;
-var LINE_COMMENT = /^ {0,3}<!--/;
+var INDENTED_FENCE = /^( {1,3})(`{3,}(?=[^`]*$)|~{3,})/;
+var FENCE = /^(`{3,}(?=[^`]*$)|~{3,})/;
 var LINE_TAG = /^ {0,3}<\/?[A-Za-z]/;
-var BLOCK_TAG = /^ {0,3}<\/?(?:blockquote|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[ \t>]|\/>|$)/i;
-var VOID = /* @__PURE__ */ new Set(["area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
-var HIDING = new Set(
-  "applet audio canvas datalist details dialog embed frame frameset head iframe input link math meta noembed noframes noscript object optgroup option plaintext pre script select style svg template textarea title video xmp".split(" ")
+var BLOCK_TAG = /^<\/?(?:blockquote|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[ \t>]|\/>|$)/i;
+var names = (list) => new Set(list.split(" "));
+var INLINE = names(
+  "a abbr b big cite code del dfn em i ins kbd mark q s samp small span strike strong sub sup time tt u var"
+);
+var VOID = names("br hr img source wbr");
+var RAW = names(
+  "blockquote caption center dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 li ol p picture summary table tbody td tfoot th thead tr ul"
+);
+var OTHER_ELEMENTS = names(
+  "acronym address applet area article aside audio base basefont bdi bdo bgsound blink body button canvas col colgroup data datalist dialog dir embed fieldset font footer form frame frameset head header hgroup html iframe image input isindex keygen label legend link listing main map marquee math menu menuitem meta meter multicol nav nextid noembed nobr noframes noscript object optgroup option output param plaintext portal pre progress rb rbc rp rt rtc ruby script search section select selectedcontent shadow slot spacer style svg template textarea title track video xmp"
 );
 var TAG = /<([A-Za-z][A-Za-z0-9-]*)(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"<>`]*"|'[^'<>`]*'|[^\s"'=<>`]+))?)*[ \t]*\/?>/y;
 var CLOSING_TAG = /<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>/y;
-var TAG_NAME = /<\/?([A-Za-z][^\s/<>`]*)/y;
+var TAG_NAME = /<(\/?)([A-Za-z][A-Za-z0-9-]*)/y;
+var HIDING_ATTRIBUTE = /[ \t](?:hidden|style|popover|inert|class)\b/i;
 var AUTOLINK = /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>`"']*|[\w.+-]+@[\w.-]+)>/y;
-var SPAN_BREAKER = /[\\$|]|\]\(|\]\[|:\/\/|www\.|mailto:|xmpp:/i;
+var PLAIN_COMMENT = /<!--(?!-?>)(?:(?!--)[^<>])*-->/y;
+var RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>).)*-->/y;
+var SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])|\[\^(?![^\]`]*\])|(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*`/i;
+var EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
 var matchAt = (pattern, text, at) => {
   pattern.lastIndex = at;
   return pattern.exec(text);
@@ -61037,123 +61054,145 @@ function maskCodeSpans(line) {
   }
   return out + line.slice(from);
 }
-function paragraphs(lines, masked) {
+function textLines(lines) {
   const out = [];
-  let current = { paired: true, certain: true };
-  for (const [i, line] of lines.entries()) {
-    if (BLANK.test(line) || FENCE.test(line)) {
-      out.push({ paired: true, certain: true });
-      current = { paired: true, certain: true };
-      continue;
+  for (let i = 0; i < lines.length; ) {
+    let end = i;
+    const masked = [];
+    let certain = true;
+    let plain2 = true;
+    while (end < lines.length && !BLANK.test(lines[end])) {
+      const line = lines[end];
+      const mask2 = maskCodeSpans(line);
+      const broken = SPAN_BREAKER.test(line);
+      if (mask2 === null || broken || /<[A-Za-z/!?]/.test(mask2)) certain = false;
+      if (broken || line.includes("`")) plain2 = false;
+      masked.push(mask2 ?? line);
+      end++;
     }
-    if (masked[i] === null) current.paired = false;
-    if (!current.paired || SPAN_BREAKER.test(line)) current.certain = false;
-    out.push(current);
+    for (let k = i; k < end; k++) {
+      out.push({ text: certain ? masked[k - i] : lines[k], plain: plain2 });
+    }
+    if (end < lines.length) out.push({ text: lines[end], plain: true });
+    i = end + 1;
   }
   return out;
 }
-var indentOf4 = (line) => /^ */.exec(line)[0].length;
+function simplePairEnd(line, from, name) {
+  const at = line.indexOf("</", from);
+  if (at === -1) return null;
+  const closing = matchAt(CLOSING_TAG, line, at);
+  if (closing === null || closing[1].toLowerCase() !== name) return null;
+  const between = line.slice(from, at).replace(/<(?:img|br|wbr)(?:[ \t][^<>`]*)?>/gi, "");
+  return /[<>`]/.test(between) || SPAN_BREAKER.test(between) ? null : at + closing[0].length;
+}
+function containersOf(line) {
+  const prefix = /^[ \t>*+\-0-9.)]*/.exec(line)[0];
+  const spaces = prefix.replace(/[^ ]/g, "").length + 4 * prefix.replace(/[^\t]/g, "").length;
+  return prefix.replace(/[^>]/g, "").length + (prefix.match(/[-+*.)][ \t]/g)?.length ?? 0) + spaces / 2;
+}
 var Above = class {
   /** Something above could hide the block, or we cannot tell. */
   unclear = false;
-  open = [];
-  /** Reads the rest of a line that is raw HTML: every tag is real, and `openedHere` is the stack when the block began. */
-  readRaw(line, from, closes) {
-    for (let i = line.indexOf("<", from); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
-      if (line.startsWith("<!--", i)) {
-        i = this.skipComment(line, i);
-        continue;
-      }
-      const autolink = matchAt(AUTOLINK, line, i);
-      if (autolink !== null) {
-        i += autolink[0].length;
-        continue;
-      }
-      const tag = matchAt(TAG, line, i);
-      if (tag !== null) {
-        this.push(tag[1], "raw");
-        i += tag[0].length;
-        continue;
-      }
-      const closing = matchAt(CLOSING_TAG, line, i);
-      if (closing !== null) {
-        this.pop(closing[1], closes);
-        i += closing[0].length;
-        continue;
-      }
-      if (/[A-Za-z/!?]/.test(line[i + 1] ?? "")) this.unclear = true;
-      i++;
-    }
+  /** The open elements of raw HTML blocks, which have to nest. */
+  raw = [];
+  /** The inline elements opened in text and not closed yet, innermost last, each with the number of its line. */
+  inline = [];
+  /** Tags GitHub may leave open one inside the other. */
+  textTags = 0;
+  emphasisMarks = 0;
+  get hides() {
+    return this.unclear || this.raw.length > 0 || this.inline.length > 0;
   }
-  /**
-   * Reads a line of ordinary text (or of an HTML block GitHub may read as a paragraph). Tags inside a code span count
-   * for nothing, except one that hides what follows: that is believed only in a paragraph whose spans are certain.
-   */
-  readText(line, masked, paragraph, mayBeRaw) {
-    const text = paragraph.paired && masked !== null ? masked : line;
-    if (text !== line && (mayBeRaw || !paragraph.certain) && this.namesHiding(line)) {
-      this.unclear = true;
-      return;
-    }
-    const depth = this.open.length;
-    for (let i = text.indexOf("<"); i !== -1 && !this.unclear; i = text.indexOf("<", i)) {
-      if (text.startsWith("<!--", i)) {
-        i = this.skipComment(text, i, true);
+  /** A blank line or a new list item at the top: emphasis does not reach over it. */
+  endInline() {
+    this.emphasisMarks = 0;
+  }
+  /** Reads the rest of a raw HTML line: every tag is real, and closes only the innermost open element. */
+  readRaw(line, from) {
+    for (let i = line.indexOf("<", from); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
+      const skipped = matchAt(RAW_COMMENT, line, i) ?? matchAt(AUTOLINK, line, i);
+      if (skipped !== null) {
+        i += skipped[0].length;
         continue;
       }
-      const autolink = matchAt(AUTOLINK, text, i);
-      if (autolink !== null) {
-        i += autolink[0].length;
-        continue;
-      }
-      const name = matchAt(TAG_NAME, text, i)?.[1]?.toLowerCase();
-      if (name === void 0) {
-        if (/[!?]/.test(text[i + 1] ?? "")) this.unclear = true;
+      const tag = matchAt(TAG, line, i) ?? matchAt(CLOSING_TAG, line, i);
+      if (tag === null) {
+        if (/[A-Za-z/!?]/.test(line[i + 1] ?? "")) this.unclear = true;
         i++;
         continue;
       }
-      const tag = matchAt(TAG, text, i);
-      const closing = tag === null ? matchAt(CLOSING_TAG, text, i) : null;
-      if (HIDING.has(name)) this.unclear = true;
-      else if (tag !== null) this.push(name, "text");
-      else if (closing !== null) this.pop(name, (top) => top >= depth);
-      i += (tag ?? closing)?.[0].length ?? 1;
+      const name = tag[1].toLowerCase();
+      const closes = line[i + 1] === "/";
+      if (OTHER_ELEMENTS.has(name) || name.includes("-")) this.unclear = true;
+      else if (!RAW.has(name) && !INLINE.has(name)) {
+        if (!VOID.has(name) && !closes) this.countTextTag();
+      } else if (closes) {
+        if (this.raw.length > 0 && this.raw.pop() !== name) this.unclear = true;
+      } else {
+        this.raw.push(name);
+        if (this.raw.length > MAX_RAW_DEPTH) this.unclear = true;
+      }
+      i += tag[0].length;
     }
-  }
-  /** Whether the text spells a tag of an element that hides what follows, also one that is cut off. */
-  namesHiding(text) {
-    for (const m of text.matchAll(/<\/?([A-Za-z][A-Za-z0-9-]*)/g)) {
-      if (HIDING.has(m[1].toLowerCase())) return true;
-    }
-    return false;
   }
   /**
-   * The index after a comment that ends on its line. In text, GitHub shows a comment that holds `--` as text, so the
-   * tags in it would be real: one that holds `--` or `<` is unclear. A browser also ends a comment at `--!>`, and
-   * reads `<!-->` as a whole one.
+   * Reads a line of any other text. GitHub may read a tag here or show it as text (in a list's code, a link, a table, an
+   * escape), so only a tag for which that makes no difference is let through: one of an inline element, or of none.
    */
-  skipComment(line, at, inText = false) {
-    const end = line.indexOf("-->", at + 4);
-    const body = end === -1 ? "" : line.slice(at + 4, end);
-    if (end === -1 || /^-?>/.test(body) || body.includes("--!>") || inText && /--|<|-$/.test(body)) {
-      this.unclear = true;
+  readText({ text: line, plain: plain2 }, number) {
+    if (containersOf(line) > MAX_CONTAINERS) this.unclear = true;
+    this.emphasisMarks += line.match(EMPHASIS_MARK)?.length ?? 0;
+    if (this.emphasisMarks > MAX_EMPHASIS_MARKS) this.unclear = true;
+    for (let i = line.indexOf("<"); i !== -1 && !this.unclear; i = line.indexOf("<", i)) {
+      const skipped = matchAt(PLAIN_COMMENT, line, i) ?? matchAt(AUTOLINK, line, i);
+      if (skipped !== null) {
+        i += skipped[0].length;
+        continue;
+      }
+      const found2 = matchAt(TAG_NAME, line, i);
+      if (found2 === null) {
+        if (/[!?/]/.test(line[i + 1] ?? "")) this.unclear = true;
+        i++;
+        continue;
+      }
+      const name = found2[2].toLowerCase();
+      const closes = found2[1] === "/";
+      const known2 = /[\s/>]/.test(line[i + found2[0].length] ?? " ");
+      if (known2 && (RAW.has(name) || OTHER_ELEMENTS.has(name) || name.includes("-"))) this.unclear = true;
+      else if (known2 && (INLINE.has(name) || VOID.has(name))) {
+        const tag = matchAt(closes ? CLOSING_TAG : TAG, line, i);
+        if (tag === null || HIDING_ATTRIBUTE.test(tag[0])) this.unclear = true;
+        else {
+          i += tag[0].length;
+          if (VOID.has(name)) continue;
+          if (closes)
+            this.closeInline(name, number, plain2 && /^[^ \t>*+\-0-9]/.test(line) ? "plain" : plain2 ? "line" : "no");
+          else {
+            const end = simplePairEnd(line, i, name);
+            if (end === null) {
+              this.inline.push({ name, line: number });
+              this.countTextTag();
+            } else i = end;
+          }
+          continue;
+        }
+      } else if (!closes) this.countTextTag();
+      i += found2[0].length;
     }
-    return end === -1 ? line.length : end + 3;
   }
-  push(rawName, where) {
-    const name = rawName.toLowerCase();
-    if (HIDING.has(name) && !(where === "raw" && name === "details")) this.unclear = true;
-    if (!VOID.has(name)) this.open.push(name);
+  /**
+   * Closes the innermost inline element of the name. GitHub shows some closing tags as text, and the element then stays
+   * open: `plain` is a line that rules that out, and `line` one where it holds for both tags of the line or for neither.
+   */
+  closeInline(name, line, sure) {
+    const at = this.inline.findLastIndex((open3) => open3.name === name);
+    if (at === -1) return;
+    if (sure === "plain" || sure === "line" && this.inline[at]?.line === line) this.inline.splice(at, 1);
+    else this.unclear = true;
   }
-  /** Closes the innermost open element; any other order, or a tag that may not be real, is unclear. */
-  pop(rawName, closes) {
-    const top = this.open.length - 1;
-    if (top === -1) return;
-    if (this.open[top] !== rawName.toLowerCase() || !closes(top)) this.unclear = true;
-    else this.open.pop();
-  }
-  get hides() {
-    return this.unclear || this.open.length > 0;
+  countTextTag() {
+    if (++this.textTags > MAX_TEXT_TAGS) this.unclear = true;
   }
 };
 function findBlock(description) {
@@ -61173,24 +61212,27 @@ function findBlock(description) {
   }
   lines.push(description.slice(from));
   starts.push(from);
-  const masked = lines.map(maskCodeSpans);
-  const paragraph = paragraphs(lines, masked);
+  const readable = textLines(lines);
   const above = new Above();
   const text = { kind: "text" };
   let state = text;
+  let mayBeRaw = false;
+  let indented;
   let blocks = 0;
+  let lookalikes = 0;
   let unclosed = false;
   let first = { kind: "none" };
+  if (/^\uFEFF|\0/.test(description)) above.unclear = true;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const blank = BLANK.test(line);
-    const indent = indentOf4(line);
-    if (state.kind !== "text" && !blank && indent < state.indent) above.unclear = true;
-    if (state.kind === "fence" && !(state.indent > 0 && OPENING.test(line))) {
+    if (state.kind === "fence") {
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
       if (closing?.[0] === state.char && closing.length >= state.length) state = text;
       continue;
     }
+    const indent = /^ */.exec(line)[0].length;
+    if (indented !== void 0 && !blank && indent < indented.indent) above.unclear = true;
     if (OPENING.test(line)) {
       blocks++;
       let end = unclosed ? lines.length : i + 1;
@@ -61200,7 +61242,7 @@ function findBlock(description) {
       }
       const closed = !unclosed;
       if (blocks === 1) {
-        if (state.kind !== "text" || above.hides) first = refused("not-visible");
+        if (state.kind !== "text" || mayBeRaw || above.hides) first = refused("not-visible");
         else if (!closed) first = refused("not-closed");
         else if (utf8ByteLength(description.slice(starts[i + 1], starts[end])) > TASK_CONTRACT_MAX_BYTES) {
           first = refused("too-large");
@@ -61209,54 +61251,60 @@ function findBlock(description) {
       if (state.kind === "text" && closed) i = end;
       continue;
     }
+    if (LOOKALIKE.test(line)) lookalikes++;
     if (state.kind === "comment") {
       const end = line.indexOf("-->");
       if (line.slice(0, end === -1 ? void 0 : end).includes("--!>")) above.unclear = true;
       if (end === -1) continue;
-      const topLevel = state.indent === 0;
       state = text;
-      above.readRaw(line, end + 3, () => topLevel);
+      above.readRaw(line, end + 3);
       continue;
     }
-    if (line.includes("$$")) above.unclear = true;
-    if (state.kind === "html" && blank) state = text;
-    if (blank) continue;
-    if (LINE_COMMENT.test(line)) {
-      if (state.kind === "html") above.unclear = true;
-      else if (line.includes("-->", indent + 4)) above.readRaw(line, 0, () => indent === 0);
-      else if (/^<!---?>|--!>/.test(line.slice(indent))) above.unclear = true;
-      else state = { kind: "comment", indent };
+    if (blank) {
+      if (state.kind === "raw") state = text;
+      mayBeRaw = false;
+      above.endInline();
       continue;
     }
-    const fence = FENCE.exec(line);
-    if (fence !== null) {
-      if (state.kind === "html") above.unclear = true;
-      const marks = fence[2];
-      state = { kind: "fence", char: marks[0], length: marks.length, indent };
+    if (state.kind === "text" && line.startsWith("<!--")) {
+      if (line.includes("-->", 4)) above.readRaw(line, 0);
+      else if (mayBeRaw || /^<!--(?:-?>|.*--!>)/.test(line)) above.unclear = true;
+      else state = { kind: "comment" };
       continue;
     }
-    if (BLOCK_TAG.test(line) && !(state.kind === "html" && state.certain)) {
-      state = { kind: "html", indent, certain: true, opened: above.open.length };
-    } else if (LINE_TAG.test(line) && state.kind === "text" && matchAt(AUTOLINK, line, indent) === null) {
-      state = { kind: "html", indent, certain: false, opened: above.open.length };
+    const fence = FENCE.exec(line)?.[1];
+    if (fence !== void 0) {
+      if (state.kind === "raw" || mayBeRaw) above.unclear = true;
+      state = { kind: "fence", char: fence[0], length: fence.length };
+      continue;
     }
-    if (state.kind === "html" && state.certain) {
-      const { opened } = state;
-      above.readRaw(line, 0, (depth) => indent === 0 || depth >= opened);
-    } else {
-      above.readText(line, masked[i], paragraph[i], state.kind === "html");
+    if (BLOCK_TAG.test(line)) state = { kind: "raw" };
+    if (state.kind === "raw") {
+      above.readRaw(line, 0);
+      continue;
     }
+    const marks = INDENTED_FENCE.exec(line);
+    if (indented !== void 0) {
+      const closing = /^ *(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+      if (closing?.[0] === indented.char && closing.length >= indented.length) {
+        if (indent > 3) above.unclear = true;
+        indented = void 0;
+      }
+    } else if (marks !== null) {
+      const fence2 = marks[2];
+      if (mayBeRaw) above.unclear = true;
+      indented = { char: fence2[0], length: fence2.length, indent };
+    }
+    if (LINE_TAG.test(line) && matchAt(AUTOLINK, line, line.indexOf("<")) === null) mayBeRaw = true;
+    if (/^[-+*][ \t]+[^ \t]/.test(line)) above.endInline();
+    above.readText(readable[i], i);
   }
-  return blocks > 1 ? refused("several-blocks") : first;
+  return blocks > 1 || blocks === 1 && lookalikes > 0 ? refused("several-blocks") : first;
 }
 function hidesText(text) {
   if (text === "") return false;
   for (const pair of text.matchAll(/\\[\s\S]/g)) if (pair[0] === "\\u") return true;
-  let run2 = 0;
-  for (let i = 0; i < text.length; i++) {
-    run2 = text[i] === " " || text[i] === "	" ? run2 + 1 : 0;
-    if (run2 > MAX_BLANK_RUN) return true;
-  }
+  if (LONG_GAP.test(text.replace(BRAILLE_BLANK, " "))) return true;
   return text.split("\n").some((line) => BLANK.test(line) || hasHiddenChar(line.replaceAll("	", "")));
 }
 function readDescriptionContract(description) {
@@ -61507,15 +61555,15 @@ function mapBind(value, where) {
 function mapRebound(value, where) {
   if (!Array.isArray(value)) return bad(where, "rebound is not an array");
   if (value.length > MAX_PYTHON_REBOUND_NAMES) return "too-large";
-  const names = [];
+  const names2 = [];
   let long = false;
   for (const entry of value) {
     const name = checkString(entry, where, "rebound name");
     if (name === "") return bad(where, "rebound name is empty");
     if (name.length > MAX_TEST_NAME_CHARS) long = true;
-    names.push(name);
+    names2.push(name);
   }
-  return long ? "too-large" : names;
+  return long ? "too-large" : names2;
 }
 function mapReboundAttrs(value, where) {
   if (!Array.isArray(value)) return bad(where, "reboundAttrs is not an array");
@@ -64565,11 +64613,11 @@ async function indexPythonTests(files, deps = {}, changed = []) {
     files: plan.entries.map((entry) => {
       if ("refused" in entry) return { path: entry.path, result: { parsed: false, reason: entry.refused } };
       const result = results[entry.id];
-      const names = imports[entry.id];
+      const names2 = imports[entry.id];
       const pairs = aliases[entry.id];
       const selfCmps = selfComparisons[entry.id];
       const file = { path: entry.path, result };
-      if (names !== void 0) file.imports = names;
+      if (names2 !== void 0) file.imports = names2;
       if (pairs !== void 0) file.aliases = pairs;
       if (selfCmps !== void 0) file.selfComparisons = selfCmps;
       return file;
@@ -65770,12 +65818,12 @@ function authorOf(user) {
 }
 function labelsOf(labels) {
   if (!Array.isArray(labels)) return [];
-  const names = [];
+  const names2 = [];
   for (const label of labels) {
     const name = typeof label === "object" && label !== null ? label.name : void 0;
-    if (typeof name === "string") names.push(name);
+    if (typeof name === "string") names2.push(name);
   }
-  return names;
+  return names2;
 }
 function loginOf2(user) {
   if (typeof user !== "object" || user === null) return null;
