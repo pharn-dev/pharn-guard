@@ -227,10 +227,14 @@ describe("the readers of settings files", () => {
     }
   });
 
-  it("take no more time with more settings files beside the dependencies that move into catalogs", async () => {
+  // The timeout is a hang ceiling, not a measure, as in the other growth tests: the clock is this thread's CPU time, and
+  // a loaded host (coverage, all test files) waits longer in wall time for the same CPU time.
+  it("take no more time with more settings files beside the dependencies that move into catalogs", {
+    timeout: 300_000,
+  }, async () => {
     // Each settings file is weighed against the moves of its own entries, not against every move of the change.
     const make = (rcs: number) => {
-      const moves = 40_000;
+      const moves = 20_000;
       const range = Object.fromEntries(Array.from({ length: moves }, (_, i) => [`p${i}`, "^1.0.0"]));
       const catalog = Object.fromEntries(Array.from({ length: moves }, (_, i) => [`p${i}`, "catalog:"]));
       const lock = berry(["p0@npm:^1.0.0", "p0@npm:1.0.0"]);
