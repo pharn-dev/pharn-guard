@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { check } from "../src/check.js";
+import { OPAQUE_PART } from "../src/testIndex/filteredTable.js";
 import { indexTestFile } from "../src/testIndex/indexTestFile.js";
 import { FIXTURES, fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
@@ -487,6 +488,16 @@ describe("CORE-1291 third review of #447: filter edits, moves between loops, nes
     ["warn-if-inside-existing-if", 5],
     ["warn-spread-filter-in-ternary-branch", 7],
     ["warn-filter-edited-to-match-another", 11],
+    ["warn-filter-receiver-emptied", 5],
+    ["warn-filter-receiver-swapped", 7],
+    ["warn-slice-before-filter", 5],
+    ["warn-inner-filter-of-chain", 5],
+    ["warn-moved-to-other-table-same-filter", 15],
+    ["warn-predicate-in-arrow", 6],
+    ["warn-helper-guarded-plain-call", 11],
+    ["warn-helper-call-in-uncalled-function", 11],
+    ["warn-helper-property-same-name", 11],
+    ["warn-helper-passed-to-other-call", 11],
   ])("fixture %s: a conditional skip at line %i", (name, line) => {
     const signals = ti03FromFixture(name);
     expect(signals).toHaveLength(1);
@@ -524,5 +535,23 @@ describe("CORE-1291 third review of #447: filter edits, moves between loops, nes
     expect(first?.filters).toBeDefined();
     expect(second?.filters).toBe(first?.filters);
     expect(second?.filteredLoops).toBe(first?.filteredLoops);
+  });
+});
+
+describe("CORE-1291 fifth review of #447: a filter part too long to compare", () => {
+  it("gets an opaque key instead of its tokens, so a huge table is not tokenized at every level", () => {
+    const big = `[${Array.from({ length: 12000 }, (_, i) => `{ name: "r${i}" }`).join(", ")}]`;
+    const head = `for (const r of process.env.X ? ${big} : []) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n`;
+    const indexed = indexTestFile("src/big.test.ts", head);
+    expect(indexed.parsed).toBe(true);
+    if (!indexed.parsed) return;
+    const texts = indexed.tests[0]?.filters?.[0]?.texts ?? [];
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.some((text) => text.startsWith(OPAQUE_PART))).toBe(false);
+    const huge = `for (const r of process.env.X ? rows.map(() => ${big}) : []) {\n  test(r.name, () => { expect(r).toBeTruthy(); });\n}\n`;
+    const read = indexTestFile("src/huge.test.ts", `const rows = [1];\n${huge}`);
+    expect(read.parsed).toBe(true);
+    if (!read.parsed) return;
+    expect(read.tests[0]?.filters?.[0]?.texts.some((text) => text.startsWith(OPAQUE_PART))).toBe(true);
   });
 });

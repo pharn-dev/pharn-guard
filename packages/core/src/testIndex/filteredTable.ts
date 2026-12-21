@@ -9,6 +9,10 @@ const MAX_FILTER_VAR_HOPS = 4;
 const LOOP_METHODS: ReadonlySet<string> = new Set(["forEach", "map", "flatMap"]);
 /** Constructors whose first argument is the table they iterate (`new Set(rows.filter(...))`). */
 const WRAPPING_CONSTRUCTORS: ReadonlySet<string> = new Set(["Set", "Map"]);
+/** The longest part, in characters, whose tokens are compared; a longer one gets an opaque key (`partText`). */
+const MAX_PART_CHARS = 64 * 1024;
+/** The start of the key of a part too long to compare: TI03 always counts it as edited. */
+export const OPAQUE_PART = "\u0000opaque:";
 /** Nodes a `flatMap` callback is read for the values it returns; past it the callback is read as a filter. */
 const MAX_FLATMAP_NODES = 4096;
 /** Hops from a predicate a filter names to the same-file functions it uses (`keep` calls `big`). */
@@ -54,17 +58,20 @@ interface Part {
   text: string;
 }
 
-/** The part a node is. */
-function partOf(node: ts.Node, sourceFile: ts.SourceFile): Part {
-  return { range: rangeOf(node, sourceFile), text: tokenText(node.getText(sourceFile)) };
+/**
+ * The `tokenText` of a stretch of the file, or, past `MAX_PART_CHARS`, a key that starts with `OPAQUE_PART` and
+ * names only its length: TI03 counts such a part as edited whenever an added line falls in it, so a huge table costs
+ * no tokenizing per level of nesting and still fails closed (CORE-1291, fifth review of #447).
+ */
+function partText(sourceFile: ts.SourceFile, start: number, end: number): string {
+  if (end - start > MAX_PART_CHARS) return `${OPAQUE_PART}${end - start}`;
+  return tokenText(sourceFile.text.slice(start, end));
 }
 
-/** The part from one source offset to another. */
-function partBetween(start: number, end: number, sourceFile: ts.SourceFile): Part {
-  return {
-    range: [lineOf(sourceFile, start), lineOf(sourceFile, end)],
-    text: tokenText(sourceFile.text.slice(start, end)),
-  };
+/** The part a node is. */
+function partOf(node: ts.Node, sourceFile: ts.SourceFile): Part {
+  const start = node.getStart(sourceFile);
+  return { range: rangeOf(node, sourceFile), text: partText(sourceFile, start, node.end) };
 }
 
 /** A filter at `line` made of `parts`. */
@@ -169,9 +176,10 @@ function isFalsyLiteral(expr: ts.Expression): boolean {
 
 /**
  * Whether a `flatMap` callback can drop a row: a value it returns (its expression body, or a `return` of its block body
- * outside nested functions) is an empty array literal, a `const` of the callback holding one, a conditional with one
- * as a branch, or `a ?? []` / `a || []` whose `a` is a falsy literal, a `&&` or a conditional (`(c && [x]) || []`,
- * `null ?? []`). `x.cases ?? []` is a default, not a drop. Read breadth-first from the start of the body; a callback
+ * outside nested functions) is an empty array literal, a conditional with one as a branch, a variable of the callback
+ * holding one reached through such a choice (`c ? [x] : none`), or `a ?? []` / `a || []` whose `a` is a falsy literal,
+ * a conditional, or a `&&` whose right side is an array literal (`(c && [x]) || []`, `null ?? []`). `x.cases ?? []`,
+ * `(s.cases && s.cases.map(f)) || []` and a local filled with `.push` and returned are not drops. Read breadth-first from the start of the body; a callback
  * too large to read (`MAX_FLATMAP_NODES`) is read as dropping (CORE-1291, third and fourth review of #447).
  */
 function flatMapDrops(call: ts.CallExpression): boolean {
@@ -196,18 +204,21 @@ function flatMapDrops(call: ts.CallExpression): boolean {
   } else {
     returned.push(body);
   }
-  const pending = [...returned];
+  // Each value with whether it was reached through a choice (a conditional branch, or the right side of a deciding
+  // `||`/`??`): only there is a local followed, so a local filled with `.push` and returned is no drop.
+  const pending: Array<{ expr: ts.Expression; choice: boolean }> = returned.map((expr) => ({ expr, choice: false }));
   const followed = new Set<string>();
   for (let at = 0; at < pending.length; at++) {
     if (at >= MAX_FLATMAP_NODES) return true;
-    const current = unwrapExpression(pending[at] as ts.Expression);
+    const { expr, choice } = pending[at] as { expr: ts.Expression; choice: boolean };
+    const current = unwrapExpression(expr);
     if (ts.isArrayLiteralExpression(current) && current.elements.length === 0) return true;
     if (ts.isConditionalExpression(current)) {
-      pending.push(current.whenTrue, current.whenFalse);
-    } else if (ts.isIdentifier(current) && !followed.has(current.text)) {
+      pending.push({ expr: current.whenTrue, choice: true }, { expr: current.whenFalse, choice: true });
+    } else if (ts.isIdentifier(current) && choice && !followed.has(current.text)) {
       followed.add(current.text);
       const local = locals.get(current.text);
-      if (local !== undefined) pending.push(local);
+      if (local !== undefined) pending.push({ expr: local, choice: true });
     } else if (ts.isBinaryExpression(current)) {
       const op = current.operatorToken.kind;
       if (op !== ts.SyntaxKind.QuestionQuestionToken && op !== ts.SyntaxKind.BarBarToken) continue;
@@ -215,9 +226,11 @@ function flatMapDrops(call: ts.CallExpression): boolean {
       const decides =
         isFalsyLiteral(left) ||
         ts.isConditionalExpression(left) ||
-        (ts.isBinaryExpression(left) && left.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken);
-      if (decides) pending.push(current.right);
-      pending.push(current.left);
+        (ts.isBinaryExpression(left) &&
+          left.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+          ts.isArrayLiteralExpression(unwrapExpression(left.right)));
+      if (decides) pending.push({ expr: current.right, choice: true });
+      pending.push({ expr: current.left, choice: false });
     }
   }
   return false;
@@ -266,17 +279,17 @@ function isCollectionWrapper(callee: ts.Expression): boolean {
  * The lines of the same-file declaration a filter names and of those it uses in turn (`keep` calls `big`), up to
  * `MAX_PREDICATE_HOPS` hops and `MAX_PREDICATE_RANGES` declarations.
  */
-function predicateParts(name: string, filters: FileFilters, sourceFile: ts.SourceFile): Part[] {
+function predicateParts(names: readonly string[], filters: FileFilters, sourceFile: ts.SourceFile): Part[] {
   const parts: Part[] = [];
-  const seen = new Set<string>([name]);
-  let frontier = [name];
+  const seen = new Set<string>(names);
+  let frontier = [...names];
   for (let hop = 0; hop <= MAX_PREDICATE_HOPS && frontier.length > 0; hop++) {
     const next: string[] = [];
     for (const at of frontier) {
       const declared = filters.predicates.get(at);
       if (declared === undefined) continue;
       if (parts.length >= MAX_PREDICATE_RANGES) return parts;
-      declared.text ??= tokenText(declared.node.getText(sourceFile));
+      declared.text ??= partText(sourceFile, declared.node.getStart(sourceFile), declared.node.end);
       parts.push({ range: declared.range, text: declared.text });
       for (const ref of declared.refs) {
         if (!seen.has(ref)) {
@@ -369,10 +382,14 @@ function filteredTableHit(
           (member.name === "flatMap" && flatMapDrops(current)))
       ) {
         const line = lineOf(sourceFile, member.node.getStart(sourceFile));
-        const parts: Part[] = [partBetween(member.node.getStart(sourceFile), current.end, sourceFile)];
+        // The whole call, its receiver and the rest of the chain before it included (CORE-1291, fifth review of #447).
+        const parts: Part[] = [partOf(current, sourceFile)];
         const predicate = current.arguments[0] === undefined ? undefined : unwrapExpression(current.arguments[0]);
         if (predicate !== undefined && ts.isIdentifier(predicate)) {
-          parts.push(...predicateParts(predicate.text, filters, sourceFile));
+          parts.push(...predicateParts([predicate.text], filters, sourceFile));
+        } else if (predicate !== undefined && (ts.isArrowFunction(predicate) || ts.isFunctionExpression(predicate))) {
+          // `rows.filter((x) => keep(x))`: the same-file predicates the callback uses.
+          parts.push(...predicateParts(usedNames(predicate, filters.predicates), filters, sourceFile));
         }
         return hitOf(line, parts);
       }

@@ -1,0 +1,5 @@
+{
+  "scripts": {
+    "test": "pnpm lint && vitest run --outputFile \"out#1.json\""
+  }
+}

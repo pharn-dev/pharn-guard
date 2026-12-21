@@ -1,4 +1,5 @@
 import type { DiffFile } from "../diff/unified.js";
+import { OPAQUE_PART } from "../testIndex/filteredTable.js";
 import type { TestBlock, TestFilter } from "../testIndex/types.js";
 import type { TestSourceSide, TestSources } from "../testSources.js";
 import { type PythonSkipLine, parseJsTestCall, parsePythonSkip } from "./testLines.js";
@@ -444,7 +445,8 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
         filter.ranges.forEach((range, index) => {
           const at = addedHere[lowerBound(addedHere, range[0])];
           if (at === undefined || at > range[1]) return;
-          if (known.has(filter.texts[index] as string)) return;
+          const text = filter.texts[index] as string;
+          if (known.has(text) && !text.startsWith(OPAQUE_PART)) return;
           if (range[0] <= filter.line && filter.line <= range[1] && isAddedLine(path, filter.line)) lineEdited = true;
           if (best === null || at < best) best = at;
         });

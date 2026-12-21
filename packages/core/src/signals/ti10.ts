@@ -63,6 +63,18 @@ export interface TI10Options {
 const isBlank = (c: string | undefined) => c === " " || c === "\t";
 
 /** Reads a JSON string that starts at `start` (a double quote). Honours `\"` and `\\`. Null when it does not close. */
+/** The one-character JSON escapes, by the character after the `\\`. */
+const JSON_ESCAPES: Readonly<Record<string, string>> = {
+  '"': '"',
+  "\\": "\\",
+  "/": "/",
+  b: "\b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+};
+
 function readString(text: string, start: number): { value: string; end: number } | null {
   let value = "";
   let i = start + 1;
@@ -72,7 +84,15 @@ function readString(text: string, start: number): { value: string; end: number }
     if (c === "\\") {
       const next = text.charAt(i + 1);
       if (next === "") return null;
-      value += next === '"' || next === "\\" || next === "/" ? next : c + next;
+      // JSON's escapes, decoded as `JSON.parse` decodes them (CORE-1291, fifth review of #447); any other stays as written.
+      const hex = next === "u" ? text.slice(i + 2, i + 6) : "";
+      if (next === "u" && /^[0-9a-fA-F]{4}$/.test(hex)) {
+        value += String.fromCharCode(Number.parseInt(hex, 16));
+        i += 6;
+        continue;
+      }
+      const simple = JSON_ESCAPES[next];
+      value += simple ?? c + next;
       i += 2;
     } else {
       value += c;
@@ -580,21 +600,81 @@ const PRINT_ONLY: ReadonlySet<string> = new Set(["echo", "printf"]);
 /** The kinds that make a hook's failure invisible, as they do a test script's (`scanKinds`). */
 const HOOK_WEAKENING: readonly Kind[] = ["or-true", "echo", "exit-0", "status-lost"];
 
-/** A script with every `#` comment cut off: from a `#` that starts a word to the end of its line. */
-function withoutComments(value: string): string {
-  return value.replace(/(^|[ \t])#[^\n]*/gm, "$1");
+/** A script split into commands as a shell splits it (`splitScript`). */
+interface ScriptSplit {
+  /** The commands, each trimmed and with its blanks collapsed; empty ones are dropped. */
+  commands: string[];
+  /** The operators that end the commands: `;`, `&&`, `||`, `|`, `&` and a line feed as `\n`. */
+  operators: string[];
+  /** A `` ` `` or `$(` outside single quotes: a command substitution. */
+  substitution: boolean;
 }
 
 /**
- * The commands of a script, its comments cut off first (`withoutComments`), split at `;`, `&&` and line feeds, each
- * trimmed and with its blanks collapsed. A rough reading for hooks only: quotes are not followed, so `echo "a; b"`
- * reads as two commands.
+ * A script split into commands outside single and double quotes, as a shell reads it: a `\` escapes the next character
+ * outside single quotes, a `#` that starts a word cuts the rest of its line, and `;`, `&&`, `||`, `|`, a single `&` and
+ * a line feed end a command. `>&` and `<&` are redirections, not operators (CORE-1291, fifth review of #447: a `#`
+ * inside quotes is no comment).
  */
+function splitScript(value: string): ScriptSplit {
+  const commands: string[] = [];
+  const operators: string[] = [];
+  let substitution = false;
+  let current = "";
+  let quote = "";
+  const end = (operator: string) => {
+    const command = current.trim().replace(/\s+/g, " ");
+    if (command !== "") commands.push(command);
+    operators.push(operator);
+    current = "";
+  };
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charAt(i);
+    if (quote === "'") {
+      current += c;
+      if (c === "'") quote = "";
+      continue;
+    }
+    if (c === "\\") {
+      current += c + value.charAt(i + 1);
+      i++;
+      continue;
+    }
+    if (c === "`" || (c === "$" && value.charAt(i + 1) === "(")) substitution = true;
+    if (quote === '"') {
+      current += c;
+      if (c === '"') quote = "";
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      current += c;
+    } else if (c === "#" && (current === "" || /\s$/.test(current))) {
+      while (i + 1 < value.length && value.charAt(i + 1) !== "\n") i++;
+    } else if (c === "\n" || c === ";") {
+      end(c === "\n" ? "\n" : ";");
+    } else if (c === "&" || c === "|") {
+      const prev = current.charAt(current.length - 1);
+      if (c === "&" && (prev === ">" || prev === "<")) {
+        current += c;
+      } else if (value.charAt(i + 1) === c) {
+        end(c + c);
+        i++;
+      } else {
+        end(c);
+      }
+    } else {
+      current += c;
+    }
+  }
+  end("");
+  operators.pop();
+  return { commands, operators, substitution };
+}
+
+/** The commands of a script (`splitScript`). A rough reading for hooks only. */
 function hookCommands(value: string): string[] {
-  return withoutComments(value)
-    .split(/;|&&|\n/)
-    .map((command) => command.trim().replace(/\s+/g, " "))
-    .filter((command) => command !== "");
+  return splitScript(value).commands;
 }
 
 /**
@@ -617,27 +697,33 @@ function hookWeakened(base: string, head: string): boolean {
 }
 
 /**
- * Whether the commands of a base hook now open (`pretest`) or close (`posttest`) the head `test` script, joined to the
- * rest by `&&` only: the check moved into the script it ran before or after, and its failure still fails the run, as
- * `"test": "pnpm lint && vitest run"` holds a removed `"pretest": "pnpm lint"`. A `test` script with a comment, `;`,
- * `|`, `&`, a line feed or a substitution is never read as holding a moved hook (CORE-1291, fourth review of #447).
+ * Whether every command of a base hook is now a command of the head `test` script, which joins its commands by `&&`
+ * alone: the check moved into the script it ran before or after, and its failure still fails the run, as
+ * `"test": "pnpm lint && vitest run"` holds a removed `"pretest": "pnpm lint"`. A `test` script with `;`, `||`, `|`,
+ * `&`, a line feed or a substitution outside quotes never counts as holding a moved hook, and neither does a hook whose
+ * commands are joined by `||`, `|` or `&` (CORE-1291, fourth and fifth review of #447).
  */
-function hookMovedIntoTest(key: string, hook: string, test: string | undefined): boolean {
-  if (test === undefined || /[#;|\n`]|\$\(/.test(test) || /(^|[^&])&([^&]|$)/.test(test)) return false;
-  const commands = test.split("&&").map((command) => command.trim().replace(/\s+/g, " "));
-  const moved = hookCommands(hook);
-  if (moved.length === 0 || moved.length >= commands.length) return false;
-  const at = key === "pretest" ? 0 : commands.length - moved.length;
-  return moved.every((command, index) => commands[at + index] === command);
+function hookMovedIntoTest(hook: string, test: string | undefined): boolean {
+  if (test === undefined) return false;
+  const script = splitScript(test);
+  if (script.substitution || script.operators.some((operator) => operator !== "&&")) return false;
+  const moved = splitScript(hook);
+  if (moved.operators.some((operator) => operator !== "&&" && operator !== ";" && operator !== "\n")) return false;
+  const commands = new Set(script.commands);
+  return (
+    moved.commands.length > 0 &&
+    moved.commands.length < script.commands.length &&
+    moved.commands.every((command) => commands.has(command))
+  );
 }
 
 /**
  * Whether a hook the base ran is lost at head: removed or now running nothing (unless its commands moved into the
  * head `test` script), or weakened so that it can no longer fail.
  */
-function hookLost(key: string, base: string, head: string | undefined, headTest: string | undefined): boolean {
+function hookLost(base: string, head: string | undefined, headTest: string | undefined): boolean {
   if (head !== undefined && !isNoopHook(head)) return hookWeakened(base, head);
-  return !hookMovedIntoTest(key, base, headTest);
+  return !hookMovedIntoTest(base, headTest);
 }
 
 /**
@@ -691,7 +777,7 @@ function scriptsObjectFindings(
   for (const key of ["pretest", "posttest"]) {
     const was = base.values.get(key);
     if (was === undefined || isNoopHook(was)) continue;
-    if (!hookLost(key, was, head.values.get(key), head.values.get("test"))) continue;
+    if (!hookLost(was, head.values.get(key), head.values.get("test"))) continue;
     add(head.lines.has(key) ? (head.lines.get(key) ?? null) : (base.lines.get(key) ?? null), "hook-removed");
   }
   return [...found.values()];
@@ -767,8 +853,8 @@ function diffLineFindings(
   // reported where it is. A `"pretest": null` line is no script line, so it brings nothing back.
   for (const hook of removedHooks) {
     const readded = addedHooks.get(hook.key);
-    const test = addedTests.find((value) => hookMovedIntoTest(hook.key, hook.value, value));
-    if (!hookLost(hook.key, hook.value, readded?.value, test)) continue;
+    const test = addedTests.find((value) => hookMovedIntoTest(hook.value, value));
+    if (!hookLost(hook.value, readded?.value, test)) continue;
     found.push({ line: readded === undefined ? hook.line : readded.line, kind: "hook-removed" });
   }
   return found;

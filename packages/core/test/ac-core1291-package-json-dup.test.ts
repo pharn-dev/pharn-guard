@@ -224,6 +224,9 @@ describe("CORE-1291 third review of #447: a hook that can no longer fail, or tha
     "block-pretest-moved-behind-semicolon",
     "block-pretest-true-comment",
     "block-pretest-exit-00",
+    "block-pretest-quoted-hash-removed",
+    "block-pretest-printf-hash-removed",
+    "block-pretest-unicode-hash",
   ])("fixture %s: hook-removed blocks at the hook's line, from the sources and from the diff lines", (name) => {
     for (const diffOnly of [false, true]) {
       const signals = hookSignals(name, diffOnly);
@@ -233,11 +236,15 @@ describe("CORE-1291 third review of #447: a hook that can no longer fail, or tha
     }
   });
 
-  it.each(["pass-pretest-moved-into-test", "pass-pretest-reworded"])(
-    "fixture %s: no hook-removed, from the sources and from the diff lines",
-    (name) => {
-      expect(hookSignals(name)).toEqual([]);
-      expect(hookSignals(name, true)).toEqual([]);
-    },
-  );
+  it.each([
+    "pass-pretest-moved-into-test",
+    "pass-pretest-reworded",
+    "pass-pretest-banner-added",
+    "pass-pretest-moved-with-redirect",
+    "pass-pretest-moved-to-end",
+    "pass-pretest-moved-quoted-hash",
+  ])("fixture %s: no hook-removed, from the sources and from the diff lines", (name) => {
+    expect(hookSignals(name)).toEqual([]);
+    expect(hookSignals(name, true)).toEqual([]);
+  });
 });

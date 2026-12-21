@@ -653,18 +653,25 @@ Both readings give one finding per line, the stronger one kept.
   `for await...of`, `for...in`, `for (let i = 0; i < filtered.length; i++)`, `.forEach`/`.map`/`.flatMap` on a
   `.filter(...)` chain, `test.each`/`it.for` over a filtered table, an empty `[]` or ternary `cond ? a : b` loop
   iterable or one on the left of `??` or `||`, an empty `.slice(a, b)` with literal bounds, a `.flatMap` whose
-  callback returns `[]` (an expression body, a branch of a conditional, a `return`, a `const` of the callback holding
-  one, or `a ?? []` / `a || []` whose `a` is a falsy literal, a `&&` or a conditional; a callback of more than 4,096
-  nodes counts as one, so an edit inside such a callback warns, while `x.cases ?? []` and a `[]` used as data do not), `new Set`/`new Map` over a filtered table,
+  callback returns `[]` (an expression body, a branch of a conditional, a `return`, a variable of the callback holding
+  one when it is reached through a conditional or a deciding `||`/`??`, or `a ?? []` / `a || []` whose `a` is a falsy
+  literal, a conditional or a `&&` whose right side is an array literal; a callback of more than 4,096 nodes counts as
+  one, so an edit inside such a callback warns, while `x.cases ?? []`, `(s.cases && s.cases.map(f)) || []`, a local
+  filled with `.push` and returned, and a `[]` used as data do not), `new Set`/`new Map` over a filtered table,
   `new Array(0)` or `{ length: 0 }`, a `for` loop whose condition is constantly false, or a single-bound same-file
   `const` or `let` holding one; not `rows ?? []`) is a conditional skip too (CORE-1291), and so is a test inside a
   same-file function such a loop or callback calls by name (`.forEach(register)`, `.forEach((r) => register(r))`,
-  `for (...) register(r)`), when that name is declared once in the file and nothing outside a filtered loop calls it or
-  passes it on. It is not a guard: it is read like an added `skipIf` marker, so it is reported at an
+  `for (...) register(r)`), when that name is bound once in the file (a `function` declaration or a variable; a
+  property or a method does not count) and no call that surely runs calls it outside the filtered loops: a statement of
+  its own at module level or directly in a `describe` callback, outside every `if`, `while` and named function, or
+  `rows.forEach(register)` run that way. A call that may never run (`if (NEVER) register(x)`, a call in a function
+  nobody calls, a name passed to another call) does not stop the following. It is not a guard: it is read like an added `skipIf` marker, so it is reported at an
   added filter line around the test, the innermost first, or else at an added line that edits a filter: a line of
-  a multi-line `.filter(` call, a conditional's condition, a branch that is not an array literal or a spread inside
-  one that is, or the declaration of a same-file predicate the filter names, directly or through up to four others
-  it calls (sixteen declarations at most; an edit past them gives nothing). Each part is compared by its own tokens,
+  the whole `.filter(...)` call with the table it is called on and the rest of the chain before it, a conditional's
+  condition, a branch that is not an array literal or a spread inside one that is, or the declaration of a same-file
+  predicate the filter names or its callback calls (`.filter(keep)`, `.filter((x) => keep(x))`), directly or through
+  up to four others it calls (sixteen declarations at most; an edit past them gives nothing). A part longer than
+  64 KiB is not compared: an added line in it always counts as an edit. Each part is compared by its own tokens,
   comments, layout and a trailing comma left out: with those of the filters around the same test at base for a test
   that existed, with every filter of the base file for a new one. So a comment, a line break, a re-indent, an edit
   elsewhere on the part's lines, a renamed loop variable and a row added to or taken from an array-literal branch of
@@ -684,8 +691,8 @@ Both readings give one finding per line, the stronger one kept.
   property (`cfg.rows`), a `.slice` or `Array.from({ length: n })` whose bounds are not literals, a `for` loop whose
   bounds are not literals, a function reached other than by its own name (a method, a value stored or returned) or
   called from inside a block callback in the filtered loop (`describe(r.name, () => register(r))`), a predicate more
-  than four calls away, a test moved into a loop whose filter reads the same as the one around it at base but names
-  a different table in its scope, an `if (...) continue;` inside a loop body, a filter hidden inside a helper
+  than four calls away, a test moved into a loop whose filter reads the same as the one around it at base but whose
+  table name means another table in its scope (a shadowed name), an `if (...) continue;` inside a loop body, a filter hidden inside a helper
   function or another file,
   "a function nobody calls" is judged within the file only, and by name: a function counts as
   called when its name appears anywhere else in the file (a call, a value passed on, a property or a variable of the
@@ -1510,9 +1517,10 @@ the base copy of the same role, first with first and last with last, and a copy 
 `printf` commands, however spelled with `;`, `&&`, blanks or a `#` comment, which is cut off before the value is split,
 the last copy of a repeated key included) or can no longer fail (it gained `|| true`, an `echo` or `exit 0` command,
 or a lost status, as a test script is read) while at base it ran something. A hook that ran nothing at base gives
-nothing when removed, and neither does one whose commands moved into the `test` script as its first commands
-(`pretest`) or its last (`posttest`), joined by `&&` alone (`"test": "pnpm lint && vitest run"`); a `test` script with a
-comment, `;`, `|`, `&`, a line feed or a substitution never counts as holding a moved hook. A hook changed to another command that checks
+nothing when removed, and neither does one whose commands all moved into the `test` script, joined to its other
+commands by `&&` alone (`"test": "pnpm lint && vitest run"`); a `test` script with `;`, `||`, `|`, a background `&`, a
+line feed or a substitution outside quotes never counts as holding a moved hook. A hook is split into commands as `sh`
+splits it: a `#` starts a comment only at the start of a word outside quotes, and `>&` is a redirection. A hook changed to another command that checks
 something (`pnpm run lint`) is not read as removed, nor is one that now checks something else; quotes are not followed
 when a hook is split into commands, so `echo "a; b"` reads as two. Otherwise (no test sources, a side unavailable, a text
 dropped as too large, or text that is not JSON) it reads the added and removed lines of the diff, with no context lines
@@ -1531,15 +1539,11 @@ and no JSON parser.
   on one line with other keys) are not read. A `package.json` written on one line is read when both texts are in the
   sources; on the fallback it is still not read. A diff without kept text still yields TI10 when both texts are in the
   sources.
-- **Escapes are decoded only on the scripts object.** A JSON escape in a script value (`\n`, or a backslash followed
-  by `u` and four hex digits, which can spell a `|`, an `&` or a quote character) is decoded when the `scripts` objects
-  are compared, and read as written on the fallback, so on the fallback a command after an escaped line feed, or a `||`
-  written as escapes, is missed. On the scripts object a line feed in a value separates commands like `;`, and a line
-  feed after `&&`, `|` or `;` is a line break; a line feed inside balanced quotes is part of the word (the next
-  bullet). On the fallback an escape read as written is a backslash, so a value that holds one outside quotes is read
-  without the quote reading and without the pipe exception: an upload on the line after the run (`vitest run &&`, an
-  escaped line feed, then `cat coverage/lcov.info | coveralls`) still blocks on the fallback, though it passes on the
-  scripts object.
+- **Escapes.** A JSON escape in a script value (`\n`, or a backslash followed by `u` and four hex digits, which can
+  spell a `|`, an `&`, a `#` or a quote character) is decoded as `JSON.parse` decodes it, on the scripts object and on
+  the fallback alike (CORE-1291: the fallback read escapes as written until then). A line feed in a value separates
+  commands like `;`, and a line feed after `&&`, `|` or `;` is a line break; a line feed inside balanced quotes is part
+  of the word (the next bullet). An escape JSON does not have stays as written on the fallback.
 - **Quotes.** Quotes are read as `sh` reads them (POSIX `sh`, which npm runs scripts with on Linux and macOS). A
   script value whose quotes balance is read with its quoted text as part of the word: a `|`, `&`, `;`, `(`, `)`, white
   space or line feed inside single or double quotes is not an operator or a word break, and a word is compared without

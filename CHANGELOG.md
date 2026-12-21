@@ -101,7 +101,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   edited to read like another is reported; a helper also called outside the filtered loops, or declared twice, is not
   followed; three more `flatMap` drop shapes are read; and a helper nested in filtered loops no longer costs memory with
   the cube of the depth (`warn-spread-filter-in-ternary-branch/`, `warn-filter-edited-to-match-another/`,
-  `pass-helper-also-called-plainly/`, `pass-ternary-one-line-row-added/`).
+  `pass-helper-also-called-plainly/`, `pass-ternary-one-line-row-added/`). A filter is compared as the whole call, the
+  table it is called on included, so emptying, swapping or slicing that table is reported; predicates an arrow
+  callback calls are followed; only a call that surely runs stops a helper from carrying a filtered loop's filters; a
+  `flatMap` that fills and returns a local array is no filter; and a table part over 64 KiB is not tokenized
+  (`warn-filter-receiver-*`, `warn-helper-*`, `warn-predicate-in-arrow/`).
 - TI10 now checks every copy of a repeated `"scripts"` or script key in `package.json`, each against the base copy of
   the same role (the first, which `node --run` runs, and the last, which npm and pnpm run), so a weakening of either is
   not hidden behind the other, and TI11 declines to resolve scripts from a `package.json`
@@ -111,6 +115,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   commands moved into the `test` script, joined by `&&` alone; a comment is cut off before a hook is read, so
   `"test": "vitest run # && pnpm lint"` no longer reads as holding a removed `pretest`
   (`fixtures/test-integrity/TI10/block-pretest-*`, `pass-noop-pretest-removed/`, `pass-pretest-moved-into-test/`).
+  Hooks are split as `sh` splits them, so a `#` inside quotes is no comment, and the diff-line fallback decodes JSON
+  escapes as the `scripts` object does (`block-pretest-quoted-hash-removed/`, `block-pretest-unicode-hash/`,
+  `pass-pretest-banner-added/`, `pass-pretest-moved-*`).
 
 ## [0.17.0] - 2026-12-20
 

@@ -150,6 +150,48 @@ function filterLines(link: FilterLink | null): { lines: readonly number[]; filte
   return link.flat as { lines: readonly number[]; filters: readonly FilterHit[] };
 }
 
+/** The loop methods whose callback a plain call runs (`rows.forEach(reg)`). */
+const LOOP_CALLBACK_METHODS: ReadonlySet<string> = new Set(["forEach", "map", "flatMap"]);
+
+/**
+ * The name a function is bound to as a declaration: a `function` declaration's, or that of a `const`, `let` or `var`
+ * whose initializer it is. A property, a method or an assignment binds no name here (CORE-1291, fifth review of #447).
+ */
+function bindingName(node: ts.Node): string | null {
+  if (ts.isFunctionDeclaration(node)) return node.name?.text ?? null;
+  if (!ts.isFunctionExpression(node) && !ts.isArrowFunction(node)) return null;
+  let current: ts.Node = node;
+  while (current.parent !== undefined && ts.isParenthesizedExpression(current.parent)) current = current.parent;
+  const parent = current.parent;
+  return parent !== undefined && ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)
+    ? parent.name.text
+    : null;
+}
+
+/**
+ * Whether a call surely runs when the file loads: a statement of its own (`reg(x);`, `await reg(x);`), at module level
+ * or directly in a `describe` callback, outside every `if`, `while`, named function and filtered loop. A call that may
+ * never run (`if (NEVER) reg(x)`, `NEVER && reg(x)`, a call in a function nobody calls) does not count, so one added
+ * line cannot stop a helper from carrying the filters of the loops that call it (CORE-1291, fifth review of #447).
+ */
+function runsPlainly(
+  call: ts.CallExpression,
+  trail: GuardTrail | null,
+  describeCallbacks: ReadonlySet<ts.Node>,
+): boolean {
+  if ((trail?.ifDepth ?? 0) > 0 || (trail?.functions ?? null) !== null) return false;
+  let parent: ts.Node | undefined = call.parent;
+  while (parent !== undefined && (ts.isParenthesizedExpression(parent) || ts.isAwaitExpression(parent))) {
+    parent = parent.parent;
+  }
+  if (parent === undefined || !ts.isExpressionStatement(parent)) return false;
+  for (let at: ts.Node | undefined = parent.parent; at !== undefined; at = at.parent) {
+    if (ts.isFunctionLike(at)) return describeCallbacks.has(at);
+    if (ts.isClassLike(at)) return false;
+  }
+  return true;
+}
+
 /** An expression without the parentheses around it. */
 function unwrapParens(expr: ts.Expression): ts.Expression {
   let current = expr;
@@ -255,10 +297,12 @@ export function walkTestFile(
   const trails = new Map<BlockDraft, GuardTrail>();
   /** The innermost filters around the first call of each function name made inside a filtered loop or callback. */
   const calledFrom = new Map<string, FilterLink>();
-  /** Names called at least once outside every filtered loop: such a helper runs whatever the loops keep. */
+  /** Names a call that surely runs makes outside every filtered loop (`runsPlainly`): such a helper runs anyway. */
   const calledPlainly = new Set<string>();
-  /** How many functions of the file carry each name (`guardName`): a name declared twice is never followed. */
+  /** How many function declarations and variable bindings of a function carry each name (`bindingName`). */
   const declaredFunctions = new Map<string, number>();
+  /** The callbacks of the `describe` blocks seen so far: a call directly in one runs when the file loads. */
+  const describeCallbacks = new Set<ts.Node>();
 
   for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
     const { node, depth, owner } = entry;
@@ -297,10 +341,9 @@ export function walkTestFile(
     let trail = entry.trail;
     if (!entry.isCallback && ts.isFunctionLike(node)) {
       const name = guardName(node);
-      if (name !== null) {
-        trail = extend(trail, false, name);
-        declaredFunctions.set(name, (declaredFunctions.get(name) ?? 0) + 1);
-      }
+      if (name !== null) trail = extend(trail, false, name);
+      const bound = bindingName(node);
+      if (bound !== null) declaredFunctions.set(bound, (declaredFunctions.get(bound) ?? 0) + 1);
     }
     const ifStatement = ts.isIfStatement(node) ? node : null;
     // A `while` loop decides whether its body runs at all, as an `if` does (CORE-1291, second review of #447).
@@ -349,15 +392,19 @@ export function walkTestFile(
       // `for (const r of rows.filter(...)) register(r)` or `.forEach((r) => register(r))`: the same.
       const callee = unwrapParens(node.expression);
       const around = trail?.filters ?? null;
+      const plain = around === null && runsPlainly(node, trail, describeCallbacks);
       if (ts.isIdentifier(callee)) {
-        if (around === null) calledPlainly.add(callee.text);
-        else if (!calledFrom.has(callee.text)) calledFrom.set(callee.text, around);
+        if (plain) calledPlainly.add(callee.text);
+        else if (around !== null && !calledFrom.has(callee.text)) calledFrom.set(callee.text, around);
       }
-      // A function passed by name to any other call outside the filtered loops (`rows.forEach(reg)`) runs plainly too.
-      if (around === null && loopCall === null) {
-        for (const argument of node.arguments) {
-          const named = unwrapParens(argument);
-          if (ts.isIdentifier(named)) calledPlainly.add(named.text);
+      // `rows.forEach(reg)` run plainly: the function named runs plainly too.
+      if (plain && loopCall === null) {
+        const member = unwrapParens(node.expression);
+        if (ts.isPropertyAccessExpression(member) && LOOP_CALLBACK_METHODS.has(member.name.text)) {
+          for (const argument of node.arguments) {
+            const named = unwrapParens(argument);
+            if (ts.isIdentifier(named)) calledPlainly.add(named.text);
+          }
         }
       }
       const parent = node.parent;
@@ -367,6 +414,7 @@ export function walkTestFile(
         : blockCall(node, sourceFile, owner?.kind === "test" ? owner.param : null, aliases, filters);
       if (found !== null) {
         const callbackFunction = found.callback;
+        if (found.kind === "describe" && callbackFunction !== null) describeCallbacks.add(callbackFunction);
         const first = callbackFunction?.parameters[0]?.name;
         const context =
           found.contextParam === null ? undefined : callbackFunction?.parameters[found.contextParam]?.name;
