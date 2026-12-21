@@ -106,6 +106,13 @@ const CORE621_ADDED: ReadonlySet<string> = new Set([
   "TI11/block-coverage-include-narrowed.diff",
   "TI11/pass-coverage-include-widened.diff",
   "TI11/pass-coverage-flags-reordered.diff",
+  // CORE-1346: the TI13 node:coverage fixtures, asserted by ti13-node-coverage.test.ts.
+  "TI13/block-node-coverage-disable.diff",
+  "TI13/block-node-coverage-disable-new-file.diff",
+  "TI13/block-node-coverage-ignore-next.diff",
+  "TI13/block-node-coverage-ignore-next-count-new-file.diff",
+  "TI13/warn-node-coverage-ignore-next-new-file.diff",
+  "TI13/pass-node-coverage-enable.diff",
 ]);
 const JS_TS_PY = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py)$/;
 const UNAVAILABLE = "TEST_INTEGRITY_INDEX_UNAVAILABLE";
