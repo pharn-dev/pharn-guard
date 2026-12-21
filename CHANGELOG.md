@@ -53,6 +53,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   spacing, and `ignore next 0` leave nothing out of Node's report and stay quiet. In a new file, `node:coverage ignore
   next` without a count is `warn`, while `node:coverage disable` and a counted `ignore next` keep the mode's level; `TI13_TAIL_TRIGGERS` includes `node:coverage` for the diff reader's long-line tail scan
   (`docs/checks/test-integrity.md`, `docs/LIMITS.md`, `docs/output.md`).
+- Registry lookups no longer send the name of a dependency again when a `package.json` moves it onto an entry of yarn
+  berry's `catalog` and the `yarn.lock` is updated: a registry entry is judged as that dependency with another spec
+  (CORE-1364).
+- D04 no longer reports a direct dependency that a pnpm override `parent>name` replaces when `parent` is the project's own
+  name in its `package.json`, as pnpm applies it (CORE-1364).
 
 ### Security
 

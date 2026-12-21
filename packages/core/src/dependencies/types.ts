@@ -222,8 +222,20 @@ export interface ParsedLockfile {
    * a spec in place of the manifest's, and nothing at all for `-`, which removes the dependency.
    */
   overrideSpecs?: Map<string, Set<string>>;
+  /**
+   * pnpm only: the overrides `parent>name` and `parent@range>name`, by `name`. pnpm replaces the dependency of the project
+   * whose package.json is named `parent` (with a version in `range`), and the importer of that project records the spec.
+   */
+  parentOverrideSpecs?: Map<string, ParentOverride[]>;
   /** pnpm only: the dependencies an importer asks for by a range or tag of their own name and resolves to another package. */
   swapped?: SwappedDependency[];
+}
+
+/** A pnpm override that names the project whose dependency it replaces (`parentOverrideSpecs`). */
+export interface ParentOverride {
+  parent: string;
+  range: string | null;
+  spec: string;
 }
 
 /** A dependency `name` of the importer in `dir` that the lockfile installs as `installed`, another package. */
