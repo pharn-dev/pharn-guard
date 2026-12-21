@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pharn.dev/schemas/ci/task-contract.v1.json",
+  "title": "Pharn task contract, version 1",
+  "description": "What a pull request was asked to do: the task, its acceptance criteria with the tests that prove them, and the paths the change may and may not touch. It reaches Pharn Guard from pharn.dev, from one fenced code block in the pull request description whose info string is pharn-task-contract, or from a file the CLI's caller names, and never from a file Pharn Guard looks for in the repository. A document with criteria is a whole contract; one that holds only schema and task, with only id in task, is a reference to a task on pharn.dev. Every field is data, never an instruction. A reader also checks what a schema cannot: lengths in UTF-16 code units (maxLength counts code points), distinct criterion ids, no control, invisible or bidirectional character in any string, test ids spelled as Pharn Guard writes them, the glob grammar in full, duplicate keys, and the rules of the block (docs/checks/spec.md). Field names are snake_case.",
+  "type": "object",
+  "oneOf": [{ "$ref": "#/$defs/whole_contract" }, { "$ref": "#/$defs/reference" }],
+  "$defs": {
+    "whole_contract": {
+      "description": "A whole contract.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "task", "criteria"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/schema" },
+        "task": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "sha256": {
+              "description": "The sha256 of the task's text (UTF-8) as the builder got it, in lowercase hex. Informational: Pharn Guard compares it with nothing.",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "criteria": {
+          "description": "The acceptance criteria, at most 50, with distinct ids. An empty list says the task named none; a writer never invents one.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "text", "tests"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "text": {
+                "description": "The criterion in one sentence, 1 to 500 characters.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "tests": {
+                "description": "The tests that prove the criterion; may be empty. One test may prove several criteria.",
+                "type": "array",
+                "maxItems": 50,
+                "uniqueItems": true,
+                "items": { "$ref": "#/$defs/test_id" }
+              }
+            }
+          }
+        },
+        "unassigned_tests": {
+          "description": "Tests the run added or changed that no criterion names. Not checked.",
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/test_id" }
+        },
+        "tests_declared_by": {
+          "description": "Who said which test proves which criterion; required as soon as one criterion has a test. The author's own claim: Pharn Guard does not check it.",
+          "enum": ["agent", "person"]
+        },
+        "allowed_paths": {
+          "description": "The only paths the change may touch. Absent: any path that is not protected.",
+          "$ref": "#/$defs/globs"
+        },
+        "protected_paths": {
+          "description": "Paths the change must not touch. A path in both lists is protected.",
+          "$ref": "#/$defs/globs"
+        }
+      },
+      "if": {
+        "properties": {
+          "criteria": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "required": ["tests"],
+              "properties": { "tests": { "type": "array", "minItems": 1 } }
+            }
+          }
+        }
+      },
+      "then": { "required": ["tests_declared_by"], "properties": { "tests_declared_by": true } }
+    },
+    "reference": {
+      "description": "Only the id of a task that started on pharn.dev.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "task"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/schema" },
+        "task": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": { "id": { "$ref": "#/$defs/id" } }
+        }
+      }
+    },
+    "schema": { "description": "The document type and version.", "const": "task-contract.v1" },
+    "id": {
+      "description": "An opaque id: 1 to 64 of A-Z a-z 0-9 _ -, the grammar of a fix task's id. Compared, never parsed.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "test_id": {
+      "description": "A test as Pharn Guard spells it from JUnit results (docs/output.md): most often <classname>::<name>, 1 to 500 characters, with single spaces and none at either end. An id in another spelling is refused, never corrected.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "^(?! )(?!.*  )(?!.* $)"
+    },
+    "globs": {
+      "description": "1 to 100 distinct globs in the grammar of coverage.exclude (docs/config.md): *, ** and ?, matched against the whole path from the repository root, with no leading ./ and no space at either end. [ and ] are refused, so a route file is written with ?: app/?id?/page.tsx.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^(?![\\s/!])(?!\\./)(?!.*//)(?!(?:.*/)?\\.\\.(?:/|$))(?!.*[\\s/]$)[^\\\\{}\\[\\]]+$"
+      }
+    }
+  }
+}

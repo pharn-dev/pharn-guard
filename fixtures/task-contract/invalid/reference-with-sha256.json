@@ -1,0 +1,7 @@
+{
+  "schema": "task-contract.v1",
+  "task": {
+    "id": "T",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
