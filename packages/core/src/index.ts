@@ -79,6 +79,7 @@ export { linkModeOf, parseLsTreeLinks, parseLsTreeSizes, parseLsTreeSymlinks } f
 export { type StaleInstructionSources, staleInstructionPaths, staleSettingsPaths } from "./setup/stale.js";
 export { selectPythonSourcePaths } from "./signals/pythonSourceFiles.js";
 export { modifiedTestSourcePaths, pythonNotFoundStopsComparison } from "./signals/testPairs.js";
+export { diffHasJsTsTestFile } from "./signals/tsPathAliases.js";
 export { SOURCE_COPY_LIMITS, selectSourceCopyPaths } from "./sourceCopies.js";
 export { selectSubjectSourcePaths } from "./subjectSources.js";
 export type { SwapTreeRoots } from "./swap/classify.js";

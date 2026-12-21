@@ -61,6 +61,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   (CORE-1364).
 - D04 no longer reports a direct dependency that a pnpm override `parent>name` replaces when `parent` is the project's own
   name in its `package.json`, as pnpm applies it (CORE-1364).
+- TI12 now resolves non-relative JS/TS mock specifiers through the merge-base root `tsconfig.json` `compilerOptions.paths`
+  (JSONC, first substitution, no `extends` without own `paths` and `baseUrl`), and reads `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module` (`node:test`) and single-argument literal
+  `require.resolve(…)` as module mocks (CORE-1355).
 
 ### Security
 

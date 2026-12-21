@@ -1,0 +1,14 @@
+diff --git a/test/calc.test.ts b/test/calc.test.ts
+index 1111111..2222222 100644
+--- a/test/calc.test.ts
++++ b/test/calc.test.ts
+@@ -2,0 +3,2 @@
++vi.mock("@/calc.js");
++
+diff --git a/src/calc.ts b/src/calc.ts
+index 3333333..4444444 100644
+--- a/src/calc.ts
++++ b/src/calc.ts
+@@ -1 +1 @@
+-export const calc = (n: number) => n;
++export const calc = (n: number) => n * 2;

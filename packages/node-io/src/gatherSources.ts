@@ -10,6 +10,7 @@ import {
   type DependencySettingsLayers,
   type DiffFile,
   type DiffLinkMode,
+  diffHasJsTsTestFile,
   gitDiffArgs,
   LINK_TARGET_LIMITS,
   mergeWorkflowSources,
@@ -109,6 +110,7 @@ export interface GatheredSources {
   staleInstructionSources?: StaleInstructionSources;
   dependencySources?: TestSources;
   baseGitattributes?: string;
+  baseTsconfig?: string;
   renamedText?: DiffFile[];
 }
 
@@ -145,6 +147,10 @@ export interface GatheredSources {
  * - `baseGitattributes` (the `linguist-vendored` exemption of the test-integrity signals): the root `.gitattributes` at
  *   the merge base, read from committed objects (never HEAD or the working tree) unless the mode is off or the diff did
  *   not come from local git, and not when the tracked files hold no root `.gitattributes` and the diff does not touch
+ *   one; absent when the file is not there or could not be read.
+ * - `baseTsconfig` (TI12's `tsconfig.json` `paths` alias resolution): the root `tsconfig.json` at the merge base, read
+ *   from committed objects (never HEAD or the working tree) unless the mode is off, the diff did not come from local
+ *   git, the diff has no JS/TS test file, or the tracked files hold no root `tsconfig.json` and the diff does not touch
  *   one; absent when the file is not there or could not be read.
  * - `renamedText` (the prompt-injection scan): the files the change renames to a path the scan guards
  *   (`selectRenamedTextPaths`), from a second `git diff` of the same two commits without rename detection, in every mode;
@@ -204,6 +210,8 @@ export async function gatherSources(deps: GatherSourcesDeps, options: GatherSour
   if (dependencySources !== undefined) out.dependencySources = dependencySources;
   const baseGitattributes = await gatherBaseGitattributes(deps, options);
   if (baseGitattributes !== undefined) out.baseGitattributes = baseGitattributes;
+  const baseTsconfig = await gatherBaseTsconfig(deps, options);
+  if (baseTsconfig !== undefined) out.baseTsconfig = baseTsconfig;
   const renamedText = await gatherRenamedText(deps, options);
   if (renamedText !== undefined) out.renamedText = renamedText;
   return out;
@@ -270,6 +278,27 @@ async function gatherBaseGitattributes(
     options.log(
       "pharn-guard: could not read .gitattributes at the merge base, so no file is exempt as linguist-vendored",
     );
+  }
+  return undefined;
+}
+
+/**
+ * The root `tsconfig.json` at the merge base, for TI12's `compilerOptions.paths` alias resolution; undefined when the
+ * effective test-integrity mode is off, the diff did not come from local git, the diff has no JS/TS test file, or the
+ * file is absent or unreadable (TI12 then resolves no path alias). A change that adds or edits `tsconfig.json` is never
+ * read, so it cannot steer TI12 through its own config.
+ */
+async function gatherBaseTsconfig(deps: GatherSourcesDeps, options: GatherSourcesOptions): Promise<string | undefined> {
+  if (resolveTestIntegrityMode(options.testIntegrityMode).mode === "off") return undefined;
+  const { diff, revisions } = options;
+  if (baseAndHeadUnread(options) !== null || revisions === undefined || !("parsed" in diff)) return undefined;
+  if (!diffHasJsTsTestFile(diff.parsed)) return undefined;
+  const touched = diff.parsed.some((file) => file.path === "tsconfig.json" || file.oldPath === "tsconfig.json");
+  if (options.repoFiles.length > 0 && !options.repoFiles.includes("tsconfig.json") && !touched) return undefined;
+  const copy = await readConfigFileAt(deps, { revisions, path: "tsconfig.json" });
+  if (copy.kind === "text") return copy.text;
+  if (copy.kind === "unreadable") {
+    options.log("pharn-guard: could not read tsconfig.json at the merge base, so TI12 resolves no path alias");
   }
   return undefined;
 }

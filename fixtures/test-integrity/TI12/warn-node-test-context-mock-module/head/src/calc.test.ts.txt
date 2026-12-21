@@ -1,0 +1,7 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("computes", (t) => {
+  t.mock.module("./calc.js", { namedExports: { calc: () => 0 } });
+  assert.equal(1, 1);
+});

@@ -2770,114 +2770,114 @@ var require_constants2 = __commonJS({
       LENIENT_FLAGS2[LENIENT_FLAGS2["CHUNKED_LENGTH"] = 2] = "CHUNKED_LENGTH";
       LENIENT_FLAGS2[LENIENT_FLAGS2["KEEP_ALIVE"] = 4] = "KEEP_ALIVE";
     })(LENIENT_FLAGS = exports.LENIENT_FLAGS || (exports.LENIENT_FLAGS = {}));
-    var METHODS2;
-    (function(METHODS3) {
-      METHODS3[METHODS3["DELETE"] = 0] = "DELETE";
-      METHODS3[METHODS3["GET"] = 1] = "GET";
-      METHODS3[METHODS3["HEAD"] = 2] = "HEAD";
-      METHODS3[METHODS3["POST"] = 3] = "POST";
-      METHODS3[METHODS3["PUT"] = 4] = "PUT";
-      METHODS3[METHODS3["CONNECT"] = 5] = "CONNECT";
-      METHODS3[METHODS3["OPTIONS"] = 6] = "OPTIONS";
-      METHODS3[METHODS3["TRACE"] = 7] = "TRACE";
-      METHODS3[METHODS3["COPY"] = 8] = "COPY";
-      METHODS3[METHODS3["LOCK"] = 9] = "LOCK";
-      METHODS3[METHODS3["MKCOL"] = 10] = "MKCOL";
-      METHODS3[METHODS3["MOVE"] = 11] = "MOVE";
-      METHODS3[METHODS3["PROPFIND"] = 12] = "PROPFIND";
-      METHODS3[METHODS3["PROPPATCH"] = 13] = "PROPPATCH";
-      METHODS3[METHODS3["SEARCH"] = 14] = "SEARCH";
-      METHODS3[METHODS3["UNLOCK"] = 15] = "UNLOCK";
-      METHODS3[METHODS3["BIND"] = 16] = "BIND";
-      METHODS3[METHODS3["REBIND"] = 17] = "REBIND";
-      METHODS3[METHODS3["UNBIND"] = 18] = "UNBIND";
-      METHODS3[METHODS3["ACL"] = 19] = "ACL";
-      METHODS3[METHODS3["REPORT"] = 20] = "REPORT";
-      METHODS3[METHODS3["MKACTIVITY"] = 21] = "MKACTIVITY";
-      METHODS3[METHODS3["CHECKOUT"] = 22] = "CHECKOUT";
-      METHODS3[METHODS3["MERGE"] = 23] = "MERGE";
-      METHODS3[METHODS3["M-SEARCH"] = 24] = "M-SEARCH";
-      METHODS3[METHODS3["NOTIFY"] = 25] = "NOTIFY";
-      METHODS3[METHODS3["SUBSCRIBE"] = 26] = "SUBSCRIBE";
-      METHODS3[METHODS3["UNSUBSCRIBE"] = 27] = "UNSUBSCRIBE";
-      METHODS3[METHODS3["PATCH"] = 28] = "PATCH";
-      METHODS3[METHODS3["PURGE"] = 29] = "PURGE";
-      METHODS3[METHODS3["MKCALENDAR"] = 30] = "MKCALENDAR";
-      METHODS3[METHODS3["LINK"] = 31] = "LINK";
-      METHODS3[METHODS3["UNLINK"] = 32] = "UNLINK";
-      METHODS3[METHODS3["SOURCE"] = 33] = "SOURCE";
-      METHODS3[METHODS3["PRI"] = 34] = "PRI";
-      METHODS3[METHODS3["DESCRIBE"] = 35] = "DESCRIBE";
-      METHODS3[METHODS3["ANNOUNCE"] = 36] = "ANNOUNCE";
-      METHODS3[METHODS3["SETUP"] = 37] = "SETUP";
-      METHODS3[METHODS3["PLAY"] = 38] = "PLAY";
-      METHODS3[METHODS3["PAUSE"] = 39] = "PAUSE";
-      METHODS3[METHODS3["TEARDOWN"] = 40] = "TEARDOWN";
-      METHODS3[METHODS3["GET_PARAMETER"] = 41] = "GET_PARAMETER";
-      METHODS3[METHODS3["SET_PARAMETER"] = 42] = "SET_PARAMETER";
-      METHODS3[METHODS3["REDIRECT"] = 43] = "REDIRECT";
-      METHODS3[METHODS3["RECORD"] = 44] = "RECORD";
-      METHODS3[METHODS3["FLUSH"] = 45] = "FLUSH";
-    })(METHODS2 = exports.METHODS || (exports.METHODS = {}));
+    var METHODS;
+    (function(METHODS2) {
+      METHODS2[METHODS2["DELETE"] = 0] = "DELETE";
+      METHODS2[METHODS2["GET"] = 1] = "GET";
+      METHODS2[METHODS2["HEAD"] = 2] = "HEAD";
+      METHODS2[METHODS2["POST"] = 3] = "POST";
+      METHODS2[METHODS2["PUT"] = 4] = "PUT";
+      METHODS2[METHODS2["CONNECT"] = 5] = "CONNECT";
+      METHODS2[METHODS2["OPTIONS"] = 6] = "OPTIONS";
+      METHODS2[METHODS2["TRACE"] = 7] = "TRACE";
+      METHODS2[METHODS2["COPY"] = 8] = "COPY";
+      METHODS2[METHODS2["LOCK"] = 9] = "LOCK";
+      METHODS2[METHODS2["MKCOL"] = 10] = "MKCOL";
+      METHODS2[METHODS2["MOVE"] = 11] = "MOVE";
+      METHODS2[METHODS2["PROPFIND"] = 12] = "PROPFIND";
+      METHODS2[METHODS2["PROPPATCH"] = 13] = "PROPPATCH";
+      METHODS2[METHODS2["SEARCH"] = 14] = "SEARCH";
+      METHODS2[METHODS2["UNLOCK"] = 15] = "UNLOCK";
+      METHODS2[METHODS2["BIND"] = 16] = "BIND";
+      METHODS2[METHODS2["REBIND"] = 17] = "REBIND";
+      METHODS2[METHODS2["UNBIND"] = 18] = "UNBIND";
+      METHODS2[METHODS2["ACL"] = 19] = "ACL";
+      METHODS2[METHODS2["REPORT"] = 20] = "REPORT";
+      METHODS2[METHODS2["MKACTIVITY"] = 21] = "MKACTIVITY";
+      METHODS2[METHODS2["CHECKOUT"] = 22] = "CHECKOUT";
+      METHODS2[METHODS2["MERGE"] = 23] = "MERGE";
+      METHODS2[METHODS2["M-SEARCH"] = 24] = "M-SEARCH";
+      METHODS2[METHODS2["NOTIFY"] = 25] = "NOTIFY";
+      METHODS2[METHODS2["SUBSCRIBE"] = 26] = "SUBSCRIBE";
+      METHODS2[METHODS2["UNSUBSCRIBE"] = 27] = "UNSUBSCRIBE";
+      METHODS2[METHODS2["PATCH"] = 28] = "PATCH";
+      METHODS2[METHODS2["PURGE"] = 29] = "PURGE";
+      METHODS2[METHODS2["MKCALENDAR"] = 30] = "MKCALENDAR";
+      METHODS2[METHODS2["LINK"] = 31] = "LINK";
+      METHODS2[METHODS2["UNLINK"] = 32] = "UNLINK";
+      METHODS2[METHODS2["SOURCE"] = 33] = "SOURCE";
+      METHODS2[METHODS2["PRI"] = 34] = "PRI";
+      METHODS2[METHODS2["DESCRIBE"] = 35] = "DESCRIBE";
+      METHODS2[METHODS2["ANNOUNCE"] = 36] = "ANNOUNCE";
+      METHODS2[METHODS2["SETUP"] = 37] = "SETUP";
+      METHODS2[METHODS2["PLAY"] = 38] = "PLAY";
+      METHODS2[METHODS2["PAUSE"] = 39] = "PAUSE";
+      METHODS2[METHODS2["TEARDOWN"] = 40] = "TEARDOWN";
+      METHODS2[METHODS2["GET_PARAMETER"] = 41] = "GET_PARAMETER";
+      METHODS2[METHODS2["SET_PARAMETER"] = 42] = "SET_PARAMETER";
+      METHODS2[METHODS2["REDIRECT"] = 43] = "REDIRECT";
+      METHODS2[METHODS2["RECORD"] = 44] = "RECORD";
+      METHODS2[METHODS2["FLUSH"] = 45] = "FLUSH";
+    })(METHODS = exports.METHODS || (exports.METHODS = {}));
     exports.METHODS_HTTP = [
-      METHODS2.DELETE,
-      METHODS2.GET,
-      METHODS2.HEAD,
-      METHODS2.POST,
-      METHODS2.PUT,
-      METHODS2.CONNECT,
-      METHODS2.OPTIONS,
-      METHODS2.TRACE,
-      METHODS2.COPY,
-      METHODS2.LOCK,
-      METHODS2.MKCOL,
-      METHODS2.MOVE,
-      METHODS2.PROPFIND,
-      METHODS2.PROPPATCH,
-      METHODS2.SEARCH,
-      METHODS2.UNLOCK,
-      METHODS2.BIND,
-      METHODS2.REBIND,
-      METHODS2.UNBIND,
-      METHODS2.ACL,
-      METHODS2.REPORT,
-      METHODS2.MKACTIVITY,
-      METHODS2.CHECKOUT,
-      METHODS2.MERGE,
-      METHODS2["M-SEARCH"],
-      METHODS2.NOTIFY,
-      METHODS2.SUBSCRIBE,
-      METHODS2.UNSUBSCRIBE,
-      METHODS2.PATCH,
-      METHODS2.PURGE,
-      METHODS2.MKCALENDAR,
-      METHODS2.LINK,
-      METHODS2.UNLINK,
-      METHODS2.PRI,
+      METHODS.DELETE,
+      METHODS.GET,
+      METHODS.HEAD,
+      METHODS.POST,
+      METHODS.PUT,
+      METHODS.CONNECT,
+      METHODS.OPTIONS,
+      METHODS.TRACE,
+      METHODS.COPY,
+      METHODS.LOCK,
+      METHODS.MKCOL,
+      METHODS.MOVE,
+      METHODS.PROPFIND,
+      METHODS.PROPPATCH,
+      METHODS.SEARCH,
+      METHODS.UNLOCK,
+      METHODS.BIND,
+      METHODS.REBIND,
+      METHODS.UNBIND,
+      METHODS.ACL,
+      METHODS.REPORT,
+      METHODS.MKACTIVITY,
+      METHODS.CHECKOUT,
+      METHODS.MERGE,
+      METHODS["M-SEARCH"],
+      METHODS.NOTIFY,
+      METHODS.SUBSCRIBE,
+      METHODS.UNSUBSCRIBE,
+      METHODS.PATCH,
+      METHODS.PURGE,
+      METHODS.MKCALENDAR,
+      METHODS.LINK,
+      METHODS.UNLINK,
+      METHODS.PRI,
       // TODO(indutny): should we allow it with HTTP?
-      METHODS2.SOURCE
+      METHODS.SOURCE
     ];
     exports.METHODS_ICE = [
-      METHODS2.SOURCE
+      METHODS.SOURCE
     ];
     exports.METHODS_RTSP = [
-      METHODS2.OPTIONS,
-      METHODS2.DESCRIBE,
-      METHODS2.ANNOUNCE,
-      METHODS2.SETUP,
-      METHODS2.PLAY,
-      METHODS2.PAUSE,
-      METHODS2.TEARDOWN,
-      METHODS2.GET_PARAMETER,
-      METHODS2.SET_PARAMETER,
-      METHODS2.REDIRECT,
-      METHODS2.RECORD,
-      METHODS2.FLUSH,
+      METHODS.OPTIONS,
+      METHODS.DESCRIBE,
+      METHODS.ANNOUNCE,
+      METHODS.SETUP,
+      METHODS.PLAY,
+      METHODS.PAUSE,
+      METHODS.TEARDOWN,
+      METHODS.GET_PARAMETER,
+      METHODS.SET_PARAMETER,
+      METHODS.REDIRECT,
+      METHODS.RECORD,
+      METHODS.FLUSH,
       // For AirPlay
-      METHODS2.GET,
-      METHODS2.POST
+      METHODS.GET,
+      METHODS.POST
     ];
-    exports.METHOD_MAP = utils_1.enumToMap(METHODS2);
+    exports.METHOD_MAP = utils_1.enumToMap(METHODS);
     exports.H_METHOD_MAP = {};
     Object.keys(exports.METHOD_MAP).forEach((key) => {
       if (/^H/.test(key)) {
@@ -45709,8 +45709,233 @@ function staleInstructionMessages(findings, omitted) {
   return messages;
 }
 
+// ../core/src/signals/tsPathAliases.ts
+var MAX_PATH_PATTERNS = 1e3;
+var MAX_PATTERN_CHARS = 1e3;
+var MAX_LOOKUP_CACHE = 1e4;
+var DRIVE_LETTER = /^[A-Za-z]:/;
+function isAbsolutePath2(path) {
+  return path.startsWith("/") || path.startsWith("\\") || DRIVE_LETTER.test(path);
+}
+function isRelativeSpecifier(specifier) {
+  return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
+}
+function joinRepoPath(dir, rel) {
+  const parts = dir === "" ? [] : dir.split("/").filter((s) => s !== "" && s !== ".");
+  const resolved = [];
+  for (const part of [...parts, ...rel.replaceAll("\\", "/").split("/")]) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (resolved.length === 0) return null;
+      resolved.pop();
+    } else {
+      resolved.push(part);
+    }
+  }
+  return resolved.join("/");
+}
+function reverseString(text) {
+  let out = "";
+  for (let i = text.length - 1; i >= 0; i--) out += text[i];
+  return out;
+}
+function radixInsert(trie, key) {
+  const newNode = () => ({ id: trie.size++, edges: /* @__PURE__ */ new Map() });
+  let node = trie.root;
+  let pos = 0;
+  while (pos < key.length) {
+    const code2 = key.charCodeAt(pos);
+    const edge = node.edges.get(code2);
+    if (edge === void 0) {
+      const child = newNode();
+      node.edges.set(code2, { label: key.slice(pos), node: child });
+      return child.id;
+    }
+    const label = edge.label;
+    const limit = Math.min(label.length, key.length - pos);
+    let common = 1;
+    while (common < limit && label.charCodeAt(common) === key.charCodeAt(pos + common)) common++;
+    if (common === label.length) {
+      node = edge.node;
+      pos += common;
+      continue;
+    }
+    const mid = newNode();
+    mid.edges.set(label.charCodeAt(common), { label: label.slice(common), node: edge.node });
+    edge.label = label.slice(0, common);
+    edge.node = mid;
+    pos += common;
+    if (pos === key.length) return mid.id;
+    const leaf = newNode();
+    mid.edges.set(key.charCodeAt(pos), { label: key.slice(pos), node: leaf });
+    return leaf.id;
+  }
+  return node.id;
+}
+function radixWalk(trie, text, fromEnd) {
+  const at = (offset) => text.charCodeAt(fromEnd ? text.length - 1 - offset : offset);
+  const seen = [trie.root.id];
+  let node = trie.root;
+  let pos = 0;
+  while (pos < text.length) {
+    const edge = node.edges.get(at(pos));
+    if (edge === void 0) break;
+    const label = edge.label;
+    if (pos + label.length > text.length) break;
+    let i = 1;
+    while (i < label.length && label.charCodeAt(i) === at(pos + i)) i++;
+    if (i < label.length) break;
+    pos += label.length;
+    node = edge.node;
+    seen.push(node.id);
+  }
+  return seen;
+}
+function buildWildcardIndex(sorted) {
+  const prefixes = { root: { id: 0, edges: /* @__PURE__ */ new Map() }, size: 1 };
+  const suffixes = { root: { id: 0, edges: /* @__PURE__ */ new Map() }, size: 1 };
+  const byPrefix = /* @__PURE__ */ new Map();
+  for (const entry of sorted) {
+    const pattern = {
+      prefixNode: radixInsert(prefixes, entry.prefix),
+      suffixNode: radixInsert(suffixes, reverseString(entry.suffix)),
+      length: entry.prefix.length + entry.suffix.length,
+      entry
+    };
+    const group = byPrefix.get(pattern.prefixNode);
+    if (group === void 0) byPrefix.set(pattern.prefixNode, [pattern]);
+    else group.push(pattern);
+  }
+  return { prefixes, suffixes, byPrefix };
+}
+function matchWildcardIndex(specifier, index) {
+  const prefixes = radixWalk(index.prefixes, specifier, false);
+  const suffixes = new Set(radixWalk(index.suffixes, specifier, true));
+  for (let i = prefixes.length - 1; i >= 0; i--) {
+    for (const pattern of index.byPrefix.get(prefixes[i]) ?? []) {
+      if (pattern.length <= specifier.length && suffixes.has(pattern.suffixNode)) return pattern.entry;
+    }
+  }
+  return void 0;
+}
+function parseTsPathAliases(text) {
+  if (text === void 0) return null;
+  const parsed = parseSettingsJson(text, { jsonc: true });
+  if (!parsed.ok || parsed.value.type !== "object") return null;
+  const hasExtends = parsed.value.members.has("extends");
+  const compilerOptions = parsed.value.members.get("compilerOptions");
+  if (compilerOptions === void 0 || compilerOptions.value.type !== "object") return null;
+  const pathsMember = compilerOptions.value.members.get("paths");
+  if (pathsMember === void 0 || pathsMember.value.type !== "object") return null;
+  if (pathsMember.value.members.size > MAX_PATH_PATTERNS) return null;
+  const baseUrlMember = compilerOptions.value.members.get("baseUrl");
+  let baseDir = "";
+  if (baseUrlMember === void 0) {
+    if (hasExtends) return null;
+  } else {
+    if (baseUrlMember.value.type !== "string") return null;
+    const rawBase = baseUrlMember.value.value;
+    if (rawBase.length > MAX_PATTERN_CHARS || isAbsolutePath2(rawBase)) return null;
+    const joined2 = joinRepoPath("", rawBase);
+    if (joined2 === null) return null;
+    baseDir = joined2;
+  }
+  const exact = /* @__PURE__ */ new Map();
+  const entries = [];
+  let order = 0;
+  for (const [pattern, member] of pathsMember.value.members) {
+    if (pattern.length === 0 || pattern.length > MAX_PATTERN_CHARS) continue;
+    const patternStar = pattern.indexOf("*");
+    if (patternStar !== -1 && pattern.indexOf("*", patternStar + 1) !== -1) continue;
+    if (member.value.type !== "array" || member.value.items.length === 0) continue;
+    if (!member.value.items.every((item) => item.type === "string")) continue;
+    const target = member.value.items[0].value;
+    if (target.length > MAX_PATTERN_CHARS || isAbsolutePath2(target)) continue;
+    const targetStar = target.indexOf("*");
+    if (targetStar !== -1 && target.indexOf("*", targetStar + 1) !== -1) continue;
+    const unstarred = targetStar === -1 ? target : target.slice(0, targetStar) + target.slice(targetStar + 1);
+    if (joinRepoPath(baseDir, unstarred) === null) continue;
+    if (patternStar === -1) {
+      exact.set(pattern, target);
+    } else {
+      entries.push({
+        prefix: pattern.slice(0, patternStar),
+        suffix: pattern.slice(patternStar + 1),
+        target,
+        order: order++
+      });
+    }
+  }
+  if (exact.size === 0 && entries.length === 0) return null;
+  entries.sort((a, b) => b.prefix.length - a.prefix.length || a.order - b.order);
+  const wildcards = entries.map(({ prefix, suffix, target }) => ({ prefix, suffix, target }));
+  return {
+    baseDir,
+    exact,
+    wildcards,
+    ...wildcards.length === 0 ? {} : { index: buildWildcardIndex(wildcards) },
+    cache: /* @__PURE__ */ new Map()
+  };
+}
+function resolveAliasUncached(specifier, aliases) {
+  let substituted = aliases.exact.get(specifier);
+  if (substituted === void 0 && aliases.wildcards.length > 0) {
+    let matchedEntry;
+    if (aliases.index !== void 0) {
+      matchedEntry = matchWildcardIndex(specifier, aliases.index);
+    } else {
+      for (const entry of aliases.wildcards) {
+        if (specifier.length >= entry.prefix.length + entry.suffix.length && specifier.startsWith(entry.prefix) && specifier.endsWith(entry.suffix)) {
+          matchedEntry = entry;
+          break;
+        }
+      }
+    }
+    if (matchedEntry !== void 0) {
+      const matched = specifier.slice(matchedEntry.prefix.length, specifier.length - matchedEntry.suffix.length);
+      const star = matchedEntry.target.indexOf("*");
+      substituted = star === -1 ? matchedEntry.target : `${matchedEntry.target.slice(0, star)}${matched}${matchedEntry.target.slice(star + 1)}`;
+    }
+  }
+  if (substituted === void 0) return null;
+  const normalized = substituted.replaceAll("\\", "/");
+  if (isAbsolutePath2(normalized)) return null;
+  const path = joinRepoPath(aliases.baseDir, normalized);
+  if (path === null) return null;
+  const last = normalized.slice(normalized.lastIndexOf("/") + 1);
+  return { path, directory: last === "" || last === "." || last === ".." };
+}
+function aliasPath(specifier, aliases) {
+  if (specifier === "" || isRelativeSpecifier(specifier) || isAbsolutePath2(specifier)) return null;
+  const cache = aliases.cache;
+  if (cache !== void 0) {
+    const cached = cache.get(specifier);
+    if (cached !== void 0) return cached;
+  }
+  const result = resolveAliasUncached(specifier, aliases);
+  if (cache !== void 0 && cache.size < MAX_LOOKUP_CACHE) {
+    cache.set(specifier, result);
+  }
+  return result;
+}
+function diffHasJsTsTestFile(diff) {
+  return diff.some((file) => {
+    if (file.status === "deleted") return false;
+    const language = sourceLanguage(file.path);
+    return (language === "ts" || language === "js") && isTestFile(file.path);
+  });
+}
+
 // ../core/src/signals/mockTargets.ts
-var JS_CALLEES = /* @__PURE__ */ new Set(["vi.mock", "vi.doMock", "jest.mock", "jest.doMock"]);
+var JS_CALLEES = /* @__PURE__ */ new Set([
+  "vi.mock",
+  "vi.doMock",
+  "jest.mock",
+  "jest.doMock",
+  "jest.setMock",
+  "jest.unstable_mockModule",
+  "mock.module"
+]);
 var PYTHON_CALLEES = /* @__PURE__ */ new Set([
   "patch",
   "mock.patch",
@@ -45751,7 +45976,7 @@ function joinRelative(dir, specifier) {
   }
   return resolved.join("/");
 }
-function isRelativeSpecifier(specifier) {
+function isRelativeSpecifier2(specifier) {
   return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
 }
 function extensionOf3(path) {
@@ -45774,17 +45999,20 @@ function jsCandidates(path, directory) {
   for (const ext of EXTENSIONS) candidates.push(`${path}/index.${ext}`);
   return candidates;
 }
-function resolveRelativeModule(fromPath, specifier, lookup2) {
-  if (!isRelativeSpecifier(specifier)) return null;
-  const dir = fromPath.slice(0, Math.max(0, fromPath.lastIndexOf("/")));
-  const path = joinRelative(dir, specifier);
-  if (path === null) return null;
-  const last = specifier.slice(specifier.lastIndexOf("/") + 1);
-  for (const candidate of jsCandidates(path, last === "" || last === "." || last === "..")) {
+function resolveRepoPath(path, directory, lookup2) {
+  for (const candidate of jsCandidates(path, directory)) {
     const target = lookup2(candidate);
     if (target !== void 0) return target;
   }
   return null;
+}
+function resolveRelativeModule(fromPath, specifier, lookup2) {
+  if (!isRelativeSpecifier2(specifier)) return null;
+  const dir = fromPath.slice(0, Math.max(0, fromPath.lastIndexOf("/")));
+  const path = joinRelative(dir, specifier);
+  if (path === null) return null;
+  const last = specifier.slice(specifier.lastIndexOf("/") + 1);
+  return resolveRepoPath(path, last === "" || last === "." || last === "..", lookup2);
 }
 function isIdentifier(part) {
   if (part === "") return false;
@@ -45860,11 +46088,14 @@ function resolvePythonModule(parts, index, longest, shortest, charge) {
   }
   return found2;
 }
-function resolveMock(testPath, mock, changed) {
+function resolveMock(testPath, mock, changed, aliases) {
   const specifier = mock.specifier;
   if (specifier === null) return null;
   if (JS_CALLEES.has(mock.callee)) {
-    return resolveRelativeModule(testPath, specifier, (candidate) => changed.get(candidate));
+    const relative2 = resolveRelativeModule(testPath, specifier, (candidate) => changed.get(candidate));
+    if (relative2 !== null || aliases === void 0 || aliases === null) return relative2;
+    const mapped = aliasPath(specifier, aliases);
+    return mapped === null ? null : resolveRepoPath(mapped.path, mapped.directory, (candidate) => changed.get(candidate));
   }
   const parts = pythonPatchParts(mock);
   if (parts === null) return null;
@@ -46545,23 +46776,42 @@ function focusCall(call, sourceFile, aliases) {
 }
 
 // ../core/src/testIndex/mocks.ts
-var OBJECTS = /* @__PURE__ */ new Set(["vi", "jest"]);
-var METHODS = /* @__PURE__ */ new Set(["mock", "doMock"]);
+var VI_METHODS = /* @__PURE__ */ new Set(["mock", "doMock"]);
+var JEST_METHODS = /* @__PURE__ */ new Set(["mock", "doMock", "setMock", "unstable_mockModule"]);
 function stringValue(node) {
   return node !== void 0 && ts.isStringLiteralLike(node) ? node.text : null;
 }
-function mockCall(call) {
-  const callee = call.expression;
-  if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression)) return null;
-  const object = callee.expression.text;
+function mockCallee(callee) {
+  if (!ts.isPropertyAccessExpression(callee)) return null;
   const method = callee.name.text;
-  if (!OBJECTS.has(object) || !METHODS.has(method)) return null;
-  const argument = call.arguments[0];
-  let specifier = stringValue(argument);
-  if (specifier === null && argument !== void 0 && ts.isCallExpression(argument) && argument.expression.kind === ts.SyntaxKind.ImportKeyword) {
-    specifier = stringValue(argument.arguments[0]);
+  if (ts.isIdentifier(callee.expression)) {
+    const object = callee.expression.text;
+    if (object === "vi" && VI_METHODS.has(method)) return `vi.${method}`;
+    if (object === "jest" && JEST_METHODS.has(method)) return `jest.${method}`;
+    if (object === "mock" && method === "module") return "mock.module";
+    return null;
   }
-  return { callee: `${object}.${method}`, specifier };
+  if (method === "module" && ts.isPropertyAccessExpression(callee.expression) && callee.expression.name.text === "mock" && ts.isIdentifier(callee.expression.expression)) {
+    return "mock.module";
+  }
+  return null;
+}
+function mockSpecifier(argument) {
+  const direct = stringValue(argument);
+  if (direct !== null) return direct;
+  if (argument === void 0 || !ts.isCallExpression(argument)) return null;
+  if (argument.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    return stringValue(argument.arguments[0]);
+  }
+  if (ts.isPropertyAccessExpression(argument.expression) && ts.isIdentifier(argument.expression.expression) && argument.expression.expression.text === "require" && argument.expression.name.text === "resolve" && argument.arguments.length === 1) {
+    return stringValue(argument.arguments[0]);
+  }
+  return null;
+}
+function mockCall(call) {
+  const callee = mockCallee(call.expression);
+  if (callee === null) return null;
+  return { callee, specifier: mockSpecifier(call.arguments[0]) };
 }
 
 // ../core/src/testIndex/imports.ts
@@ -54638,10 +54888,10 @@ function capScan(parts, from, lookup2) {
   }
   return null;
 }
-function resolveMockTarget(testPath, mock, changed, files, lookup2) {
+function resolveMockTarget(testPath, mock, changed, files, lookup2, aliases) {
   const parts = pythonPatchParts(mock);
   if (parts === null) {
-    const target = resolveMock(testPath, mock, changed);
+    const target = resolveMock(testPath, mock, changed, aliases);
     return target === null ? null : files.idOf.get(target) ?? null;
   }
   const hit = resolvePythonModule(parts, files, parts.length - 1, 1, lookup2.charge);
@@ -54805,11 +55055,11 @@ function targetsOf(path, mocks, resolve2) {
   }
   return targets;
 }
-function moduleSearch(changed, index) {
+function moduleSearch(changed, index, aliases) {
   return (path, mock) => {
     const parts = pythonPatchParts(mock);
     if (parts === null) {
-      const target = resolveMock(path, mock, changed);
+      const target = resolveMock(path, mock, changed, aliases);
       return target === null ? null : index.idOf.get(target) ?? null;
     }
     const hit = resolvePythonModule(parts, index, parts.length - 1, 1);
@@ -54823,7 +55073,7 @@ function changedOrDeletedSources(diff, changed) {
   }
   return sources;
 }
-function detectTI12(touched, diff, sources) {
+function detectTI12(touched, diff, sources, aliases) {
   const changed = changedSources(diff);
   if (changed.size === 0) return [];
   const files = changedFileIndex(changed);
@@ -54839,12 +55089,12 @@ function detectTI12(touched, diff, sources) {
     })),
     added: touched.added.map((file) => ({ file, head: targetsOf(file.headPath, file.headMocks, resolve2) }))
   });
-  let resolved = plan((path, mock) => resolveMockTarget(path, mock, changed, files, lookup2));
+  let resolved = plan((path, mock) => resolveMockTarget(path, mock, changed, files, lookup2, aliases));
   if (lookup2.exhausted) {
-    resolved = plan(moduleSearch(changed, files));
+    resolved = plan(moduleSearch(changed, files, aliases));
   }
   const { compared: compared2, added } = resolved;
-  const byModule = moduleSearch(withDeleted, withDeletedFiles);
+  const byModule = moduleSearch(withDeleted, withDeletedFiles, aliases);
   const dropped = touched.pairs.map((file) => {
     const head = targetsOf(file.headPath, file.headMocks, byModule);
     const base = targetsOf(file.basePath, file.baseMocks, byModule);
@@ -55512,7 +55762,8 @@ function check(input) {
         ...detectTI12(
           touched,
           signalDiff,
-          input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : void 0
+          input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : void 0,
+          parseTsPathAliases(input.baseTsconfig)
         ),
         ...configs.signals
       ]);
@@ -62061,6 +62312,8 @@ async function gatherSources(deps, options) {
   if (dependencySources !== void 0) out.dependencySources = dependencySources;
   const baseGitattributes = await gatherBaseGitattributes(deps, options);
   if (baseGitattributes !== void 0) out.baseGitattributes = baseGitattributes;
+  const baseTsconfig = await gatherBaseTsconfig(deps, options);
+  if (baseTsconfig !== void 0) out.baseTsconfig = baseTsconfig;
   const renamedText = await gatherRenamedText(deps, options);
   if (renamedText !== void 0) out.renamedText = renamedText;
   return out;
@@ -62098,6 +62351,20 @@ async function gatherBaseGitattributes(deps, options) {
     options.log(
       "pharn-guard: could not read .gitattributes at the merge base, so no file is exempt as linguist-vendored"
     );
+  }
+  return void 0;
+}
+async function gatherBaseTsconfig(deps, options) {
+  if (resolveTestIntegrityMode(options.testIntegrityMode).mode === "off") return void 0;
+  const { diff, revisions } = options;
+  if (baseAndHeadUnread(options) !== null || revisions === void 0 || !("parsed" in diff)) return void 0;
+  if (!diffHasJsTsTestFile(diff.parsed)) return void 0;
+  const touched = diff.parsed.some((file) => file.path === "tsconfig.json" || file.oldPath === "tsconfig.json");
+  if (options.repoFiles.length > 0 && !options.repoFiles.includes("tsconfig.json") && !touched) return void 0;
+  const copy = await readConfigFileAt(deps, { revisions, path: "tsconfig.json" });
+  if (copy.kind === "text") return copy.text;
+  if (copy.kind === "unreadable") {
+    options.log("pharn-guard: could not read tsconfig.json at the merge base, so TI12 resolves no path alias");
   }
   return void 0;
 }
