@@ -9,12 +9,14 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
-- Five Codex project setup kinds (CORE-826): `codex-hooks` (`.codex/hooks.json` at the repo root), `codex-agent`
+- Five Codex project setup kinds (CORE-826): `codex-hooks` (`.codex/hooks.json`, any directory), `codex-agent`
   (`*.toml` under `.codex/agents/`, any directory), `codex-rule` (`*.rules` under `.codex/rules/`, any directory),
   `agents-skill` (files under `.agents/skills/`, any directory) and `agents-override-md` (`AGENTS.override.md`, any
   directory). Check A7 scans `codex-hooks`, `codex-agent` and `codex-rule` for committed secrets; SI01 and SI02 check
-  command hooks in root and nested `.codex/hooks.json` (with `CODEX_PROJECT_DIR`); P07 and SI01–SI03 read
-  `AGENTS.override.md`; PI04 and PI05 cover all five kinds. `schema/report.v2.json` documents the additions while
+  command hooks in root and nested `.codex/hooks.json` (where, as in Codex, no project directory variable is set and
+  there is no exec form); P07 and SI01–SI03 read `AGENTS.override.md`, and P07 never compares it with the
+  `AGENTS.md` it replaces; PI04 and PI05 cover all five kinds. `AGENT_SETUP_FILE_EMPTY` leaves out an empty file of
+  a skill that is not Markdown (`scripts/__init__.py`, `py.typed`). `schema/report.v2.json` documents the additions while
   leaving `schema/report.v1.json` unchanged (`docs/how-it-works.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` C4/C6/C8).
 - `pharn-guard check --agent-pr` declares the change an agent pull request, so org-policy rules P11, P13 and P14 run
   under `--policy-file` (CORE-811). The flag only adds findings. The report names the evidence as a declaration by the

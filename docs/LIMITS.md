@@ -2492,10 +2492,10 @@ run), an error the accept label never lowers. A head the index read, with a base
 - **Nested directories:** `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`,
   `GEMINI.md` and `.goosehints` match anywhere in the tree, as do files under `.claude/skills/`,
   `.claude/hooks/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.cursor/rules/` and
-  `.agents/skills/`, `*.toml` files under `.codex/agents/`, and `*.rules` files under
-  `.codex/rules/`. Everything else matches at the repo root only: `.mcp.json`,
+  `.agents/skills/`, `*.toml` files under `.codex/agents/`, `*.rules` files under `.codex/rules/`,
+  and `.codex/hooks.json`. Everything else matches at the repo root only: `.mcp.json`,
   `.claude/settings.json`, `.claude/settings.local.json`, `.cursor/mcp.json`, `.vscode/mcp.json`,
-  `.codex/config.toml`, `.codex/hooks.json`,
+  `.codex/config.toml`,
   `.cursorrules`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules`, everything under `.github/`,
   `.aider.conf.yml`, `CONVENTIONS.md`, `.continue/rules/`, `.continuerules`, `.roorules`,
   `.roorules-<mode>`, `.roo/rules/`, `.roo/rules-<mode>/`, `.amazonq/rules/`,
@@ -2529,7 +2529,8 @@ run), an error the accept label never lowers. A head the index read, with a base
 - **Expected tools are judged by kind, not by content.** A tool in `setup.expect` counts as present
   when any setup kind it reads exists; for example `AGENTS.md` satisfies amp, codex, copilot, cursor,
   jules, opencode and zed. The kind comes from the path alone, so an unrelated file still
-  counts (an empty one gets `AGENT_SETUP_FILE_EMPTY`).
+  counts (an empty one gets `AGENT_SETUP_FILE_EMPTY`, except a file of a skill that is not Markdown, such as an
+  empty `scripts/__init__.py` or `py.typed`, which is listed but not reported).
 - **The summary is derived.** `agentSetup.summary` holds counts per kind and the tools those kinds
   belong to, from a fixed list. It is computed from the file list and says nothing about content.
 
@@ -2622,14 +2623,14 @@ instruction file that went old next to the code it describes is not reported. Wh
 - **Hook commands are read only when plain.** SI01 and SI02 read the command hooks of `.claude/settings.json`,
   `.claude/settings.local.json` and `.codex/hooks.json` (root or nested, at most 50 files, 500 hooks each), and a
   shell-form command only when it is one plain command. A pipe, `&&`, `||`, `;`, a subshell, a redirect, a glob, a
-  backtick, a backslash, a comment, an open quote or any variable but the file's project directory variable
-  (`CLAUDE_PROJECT_DIR` for Claude Code settings, `CODEX_PROJECT_DIR` for `.codex/hooks.json`) makes the whole command
-  name nothing, so `npm run tsc | tee log` or `node $HOOKS/x.cjs` is missed; so is a command longer than 4096
+  backtick, a backslash, a comment, an open quote or any variable but `CLAUDE_PROJECT_DIR` in a Claude Code settings
+  file (any variable at all in `.codex/hooks.json`: Codex sets none for a project hook) makes the whole command name
+  nothing, so `npm run tsc | tee log` or `node $HOOKS/x.cjs` is missed; so is a command longer than 4096
   characters or 64 words. A bare binary on the `PATH` (`eslint --fix`, `missing-tool`) is never called missing: the
   `PATH` is not known. An absolute path (`/Users/...`, `C:\...`) or a `~/` path in a hook is not read, so a hook
   pointing at a file outside the repository is never reported. A word without a known extension counts only when
-  anchored on `${CLAUDE_PROJECT_DIR}` (or `${CODEX_PROJECT_DIR}` in `.codex/hooks.json`) or `./` (`bin/run-hook` alone
-  is missed), the arguments of `touch`, `mkdir`, `rm`, `cp`, `mv`, `ln`, `tee`, `echo` and `printf` are not read, and
+  anchored on `${CLAUDE_PROJECT_DIR}` (in a Claude Code settings file) or `./` (`bin/run-hook` alone is missed), a
+  `.codex/hooks.json` handler with `args` is not read (Codex has no exec form), the arguments of `touch`, `mkdir`, `rm`, `cp`, `mv`, `ln`, `tee`, `echo` and `printf` are not read, and
   paths under build output, `.env` files, `.local` names and paths through an untracked dot directory are skipped as
   for instruction files. A script run from a subdirectory (`cd x && pnpm y`, `pnpm --filter`) and a nested settings or
   hook file's commands are not compared with any `package.json`. The command is never run, an `if` condition is not

@@ -10,11 +10,11 @@
           },
           {
             "type": "command",
-            "command": "node \"${CODEX_PROJECT_DIR}\"/scripts/present.mjs"
+            "command": "node ./scripts/present.mjs"
           },
           {
             "type": "command",
-            "command": "node \"${CODEX_PROJECT_DIR}\"/scripts/gone.mjs"
+            "command": "node ./scripts/gone.mjs"
           }
         ]
       }

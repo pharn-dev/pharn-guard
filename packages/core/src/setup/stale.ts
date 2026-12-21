@@ -440,7 +440,7 @@ export function detectStaleInstructions(input: {
     const fileTouched = facts.touched.has(path);
     const anchor = hookAnchor(path);
     const anchorNormalized = anchor === "" || normalize(anchor) + "/" === anchor;
-    const tokens = scanHookCommands(text, isCodexHooksPath(path) ? "CODEX_PROJECT_DIR" : "CLAUDE_PROJECT_DIR");
+    const tokens = scanHookCommands(text, isCodexHooksPath(path) ? "codex" : "claude-code");
     // A nested settings file runs in its own project directory: only the root ones are compared with the root manifests.
     if (anchor === "") for (const command of tokens.commands) commandFinding(command, path, fileTouched);
     for (const reference of tokens.references) {

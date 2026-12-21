@@ -2,11 +2,11 @@
  * Stale hook commands (CORE-627, CORE-826, signals SI01 and SI02): the command hooks of the agent settings and hook
  * files (`.claude/settings.json`, `.claude/settings.local.json` and `.codex/hooks.json`, at the root or nested) that
  * run a package-manager script, a make target or a repository file. Only `type: "command"` handlers are read, in the
- * shell form (`command`) and the exec form (`command` plus `args`). A shell-form command is read only when it is one
- * plain command: a pipe, `&&`, `||`, `;`, a subshell, a redirect, a glob, a backslash, a backtick, a comment or any
- * variable but the file's project directory variable (`CLAUDE_PROJECT_DIR` or `CODEX_PROJECT_DIR`) makes the whole
- * command unreadable, so it names nothing. One pass over each command's characters, no regular expression. Pure; never
- * throws.
+ * shell form (`command`) and, in Claude Code's files, the exec form (`command` plus `args`). A shell-form command is
+ * read only when it is one plain command: a pipe, `&&`, `||`, `;`, a subshell, a redirect, a glob, a backslash, a
+ * backtick, a comment or any variable but `CLAUDE_PROJECT_DIR` in Claude Code's files (any variable at all in
+ * `.codex/hooks.json`) makes the whole command unreadable, so it names nothing. One pass over each command's
+ * characters, no regular expression. Pure; never throws.
  */
 import { type JsonValue, parseSettingsJson } from "../policy/settings/json.js";
 import { commandWordAt } from "./instructionLines.js";
@@ -43,12 +43,22 @@ export interface HookTokens {
   references: HookReference[];
 }
 
-/** The project-directory environment variable accepted in a hook command for a given agent's hook file. */
-export type HookProjectVar = "CLAUDE_PROJECT_DIR" | "CODEX_PROJECT_DIR";
+/**
+ * The tool that runs a hook file's commands. Claude Code sets `CLAUDE_PROJECT_DIR` and has the exec form. Codex runs a
+ * project hook with no variable of its own (it sets `PLUGIN_ROOT` and `PLUGIN_DATA` for plugin hooks only) and reads
+ * `command` alone (`codex-rs/hooks/src/engine/discovery.rs`), so in `.codex/hooks.json` every variable makes a command
+ * name nothing, and so does a handler with `args`.
+ */
+export type HookRunner = "claude-code" | "codex";
+
+/** The project directory variable each runner sets for a hook command, or null for none. */
+const PROJECT_VARS: Readonly<Record<HookRunner, string | null>> = {
+  "claude-code": "CLAUDE_PROJECT_DIR",
+  codex: null,
+};
 
 /** Stands for the project directory in a word: a code point no read word holds (control characters are refused). */
 const PROJECT_DIR = "\u0000";
-const DEFAULT_PROJECT_VAR: HookProjectVar = "CLAUDE_PROJECT_DIR";
 
 /** Characters that make a shell-form command unreadable outside quotes. */
 const SHELL_SPECIAL: ReadonlySet<string> = new Set([
@@ -88,8 +98,9 @@ const isNameCode = (code: number) =>
   (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 95;
 const isControlCode = (code: number) => code < 0x20 || code === 0x7f;
 
-/** The length of a `${<projectVar>}` or `$<projectVar>` reference at `at`, or 0 for any other `$`. */
-function projectVarAt(text: string, at: number, projectVar: HookProjectVar): number {
+/** The length of a `${<projectVar>}` or `$<projectVar>` reference at `at`, or 0 for any other `$` or no variable. */
+function projectVarAt(text: string, at: number, projectVar: string | null): number {
+  if (projectVar === null) return 0;
   if (text.startsWith(`\${${projectVar}}`, at)) return projectVar.length + 3;
   if (text.startsWith(`$${projectVar}`, at) && !isNameCode(text.charCodeAt(at + projectVar.length + 1))) {
     return projectVar.length + 1;
@@ -103,8 +114,9 @@ function projectVarAt(text: string, at: number, projectVar: HookProjectVar): num
  * `MAX_HOOK_COMMAND_CHARS` or `MAX_HOOK_WORDS` words. Single and double quotes are removed as `sh` removes them; inside
  * double quotes a backtick, a backslash or any variable but the project directory makes the command unreadable too.
  */
-export function hookShellWords(command: string, projectVar: HookProjectVar = DEFAULT_PROJECT_VAR): string[] | null {
+export function hookShellWords(command: string, runner: HookRunner = "claude-code"): string[] | null {
   if (command.length > MAX_HOOK_COMMAND_CHARS) return null;
+  const projectVar = PROJECT_VARS[runner];
   const words: string[] = [];
   let word = "";
   let inWord = false;
@@ -176,7 +188,7 @@ export function hookShellWords(command: string, projectVar: HookProjectVar = DEF
 }
 
 /** An exec-form word: taken as it is (no shell), but a leading project directory variable becomes the marker. */
-function execWord(raw: string, projectVar: HookProjectVar): string {
+function execWord(raw: string, projectVar: string | null): string {
   if (raw.length > MAX_HOOK_COMMAND_CHARS || raw.includes(PROJECT_DIR)) return "";
   const length = projectVarAt(raw, 0, projectVar);
   return length === 0 ? raw : PROJECT_DIR + raw.slice(length);
@@ -228,8 +240,8 @@ interface HookWords {
   lines: number[];
 }
 
-/** The words of one handler, or null when it is not a readable command hook. */
-function handlerWords(handler: JsonValue, projectVar: HookProjectVar): HookWords | null {
+/** The words of one handler, or null when it is not a readable command hook (an exec form in a Codex file is not one). */
+function handlerWords(handler: JsonValue, runner: HookRunner): HookWords | null {
   if (handler.type !== "object") return null;
   const type = handler.members.get("type")?.value;
   const command = handler.members.get("command")?.value;
@@ -237,10 +249,12 @@ function handlerWords(handler: JsonValue, projectVar: HookProjectVar): HookWords
   if (command?.type !== "string" || command.value === "") return null;
   const args = handler.members.get("args")?.value;
   if (args === undefined) {
-    const words = hookShellWords(command.value, projectVar);
+    const words = hookShellWords(command.value, runner);
     return words === null ? null : { words, lines: words.map(() => command.line) };
   }
-  // The exec form: the program and its arguments, no shell.
+  // The exec form: the program and its arguments, no shell. Codex has none, so what it would run is not known.
+  if (runner === "codex") return null;
+  const projectVar = PROJECT_VARS[runner];
   if (args.type !== "array" || args.items.length + 1 > MAX_HOOK_WORDS) return null;
   const words = [execWord(command.value, projectVar)];
   const lines = [command.line];
@@ -253,7 +267,7 @@ function handlerWords(handler: JsonValue, projectVar: HookProjectVar): HookWords
 }
 
 /** The command hooks of a parsed settings file, in file order, at most `MAX_HOOK_COMMANDS_PER_FILE`. */
-function commandHooks(root: JsonValue, projectVar: HookProjectVar): HookWords[] {
+function commandHooks(root: JsonValue, runner: HookRunner): HookWords[] {
   const out: HookWords[] = [];
   if (root.type !== "object") return out;
   const hooks = root.members.get("hooks")?.value;
@@ -266,7 +280,7 @@ function commandHooks(root: JsonValue, projectVar: HookProjectVar): HookWords[] 
       if (handlers?.type !== "array") continue;
       for (const handler of handlers.items) {
         if (out.length >= MAX_HOOK_COMMANDS_PER_FILE) return out;
-        const words = handlerWords(handler, projectVar);
+        const words = handlerWords(handler, runner);
         if (words !== null) out.push(words);
       }
     }
@@ -281,12 +295,12 @@ function commandHooks(root: JsonValue, projectVar: HookProjectVar): HookWords[] 
  * after it are read as paths, except the script or target names; a command after `cd`, or whose command word creates,
  * moves, removes or prints files (`touch`, `mkdir`, `rm`, `cp`, `mv`, `ln`, `tee`, `echo`, `printf`), names no path.
  */
-export function scanHookCommands(text: string, projectVar: HookProjectVar = DEFAULT_PROJECT_VAR): HookTokens {
+export function scanHookCommands(text: string, runner: HookRunner = "claude-code"): HookTokens {
   const commands: HookCommand[] = [];
   const references: HookReference[] = [];
   const parsed = parseSettingsJson(text, { jsonc: false });
   if (!parsed.ok) return { commands, references };
-  for (const { words, lines } of commandHooks(parsed.value, projectVar)) {
+  for (const { words, lines } of commandHooks(parsed.value, runner)) {
     const at = commandWordAt(words);
     const first = words[at];
     if (first === undefined || isDirectoryWord(first)) continue;

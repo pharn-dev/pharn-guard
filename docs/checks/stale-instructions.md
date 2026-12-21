@@ -17,12 +17,14 @@ instruction kinds: `CLAUDE.md`, `AGENTS.md`, `AGENTS.override.md`, `GEMINI.md`, 
   `[text](path)` and a Claude-style `@path` import.
 - **Hook commands** (SI01 and SI02, since 0.14.0; `.codex/hooks.json` since CORE-826): the command hooks
   (`type: "command"`) of `.claude/settings.json`, `.claude/settings.local.json` and `.codex/hooks.json` at the root or
-  nested (at most 50 files), in the shell form (`command`) and the exec form (`command` plus `args`). A hook that runs
+  nested (at most 50 files), in the shell form (`command`) and, in Claude Code's files, the exec form (`command` plus
+  `args`; Codex has no exec form, so a `.codex/hooks.json` handler with `args` is not read). A hook that runs
   `npm run x`, `pnpm x`, `pnpm run x`, `yarn x`, `yarn run x`, `bun run x` or `make x` whose script or target is
   missing is SI01, by the rules above; only the root files are compared with the root manifests. A hook that runs or
   passes a repository file that is not tracked is SI02: a word anchored on `${CLAUDE_PROJECT_DIR}` (also
-  `"${CLAUDE_PROJECT_DIR}"` and `$CLAUDE_PROJECT_DIR`; `${CODEX_PROJECT_DIR}` and `$CODEX_PROJECT_DIR` in
-  `.codex/hooks.json`) or on `./`, or a word with a known file extension, read from the project directory (the
+  `"${CLAUDE_PROJECT_DIR}"` and `$CLAUDE_PROJECT_DIR`, in Claude Code's files only: Codex sets no project directory
+  variable for a project hook, so any `$VAR` makes a `.codex/hooks.json` command name nothing) or on `./`, or a word
+  with a known file extension, read from the project directory (the
   repository root for a root file; for a nested one, its own directory or the root).
   The finding names the settings or hook file and the line of the `command` string, or of the `args` element in the
   exec form.

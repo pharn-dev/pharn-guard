@@ -28,6 +28,13 @@ index 0000000..2222222
 +++ b/.codex/hooks.json
 @@ -0,0 +1 @@
 +{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"}]}]}}
+diff --git a/packages/web/.codex/hooks.json b/packages/web/.codex/hooks.json
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/packages/web/.codex/hooks.json
+@@ -0,0 +1 @@
++{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"}]}]}}
 diff --git a/AGENTS.override.md b/AGENTS.override.md
 new file mode 100644
 index 0000000..2222222

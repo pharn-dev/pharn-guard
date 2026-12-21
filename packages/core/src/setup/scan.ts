@@ -96,6 +96,9 @@ function isRooModeFile(path: string): boolean {
   return path.startsWith(prefix) && path.length > prefix.length && !path.includes("/");
 }
 
+/** Codex's hook file, at the root or in any directory below it. */
+const CODEX_HOOKS = ".codex/hooks.json";
+
 const INSTRUCTIONS_DIR = ".github/instructions/";
 const INSTRUCTIONS_SUFFIX = ".instructions.md";
 
@@ -118,8 +121,9 @@ export function isPlaceholderName(name: string): boolean {
  */
 export const SETUP_RULES: readonly SetupRule[] = [
   // Directory and full-path rules that also apply in nested directories (the .claude/ kinds, claude-rule
-  // among them, cursor-rules, and Codex's .agents/skills/, .codex/agents/ and .codex/rules/). The settings,
-  // hooks.json and MCP files are not here: they count at the repo root only.
+  // among them, cursor-rules, and Codex's .agents/skills/, .codex/agents/, .codex/rules/ and .codex/hooks.json, which
+  // Codex loads from every trusted `.codex` folder between the project root and the working directory). The settings
+  // and MCP files are not here: they count at the repo root only.
   { kind: "claude-skill", matches: (p) => underNested(p, ".claude/skills/"), directory: true },
   { kind: "claude-hook", matches: (p) => underNested(p, ".claude/hooks/"), directory: true },
   { kind: "claude-agent", matches: (p) => underNested(p, ".claude/agents/"), directory: true },
@@ -137,6 +141,7 @@ export const SETUP_RULES: readonly SetupRule[] = [
     matches: (p) => underNested(p, ".codex/rules/") && baseName(p).endsWith(".rules"),
     directory: true,
   },
+  { kind: "codex-hooks", matches: (p) => p === CODEX_HOOKS || p.endsWith(`/${CODEX_HOOKS}`) },
   // Directory and full-path rules for the repo root only (including the claude-settings, claude-settings-local,
   // mcp-config, aider, continue, roo, amazonq, junie, zed, augment, kiro, opencode and gemini-settings kinds).
   { kind: "claude-settings", matches: (p) => p === ".claude/settings.json" },
@@ -156,7 +161,6 @@ export const SETUP_RULES: readonly SetupRule[] = [
   { kind: "cursor-mcp", matches: (p) => p === ".cursor/mcp.json" },
   { kind: "vscode-mcp", matches: (p) => p === ".vscode/mcp.json" },
   { kind: "codex-config", matches: (p) => p === ".codex/config.toml" },
-  { kind: "codex-hooks", matches: (p) => p === ".codex/hooks.json" },
   { kind: "windsurf-rules", matches: (p) => p === ".windsurfrules" },
   { kind: "windsurf-rules", matches: (p) => underRoot(p, ".windsurf/rules/"), directory: true },
   { kind: "cline-rules", matches: (p) => p === ".clinerules" },

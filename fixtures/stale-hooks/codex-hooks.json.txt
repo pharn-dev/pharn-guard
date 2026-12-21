@@ -10,12 +10,16 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CODEX_PROJECT_DIR}/scripts/missing.py\""
+            "command": "python3 scripts/missing.py"
           },
           {
             "type": "command",
             "command": "node",
             "args": ["${CODEX_PROJECT_DIR}/.codex/scripts/gone.mjs"]
+          },
+          {
+            "type": "command",
+            "command": "node \"${CODEX_PROJECT_DIR}/scripts/also-gone.mjs\""
           }
         ]
       }
