@@ -15,6 +15,7 @@ import {
   type ModuleSuffixIndex,
   moduleSuffixIndex,
 } from "./pythonModuleSuffixes.js";
+import type { TsPathAliases } from "./tsPathAliases.js";
 
 /*
  * Tables keyed by a name that comes from source text or from a mock target are `Map`s (or `Map`s of `Map`s), never plain
@@ -322,10 +323,11 @@ export function resolveMockTarget(
   changed: ReadonlyMap<string, string>,
   files: ChangedFileIndex,
   lookup: PythonSourceLookup,
+  aliases?: TsPathAliases | null,
 ): MockTarget {
   const parts = pythonPatchParts(mock);
   if (parts === null) {
-    const target = resolveMock(testPath, mock, changed);
+    const target = resolveMock(testPath, mock, changed, aliases);
     return target === null ? null : (files.idOf.get(target) ?? null);
   }
   const hit = resolvePythonModule(parts, files, parts.length - 1, 1, lookup.charge);

@@ -89,6 +89,7 @@ import { detectTI13 } from "./signals/ti13.js";
 import { detectTI14 } from "./signals/ti14.js";
 import { detectTI16 } from "./signals/ti16.js";
 import { detectTI17 } from "./signals/ti17.js";
+import { parseTsPathAliases } from "./signals/tsPathAliases.js";
 import { splitVendoredFiles } from "./signals/vendoredFiles.js";
 import { type SwapCheckInput, swapCheckMessages } from "./swap/messages.js";
 import { deletedTestFiles } from "./testFiles.js";
@@ -289,6 +290,13 @@ export interface CheckInput {
    * still read the whole diff. Absent means that copy was not read, is not there or could not be read: no file is exempt.
    */
   baseGitattributes?: string | undefined;
+  /**
+   * The text of the root `tsconfig.json` at the merge base, read by the adapters (never at `HEAD` or in the working
+   * tree, so a change cannot steer TI12 through its own config). Used by TI12 alone to resolve `compilerOptions.paths`
+   * aliases; never reported or logged. Absent means that copy was not read, is not there or could not be read: TI12
+   * then resolves no path alias.
+   */
+  baseTsconfig?: string | undefined;
   /**
    * The tracked symbolic links and submodules at HEAD (`parseLsTreeLinks` of the same `git ls-tree` as `repoFileBytes`),
    * so the prompt-injection scan knows that a path below a linked directory is no regular file. In PR-number mode they
@@ -623,6 +631,7 @@ export function check(input: CheckInput): Report {
           touched,
           signalDiff,
           input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : undefined,
+          parseTsPathAliases(input.baseTsconfig),
         ),
         ...configs.signals,
       ]);

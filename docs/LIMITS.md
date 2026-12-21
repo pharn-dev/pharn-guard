@@ -1211,16 +1211,33 @@ to a later line or appear where none was given before. Everything the lookup can
   files. Keeping them inside that run's limits on time and output is best effort, so a run can still be killed at 30 s
   and leave no Python test index.
 
-- **Bare specifiers.** `vi.mock("axios")` and every specifier that is not relative (`.`, `..`, or one starting `./` or
-  `../`) is not resolved, so a package of the repository imported by its name is missed. A mock of `.` or `..` names
-  that directory's `index` file (CORE-470).
-- **Alias specifiers.** `@/cart`, `~/cart`, `#cart` and any path alias or `paths` mapping from `tsconfig.json` or the
-  runner's config are not resolved.
-- **Mocks in setup files.** A mock in a setup file the runner loads, or in a file the diff does not show as a test
-  file, is not read, and neither is a mock in a test file that the change does not touch.
-- **Non-string targets.** `patch.object(module, "name")`, `mock.patch.object` and every call whose target is not a
-  string literal (a variable, a formatted string, a class) are not resolved: the `patch.object` forms are never
-  resolved.
+- **Bare specifiers.** `vi.mock("axios")` and other non-relative specifiers (anything other than `.`, `..`, or one
+  starting `./` or `../`) resolve only when they match a root `tsconfig.json` `paths` pattern (below); otherwise they
+  are not resolved, so a workspace package imported by its name is missed. A mock of `.` or `..` names that directory's
+  `index` file (CORE-470).
+- **Alias specifiers.** Root `tsconfig.json` `compilerOptions.paths` at the merge base (never HEAD or the working tree,
+  parsed as JSONC) now resolves non-relative specifiers: exact key first, then the wildcard with the longest prefix
+  (ties in file order), joined to `baseUrl` or the root and resolved like a relative path. An unreadable or missing
+  config, an `extends` without both own `paths` and own `baseUrl`, an absolute or root-escaping `baseUrl`, or more than
+  1,000 keys gives no alias (no finding); individual entries with more than one `*`, non-string-array values, absolute
+  or root-escaping targets, or keys/targets over 1,000 code units are skipped. Still missed: nested or per-package
+  `tsconfig.json` files, `jsconfig.json`, `extends` chains; runner aliases (`vitest.config` `resolve.alias`, jest
+  `moduleNameMapper`), `#` subpath imports and workspace packages; substitutions after the first (only the first
+  substitution of the winning pattern is tried); a `tsconfig.json` the change itself adds; and `baseUrl`-only bare
+  resolution without `paths`.
+- **Mock callees.** For JS/TS, TI12 reads `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` and `<identifier>.mock.module` (as in `node:test` `t.mock.module`), with a
+  string literal, a dynamic `import("<literal>")` or a single-argument `require.resolve("<literal>")`. Not seen: an
+  aliased import (`import { mock as m } from "node:test"`), deeper chains such as `a.b.mock.module`, and
+  `import.meta.resolve(…)`.
+- **Mocks in setup files.** A setup file whose path counts as a test file (e.g. `test/setup.js`) is read when the diff
+  touches it; a root setup file outside test directories (e.g. `vitest.setup.js`), any file the diff does not show as a
+  test file, and a test file the change does not touch are not read.
+- **Non-string targets.** `patch.object(module, "name")`, `mock.patch.object`, `vi.doMock(path)` with a constant or
+  variable, multi-argument or non-literal `require.resolve(…)`, and every call whose target is not a string literal (a
+  variable, a formatted string, a class) are not resolved: the `patch.object` forms are never resolved.
+- **Other forms of mocking and faking.** Spies (`vi.spyOn`, `jest.spyOn`), patched loaders, fixed copies or fakes in
+  helper files, and replaced assertion functions are out of scope and are not reported.
 - **`monkeypatch.setattr` object forms.** `monkeypatch.setattr(module, "name", value)` is an object form, and TI12
   cannot tell it from the string form with the index it has, so it resolves only when the dotted name happens to match
   a changed path.
@@ -1244,11 +1261,12 @@ to a later line or appear where none was given before. Everything the lookup can
   `.vue`) is not resolved.
 - **Caps.** At most 20 findings per file.
 - **Measured samples.** Forced to `block` on the precision corpora (CORE-618), TI12 gave 1 finding in 600 TypeScript
-  PRs and 3 in 600 Python PRs, all false. The TypeScript one, a mock that followed a moved module
-  (`shadcn-ui/ui#12146`), is gone since CORE-644, and the TypeScript re-run gives no TI12 finding; the three Python
-  ones, a dotted patch target that passes through the changed module, stand. TI12 has not caught a mocked unit under
-  test in either corpus, so it stays `warn` (see
-  [PRECISION.md](./PRECISION.md#ti12-and-mocks-that-follow-a-moved-module-core-644-2026-12-07)).
+  PRs and 3 in 600 Python PRs, all false. Since CORE-644 the TypeScript false block (`shadcn-ui/ui#12146`) is gone (0
+  findings in 600 PRs); since CORE-643 (round 2) Python gives 2 findings in 600 PRs (1 true, 1 false: 0.17 %). Re-measured
+  with root `tsconfig.json` `paths` alias resolution and the wider JS/TS callee list (CORE-1355), both corpora stay
+  unchanged: 0 findings in 600 TypeScript PRs (0.0 %) and 2 in 600 Python PRs (1 true, 1 false: 0.17 %; 0.08 % over
+  1,200 PRs). TI12 stays `warn` (see
+  [PRECISION.md](./PRECISION.md#ti12-path-aliases-and-more-mock-callees-core-1355-2026-12-21)).
 
 ### What TI09 misses
 
@@ -1830,8 +1848,9 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
 - **Which imports count.** Static imports (side-effect imports included), `export … from`, `import x = require(…)`,
   `require` with one string literal and dynamic `import` of a string literal count. Type-only imports and exports
   (`import type`, or named bindings that are all `type`) do not, nor does a mock path (`vi.mock`, `vi.doMock`,
-  `jest.mock`, `jest.doMock`, or a dynamic import passed straight to one), nor a computed specifier. At most 1000
-  distinct specifiers are kept per test file.
+  `jest.mock`, `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule`, `mock.module`, `<id>.mock.module`, or a
+  dynamic import passed straight to one), nor a computed specifier. At most 1000 distinct specifiers are kept per test
+  file.
 - **Python module names (CORE-104).** A Python test file's `import` and `from … import` statements count wherever
   they are in the file, inside a test function too. `import a.b` (with or without `as`) gives `a.b`; `from a.b import
   c` gives `a.b` and `a.b.c`; a star import gives the module alone. A name whose first part is a module built into the

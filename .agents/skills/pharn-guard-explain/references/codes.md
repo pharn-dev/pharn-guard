@@ -955,11 +955,14 @@ tests or ignore their failures.
 ### `TEST_INTEGRITY_TI12` (warn)
 
 0.3.0. A test file newly mocks a source file that the same change adds,
-modifies or renames (`vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, Python
-`patch` or `monkeypatch.setattr`), so the test may not run the code under
-review. One finding per test file and target, at the head path and the line of
-the first such mock (at most 20 per file). It is `warn` in every mode but `off`
-and never fails the check.
+modifies or renames (`vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`,
+`jest.setMock`, `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module`,
+Python `patch` or `monkeypatch.setattr`; JS/TS specifiers may be a string
+literal, dynamic `import` or single-argument `require.resolve`, resolved by
+relative path or merge-base root `tsconfig.json` `paths` aliases), so the test
+may not run the code under review. One finding per test file and target, at the
+head path and the line of the first such mock (at most 20 per file). It is
+`warn` in every mode but `off` and never fails the check.
 
 - From 0.13.0 a `vi.mock` or `jest.mock` that only followed a module the
   change moved, and a Python `patch` of a definition the change leaves alone

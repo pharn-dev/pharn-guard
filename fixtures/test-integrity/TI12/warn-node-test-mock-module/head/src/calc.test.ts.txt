@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { describe, it, mock } from "node:test";
+
+mock.module("./calc.js", { namedExports: { calc: () => 0 } });
+
+describe("calc", () => {
+  it("computes", () => {
+    expect(1).toBe(1);
+  });
+});

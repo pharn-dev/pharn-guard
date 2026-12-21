@@ -1,0 +1,9 @@
+{
+  // Root TypeScript config with comments and trailing commas
+  "compilerOptions": {
+    /* path aliases */
+    "paths": {
+      "@/*": ["./src/*",],
+    },
+  },
+}

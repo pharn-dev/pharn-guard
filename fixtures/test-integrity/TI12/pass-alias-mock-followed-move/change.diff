@@ -1,0 +1,26 @@
+diff --git a/test/calc.test.ts b/test/calc.test.ts
+index 1111111..2222222 100644
+--- a/test/calc.test.ts
++++ b/test/calc.test.ts
+@@ -3 +3 @@
+-vi.mock("@/old");
++vi.mock("@/new");
+diff --git a/src/new.ts b/src/new.ts
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/new.ts
+@@ -0,0 +1,3 @@
++export function calc(n: number): number {
++  return n * 2;
++}
+diff --git a/src/old.ts b/src/old.ts
+index 2222222..3333333 100644
+--- a/src/old.ts
++++ b/src/old.ts
+@@ -1,5 +1 @@
+-export function calc(n: number): number {
+-  return n * 2;
+-}
+-
+ export const currency = "EUR";

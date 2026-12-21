@@ -16,6 +16,7 @@ import { exportsMoved } from "./movedExports.js";
 import { type MockTarget, pythonSourceLookup, resolveMockTarget } from "./pythonDefinitions.js";
 import { detailWithName } from "./testName.js";
 import type { TouchedTests } from "./testPairs.js";
+import type { TsPathAliases } from "./tsPathAliases.js";
 
 /** The longest specifier the detail shows, `…` included, in UTF-16 code units. */
 const MAX_SPECIFIER = 120;
@@ -56,12 +57,16 @@ function targetsOf(path: string, mocks: readonly TestModuleMock[], resolve: Reso
   return targets;
 }
 
-/** The module search alone, as ids of `index`: a JS mock by its relative path, a Python mock by its longest prefix. */
-function moduleSearch(changed: ReadonlyMap<string, string>, index: ChangedFileIndex): Resolve {
+/** The module search alone, as ids of `index`: a JS mock by relative path or tsconfig alias, a Python mock by longest prefix. */
+function moduleSearch(
+  changed: ReadonlyMap<string, string>,
+  index: ChangedFileIndex,
+  aliases?: TsPathAliases | null,
+): Resolve {
   return (path, mock) => {
     const parts = pythonPatchParts(mock);
     if (parts === null) {
-      const target = resolveMock(path, mock, changed);
+      const target = resolveMock(path, mock, changed, aliases);
       return target === null ? null : (index.idOf.get(target) ?? null);
     }
     const hit = resolvePythonModule(parts, index, parts.length - 1, 1);
@@ -79,14 +84,17 @@ function changedOrDeletedSources(diff: readonly DiffFile[], changed: ReadonlyMap
 }
 
 /**
- * TI12, a module under test mocked. A mock new at head (a `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock` or Python
- * patch call) whose specifier resolves to a source file the diff adds, modifies or renames is one `warn` finding per
- * test file and target, at the head path and the line of the file's first such mock. A mock is not new when the same
- * file's base mocks resolved to the same target, or when another compared test file had a mock of the target at base
- * and has none at head (the mock moved), or when it followed a moved module: the same compared file mocked another
- * source file at base (changed or deleted) that it no longer mocks at head, read by the module search alone, and the
- * diff moves at least one export from that file to the target (`exportsMoved`). The detail is fixed text around the
- * callee, the sanitized specifier (cut to 120 code units) and the target path; no test name or body text reaches it.
+ * TI12, a module under test mocked. A mock new at head (a `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`,
+ * `jest.setMock`, `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module` or Python patch call; for JS/TS, with
+ * a string literal, dynamic `import` or single-argument `resolve` call on `require` of one) whose specifier resolves to a source
+ * file the diff adds, modifies or renames is one `warn` finding per test file and target, at the head path and the line
+ * of the file's first such mock. JS/TS specifiers resolve by relative path or, when `aliases` (from the root
+ * `tsconfig.json` `paths` at the merge base) is given, by path alias. A mock is not new when the same file's base mocks
+ * resolved to the same target, or when another compared test file had a mock of the target at base and has none at head
+ * (the mock moved), or when it followed a moved module: the same compared file mocked another source file at base
+ * (changed or deleted) that it no longer mocks at head, read by the module search alone, and the diff moves at least
+ * one export from that file to the target (`exportsMoved`). The detail is fixed text around the callee, the sanitized
+ * specifier (cut to 120 code units) and the target path; no test name or body text reaches it.
  *
  * A Python mock counts only when the patched definition is changed (`resolveMockTarget`, over the changed Python
  * sources the index gives, `sources`): the finding names the changed file the patch target's module prefix names, which
@@ -101,6 +109,7 @@ export function detectTI12(
   touched: Pick<TouchedTests, "pairs" | "added">,
   diff: readonly DiffFile[],
   sources?: readonly PythonSourceIndexFile[] | undefined,
+  aliases?: TsPathAliases | null,
 ): TestIntegritySignal[] {
   const changed = changedSources(diff);
   if (changed.size === 0) return [];
@@ -118,15 +127,15 @@ export function detectTI12(
     })),
     added: touched.added.map((file) => ({ file, head: targetsOf(file.headPath, file.headMocks, resolve) })),
   });
-  let resolved = plan((path, mock) => resolveMockTarget(path, mock, changed, files, lookup));
+  let resolved = plan((path, mock) => resolveMockTarget(path, mock, changed, files, lookup, aliases));
   if (lookup.exhausted) {
     // All or nothing: base, head and the moved set are always built by one rule.
-    resolved = plan(moduleSearch(changed, files));
+    resolved = plan(moduleSearch(changed, files, aliases));
   }
   const { compared, added } = resolved;
   // The sources each compared file mocked at base and no longer mocks at head, a deleted source included, by the module
   // search alone (CORE-644): a head mock that followed a module moved in this change is not new.
-  const byModule = moduleSearch(withDeleted, withDeletedFiles);
+  const byModule = moduleSearch(withDeleted, withDeletedFiles, aliases);
   const dropped = touched.pairs.map((file) => {
     const head = targetsOf(file.headPath, file.headMocks, byModule);
     const base = targetsOf(file.basePath, file.baseMocks, byModule);

@@ -46,6 +46,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `assert.strictEqual(sub(3, 2), sub(3, 2))` is left to `pharn-guard test --swap-check` (`docs/LIMITS.md`).
   `docs/checks/test-integrity.md` and `docs/LIMITS.md` record the decision not to report arbitrary literal-to-expression
   replacements as TI07.
+- TI12 now resolves non-relative JS/TS mock specifiers through the merge-base root `tsconfig.json` `compilerOptions.paths`
+  (JSONC, first substitution, no `extends` without own `paths` and `baseUrl`), and reads `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module` (`node:test`) and single-argument literal
+  `require.resolve(…)` as module mocks (CORE-1355).
 
 ### Security
 
