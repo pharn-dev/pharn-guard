@@ -3304,7 +3304,9 @@ P08 matches the tracked paths of the repository against `setup.forbidden_files`.
   old path), never what changed in the file.
 - **A `file:` policy always blocks.** A lower `protected_paths_mode` or `policy.rules.P11` is named in
   `POLICY_OVERRIDE_IGNORED` and not applied, because the pull request carries the file.
-- **The CLI has no pull request.** It gathers no agent PR facts, so P11 never fires there.
+- **The CLI has no pull request.** Without `--agent-pr` it gathers no agent PR facts, so P11 never fires there. With
+  `--agent-pr` P11 runs under the same path limits as the Action; the declaration does not prove the change was
+  agent-written, and the CLI still has no labels, author or commits.
 - **At most 50 violations are listed.** The rest are counted in the `POLICY_P11` text, which names up to 20 paths.
 - **The base-commit read needs a local diff.** The `file:` policy is read at the base commit only for a diff from the
   local checkout. PR-number mode and the compare API fail closed: an edited policy file then makes the pull request an
@@ -3334,7 +3336,8 @@ What it misses:
   reformats its config can go over the cap. Without such an edit, exclusions the workflow inputs or `.pharn/ci.yml` set
   apply, and a repository whose config already excludes wide paths counts less.
 - **Only agent PRs that identify themselves.** As for P11 (§9): an agent that commits through a person's account with
-  no trailer, label or known login is judged as a person's, and the CLI, which has no pull request, never runs P14.
+  no trailer, label or known login is judged as a person's. The CLI runs P14 only with `--agent-pr` and a policy that
+  sets a cap; without the flag it never runs P14.
 - **An unreadable base copy fails closed only while the file still sets a cap.** When the `file:` policy at the base commit
   cannot be read (PR-number mode, a compare-API diff), a pull request that edits the file and removes every cap is not
   checked, the same gap P11 has for removed protected paths; the pull request still counts as an agent PR.
@@ -3468,7 +3471,9 @@ text guard on what the files declare, not a sandbox. What it misses:
 - **The Action reads only with a local diff.** PR-number mode and a compare-API diff leave every touched file
   uncompared (one violation each), and a file dropped past the caps of the test sources (200 files, 512 KiB each, 16
   MiB in all), as binary or missing on a side it should exist on is uncompared too.
-- **The CLI has no pull request.** It gathers no agent PR facts, so P13 never runs there.
+- **The CLI has no pull request.** Without `--agent-pr` it gathers no agent PR facts, so P13 never runs there. With
+  `--agent-pr` and a local diff it compares the same files as the Action; the declaration does not prove the change
+  was agent-written.
 - **At most 50 violations are listed.** The rest are counted in the `POLICY_P13` text, which names up to 20 paths.
 
 ## Upload to pharn.dev
@@ -3949,8 +3954,10 @@ per side). Every other input is limited by git, Node or GitHub alone.
   counts with the lists it has at the merge base too, and when that version cannot be read the pull request counts as
   an agent PR.
 - **A human co-author is never recorded.** Only trailers of known agents reach the report, as a hint and an address.
-- **The CLI does not set it.** Only the Action gathers pull request facts. On its own the detection changes no verdict,
-  message, comment or exit code; under a policy with protected paths, rule P11 uses it (see Org policy).
+- **The CLI does not set `meta.isAgentPr`.** A CLI report has no `meta`. Without `--agent-pr` the CLI gathers no pull
+  request facts. With `--agent-pr` it treats the change as an agent pull request by a declaration of the caller, and
+  P11, P13 and P14 name that evidence as fixed words. On its own the detection changes no verdict, message, comment or
+  exit code; under a policy with protected paths, rule P11 uses it (see Org policy).
 
 ### The incidents a pull request names (`meta.fixes`)
 
