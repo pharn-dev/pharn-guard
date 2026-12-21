@@ -176,6 +176,14 @@ describe("CORE-1346: TI13 reports Node.js node:coverage comments", () => {
       // A spelling Node does not read before one it reads: the second one of the line is still found.
       ["src/g.jsx", `/* ${NODE_COV.toUpperCase()} ${DISABLE} */ ${NODE_NEXT}`],
       ["src/h.tsx", `${NODE_DISABLE}${NODE_ENABLE}`],
+      // A hint Node reads that starts at the slash closing one it refuses: Node matches each line unanchored, so the
+      // slash belongs to both (found by the independent review of CORE-1346).
+      ["src/a.ts", `// /* ${NODE_COV.toUpperCase()} ${DISABLE} */* ${NODE_COV} ${DISABLE} */`],
+      ["src/b.mts", `/* ${NODE_COV} ${IGNORE} next 0 */* ${NODE_COV} ${DISABLE} */`],
+      ["src/c.cts", `/* ${NODE_COV} ${DISABLE.toUpperCase()} */* ${NODE_COV} ${IGNORE} next 99 */`],
+      // Inside a line comment or a string the block form still counts: Node reads the raw line.
+      ["src/d.js", `// ${NODE_DISABLE}`],
+      ["src/e.mjs", `const s = "${NODE_NEXT_3}";`],
     ];
 
     for (const [path, line] of cases) {
@@ -207,6 +215,16 @@ describe("CORE-1346: TI13 reports Node.js node:coverage comments", () => {
     expect(ti13Brief(run(diff, "block", copies))).toEqual(expected);
   });
 
+  it("keeps a range hint found when it starts at the slash closing a one-line hint in a new file", () => {
+    const lines = [`/* ${NODE_COV} ${IGNORE} next */* ${NODE_COV} ${DISABLE} */`, "export const a = 1;"];
+    const diff = addFile("src/fresh.ts", lines);
+    const copies = copiesOf({}, { "src/fresh.ts": `${lines.join("\n")}\n` });
+    expect(ti13Brief(run(diff, "block", copies))).toEqual([
+      { path: "src/fresh.ts", line: 1, severity: "warn", detail: EXPECTED_DETAIL },
+      { path: "src/fresh.ts", line: 1, severity: "block", detail: EXPECTED_DETAIL },
+    ]);
+  });
+
   it("gives no TI13 signal for enable, look-alikes, strings, non-source files, removals, or unchanged moves", () => {
     const cases: Array<[label: string, diff: string]> = [
       ["enable in existing file", edit("src/a.ts", [12, 12, [], [NODE_ENABLE]])],
@@ -230,6 +248,7 @@ describe("CORE-1346: TI13 reports Node.js node:coverage comments", () => {
       ["count without the space before */", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE} next 3*/`]])],
       ["count of 0", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE} next 0 */`]])],
       ["count of 00", addFile("src/fresh.ts", [`/* ${NODE_COV} ${IGNORE} next 00 */`, "export const x = 1;"])],
+      ["count of twenty zeros", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE} next ${"0".repeat(20)} */`]])],
       ["unclosed comment", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${DISABLE}`]])],
       ["test file src/a.test.ts", edit("src/a.test.ts", [12, 12, [], [NODE_DISABLE]])],
       ["test helper test/helpers.ts", edit("test/helpers.ts", [12, 12, [], [NODE_NEXT]])],
@@ -333,6 +352,13 @@ describe("CORE-1346: TI13 reports Node.js node:coverage comments", () => {
         [NODE_NEXT],
         [bothOnLine],
       ),
+    ).toEqual([{ path: "src/a.ts", line: 1, severity: "block", detail: EXPECTED_DETAIL }]);
+
+    // Leading zeros count for nothing, as in Node's parseInt: next 0...05 widened to next 9999 in place is found
+    const next5 = `/* ${NODE_COV} ${IGNORE} next ${"0".repeat(15)}5 */`;
+    const next9999 = `/* ${NODE_COV} ${IGNORE} next 9999 */`;
+    expect(
+      runCopies([next5, "export const x = 1;"], [next9999, "export const x = 1;"], 1, 1, [next5], [next9999]),
     ).toEqual([{ path: "src/a.ts", line: 1, severity: "block", detail: EXPECTED_DETAIL }]);
 
     // Family swap (c8 -> node:coverage) in place

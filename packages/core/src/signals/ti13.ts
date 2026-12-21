@@ -39,9 +39,12 @@ const COVER_WORD = ["cov", "er"].join("");
  * A Node.js hint as Node's own test runner reads it (`lib/internal/test_runner/coverage.js`): a block comment with single
  * spaces, `disable`, or `ignore next` with an optional count (`enable` re-enables coverage and is not matched). Node
  * matches it case-sensitively and reads no line comment; the pattern below is case-insensitive for the other tools, so
- * `nodeMarker` refuses a node match whose text is not lower case.
+ * `nodeMarker` refuses a node match whose text is not lower case. The comment's closing star and slash are a lookahead,
+ * not consumed: Node reads each line unanchored, so a hint it reads can start at the slash that closes a match
+ * `nodeMarker` refuses (an upper-case hint, or a count of 0, followed at once by a star and a lower-case hint), and the
+ * scan must still find it there.
  */
-const NODE_HINT = String.raw`(\/\* ${NODE_COVERAGE_WORD} (?:(${DISABLE_WORD})|${IGNORE_WORD} ${NEXT_WORD}(?: ([0-9]+))?) \*\/)`;
+const NODE_HINT = String.raw`(\/\* ${NODE_COVERAGE_WORD} (?:(${DISABLE_WORD})|${IGNORE_WORD} ${NEXT_WORD}(?: ([0-9]+))?)(?= \*\/))`;
 
 /**
  * A JavaScript or TypeScript marker: a comment start, an Istanbul, V8 or C8 tool word, spaces and the ignore word (group
@@ -153,7 +156,7 @@ function markerOf(text: string, language: "jsts" | "python"): Marker | null {
 
 /**
  * A Node.js hint match (`NODE_HINT`) as its marker, or null when Node does not read it: text that is not lower case
- * (Node matches case-sensitively), or `ignore next` with a count of 0 (Node then leaves no line out). The normalized text
+ * (Node matches case-sensitively), or `ignore next` with a count of 0, however many zeros (Node then leaves no line out). The normalized text
  * stops before the count, as an Istanbul, V8 or C8 marker's does.
  */
 function nodeMarker(match: RegExpExecArray | RegExpMatchArray): Marker | null {
@@ -163,8 +166,13 @@ function nodeMarker(match: RegExpExecArray | RegExpMatchArray): Marker | null {
   if (match[3] !== undefined) return { family: "node", marker, lineLevel: false, reach: { kind: "range" } };
   const digits = match[4];
   if (digits === undefined) return { family: "node", marker, lineLevel: true, reach: { kind: "line" } };
-  const lines = digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits);
-  return lines === 0 ? null : { family: "node", marker, lineLevel: false, reach: { kind: "next", lines } };
+  // Node reads the count with parseInt, so leading zeros count for nothing: strip them before the 15-digit cap.
+  let start = 0;
+  while (digits[start] === "0") start++;
+  const significant = digits.slice(start);
+  if (significant.length === 0) return null;
+  const lines = significant.length > 15 ? Number.MAX_SAFE_INTEGER : Number(significant);
+  return { family: "node", marker, lineLevel: false, reach: { kind: "next", lines } };
 }
 
 /** A marker match as its family, its normalized text and its reach, or null for a Node.js match Node does not read. */

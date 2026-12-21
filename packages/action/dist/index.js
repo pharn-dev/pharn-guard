@@ -29496,7 +29496,7 @@ var NEXT_WORD = "next";
 var PRAGMA_WORD = ["prag", "ma"].join("");
 var NO_WORD = "no";
 var COVER_WORD = ["cov", "er"].join("");
-var NODE_HINT = String.raw`(\/\* ${NODE_COVERAGE_WORD} (?:(${DISABLE_WORD})|${IGNORE_WORD} ${NEXT_WORD}(?: ([0-9]+))?) \*\/)`;
+var NODE_HINT = String.raw`(\/\* ${NODE_COVERAGE_WORD} (?:(${DISABLE_WORD})|${IGNORE_WORD} ${NEXT_WORD}(?: ([0-9]+))?)(?= \*\/))`;
 var JS_MARKER_SOURCE = `${BLOCK_OR_LINE_START}${SPACES}(${JS_TOOLS.join("|")})[ \\t]+${IGNORE_WORD}${WORD_END}|${NODE_HINT}`;
 var JS_MARKER_ALL = new RegExp(JS_MARKER_SOURCE, "gi");
 var PY_MARKER = new RegExp(`#${SPACES}${PRAGMA_WORD}:?${SPACES}${NO_WORD}${SPACES}${COVER_WORD}${WORD_END}`, "i");
@@ -29561,8 +29561,12 @@ function nodeMarker(match) {
   if (match[3] !== void 0) return { family: "node", marker, lineLevel: false, reach: { kind: "range" } };
   const digits = match[4];
   if (digits === void 0) return { family: "node", marker, lineLevel: true, reach: { kind: "line" } };
-  const lines = digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits);
-  return lines === 0 ? null : { family: "node", marker, lineLevel: false, reach: { kind: "next", lines } };
+  let start = 0;
+  while (digits[start] === "0") start++;
+  const significant = digits.slice(start);
+  if (significant.length === 0) return null;
+  const lines = significant.length > 15 ? Number.MAX_SAFE_INTEGER : Number(significant);
+  return { family: "node", marker, lineLevel: false, reach: { kind: "next", lines } };
 }
 function toMarker(match, text, language) {
   const index = match.index ?? 0;
