@@ -326,6 +326,55 @@ describe("what the second review found in the settings files", () => {
     expect(names(change(git, moved("catalog:\n  corp-ui: ^1.0.0\n")))).toEqual([]);
   });
 
+  it("is still D05 when a dependency moves into a catalog entry off the registries that others now take", () => {
+    const d05 = (input: CheckInput) =>
+      findings(input)
+        .filter(([id, path]) => id === "D05" && path === RC)
+        .map(([, , , name]) => name);
+    const plain = (...headers: string[]) => berry(...headers.map((h): [string, string] => [h, "corp-ui@npm:1.0.0"]));
+    const git = "github:corp/ui#v1";
+    const entry = `catalog:\n  corp-ui: ${git}\n`;
+    const workspaces = (a: Record<string, unknown>, b: Record<string, unknown>, more: Files = {}) => ({
+      "packages/a/package.json": manifest(a),
+      "packages/b/package.json": manifest(b),
+      ...more,
+    });
+    const moved = { dependencies: { "corp-ui": "catalog:" } };
+    // Two workspaces moved, one from the git source and one from a registry range.
+    const base = workspaces(
+      { dependencies: { "corp-ui": git } },
+      { dependencies: { "corp-ui": "^1.0.0" } },
+      { "yarn.lock": plain("corp-ui@npm:^1.0.0") },
+    );
+    const head = workspaces(moved, moved, { [RC]: entry, "yarn.lock": plain("corp-ui@catalog:") });
+    expect(d05(change(base, head))).toEqual(["corp-ui"]);
+    // The other workspace takes the entry as a new dependency.
+    const fresh = workspaces({ dependencies: { "corp-ui": git } }, {}, { "yarn.lock": plain("corp-ui@npm:^1.0.0") });
+    expect(d05(change(fresh, head))).toEqual(["corp-ui"]);
+    // Another section of the same package.json moved from a registry range.
+    const sections = {
+      "package.json": manifest({ dependencies: { "corp-ui": "^1.0.0" }, devDependencies: { "corp-ui": git } }),
+      "yarn.lock": plain("corp-ui@npm:^1.0.0"),
+    };
+    const both = {
+      "package.json": manifest({ dependencies: { "corp-ui": "catalog:" }, devDependencies: { "corp-ui": "catalog:" } }),
+      [RC]: entry,
+      "yarn.lock": plain("corp-ui@catalog:"),
+    };
+    expect(d05(change(sections, both))).toEqual(["corp-ui"]);
+    // A local path, which yarn may read from another directory once it is in the catalog.
+    const local = workspaces(
+      { dependencies: { "corp-ui": "file:../shared" } },
+      {},
+      { "yarn.lock": plain("corp-ui@npm:^1.0.0") },
+    );
+    const localHead = workspaces(moved, moved, {
+      [RC]: "catalog:\n  corp-ui: file:../shared\n",
+      "yarn.lock": plain("corp-ui@catalog:"),
+    });
+    expect(d05(change(local, localHead))).toEqual(["corp-ui"]);
+  });
+
   it("passes over the options of a catalog plugin, which no catalog of yarn holds", () => {
     const read = (text: string) => parseYarnCatalogs(text)?.deps.map((dep) => dep.key) ?? null;
     expect(read("catalogs:\n  options:\n    default: [stable]\n  stable:\n    foo: ^1\n")).toEqual(["stable\u0000foo"]);

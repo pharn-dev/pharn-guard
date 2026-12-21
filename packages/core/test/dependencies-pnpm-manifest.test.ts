@@ -107,6 +107,11 @@ describe("an override on a direct dependency", () => {
     expect(adding("ms", ms, { "other>ms": "2.0.0" })).toEqual(drift);
     expect(adding("ms", ms, { "demo@^2.0.0>ms": "2.0.0" })).toEqual(drift);
     expect(adding("ms", ms, { "x>demo>ms": "2.0.0" })).toEqual(drift);
+    // pnpm reads a `>` after a space or `|` as part of a range, so these name no parent.
+    expect(adding("ms", ms, { "demo@1.0.0 >ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo@^1.0.0 >ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo@>=1.0.0 >ms": "2.0.0" })).toEqual(drift);
+    expect(adding("ms", ms, { "demo@1.0.0||>ms": "2.0.0" })).toEqual(drift);
     expect(adding("ms", ms, { "demo>ms": "2.0.1" })).toEqual(drift);
   });
 

@@ -2827,7 +2827,9 @@ What the check does read, and how it judges it:
   entries are not looked up: that lockfile was not read, and may take them from a private registry. A new entry that a
   `package.json` of the change now uses by `catalog:` in place of the spec it had is judged as that dependency with
   another spec, not as a new one: its own name is not looked up again, a package an alias in it newly installs is. Where
-  more than one `package.json` moves onto the entry, one that was not a registry range counts.
+  more than one `package.json` moves onto the entry, one that was not a registry range counts. Only an entry of the
+  registries is judged so: an entry off them (git, a URL, a path) is D05 as a new one, since the spec one `package.json`
+  had says nothing of the others that now take it.
 - **A `yarn.lock` is read only as yarn writes it.** Berry is read as YAML and classic line by line. Text that one of the
   yarn versions would read and the check would not show makes the file unread and fails the check. In a berry file that
   is a key on a line of its own, a key or resolution with an escape JSON does not have, a lone carriage return, a value
@@ -2897,7 +2899,10 @@ What the check does read, and how it judges it:
   (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
   manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, and of
   one `parent>name` whose parent is the name the project's own `package.json` gives it, as pnpm matches it; for
-  `parent@range>name` only when the project's version is plainly in the range, so another range still gives a false D04)
+  `parent@range>name` only when the project's version is plainly in the range, so another range still gives a false D04;
+  a selector with a `>` after a space or `|`, which pnpm reads as part of a range, names no parent. The range of the
+  replaced package, `ms@<2` or `parent>ms@<2`, is not compared with the manifest's spec: such an override counts as if pnpm
+  applied it, and a lockfile it does not match is then refused by pnpm's frozen install, not by D04)
   or, for poetry and uv, the package name. A lockfile entry (package-lock.json, yarn.lock, pnpm-lock.yaml) whose public registry URL names another package than the entry, or is spelled so that the package cannot be told (`..`, `%65`, `//`), is D04, except one that a URL spec asks for, which the manifest is judged for. package-lock.json
   v1 records no specifiers, so only "the lockfile did not change" is judged there. A lockfile in an ancestor directory
   counts only when it lists the manifest's directory as an importer (package-lock.json v2+, pnpm) or workspace (yarn

@@ -95,13 +95,14 @@ export function pnpmTarget(key: string): string {
 /**
  * The project a pnpm override selector `parent>name` or `parent@range>name` names as its parent: pnpm replaces the
  * dependency only for the project whose package.json has that name, and a version in the range when there is one. Null
- * for a selector with no parent, or with more than one (`a>b>c`), which replaces a package deeper in the tree.
+ * for a selector with no parent, or with more than one (`a>b>c`), which replaces a package deeper in the tree, and for
+ * one with a `>` after a space or `|`, which pnpm reads as part of a range and not as a parent (`a@1 >b`).
  */
 export function pnpmOverrideParent(selector: string): { name: string; range: string | null } | null {
   let cut = -1;
   for (let i = selector.length - 1; i > 0; i--) {
     if (selector[i] !== ">" || selector[i - 1] === "@" || selector[i - 1] === ">") continue;
-    if (cut !== -1) return null;
+    if (cut !== -1 || selector[i - 1] === " " || selector[i - 1] === "|") return null;
     cut = i;
   }
   if (cut === -1) return null;

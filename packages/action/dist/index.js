@@ -34429,7 +34429,7 @@ function pnpmOverrideParent(selector) {
   let cut2 = -1;
   for (let i = selector.length - 1; i > 0; i--) {
     if (selector[i] !== ">" || selector[i - 1] === "@" || selector[i - 1] === ">") continue;
-    if (cut2 !== -1) return null;
+    if (cut2 !== -1 || selector[i - 1] === " " || selector[i - 1] === "|") return null;
     cut2 = i;
   }
   if (cut2 === -1) return null;
@@ -38350,7 +38350,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     for (const { manifest: where, dep, old } of catalogMoves()) {
       if (!appliesTo(path, where)) continue;
       const entry = entryOf3(dep);
-      if (entry?.key === void 0 || had.has(entry.key)) continue;
+      if (entry?.key === void 0 || had.has(entry.key) || entry.kind !== "registry") continue;
       const known2 = moved.get(entry.key);
       if (known2 !== void 0 && (known2.kind !== "registry" || isWorkspaceSpec(known2.spec))) continue;
       moved.set(entry.key, { ...old, section: entry.section, key: entry.key, line: entry.line });

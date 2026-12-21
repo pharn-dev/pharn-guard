@@ -529,7 +529,9 @@ function analyze(
    * `.yarnrc.yml` at `path` that the file did not have before, each keyed as that entry: the entry was there, under the
    * spec the package.json gave it, so it is judged as a changed dependency, not an added one, and its own name is not
    * looked up again (`newLookupNames`). Where several package.json files moved the same entry, one that was not a range
-   * of the registry wins, since its name may be private.
+   * of the registry wins, since its name may be private. Only an entry of the registries counts: the spec one package.json
+   * had says nothing of the others that now take an entry off the registries, which is D05 as before, and has no own
+   * name to look up.
    */
   function movedIntoCatalog(
     path: string,
@@ -542,7 +544,7 @@ function analyze(
     for (const { manifest: where, dep, old } of catalogMoves()) {
       if (!appliesTo(path, where)) continue;
       const entry = entryOf(dep);
-      if (entry?.key === undefined || had.has(entry.key)) continue;
+      if (entry?.key === undefined || had.has(entry.key) || entry.kind !== "registry") continue;
       const known = moved.get(entry.key);
       if (known !== undefined && (known.kind !== "registry" || isWorkspaceSpec(known.spec))) continue;
       moved.set(entry.key, { ...old, section: entry.section, key: entry.key, line: entry.line });
