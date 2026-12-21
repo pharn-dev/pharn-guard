@@ -1,5 +1,6 @@
 import type { DiffFile } from "../diff/unified.js";
 import { RUNNER_NAMES } from "../testIndex/runnerNames.js";
+import { type LineStringSpans, NO_STRING_SPANS, startsInSpan } from "./stringSpans.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
 
 /** The keywords of a variable binding and of a function binding that `bindingKey` reads. */
@@ -137,7 +138,11 @@ function bindingKey(text: string, names: ReadonlySet<string>): string | null {
  * added binding (a multiset, one for one): that is an edit or a move, not a new binding. Scope-blind: a binding in a
  * helper counts as much as one in a test. Reads only the kept added and removed lines.
  */
-export function shadowBindingLines(file: DiffFile, names: ReadonlySet<string>): number[] {
+export function shadowBindingLines(
+  file: DiffFile,
+  names: ReadonlySet<string>,
+  addedSpans: LineStringSpans = NO_STRING_SPANS,
+): number[] {
   const hunks = file.hunks ?? [];
   const removed = new Map<string, number>();
   for (const hunk of hunks) {
@@ -149,6 +154,7 @@ export function shadowBindingLines(file: DiffFile, names: ReadonlySet<string>): 
   const lines: number[] = [];
   for (const hunk of hunks) {
     for (const entry of hunk.added) {
+      if (startsInSpan(addedSpans.get(entry.line), entry.text)) continue;
       const key = bindingKey(entry.text, names);
       if (key === null) continue;
       const room = removed.get(key) ?? 0;

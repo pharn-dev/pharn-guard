@@ -91,6 +91,7 @@ export function indexTestFileWithImports(
   focus?: TestFocus[];
   focusMoves?: FocusMove[];
   selfComparisons?: SelfComparisonRecord[];
+  stringRanges?: Array<readonly [number, number]>;
 } {
   if (typeof path !== "string" || typeof text !== "string") return { result: refuse("parser-threw"), imports: [] };
   if (text.length > MAX_TEST_INDEX_CHARS) return { result: refuse("too-large"), imports: [] };
@@ -102,6 +103,10 @@ export function indexTestFileWithImports(
   const walked = walkTestFile(sourceFile, aliases);
   if (walked === "too-deep") return { result: refuse("too-deep"), imports: [] };
   const named = [...aliases].map(([name, alias]): [string, string] => [name, alias.spelling]).sort(byPair);
+  const stringRanges: Array<readonly [number, number]> = [];
+  for (const r of walked.ranges) {
+    if (r.kind === "verbatim") stringRanges.push([r.start, r.end]);
+  }
   return {
     result: { parsed: true, syntaxErrors, tests: buildBlocks(text, walked), mocks: walked.mocks },
     imports: walked.imports,
@@ -110,5 +115,6 @@ export function indexTestFileWithImports(
     focusMoves: walked.focusMoves,
     selfComparisons: walked.selfComparisons,
     ...(named.length === 0 ? {} : { aliases: named }),
+    ...(stringRanges.length === 0 ? {} : { stringRanges }),
   };
 }

@@ -1,4 +1,12 @@
 import type { DiffFile, DiffLineText } from "../diff/unified.js";
+import {
+  type LineStringSpans,
+  NO_STRING_SPANS,
+  type StringSpan,
+  startsInSpan,
+  stringSpanEndAt,
+  wholeLineInSpans,
+} from "./stringSpans.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
 
 /**
@@ -226,7 +234,7 @@ function endSpan(state: Open, found: Map<string, boolean>): void {
 }
 
 /** Reads the definitions in `lines` (ascending), each over consecutive added lines. */
-function scanMatchers(lines: DiffLineText[]): MatcherScan {
+function scanMatchers(lines: DiffLineText[], lineSpans: LineStringSpans): MatcherScan {
   const names = new Map<string, boolean>();
   const spans: Array<[number, number]> = [];
   let i = 0;
@@ -237,6 +245,11 @@ function scanMatchers(lines: DiffLineText[]): MatcherScan {
     if (open === -1) {
       i++;
       col = 0;
+      continue;
+    }
+    const spanEnd = stringSpanEndAt(lineSpans.get(entry.line), open);
+    if (spanEnd !== -1) {
+      col = spanEnd;
       continue;
     }
     const state: Open = {
@@ -280,14 +293,20 @@ function scanMatchers(lines: DiffLineText[]): MatcherScan {
   return { names, spans };
 }
 
-/** Whether the line holds a call `.name(` of an always-true matcher name. */
-function callsAnyOf(text: string, names: Map<string, boolean>): boolean {
-  for (let i = text.indexOf("."); i !== -1; i = text.indexOf(".", i + 1)) {
+/** Whether the line holds a call `.name(` of an always-true matcher name outside string and template literals. */
+function callsAnyOf(text: string, names: Map<string, boolean>, spans: readonly StringSpan[] | undefined): boolean {
+  for (let i = text.indexOf("."); i !== -1; ) {
+    const spanEnd = stringSpanEndAt(spans, i);
+    if (spanEnd !== -1) {
+      i = text.indexOf(".", spanEnd);
+      continue;
+    }
     const start = i + 1;
-    if (start >= text.length || !isWordStart(text.charAt(start))) continue;
-    const end = wordEnd(text, start);
-    if (names.get(text.slice(start, end)) !== true) continue;
-    if (text.charAt(skipBlanks(text, end)) === "(") return true;
+    if (start < text.length && isWordStart(text.charAt(start))) {
+      const end = wordEnd(text, start);
+      if (names.get(text.slice(start, end)) === true && text.charAt(skipBlanks(text, end)) === "(") return true;
+    }
+    i = text.indexOf(".", i + 1);
   }
   return false;
 }
@@ -295,11 +314,12 @@ function callsAnyOf(text: string, names: Map<string, boolean>): boolean {
 /**
  * The lines, ascending and distinct, of the added assertions in a JavaScript or TypeScript test file that call a matcher
  * the same diff adds to `expect` and whose every `pass` is the constant true. A definition is read only over consecutive
- * added lines; a call is read on added lines outside every definition.
+ * added lines; a call is read on added lines outside every definition and outside string or template literals.
  */
-export function alwaysTrueMatcherLines(file: DiffFile): number[] {
+export function alwaysTrueMatcherLines(file: DiffFile, addedSpans?: LineStringSpans): number[] {
   const lines = addedLinesOf(file);
-  const { names, spans } = scanMatchers(lines);
+  const lineSpans = addedSpans ?? NO_STRING_SPANS;
+  const { names, spans } = scanMatchers(lines, lineSpans);
   let any = false;
   for (const value of names.values()) if (value) any = true;
   if (!any) return [];
@@ -309,7 +329,7 @@ export function alwaysTrueMatcherLines(file: DiffFile): number[] {
     while (span < spans.length && (spans[span] as [number, number])[1] < entry.line) span++;
     const here = spans[span];
     if (here !== undefined && entry.line >= here[0] && entry.line <= here[1]) continue;
-    if (callsAnyOf(entry.text, names)) out.push(entry.line);
+    if (callsAnyOf(entry.text, names, lineSpans.get(entry.line))) out.push(entry.line);
   }
   return out;
 }
@@ -369,11 +389,12 @@ function defName(text: string): string | null {
 }
 
 /** Whether a helper body is always-true: at least one return, all `return True`, and no nested `def`/`class`/`lambda`/`yield`. */
-function bodyIsAlwaysTrue(body: DiffLineText[]): boolean {
+function bodyIsAlwaysTrue(body: DiffLineText[], lineSpans: LineStringSpans): boolean {
   let returns = 0;
   let trues = 0;
   for (const entry of body) {
     const text = entry.text;
+    if (wholeLineInSpans(lineSpans.get(entry.line), text)) continue;
     if (defName(text) !== null || afterKeyword(text, DEF_WORD) !== -1 || afterKeyword(text, "async") !== -1)
       return false;
     if (afterKeyword(text, "class") !== -1 || hasWord(text, "lambda") || hasWord(text, "yield")) return false;
@@ -389,11 +410,15 @@ function bodyIsAlwaysTrue(body: DiffLineText[]): boolean {
 }
 
 /** The names of the always-true helpers the added lines define, each body read over consecutive added lines. */
-function scanHelpers(lines: DiffLineText[]): Set<string> {
+function scanHelpers(lines: DiffLineText[], lineSpans: LineStringSpans): Set<string> {
   const helpers = new Map<string, boolean>();
   let i = 0;
   while (i < lines.length) {
     const entry = lines[i] as DiffLineText;
+    if (startsInSpan(lineSpans.get(entry.line), entry.text)) {
+      i++;
+      continue;
+    }
     const name = defName(entry.text);
     if (name === null) {
       i++;
@@ -408,7 +433,7 @@ function scanHelpers(lines: DiffLineText[]): Set<string> {
       if (!isEmptyLine(line.text) && indentOf(line.text) <= indent) break;
       j++;
     }
-    const value = bodyIsAlwaysTrue(lines.slice(i + 1, j));
+    const value = bodyIsAlwaysTrue(lines.slice(i + 1, j), lineSpans);
     const earlier = helpers.get(name);
     if (earlier !== undefined || helpers.size < MAX_ALWAYS_TRUE_NAMES)
       helpers.set(name, earlier === undefined ? value : earlier && value);
@@ -444,20 +469,22 @@ function helperCall(text: string, at: number, helpers: Set<string>): number {
  * or a comment may follow), or `self.assertTrue(helper(...))` with an optional message. A helper inside a larger
  * condition is not a use.
  */
-export function alwaysTrueHelperLines(file: DiffFile): number[] {
+export function alwaysTrueHelperLines(file: DiffFile, addedSpans?: LineStringSpans): number[] {
   const lines = addedLinesOf(file);
-  const helpers = scanHelpers(lines);
+  const lineSpans = addedSpans ?? NO_STRING_SPANS;
+  const helpers = scanHelpers(lines, lineSpans);
   if (helpers.size === 0) return [];
   const out: number[] = [];
   for (const entry of lines) {
     const text = entry.text;
+    const start = skipBlanks(text, 0);
+    if (startsInSpan(lineSpans.get(entry.line), text)) continue;
     const assertEnd = afterKeyword(text, ASSERT_WORD);
     if (assertEnd !== -1 && assertEnd < text.length && isBlank(text.charAt(assertEnd))) {
       const closed = helperCall(text, assertEnd, helpers);
       if (closed !== -1 && endsCondition(text.slice(closed))) out.push(entry.line);
       continue;
     }
-    const start = skipBlanks(text, 0);
     if (!text.startsWith(ASSERT_TRUE_OPEN, start)) continue;
     const closed = helperCall(text, start + ASSERT_TRUE_OPEN.length, helpers);
     if (closed === -1) continue;

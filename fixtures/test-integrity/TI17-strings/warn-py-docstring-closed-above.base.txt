@@ -1,0 +1,9 @@
+import unittest
+
+
+class CartTest(unittest.TestCase):
+    def test_total(self):
+        """Totals.
+        More."""
+        r = 5
+        self.assertEqual(r, 5)

@@ -1,17 +1,21 @@
 import type { DiffFile, DiffHunk, DiffLineText } from "../diff/unified.js";
 import { ASSERT_WORD, isBlank, skipBlanks } from "./alwaysTrue.js";
 import { ASSERT_EQUAL_OPEN } from "./selfComparison.js";
+import { type LineStringSpans, NO_STRING_SPANS, type StringSpan, stringSpanEndAt } from "./stringSpans.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
 
 /**
  * The wildcard-in-place-of-an-expected-value scanner behind TI17. A line is an equality line of its language, and its
  * expected side is a wildcard when it is exactly the wildcard form:
  *
- * - JavaScript and TypeScript: the first of `.toBe(`, `.toEqual(` and `.toStrictEqual(` on the line is followed by
- *   blanks, `expect.anything()`, blanks and `)`. That is an O(1) check after the opener, so a wildcard nested in an
- *   object (`{ id: expect.anything() }`) and a call matcher (`toHaveBeenCalledWith`) never qualify.
- * - Python: `assert <a> == <b>` (the first top-level `==`) or `assertEqual(<a>, <b>)` has `<b>` equal to `ANY`,
- *   `mock.ANY` or `unittest.mock.ANY`, by name (no import is checked).
+ * - JavaScript and TypeScript: any `.toBe(`, `.toEqual(` or `.toStrictEqual(` on the line is followed by blanks,
+ *   `expect.anything()`, blanks and `)`. That is an O(1) check after each opener, so a wildcard nested in an object
+ *   (`{ id: expect.anything() }`) and a call matcher (`toHaveBeenCalledWith`) never qualify.
+ * - Python: `assert <a> == <b>` (the first top-level `==`) opening the line, or any `assertEqual(<a>, <b>)` on it, has
+ *   `<b>` equal to `ANY`, `mock.ANY` or `unittest.mock.ANY`, by name (no import is checked).
+ *
+ * An opener inside a string or template literal is not read on an added line where an exact reading of the head file
+ * gives the line's string spans (`stringSpans.ts`); a removed line, and a line read from the diff alone, are read whole.
  *
  * Per hunk, an added wildcard line first cancels a removed wildcard line with the same normalized text (a move or a
  * re-indent), then each remaining added wildcard line consumes one removed equality line of the hunk whose expected
@@ -53,22 +57,31 @@ interface Equality {
   wildcard: boolean;
 }
 
-/** An equality line of a JavaScript or TypeScript test: the first opener on the line, and whether its argument is the wildcard. */
-function jsEquality(text: string): Equality | null {
-  let at = -1;
-  let width = 0;
+/**
+ * An equality line of a JavaScript or TypeScript test: a line with an opener outside string and template literals, and
+ * whether any such opener's argument is the wildcard (CORE-1350: every opener on the line, not only the first, so a
+ * wildcard after another assertion or after a string holding one is read).
+ */
+function jsEquality(text: string, spans: readonly StringSpan[] | undefined): Equality | null {
+  let found = false;
   for (const opener of JS_OPENERS) {
-    const found = text.indexOf(opener);
-    if (found !== -1 && (at === -1 || found < at)) {
-      at = found;
-      width = opener.length;
+    let at = text.indexOf(opener);
+    while (at !== -1) {
+      const spanEnd = stringSpanEndAt(spans, at);
+      if (spanEnd !== -1) {
+        at = text.indexOf(opener, spanEnd);
+        continue;
+      }
+      found = true;
+      let i = skipBlanks(text, at + opener.length);
+      if (text.startsWith(JS_WILDCARD, i)) {
+        i = skipBlanks(text, i + JS_WILDCARD.length);
+        if (text.charAt(i) === ")") return { wildcard: true };
+      }
+      at = text.indexOf(opener, at + opener.length);
     }
   }
-  if (at === -1) return null;
-  let i = skipBlanks(text, at + width);
-  if (!text.startsWith(JS_WILDCARD, i)) return { wildcard: false };
-  i = skipBlanks(text, i + JS_WILDCARD.length);
-  return { wildcard: text.charAt(i) === ")" };
+  return found ? { wildcard: false } : null;
 }
 
 /**
@@ -147,38 +160,58 @@ function secondArgument(text: string, open: number): number {
   return -1;
 }
 
-/** An equality line of a Python test: an `assert a == b` or an `assertEqual(a, b)` line, and whether `b` is the wildcard. */
-function pyEquality(text: string): Equality | null {
+/**
+ * An equality line of a Python test: an `assert a == b` line opening the line, or a line with an `assertEqual(a, b)`
+ * outside string literals, and whether `b` is the wildcard (for `assertEqual`, in any of them: CORE-1350).
+ */
+function pyEquality(text: string, spans: readonly StringSpan[] | undefined): Equality | null {
   const start = skipBlanks(text, 0);
   const wordAt = start + ASSERT_WORD.length;
-  if (text.startsWith(ASSERT_WORD, start) && isBlank(text.charAt(wordAt))) {
+  if (stringSpanEndAt(spans, start) === -1 && text.startsWith(ASSERT_WORD, start) && isBlank(text.charAt(wordAt))) {
     const equals = topLevelEquals(text, wordAt);
     if (equals === -1) return null;
     return { wildcard: PY_WILDCARDS.has(operandFrom(text, equals + 2, false)) };
   }
-  const at = text.indexOf(ASSERT_EQUAL_OPEN);
-  if (at === -1) return null;
-  const second = secondArgument(text, at + ASSERT_EQUAL_OPEN.length - 1);
-  if (second === -1) return null;
-  return { wildcard: PY_WILDCARDS.has(operandFrom(text, second, true)) };
+  let found = false;
+  let at = text.indexOf(ASSERT_EQUAL_OPEN);
+  while (at !== -1) {
+    const spanEnd = stringSpanEndAt(spans, at);
+    if (spanEnd !== -1) {
+      at = text.indexOf(ASSERT_EQUAL_OPEN, spanEnd);
+      continue;
+    }
+    const second = secondArgument(text, at + ASSERT_EQUAL_OPEN.length - 1);
+    if (second !== -1) {
+      found = true;
+      if (PY_WILDCARDS.has(operandFrom(text, second, true))) return { wildcard: true };
+    }
+    at = text.indexOf(ASSERT_EQUAL_OPEN, at + ASSERT_EQUAL_OPEN.length);
+  }
+  return found ? { wildcard: false } : null;
 }
 
 const normalize = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-function equalityOf(entry: DiffLineText, language: "jsts" | "python"): Equality | null {
+function equalityOf(
+  entry: DiffLineText,
+  language: "jsts" | "python",
+  spans: readonly StringSpan[] | undefined,
+): Equality | null {
   const text = entry.text.length > MAX_LINE ? entry.text.slice(0, MAX_LINE) : entry.text;
-  return language === "jsts" ? jsEquality(text) : pyEquality(text);
+  return language === "jsts" ? jsEquality(text, spans) : pyEquality(text, spans);
 }
 
-function hunkFindings(hunk: DiffHunk, language: "jsts" | "python", out: number[]): void {
+function hunkFindings(hunk: DiffHunk, language: "jsts" | "python", addedSpans: LineStringSpans, out: number[]): void {
   const wildcards: DiffLineText[] = [];
-  for (const entry of hunk.added) if (equalityOf(entry, language)?.wildcard === true) wildcards.push(entry);
+  for (const entry of hunk.added) {
+    if (equalityOf(entry, language, addedSpans.get(entry.line))?.wildcard === true) wildcards.push(entry);
+  }
   if (wildcards.length === 0) return;
 
   const removedWildcards = new Map<string, number>();
   let replaceable = 0;
   for (const entry of hunk.removed) {
-    const equality = equalityOf(entry, language);
+    const equality = equalityOf(entry, language, undefined);
     if (equality === null) continue;
     if (equality.wildcard) {
       const key = normalize(entry.text);
@@ -203,8 +236,12 @@ function hunkFindings(hunk: DiffHunk, language: "jsts" | "python", out: number[]
  * The lines, ascending and distinct, of the added equality lines of a test file whose expected value is a wildcard that
  * replaces an equality line the same hunk removes.
  */
-export function wildcardReplacementLines(file: DiffFile, language: "jsts" | "python"): number[] {
+export function wildcardReplacementLines(
+  file: DiffFile,
+  language: "jsts" | "python",
+  addedSpans: LineStringSpans = NO_STRING_SPANS,
+): number[] {
   const out: number[] = [];
-  for (const hunk of file.hunks ?? []) hunkFindings(hunk, language, out);
+  for (const hunk of file.hunks ?? []) hunkFindings(hunk, language, addedSpans, out);
   return out.sort((a, b) => a - b);
 }

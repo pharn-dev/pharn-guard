@@ -296,6 +296,18 @@ const ADDED_AFTER_BASE: ReadonlySet<string> = new Set([
   "TI13/block-node-coverage-ignore-next-count-new-file.diff",
   "TI13/warn-node-coverage-ignore-next-new-file.diff",
   "TI13/pass-node-coverage-enable.diff",
+  // CORE-1350: TI17 string and template-literal fixtures read from the diff alone, where strings are read and a string
+  // holding an assertion is reported (the reader does not guess at quotes), asserted by ac-ti17-fixtures and
+  // ti17-self-compare-fixtures; the cases read with test sources are in TI17-strings/ (ti17-string-literals).
+  "TI17/warn-helper-inside-string-diff-only.diff",
+  "TI17/warn-matcher-inside-string-diff-only.diff",
+  "TI17/warn-self-assertequal-inside-string-diff-only.diff",
+  "TI17/warn-self-inside-string-diff-only.diff",
+  "TI17/warn-self-inside-template-diff-only.diff",
+  "TI17/warn-wildcard-inside-string-diff-only.diff",
+  "TI17/warn-self-assertequal-same-line-string.diff",
+  "TI17/warn-self-same-line-string.diff",
+  "TI17/warn-wildcard-same-line-string.diff",
 ]);
 
 /** The TI01, TI04, TI11 and TI14 hints as renderMarkdown() gave them at the base commit a1089fd. */

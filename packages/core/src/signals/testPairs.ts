@@ -1,4 +1,4 @@
-import type { DiffFile } from "../diff/unified.js";
+import type { DiffFile, DiffLineText } from "../diff/unified.js";
 import type { TestIndexUnavailable } from "../report.js";
 import { type SourceLanguage, sourceLanguage } from "../sourceLanguage.js";
 import { isTestFile } from "../testFiles.js";
@@ -18,6 +18,7 @@ import {
 } from "../testIntegrityUnreadable.js";
 import type { TestSourceSide, TestSources } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
+import { type LineStringSpans, projectRangesToLines } from "./stringSpans.js";
 
 /** The language of a test file the base-and-head signals read. */
 export type TestLanguage = SourceLanguage;
@@ -140,6 +141,13 @@ export interface TouchedTests {
     string,
     { base: readonly SelfComparisonRecord[]; head: readonly SelfComparisonRecord[] }
   >;
+  /**
+   * The string and template-literal column spans on the added lines of each JS/TS test file parsed at head with no
+   * syntax error, by head path (the parser's `verbatim` ranges, kept only on a line whose head text is its kept diff
+   * text); a file with an entry, even an empty one, was read exactly. Only TI17 reads it; absent when empty, and never
+   * in the report.
+   */
+  jsStringSpans?: ReadonlyMap<string, LineStringSpans>;
 }
 
 type SideIndex =
@@ -393,6 +401,13 @@ export function indexTouchedTestFiles(
     base: new Map<string, ReadonlyMap<string, string>>(),
     head: new Map<string, ReadonlyMap<string, string>>(),
   };
+  const jsStringSpans = new Map<string, LineStringSpans>();
+  const addedByPath = new Map<string, DiffLineText[]>();
+  for (const file of diff) {
+    if (file.hunks === undefined || file.binary === true) continue;
+    const added = file.hunks.flatMap((hunk) => hunk.added);
+    if (added.length > 0) addedByPath.set(file.path, added);
+  }
 
   const indexSide = (side: "base" | "head", path: string, language: TestLanguage): SideIndex => {
     const lookup = side === "base" ? baseSide : headSide;
@@ -426,6 +441,11 @@ export function indexTouchedTestFiles(
       focus = indexed.focus?.map((record, i): FocusRecord => ({ ...record, statement: moves[i]?.statement ?? false }));
       selfComparisons = indexed.selfComparisons ?? [];
       if (indexed.aliases !== undefined && indexed.aliases.length > 0) aliases = new Map(indexed.aliases);
+      // CORE-1350: string spans only from a head the parser read with no syntax error, where they are exact.
+      const added = side === "head" ? addedByPath.get(path) : undefined;
+      if (added !== undefined && result.parsed && result.syntaxErrors === 0) {
+        jsStringSpans.set(path, projectRangesToLines(text, indexed.stringRanges ?? [], added));
+      }
     }
     const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons);
     if (indexed.ok) languages.add(language);
@@ -532,5 +552,6 @@ export function indexTouchedTestFiles(
     ...(jsAliases.base.size > 0 || jsAliases.head.size > 0 ? { jsAliases } : {}),
     ...(jsFocus.size > 0 ? { jsFocus } : {}),
     ...(selfComparisons.size > 0 ? { selfComparisons } : {}),
+    ...(jsStringSpans.size > 0 ? { jsStringSpans } : {}),
   };
 }

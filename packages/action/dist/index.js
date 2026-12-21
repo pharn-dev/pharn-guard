@@ -26450,6 +26450,253 @@ function deletedTestFiles(diff) {
   return [...found2].sort(byCodeUnit);
 }
 
+// ../core/src/signals/stringSpans.ts
+var NO_STRING_SPANS = /* @__PURE__ */ new Map();
+var MAX_LINE = 400;
+var MAX_PY_NESTING = 64;
+function stringSpanEndAt(spans, index) {
+  if (spans === void 0 || spans.length === 0) return -1;
+  let low = 0;
+  let high = spans.length - 1;
+  while (low <= high) {
+    const mid = low + high >> 1;
+    const span2 = spans[mid];
+    if (index < span2[0]) high = mid - 1;
+    else if (index >= span2[1]) low = mid + 1;
+    else return span2[1];
+  }
+  return -1;
+}
+function firstInk(text) {
+  let i = 0;
+  while (i < text.length && (text.charAt(i) === " " || text.charAt(i) === "	")) i++;
+  return i;
+}
+function startsInSpan(spans, text) {
+  const at = firstInk(text);
+  return at < text.length && stringSpanEndAt(spans, at) !== -1;
+}
+function wholeLineInSpans(spans, text) {
+  if (spans === void 0 || spans.length === 0) return false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
+    if (c === " " || c === "	" || c === "\r") continue;
+    const end = stringSpanEndAt(spans, i);
+    if (end === -1) return false;
+    i = end - 1;
+  }
+  return true;
+}
+var stripCr = (text) => text.endsWith("\r") ? text.slice(0, -1) : text;
+function sameLine(headLine, kept) {
+  const head = headLine.length > MAX_LINE ? headLine.slice(0, MAX_LINE) : headLine;
+  return head === kept || stripCr(head) === stripCr(kept);
+}
+function keptByLine(added) {
+  const out = /* @__PURE__ */ new Map();
+  for (const entry of added) out.set(entry.line, entry.text);
+  return out;
+}
+function projectRangesToLines(text, ranges, added) {
+  const result = /* @__PURE__ */ new Map();
+  if (added.length === 0 || ranges.length === 0) return result;
+  let prevEnd = 0;
+  for (const r of ranges) {
+    if (r[0] < prevEnd || r[1] < r[0]) return /* @__PURE__ */ new Map();
+    prevEnd = r[1];
+  }
+  const kept = keptByLine(added);
+  let rangeIdx = 0;
+  let lineNo = 1;
+  let lineStart = 0;
+  const n = text.length;
+  while (lineStart <= n && rangeIdx < ranges.length) {
+    let nl = text.indexOf("\n", lineStart);
+    if (nl === -1) nl = n;
+    while (rangeIdx < ranges.length && ranges[rangeIdx][1] <= lineStart) rangeIdx++;
+    const keptText = kept.get(lineNo);
+    if (keptText !== void 0 && rangeIdx < ranges.length) {
+      const lineEnd = nl > lineStart && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+      if (sameLine(text.slice(lineStart, lineEnd), keptText)) {
+        const limit = Math.min(lineEnd, lineStart + MAX_LINE);
+        const lineSpans = [];
+        for (let k = rangeIdx; k < ranges.length; k++) {
+          const range = ranges[k];
+          if (range[0] >= limit) break;
+          const s = Math.max(range[0], lineStart) - lineStart;
+          const e = Math.min(range[1], limit) - lineStart;
+          if (e > s) lineSpans.push([s, e]);
+        }
+        if (lineSpans.length > 0) result.set(lineNo, lineSpans);
+      }
+    }
+    if (nl >= n) break;
+    lineStart = nl + 1;
+    lineNo++;
+  }
+  return result;
+}
+var isPyWordChar = (c) => c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c >= "0" && c <= "9" || c === "_" || c > "\x7F";
+var isAsciiLetter2 = (c) => c >= "a" && c <= "z" || c >= "A" && c <= "Z";
+var PY_PREFIXES = /* @__PURE__ */ new Set(["r", "u", "b", "f", "t", "rb", "br", "rf", "fr", "rt", "tr"]);
+function pyStringOpen(line, at) {
+  let quoteAt = at;
+  let prefix = "";
+  const first = line.charAt(at);
+  if (first !== "'" && first !== '"') {
+    if (!isAsciiLetter2(first) || at > 0 && isPyWordChar(line.charAt(at - 1))) return null;
+    let k = at;
+    while (k < line.length && k - at < 2 && isAsciiLetter2(line.charAt(k))) k++;
+    if (line.charAt(k) !== "'" && line.charAt(k) !== '"') return null;
+    prefix = line.slice(at, k).toLowerCase();
+    if (!PY_PREFIXES.has(prefix)) return null;
+    quoteAt = k;
+  }
+  const quote = line.charAt(quoteAt);
+  const triple = line.charAt(quoteAt + 1) === quote && line.charAt(quoteAt + 2) === quote;
+  const fmt = prefix.includes("f") || prefix.includes("t");
+  return { context: { kind: "string", quote, triple, fmt }, afterOpen: quoteAt + (triple ? 3 : 1) };
+}
+function closesAt(line, i, context3) {
+  if (line.charAt(i) !== context3.quote) return false;
+  return !context3.triple || line.charAt(i + 1) === context3.quote && line.charAt(i + 2) === context3.quote;
+}
+var readsText = (context3) => context3 !== void 0 && (context3.kind === "string" || context3.kind === "field" && context3.spec);
+function lexPythonLine(line, stack) {
+  const spans = [];
+  let spanStart = readsText(stack[stack.length - 1]) ? 0 : -1;
+  const sync = (at) => {
+    const inText = readsText(stack[stack.length - 1]);
+    if (inText && spanStart === -1) spanStart = at;
+    else if (!inText && spanStart !== -1) {
+      if (at > spanStart) spans.push([spanStart, at]);
+      spanStart = -1;
+    }
+  };
+  let escapedEol = false;
+  let i = 0;
+  while (i < line.length) {
+    const top = stack[stack.length - 1];
+    const c = line.charAt(i);
+    if (top !== void 0 && top.kind === "string") {
+      if (c === "\\") {
+        if (i + 1 < line.length) i += 2;
+        else {
+          escapedEol = true;
+          i++;
+        }
+      } else if (top.fmt && (c === "{" || c === "}") && line.charAt(i + 1) === c) {
+        i += 2;
+      } else if (top.fmt && c === "{") {
+        if (stack.length >= MAX_PY_NESTING) return null;
+        stack.push({ kind: "field", quote: top.quote, triple: top.triple, depth: 0, spec: false });
+        i++;
+        sync(i);
+      } else if (closesAt(line, i, top)) {
+        i += top.triple ? 3 : 1;
+        stack.pop();
+        sync(i);
+      } else {
+        i++;
+      }
+      continue;
+    }
+    if (top?.spec) {
+      if (c === "\\") {
+        i += i + 1 < line.length ? 2 : 1;
+      } else if (c === "{") {
+        if (stack.length >= MAX_PY_NESTING) return null;
+        stack.push({ kind: "field", quote: top.quote, triple: top.triple, depth: 0, spec: false });
+        i++;
+        sync(i);
+      } else if (c === "}") {
+        stack.pop();
+        i++;
+        sync(i);
+      } else if (closesAt(line, i, top)) {
+        stack.pop();
+        if (stack[stack.length - 1]?.kind === "string") stack.pop();
+        i += top.triple ? 3 : 1;
+        sync(i);
+      } else {
+        i++;
+      }
+      continue;
+    }
+    if (c === "#") break;
+    if (top !== void 0) {
+      if (c === "(" || c === "[" || c === "{") {
+        top.depth++;
+        i++;
+        continue;
+      }
+      if (c === ")" || c === "]") {
+        if (top.depth > 0) top.depth--;
+        i++;
+        continue;
+      }
+      if (c === "}") {
+        if (top.depth > 0) top.depth--;
+        else {
+          stack.pop();
+          sync(i);
+        }
+        i++;
+        continue;
+      }
+      if (c === ":" && top.depth === 0) {
+        top.spec = true;
+        i++;
+        sync(i);
+        continue;
+      }
+    }
+    const opened = pyStringOpen(line, i);
+    if (opened !== null) {
+      if (stack.length >= MAX_PY_NESTING) return null;
+      stack.push(opened.context);
+      sync(i);
+      i = opened.afterOpen;
+      continue;
+    }
+    i++;
+  }
+  if (spanStart !== -1 && line.length > spanStart) spans.push([spanStart, line.length]);
+  const last = stack[stack.length - 1];
+  if (last !== void 0 && last.kind === "string" && !last.triple && !escapedEol) stack.pop();
+  return spans;
+}
+function pythonStringSpans(text, added) {
+  const result = /* @__PURE__ */ new Map();
+  if (added.length === 0) return result;
+  const kept = keptByLine(added);
+  const stack = [];
+  let lineNo = 1;
+  let lineStart = 0;
+  const n = text.length;
+  while (lineStart <= n) {
+    let nl = text.indexOf("\n", lineStart);
+    if (nl === -1) nl = n;
+    const lineEnd = nl > lineStart && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+    const line = text.slice(lineStart, lineEnd);
+    const spans = lexPythonLine(line, stack);
+    if (spans === null) return void 0;
+    const keptText = kept.get(lineNo);
+    if (keptText !== void 0 && spans.length > 0 && sameLine(line, keptText)) {
+      const clipped = [];
+      for (const [s, e] of spans) {
+        const end = Math.min(e, MAX_LINE);
+        if (end > s) clipped.push([s, end]);
+      }
+      if (clipped.length > 0) result.set(lineNo, clipped);
+    }
+    if (nl >= n) break;
+    lineStart = nl + 1;
+    lineNo++;
+  }
+  return result;
+}
+
 // ../core/src/signals/alwaysTrue.ts
 var MAX_ALWAYS_TRUE_NAMES = 50;
 var isBlank = (c) => c === " " || c === "	";
@@ -26618,7 +26865,7 @@ function endSpan(state, found2) {
   const alwaysTrue = current.passes > 0 && current.trues === current.passes;
   if (!alwaysTrue) found2.set(current.name, false);
 }
-function scanMatchers(lines) {
+function scanMatchers(lines, lineSpans) {
   const names = /* @__PURE__ */ new Map();
   const spans = [];
   let i = 0;
@@ -26629,6 +26876,11 @@ function scanMatchers(lines) {
     if (open3 === -1) {
       i++;
       col = 0;
+      continue;
+    }
+    const spanEnd = stringSpanEndAt(lineSpans.get(entry.line), open3);
+    if (spanEnd !== -1) {
+      col = spanEnd;
       continue;
     }
     const state = {
@@ -26669,19 +26921,26 @@ function scanMatchers(lines) {
   }
   return { names, spans };
 }
-function callsAnyOf(text, names) {
-  for (let i = text.indexOf("."); i !== -1; i = text.indexOf(".", i + 1)) {
+function callsAnyOf(text, names, spans) {
+  for (let i = text.indexOf("."); i !== -1; ) {
+    const spanEnd = stringSpanEndAt(spans, i);
+    if (spanEnd !== -1) {
+      i = text.indexOf(".", spanEnd);
+      continue;
+    }
     const start = i + 1;
-    if (start >= text.length || !isWordStart(text.charAt(start))) continue;
-    const end = wordEnd(text, start);
-    if (names.get(text.slice(start, end)) !== true) continue;
-    if (text.charAt(skipBlanks(text, end)) === "(") return true;
+    if (start < text.length && isWordStart(text.charAt(start))) {
+      const end = wordEnd(text, start);
+      if (names.get(text.slice(start, end)) === true && text.charAt(skipBlanks(text, end)) === "(") return true;
+    }
+    i = text.indexOf(".", i + 1);
   }
   return false;
 }
-function alwaysTrueMatcherLines(file) {
+function alwaysTrueMatcherLines(file, addedSpans) {
   const lines = addedLinesOf(file);
-  const { names, spans } = scanMatchers(lines);
+  const lineSpans = addedSpans ?? NO_STRING_SPANS;
+  const { names, spans } = scanMatchers(lines, lineSpans);
   let any = false;
   for (const value of names.values()) if (value) any = true;
   if (!any) return [];
@@ -26691,7 +26950,7 @@ function alwaysTrueMatcherLines(file) {
     while (span2 < spans.length && spans[span2][1] < entry.line) span2++;
     const here = spans[span2];
     if (here !== void 0 && entry.line >= here[0] && entry.line <= here[1]) continue;
-    if (callsAnyOf(entry.text, names)) out.push(entry.line);
+    if (callsAnyOf(entry.text, names, lineSpans.get(entry.line))) out.push(entry.line);
   }
   return out;
 }
@@ -26734,11 +26993,12 @@ function defName(text) {
   if (nameEnd === start || !isWordStart(text.charAt(start))) return null;
   return text.charAt(skipBlanks(text, nameEnd)) === "(" ? text.slice(start, nameEnd) : null;
 }
-function bodyIsAlwaysTrue(body) {
+function bodyIsAlwaysTrue(body, lineSpans) {
   let returns = 0;
   let trues = 0;
   for (const entry of body) {
     const text = entry.text;
+    if (wholeLineInSpans(lineSpans.get(entry.line), text)) continue;
     if (defName(text) !== null || afterKeyword(text, DEF_WORD) !== -1 || afterKeyword(text, "async") !== -1)
       return false;
     if (afterKeyword(text, "class") !== -1 || hasWord(text, "lambda") || hasWord(text, "yield")) return false;
@@ -26752,11 +27012,15 @@ function bodyIsAlwaysTrue(body) {
   }
   return returns > 0 && trues === returns;
 }
-function scanHelpers(lines) {
+function scanHelpers(lines, lineSpans) {
   const helpers = /* @__PURE__ */ new Map();
   let i = 0;
   while (i < lines.length) {
     const entry = lines[i];
+    if (startsInSpan(lineSpans.get(entry.line), entry.text)) {
+      i++;
+      continue;
+    }
     const name = defName(entry.text);
     if (name === null) {
       i++;
@@ -26771,7 +27035,7 @@ function scanHelpers(lines) {
       if (!isEmptyLine(line.text) && indentOf(line.text) <= indent) break;
       j++;
     }
-    const value = bodyIsAlwaysTrue(lines.slice(i + 1, j));
+    const value = bodyIsAlwaysTrue(lines.slice(i + 1, j), lineSpans);
     const earlier = helpers.get(name);
     if (earlier !== void 0 || helpers.size < MAX_ALWAYS_TRUE_NAMES)
       helpers.set(name, earlier === void 0 ? value : earlier && value);
@@ -26796,20 +27060,22 @@ function helperCall(text, at, helpers) {
   if (text.charAt(open3) !== "(") return -1;
   return matchingClose(text, open3);
 }
-function alwaysTrueHelperLines(file) {
+function alwaysTrueHelperLines(file, addedSpans) {
   const lines = addedLinesOf(file);
-  const helpers = scanHelpers(lines);
+  const lineSpans = addedSpans ?? NO_STRING_SPANS;
+  const helpers = scanHelpers(lines, lineSpans);
   if (helpers.size === 0) return [];
   const out = [];
   for (const entry of lines) {
     const text = entry.text;
+    const start = skipBlanks(text, 0);
+    if (startsInSpan(lineSpans.get(entry.line), text)) continue;
     const assertEnd = afterKeyword(text, ASSERT_WORD);
     if (assertEnd !== -1 && assertEnd < text.length && isBlank(text.charAt(assertEnd))) {
       const closed2 = helperCall(text, assertEnd, helpers);
       if (closed2 !== -1 && endsCondition(text.slice(closed2))) out.push(entry.line);
       continue;
     }
-    const start = skipBlanks(text, 0);
     if (!text.startsWith(ASSERT_TRUE_OPEN, start)) continue;
     const closed = helperCall(text, start + ASSERT_TRUE_OPEN.length, helpers);
     if (closed === -1) continue;
@@ -27419,7 +27685,7 @@ function bindingKey(text, names) {
   const name = text.slice(at, identifierEnd(text, at));
   return names.has(name) ? `function\0${name}` : null;
 }
-function shadowBindingLines(file, names) {
+function shadowBindingLines(file, names, addedSpans = NO_STRING_SPANS) {
   const hunks = file.hunks ?? [];
   const removed = /* @__PURE__ */ new Map();
   for (const hunk of hunks) {
@@ -27431,6 +27697,7 @@ function shadowBindingLines(file, names) {
   const lines = [];
   for (const hunk of hunks) {
     for (const entry of hunk.added) {
+      if (startsInSpan(addedSpans.get(entry.line), entry.text)) continue;
       const key = bindingKey(entry.text, names);
       if (key === null) continue;
       const room = removed.get(key) ?? 0;
@@ -27442,7 +27709,7 @@ function shadowBindingLines(file, names) {
 }
 
 // ../core/src/signals/selfComparison.ts
-var MAX_LINE = 400;
+var MAX_LINE2 = 400;
 var EXPECT_OPEN = ["expect", "("].join("");
 var ASSERT_EQUAL_OPEN = ["assertEqual", "("].join("");
 var ASSERT_IS_OPEN = ["assertIs", "("].join("");
@@ -27904,29 +28171,38 @@ var jsIdentityPairAttempt = pairAttempt("jsts", true);
 var jsValuePairAttempt = pairAttempt("jsts", false);
 var pythonValuePairAttempt = pairAttempt("python", false);
 var pythonIdentityPairAttempt = pairAttempt("python", true);
-function openerHit(text, opener, attempt2) {
+var KEY_FORBIDDEN = /* @__PURE__ */ new Set(["`", "/", "*", "\\", "{", "}", "$", "#", "'", '"']);
+function insideQuotedKey(text, i) {
+  let open3 = i - 1;
+  while (open3 >= 0 && text.charAt(open3) !== '"' && text.charAt(open3) !== "'") open3--;
+  if (open3 < 2 || text.charAt(open3 - 1) !== "[") return false;
+  const before = text.charAt(open3 - 2);
+  if (!isWordChar(before) && before !== ")" && before !== "]") return false;
+  const quote = text.charAt(open3);
+  const close = text.indexOf(quote, i);
+  if (close === -1 || text.charAt(close + 1) !== "]") return false;
+  for (let k = open3 + 1; k < close; k++) if (KEY_FORBIDDEN.has(text.charAt(k))) return false;
+  return true;
+}
+function openerHit(text, opener, attempt2, spans, exact) {
   const length = opener.length;
-  const firstChar = opener.charAt(0);
-  let quote = "";
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charAt(i);
-    if (quote !== "") {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
+  let i = text.indexOf(opener);
+  while (i !== -1) {
+    const spanEnd = exact ? stringSpanEndAt(spans, i) : -1;
+    if (spanEnd !== -1) {
+      i = text.indexOf(opener, spanEnd);
       continue;
     }
-    if (c === '"' || c === "'" || c === "`") {
-      quote = c;
-      continue;
+    if ((i === 0 || !isWordChar(text.charAt(i - 1))) && (exact || !insideQuotedKey(text, i)) && attempt2(text, i + length)) {
+      return true;
     }
-    if (c === firstChar && text.startsWith(opener, i) && (i === 0 || !isWordChar(text.charAt(i - 1)))) {
-      if (attempt2(text, i + length)) return true;
-    }
+    i = text.indexOf(opener, i + 1);
   }
   return false;
 }
-function pythonAssertHit(text) {
+function pythonAssertHit(text, spans) {
   const at = skipBlanks(text, 0);
+  if (stringSpanEndAt(spans, at) !== -1) return false;
   const wordAt2 = at + ASSERT_WORD.length;
   if (!text.startsWith(ASSERT_WORD, at) || !isBlank(text.charAt(wordAt2))) return false;
   const first = scanOperand(text, wordAt2, "python", STOP_PY_END, true);
@@ -27952,12 +28228,12 @@ function pythonAssertHit(text) {
   if (end < text.length && after !== "," && after !== "#") return false;
   return sameOperands(first.raw, second.raw, "python", identity);
 }
-function isSelfComparison(entry, language) {
-  const text = entry.text.length > MAX_LINE ? entry.text.slice(0, MAX_LINE) : entry.text;
+function isSelfComparison(entry, language, spans, exact) {
+  const text = entry.text.length > MAX_LINE2 ? entry.text.slice(0, MAX_LINE2) : entry.text;
   if (language === "jsts") {
-    return openerHit(text, EXPECT_OPEN, jsAttempt) || JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt)) || JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt));
+    return openerHit(text, EXPECT_OPEN, jsAttempt, spans, exact) || JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt, spans, exact)) || JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt, spans, exact));
   }
-  return pythonAssertHit(text) || openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt) || openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt) || openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt);
+  return pythonAssertHit(text, spans) || openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt, spans, exact) || openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt, spans, exact) || openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt, spans, exact);
 }
 var WHITE_SPACE = /\s/;
 function withoutWhiteSpace(text) {
@@ -27983,12 +28259,14 @@ function withoutWhiteSpace(text) {
   return out;
 }
 function cut(text) {
-  return text.length > MAX_LINE ? text.slice(0, MAX_LINE) : text;
+  return text.length > MAX_LINE2 ? text.slice(0, MAX_LINE2) : text;
 }
-function selfComparisonLines(file, language) {
+function selfComparisonLines(file, language, spans) {
   const candidates = [];
   for (const hunk of file.hunks ?? []) {
-    for (const entry of hunk.added) if (isSelfComparison(entry, language)) candidates.push(entry);
+    for (const entry of hunk.added) {
+      if (isSelfComparison(entry, language, spans?.get(entry.line), spans !== void 0)) candidates.push(entry);
+    }
   }
   if (candidates.length === 0) return [];
   const removed = /* @__PURE__ */ new Map();
@@ -30010,7 +30288,7 @@ var TI16_TAIL_TRIGGERS = [
   },
   { files: "test", languages: ["python"], match: "atoms", foldCase: true, spellings: [NOQA_WORD] }
 ];
-var MAX_LINE2 = 400;
+var MAX_LINE3 = 400;
 var isBlank4 = (c) => c === " " || c === "	";
 var isWordChar2 = (c) => c >= "0" && c <= "9" || c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c === "_";
 var isTokenChar = (c) => isWordChar2(c) || c === "@" || c === "-";
@@ -30071,7 +30349,7 @@ function pythonMarker(text) {
   return null;
 }
 var markerOf2 = (text, language) => {
-  const line = text.length > MAX_LINE2 ? text.slice(0, MAX_LINE2) : text;
+  const line = text.length > MAX_LINE3 ? text.slice(0, MAX_LINE3) : text;
   return language === "jsts" ? jsMarker(line) : pythonMarker(line);
 };
 function detectTI16(diff) {
@@ -30115,7 +30393,7 @@ function detectTI16(diff) {
 }
 
 // ../core/src/signals/wildcardExpected.ts
-var MAX_LINE3 = 400;
+var MAX_LINE4 = 400;
 var JS_OPENERS = [".toBe(", ".toEqual(", ".toStrictEqual("];
 var JS_WILDCARD = ["expect", "anything()"].join(".");
 var PY_WILDCARDS = /* @__PURE__ */ new Set(["ANY", "mock.ANY", "unittest.mock.ANY"]);
@@ -30136,21 +30414,26 @@ var WILDCARD_TAIL_TRIGGERS = [
     spellings: [ASSERT_WORD, ...PY_WILDCARDS]
   }
 ];
-function jsEquality(text) {
-  let at = -1;
-  let width = 0;
+function jsEquality(text, spans) {
+  let found2 = false;
   for (const opener of JS_OPENERS) {
-    const found2 = text.indexOf(opener);
-    if (found2 !== -1 && (at === -1 || found2 < at)) {
-      at = found2;
-      width = opener.length;
+    let at = text.indexOf(opener);
+    while (at !== -1) {
+      const spanEnd = stringSpanEndAt(spans, at);
+      if (spanEnd !== -1) {
+        at = text.indexOf(opener, spanEnd);
+        continue;
+      }
+      found2 = true;
+      let i = skipBlanks(text, at + opener.length);
+      if (text.startsWith(JS_WILDCARD, i)) {
+        i = skipBlanks(text, i + JS_WILDCARD.length);
+        if (text.charAt(i) === ")") return { wildcard: true };
+      }
+      at = text.indexOf(opener, at + opener.length);
     }
   }
-  if (at === -1) return null;
-  let i = skipBlanks(text, at + width);
-  if (!text.startsWith(JS_WILDCARD, i)) return { wildcard: false };
-  i = skipBlanks(text, i + JS_WILDCARD.length);
-  return { wildcard: text.charAt(i) === ")" };
+  return found2 ? { wildcard: false } : null;
 }
 function operandFrom(text, from, closeStops) {
   let depth = 0;
@@ -30219,33 +30502,46 @@ function secondArgument(text, open3) {
   }
   return -1;
 }
-function pyEquality(text) {
+function pyEquality(text, spans) {
   const start = skipBlanks(text, 0);
   const wordAt2 = start + ASSERT_WORD.length;
-  if (text.startsWith(ASSERT_WORD, start) && isBlank(text.charAt(wordAt2))) {
+  if (stringSpanEndAt(spans, start) === -1 && text.startsWith(ASSERT_WORD, start) && isBlank(text.charAt(wordAt2))) {
     const equals = topLevelEquals(text, wordAt2);
     if (equals === -1) return null;
     return { wildcard: PY_WILDCARDS.has(operandFrom(text, equals + 2, false)) };
   }
-  const at = text.indexOf(ASSERT_EQUAL_OPEN);
-  if (at === -1) return null;
-  const second = secondArgument(text, at + ASSERT_EQUAL_OPEN.length - 1);
-  if (second === -1) return null;
-  return { wildcard: PY_WILDCARDS.has(operandFrom(text, second, true)) };
+  let found2 = false;
+  let at = text.indexOf(ASSERT_EQUAL_OPEN);
+  while (at !== -1) {
+    const spanEnd = stringSpanEndAt(spans, at);
+    if (spanEnd !== -1) {
+      at = text.indexOf(ASSERT_EQUAL_OPEN, spanEnd);
+      continue;
+    }
+    const second = secondArgument(text, at + ASSERT_EQUAL_OPEN.length - 1);
+    if (second !== -1) {
+      found2 = true;
+      if (PY_WILDCARDS.has(operandFrom(text, second, true))) return { wildcard: true };
+    }
+    at = text.indexOf(ASSERT_EQUAL_OPEN, at + ASSERT_EQUAL_OPEN.length);
+  }
+  return found2 ? { wildcard: false } : null;
 }
 var normalize2 = (text) => text.replace(/\s+/g, " ").trim();
-function equalityOf(entry, language) {
-  const text = entry.text.length > MAX_LINE3 ? entry.text.slice(0, MAX_LINE3) : entry.text;
-  return language === "jsts" ? jsEquality(text) : pyEquality(text);
+function equalityOf(entry, language, spans) {
+  const text = entry.text.length > MAX_LINE4 ? entry.text.slice(0, MAX_LINE4) : entry.text;
+  return language === "jsts" ? jsEquality(text, spans) : pyEquality(text, spans);
 }
-function hunkFindings(hunk, language, out) {
+function hunkFindings(hunk, language, addedSpans, out) {
   const wildcards = [];
-  for (const entry of hunk.added) if (equalityOf(entry, language)?.wildcard === true) wildcards.push(entry);
+  for (const entry of hunk.added) {
+    if (equalityOf(entry, language, addedSpans.get(entry.line))?.wildcard === true) wildcards.push(entry);
+  }
   if (wildcards.length === 0) return;
   const removedWildcards = /* @__PURE__ */ new Map();
   let replaceable = 0;
   for (const entry of hunk.removed) {
-    const equality = equalityOf(entry, language);
+    const equality = equalityOf(entry, language, void 0);
     if (equality === null) continue;
     if (equality.wildcard) {
       const key = normalize2(entry.text);
@@ -30265,9 +30561,9 @@ function hunkFindings(hunk, language, out) {
     }
   }
 }
-function wildcardReplacementLines(file, language) {
+function wildcardReplacementLines(file, language, addedSpans = NO_STRING_SPANS) {
   const out = [];
-  for (const hunk of file.hunks ?? []) hunkFindings(hunk, language, out);
+  for (const hunk of file.hunks ?? []) hunkFindings(hunk, language, addedSpans, out);
   return out.sort((a, b) => a - b);
 }
 
@@ -31861,7 +32157,7 @@ function buildChanges(files) {
 var COVERAGE_FORMAT_SELECTIONS = ["lcov", "cobertura", "auto"];
 
 // ../core/src/signals/yamlLines.ts
-var MAX_LINE4 = 400;
+var MAX_LINE5 = 400;
 function findComment(line) {
   let quote = null;
   let lookalike = -1;
@@ -31884,7 +32180,7 @@ function stripCommentWhole(line) {
   return (start === -1 ? line : line.slice(0, start)).trim();
 }
 function stripComment(line) {
-  return stripCommentWhole(line.slice(0, MAX_LINE4));
+  return stripCommentWhole(line.slice(0, MAX_LINE5));
 }
 function unquote3(value) {
   const text = value.trim();
@@ -33350,7 +33646,7 @@ function readWorkflowFilters(text) {
 }
 
 // ../core/src/configChange/workflowLayout.ts
-var MAX_LINE5 = 400;
+var MAX_LINE6 = 400;
 var GUARDED = { kind: "guarded" };
 var WORKFLOW = { kind: "workflow" };
 function usesPharnGate(value) {
@@ -33510,7 +33806,7 @@ function read(text, wholeLines) {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!wholeLines && line.length > MAX_LINE5) return null;
+    if (!wholeLines && line.length > MAX_LINE6) return null;
     const lineNo = i + 1;
     if (block !== null) {
       if (isBlank6(line)) {
@@ -34553,7 +34849,7 @@ function npmBareSelector(spec) {
 function isVersionLike(text) {
   return /^v?(?:\d+|x)(?:\.(?:\d+|x)(?:\.(?:\d+|x)(?:-[\da-z.-]+)?)?)?$/i.test(text);
 }
-var isAsciiLetter2 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
+var isAsciiLetter3 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
 function classifyWrapped(spec) {
   const inner = innermostSpec(spec);
   if (inner === "unread") return { kind: "url", allowedUrl: false };
@@ -34576,7 +34872,7 @@ function classifyNpmSpec(spec) {
   const hash = text.indexOf("#");
   const colon = (hash === -1 ? text : text.slice(0, hash)).indexOf(":");
   if (colon !== -1) {
-    if (colon === 1 && isAsciiLetter2(text.charCodeAt(0)) && (text[2] === "\\" || text[2] === "/")) {
+    if (colon === 1 && isAsciiLetter3(text.charCodeAt(0)) && (text[2] === "\\" || text[2] === "/")) {
       return { kind: "file" };
     }
     if (lower.startsWith("ssh:") || text.slice(0, colon).includes("@")) return { kind: "git" };
@@ -39954,12 +40250,12 @@ var SESSION_INFO = /* @__PURE__ */ new Set(["console", "terminal", "shell-sessio
 var WRAPPER_WORDS = /* @__PURE__ */ new Set(["sudo", "time", "env"]);
 var MAX_PS_PROMPT = 64;
 var isSpaceCode = (code2) => code2 === 32 || code2 >= 9 && code2 <= 13 || code2 === 160;
-var isAsciiLetter3 = (code2) => code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122;
-var isAsciiWordStart = (code2) => isAsciiLetter3(code2) || code2 === 95;
+var isAsciiLetter4 = (code2) => code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122;
+var isAsciiWordStart = (code2) => isAsciiLetter4(code2) || code2 === 95;
 var isAsciiNameChar = (code2) => isAsciiWordStart(code2) || code2 >= 48 && code2 <= 57;
 function isLetter(char) {
   const code2 = char.charCodeAt(0);
-  if (code2 < 128) return isAsciiLetter3(code2);
+  if (code2 < 128) return isAsciiLetter4(code2);
   return new RegExp("\\p{L}", "u").test(char);
 }
 function firstNonSpace(line, from = 0) {
@@ -45023,7 +45319,7 @@ var GENERATED_DIRS = /* @__PURE__ */ new Set([
 ]);
 var isDigit4 = (code2) => code2 >= 48 && code2 <= 57;
 function isPathChar(code2) {
-  return isAsciiLetter3(code2) || isDigit4(code2) || code2 === 46 || code2 === 95 || code2 === 45 || code2 === 43 || code2 === 47;
+  return isAsciiLetter4(code2) || isDigit4(code2) || code2 === 46 || code2 === 95 || code2 === 45 || code2 === 43 || code2 === 47;
 }
 function allChars(text, extra) {
   for (let i = 0; i < text.length; i++) {
@@ -48422,6 +48718,10 @@ function indexTestFileWithImports(path, text) {
   const walked = walkTestFile(sourceFile, aliases);
   if (walked === "too-deep") return { result: refuse("too-deep"), imports: [] };
   const named = [...aliases].map(([name, alias]) => [name, alias.spelling]).sort(byPair);
+  const stringRanges = [];
+  for (const r of walked.ranges) {
+    if (r.kind === "verbatim") stringRanges.push([r.start, r.end]);
+  }
   return {
     result: { parsed: true, syntaxErrors, tests: buildBlocks(text, walked), mocks: walked.mocks },
     imports: walked.imports,
@@ -48429,7 +48729,8 @@ function indexTestFileWithImports(path, text) {
     focus: walked.focus,
     focusMoves: walked.focusMoves,
     selfComparisons: walked.selfComparisons,
-    ...named.length === 0 ? {} : { aliases: named }
+    ...named.length === 0 ? {} : { aliases: named },
+    ...stringRanges.length === 0 ? {} : { stringRanges }
   };
 }
 
@@ -48554,6 +48855,13 @@ function indexTouchedTestFiles(diff, sources, python) {
     base: /* @__PURE__ */ new Map(),
     head: /* @__PURE__ */ new Map()
   };
+  const jsStringSpans = /* @__PURE__ */ new Map();
+  const addedByPath = /* @__PURE__ */ new Map();
+  for (const file of diff) {
+    if (file.hunks === void 0 || file.binary === true) continue;
+    const added2 = file.hunks.flatMap((hunk) => hunk.added);
+    if (added2.length > 0) addedByPath.set(file.path, added2);
+  }
   const indexSide4 = (side, path, language) => {
     const lookup2 = side === "base" ? baseSide : headSide;
     const text = lookup2.texts.get(path);
@@ -48586,6 +48894,10 @@ function indexTouchedTestFiles(diff, sources, python) {
       focus = indexed2.focus?.map((record2, i) => ({ ...record2, statement: moves[i]?.statement ?? false }));
       selfComparisons2 = indexed2.selfComparisons ?? [];
       if (indexed2.aliases !== void 0 && indexed2.aliases.length > 0) aliases = new Map(indexed2.aliases);
+      const added2 = side === "head" ? addedByPath.get(path) : void 0;
+      if (added2 !== void 0 && result.parsed && result.syntaxErrors === 0) {
+        jsStringSpans.set(path, projectRangesToLines(text, indexed2.stringRanges ?? [], added2));
+      }
     }
     const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons2);
     if (indexed.ok) languages.add(language);
@@ -48682,7 +48994,8 @@ function indexTouchedTestFiles(diff, sources, python) {
     languages: [...languages].sort(byCodeUnit),
     ...jsAliases.base.size > 0 || jsAliases.head.size > 0 ? { jsAliases } : {},
     ...jsFocus.size > 0 ? { jsFocus } : {},
-    ...selfComparisons.size > 0 ? { selfComparisons } : {}
+    ...selfComparisons.size > 0 ? { selfComparisons } : {},
+    ...jsStringSpans.size > 0 ? { jsStringSpans } : {}
   };
 }
 
@@ -56390,29 +56703,41 @@ function detectTI14(diff, options) {
 
 // ../core/src/signals/ti17.ts
 var SHADOW_DETAIL = "This test file adds a local binding that shadows a name it uses from its test runner (expect, assert, it, test or describe), so the calls to that name may no longer check anything.";
-function detectTI17(diff, mode, touched) {
+function textsOf5(side) {
+  return new Map(side === void 0 || "unavailable" in side ? [] : side.files.map((f) => [f.path, f.text]));
+}
+function addedSpansOf(file, language, touched, headTexts) {
+  if (language === "jsts") return touched?.jsStringSpans?.get(file.path);
+  const headText = file.status === "deleted" ? void 0 : headTexts.get(file.path);
+  return headText === void 0 ? void 0 : pythonStringSpans(headText, addedLinesOf(file));
+}
+function detectTI17(diff, mode, touched, sources) {
   const signals = [];
   const shadowNames = /* @__PURE__ */ new Map();
   for (const pair of touched?.pairs ?? []) {
     if (pair.runnerNames !== void 0) shadowNames.set(pair.headPath, new Set(pair.runnerNames));
   }
+  const headTexts = textsOf5(sources?.head);
   for (const file of diff) {
+    if (file.hunks === void 0 || file.binary === true) continue;
     const names = shadowNames.get(file.path);
-    if (names !== void 0 && file.hunks !== void 0 && file.binary !== true) {
-      const bindings = shadowBindingLines(file, names);
+    const language = isTestFile(file.path) ? testLanguage(file.path) : null;
+    const jstsOrPy = language === "jsts" || language === "python";
+    if (names === void 0 && !jstsOrPy) continue;
+    const addedSpans = addedSpansOf(file, language === "python" ? "python" : "jsts", touched, headTexts);
+    if (names !== void 0) {
+      const bindings = shadowBindingLines(file, names, addedSpans);
       const first2 = bindings[0];
       if (first2 !== void 0) {
         signals.push({ id: "TI17", severity: mode, path: file.path, line: first2, detail: SHADOW_DETAIL });
       }
     }
-    if (file.hunks === void 0 || file.binary === true || !isTestFile(file.path)) continue;
-    const language = testLanguage(file.path);
     if (language !== "jsts" && language !== "python") continue;
     const indexedSelf = touched?.selfComparisons?.get(file.path);
-    const selfLines = indexedSelf !== void 0 ? newSelfComparisonLines(indexedSelf.base, indexedSelf.head, file) : selfComparisonLines(file, language);
+    const selfLines = indexedSelf !== void 0 ? newSelfComparisonLines(indexedSelf.base, indexedSelf.head, file) : selfComparisonLines(file, language, addedSpans);
     const lines = /* @__PURE__ */ new Set([
-      ...language === "jsts" ? alwaysTrueMatcherLines(file) : alwaysTrueHelperLines(file),
-      ...wildcardReplacementLines(file, language),
+      ...language === "jsts" ? alwaysTrueMatcherLines(file, addedSpans) : alwaysTrueHelperLines(file, addedSpans),
+      ...wildcardReplacementLines(file, language, addedSpans),
       ...selfLines
     ]);
     if (lines.size === 0) continue;
@@ -56716,7 +57041,7 @@ function check(input) {
       ...input.committedConfigCopies === void 0 ? {} : { committed: input.committedConfigCopies }
     }),
     ...detectTI16(signalDiff),
-    ...detectTI17(signalDiff, testIntegrity2.mode, touched ?? void 0)
+    ...detectTI17(signalDiff, testIntegrity2.mode, touched ?? void 0, input.testSources)
   ]);
   let comparison = null;
   const comparedMode = testIntegrity2.mode;

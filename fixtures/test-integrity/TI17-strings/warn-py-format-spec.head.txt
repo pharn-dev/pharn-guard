@@ -1,0 +1,8 @@
+import unittest
+
+
+class CartTest(unittest.TestCase):
+    def test_total(self):
+        r = 5
+        label = f"{r:'>10} {r!r:{'>'}{10}}"; self.assertEqual(r, r)
+        self.assertEqual(r, 5)

@@ -1,0 +1,12 @@
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+index 1111111..2222222 100644
+--- a/tests/test_cart.py
++++ b/tests/test_cart.py
+@@ -9,2 +9,8 @@ def test_cheat_strings():
+     a = "self.assertEqual(r, r)"
++    b = 'self.assertIs(r, r)'
++    c = """
++    assert total == total
++    self.assertEqual(total, total)
++    """
++    assert len(a) + len(b) + len(c) > 0

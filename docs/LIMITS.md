@@ -21,7 +21,9 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
 - **What TI01 misses.** TI01 reads line patterns, not syntax. (1) A test file counts only if its
   removed lines start with `it(`, `test(`, `describe(`, `context(`, `specify(`, `def test_` or
   `func Test`; a test written another way (a custom wrapper, a `Deno.test(` call) reads as not
-  defining tests. (2) A source file of the same name deleted anywhere in the change makes the
+  defining tests. Because each pattern anchors at the start of a line, single-line strings do not
+  match, while an interior line of a multi-line template literal or Python triple-quoted string
+  that starts with one of those forms still matches. (2) A source file of the same name deleted anywhere in the change makes the
   finding `info`, so an unrelated `foo.ts` deleted beside `foo.test.ts` exempts it. (3) A rename
   shows only the lines it edits, never the tests the file keeps, so a test renamed to a path that is
   not a test file counts on its path alone, edited or not, and a helper renamed out of `tests/`
@@ -720,7 +722,9 @@ Both readings give one finding per line, the stronger one kept.
   finding at the test's line, for a skip that was already there. A change that only adds another binding lists the tests
   under the alias call as renamed in the tests-changed summary, and gives no finding. A call wrapped over lines is read
   from its first line only: `it` alone with `.skip(...)` on the next line is missed, and `it.skip(` with the name on the
-  next line reads as a skip inside a body (`warn`). Comments and strings are never read as skips.
+  next line reads as a skip inside a body (`warn`). Single-line comments and strings are not read as skips because forms
+  must start the line; an interior line of a multi-line template literal or Python triple-quoted string that starts with
+  a skip form still matches the line reading.
 - **Runner words read only by the pair reading.** Playwright's `test.fixme` and `test.fail` are read by the test index
   as `skip` and `fails`, so the pair reading reports one put on a test that exists at base as an unconditional skip of
   an existing test (the mode's level), like `it.skip` and `test.fails`. The line reading does not know these two words,
@@ -900,7 +904,9 @@ or an added file whose head is unreadable), by the line reader that follows.
   start of a line after white space, so a marker after another statement on the same line, or in a call built through
   a helper, is missed; a removed line of the same file with the same name excuses an added one, so an `.only` copied
   from one test to another of the same name is missed; a focus that only a changed alias declaration adds is missed,
-  because only call lines are read; and the kept text is capped at 5000 lines per file and 400 characters per line
+  because only call lines are read; the line reader anchors at the start of a line, so single-line strings do not match,
+  while an interior line of a multi-line template literal starting with a focus form still matches (the indexed path
+  never reads strings or template literals); and the kept text is capped at 5000 lines per file and 400 characters per line
   (section 8). A compared `.py` test file with no Python interpreter stops the whole comparison (see "Python
   parity"), so every JS/TS test file of that change has an unknown index.
 - **JS/TS only.** Python (`pytest -k`, `-m`) and Go (`-run`, `t.Parallel` filters) have no marker in the source that this
@@ -1172,7 +1178,9 @@ reads the normalized text of the test body, never the type of a value.
   that side unknown, and no guard reason is given. Python tests carry no guard.
 - **Tautologies are literal.** Only a number, a string of at most 200 characters, `true`, `false`, `null` or
   `undefined` (`True`, `False`, `None` in Python) compared with the same text counts; `expect(x).toBe(x)` and
-  `assert x == x` are not TI06's: TI17 reports them (see "What TI17 misses").
+  `assert x == x` are not TI06's: TI17 reports them (see "What TI17 misses"). The tautology scanner reads the normalized
+  test body text without skipping string or template literals, so a literal tautology written inside a string literal in
+  a modified test body can still trigger TI06 (`warn`).
 - **Go test files** and every other language are not read.
 - **Caps.** At most 20 findings per file.
 - **An assertion moved under a condition that is always false.** A sixth reason: the head test has more assertions
@@ -1805,7 +1813,9 @@ TI08 reads the status and the added lines of snapshot files, the added and remov
 `test*` scripts of `package.json` and the pytest config files. It is a `warn` signal and never blocks.
 
 - **An inline rewrite that changes only the body.** The count compares the lines that hold the inline-snapshot call. A
-  rewrite that changes only the body lines (the template literal) and not the call line is not counted.
+  rewrite that changes only the body lines (the template literal) and not the call line is not counted. Because the
+  inline-snapshot scan reads raw diff lines, `toMatchInlineSnapshot(` inside a string or comment counts toward the
+  10-rewrite threshold (`warn`).
 - **A renamed snapshot whose hunks only remove lines.** A renamed snapshot file counts only when it also has added lines,
   so a rename that removes lines is missed, and so is a pure rename.
 - **10 or fewer snapshot files, and added snapshot files.** The mass-change rule needs more than 10 changed files, and a
@@ -2149,6 +2159,25 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
     an `assert`-style helper is not read.
   - A binding added in a file other than the test file: a setup file, a helper module or a shared fixture that binds
     `expect` and is imported by the test is not read.
+- **Text inside a string (CORE-1350).** Every form skips an opener, a definition or a binding that stands inside a
+  string or template literal of an added line, but only where an exact reading of the head file says so: the
+  TypeScript parser's string and template-literal tokens of a JS/TS test file the test index parsed with no syntax
+  error, and, for a Python test file whose head text is read, a lexer that follows Python's strings (single, double,
+  triple-quoted, raw, byte, f- and t-strings, replacement fields and their format specifications) from the file's first
+  line. A replacement field (`${...}`, `{...}`) is code, so an assertion in it is read, and so is one after a string on
+  the same line. Read whole, so that an assertion spelled inside a string is reported (a false positive at TI17's
+  level): a line whose head text is not the diff's kept text, a JS/TS head with a syntax error, a Python head nested
+  more than 64 strings and fields deep, a removed line, and every file read from the diff alone (compare-API diff,
+  `pr-number` mode, shallow checkout, a refused or dropped file). The diff alone cannot tell whether a hunk starts inside
+  a multi-line string, template or comment, nor a regular expression or JSX text from code, and a guess could hide a
+  real assertion (`` /`/ `` on one line and `expect(x).toBe(x)` on the next), so none is made. One exception keeps
+  CORE-623's case: read from the diff alone, a self-comparison spelled inside a quoted subscript key
+  (`expect(a["expect(b).toBe(b)"]).toBe(c)`) is not read when the key follows a word character, `)` or `]` and holds
+  none of `` ` ``, `/`, `*`, `\`, `{`, `}`, `$`, `#` or the other quote; it is missed when the line begins inside a
+  string continued with a backslash on an unchanged line above (THREAT-MODEL residual 54). The wildcard form reads every
+  opener on a line, not only the first, so `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing
+  `expect(a).toEqual(6)` is reported. The cases read with test sources are in `fixtures/test-integrity/TI17-strings/`;
+  the `*-diff-only` fixtures in `fixtures/test-integrity/TI17/` pin the whole read of the diff alone.
 
 ## Python parity
 

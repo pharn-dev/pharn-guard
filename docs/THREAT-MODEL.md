@@ -634,7 +634,15 @@ and the tests cite them.
     regular expression, resumes past the text a read consumed minus the opener's length less one (so it skips an opener
     inside a string key a read consumed, and when it opens the second argument of a two-argument assertion call with the
     same opener: `self.assertEqual(a, self.assertEqual(c, c))` is not read), and pairs the candidates with the file's
-    removed lines in one pass (`ti17-self-compare-growth.test.ts` and `ti17-assert-forms-growth.test.ts`). It adds no new input,
+    removed lines in one pass (`ti17-self-compare-growth.test.ts` and `ti17-assert-forms-growth.test.ts`). All five
+    TI17 forms skip text inside a string or template literal of an added line only where an exact reading of the head
+    file places it (CORE-1350): the test index's already-parsed `verbatim` ranges of a JS/TS head with no syntax error,
+    and one linear pass of a hand-written Python lexer over a Python head (strings and replacement fields nested at most
+    64 deep, past which the file is not read). A line whose head text is not its kept diff text, and every file read from
+    the diff alone, are read whole: a reader of kept lines cannot know whether a hunk starts inside a string, a template
+    or a comment, nor tell a regular expression or JSX text from code, so a pull request cannot hide an assertion behind
+    a quote such a reader would misjudge; a string holding an assertion there is a false positive instead (residual 54).
+    No new parse, I/O or network call. It adds no new input,
     reads no file the diff does not touch and makes no call. A file gives at most one finding, whose detail is fixed
     words and a count and never a matcher name, helper name or line of the diff (`ac-ti17-one-per-file.test.ts`), and
     the signal is at the mode's level (`block` in mode `block`), and a pull request cannot use it to lower its gate: an org policy replaces its severity and a
@@ -780,6 +788,15 @@ and the tests cite them.
     base branch can point `compilerOptions.paths` elsewhere or break its JSONC syntax, which can lose or misdirect TI12
     findings (TI12 defaults to `warn` unless an org policy raises it to `block`). A pull request cannot steer TI12 for
     itself because only the merge-base copy is read.
+55. **TI17's diff-only self-comparison reader skips an opener inside a quoted subscript key.** (residual 44) Read from
+    the diff alone, a line's quotes are not trusted (CORE-1350), save in one released case (CORE-623): a self-comparison
+    spelled inside a quoted key, `expect(a["expect(b).toBe(b)"]).toBe(c)`, is not read when the key follows a word
+    character, `)` or `]` and holds none of `` ` ``, `/`, `*`, `\`, `{`, `}`, `$`, `#` or the other quote. A template,
+    a block comment, a regular expression or JSX text can only turn such a key into code through one of those
+    characters. The case it cannot see is a line that begins inside a string continued with a backslash at the end of
+    an unchanged line above: the key's quotes then close and reopen that string, and a self-comparison between them runs.
+    It needs the base to hold such a line already, written by an earlier pull request. **Residual:** run the action
+    with test sources (a checkout with history), where the head file is read exactly and the case does not arise.
 
 ## 4. Keeping this document honest
 
