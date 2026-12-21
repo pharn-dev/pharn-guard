@@ -93,18 +93,21 @@ export function pnpmTarget(key: string): string {
 }
 
 /**
- * Whether a pnpm override selector can replace a direct dependency of the root importer (`recordsDependency`). `foo` and
- * `foo@1` always; `root>foo` and `.>foo` name the project as parent; `other>foo` replaces foo under another package only.
+ * The project a pnpm override selector `parent>name` or `parent@range>name` names as its parent: pnpm replaces the
+ * dependency only for the project whose package.json has that name, and a version in the range when there is one. Null
+ * for a selector with no parent, or with more than one (`a>b>c`), which replaces a package deeper in the tree.
  */
-export function pnpmDirectOverride(selector: string, name: string): boolean {
-  if (selector === name || selector.startsWith(`${name}@`)) return true;
+export function pnpmOverrideParent(selector: string): { name: string; range: string | null } | null {
+  let cut = -1;
   for (let i = selector.length - 1; i > 0; i--) {
     if (selector[i] !== ">" || selector[i - 1] === "@" || selector[i - 1] === ">") continue;
-    const parent = selector.slice(0, i);
-    const target = withoutVersion(selector.slice(i + 1));
-    return target === name && (parent === "root" || parent === ".");
+    if (cut !== -1) return null;
+    cut = i;
   }
-  return false;
+  if (cut === -1) return null;
+  const parent = selector.slice(0, cut);
+  const name = withoutVersion(parent);
+  return { name, range: name.length === parent.length ? null : parent.slice(name.length + 1) };
 }
 
 /**

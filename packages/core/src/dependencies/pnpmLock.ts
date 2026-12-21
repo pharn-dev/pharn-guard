@@ -1,5 +1,5 @@
 import { INSTALLED_SECTIONS } from "./npmLock.js";
-import { pnpmDirectOverride, pnpmTarget } from "./npmManifest.js";
+import { pnpmOverrideParent, pnpmTarget } from "./npmManifest.js";
 import { appliedOverride, catalogTarget, isCatalogSpec } from "./pnpmCatalogs.js";
 import { CRATES_URL, isToolKey, toolArchive } from "./pnpmTools.js";
 import { GITHUB_REGISTRY_URL, isWorkspacePath, JSR_REGISTRY_URL, npmAliasTarget, sourceOfResolved } from "./specs.js";
@@ -8,6 +8,7 @@ import type {
   LockEntry,
   LockSource,
   ManifestDependency,
+  ParentOverride,
   ParsedLockfile,
   SwappedDependency,
 } from "./types.js";
@@ -906,6 +907,7 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
   const catalogued = new Map<string, Map<string, ManifestDependency[]>>();
   const overridden = new Map<string, ManifestDependency>();
   const overrideSpecs = new Map<string, Set<string>>();
+  const parentOverrideSpecs = new Map<string, ParentOverride[]>();
   const swapped: SwappedDependency[] = [];
   const projects = new Set<string>();
   const linked: { projects: DependencyLink[]; packages: DependencyLink[] } = { projects: [], packages: [] };
@@ -973,10 +975,17 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     for (const [selector, { value, line }] of applied?.children ?? []) {
       const name = pnpmTarget(selector);
       overridden.set(selector, appliedOverride(name, value, line, selector));
-      // `root>name` and `.>name` replace a direct dependency; `other>name` does not.
-      if (pnpmDirectOverride(selector, name)) {
+      if (selector === name || selector.startsWith(`${name}@`)) {
         overrideSpecs.set(name, (overrideSpecs.get(name) ?? new Set()).add(value.trim()));
+        continue;
       }
+      // `parent>name` replaces it for the project named `parent` only, or for a package of that name.
+      const parent = pnpmOverrideParent(selector);
+      if (parent === null) continue;
+      const known = parentOverrideSpecs.get(name);
+      const each: ParentOverride = { parent: parent.name, range: parent.range, spec: value.trim() };
+      if (known === undefined) parentOverrideSpecs.set(name, [each]);
+      else known.push(each);
     }
     /** Reads what a package links; false when it cannot be read. */
     const addLinks = (node: YamlNode): boolean => {
@@ -1039,6 +1048,7 @@ export function parsePnpmLock(text: string): ParsedLockfile | null {
     catalogued,
     overrides: overridden,
     overrideSpecs,
+    parentOverrideSpecs,
     swapped,
   };
 }

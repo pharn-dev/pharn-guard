@@ -54,7 +54,7 @@ import { requirementGraph } from "./requirementIncludes.js";
 import type { ResolvedDependencySettings } from "./settings.js";
 import { catalogLookup, parseWorkspaceExtensions, parseYarnCatalogs } from "./settingsFiles.js";
 import { inPlainRange, manifestIdentity, siblingDirectory, type WorkspaceLinks, workspaceLinks } from "./siblings.js";
-import { isNestedAlias, isOffRegistry, npmBareSelector, workspacePath } from "./specs.js";
+import { isNestedAlias, isOffRegistry, isWorkspaceSpec, npmBareSelector, workspacePath } from "./specs.js";
 import type {
   DependencyEcosystem,
   DependencySignal,
@@ -403,6 +403,8 @@ function analyze(
   const supplied = siblings === undefined || "unavailable" in siblings ? [] : siblings.files;
   const siblingTexts = new Map(supplied.map((file) => [file.path, file.text]));
   const catalogs = new Map<string, ReturnType<typeof catalogsFor>>();
+  const projects = new Map<string, ReturnType<typeof projectOf>>();
+  let movesIntoCatalogs: ReturnType<typeof catalogMoves> | null = null;
   const linksOf = new Map<ParsedLockfile, WorkspaceLinks | null>();
   const identities = new Map<string, ReturnType<typeof siblingAt>>();
   // The pnpm lockfiles of the change, and what they show that a manifest of the change declares too (`shownInLockfiles`).
@@ -506,7 +508,7 @@ function analyze(
       const besideKind = beside === undefined ? null : classifyDependencyFile(beside.oldPath);
       const was = beside === undefined || besideKind === null ? null : read("base", beside.oldPath, besideKind, false);
       deps.push(...((was as ParsedManifest | null)?.deps ?? []).filter((dep) => dep.section === PACKAGE_EXTENSIONS));
-    }
+    } else deps.push(...movedIntoCatalog(path, head, before));
     manifest(path, kind, { ecosystem: "npm", deps, indexes: [] }, head);
     // As for a package.json: an unchanged lockfile it governs was not read, and may take the packages from elsewhere.
     const lockfiles =
@@ -523,18 +525,83 @@ function analyze(
   }
 
   /**
+   * The dependencies a package.json of the change declared at the merge base and now takes from a catalog entry of the
+   * `.yarnrc.yml` at `path` that the file did not have before, each keyed as that entry: the entry was there, under the
+   * spec the package.json gave it, so it is judged as a changed dependency, not an added one, and its own name is not
+   * looked up again (`newLookupNames`). Where several package.json files moved the same entry, one that was not a range
+   * of the registry wins, since its name may be private.
+   */
+  function movedIntoCatalog(
+    path: string,
+    head: ParsedManifest,
+    before: readonly ManifestDependency[],
+  ): ManifestDependency[] {
+    const had = new Set(before.map((dep) => dep.key));
+    const entryOf = catalogLookup(head);
+    const moved = new Map<string, ManifestDependency>();
+    for (const { manifest: where, dep, old } of catalogMoves()) {
+      if (!appliesTo(path, where)) continue;
+      const entry = entryOf(dep);
+      if (entry?.key === undefined || had.has(entry.key)) continue;
+      const known = moved.get(entry.key);
+      if (known !== undefined && (known.kind !== "registry" || isWorkspaceSpec(known.spec))) continue;
+      moved.set(entry.key, { ...old, section: entry.section, key: entry.key, line: entry.line });
+    }
+    return [...moved.values()];
+  }
+
+  /** The `catalog:` dependencies of the package.json files of the change that had another spec at the merge base. */
+  function catalogMoves(): Array<{ manifest: string; dep: ManifestDependency; old: ManifestDependency }> {
+    if (movesIntoCatalogs !== null) return movesIntoCatalogs;
+    movesIntoCatalogs = [];
+    for (const file of files) {
+      if (file.status !== "modified" && file.status !== "renamed") continue;
+      const kind = classifyDependencyFile(file.path);
+      const baseKind = classifyDependencyFile(file.oldPath);
+      if (kind?.format !== "package-json" || baseKind?.format !== "package-json") continue;
+      const now = read("head", file.path, kind, false) as ParsedManifest | null;
+      const was = read("base", file.oldPath, baseKind, false) as ParsedManifest | null;
+      if (now === null || was === null) continue;
+      const before = new Map<string, ManifestDependency>();
+      for (const old of was.deps) {
+        if (!isCatalogSpec(old.spec)) before.set(`${old.section}\u0000${old.name}`, old);
+      }
+      for (const dep of now.deps) {
+        const old = isCatalogSpec(dep.spec) ? before.get(`${dep.section}\u0000${dep.name}`) : undefined;
+        if (old !== undefined) movesIntoCatalogs.push({ manifest: file.path, dep, old });
+      }
+    }
+    return movesIntoCatalogs;
+  }
+
+  /**
    * Whether a lockfile records a dependency as declared (`recordsDependency`). yarn berry writes the range a `catalog:`
    * stands for, so it is looked for as the `.yarnrc.yml` files at and above the lockfile spell it.
    */
   function isRecorded(entry: { path: string; lock: ParsedLockfile }, path: string, dep: ManifestDependency) {
     const rel = relativeDir(entry.path, path) ?? "";
-    if (entry.lock.format !== "yarn-berry" || !isCatalogSpec(dep.spec)) return recordsDependency(entry.lock, rel, dep);
+    if (entry.lock.format !== "yarn-berry" || !isCatalogSpec(dep.spec)) {
+      return recordsDependency(entry.lock, rel, dep, projectOf(path));
+    }
     const verdicts = catalogsFor(entry.path).map((find) => {
       if (find === null) return null;
       const listed = find(dep);
       return listed !== undefined && recordsDependency(entry.lock, rel, { ...dep, ...listed, name: dep.name });
     });
     return verdicts.includes(true) ? true : verdicts.includes(null) ? null : false;
+  }
+
+  /** The name and version a package.json gives its project at HEAD; null for another manifest, or one with no name. */
+  function projectOf(path: string): { name: string; version: string | null } | null {
+    if (projects.has(path)) return projects.get(path) ?? null;
+    const index = sides.head;
+    const text =
+      "unavailable" in index || classifyDependencyFile(path)?.format !== "package-json"
+        ? undefined
+        : index.files.get(path);
+    const found = text === undefined ? null : manifestIdentity("package-json", text);
+    projects.set(path, found);
+    return found;
   }
 
   /** The catalogs of each `.yarnrc.yml` at or above a lockfile; null for one that cannot be read. */
