@@ -85,9 +85,10 @@ const inlineRewrites: Probe = (spelling, slot) => {
 };
 
 const coverageHintJs: Probe = (_spelling, slot) =>
-  [`const a = 1; /* ${slot} next */`, `const a = 1; /* ${slot} disable */`].some(
-    (line) => detectTI13([fileOf("src/a.ts", [line])], "block").length > 0,
-  );
+  detectTI13([fileOf("src/a.ts", [`const a = 1; /* ${slot} next */`])], "block").length > 0;
+
+const nodeCoverageHint: Probe = (_spelling, slot) =>
+  detectTI13([fileOf("src/a.ts", [`const a = 1; /* ${slot} disable */`])], "block").length > 0;
 
 const coverageHintPython =
   (longest: string): Probe =>
@@ -166,7 +167,7 @@ function probes(): [string, readonly TailTriggerTable[], Probe[]][] {
     ],
     ["TI04_TAIL_TRIGGERS", TI04_TAIL_TRIGGERS, [jsOnly]],
     ["TI08_INLINE_TAIL_TRIGGERS", TI08_INLINE_TAIL_TRIGGERS, [inlineRewrites]],
-    ["TI13_TAIL_TRIGGERS", TI13_TAIL_TRIGGERS, [coverageHintJs, coverageHintPython(longestPragma)]],
+    ["TI13_TAIL_TRIGGERS", TI13_TAIL_TRIGGERS, [coverageHintJs, coverageHintPython(longestPragma), nodeCoverageHint]],
     ["TI16_TAIL_TRIGGERS", TI16_TAIL_TRIGGERS, [lintJs, lintPython, lintPython]],
     ["SELF_COMPARISON_TAIL_TRIGGERS", SELF_COMPARISON_TAIL_TRIGGERS, [selfJs, selfPython, selfPython]],
     [

@@ -165,17 +165,17 @@ describe("CORE-1346: TI13 reports Node.js node:coverage comments", () => {
     }
   });
 
-  it("reports all documented spellings, inline comments, line comments, case variants, and JS/TS extensions", () => {
+  it("reports all documented spellings, inline comments, and JS/TS extensions", () => {
     const cases: Array<[path: string, line: string]> = [
       ["src/a.ts", NODE_DISABLE],
       ["src/b.mts", NODE_NEXT],
       ["src/c.cts", NODE_NEXT_3],
       ["src/d.js", `const a = 1; ${NODE_DISABLE}`],
       ["src/e.mjs", `const a = 1; ${NODE_NEXT}`],
-      ["src/f.cjs", NODE_LINE_DISABLE],
-      ["src/g.jsx", NODE_LINE_NEXT],
-      ["src/h.tsx", `/*  ${NODE_COV.toUpperCase()}   ${DISABLE.toUpperCase()}  */`],
-      ["src/a.ts", `/*\t${NODE_COV}\t${IGNORE}\tnext\t10\t*/`],
+      ["src/f.cjs", `/* ${NODE_COV} ${IGNORE} next 10 */`],
+      // A spelling Node does not read before one it reads: the second one of the line is still found.
+      ["src/g.jsx", `/* ${NODE_COV.toUpperCase()} ${DISABLE} */ ${NODE_NEXT}`],
+      ["src/h.tsx", `${NODE_DISABLE}${NODE_ENABLE}`],
     ];
 
     for (const [path, line] of cases) {
@@ -217,6 +217,20 @@ describe("CORE-1346: TI13 reports Node.js node:coverage comments", () => {
       ["ignore else is not a node:coverage form", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE} else */`]])],
       ["nextline is not next", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE} nextline */`]])],
       ["string without comment opener", edit("src/a.ts", [12, 12, [], [`const s = "${NODE_COV} ${DISABLE}";`]])],
+      // Spellings Node's own test runner does not read (lib/internal/test_runner/coverage.js matches a lower-case block
+      // comment with single spaces), so they leave no line out of its report.
+      ["line comment disable", edit("src/a.ts", [12, 12, [], [NODE_LINE_DISABLE]])],
+      ["line comment ignore next", edit("src/a.ts", [12, 12, [], [NODE_LINE_NEXT]])],
+      ["upper-case tag", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV.toUpperCase()} ${DISABLE} */`]])],
+      ["upper-case directive", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE.toUpperCase()} next */`]])],
+      ["double spaces", edit("src/a.ts", [12, 12, [], [`/*  ${NODE_COV}  ${DISABLE}  */`]])],
+      ["tabs", edit("src/a.ts", [12, 12, [], [`/*\t${NODE_COV}\t${IGNORE}\tnext\t10\t*/`]])],
+      ["no spaces inside the comment", edit("src/a.ts", [12, 12, [], [`/*${NODE_COV} ${DISABLE}*/`]])],
+      ["doc comment opener", edit("src/a.ts", [12, 12, [], [`/** ${NODE_COV} ${DISABLE} */`]])],
+      ["count without the space before */", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE} next 3*/`]])],
+      ["count of 0", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${IGNORE} next 0 */`]])],
+      ["count of 00", addFile("src/fresh.ts", [`/* ${NODE_COV} ${IGNORE} next 00 */`, "export const x = 1;"])],
+      ["unclosed comment", edit("src/a.ts", [12, 12, [], [`/* ${NODE_COV} ${DISABLE}`]])],
       ["test file src/a.test.ts", edit("src/a.test.ts", [12, 12, [], [NODE_DISABLE]])],
       ["test helper test/helpers.ts", edit("test/helpers.ts", [12, 12, [], [NODE_NEXT]])],
       ["Python file", edit("tools/run.py", [12, 12, [], [NODE_DISABLE]])],
@@ -295,8 +309,8 @@ describe("CORE-1346: TI13 reports Node.js node:coverage comments", () => {
       runCopies([next500, "export const x = 1;"], [next2, "export const x = 1;"], 1, 1, [next500], [next2]),
     ).toEqual([]);
 
-    // Respelled / re-indented disable in place: excused
-    const respelled = `  /*  ${NODE_COV}  ${DISABLE}  */`;
+    // Re-indented disable in place: excused (Node reads one spelling only, so there is no respelling to excuse)
+    const respelled = `    ${NODE_DISABLE}`;
     expect(
       runCopies(
         [NODE_DISABLE, "export const x = 1;"],

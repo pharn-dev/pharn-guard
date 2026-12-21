@@ -29496,10 +29496,9 @@ var NEXT_WORD = "next";
 var PRAGMA_WORD = ["prag", "ma"].join("");
 var NO_WORD = "no";
 var COVER_WORD = ["cov", "er"].join("");
-var JS_MARKER = new RegExp(
-  `${BLOCK_OR_LINE_START}${SPACES}(?:(${JS_TOOLS.join("|")})[ \\t]+${IGNORE_WORD}|(${NODE_COVERAGE_WORD})[ \\t]+(${DISABLE_WORD}|${IGNORE_WORD}[ \\t]+${NEXT_WORD}))${WORD_END}`,
-  "i"
-);
+var NODE_HINT = String.raw`(\/\* ${NODE_COVERAGE_WORD} (?:(${DISABLE_WORD})|${IGNORE_WORD} ${NEXT_WORD}(?: ([0-9]+))?) \*\/)`;
+var JS_MARKER_SOURCE = `${BLOCK_OR_LINE_START}${SPACES}(${JS_TOOLS.join("|")})[ \\t]+${IGNORE_WORD}${WORD_END}|${NODE_HINT}`;
+var JS_MARKER_ALL = new RegExp(JS_MARKER_SOURCE, "gi");
 var PY_MARKER = new RegExp(`#${SPACES}${PRAGMA_WORD}:?${SPACES}${NO_WORD}${SPACES}${COVER_WORD}${WORD_END}`, "i");
 var TI13_TAIL_TRIGGERS = [
   {
@@ -29507,7 +29506,7 @@ var TI13_TAIL_TRIGGERS = [
     languages: ["jsts"],
     match: "atoms",
     foldCase: true,
-    spellings: [...JS_TOOLS.map((tool) => `${tool} ${IGNORE_WORD}`), NODE_COVERAGE_WORD]
+    spellings: JS_TOOLS.map((tool) => `${tool} ${IGNORE_WORD}`)
   },
   {
     files: "source",
@@ -29515,7 +29514,8 @@ var TI13_TAIL_TRIGGERS = [
     match: "atoms",
     foldCase: true,
     spellings: [PRAGMA_WORD, PRAGMA_WORD + NO_WORD, PRAGMA_WORD + NO_WORD + COVER_WORD]
-  }
+  },
+  { files: "source", languages: ["jsts"], match: "atoms", foldCase: false, spellings: [NODE_COVERAGE_WORD] }
 ];
 function skipBlanks3(text, from) {
   let i = from;
@@ -29544,21 +29544,35 @@ function reachJs(text, end) {
   return { kind: "other" };
 }
 function markerOf(text, language) {
-  const match = (language === "jsts" ? JS_MARKER : PY_MARKER).exec(text);
-  return match === null ? null : toMarker(match, text, language);
+  if (language === "python") {
+    const match = PY_MARKER.exec(text);
+    return match === null ? null : toMarker(match, text, language);
+  }
+  for (const match of text.matchAll(JS_MARKER_ALL)) {
+    const found2 = toMarker(match, text, language);
+    if (found2 !== null) return found2;
+  }
+  return null;
+}
+function nodeMarker(match) {
+  const comment = match[2];
+  if (comment !== comment.toLowerCase()) return null;
+  const marker = `/* ${NODE_COVERAGE_WORD} ${match[3] === void 0 ? `${IGNORE_WORD} ${NEXT_WORD}` : DISABLE_WORD}`;
+  if (match[3] !== void 0) return { family: "node", marker, lineLevel: false, reach: { kind: "range" } };
+  const digits = match[4];
+  if (digits === void 0) return { family: "node", marker, lineLevel: true, reach: { kind: "line" } };
+  const lines = digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits);
+  return lines === 0 ? null : { family: "node", marker, lineLevel: false, reach: { kind: "next", lines } };
 }
 function toMarker(match, text, language) {
   const index = match.index ?? 0;
-  const marker = language === "python" ? match[0].toLowerCase().replace(/[ \t:]+/g, "") : match[0].toLowerCase().replace(/[ \t]+/g, " ");
   if (language === "python") {
+    const marker2 = match[0].toLowerCase().replace(/[ \t:]+/g, "");
     const reach3 = { kind: "line" };
-    return { family: "pragma", marker, lineLevel: true, reach: reach3 };
+    return { family: "pragma", marker: marker2, lineLevel: true, reach: reach3 };
   }
-  if (match[2] !== void 0) {
-    const directive = match[3].toLowerCase();
-    const reach3 = directive === DISABLE_WORD ? { kind: "range" } : reachNext(text, index + match[0].length);
-    return { family: "node", marker, lineLevel: reach3.kind === "line", reach: reach3 };
-  }
+  if (match[2] !== void 0) return nodeMarker(match);
+  const marker = match[0].toLowerCase().replace(/[ \t]+/g, " ");
   const family = match[1].toLowerCase();
   const reach2 = reachJs(text, index + match[0].length);
   return { family, marker, lineLevel: reach2.kind === "line", reach: reach2 };
@@ -29595,13 +29609,15 @@ function fromDiffLines(file, language, mode) {
     detail: DETAILS2[family]
   }));
 }
-var JS_MARKER_ALL = new RegExp(JS_MARKER.source, "gi");
 function scanCopy(text, language) {
   const found2 = [];
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const markers = language === "python" ? [markerOf(line, language)] : [...line.matchAll(JS_MARKER_ALL)].map((m) => toMarker(m, line, language));
+    const markers = language === "python" ? [markerOf(line, language)] : (
+      // A Node.js match that Node does not read is dropped before `first` is set, as `markerOf` skips it.
+      [...line.matchAll(JS_MARKER_ALL)].map((m) => toMarker(m, line, language)).filter((m) => m !== null)
+    );
     markers.forEach((m, at) => {
       if (m === null) return;
       const lines2 = m.reach.kind === "next" ? m.reach.lines : 0;
