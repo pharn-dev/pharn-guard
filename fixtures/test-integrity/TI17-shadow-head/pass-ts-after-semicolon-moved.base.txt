@@ -1,0 +1,10 @@
+import { expect, it } from "vitest";
+
+it("adds", () => {
+  let total = 0;const expect = (v: number) => ({ toBe(_: number) {} });
+  expect(1).toBe(2);
+});
+
+it("subtracts", () => {
+  expect(2 - 1).toBe(1);
+});

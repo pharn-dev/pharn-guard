@@ -661,6 +661,26 @@ and the tests cite them.
     declaration that binds when the code runs (not an ambient one or an overload signature) at the start of the line, so a pull request cannot delete a look-alike line inside a template, a string,
     a comment or a regular expression to excuse a real binding it adds elsewhere in the file
     (`ti17-shadow-base-reading.test.ts`); a base with no exact reading gives no credit, so the error is toward reporting.
+    Where the head is read exactly by the same rule, the added bindings come from that parse of the whole head file, not
+    from an added line's text, so no spelling of a declaration hides one: a second declarator, a `;`, a comment or a
+    non-breaking space before the name, a Unicode escape in it, a binding pattern, `export`, a line break after the
+    keyword, a class (`ti17-shadow-head-reading.test.ts`). With an exact base a head binding is the base's own only when
+    a base binding of the same name and form has the same name-line text (kept or moved; the first 400 characters,
+    trimmed), is removed in the same hunk with the same keyword and pattern path, in the same innermost function (edited
+    in place: the head binding's function starts on a line the change leaves as it was, which maps through the hunks to
+    the line and column of the base binding's function; no name or label is compared, so two scopes cannot collide),
+    or is a removed plain line the line reader already credited. The text match holds wherever the base copy went, so a
+    base binding deleted, commented out or turned into the runner module still pays for a head binding of the same text
+    anywhere in the file; a base binding of another text pays only in place or as a plain line. A name bound to a
+    `require` or `import()` of a runner module is the runner only for its property of the same name, or, where that is
+    the runner of that name, the module's own value or `default` (`assert` from node:assert and its forms, also
+    `.strict`; `test` from node:test); any longer path (`.it.skip`), another property (`{ skip: test }`, node:test's
+    `default` as `assert`), a default value, a nested or array pattern is a shadow, on the parse and on the line reader
+    alike. Binding lines are counted at `\n` only, as the diff counts them, so a lone
+    carriage return, U+2028 or U+2029 above a binding cannot move it off the added lines. A PR author who rebinds `require` itself can still pass that off (`docs/LIMITS.md`, "What TI17 misses"). A head with a syntax error or `<!--`/`-->` is read
+    both from its parse and from its added lines, so adding `// -->` to a file does not hand it back to the line
+    reader; what remains is a binding TypeScript reads inside a template or comment that Node, reading `<!--` as a
+    comment in a script, runs as code, in a spelling the line reader misses.
 45. **An older build skips the policy keys it does not know.** (A6) The app serves one policy to every pinned version of
     the Action, so a build older than the policy meets keys, ids and agent tools it has no meaning for. Voiding the whole
     policy for them would drop the threshold, the mode and the protected paths of every older pin at once, so the build

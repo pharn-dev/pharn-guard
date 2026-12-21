@@ -1,0 +1,13 @@
+import { expect, it } from "vitest";
+
+it("adds", () => {
+  class expect {
+    constructor(_: number) {}
+    toBe(_: number) {}
+  }
+  new expect(1).toBe(2);
+});
+
+it("subtracts", () => {
+  expect(2 - 1).toBe(1);
+});

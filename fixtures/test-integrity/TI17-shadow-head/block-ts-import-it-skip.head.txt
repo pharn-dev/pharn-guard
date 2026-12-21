@@ -1,0 +1,8 @@
+import { describe, expect, it } from "vitest";
+
+describe("cart", async () => {
+  const it = (await import("vitest")).it.skip; // shadow
+  it("adds", () => {
+    expect(1).toBe(2);
+  });
+});

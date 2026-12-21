@@ -4,11 +4,11 @@ import { isTestFile } from "../testFiles.js";
 import type { TestSourceSide, TestSources } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { addedLinesOf, alwaysTrueHelperLines, alwaysTrueMatcherLines } from "./alwaysTrue.js";
-import { shadowBindingLines } from "./runnerShadow.js";
+import { exactShadowLines, shadowBindingLines } from "./runnerShadow.js";
 import { newSelfComparisonLines, selfComparisonLines } from "./selfComparison.js";
 import { type LineStringSpans, pythonStringSpans } from "./stringSpans.js";
 import { testLanguage } from "./testLines.js";
-import type { TouchedTests } from "./testPairs.js";
+import type { ComparedTestFile, TouchedTests } from "./testPairs.js";
 import { wildcardReplacementLines } from "./wildcardExpected.js";
 
 /** The fixed detail of the shadow form: no name, count or diff text. */
@@ -69,9 +69,11 @@ function addedSpansOf(
  * A fifth form, the shadow form, also reads the already-parsed test index (`touched`, compared files only): a modified
  * or renamed JS/TS test file whose `runnerNames` is set and that adds a `const`, `let`, `var` or `function` binding of
  * one of those names (`shadowBindingLines`, skipping lines inside string or template literals) gets its own signal at
- * the lowest such line, with a fixed sentence. A removed binding accounts for an added one only on a line where an exact
- * reading of the base starts a declaration in code (`pair.baseBindingLines`). A file can so hold two TI17 signals, which
- * are sorted by path and then line.
+ * the lowest such line, with a fixed sentence. The bindings come from the test index's parse of the head
+ * (`pair.shadowBindings`), paired with the base's where the base is read exactly (`exactShadowLines`). Where the
+ * head's parse is not exact, the added lines are read as well (`shadowBindingLines`), and there a removed binding
+ * accounts for an added one only on a line where an exact reading of the base starts a declaration in code
+ * (`pair.baseBindingLines`). A file can so hold two TI17 signals, which are sorted by path and then line.
  */
 export function detectTI17(
   diff: readonly DiffFile[],
@@ -80,10 +82,17 @@ export function detectTI17(
   sources?: TestSources,
 ): TestIntegritySignal[] {
   const signals: TestIntegritySignal[] = [];
-  const shadowNames = new Map<string, { names: ReadonlySet<string>; credit: ReadonlySet<number> }>();
+  const shadowNames = new Map<
+    string,
+    { names: ReadonlySet<string>; credit: ReadonlySet<number>; parsed: ComparedTestFile["shadowBindings"] }
+  >();
   for (const pair of touched?.pairs ?? []) {
     if (pair.runnerNames !== undefined) {
-      shadowNames.set(pair.headPath, { names: new Set(pair.runnerNames), credit: new Set(pair.baseBindingLines) });
+      shadowNames.set(pair.headPath, {
+        names: new Set(pair.runnerNames),
+        credit: new Set(pair.baseBindingLines),
+        parsed: pair.shadowBindings,
+      });
     }
   }
   const headTexts = textsOf(sources?.head);
@@ -96,7 +105,14 @@ export function detectTI17(
     const addedSpans = addedSpansOf(file, language === "python" ? "python" : "jsts", touched, headTexts);
 
     if (shadow !== undefined) {
-      const bindings = shadowBindingLines(file, shadow.names, shadow.credit, addedSpans);
+      const { parsed } = shadow;
+      // An exact head is read from its parse alone. A head parsed with a syntax error or an HTML-like comment is read
+      // from its added lines and from its parse both, so neither reading can hide a binding the other finds.
+      const fromParse =
+        parsed === undefined ? [] : exactShadowLines(file, shadow.names, parsed.head, parsed.base, shadow.credit);
+      const fromLines =
+        parsed?.headExact === true ? [] : shadowBindingLines(file, shadow.names, shadow.credit, addedSpans);
+      const bindings = [...new Set([...fromParse, ...fromLines])].sort((a, b) => a - b);
       const first = bindings[0];
       if (first !== undefined) {
         signals.push({ id: "TI17", severity: mode, path: file.path, line: first, detail: SHADOW_DETAIL });
