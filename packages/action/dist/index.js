@@ -62033,10 +62033,24 @@ async function gatherBinaryText(deps, options) {
   const commits = "unresolved" in resolved ? void 0 : resolved;
   const unsafeNonText = nonText.filter((path) => isUnsafeTestSourcePath(path));
   const safeNonText = nonText.filter((path) => !isUnsafeTestSourcePath(path));
-  const nonTextBaseMarked = commits === void 0 || safeNonText.length === 0 ? /* @__PURE__ */ new Set() : new Set(await markedBinaryAt(deps, options, commits.mergeBase, safeNonText));
-  const nonTextRead = safeNonText.filter((path) => !nonTextBaseMarked.has(path));
-  const selected = [...textual, ...nonTextRead];
-  if (selected.length === 0 && unsafeNonText.length === 0) return {};
+  const nonTextRead = [];
+  if (safeNonText.length > 0 && commits !== void 0) {
+    const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
+    const olds = safeNonText.flatMap((path) => {
+      const old = oldPathOf.get(path);
+      return old === void 0 || old === path || isUnsafeTestSourcePath(old) ? [] : [old];
+    });
+    const [atHead, atBase] = await Promise.all([
+      markedBinaryAt(deps, options, commits.head, [...safeNonText, ...olds]).then((paths) => new Set(paths)),
+      markedBinaryAt(deps, options, commits.mergeBase, safeNonText).then((paths) => new Set(paths))
+    ]);
+    for (const path of safeNonText) {
+      const old = oldPathOf.get(path);
+      const marked = atHead.has(path) || old !== void 0 && old !== path && atHead.has(old);
+      if (marked && !atBase.has(path)) nonTextRead.push(path);
+    }
+  }
+  if (textual.length === 0 && nonTextRead.length === 0 && unsafeNonText.length === 0) return {};
   const budgetDropped = /* @__PURE__ */ new Set();
   const unreadOf = async (paths) => {
     const sorted = [.../* @__PURE__ */ new Set([...paths, ...unsafeNonText])].sort(byCodeUnit);
@@ -62045,35 +62059,19 @@ async function gatherBinaryText(deps, options) {
     const marked = commits === void 0 || candidates.length === 0 ? [] : await markedBinaryAt(deps, options, commits.mergeBase, candidates);
     return { unread: sorted, ...marked.length === 0 ? {} : { unreadAtMostWarn: marked } };
   };
+  const selected = [...textual, ...nonTextRead];
   if (selected.length === 0) return unreadOf([]);
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
-    select: () => ({ base: [], head: selected }),
+    select: () => ({ base: [], head: textual, beside: nonTextRead }),
     decode: gitTextOrNull
   });
-  if ("unavailable" in sources.head) return unreadOf(textual);
+  if ("unavailable" in sources.head) return unreadOf(selected);
   for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
-  const nonTextSet = new Set(nonTextRead);
-  const nonTextUnreadable = sources.head.dropped.filter((drop) => nonTextSet.has(drop.path) && drop.reason !== "binary").map((drop) => drop.path);
-  const nonTextNamed = /* @__PURE__ */ new Set();
-  if (nonTextUnreadable.length > 0 && commits !== void 0) {
-    const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
-    const asked = nonTextUnreadable.flatMap((path) => {
-      const old = oldPathOf.get(path);
-      return old === void 0 || old === path ? [path] : [path, old];
-    });
-    const atHead = new Set(await markedBinaryAt(deps, options, commits.head, asked));
-    for (const path of nonTextUnreadable) {
-      const old = oldPathOf.get(path);
-      if (atHead.has(path) || old !== void 0 && atHead.has(old)) nonTextNamed.add(path);
-    }
-  }
   const verified = new Set(sources.head.files.map((file) => file.path));
   const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
-  const notVerified = selected.filter(
-    (path) => !verified.has(path) && !binary.has(path) && (!nonTextSet.has(path) || nonTextNamed.has(path))
-  );
+  const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
   const diffPaths = /* @__PURE__ */ new Set();
   for (const file of diff.parsed) {
     if (file.status === "deleted" || !verified.has(file.path)) continue;

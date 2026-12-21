@@ -208,30 +208,42 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
     expect(gathered.binaryTextUnreadAtMostWarn ?? []).not.toContain("gen/f200.txt");
   });
 
-  it("judges a file with a non-text extension by its HEAD copy, unless the merge base already marks it", async () => {
+  it("reads a file with a non-text extension only when HEAD's attributes mark it and the merge base's do not", async () => {
     const { gathered, calls, attrCalls } = await gather(
       {
         "notes.pdf": "plain text\n",
         "old.pdf": "plain text too\n",
+        "plain.pdf": "text nothing marks\n",
         "logo.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]),
       },
-      { diff: { parsed: [binaryEntry("notes.pdf"), binaryEntry("logo.png"), binaryEntry("old.pdf")] } },
+      {
+        diff: {
+          parsed: [binaryEntry("notes.pdf"), binaryEntry("logo.png"), binaryEntry("old.pdf"), binaryEntry("plain.pdf")],
+        },
+      },
       async function* () {
         yield TEXT_DIFF.replaceAll("notes.txt", "notes.pdf");
       },
-      // The merge base already marked old.pdf; nothing marks the others.
-      (paths) => Object.fromEntries(paths.map((path) => [path, path === "old.pdf" ? "unset" : "unspecified"])),
+      (paths, source) =>
+        Object.fromEntries(
+          paths.map((path) => {
+            // HEAD marks notes.pdf, old.pdf and logo.png; the merge base already marked old.pdf; nothing marks plain.pdf.
+            const atHead = source === `--source=${HEAD_OID}` && path !== "plain.pdf";
+            return [path, atHead || path === "old.pdf" ? "unset" : "unspecified"];
+          }),
+        ),
     );
-    expect(attrCalls.map((args) => args[3])).toEqual([`--source=${MERGE_BASE_OID}`]);
+    expect(attrCalls.map((args) => args[3]).sort()).toEqual([`--source=${HEAD_OID}`, `--source=${MERGE_BASE_OID}`]);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain(":(top,literal)notes.pdf");
     expect(calls[0], "the merge base marked it").not.toContain(":(top,literal)old.pdf");
+    expect(calls[0], "nothing the pull request carries marks it").not.toContain(":(top,literal)plain.pdf");
     expect(calls[0], "a NUL byte in its first 8,000 bytes").not.toContain(":(top,literal)logo.png");
     expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.pdf"]);
     expect("binaryTextUnread" in gathered).toBe(false);
   });
 
-  it("reads a text file renamed to a non-text name, whatever marks its old path", async () => {
+  it("reads a text file renamed to a non-text name when HEAD's attributes mark its old path", async () => {
     const renamed = { ...binaryEntry("notes.pdf"), oldPath: "docs/guide.txt", status: "renamed" as const };
     const { gathered, calls } = await gather(
       { "notes.pdf": "plain text\n" },
@@ -239,11 +251,37 @@ describe("CORE-1347: gatherSources binaryText for attribute-hidden UTF-8 files",
       async function* () {
         yield TEXT_DIFF.replaceAll("notes.txt", "notes.pdf");
       },
-      (paths) => Object.fromEntries(paths.map((path) => [path, "unspecified"])),
+      (paths, source) =>
+        Object.fromEntries(
+          paths.map((path) => [
+            path,
+            source === `--source=${HEAD_OID}` && path === "docs/guide.txt" ? "unset" : "unspecified",
+          ]),
+        ),
     );
     expect(calls[0]).toContain(":(top,literal)notes.pdf");
     expect(calls[0]).toContain(":(top,literal)docs/guide.txt");
     expect(gathered.binaryText?.map((file) => file.path)).toEqual(["notes.pdf"]);
+  });
+
+  it("reads the non-text files in a budget of their own, so they cannot push a text file out", async () => {
+    const icons = Array.from({ length: 201 }, (_, i) => binaryEntry(`a/icon${String(i).padStart(3, "0")}.png`));
+    const files: Record<string, string | Buffer> = Object.fromEntries(icons.map((file) => [file.path, "x\n"]));
+    files["z/notes.txt"] = "hello\nworld\n";
+    const { gathered, calls } = await gather(
+      files,
+      { diff: { parsed: [...icons, binaryEntry("z/notes.txt")] } },
+      async function* () {
+        yield TEXT_DIFF.replaceAll("notes.txt", "z/notes.txt");
+      },
+      (paths, source) =>
+        Object.fromEntries(paths.map((path) => [path, source === `--source=${HEAD_OID}` ? "unset" : "unspecified"])),
+    );
+    expect(calls[0]).toContain(":(top,literal)z/notes.txt");
+    expect(gathered.binaryTextUnread ?? [], "the text file is read").not.toContain("z/notes.txt");
+    // The 201st icon the pull request marks is past the non-text budget: named, at its full severity.
+    expect(gathered.binaryTextUnread).toContain("a/icon200.png");
+    expect(gathered.binaryTextUnreadAtMostWarn ?? []).not.toContain("a/icon200.png");
   });
 
   it("names a non-text file whose path git cannot be given safely, at its full severity", async () => {

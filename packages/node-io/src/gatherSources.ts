@@ -247,9 +247,9 @@ const BUDGET_DROP_REASONS: ReadonlySet<string> = new Set(["over-file-cap", "over
  * The added text of non-Markdown files that an attribute marked binary in the diff, for the prompt-injection scan
  * (CORE-1347). Reads HEAD blobs first through `readTestSources` (bounded by `TEST_SOURCE_LIMITS`) so real binary files
  * (a NUL byte where git looks for one) are dropped before `git diff --text` runs. A file with a known non-text extension
- * (`selectNonTextBinaryPaths`) is judged the same way by its HEAD copy, after the text files in the read plan, unless
- * the merge base's attributes already mark it; one too large or past the budget to read is named only when an
- * attribute at `HEAD` marks it or its old path, and one whose path cannot be given to git safely is always named. `text` is undefined when none is selected or read, or git failed. `unread` names, in code-unit
+ * (`selectNonTextBinaryPaths`) is read, in a plan and budget of its own, only when an attribute at `HEAD` marks it or
+ * the path it was renamed from and the merge base's attributes do not mark it; one whose path cannot be given to git
+ * safely is always named. `text` is undefined when none is selected or read, or git failed. `unread` names, in code-unit
  * order, every selected path whose text was not read for another reason than being binary by content (a cap, an unsafe
  * path, an unreadable side, a failed or silent `git diff --text`, or a diff that did not come from local git), so the
  * scan names it instead of passing it unseen; undefined when there is none. `unreadAtMostWarn` holds the ones the scan
@@ -269,19 +269,30 @@ async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesO
   }
   const resolved = await revisions.resolve();
   const commits = "unresolved" in resolved ? undefined : resolved;
-  // A file with a known non-text extension is judged by its HEAD copy, as git judges a file with no attribute: read when
-  // its first 8,000 bytes hold no NUL byte, whatever its name or a rename. Only one the merge base's attributes already
-  // mark is left out unread, as the binary format its name says. One whose path cannot be given to git safely is named.
+  // A file with a known non-text extension is read only when the pull request's own attributes hid it: an attribute at
+  // HEAD marks it, or the path it was renamed from, and the merge base's attributes do not mark it. Any other such file
+  // is the image, archive or document its name says, as on a run without this read. One whose path cannot be given to
+  // git safely is named.
   const unsafeNonText = nonText.filter((path) => isUnsafeTestSourcePath(path));
   const safeNonText = nonText.filter((path) => !isUnsafeTestSourcePath(path));
-  const nonTextBaseMarked =
-    commits === undefined || safeNonText.length === 0
-      ? new Set<string>()
-      : new Set(await markedBinaryAt(deps, options, commits.mergeBase, safeNonText));
-  const nonTextRead = safeNonText.filter((path) => !nonTextBaseMarked.has(path));
-  // The text files come first in the read plan, so the non-text files cannot use up the file or byte budget ahead of them.
-  const selected = [...textual, ...nonTextRead];
-  if (selected.length === 0 && unsafeNonText.length === 0) return {};
+  const nonTextRead: string[] = [];
+  if (safeNonText.length > 0 && commits !== undefined) {
+    const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
+    const olds = safeNonText.flatMap((path) => {
+      const old = oldPathOf.get(path);
+      return old === undefined || old === path || isUnsafeTestSourcePath(old) ? [] : [old];
+    });
+    const [atHead, atBase] = await Promise.all([
+      markedBinaryAt(deps, options, commits.head, [...safeNonText, ...olds]).then((paths) => new Set(paths)),
+      markedBinaryAt(deps, options, commits.mergeBase, safeNonText).then((paths) => new Set(paths)),
+    ]);
+    for (const path of safeNonText) {
+      const old = oldPathOf.get(path);
+      const marked = atHead.has(path) || (old !== undefined && old !== path && atHead.has(old));
+      if (marked && !atBase.has(path)) nonTextRead.push(path);
+    }
+  }
+  if (textual.length === 0 && nonTextRead.length === 0 && unsafeNonText.length === 0) return {};
   const budgetDropped = new Set<string>();
   const unreadOf = async (paths: Iterable<string>): Promise<Pick<BinaryTextSources, "unread" | "unreadAtMostWarn">> => {
     const sorted = [...new Set([...paths, ...unsafeNonText])].sort(byCodeUnit);
@@ -293,41 +304,20 @@ async function gatherBinaryText(deps: GatherSourcesDeps, options: GatherSourcesO
         : await markedBinaryAt(deps, options, commits.mergeBase, candidates);
     return { unread: sorted, ...(marked.length === 0 ? {} : { unreadAtMostWarn: marked }) };
   };
+  const selected = [...textual, ...nonTextRead];
   if (selected.length === 0) return unreadOf([]);
+  // The non-text files get a read plan and budget of their own (`beside`), so they cannot push a text file out.
   const sources = await readTestSources(deps, {
     revisions,
     diff: diff.parsed,
-    select: () => ({ base: [], head: selected }),
+    select: () => ({ base: [], head: textual, beside: nonTextRead }),
     decode: gitTextOrNull,
   });
-  // With no copies at all, a non-text file is the binary format its name says more often than not: only the text files
-  // are named.
-  if ("unavailable" in sources.head) return unreadOf(textual);
+  if ("unavailable" in sources.head) return unreadOf(selected);
   for (const drop of sources.head.dropped) if (BUDGET_DROP_REASONS.has(drop.reason)) budgetDropped.add(drop.path);
-  // A non-text file whose copy was too large or past the budget to read is named only when an attribute at HEAD marks it
-  // or the path it was renamed from: one git shows as binary by its own content is the image or archive it seems.
-  const nonTextSet = new Set(nonTextRead);
-  const nonTextUnreadable = sources.head.dropped
-    .filter((drop) => nonTextSet.has(drop.path) && drop.reason !== "binary")
-    .map((drop) => drop.path);
-  const nonTextNamed = new Set<string>();
-  if (nonTextUnreadable.length > 0 && commits !== undefined) {
-    const oldPathOf = new Map(diff.parsed.map((file) => [file.path, file.oldPath]));
-    const asked = nonTextUnreadable.flatMap((path) => {
-      const old = oldPathOf.get(path);
-      return old === undefined || old === path ? [path] : [path, old];
-    });
-    const atHead = new Set(await markedBinaryAt(deps, options, commits.head, asked));
-    for (const path of nonTextUnreadable) {
-      const old = oldPathOf.get(path);
-      if (atHead.has(path) || (old !== undefined && atHead.has(old))) nonTextNamed.add(path);
-    }
-  }
   const verified = new Set(sources.head.files.map((file) => file.path));
   const binary = new Set(sources.head.dropped.filter((drop) => drop.reason === "binary").map((drop) => drop.path));
-  const notVerified = selected.filter(
-    (path) => !verified.has(path) && !binary.has(path) && (!nonTextSet.has(path) || nonTextNamed.has(path)),
-  );
+  const notVerified = selected.filter((path) => !verified.has(path) && !binary.has(path));
   const diffPaths = new Set<string>();
   for (const file of diff.parsed) {
     if (file.status === "deleted" || !verified.has(file.path)) continue;
