@@ -28,6 +28,21 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   merges over the check. The check itself is as strict as before.
 - Over the limit of 50 registry lookups, the packages a manifest declares are looked up before those only a lockfile shows.
 - Requirements files are read faster, above all the ones a change does not touch.
+- **Added binary test files now fail closed in `block` mode (CORE-1347).** An added (or renamed from a non-test path)
+  JS, TS or Python test file that git shows as binary (via `-diff`/`binary` in `.gitattributes` or a NUL byte, including
+  a NUL byte past git's 8,000-byte sniff window dropped by the source reader) now raises
+  `TEST_INTEGRITY_INDEX_UNAVAILABLE` at level `error` in mode `block` (matching modified test files since CORE-50,
+  `warn` in mode `warn`, exempt if `linguist-vendored` in base `.gitattributes`, and clearable on a PR with the accept
+  label). Repositories whose base `.gitattributes` marks test files `-diff` or `binary` will see added test files fail
+  in `block` mode unless cleared or marked `linguist-vendored`.
+- **TI13 now checks binary-marked JS/TS/Python source files (CORE-1347).** `selectSourceCopyPaths` now includes
+  binary-marked JS, TS and Python source files so `gatherSourceCopies` reads their committed git objects regardless of
+  `.gitattributes`: clean source files already marked `-diff` in base `.gitattributes` keep passing when their copies
+  can be read, ignore comments are caught as TI13, and source files that contain NUL bytes, cannot be read as UTF-8, or
+  pass the read's caps (524,288 bytes per file, 200 files or 16 MiB per side) fail closed with TI13
+  (`BINARY_CHANGES_DETAIL`) at the mode's level. So a large minified bundle marked `-diff`, or a real binary file with a
+  source extension such as an MPEG-TS video segment named `*.ts`, now fails TI13 in `block` mode on every change that
+  edits it: mark it `linguist-vendored` in the base `.gitattributes`, or clear the run with the accept label.
 
 ### Fixed
 
@@ -61,6 +76,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   (CORE-1364).
 - D04 no longer reports a direct dependency that a pnpm override `parent>name` replaces when `parent` is the project's own
   name in its `package.json`, as pnpm applies it (CORE-1364).
+- TI12 now resolves non-relative JS/TS mock specifiers through the merge-base root `tsconfig.json` `compilerOptions.paths`
+  (JSONC, first substitution, no `extends` without own `paths` and `baseUrl`), and reads `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module` (`node:test`) and single-argument literal
+  `require.resolve(…)` as module mocks (CORE-1355).
 
 ### Security
 
@@ -77,6 +96,28 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The requirements lists that `[tool.setuptools.dynamic]` names in a `pyproject.toml` are judged, and a requirements file in
   an encoding that can hide what it includes is unread.
 - The prompt-injection scan follows links of an earlier change by their targets when a new link leads to them.
+- **Isolate `git diff` from untracked/ignored `.gitattributes` and external attribute files (CORE-1347).** Local
+  `git diff` calls now strip `GIT_ATTR_SOURCE` from the caller's environment, set `GIT_ATTR_NOSYSTEM=1`,
+  `-c core.attributesFile=/dev/null`, and `-c core.bigFileThreshold=512m`, and pin attribute lookup to the
+  committed head tree (`GIT_ATTR_SOURCE=<head>` on git 2.41+ and `-c attr.tree=<head>` on git 2.43+), so an untracked `.gitattributes` listed in
+  `.gitignore` (with clean `git status`) can no longer hide `AGENTS.md` or other files from the diff or injection scan.
+- **Scan attribute-hidden non-Markdown text files for prompt injection (CORE-1347).** When an attribute (`-diff`
+  or `binary`) hides a non-Markdown file, `gatherSources` checks its HEAD blob for a NUL byte in the first 8,000 bytes
+  (git's own test for binary content) and streams `git diff --text` for the paths that pass, so PI01 and PI03 still
+  scan their added lines; bytes that are not valid UTF-8, or a NUL byte further in, are read as replacement characters,
+  so a planted byte cannot hide the file (clean base-marked files keep passing; Markdown and agent instruction files
+  continue to fail closed with `INJECTION_TEXT_UNSCANNED`). A file with a known non-text extension (`notes.pdf`) is read
+  too, in a budget of its own, when the change's own attribute marks it or the path it was renamed from and the base
+  branch's does not (on git before 2.40, which cannot read the attributes, whenever the base branch does not mark it
+  and its committed copy is text); one too large to read whose first 8,000 bytes hold a NUL byte is left alone. A
+  file whose committed copy could not be read (over a cap of the read, an unsafe path, git could not read it) or that
+  the `git diff --text` failed or did not show is named in `INJECTION_TEXT_UNSCANNED`, and so is a text file (not one
+  with a non-text extension) that a diff from the compare API or PR-number mode hides, so padding the read cannot push
+  a file an attribute hides out unseen. The message is an error, as for an agent file, unless the
+  merge base's own attributes already mark the file (asked of `git check-attr --source=<merge base>`, which needs git
+  2.40 or later) and it was not pushed past the read's shared 200-file or 16 MiB budget, or the diff did not come from
+  local git: then it is a warning. An attribute the pull request adds, or files it adds to pad the read, cannot lower
+  its own check, and a run of the CLI from a subdirectory judges the same files as one from the top.
 - Every git read in `node-io` (CLI and Action: `runGit`, `streamGit`, `runGitBatch` and `runGitWorktree`) now passes
   `-c core.fsmonitor=` so a repository's, worktree's or environment's configured `core.fsmonitor` command does not run
   (`CORE-1291`; `docs/THREAT-MODEL.md` C1, C13, `docs/LIMITS.md` §1).

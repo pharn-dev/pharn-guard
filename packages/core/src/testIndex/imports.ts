@@ -26,8 +26,9 @@ function typeOnlyClause(clause: ts.ImportClause | undefined): boolean {
  * The module specifier a node loads at run time, when it is a string literal: an `import` declaration (a side-effect
  * import included) or an `export … from` declaration that is not type-only, an import-equals declaration of an
  * external module, a call of the identifier `require` with one string literal, or a dynamic import of a string literal
- * that is not the first argument of a `vi.mock`, `vi.doMock`, `jest.mock` or `jest.doMock` call (a mock path does not
- * count). Anything else gives null. Syntax only: nothing is resolved here.
+ * that is not the first argument of a `mockCall` (`vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`,
+ * `jest.unstable_mockModule`, `mock.module` or `<id>.mock.module`; a mock path does not count). Anything else gives
+ * null. Syntax only: nothing is resolved here.
  */
 export function importSpecifier(node: ts.Node): string | null {
   switch (node.kind) {

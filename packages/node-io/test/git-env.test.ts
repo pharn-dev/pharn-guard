@@ -105,6 +105,7 @@ describe("gitEnv: the environment git gets", () => {
   it("drops GIT_DIFF_OPTS and the four pathspec variables in any spelling, keeps every other variable as spelled, and does not change its source", async () => {
     const { gitEnv, GIT_ENV_REMOVED } = await import("../src/io.js");
     expect([...GIT_ENV_REMOVED]).toEqual([
+      "GIT_ATTR_SOURCE",
       "GIT_DIFF_OPTS",
       "GIT_GLOB_PATHSPECS",
       "GIT_ICASE_PATHSPECS",
@@ -112,6 +113,8 @@ describe("gitEnv: the environment git gets", () => {
       "GIT_NOGLOB_PATHSPECS",
     ]);
     const source: NodeJS.ProcessEnv = {
+      GIT_ATTR_SOURCE: "HEAD~1",
+      git_attr_source: "HEAD~1",
       GIT_DIFF_OPTS: "--unified=3",
       git_diff_opts: "--unified=3",
       GIT_GLOB_PATHSPECS: "1",

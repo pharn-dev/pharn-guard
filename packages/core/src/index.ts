@@ -10,7 +10,7 @@ export {
 } from "./acceptLabel.js";
 export { type AgentPrFacts, detectAgentPr, LOGIN_PATTERN } from "./agents.js";
 export { type CheckInput, type CoverageFileInput, check } from "./check.js";
-export { readCoverageChunks, readDiffChunks, readWholeTextChunks } from "./chunkInputs.js";
+export { readBinaryTextChunks, readCoverageChunks, readDiffChunks, readWholeTextChunks } from "./chunkInputs.js";
 export { CODEOWNERS_PATHS } from "./codeowners.js";
 export { ConfigError, type PharnConfig, parseConfig, parseExcludePattern } from "./config.js";
 export { coverageChoiceLine } from "./coverage/detect.js";
@@ -49,7 +49,7 @@ export { type DiffFile, type DiffLinkMode, parseUnifiedDiff } from "./diff/unifi
 export { incidentIdsOf, withFixesMeta } from "./fixes.js";
 export { type ConfigSource, configDiffState, configRepoPath } from "./gateInputs.js";
 export { type DirEntry, type WalkBudget, WalkLimitError, walkGlob } from "./globWalk.js";
-export { selectRenamedTextPaths } from "./injection/scan.js";
+export { selectBinaryInjectionPaths, selectNonTextBinaryPaths, selectRenamedTextPaths } from "./injection/scan.js";
 export { gitDiffArgs, type InputErrorText, type RawInputs, resolveInputs } from "./inputs.js";
 export { failuresAllQuarantined, junitReport, tallyJunit } from "./junit/flaky.js";
 export type { JunitCase } from "./junit/parse.js";
@@ -79,6 +79,7 @@ export { linkModeOf, parseLsTreeLinks, parseLsTreeSizes, parseLsTreeSymlinks } f
 export { type StaleInstructionSources, staleInstructionPaths, staleSettingsPaths } from "./setup/stale.js";
 export { selectPythonSourcePaths } from "./signals/pythonSourceFiles.js";
 export { modifiedTestSourcePaths, pythonNotFoundStopsComparison } from "./signals/testPairs.js";
+export { diffHasJsTsTestFile } from "./signals/tsPathAliases.js";
 export { SOURCE_COPY_LIMITS, selectSourceCopyPaths } from "./sourceCopies.js";
 export { selectSubjectSourcePaths } from "./subjectSources.js";
 export type { SwapTreeRoots } from "./swap/classify.js";

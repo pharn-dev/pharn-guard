@@ -8,8 +8,8 @@ export const BASE_OID = "1".repeat(40);
 export const HEAD_OID = "2".repeat(40);
 export const MERGE_BASE_OID = "3".repeat(40);
 
-/** A file at the merge base: its text, or a symbolic link with the target it names. */
-export type BaseEntry = string | { symlink: string };
+/** A file at the merge base: its text, raw bytes, or a symbolic link with the target it names. */
+export type BaseEntry = string | Buffer | { symlink: string };
 
 export interface FakeBaseOptions {
   /** The files at the merge base, by repo-relative path. */
@@ -48,11 +48,19 @@ function buildTree(files: Record<string, BaseEntry>) {
       }
       dir = next;
     }
-    const bytes = Buffer.from(typeof entry === "string" ? entry : entry.symlink, "utf8");
+    const bytes =
+      typeof entry === "string"
+        ? Buffer.from(entry, "utf8")
+        : Buffer.isBuffer(entry)
+          ? entry
+          : Buffer.from(entry.symlink, "utf8");
     const oid = oidOf("blob", bytes);
     objects.set(oid, { type: "blob", bytes });
     paths.set(path, oid);
-    dir.set(segments.at(-1) as string, { mode: typeof entry === "string" ? "100644" : "120000", oid });
+    dir.set(segments.at(-1) as string, {
+      mode: typeof entry === "string" || Buffer.isBuffer(entry) ? "100644" : "120000",
+      oid,
+    });
   }
   const write = (dir: Dir, prefix: string): string => {
     const parts: Buffer[] = [];
@@ -75,7 +83,8 @@ function buildTree(files: Record<string, BaseEntry>) {
 /**
  * `git` and `gitBatch` doubles over the files at the merge base. `git` answers `rev-parse --verify` (HEAD_OID for
  * `HEAD^{commit}`, BASE_OID for any other revision) and `merge-base` (MERGE_BASE_OID, or a failure); everything else
- * goes to `fallback`. `gitBatch` answers `<MERGE_BASE_OID>:<path>` lookups and object reads; anything else is missing.
+ * goes to `fallback`. `gitBatch` answers `<MERGE_BASE_OID>:<path>` lookups and object reads (by id or by
+ * `<revision>:<path>`); anything else is missing.
  */
 export function fakeConfigGit(options: FakeBaseOptions, fallback: (args: string[]) => Promise<string>) {
   const { objects, paths } = buildTree(options.files);
@@ -107,9 +116,13 @@ export function fakeConfigGit(options: FakeBaseOptions, fallback: (args: string[
       return Buffer.from(out.join(""), "utf8");
     }
     if (args.join(" ") === "cat-file --batch") {
-      const parts = lines.map((oid) => {
+      const parts = lines.map((line) => {
+        // Like git, `--batch` takes `<revision>:<path>` as well as an object id.
+        const at = line.indexOf(":");
+        const tree = at === -1 ? undefined : line.slice(0, at) === MERGE_BASE_OID ? paths : headTree?.paths;
+        const oid = at === -1 ? line : (tree?.get(line.slice(at + 1)) ?? line);
         const object = objects.get(oid);
-        if (object === undefined) return Buffer.from(`${oid} missing\n`, "utf8");
+        if (object === undefined) return Buffer.from(`${line} missing\n`, "utf8");
         return Buffer.concat([
           Buffer.from(`${oid} ${object.type} ${object.bytes.length}\n`, "utf8"),
           object.bytes,

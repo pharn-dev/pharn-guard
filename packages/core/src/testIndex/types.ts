@@ -155,8 +155,9 @@ export const PYTHON_MOCK_CALLEES = [
 ] as const;
 
 /**
- * A `vi.mock`, `vi.doMock`, `jest.mock` or `jest.doMock` call, or one of the Python mock calls (`patch`,
- * `mock.patch`, `unittest.mock.patch`, `mocker.patch`, their `.object` forms and `monkeypatch.setattr`).
+ * A `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule` or `mock.module`
+ * call, or one of the Python mock calls (`patch`, `mock.patch`, `unittest.mock.patch`, `mocker.patch`, their `.object`
+ * forms and `monkeypatch.setattr`).
  */
 export interface TestModuleMock {
   callee:
@@ -164,6 +165,9 @@ export interface TestModuleMock {
     | "vi.doMock"
     | "jest.mock"
     | "jest.doMock"
+    | "jest.setMock"
+    | "jest.unstable_mockModule"
+    | "mock.module"
     | "patch"
     | "mock.patch"
     | "unittest.mock.patch"
@@ -173,7 +177,10 @@ export interface TestModuleMock {
     | "unittest.mock.patch.object"
     | "mocker.patch.object"
     | "monkeypatch.setattr";
-  /** The module specifier when it is a string literal (or a dynamic import of one), else `null`. For the Python forms, the patch target. */
+  /**
+   * The module specifier when it is a string literal (or a dynamic import or a `resolve` call on `require` of one),
+   * else `null`. For the Python forms, the patch target.
+   */
   specifier: string | null;
   line: number;
 }

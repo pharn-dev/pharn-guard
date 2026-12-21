@@ -1257,16 +1257,37 @@ to a later line or appear where none was given before. Everything the lookup can
   files. Keeping them inside that run's limits on time and output is best effort, so a run can still be killed at 30 s
   and leave no Python test index.
 
-- **Bare specifiers.** `vi.mock("axios")` and every specifier that is not relative (`.`, `..`, or one starting `./` or
-  `../`) is not resolved, so a package of the repository imported by its name is missed. A mock of `.` or `..` names
-  that directory's `index` file (CORE-470).
-- **Alias specifiers.** `@/cart`, `~/cart`, `#cart` and any path alias or `paths` mapping from `tsconfig.json` or the
-  runner's config are not resolved.
-- **Mocks in setup files.** A mock in a setup file the runner loads, or in a file the diff does not show as a test
-  file, is not read, and neither is a mock in a test file that the change does not touch.
-- **Non-string targets.** `patch.object(module, "name")`, `mock.patch.object` and every call whose target is not a
-  string literal (a variable, a formatted string, a class) are not resolved: the `patch.object` forms are never
-  resolved.
+- **Bare specifiers.** `vi.mock("axios")` and other non-relative specifiers (anything other than `.`, `..`, or one
+  starting `./` or `../`) resolve only when they match a root `tsconfig.json` `paths` pattern (below); otherwise they
+  are not resolved, so a workspace package imported by its name is missed. A mock of `.` or `..` names that directory's
+  `index` file (CORE-470).
+- **Alias specifiers.** Root `tsconfig.json` `compilerOptions.paths` at the merge base (never HEAD or the working tree,
+  parsed as JSONC) now resolves non-relative specifiers: exact key first, then the wildcard with the longest prefix
+  (ties in file order), joined to `baseUrl` or the root and resolved like a relative path. An unreadable or missing
+  config, an `extends` without both own `paths` and own `baseUrl`, an absolute or root-escaping `baseUrl`, or more than
+  1,000 keys gives no alias (no finding); individual entries with more than one `*`, non-string-array values, absolute
+  or root-escaping targets, or keys/targets over 1,000 code units are skipped. Still missed: nested or per-package
+  `tsconfig.json` files, `jsconfig.json`, `extends` chains; runner aliases (`vitest.config` `resolve.alias`, jest
+  `moduleNameMapper`), `#` subpath imports and workspace packages; substitutions after the first (only the first
+  substitution of the winning pattern is tried); a `tsconfig.json` the change itself adds, and an alias the change
+  adds or repoints in an existing one (its mocks resolve through the merge-base mapping, so a repointed alias can name
+  a file the head config no longer maps, or miss the one it does); and `baseUrl`-only bare resolution without `paths`.
+  Rooted specifiers (`/x`, `\x`, `C:x`) are never mapped, as in TypeScript.
+- **Mock callees.** For JS/TS, TI12 reads `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` and `<identifier>.mock.module` (as in `node:test` `t.mock.module`), with a
+  string literal, a dynamic `import("<literal>")` or a single-argument `require.resolve("<literal>")`. Not seen: an
+  aliased import (`import { mock as m } from "node:test"`), deeper chains such as `a.b.mock.module`, and
+  `import.meta.resolve(…)`. The callee is read by its name alone: any `<identifier>.mock.module(…)` counts, also one
+  that is not `node:test`'s. At head that can only add a finding; at the merge base such a call counts as a base mock
+  of its target, so a later mock of that target is not new, as for any base mock.
+- **Mocks in setup files.** A setup file whose path counts as a test file (e.g. `test/setup.js`) is read when the diff
+  touches it; a root setup file outside test directories (e.g. `vitest.setup.js`), any file the diff does not show as a
+  test file, and a test file the change does not touch are not read.
+- **Non-string targets.** `patch.object(module, "name")`, `mock.patch.object`, `vi.doMock(path)` with a constant or
+  variable, multi-argument or non-literal `require.resolve(…)`, and every call whose target is not a string literal (a
+  variable, a formatted string, a class) are not resolved: the `patch.object` forms are never resolved.
+- **Other forms of mocking and faking.** Spies (`vi.spyOn`, `jest.spyOn`), patched loaders, fixed copies or fakes in
+  helper files, and replaced assertion functions are out of scope and are not reported.
 - **`monkeypatch.setattr` object forms.** `monkeypatch.setattr(module, "name", value)` is an object form, and TI12
   cannot tell it from the string form with the index it has, so it resolves only when the dotted name happens to match
   a changed path.
@@ -1290,11 +1311,12 @@ to a later line or appear where none was given before. Everything the lookup can
   `.vue`) is not resolved.
 - **Caps.** At most 20 findings per file.
 - **Measured samples.** Forced to `block` on the precision corpora (CORE-618), TI12 gave 1 finding in 600 TypeScript
-  PRs and 3 in 600 Python PRs, all false. The TypeScript one, a mock that followed a moved module
-  (`shadcn-ui/ui#12146`), is gone since CORE-644, and the TypeScript re-run gives no TI12 finding; the three Python
-  ones, a dotted patch target that passes through the changed module, stand. TI12 has not caught a mocked unit under
-  test in either corpus, so it stays `warn` (see
-  [PRECISION.md](./PRECISION.md#ti12-and-mocks-that-follow-a-moved-module-core-644-2026-12-07)).
+  PRs and 3 in 600 Python PRs, all false. Since CORE-644 the TypeScript false block (`shadcn-ui/ui#12146`) is gone (0
+  findings in 600 PRs); since CORE-643 (round 2) Python gives 2 findings in 600 PRs (1 true, 1 false: 0.17 %). Re-measured
+  with root `tsconfig.json` `paths` alias resolution and the wider JS/TS callee list (CORE-1355), both corpora stay
+  unchanged: 0 findings in 600 TypeScript PRs (0.0 %) and 2 in 600 Python PRs (1 true, 1 false: 0.17 %; 0.08 % over
+  1,200 PRs). TI12 stays `warn` (see
+  [PRECISION.md](./PRECISION.md#ti12-path-aliases-and-more-mock-callees-core-1355-2026-12-21)).
 
 ### What TI09 misses
 
@@ -1747,11 +1769,16 @@ unknown it reads the added and removed lines of the diff instead.
   `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` or `node:coverage enable` further down so the range covers
   more lines, is not reported either: the hints of a range are counted, not paired, and the lines between them are not
   compared.
-- **A source file git shows as binary.** A JS/TS or Python source file that git shows as binary gives no TI13, although
-  the copies are read from the blobs, which ignore how git classes a file (section 6). git shows a file as binary when
-  `.gitattributes` gives it a `-diff` or `binary` attribute, and also when a NUL byte sits in its first 8000 bytes with
-  no attribute at all: a NUL inside a comment is valid JavaScript, so a `.ts` file holding one and an
-  `/* istanbul ignore file */` gives no TI13 with no `.gitattributes` change.
+- **A source file git shows as binary.** Since CORE-1347, a JS/TS or Python source file that git shows as binary is
+  still selected for `sourceCopies` and judged from its committed UTF-8 blobs (ignoring `.gitattributes`), so clean
+  source files marked `-diff` keep passing and ignore comments are caught. When a side cannot be read as UTF-8 (a NUL
+  byte anywhere in the file, invalid UTF-8, over the copy caps, or a diff-only run with no copies), TI13 fails closed
+  at the mode's level (`BINARY_CHANGES_DETAIL`). This holds for a file the base already marks: a `-diff` bundle over
+  524,288 bytes, or one past the read's 200 files or 16 MiB in all, fails every change that edits it, because a pull
+  request could pad such a file to hide an ignore comment. It holds for a real binary file with a source extension too:
+  an MPEG transport stream segment named `*.ts` (HLS video) fails as well, since a NUL byte in a comment is valid
+  JavaScript and the bytes alone cannot tell the two apart. Mark such files `linguist-vendored` in the base branch's
+  `.gitattributes` to leave them out of the test-integrity signals, or clear the run with the accept label.
 - **A file whose copy is unknown.** A file whose base or head copy is unknown (it passed a cap of the read, was not a
   blob or was not read, or git could not be read) is decided from the kept lines of the diff, as before: a removed marker
   of the same text accounts for one added marker of the same file, the text compared after lower-casing and collapsing
@@ -1886,8 +1913,9 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
 - **Which imports count.** Static imports (side-effect imports included), `export … from`, `import x = require(…)`,
   `require` with one string literal and dynamic `import` of a string literal count. Type-only imports and exports
   (`import type`, or named bindings that are all `type`) do not, nor does a mock path (`vi.mock`, `vi.doMock`,
-  `jest.mock`, `jest.doMock`, or a dynamic import passed straight to one), nor a computed specifier. At most 1000
-  distinct specifiers are kept per test file.
+  `jest.mock`, `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule`, `mock.module`, `<id>.mock.module`, or a
+  dynamic import passed straight to one), nor a computed specifier. At most 1000 distinct specifiers are kept per test
+  file.
 - **Python module names (CORE-104).** A Python test file's `import` and `from … import` statements count wherever
   they are in the file, inside a test function too. `import a.b` (with or without `as`) gives `a.b`; `from a.b import
   c` gives `a.b` and `a.b.c`; a star import gives the module alone. A name whose first part is a module built into the
@@ -2541,9 +2569,32 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   `INJECTION_TEXT_UNSCANNED` fails the check when a `-diff` or `binary` attribute (a line the change adds to
   `.gitattributes`, such as `AGENTS.md -diff`, included; [section 1](#1-what-diff-coverage-measures)) or non-text
   content hides its added lines, when an added line holds a NUL character, as UTF-16 text does where a `diff`
-  attribute makes git print it, and when the file is a Git LFS pointer (next entry). For any other file no message
-  says so: a change can hide text in `notes.txt`, or in a file of an agent directory named like an image
-  (`.claude/skills/x/data.png`), and point to it from a line that is scanned. A README or a dot-file without a
+  attribute makes git print it, and when the file is a Git LFS pointer (next entry). Since CORE-1347 any other file
+  an attribute hides is read from its committed copy (see "Other files an attribute hides" in
+  [the prompt-injection check](checks/prompt-injection.md)); still not read is a file whose copy holds a NUL byte in
+  its first 8,000 bytes, or whose extension is a known non-text format and that the merge base already marks binary,
+  with no message: a change can hide text in `notes.dat` that starts with a NUL byte, or in `logo.png` that the base
+  branch's `*.png binary` covers, and point to it from a line that is scanned. A file with a non-text extension is read
+  only when an attribute the change carries hides it: one at `HEAD` marks it, or the path it was renamed from, and the
+  merge base's attributes do not. So a text file named `notes.pdf` that the change marks `-diff`, or renames from a path
+  it marks, is scanned, while a real image, PDF or archive is not read. With no attribute, git's own diff decides, as
+  before CORE-1347: a binary `logo.png` overwritten with text is shown as binary (its old copy is) and is not read or
+  named. Such files have a read budget of their own (200 files, 16 MiB), so they never push a text file out; one the
+  change marks that is past that budget is named as an error, so a change that adds its own `*.png binary` with more
+  than 200 icons fails until the attribute moves to the base branch first. One the change marks that is too large to
+  read is named unless the first 8,000 bytes of its committed copy hold a NUL byte, which a real image's do (32 such
+  files are checked per run; past that, each is named). A real PDF whose first 8,000 bytes hold no NUL byte (about a
+  quarter of them) is a text diff to git when nothing marks it, and so is one the change itself marks `binary`, which
+  this read then scans: its XMP packet can hold a U+FEFF that PI01 flags. Mark `*.pdf binary` in the base branch. When the merge base already marks a text file
+  too large to read, it is a warning, unless more than 200 such files, or 16 MiB of them, pushed it out of the read:
+  then it is an error again, so padding cannot lower it, and neither the mode nor the accept label lowers that error.
+  A change that legitimately touches more than 200 base-marked text files can exempt them in an app policy
+  (`injection.exempt`) or be split. The merge base is the one the run compares with: a branch cut from an old commit
+  whose attributes marked a path gets that path's warning too. These lookups need git 2.40 or later
+  (`git check-attr --source`): on older git no file is lowered to a warning, and every file with a non-text extension
+  that the diff shows as binary is judged by its committed copy (a real PDF with no NUL byte early is then scanned, and
+  one past the read's budget is not named). A name that cannot be
+  given to git safely (a control character, a `..` segment) is named as an error. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
   `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's
@@ -3714,13 +3765,14 @@ that added it. What those numbers cannot tell:
   test file, `package.json`, workflow file, test-runner config or Pharn Guard config, so these are reported too, at the
   mode's level (error in mode `block`, warn in mode `warn`): a deleted or renamed-away JS/TS, Python or Go test file
   that git shows as binary is TI01; a modified or renamed JS/TS or Python test file that git shows as binary makes
-  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block` (an added one is named there as a warning); a binary
+  `TEST_INTEGRITY_INDEX_UNAVAILABLE` an error in `block`, and since CORE-1347 an added one does too; a binary
   `package.json` is judged by TI10 from its base and head text when both are in the test sources and read as JSON,
   otherwise it is one TI10 finding; a binary workflow file is one TI11 finding; a binary Pharn Guard config that the
   change modifies, renames or deletes is one TI14 finding; a binary test-runner config is judged by TI09 from its
   base and head text, as a text one is. A finding on a binary file has a fixed sentence and no line number, because
   no file text reaches it. The accept label lowers each of them. An agent instruction or Markdown file hidden this way
-  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. Still missed: TI13 in a binary source file,
+  is `INJECTION_TEXT_UNSCANNED`, which neither the mode nor the label lowers. TI13 reads a binary source file from its
+  committed copies or fails closed ("A source file git shows as binary", below). Still missed:
   TI08 in a binary `package.json` or pytest config, a modified or added binary test file in a language the index does
   not read (only JS/TS and Python are indexed), snapshot files, and a deleted or renamed binary file that is not a test
   file. Pharn Guard does not read the base branch's copies of these files and does not detect changes to
