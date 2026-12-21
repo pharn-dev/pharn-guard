@@ -34,6 +34,7 @@ import {
   readDiscoveredCoverage,
   readPolicyFile,
   readSwapReport,
+  readTaskContractFile,
   runRevisions,
 } from "@pharn-guard/node-io";
 import { commitProbe, fallbackLine, findDefaultBase, noDefaultBaseMessage } from "./defaultBase.js";
@@ -127,6 +128,7 @@ Options:
   --junit <file|glob>  JUnit XML to report in the Flaky section, relative to where you run the CLI (repeatable)
   --quarantine-file <path>  A JSON array of test ids to treat as quarantined in the JUnit results
   --swap-report <path>  The swap check result pharn-guard test --swap-check wrote, read into the report's swapCheck
+  --task-contract <path>  A task contract (JSON) the change was built for, named in the report's spec; nothing is checked against it yet
   -h, --help           Show this help
   -v, --version        Show the version
 
@@ -220,6 +222,7 @@ function parseOptions(argv: string[]) {
       junit: { type: "string", multiple: true },
       "quarantine-file": { type: "string" },
       "swap-report": { type: "string" },
+      "task-contract": { type: "string" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -281,6 +284,11 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   if (values["swap-report"]?.trim() === "") {
     throw new ConfigError(
       "--swap-report must not be empty: name the file pharn-guard test --swap-check wrote, or leave --swap-report out",
+    );
+  }
+  if (values["task-contract"]?.trim() === "") {
+    throw new ConfigError(
+      "--task-contract must not be empty: name the task contract file, or leave --task-contract out",
     );
   }
   // Without the flag, "no coverage file" may be answered by the config, so it is not an error yet.
@@ -472,6 +480,13 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   const swapReport = values["swap-report"];
   const swapCheck =
     swapReport === undefined ? undefined : await readSwapReport(deps, { baseDir: deps.cwd, path: swapReport });
+  // The task contract the caller names, never one looked for in the repository: a file that cannot be used is a
+  // TASK_CONTRACT_UNUSABLE warning, never an exit 2. The CLI asks pharn.dev for nothing.
+  const contractPath = values["task-contract"];
+  const taskContract =
+    contractPath === undefined
+      ? undefined
+      : await readTaskContractFile(deps, { baseDir: deps.cwd, path: contractPath });
 
   const input: CheckInput = {
     version: VERSION,
@@ -513,6 +528,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
     // A quarantine list applies only to JUnit results.
     quarantine,
     swapCheck,
+    taskContract,
   };
   const report = check(input);
 
