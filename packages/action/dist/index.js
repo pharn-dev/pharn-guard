@@ -48363,6 +48363,9 @@ function matchSingleAssertArg(arg) {
 }
 
 // ../core/src/testIndex/walk.ts
+function hasDeclareModifier(node) {
+  return ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword) ?? false);
+}
 function extend(trail, guard, name, filter = null) {
   const up = trail?.functions ?? null;
   const filters = trail?.filters ?? null;
@@ -48480,7 +48483,8 @@ function walkTestFile(sourceFile, aliases) {
       inTry: false,
       inFalseIf: false,
       isCallback: false,
-      trail: null
+      trail: null,
+      ambient: false
     }
   ];
   const runnerNames = createRunnerNameCollector();
@@ -48514,7 +48518,9 @@ function walkTestFile(sourceFile, aliases) {
         break;
       case ts.SyntaxKind.VariableDeclarationList:
       case ts.SyntaxKind.FunctionDeclaration:
-        declarationStarts.push(node.getStart(sourceFile));
+        if (!entry.ambient && !hasDeclareModifier(node) && !(ts.isFunctionDeclaration(node) && node.body === void 0)) {
+          declarationStarts.push(node.getStart(sourceFile));
+        }
         break;
       case ts.SyntaxKind.ReturnStatement:
         if (fn !== null) fn.firstReturnEnd = Math.min(fn.firstReturnEnd, node.end);
@@ -48677,11 +48683,13 @@ function walkTestFile(sourceFile, aliases) {
     ts.forEachChild(node, (child) => {
       children.push(child);
     });
+    const ambient = entry.ambient || hasDeclareModifier(node);
     for (let i = children.length - 1; i >= 0; i--) {
       const child = children[i];
       const isCallback = child === callback;
       stack.push({
         node: child,
+        ambient,
         depth: depth + 1,
         owner: isCallback ? created : owner,
         fn,

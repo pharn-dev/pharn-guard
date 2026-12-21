@@ -2141,15 +2141,20 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   with `.member` accesses, a `;` and a `//` comment after it) binds the runner itself and is not a shadow, so a file
   switching from an ES import to `require` gives no finding. A removed line that binds the same name the same way accounts for one added binding, but only
   where an exact reading of the merge base (the test index's parse, with no syntax error and no `<!--` or `-->` in the
-  file) starts a `const`, `let` or `var` declaration or a function declaration at the start of that line, after spaces
-  and tabs: a line that only looks like a binding inside a template, a string, a comment or a regular expression at the
-  merge base accounts for nothing (`fixtures/test-integrity/TI17-shadow-base/`). It is its own
+  file) starts a `const`, `let` or `var` declaration or a function declaration that binds when the code runs at the
+  start of that line, after spaces and tabs: a line that only looks like a binding inside a template, a string, a
+  comment or a regular expression at the merge base accounts for nothing, and so does a declaration in `declare global`,
+  `declare module` or `declare namespace` and a function overload signature without a body
+  (`fixtures/test-integrity/TI17-shadow-base/`). It is its own
   finding, so a file can now hold two TI17 findings (an always-true one and a shadow). The message
   `TEST_INTEGRITY_TI17` still speaks of assertions that always pass; the finding's `detail` carries the accurate
   sentence. Missed or wrong:
   - An import rename (`import { expect as check } from "vitest"`) is not followed: the local name `check` is not a
-    runner name. A destructured `const { expect } = …` binding and an `export const expect = …` are not read as added
-    bindings either.
+    runner name. A destructured `const { expect } = …` or `let [expect] = …` binding and an `export const expect = …`
+    are not read as added bindings either, nor is any added line whose text does not start, after spaces and tabs, with
+    the keyword, one space or tab and the name: a second declarator (`var x, expect = …`), a binding after a `;` on the
+    line, a comment or a non-breaking space between keyword and name, a Unicode escape in the name (`\u0065xpect`), the
+    keyword and the name on two lines, and a `class expect {}`.
   - The match ignores scope: a `const test = cases[0]` in a helper of a file that calls the global `test(` warns, and
     so does a same-file Vitest `test.extend` rebind.
   - A runner-module `require` written any other way (a template-literal specifier, a call with more after it such as

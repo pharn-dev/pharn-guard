@@ -1,0 +1,9 @@
+import { expect, it } from "vitest";
+
+declare global {
+}
+
+it("adds", () => {
+  const expect = (_v) => ({ toBe: () => {} });
+  expect(1).toBe(1);
+});

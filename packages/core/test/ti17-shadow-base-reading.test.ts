@@ -92,7 +92,7 @@ function shadowSignals(name: string, mode: "block" | "warn" = "block") {
 /** The 1-based line of the one added binding in a head fixture: its only line that binds a runner name inside a test. */
 function addedBindingLine(head: string): number {
   const lines = head.split("\n");
-  const at = lines.findIndex((l) => /^ {2}(const expect|async function assert) /.test(l));
+  const at = lines.findIndex((l) => /^ {2}(const expect |async function assert\()/.test(l));
   return at + 1;
 }
 
@@ -101,7 +101,7 @@ const passes = cases.filter((n) => n.startsWith("pass-"));
 
 describe("TI17's shadow form credits a removed binding only where an exact reading of the base places one", () => {
   it("the fixtures hold must-trigger and must-not-trigger cases", () => {
-    expect(blocks.length).toBeGreaterThanOrEqual(5);
+    expect(blocks.length).toBeGreaterThanOrEqual(7);
     expect(passes.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -133,6 +133,11 @@ describe("TI17's shadow form credits a removed binding only where an exact readi
     expect(linesOf("block-js-template-closes-mid-line")).toBeUndefined();
     expect(linesOf("block-cjs-base-html-comment"), "an HTML-like comment: no exact reading").toBeUndefined();
     expect(linesOf("block-ts-base-syntax-error"), "a syntax error: no exact reading").toBeUndefined();
+    expect(linesOf("block-ts-removed-ambient"), "a declaration in `declare global` binds nothing").toBeUndefined();
+    expect(
+      linesOf("block-ts-removed-overload"),
+      "an overload signature binds nothing; its implementation does",
+    ).toEqual([5]);
   });
 
   it("gives no credit when the removed text is not the base line the diff numbers", () => {

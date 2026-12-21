@@ -658,7 +658,7 @@ and the tests cite them.
     the kept added and removed lines: no new read, parse or input, at most one more finding per file with a fixed
     sentence. A removed binding accounts for an added one only where that parse of the merge base, read exactly (no
     syntax error, no `<!--` or `-->` in the file, the removed text equal to the base line the diff numbers), starts a
-    declaration at the start of the line, so a pull request cannot delete a look-alike line inside a template, a string,
+    declaration that binds when the code runs (not an ambient one or an overload signature) at the start of the line, so a pull request cannot delete a look-alike line inside a template, a string,
     a comment or a regular expression to excuse a real binding it adds elsewhere in the file
     (`ti17-shadow-base-reading.test.ts`); a base with no exact reading gives no credit, so the error is toward reporting.
 45. **An older build skips the policy keys it does not know.** (A6) The app serves one policy to every pinned version of
