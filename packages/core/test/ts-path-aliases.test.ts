@@ -107,6 +107,10 @@ describe("aliasPath", () => {
     expect(aliasPath(".", parsed)).toBeNull();
     expect(aliasPath("..", parsed)).toBeNull();
     expect(aliasPath("", parsed)).toBeNull();
+    // Rooted specifiers are paths, never mapped through `paths` (as in TypeScript), even by a catch-all `*`.
+    expect(aliasPath("/lib/calc", parsed)).toBeNull();
+    expect(aliasPath("\\lib\\calc", parsed)).toBeNull();
+    expect(aliasPath("C:/lib/calc", parsed)).toBeNull();
     expect(aliasPath("calc", parsed)).toEqual({ path: "lib/calc.ts", directory: false });
     expect(aliasPath("other", parsed)).toEqual({ path: "src/other", directory: false });
   });
@@ -174,7 +178,7 @@ describe("aliasPath", () => {
     expect(aliasPath("@shared/util", parsed)).toEqual({ path: "src/shared/util", directory: false });
   });
 
-  it("matches radix-trie results identically to linear wildcard scan across split prefixes and suffixes", () => {
+  it("matches the indexed lookup identically to linear wildcard scan across split prefixes and suffixes", () => {
     const parsed = parseTsPathAliases(
       JSON.stringify({
         compilerOptions: {
@@ -206,6 +210,28 @@ describe("aliasPath", () => {
       "@/abc.ts",
     ]) {
       expect(aliasPath(spec, parsed), spec).toEqual(aliasPath(spec, linearOnly));
+    }
+  });
+
+  it("matches the linear scan on seeded random patterns with shared, nested and overlapping prefixes and suffixes", () => {
+    // A fixed linear congruential sequence over a two-letter alphabet, so prefixes and suffixes collide often.
+    let seed = 1355;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const word = (max: number) => Array.from({ length: next(max + 1) }, () => (next(2) === 0 ? "a" : "b")).join("");
+    for (let round = 0; round < 50; round++) {
+      const paths: Record<string, string[]> = {};
+      for (let i = 0; i < 12; i++) paths[`${word(4)}*${word(4)}`] = [`./t${round}-${i}/*`];
+      if (next(3) === 0) paths[word(5)] = [`./exact${round}`];
+      const parsed = parseTsPathAliases(JSON.stringify({ compilerOptions: { paths } }));
+      if (parsed === null) continue;
+      const linearOnly = { baseDir: parsed.baseDir, exact: parsed.exact, wildcards: parsed.wildcards };
+      for (let j = 0; j < 40; j++) {
+        const spec = word(9);
+        expect(aliasPath(spec, parsed), `${JSON.stringify(paths)} ${spec}`).toEqual(aliasPath(spec, linearOnly));
+      }
     }
   });
 });

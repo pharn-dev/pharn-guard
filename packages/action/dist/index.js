@@ -45619,17 +45619,17 @@ function reverseString(text) {
   for (let i = text.length - 1; i >= 0; i--) out += text[i];
   return out;
 }
-function radixInsert(root, key, merge2) {
-  let node = root;
+function radixInsert(trie, key) {
+  const newNode = () => ({ id: trie.size++, edges: /* @__PURE__ */ new Map() });
+  let node = trie.root;
   let pos = 0;
   while (pos < key.length) {
     const code2 = key.charCodeAt(pos);
     const edge = node.edges.get(code2);
     if (edge === void 0) {
-      const child = { edges: /* @__PURE__ */ new Map() };
+      const child = newNode();
       node.edges.set(code2, { label: key.slice(pos), node: child });
-      node = child;
-      break;
+      return child.id;
     }
     const label = edge.label;
     const limit = Math.min(label.length, key.length - pos);
@@ -45640,85 +45640,61 @@ function radixInsert(root, key, merge2) {
       pos += common;
       continue;
     }
-    const mid = { edges: /* @__PURE__ */ new Map() };
+    const mid = newNode();
     mid.edges.set(label.charCodeAt(common), { label: label.slice(common), node: edge.node });
     edge.label = label.slice(0, common);
     edge.node = mid;
-    node = mid;
     pos += common;
-    if (pos < key.length) {
-      const leaf = { edges: /* @__PURE__ */ new Map() };
-      mid.edges.set(key.charCodeAt(pos), { label: key.slice(pos), node: leaf });
-      node = leaf;
-      break;
-    }
+    if (pos === key.length) return mid.id;
+    const leaf = newNode();
+    mid.edges.set(key.charCodeAt(pos), { label: key.slice(pos), node: leaf });
+    return leaf.id;
   }
-  node.value = merge2(node.value);
+  return node.id;
 }
-function buildPrefixTrie(entries) {
-  const root = { edges: /* @__PURE__ */ new Map() };
-  for (const entry of entries) {
-    radixInsert(root, entry.prefix, (existing) => {
-      const bucket = existing ?? {};
-      if (entry.suffix === "") {
-        if (bucket.empty === void 0 || entry.order < bucket.empty.order) bucket.empty = entry;
-      } else {
-        if (bucket.suffixes === void 0) bucket.suffixes = { edges: /* @__PURE__ */ new Map() };
-        radixInsert(
-          bucket.suffixes,
-          reverseString(entry.suffix),
-          (prev) => prev === void 0 || entry.order < prev.order ? entry : prev
-        );
-      }
-      return bucket;
-    });
-  }
-  return root;
-}
-function matchSuffix(specifier, prefixLen, bucket) {
-  let best = bucket.empty;
-  const suffixes = bucket.suffixes;
-  if (suffixes === void 0) return best;
-  const maxLen = specifier.length - prefixLen;
-  let node = suffixes;
-  let matchedLen = 0;
-  while (matchedLen < maxLen) {
-    const edge = node.edges.get(specifier.charCodeAt(specifier.length - 1 - matchedLen));
+function radixWalk(trie, text, fromEnd) {
+  const at = (offset) => text.charCodeAt(fromEnd ? text.length - 1 - offset : offset);
+  const seen = [trie.root.id];
+  let node = trie.root;
+  let pos = 0;
+  while (pos < text.length) {
+    const edge = node.edges.get(at(pos));
     if (edge === void 0) break;
     const label = edge.label;
-    if (matchedLen + label.length > maxLen) break;
-    let ok = true;
-    for (let i = 1; i < label.length; i++) {
-      if (specifier.charCodeAt(specifier.length - 1 - matchedLen - i) !== label.charCodeAt(i)) {
-        ok = false;
-        break;
-      }
-    }
-    if (!ok) break;
-    matchedLen += label.length;
+    if (pos + label.length > text.length) break;
+    let i = 1;
+    while (i < label.length && label.charCodeAt(i) === at(pos + i)) i++;
+    if (i < label.length) break;
+    pos += label.length;
     node = edge.node;
-    if (node.value !== void 0 && (best === void 0 || node.value.order < best.order)) {
-      best = node.value;
-    }
+    seen.push(node.id);
   }
-  return best;
+  return seen;
 }
-function matchWildcardTrie(specifier, root) {
-  const hits = [];
-  let node = root;
-  let pos = 0;
-  if (node.value !== void 0) hits.push({ bucket: node.value, prefixLen: 0 });
-  while (pos < specifier.length) {
-    const edge = node.edges.get(specifier.charCodeAt(pos));
-    if (edge === void 0 || !specifier.startsWith(edge.label, pos)) break;
-    pos += edge.label.length;
-    node = edge.node;
-    if (node.value !== void 0) hits.push({ bucket: node.value, prefixLen: pos });
+function buildWildcardIndex(sorted) {
+  const prefixes = { root: { id: 0, edges: /* @__PURE__ */ new Map() }, size: 1 };
+  const suffixes = { root: { id: 0, edges: /* @__PURE__ */ new Map() }, size: 1 };
+  const byPrefix = /* @__PURE__ */ new Map();
+  for (const entry of sorted) {
+    const pattern = {
+      prefixNode: radixInsert(prefixes, entry.prefix),
+      suffixNode: radixInsert(suffixes, reverseString(entry.suffix)),
+      length: entry.prefix.length + entry.suffix.length,
+      entry
+    };
+    const group = byPrefix.get(pattern.prefixNode);
+    if (group === void 0) byPrefix.set(pattern.prefixNode, [pattern]);
+    else group.push(pattern);
   }
-  for (let i = hits.length - 1; i >= 0; i--) {
-    const hit = hits[i];
-    const found2 = matchSuffix(specifier, hit.prefixLen, hit.bucket);
-    if (found2 !== void 0) return found2;
+  return { prefixes, suffixes, byPrefix };
+}
+function matchWildcardIndex(specifier, index) {
+  const prefixes = radixWalk(index.prefixes, specifier, false);
+  const suffixes = new Set(radixWalk(index.suffixes, specifier, true));
+  for (let i = prefixes.length - 1; i >= 0; i--) {
+    for (const pattern of index.byPrefix.get(prefixes[i]) ?? []) {
+      if (pattern.length <= specifier.length && suffixes.has(pattern.suffixNode)) return pattern.entry;
+    }
   }
   return void 0;
 }
@@ -45757,7 +45733,8 @@ function parseTsPathAliases(text) {
     if (target.length > MAX_PATTERN_CHARS || isAbsolutePath2(target)) continue;
     const targetStar = target.indexOf("*");
     if (targetStar !== -1 && target.indexOf("*", targetStar + 1) !== -1) continue;
-    if (joinRepoPath(baseDir, targetStar === -1 ? target : target.replace("*", "")) === null) continue;
+    const unstarred = targetStar === -1 ? target : target.slice(0, targetStar) + target.slice(targetStar + 1);
+    if (joinRepoPath(baseDir, unstarred) === null) continue;
     if (patternStar === -1) {
       exact.set(pattern, target);
     } else {
@@ -45770,14 +45747,13 @@ function parseTsPathAliases(text) {
     }
   }
   if (exact.size === 0 && entries.length === 0) return null;
-  const prefixTrie = entries.length === 0 ? void 0 : buildPrefixTrie(entries);
   entries.sort((a, b) => b.prefix.length - a.prefix.length || a.order - b.order);
   const wildcards = entries.map(({ prefix, suffix, target }) => ({ prefix, suffix, target }));
   return {
     baseDir,
     exact,
     wildcards,
-    ...prefixTrie === void 0 ? {} : { prefixTrie },
+    ...wildcards.length === 0 ? {} : { index: buildWildcardIndex(wildcards) },
     cache: /* @__PURE__ */ new Map()
   };
 }
@@ -45785,8 +45761,8 @@ function resolveAliasUncached(specifier, aliases) {
   let substituted = aliases.exact.get(specifier);
   if (substituted === void 0 && aliases.wildcards.length > 0) {
     let matchedEntry;
-    if (aliases.prefixTrie !== void 0) {
-      matchedEntry = matchWildcardTrie(specifier, aliases.prefixTrie);
+    if (aliases.index !== void 0) {
+      matchedEntry = matchWildcardIndex(specifier, aliases.index);
     } else {
       for (const entry of aliases.wildcards) {
         if (specifier.length >= entry.prefix.length + entry.suffix.length && specifier.startsWith(entry.prefix) && specifier.endsWith(entry.suffix)) {
@@ -45810,7 +45786,7 @@ function resolveAliasUncached(specifier, aliases) {
   return { path, directory: last === "" || last === "." || last === ".." };
 }
 function aliasPath(specifier, aliases) {
-  if (specifier === "" || isRelativeSpecifier(specifier)) return null;
+  if (specifier === "" || isRelativeSpecifier(specifier) || isAbsolutePath2(specifier)) return null;
   const cache = aliases.cache;
   if (cache !== void 0) {
     const cached = cache.get(specifier);

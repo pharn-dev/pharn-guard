@@ -19,19 +19,39 @@ interface WildcardEntry {
   order: number;
 }
 
-interface RadixEdge<V> {
+interface RadixEdge {
   label: string;
-  node: RadixNode<V>;
+  node: RadixNode;
 }
 
-interface RadixNode<V> {
-  value?: V;
-  edges: Map<number, RadixEdge<V>>;
+/** A node of a compressed trie; `id` is its index among the trie's nodes. */
+interface RadixNode {
+  id: number;
+  edges: Map<number, RadixEdge>;
 }
 
-interface PrefixBucket {
-  empty?: WildcardEntry;
-  suffixes?: RadixNode<WildcardEntry>;
+interface RadixTrie {
+  root: RadixNode;
+  size: number;
+}
+
+/** A wildcard pattern by the trie nodes its prefix and its reversed suffix end at. */
+interface IndexedWildcard {
+  prefixNode: number;
+  suffixNode: number;
+  /** The prefix and suffix lengths together: the shortest specifier the pattern can match. */
+  length: number;
+  entry: { prefix: string; suffix: string; target: string };
+}
+
+/**
+ * `wildcards` indexed for lookup: a trie of the prefixes, a trie of the reversed suffixes, and the patterns grouped by
+ * the node their prefix ends at, each group in file order.
+ */
+interface WildcardIndex {
+  prefixes: RadixTrie;
+  suffixes: RadixTrie;
+  byPrefix: Map<number, IndexedWildcard[]>;
 }
 
 /**
@@ -44,8 +64,13 @@ export interface TsPathAliases {
   baseDir: string;
   exact: Map<string, string>;
   wildcards: Array<{ prefix: string; suffix: string; target: string }>;
-  /** Compressed prefix trie indexing `wildcards` for O(specifier.length) matching. */
-  prefixTrie?: RadixNode<PrefixBucket>;
+  /**
+   * The index of `wildcards` that `aliasPath` uses: one walk from each end of the specifier, at most
+   * `MAX_PATTERN_CHARS` code units each, then a constant-time check of each pattern whose prefix starts the specifier,
+   * whatever prefixes and suffixes the patterns share. Without it, `wildcards` is scanned with `startsWith` and
+   * `endsWith`.
+   */
+  index?: WildcardIndex;
   /** Per-table memoization cache for `aliasPath` (bounded to `MAX_LOOKUP_CACHE`). */
   cache?: Map<string, { path: string; directory: boolean } | null>;
 }
@@ -79,17 +104,18 @@ function reverseString(text: string): string {
   return out;
 }
 
-function radixInsert<V>(root: RadixNode<V>, key: string, merge: (existing: V | undefined) => V): void {
-  let node = root;
+/** Adds `key` to the trie and returns the id of the node it ends at (the root for the empty key). */
+function radixInsert(trie: RadixTrie, key: string): number {
+  const newNode = (): RadixNode => ({ id: trie.size++, edges: new Map() });
+  let node = trie.root;
   let pos = 0;
   while (pos < key.length) {
     const code = key.charCodeAt(pos);
     const edge = node.edges.get(code);
     if (edge === undefined) {
-      const child: RadixNode<V> = { edges: new Map() };
+      const child = newNode();
       node.edges.set(code, { label: key.slice(pos), node: child });
-      node = child;
-      break;
+      return child.id;
     }
     const label = edge.label;
     const limit = Math.min(label.length, key.length - pos);
@@ -100,86 +126,79 @@ function radixInsert<V>(root: RadixNode<V>, key: string, merge: (existing: V | u
       pos += common;
       continue;
     }
-    const mid: RadixNode<V> = { edges: new Map() };
+    const mid = newNode();
     mid.edges.set(label.charCodeAt(common), { label: label.slice(common), node: edge.node });
     edge.label = label.slice(0, common);
     edge.node = mid;
-    node = mid;
     pos += common;
-    if (pos < key.length) {
-      const leaf: RadixNode<V> = { edges: new Map() };
-      mid.edges.set(key.charCodeAt(pos), { label: key.slice(pos), node: leaf });
-      node = leaf;
-      break;
-    }
+    if (pos === key.length) return mid.id;
+    const leaf = newNode();
+    mid.edges.set(key.charCodeAt(pos), { label: key.slice(pos), node: leaf });
+    return leaf.id;
   }
-  node.value = merge(node.value);
+  return node.id;
 }
 
-function buildPrefixTrie(entries: readonly WildcardEntry[]): RadixNode<PrefixBucket> {
-  const root: RadixNode<PrefixBucket> = { edges: new Map() };
-  for (const entry of entries) {
-    radixInsert(root, entry.prefix, (existing) => {
-      const bucket: PrefixBucket = existing ?? {};
-      if (entry.suffix === "") {
-        if (bucket.empty === undefined || entry.order < bucket.empty.order) bucket.empty = entry;
-      } else {
-        if (bucket.suffixes === undefined) bucket.suffixes = { edges: new Map() };
-        radixInsert(bucket.suffixes, reverseString(entry.suffix), (prev) =>
-          prev === undefined || entry.order < prev.order ? entry : prev,
-        );
-      }
-      return bucket;
-    });
-  }
-  return root;
-}
-
-function matchSuffix(specifier: string, prefixLen: number, bucket: PrefixBucket): WildcardEntry | undefined {
-  let best = bucket.empty;
-  const suffixes = bucket.suffixes;
-  if (suffixes === undefined) return best;
-  const maxLen = specifier.length - prefixLen;
-  let node: RadixNode<WildcardEntry> = suffixes;
-  let matchedLen = 0;
-  while (matchedLen < maxLen) {
-    const edge = node.edges.get(specifier.charCodeAt(specifier.length - 1 - matchedLen));
+/**
+ * The ids of the trie nodes whose string is a prefix of `text` (`fromEnd`: whose string, reversed, is a suffix of it),
+ * the root first, then by increasing length. One walk down the trie: at most the length of its longest key in code
+ * units.
+ */
+function radixWalk(trie: RadixTrie, text: string, fromEnd: boolean): number[] {
+  const at = (offset: number) => text.charCodeAt(fromEnd ? text.length - 1 - offset : offset);
+  const seen = [trie.root.id];
+  let node = trie.root;
+  let pos = 0;
+  while (pos < text.length) {
+    const edge = node.edges.get(at(pos));
     if (edge === undefined) break;
     const label = edge.label;
-    if (matchedLen + label.length > maxLen) break;
-    let ok = true;
-    for (let i = 1; i < label.length; i++) {
-      if (specifier.charCodeAt(specifier.length - 1 - matchedLen - i) !== label.charCodeAt(i)) {
-        ok = false;
-        break;
-      }
-    }
-    if (!ok) break;
-    matchedLen += label.length;
+    if (pos + label.length > text.length) break;
+    let i = 1;
+    while (i < label.length && label.charCodeAt(i) === at(pos + i)) i++;
+    if (i < label.length) break;
+    pos += label.length;
     node = edge.node;
-    if (node.value !== undefined && (best === undefined || node.value.order < best.order)) {
-      best = node.value;
-    }
+    seen.push(node.id);
   }
-  return best;
+  return seen;
 }
 
-function matchWildcardTrie(specifier: string, root: RadixNode<PrefixBucket>): WildcardEntry | undefined {
-  const hits: Array<{ bucket: PrefixBucket; prefixLen: number }> = [];
-  let node = root;
-  let pos = 0;
-  if (node.value !== undefined) hits.push({ bucket: node.value, prefixLen: 0 });
-  while (pos < specifier.length) {
-    const edge = node.edges.get(specifier.charCodeAt(pos));
-    if (edge === undefined || !specifier.startsWith(edge.label, pos)) break;
-    pos += edge.label.length;
-    node = edge.node;
-    if (node.value !== undefined) hits.push({ bucket: node.value, prefixLen: pos });
+/** Indexes `sorted` (the `wildcards` order) by the trie nodes of each prefix and reversed suffix. */
+function buildWildcardIndex(sorted: ReadonlyArray<{ prefix: string; suffix: string; target: string }>): WildcardIndex {
+  const prefixes: RadixTrie = { root: { id: 0, edges: new Map() }, size: 1 };
+  const suffixes: RadixTrie = { root: { id: 0, edges: new Map() }, size: 1 };
+  const byPrefix = new Map<number, IndexedWildcard[]>();
+  for (const entry of sorted) {
+    const pattern: IndexedWildcard = {
+      prefixNode: radixInsert(prefixes, entry.prefix),
+      suffixNode: radixInsert(suffixes, reverseString(entry.suffix)),
+      length: entry.prefix.length + entry.suffix.length,
+      entry,
+    };
+    const group = byPrefix.get(pattern.prefixNode);
+    if (group === undefined) byPrefix.set(pattern.prefixNode, [pattern]);
+    else group.push(pattern);
   }
-  for (let i = hits.length - 1; i >= 0; i--) {
-    const hit = hits[i] as { bucket: PrefixBucket; prefixLen: number };
-    const found = matchSuffix(specifier, hit.prefixLen, hit.bucket);
-    if (found !== undefined) return found;
+  return { prefixes, suffixes, byPrefix };
+}
+
+/**
+ * The first pattern in `wildcards` order (longest prefix, then file order) that `specifier` matches: its prefix starts
+ * the specifier, its suffix ends it, and the two fit without overlapping. One walk of each trie, then a constant-time
+ * check of each pattern whose prefix starts the specifier, longest prefix first: the work does not depend on how the
+ * patterns share prefixes or suffixes.
+ */
+function matchWildcardIndex(
+  specifier: string,
+  index: WildcardIndex,
+): { prefix: string; suffix: string; target: string } | undefined {
+  const prefixes = radixWalk(index.prefixes, specifier, false);
+  const suffixes = new Set(radixWalk(index.suffixes, specifier, true));
+  for (let i = prefixes.length - 1; i >= 0; i--) {
+    for (const pattern of index.byPrefix.get(prefixes[i] as number) ?? []) {
+      if (pattern.length <= specifier.length && suffixes.has(pattern.suffixNode)) return pattern.entry;
+    }
   }
   return undefined;
 }
@@ -235,7 +254,8 @@ export function parseTsPathAliases(text: string | undefined): TsPathAliases | nu
     if (target.length > MAX_PATTERN_CHARS || isAbsolutePath(target)) continue;
     const targetStar = target.indexOf("*");
     if (targetStar !== -1 && target.indexOf("*", targetStar + 1) !== -1) continue;
-    if (joinRepoPath(baseDir, targetStar === -1 ? target : target.replace("*", "")) === null) continue;
+    const unstarred = targetStar === -1 ? target : target.slice(0, targetStar) + target.slice(targetStar + 1);
+    if (joinRepoPath(baseDir, unstarred) === null) continue;
 
     if (patternStar === -1) {
       exact.set(pattern, target);
@@ -250,14 +270,13 @@ export function parseTsPathAliases(text: string | undefined): TsPathAliases | nu
   }
 
   if (exact.size === 0 && entries.length === 0) return null;
-  const prefixTrie = entries.length === 0 ? undefined : buildPrefixTrie(entries);
   entries.sort((a, b) => b.prefix.length - a.prefix.length || a.order - b.order);
   const wildcards = entries.map(({ prefix, suffix, target }) => ({ prefix, suffix, target }));
   return {
     baseDir,
     exact,
     wildcards,
-    ...(prefixTrie === undefined ? {} : { prefixTrie }),
+    ...(wildcards.length === 0 ? {} : { index: buildWildcardIndex(wildcards) }),
     cache: new Map(),
   };
 }
@@ -266,8 +285,8 @@ function resolveAliasUncached(specifier: string, aliases: TsPathAliases): { path
   let substituted = aliases.exact.get(specifier);
   if (substituted === undefined && aliases.wildcards.length > 0) {
     let matchedEntry: { prefix: string; suffix: string; target: string } | undefined;
-    if (aliases.prefixTrie !== undefined) {
-      matchedEntry = matchWildcardTrie(specifier, aliases.prefixTrie);
+    if (aliases.index !== undefined) {
+      matchedEntry = matchWildcardIndex(specifier, aliases.index);
     } else {
       for (const entry of aliases.wildcards) {
         if (
@@ -300,11 +319,12 @@ function resolveAliasUncached(specifier: string, aliases: TsPathAliases): { path
 
 /**
  * Resolves a non-relative module specifier through `aliases` to a repository-relative path and directory flag, or
- * `null` when the specifier is relative, unmatched, or its substitution is absolute or climbs out of the root.
+ * `null` when the specifier is relative or rooted (`/x`, `\x`, `C:x`, which TypeScript never maps through `paths`),
+ * unmatched, or its substitution is absolute or climbs out of the root.
  * Exact keys win first; otherwise the wildcard with the longest prefix (ties in file order).
  */
 export function aliasPath(specifier: string, aliases: TsPathAliases): { path: string; directory: boolean } | null {
-  if (specifier === "" || isRelativeSpecifier(specifier)) return null;
+  if (specifier === "" || isRelativeSpecifier(specifier) || isAbsolutePath(specifier)) return null;
   const cache = aliases.cache;
   if (cache !== undefined) {
     const cached = cache.get(specifier);
