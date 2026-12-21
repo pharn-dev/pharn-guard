@@ -11,10 +11,10 @@ export interface PolicyFetchDeps extends AppClientDeps {
  * (letters, digits and `-`, at most 39), or an Enterprise Managed User's `handle_shortcode`, which can own private
  * repositories in its own namespace (`LOGIN_PATTERN` in core documents the form).
  */
-const REPOSITORY =
+export const REPOSITORY =
   /^(?:[A-Za-z0-9-]{1,39}|(?=[A-Za-z0-9_-]{1,39}\/)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})\/[A-Za-z0-9._-]{1,100}$/;
 
-const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
+export const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
 
 /** What `fetchAppPolicy` returns: the policy, and the one app setting the upload uses, beside it. */
 export interface AppPolicyResult {

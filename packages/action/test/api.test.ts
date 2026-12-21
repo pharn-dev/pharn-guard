@@ -142,6 +142,16 @@ describe("createGitHubApi", () => {
     expect(octokit.rest.pulls.get).toHaveBeenCalledWith({ ...REPO, pull_number: 42 });
   });
 
+  it("reads a pull request's description for the task contract from the one GET the other readers share", async () => {
+    const { opts, octokit } = options("tok");
+    const author = { login: "Author-1", type: "User" };
+    octokit.rest.pulls.get.mockResolvedValueOnce({ data: { user: author, labels: [], body: "text" } } as never);
+    const api = createGitHubApi(opts);
+    await expect(api.getPullRequestBody?.(42)).resolves.toBe("text");
+    await expect(api.getPullRequestSignoff(42)).resolves.toEqual({ author, labels: [] });
+    expect(octokit.rest.pulls.get).toHaveBeenCalledTimes(1);
+  });
+
   it("lists one page of 100 issue events and reads whether a next page exists from the link header", async () => {
     const { opts, octokit } = options("tok");
     const listEvents = vi.fn();

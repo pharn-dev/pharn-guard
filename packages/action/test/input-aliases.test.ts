@@ -57,6 +57,8 @@ const SHIPPED_INPUTS = [
   "swap-report",
   // Added by CORE-1163 (the CODEOWNERS rules in the upload).
   "upload-codeowners",
+  // Added by L4.2 (the task contract, CORE-473).
+  "spec",
 ];
 // "run-url" was added by E3 item 21 (the run upload).
 const SHIPPED_OUTPUTS = ["report-path", "verdict", "diff-coverage", "run-url"];

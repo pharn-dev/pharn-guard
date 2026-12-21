@@ -50,8 +50,8 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
     }
     return client;
   };
-  // One `GET /pulls/{n}` per pull request for the client's life (one run): the PR-number target, the agent PR detection
-  // and the accept label all read the same pull request. A failed read is not kept, so a later caller asks again.
+  // One `GET /pulls/{n}` per pull request for the client's life (one run): the PR-number target, the agent PR detection,
+  // the task contract and the accept label all read the same pull request. A failed read is not kept, so a later caller asks again.
   const pulls = new Map<number, Promise<PullRequest>>();
   const getPull = (pullNumber: number): Promise<PullRequest> => {
     let pending = pulls.get(pullNumber);
@@ -84,6 +84,9 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
     async getPullRequestSignoff(pullNumber) {
       const data = await getPull(pullNumber);
       return { author: data.user, labels: data.labels, commits: data.commits };
+    },
+    async getPullRequestBody(pullNumber) {
+      return (await getPull(pullNumber)).body;
     },
     async listPullRequestCommits(pullNumber, page) {
       const { octokit, owner, repo } = connect();
