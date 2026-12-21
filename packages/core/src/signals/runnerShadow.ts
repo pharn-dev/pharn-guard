@@ -1,4 +1,5 @@
 import type { DiffFile } from "../diff/unified.js";
+import type { RunnerBinding } from "../testIndex/runnerBindings.js";
 import { RUNNER_NAMES } from "../testIndex/runnerNames.js";
 import { type LineStringSpans, NO_STRING_SPANS, startsInSpan } from "./stringSpans.js";
 import type { TailTriggerTable } from "./tailTriggers.js";
@@ -177,6 +178,87 @@ export function shadowBindingLines(
     const room = removed.get(key) ?? 0;
     if (room > 0) removed.set(key, room - 1);
     else lines.push(line);
+  }
+  return lines.sort((a, b) => a - b);
+}
+
+/** The lowest line of `sortedAdded` (ascending) in `[from, to]`, or null: a binary search. */
+function firstAddedIn(sortedAdded: readonly number[], from: number, to: number): number | null {
+  let lo = 0;
+  let hi = sortedAdded.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((sortedAdded[mid] as number) < from) lo = mid + 1;
+    else hi = mid;
+  }
+  const line = sortedAdded[lo];
+  return line !== undefined && line <= to ? line : null;
+}
+
+/**
+ * The shadow form from the parse of the head (`ComparedTestFile.shadowBindings`): the lines of the runner-name bindings
+ * the change adds, sorted. `head` and `base` are every binding of the file's runner names in the whole head and base
+ * file, by the test index's parse (the base's only where it is exact), so a binding is read however it is spelled (a second declarator, after a `;`, a comment
+ * or any white space between keyword and name, a Unicode escape in the name, a binding pattern, keyword and name on two
+ * lines, a class). A binding touches the change when a line from its declaration's first token to its name is added
+ * (`addedLines`); its line is the lowest such line.
+ *
+ * With `base` (the base is read exactly too), the bindings are counted by name and form (`var`, `function`, `class`):
+ * where the head holds more of one than the base, that many are added. So a binding moved or edited counts once on each
+ * side and gives nothing, wherever the diff cuts it. Which ones a finding names: a head binding whose name line has the
+ * same text as a base binding's (`lineHash`, one for one) is the base's moved or kept; of the rest, the ones that touch
+ * the change come first (lowest line first), then any other at its declaration's first line. Without `base` (no exact reading of the base), nothing is credited:
+ * every binding that touches the change is reported. Reads no diff text.
+ */
+export function exactShadowLines(
+  addedLines: readonly number[],
+  head: readonly RunnerBinding[],
+  base: readonly RunnerBinding[] | undefined,
+): number[] {
+  const sortedAdded = [...addedLines].sort((a, b) => a - b);
+  const keyOf = (binding: RunnerBinding): string => `${binding.form}\u0000${binding.name}`;
+  const byKey = new Map<string, RunnerBinding[]>();
+  for (const binding of head) {
+    const key = keyOf(binding);
+    const list = byKey.get(key);
+    if (list === undefined) byKey.set(key, [binding]);
+    else list.push(binding);
+  }
+  const baseCount = new Map<string, number>();
+  const baseTexts = new Map<string, number>();
+  for (const binding of base ?? []) {
+    baseCount.set(keyOf(binding), (baseCount.get(keyOf(binding)) ?? 0) + 1);
+    const text = `${keyOf(binding)}\u0000${binding.lineHash}`;
+    baseTexts.set(text, (baseTexts.get(text) ?? 0) + 1);
+  }
+
+  const lines: number[] = [];
+  for (const [key, list] of byKey) {
+    if (base === undefined) {
+      for (const binding of list) {
+        const line = firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
+        if (line !== null) lines.push(line);
+      }
+      continue;
+    }
+    const excess = list.length - (baseCount.get(key) ?? 0);
+    if (excess <= 0) continue;
+    // Paired by text first, so the finding names a binding the base does not hold rather than one it moved or kept.
+    const paired: number[] = [];
+    const touching: number[] = [];
+    const other: number[] = [];
+    for (const binding of list) {
+      const line = firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
+      const text = `${key}\u0000${binding.lineHash}`;
+      const room = baseTexts.get(text) ?? 0;
+      if (room > 0) {
+        baseTexts.set(text, room - 1);
+        paired.push(line ?? binding.startLine);
+      } else if (line !== null) touching.push(line);
+      else other.push(binding.startLine);
+    }
+    const byLine = (a: number, b: number): number => a - b;
+    lines.push(...[...touching.sort(byLine), ...other.sort(byLine), ...paired.sort(byLine)].slice(0, excess));
   }
   return lines.sort((a, b) => a - b);
 }

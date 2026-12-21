@@ -27744,6 +27744,63 @@ function shadowBindingLines(file, names, baseBindingLines, addedSpans = NO_STRIN
   }
   return lines.sort((a, b) => a - b);
 }
+function firstAddedIn(sortedAdded, from, to) {
+  let lo = 0;
+  let hi = sortedAdded.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (sortedAdded[mid] < from) lo = mid + 1;
+    else hi = mid;
+  }
+  const line = sortedAdded[lo];
+  return line !== void 0 && line <= to ? line : null;
+}
+function exactShadowLines(addedLines, head, base) {
+  const sortedAdded = [...addedLines].sort((a, b) => a - b);
+  const keyOf3 = (binding) => `${binding.form}\0${binding.name}`;
+  const byKey = /* @__PURE__ */ new Map();
+  for (const binding of head) {
+    const key = keyOf3(binding);
+    const list = byKey.get(key);
+    if (list === void 0) byKey.set(key, [binding]);
+    else list.push(binding);
+  }
+  const baseCount = /* @__PURE__ */ new Map();
+  const baseTexts = /* @__PURE__ */ new Map();
+  for (const binding of base ?? []) {
+    baseCount.set(keyOf3(binding), (baseCount.get(keyOf3(binding)) ?? 0) + 1);
+    const text = `${keyOf3(binding)}\0${binding.lineHash}`;
+    baseTexts.set(text, (baseTexts.get(text) ?? 0) + 1);
+  }
+  const lines = [];
+  for (const [key, list] of byKey) {
+    if (base === void 0) {
+      for (const binding of list) {
+        const line = firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
+        if (line !== null) lines.push(line);
+      }
+      continue;
+    }
+    const excess = list.length - (baseCount.get(key) ?? 0);
+    if (excess <= 0) continue;
+    const paired = [];
+    const touching = [];
+    const other = [];
+    for (const binding of list) {
+      const line = firstAddedIn(sortedAdded, binding.startLine, binding.nameLine);
+      const text = `${key}\0${binding.lineHash}`;
+      const room = baseTexts.get(text) ?? 0;
+      if (room > 0) {
+        baseTexts.set(text, room - 1);
+        paired.push(line ?? binding.startLine);
+      } else if (line !== null) touching.push(line);
+      else other.push(binding.startLine);
+    }
+    const byLine2 = (a, b) => a - b;
+    lines.push(...[...touching.sort(byLine2), ...other.sort(byLine2), ...paired.sort(byLine2)].slice(0, excess));
+  }
+  return lines.sort((a, b) => a - b);
+}
 
 // ../core/src/signals/selfComparison.ts
 var MAX_LINE2 = 400;
@@ -47967,6 +48024,86 @@ function importSpecifier(node) {
   }
 }
 
+// ../core/src/testIndex/runnerBindings.ts
+var LINE_HASH_CHARS = 400;
+function lineHashOf(sourceFile, line) {
+  const starts = sourceFile.getLineStarts();
+  const text = sourceFile.text;
+  const start = starts[line - 1] ?? text.length;
+  const end = Math.min(starts[line] ?? text.length, start + LINE_HASH_CHARS);
+  return fnv1a32Hex(text.slice(start, end).trim());
+}
+var RUNNER_REQUIRE_MODULES2 = /* @__PURE__ */ new Set([
+  "vitest",
+  "@jest/globals",
+  "node:test",
+  "node:assert",
+  "assert",
+  "node:assert/strict",
+  "assert/strict",
+  "chai"
+]);
+function stripParentheses(node) {
+  let at = node;
+  while (ts.isParenthesizedExpression(at)) at = at.expression;
+  return at;
+}
+function isRunnerModuleValue(initializer) {
+  if (initializer === void 0) return false;
+  let at = stripParentheses(initializer);
+  while (ts.isPropertyAccessExpression(at)) at = stripParentheses(at.expression);
+  if (ts.isAwaitExpression(at)) at = stripParentheses(at.expression);
+  if (!ts.isCallExpression(at)) return false;
+  const callee = at.expression;
+  const isRequire = ts.isIdentifier(callee) && callee.text === "require" && at.arguments.length === 1;
+  const isImport = callee.kind === ts.SyntaxKind.ImportKeyword && at.arguments.length >= 1;
+  if (!isRequire && !isImport) return false;
+  const specifier = at.arguments[0];
+  return specifier !== void 0 && ts.isStringLiteral(specifier) && RUNNER_REQUIRE_MODULES2.has(specifier.text);
+}
+function boundIdentifiers(name) {
+  const found2 = [];
+  const stack = [name];
+  for (let at = stack.pop(); at !== void 0; at = stack.pop()) {
+    if (ts.isIdentifier(at)) {
+      if (RUNNER_NAMES.has(at.text)) found2.push(at);
+      continue;
+    }
+    const elements = at.elements;
+    for (let i = elements.length - 1; i >= 0; i--) {
+      const element = elements[i];
+      if (element !== void 0 && ts.isBindingElement(element)) stack.push(element.name);
+    }
+  }
+  return found2.sort((a, b) => a.pos - b.pos);
+}
+function collectRunnerBindings(node, sourceFile, lineOf4, into) {
+  if (ts.isVariableDeclarationList(node)) {
+    const startLine = lineOf4(node.getStart(sourceFile));
+    for (const declaration of node.declarations) {
+      if (isRunnerModuleValue(declaration.initializer)) continue;
+      for (const id of boundIdentifiers(declaration.name)) {
+        const nameLine = lineOf4(id.getStart(sourceFile));
+        into.push({ name: id.text, form: "var", startLine, nameLine, lineHash: lineHashOf(sourceFile, nameLine) });
+      }
+    }
+    return;
+  }
+  if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
+    if (ts.isFunctionDeclaration(node) && node.body === void 0) return;
+    const id = node.name;
+    if (id === void 0 || !RUNNER_NAMES.has(id.text)) return;
+    const nameLine = lineOf4(id.getStart(sourceFile));
+    into.push({
+      name: id.text,
+      form: ts.isFunctionDeclaration(node) ? "function" : "class",
+      startLine: lineOf4(node.getStart(sourceFile)),
+      nameLine,
+      lineHash: lineHashOf(sourceFile, nameLine)
+    });
+  }
+}
+
 // ../core/src/testIndex/selfComparison.ts
 var MAX_SELF_COMPARISON_NODES = 256;
 var MAX_SELF_COMPARISON_RECORDS = 1e3;
@@ -48473,6 +48610,7 @@ function walkTestFile(sourceFile, aliases) {
   const focusMoves = [];
   const selfComparisons = [];
   const declarationStarts = [];
+  const runnerBindings = [];
   const lineOf4 = (position) => sourceFile.getLineAndCharacterOfPosition(position).line + 1;
   const stack = [
     {
@@ -48520,7 +48658,12 @@ function walkTestFile(sourceFile, aliases) {
       case ts.SyntaxKind.FunctionDeclaration:
         if (!entry.ambient && !hasDeclareModifier(node) && !(ts.isFunctionDeclaration(node) && node.body === void 0)) {
           declarationStarts.push(node.getStart(sourceFile));
+          collectRunnerBindings(node, sourceFile, lineOf4, runnerBindings);
         }
+        break;
+      case ts.SyntaxKind.ClassDeclaration:
+        if (!entry.ambient && !hasDeclareModifier(node))
+          collectRunnerBindings(node, sourceFile, lineOf4, runnerBindings);
         break;
       case ts.SyntaxKind.ReturnStatement:
         if (fn !== null) fn.firstReturnEnd = Math.min(fn.firstReturnEnd, node.end);
@@ -48728,7 +48871,8 @@ function walkTestFile(sourceFile, aliases) {
     focus,
     focusMoves,
     selfComparisons,
-    declarationStarts
+    declarationStarts,
+    runnerBindings
   };
 }
 
@@ -48790,6 +48934,7 @@ function indexTestFileWithImports(path, text) {
     focusMoves: walked.focusMoves,
     selfComparisons: walked.selfComparisons,
     declarationStarts: walked.declarationStarts,
+    runnerBindings: walked.runnerBindings,
     ...named.length === 0 ? {} : { aliases: named },
     ...stringRanges.length === 0 ? {} : { stringRanges }
   };
@@ -48806,7 +48951,7 @@ function lookupOf(side) {
   }
   return { texts, dropped };
 }
-function testsOf(result, imports, runner, aliases, focus, selfComparisons, declarationStarts) {
+function testsOf(result, imports, runner, aliases, focus, selfComparisons, declarationStarts, runnerBindings) {
   return result.parsed ? {
     ok: true,
     tests: result.tests.filter((block) => block.kind === "test"),
@@ -48817,7 +48962,8 @@ function testsOf(result, imports, runner, aliases, focus, selfComparisons, decla
     aliases,
     focus,
     selfComparisons,
-    declarationStarts
+    declarationStarts,
+    runnerBindings
   } : { ok: false, reason: result.reason, hadText: true, fromPythonIndex: false };
 }
 function pythonLookupOf(index) {
@@ -48898,8 +49044,13 @@ function holdsHtmlLikeComment(text) {
   return text.includes("<!--") || text.includes("-->");
 }
 function exactDeclarationStarts(result, text, starts) {
-  const exact = result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
-  return exact && starts !== void 0 ? new Set(starts) : void 0;
+  return isExactReading(result, text) && starts !== void 0 ? new Set(starts) : void 0;
+}
+function isExactReading(result, text) {
+  return result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
+}
+function bindingsOf2(bindings, names) {
+  return bindings.filter((binding) => names.includes(binding.name));
 }
 function bindingLinesOf(text, removed, starts) {
   if (removed.length === 0 || starts.size === 0) return [];
@@ -48918,6 +49069,16 @@ function bindingLinesOf(text, removed, starts) {
     if (starts.has(ink)) lines.add(entry.line);
   }
   return [...lines].sort((a, b) => a - b);
+}
+function shadowBindingsOf(base, head, names) {
+  if (head === void 0 || names.length === 0) return {};
+  return {
+    shadowBindings: {
+      head: bindingsOf2(head.bindings, names),
+      headExact: head.exact,
+      ...base?.exact === true ? { base: bindingsOf2(base.bindings, names) } : {}
+    }
+  };
 }
 function indexTouchedTestFiles(diff, sources, python) {
   const { compared: comparedPaths, added: addedPaths } = touchedTestEntries(diff);
@@ -48972,6 +49133,7 @@ function indexTouchedTestFiles(diff, sources, python) {
     let focus;
     let selfComparisons2 = [];
     let declarationStarts;
+    let runnerBindings;
     let fromPython = false;
     if (language === "py") {
       if (pythonSide.unavailable !== null) {
@@ -48997,8 +49159,20 @@ function indexTouchedTestFiles(diff, sources, python) {
         jsStringSpans.set(path, projectRangesToLines(text, indexed2.stringRanges ?? [], added2));
       }
       if (side === "base") declarationStarts = exactDeclarationStarts(result, text, indexed2.declarationStarts);
+      if (indexed2.runnerBindings !== void 0) {
+        runnerBindings = { bindings: indexed2.runnerBindings, exact: isExactReading(result, text) };
+      }
     }
-    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons2, declarationStarts);
+    const indexed = testsOf(
+      result,
+      imports,
+      runner,
+      aliases,
+      focus,
+      selfComparisons2,
+      declarationStarts,
+      runnerBindings
+    );
     if (indexed.ok) languages.add(language);
     if (indexed.ok && aliases !== void 0) jsAliases[side].set(path, aliases);
     return indexed.ok ? indexed : { ...indexed, fromPythonIndex: fromPython };
@@ -49040,7 +49214,8 @@ function indexTouchedTestFiles(diff, sources, python) {
         headGroups: head.groups,
         ...head.imports === void 0 ? {} : { headImports: head.imports },
         ...runnerNames.length === 0 ? {} : { runnerNames },
-        ...baseBindingLines.length === 0 ? {} : { baseBindingLines }
+        ...baseBindingLines.length === 0 ? {} : { baseBindingLines },
+        ...shadowBindingsOf(base.runnerBindings, head.runnerBindings, runnerNames)
       });
     } else {
       const headReason = head.ok ? null : head.reason;
@@ -56819,7 +56994,11 @@ function detectTI17(diff, mode, touched, sources) {
   const shadowNames = /* @__PURE__ */ new Map();
   for (const pair of touched?.pairs ?? []) {
     if (pair.runnerNames !== void 0) {
-      shadowNames.set(pair.headPath, { names: new Set(pair.runnerNames), credit: new Set(pair.baseBindingLines) });
+      shadowNames.set(pair.headPath, {
+        names: new Set(pair.runnerNames),
+        credit: new Set(pair.baseBindingLines),
+        parsed: pair.shadowBindings
+      });
     }
   }
   const headTexts = textsOf5(sources?.head);
@@ -56831,7 +57010,10 @@ function detectTI17(diff, mode, touched, sources) {
     if (shadow === void 0 && !jstsOrPy) continue;
     const addedSpans = addedSpansOf(file, language === "python" ? "python" : "jsts", touched, headTexts);
     if (shadow !== void 0) {
-      const bindings = shadowBindingLines(file, shadow.names, shadow.credit, addedSpans);
+      const { parsed } = shadow;
+      const fromParse = parsed === void 0 ? [] : exactShadowLines(file.addedLines, parsed.head, parsed.base);
+      const fromLines = parsed?.headExact === true ? [] : shadowBindingLines(file, shadow.names, shadow.credit, addedSpans);
+      const bindings = [.../* @__PURE__ */ new Set([...fromParse, ...fromLines])].sort((a, b) => a - b);
       const first2 = bindings[0];
       if (first2 !== void 0) {
         signals.push({ id: "TI17", severity: mode, path: file.path, line: first2, detail: SHADOW_DETAIL });

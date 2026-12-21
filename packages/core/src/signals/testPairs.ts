@@ -6,6 +6,7 @@ import type { FocusRecord } from "../testIndex/focus.js";
 import { indexTestFileWithImports } from "../testIndex/indexTestFile.js";
 import type { PythonTestIndex } from "../testIndex/pythonSides.js";
 import type { PythonIndexFile } from "../testIndex/pythonTypes.js";
+import type { RunnerBinding } from "../testIndex/runnerBindings.js";
 import type { RunnerNames } from "../testIndex/runnerNames.js";
 import type { SelfComparisonRecord } from "../testIndex/selfComparison.js";
 import type { TestBlock, TestIndexResult, TestModuleMock } from "../testIndex/types.js";
@@ -60,6 +61,13 @@ export interface ComparedTestFile {
    * comment or a regular expression at the base never excuses a real binding. A base with no exact reading has none.
    */
   baseBindingLines?: number[];
+  /**
+   * JavaScript and TypeScript pairs with `runnerNames`: the bindings of those names in the whole head file by the test
+   * index's parse (`RunnerBinding`); `headExact` when that parse is an exact reading (no syntax error and no `<!--` or
+   * `-->` in the file); and `base`, the same for the whole base file, only when the base is read exactly. TI17's shadow
+   * form reads these instead of the diff's lines where `headExact` holds, and as well as them where it does not.
+   */
+  shadowBindings?: { head: RunnerBinding[]; headExact: boolean; base?: RunnerBinding[] };
 }
 
 /** A test file the change adds: the tests and the module mocks it holds at head. */
@@ -175,6 +183,8 @@ type SideIndex =
       selfComparisons: readonly SelfComparisonRecord[];
       /** `exactDeclarationStarts` of a parsed JS/TS file read exactly; undefined otherwise (Python, or no exact reading). */
       declarationStarts: ReadonlySet<number> | undefined;
+      /** The runner-name bindings of a parsed JS/TS file and whether its parse is exact; undefined for Python. */
+      runnerBindings: { bindings: readonly RunnerBinding[]; exact: boolean } | undefined;
     }
   | { ok: false; reason: string; hadText: boolean; fromPythonIndex: boolean };
 
@@ -201,6 +211,7 @@ function testsOf(
   focus: readonly FocusRecord[] | undefined,
   selfComparisons: readonly SelfComparisonRecord[],
   declarationStarts: ReadonlySet<number> | undefined,
+  runnerBindings: { bindings: readonly RunnerBinding[]; exact: boolean } | undefined,
 ): SideIndex {
   return result.parsed
     ? {
@@ -214,6 +225,7 @@ function testsOf(
         focus,
         selfComparisons,
         declarationStarts,
+        runnerBindings,
       }
     : { ok: false, reason: result.reason, hadText: true, fromPythonIndex: false };
 }
@@ -384,8 +396,20 @@ function exactDeclarationStarts(
   text: string,
   starts: readonly number[] | undefined,
 ): ReadonlySet<number> | undefined {
-  const exact = result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
-  return exact && starts !== undefined ? new Set(starts) : undefined;
+  return isExactReading(result, text) && starts !== undefined ? new Set(starts) : undefined;
+}
+
+/**
+ * Whether a JS/TS file's parse is an exact reading of what runs: parsed with no syntax error (TypeScript's error
+ * recovery guesses) and with no HTML-like comment (`holdsHtmlLikeComment`).
+ */
+function isExactReading(result: TestIndexResult, text: string): boolean {
+  return result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
+}
+
+/** The bindings of `names` among `bindings`, in their order. */
+function bindingsOf(bindings: readonly RunnerBinding[], names: readonly string[]): RunnerBinding[] {
+  return bindings.filter((binding) => names.includes(binding.name));
 }
 
 /**
@@ -411,6 +435,25 @@ function bindingLinesOf(text: string, removed: readonly DiffLineText[], starts: 
     if (starts.has(ink)) lines.add(entry.line);
   }
   return [...lines].sort((a, b) => a - b);
+}
+
+/**
+ * `ComparedTestFile.shadowBindings` of a pair, as a spread: empty when the head was not parsed as JS/TS or the pair has
+ * no runner names. The base's bindings only from an exact reading of it: a base with none credits nothing.
+ */
+function shadowBindingsOf(
+  base: { bindings: readonly RunnerBinding[]; exact: boolean } | undefined,
+  head: { bindings: readonly RunnerBinding[]; exact: boolean } | undefined,
+  names: readonly string[],
+): { shadowBindings?: { head: RunnerBinding[]; headExact: boolean; base?: RunnerBinding[] } } {
+  if (head === undefined || names.length === 0) return {};
+  return {
+    shadowBindings: {
+      head: bindingsOf(head.bindings, names),
+      headExact: head.exact,
+      ...(base?.exact === true ? { base: bindingsOf(base.bindings, names) } : {}),
+    },
+  };
 }
 
 /**
@@ -494,6 +537,7 @@ export function indexTouchedTestFiles(
     let focus: readonly FocusRecord[] | undefined;
     let selfComparisons: readonly SelfComparisonRecord[] = [];
     let declarationStarts: ReadonlySet<number> | undefined;
+    let runnerBindings: { bindings: readonly RunnerBinding[]; exact: boolean } | undefined;
     let fromPython = false;
     if (language === "py") {
       if (pythonSide.unavailable !== null) {
@@ -522,8 +566,20 @@ export function indexTouchedTestFiles(
         jsStringSpans.set(path, projectRangesToLines(text, indexed.stringRanges ?? [], added));
       }
       if (side === "base") declarationStarts = exactDeclarationStarts(result, text, indexed.declarationStarts);
+      if (indexed.runnerBindings !== undefined) {
+        runnerBindings = { bindings: indexed.runnerBindings, exact: isExactReading(result, text) };
+      }
     }
-    const indexed = testsOf(result, imports, runner, aliases, focus, selfComparisons, declarationStarts);
+    const indexed = testsOf(
+      result,
+      imports,
+      runner,
+      aliases,
+      focus,
+      selfComparisons,
+      declarationStarts,
+      runnerBindings,
+    );
     if (indexed.ok) languages.add(language);
     if (indexed.ok && aliases !== undefined) jsAliases[side].set(path, aliases);
     return indexed.ok ? indexed : { ...indexed, fromPythonIndex: fromPython };
@@ -573,6 +629,7 @@ export function indexTouchedTestFiles(
         ...(head.imports === undefined ? {} : { headImports: head.imports }),
         ...(runnerNames.length === 0 ? {} : { runnerNames }),
         ...(baseBindingLines.length === 0 ? {} : { baseBindingLines }),
+        ...shadowBindingsOf(base.runnerBindings, head.runnerBindings, runnerNames),
       });
     } else {
       const headReason = head.ok ? null : head.reason;

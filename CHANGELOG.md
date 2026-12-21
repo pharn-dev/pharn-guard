@@ -46,6 +46,14 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Fixed
 
+- TI17's shadow form reads the runner-name bindings a change adds from the parse of the head test file wherever that
+  parse is exact (no syntax error, no `<!--` or `-->`), not from the added line's text. A `var x, expect = …`, a
+  `;const expect = …`, a comment or a non-breaking space between `const` and `expect`, `const \u0065xpect`, a
+  destructured `let [expect] = …` or `const { expect } = …`, an `export const expect`, a `for (const expect of …)`, a
+  `class expect {}` and `const` with `expect = …` on the next line now block in mode `block`; they gave nothing before.
+  Where the merge base is read exactly too, the bindings are counted on both sides, so a moved or edited binding still
+  gives nothing. A look-alike inside a block comment, an overload signature, and a runner `require` or `import()` written
+  over several lines or with parentheses are no longer reported (`docs/LIMITS.md`, "What TI17 misses").
 - TI17's shadow form no longer lets a change delete a line that only looks like a binding of a runner name (inside a
   template, a string, a comment or a regular expression at the merge base) to excuse a real `const expect = …` it adds
   elsewhere in the test file. A removed binding now accounts for an added one only where the merge base, parsed with no
