@@ -544,7 +544,8 @@ async function gatherPolicySettingsSources(
 /**
  * The base and head text of the agent settings, MCP, workflow and CODEOWNERS files the change touches, for org-policy
  * rule P13; undefined without an app or file policy with a document. Without a local diff the
- * sources are unavailable (P13 then fails closed). P13 also needs a pull request, so in the CLI core reads none of it.
+ * sources are unavailable (P13 then fails closed). P13 also needs an agent pull request: the Action's facts, or the
+ * CLI's `--agent-pr` declaration.
  */
 async function gatherSelfModificationSources(
   deps: GatherSourcesDeps,

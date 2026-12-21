@@ -1670,14 +1670,14 @@ TI13 reads the text of the JS/TS and Python source files the change adds, modifi
 at the merge base and at `HEAD`, and counts the coverage-ignore hints in each copy. For a file whose base or head copy is
 unknown it reads the added and removed lines of the diff instead.
 
-- **Other tools' markers.** Only the Istanbul, V8 and C8 ignore hints in a comment and the coverage.py no-cover pragma
-  (`# pragma: no cover`, `#pragma nocover` and the other spellings its default pattern reads) are read. `node:coverage` hints, `# pragma: no branch`, a custom `exclude_lines` pattern, `.coveragerc` and `.nycrc`
+- **Other tools' markers.** Only the Istanbul, V8, C8 and Node.js (`node:coverage` `disable`, `ignore next` and `ignore next <count>`) ignore hints in a comment and the coverage.py no-cover pragma
+  (`# pragma: no cover`, `#pragma nocover` and the other spellings its default pattern reads) are read. `node:coverage enable` is not reported (it re-enables coverage rather than taking lines out of the report). A `node:coverage` hint is read only as Node.js's test runner reads it: a lower-case block comment with single spaces (`/* node:coverage disable */`, `/* node:coverage ignore next 3 */`). A `// node:coverage` line comment, another letter case, other spacing and a count of 0 leave no line out of Node's report, so they are not reported. Node reads the block form anywhere on a raw line, so it counts after `//`, in a string, and where it starts at the slash that closes another comment. `# pragma: no branch`, a custom `exclude_lines` pattern, `.coveragerc` and `.nycrc`
   settings and an exclusion in a config file are not.
 - **Markers in test files.** A file that is a test file by name (section 1) gives nothing, and so does any file that is
   not JS/TS or Python.
 - **A marker inside a string fires,** because the scan sees a comment start in the text of the line, not the syntax. A
   marker on a later line of a block comment (without its own comment start) is missed. With both copies read, every
-  Istanbul, V8 and C8 hint of a line is read, so a whole-file hint written after a one-line hint on the same line is
+  Istanbul, V8, C8 and Node.js (`node:coverage`) hint of a line is read, so a whole-file or range hint written after a one-line hint on the same line is
   found. In the diff-line reader (a file whose copy is unknown), two hints on one line count as one: only the first hint
   of a line is read, so a second hint on the same line can hide a wider one. A Python line is read once, however many
   pragmas it holds, as coverage.py reads it.
@@ -1686,8 +1686,8 @@ unknown it reads the added and removed lines of the diff instead.
   line are still read, but their line numbers, and so whether the change added them, are wrong; a Python line gives only
   its first pragma. git also reads a file with carriage-return-only line ends as one line, so the whole file is one line
   of one hunk, and a hint moved and respelled inside it reads as rewritten in place and is not found.
-- **Counting per family and per reach.** With both copies read, the hints are counted per family (Istanbul, V8, C8 or
-  the Python pragma) and per reach: one line or branch, `next` with a count, a range (`start` or `stop`), the whole file,
+- **Counting per family and per reach.** With both copies read, the hints are counted per family (Istanbul, V8, C8,
+  Node.js or the Python pragma) and per reach: one line or branch, `next` with a count, a range (`start`, `stop` or `node:coverage disable`), the whole file,
   or another word. A head hint that no base hint of the same family and reach accounts for is a finding, and a base
   `next` hint accounts for a head one only when its count is at least as large. A hint that is respelled or re-indented
   in place is not found again. A hint the base already held and the change widened in place is found: from one line to a
@@ -1705,9 +1705,9 @@ unknown it reads the added and removed lines of the diff instead.
   happens only past 1000 hunks in one file, because they read the copies only with their own `--unified=0` diff; a diff
   with context lines matters only to a caller that passes `check()` its own diff and copies. A hint moved to another
   file reads as added.
-- **A range widened without a new hint.** Removing an `ignore stop` and keeping its `ignore start` makes the range run to
+- **A range widened without a new hint.** Removing an `ignore stop` (or `node:coverage enable`) and keeping its `ignore start` (or `node:coverage disable`) makes the range run to
   the end of the file, and nothing is reported: the count of a reach cannot rise by a removal. Rewriting an
-  `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` further down so the range covers
+  `ignore stop` as `ignore start` (the range then has no end), or moving an `ignore stop` or `node:coverage enable` further down so the range covers
   more lines, is not reported either: the hints of a range are counted, not paired, and the lines between them are not
   compared.
 - **A source file git shows as binary.** A JS/TS or Python source file that git shows as binary gives no TI13, although
@@ -1723,9 +1723,10 @@ unknown it reads the added and removed lines of the diff instead.
   Action's PR-number mode): the copies are read from local git only.
 - **A line-level hint in a new file is `warn`.** In a file the change adds (the diff shows it as new, not as a rename), a
   marker that reaches one line or one branch is `warn` in every mode: the Python pragma (coverage.py has no whole-file
-  form), and an Istanbul, V8 or C8 hint whose word after `ignore` is `next` without a count, `if` or `else`. The code
+  form), an Istanbul, V8 or C8 hint whose word after `ignore` is `next` without a count, `if` or `else`, and
+  `node:coverage ignore next` without a count. The code
   it marks never had coverage to lose. A whole-file hint (`ignore file`), a range (`ignore start`, `ignore stop`,
-  `ignore next` with a count) and a hint with no such word keep the mode's level in a new file too, and any marker
+  `node:coverage disable`, `ignore next` with a count) and a hint with no such word keep the mode's level in a new file too, and any marker
   added to an existing file keeps the mode's level. A pragma on a line that opens a block (`def`, `class`, `if`)
   leaves the whole block out of coverage, and `ignore next` before a function leaves the function out; in a new file
   that is still `warn`.
@@ -2105,7 +2106,7 @@ must-not-trigger case exist; it does not mean every spelling is seen (see the Py
 | TI10 test script weakened | caught — `package.json` scripts | missed — only `package.json` scripts are read, not `tox.ini` commands or a Makefile |
 | TI11 test step removed from CI | caught — workflow commands | caught — `pytest`, `python -m pytest`, `python -m unittest`, `tox` and `nox` commands in workflows |
 | TI12 module under test mocked | caught — `vi.mock` and `jest.mock` of the module under test | caught — `patch` and `mock.patch` of it, through the Python index |
-| TI13 coverage exclusion | caught — Istanbul, V8 and C8 hints | caught — `block-pragma-*` and `pass-pragma-*` for `# pragma: no cover` |
+| TI13 coverage exclusion | caught — Istanbul, V8, C8 and Node.js (`node:coverage`) hints | caught — `block-pragma-*` and `pass-pragma-*` for `# pragma: no cover` |
 | TI14 Pharn Guard config loosened | caught — the config file | not applicable — it reads the Pharn Guard config, not test code |
 | TI15 test value hard-coded | not emitted since the release after v0.11.0 | not emitted since the release after v0.11.0 |
 | TI16 suppression added | caught — ESLint, TypeScript and Biome comments | caught — `noqa`, `type`, `pylint` and `pyright` comments |
@@ -3344,7 +3345,9 @@ P08 matches the tracked paths of the repository against `setup.forbidden_files`.
   old path), never what changed in the file.
 - **A `file:` policy always blocks.** A lower `protected_paths_mode` or `policy.rules.P11` is named in
   `POLICY_OVERRIDE_IGNORED` and not applied, because the pull request carries the file.
-- **The CLI has no pull request.** It gathers no agent PR facts, so P11 never fires there.
+- **The CLI has no pull request.** Without `--agent-pr` it gathers no agent PR facts, so P11 never fires there. With
+  `--agent-pr` P11 runs under the same path limits as the Action; the declaration does not prove the change was
+  agent-written, and the CLI still has no labels, author or commits.
 - **At most 50 violations are listed.** The rest are counted in the `POLICY_P11` text, which names up to 20 paths.
 - **The base-commit read needs a local diff.** The `file:` policy is read at the base commit only for a diff from the
   local checkout. PR-number mode and the compare API fail closed: an edited policy file then makes the pull request an
@@ -3374,7 +3377,8 @@ What it misses:
   reformats its config can go over the cap. Without such an edit, exclusions the workflow inputs or `.pharn/ci.yml` set
   apply, and a repository whose config already excludes wide paths counts less.
 - **Only agent PRs that identify themselves.** As for P11 (§9): an agent that commits through a person's account with
-  no trailer, label or known login is judged as a person's, and the CLI, which has no pull request, never runs P14.
+  no trailer, label or known login is judged as a person's. The CLI runs P14 only with `--agent-pr` and a policy that
+  sets a cap; without the flag it never runs P14.
 - **An unreadable base copy fails closed only while the file still sets a cap.** When the `file:` policy at the base commit
   cannot be read (PR-number mode, a compare-API diff), a pull request that edits the file and removes every cap is not
   checked, the same gap P11 has for removed protected paths; the pull request still counts as an agent PR.
@@ -3508,7 +3512,9 @@ text guard on what the files declare, not a sandbox. What it misses:
 - **The Action reads only with a local diff.** PR-number mode and a compare-API diff leave every touched file
   uncompared (one violation each), and a file dropped past the caps of the test sources (200 files, 512 KiB each, 16
   MiB in all), as binary or missing on a side it should exist on is uncompared too.
-- **The CLI has no pull request.** It gathers no agent PR facts, so P13 never runs there.
+- **The CLI has no pull request.** Without `--agent-pr` it gathers no agent PR facts, so P13 never runs there. With
+  `--agent-pr` and a local diff it compares the same files as the Action; the declaration does not prove the change
+  was agent-written.
 - **At most 50 violations are listed.** The rest are counted in the `POLICY_P13` text, which names up to 20 paths.
 
 ## Upload to pharn.dev
@@ -3989,8 +3995,10 @@ per side). Every other input is limited by git, Node or GitHub alone.
   counts with the lists it has at the merge base too, and when that version cannot be read the pull request counts as
   an agent PR.
 - **A human co-author is never recorded.** Only trailers of known agents reach the report, as a hint and an address.
-- **The CLI does not set it.** Only the Action gathers pull request facts. On its own the detection changes no verdict,
-  message, comment or exit code; under a policy with protected paths, rule P11 uses it (see Org policy).
+- **The CLI does not set `meta.isAgentPr`.** A CLI report has no `meta`. Without `--agent-pr` the CLI gathers no pull
+  request facts. With `--agent-pr` it treats the change as an agent pull request by a declaration of the caller, and
+  P11, P13 and P14 name that evidence as fixed words. On its own the detection changes no verdict, message, comment or
+  exit code; under a policy with protected paths, rule P11 uses it (see Org policy).
 
 ### The incidents a pull request names (`meta.fixes`)
 

@@ -358,10 +358,11 @@ export interface CheckInput {
    */
   signalOverrides?: SignalOverrides | undefined;
   /**
-   * What the Action read of the pull request (see `AgentPrFacts`). Absent means no facts were gathered: no agent PR
-   * detection runs, so there is no P11, no AGENT_PR_DETECTION_INCOMPLETE message and `meta` is left as it was.
-   * `{ pr: null }` means a run with no pull request. With facts, one detection (the default lists united with the org
-   * policy's `agents.labels` and `agents.extra_logins`) feeds the agent fields of `meta`, rule P11 and the message.
+   * What the Action read of the pull request (see `AgentPrFacts`), or the CLI's caller declaration
+   * (`declaredByCaller`). Absent means no facts were gathered: no agent PR detection runs, so there is no P11, no
+   * AGENT_PR_DETECTION_INCOMPLETE message and `meta` is left as it was. `{ pr: null }` means a run with no pull
+   * request. With facts, one detection (the default lists united with the org policy's `agents.labels` and
+   * `agents.extra_logins`) feeds the agent fields of `meta`, rule P11 and the message.
    */
   agentPrFacts?: AgentPrFacts | undefined;
   /**
@@ -382,8 +383,8 @@ export interface CheckInput {
   /**
    * The text of the agent settings, MCP, workflow and CODEOWNERS files the change touches, at the merge base and at
    * HEAD (`selectSelfModificationPaths`), gathered by the CLI and the Action (node-io `gatherSources`) under a policy in
-   * force for org-policy rule P13. P13 judges only an agent pull request, so without the Action's `agentPrFacts` it adds
-   * nothing. Absent means P13 adds nothing and the report is the one it was.
+   * force for org-policy rule P13. P13 judges only an agent pull request, so without `agentPrFacts` (the Action's facts
+   * or the CLI's caller declaration) it adds nothing. Absent means P13 adds nothing and the report is the one it was.
    */
   selfModificationSources?: TestSources | undefined;
   /**

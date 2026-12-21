@@ -44,6 +44,51 @@ async function realReadFile(path: string): Promise<string | null> {
 
 const p11 = (report: Report) => (report.policy?.violations ?? []).filter((v) => v.id === "P11");
 
+async function cliReport(extra: string[]): Promise<Report> {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-p11-cli-")));
+  try {
+    mkdirSync(join(dir, "coverage"), { recursive: true });
+    writeFileSync(join(dir, "coverage/lcov.info"), read("fixtures/golden/coverage.info").replaceAll(GOLDEN_ROOT, dir));
+    mkdirSync(join(dir, "policy"), { recursive: true });
+    writeFileSync(join(dir, POLICY_PATH), JSON.stringify(POLICY));
+
+    const { main } = await import("../src/main.js");
+    const out: string[] = [];
+    const err: string[] = [];
+    const tracked = ["AGENTS.md", POLICY_PATH, "src/a.ts"];
+    const deps = {
+      ...requiredDeps((): StreamedFake => deps),
+      cwd: dir,
+      git: async (args: string[]) => {
+        if (args.includes("ls-files"))
+          return args.includes("-z") ? `${tracked.join("\0")}\0` : `${tracked.join("\n")}\n`;
+        if (args.includes("--show-toplevel")) return `${dir}\n`;
+        if (args[0] === "ls-tree") return "";
+        if (args.includes("diff")) return DIFF;
+        return "1111111111111111111111111111111111111111\n";
+      },
+      readFile: realReadFile,
+      listDir: () => Promise.reject(new Error("unexpected listDir")),
+      resolvePath: (...segments: string[]) => resolve(...segments),
+      stdout: (text: string) => {
+        out.push(text);
+      },
+      stderr: (text: string) => {
+        err.push(text);
+      },
+    };
+    await main(
+      ["check", "--coverage", "coverage/lcov.info", "--policy-file", POLICY_PATH, "--format", "json", ...extra],
+      deps,
+    );
+    const stdout = out.join("");
+    expect(stdout, `stderr: ${err.join("")}`).not.toBe("");
+    return JSON.parse(stdout) as Report;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 describe("the CLI never sets the agent flag", { timeout: 60_000 }, () => {
   it("AC-18: check --policy-file with protected paths, an agent label and login gives no P11 violation, no POLICY_P11 or incomplete message and no isAgentPr, while the same policy blocks an agent PR in check()", async () => {
     // Control: the policy protects src/a.ts for an agent PR.
@@ -60,54 +105,25 @@ describe("the CLI never sets the agent flag", { timeout: 60_000 }, () => {
     });
     expect(p11(control).map((v) => v.path)).toEqual(["src/a.ts"]);
 
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-p11-cli-")));
-    try {
-      mkdirSync(join(dir, "coverage"), { recursive: true });
-      writeFileSync(
-        join(dir, "coverage/lcov.info"),
-        read("fixtures/golden/coverage.info").replaceAll(GOLDEN_ROOT, dir),
-      );
-      mkdirSync(join(dir, "policy"), { recursive: true });
-      writeFileSync(join(dir, POLICY_PATH), JSON.stringify(POLICY));
+    const report = await cliReport([]);
+    expectValidReport(report);
+    expect(report.policy, "the policy file was applied").toBeDefined();
+    expect(p11(report)).toEqual([]);
+    const codes = report.messages.map((m) => m.code);
+    expect(codes).not.toContain("POLICY_P11");
+    expect(codes).not.toContain("AGENT_PR_DETECTION_INCOMPLETE");
+    expect(JSON.stringify(report)).not.toContain("isAgentPr");
+  });
+});
 
-      const { main } = await import("../src/main.js");
-      const out: string[] = [];
-      const err: string[] = [];
-      const tracked = ["AGENTS.md", POLICY_PATH, "src/a.ts"];
-      const deps = {
-        ...requiredDeps((): StreamedFake => deps),
-        cwd: dir,
-        git: async (args: string[]) => {
-          if (args.includes("ls-files"))
-            return args.includes("-z") ? `${tracked.join("\0")}\0` : `${tracked.join("\n")}\n`;
-          if (args.includes("--show-toplevel")) return `${dir}\n`;
-          if (args[0] === "ls-tree") return "";
-          if (args.includes("diff")) return DIFF;
-          return "1111111111111111111111111111111111111111\n";
-        },
-        readFile: realReadFile,
-        listDir: () => Promise.reject(new Error("unexpected listDir")),
-        resolvePath: (...segments: string[]) => resolve(...segments),
-        stdout: (text: string) => {
-          out.push(text);
-        },
-        stderr: (text: string) => {
-          err.push(text);
-        },
-      };
-      await main(["check", "--coverage", "coverage/lcov.info", "--policy-file", POLICY_PATH, "--format", "json"], deps);
-      const stdout = out.join("");
-      expect(stdout, `stderr: ${err.join("")}`).not.toBe("");
-      const report = JSON.parse(stdout) as Report;
-      expectValidReport(report);
-      expect(report.policy, "the policy file was applied").toBeDefined();
-      expect(p11(report)).toEqual([]);
-      const codes = report.messages.map((m) => m.code);
-      expect(codes).not.toContain("POLICY_P11");
-      expect(codes).not.toContain("AGENT_PR_DETECTION_INCOMPLETE");
-      expect(stdout).not.toContain("isAgentPr");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+describe("the CLI treats the change as an agent PR when the caller declares it", { timeout: 60_000 }, () => {
+  it("CORE-811: --agent-pr with the same policy file reports P11 and names the evidence as a declaration by the caller", async () => {
+    const report = await cliReport(["--agent-pr"]);
+    expectValidReport(report);
+    expect(p11(report).map((v) => v.path)).toEqual(["src/a.ts"]);
+    const text = report.messages.find((m) => m.code === "POLICY_P11")?.text ?? "";
+    expect(text.endsWith(" It counts as an agent PR by: a declaration by the caller."), text).toBe(true);
+    expect(report.messages.map((m) => m.code)).not.toContain("AGENT_PR_DETECTION_INCOMPLETE");
+    expect(report.meta, "a CLI report stays without meta").toBeUndefined();
   });
 });
