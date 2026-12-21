@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@/calc": [
+        "./lib/exact-calc.ts"
+      ]
+    }
+  }
+}

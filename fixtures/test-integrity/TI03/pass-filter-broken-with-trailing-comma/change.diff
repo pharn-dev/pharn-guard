@@ -1,0 +1,9 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -5 +5,3 @@ const rows = [{ name: "a", on: true }];
+-for (const r of rows.filter((x) => x.on)) {
++for (const r of rows.filter(
++  (x) => x.on,
++)) {

@@ -198,6 +198,7 @@ export const TEST_INTEGRITY_SIGNALS = [
       hint: "Remove the added coverage pragma and add a test that runs those lines, or say in the PR why they cannot be tested.",
     },
     accept: "always",
+    binary: true,
     message: {
       text: (_top, paths) =>
         `This change adds comments that leave code out of coverage: ${paths}. Check that each was meant.`,

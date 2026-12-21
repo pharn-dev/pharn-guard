@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npm run tsc"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CODEX_PROJECT_DIR}/scripts/missing.py\""
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CODEX_PROJECT_DIR}/.codex/scripts/gone.mjs"]
+          }
+        ]
+      }
+    ]
+  }
+}

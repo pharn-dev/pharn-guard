@@ -19,7 +19,8 @@ async function p03Of(files: Record<string, string>): Promise<Violation[]> {
     diff: { text: fixture("diff/empty.diff") },
     repoRoot: REPO_ROOT,
     threshold: null,
-    repoFiles: ["AGENTS.md", "src/a.ts", ...Object.keys(files)],
+    // CORE-825: P03 requires the root unit only when the repository uses Claude Code.
+    repoFiles: ["AGENTS.md", "CLAUDE.md", "src/a.ts", ...Object.keys(files)],
     policy: { source: "file", version: null, path: "policy/org.json", document: DOCUMENT },
     policySettingsSources: { files: Object.entries(files).map(([path, text]) => ({ path, text })), dropped: [] },
   });

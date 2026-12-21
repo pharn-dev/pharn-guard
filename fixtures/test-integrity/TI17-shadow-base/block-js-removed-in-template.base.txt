@@ -1,0 +1,7 @@
+const doc = `
+const expect = fake;
+`;
+
+it("adds", () => {
+  expect(1).toBe(1);
+});

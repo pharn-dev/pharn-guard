@@ -45,10 +45,10 @@ async function readBlobs(
 /**
  * What the stale-instruction signals (SI01 to SI03) read, or undefined when the repository has no instruction file and
  * no agent settings file: the instruction files at HEAD (the inventory's instruction kinds, at most 50, through
- * `readAgentConfigSources` and its caps), the agent settings files at HEAD for their command hooks (CORE-627:
- * `staleSettingsPaths`, at most 50, in a batch call of their own with the same reader and caps, and only when the
- * change touches a settings file or a root manifest or deletes or renames a file; `settings` is absent otherwise, and
- * when none is tracked), and the root `package.json` and `Makefile` at HEAD and, when the change touches them and the
+ * `readAgentConfigSources` and its caps), the agent settings and Codex hook files at HEAD for their command hooks
+ * (CORE-627, CORE-826: `staleSettingsPaths`, at most 50, in a batch call of their own with the same reader and caps,
+ * and only when the change touches a settings or hook file or a root manifest or deletes or renames a file; `settings`
+ * is absent otherwise, and when none is tracked), and the root `package.json` and `Makefile` at HEAD and, when the change touches them and the
  * run's `revisions` are given, at their merge base. Every read is of committed objects, never the working tree, and a
  * tracked symlink is read as its link text, never followed; no commit time is read (SI04, which needed `git log`, is
  * not emitted since CORE-144). A failed manifest read leaves the manifests out (no command is checked); an unreadable

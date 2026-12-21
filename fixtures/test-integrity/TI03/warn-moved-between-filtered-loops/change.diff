@@ -1,0 +1,14 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 1111111..2222222 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -8,3 +8 @@ for (const f of fixtures.filter(isJson)) {
+-  it(`parses ${f.name}`, () => {
+-    expect(f.name).toMatch(/json$/);
+-  });
++  void f;
+@@ -16,0 +15,4 @@ for (const f of fixtures.filter(isLegacy)) {
++
++  it(`parses ${f.name}`, () => {
++    expect(f.name).toMatch(/json$/);
++  });

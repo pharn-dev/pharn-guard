@@ -1,0 +1,9 @@
+import { describe, test } from "node:test";
+import assert from "node:assert";
+
+describe("cart", () => {
+  const { skip: test } = require("node:test"); // shadow
+  test("adds", () => {
+    assert.equal(1, 2);
+  });
+});

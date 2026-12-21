@@ -1,0 +1,9 @@
+import { expect, it } from "vitest";
+
+it("adds", () => {
+  expect(1).toBe(1);
+});
+
+it("subtracts", () => {
+  expect(2 - 1).toBe(1);
+});

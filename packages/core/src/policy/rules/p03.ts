@@ -11,8 +11,8 @@ import { shownPattern } from "./shown.js";
 import type { RuleFinding } from "./types.js";
 
 /**
- * P03, required deny missing, per settings unit (the root unit always). A required entry is satisfied when some deny
- * entry of the unit is equal to or broader than it (not a verbatim match).
+ * P03, required deny missing, per settings unit (the root unit whenever the repository uses Claude Code). A required
+ * entry is satisfied when some deny entry of the unit is equal to or broader than it (not a verbatim match).
  */
 export function detectP03(model: SettingsModel, required: readonly string[]): RuleFinding[] {
   const findings: RuleFinding[] = [];

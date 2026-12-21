@@ -10,7 +10,7 @@ export const BINARY_DELETED_DETAIL = "Test file deleted; git shows it as binary,
 /** TI01: a test file renamed away that git shows as binary. */
 export const BINARY_RENAMED_AWAY_DETAIL = "Test file renamed away; git shows it as binary, so its text was not read.";
 
-/** TI10, TI11 and TI14: a file whose changes git shows as binary, so no line of it could be read. */
+/** TI10, TI11, TI13 and TI14: a file whose changes git shows as binary, so no line of it could be read. */
 export const BINARY_CHANGES_DETAIL = "git shows this file as binary, so its changes could not be read.";
 
 const BINARY_DETAILS: readonly string[] = [BINARY_DELETED_DETAIL, BINARY_RENAMED_AWAY_DETAIL, BINARY_CHANGES_DETAIL];

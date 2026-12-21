@@ -146,7 +146,8 @@ describe("pharn-guard check: policy mode reads the committed agent settings file
     expect(newCodes(withoutPolicy.report)).toEqual([]);
 
     // A policy and no agent settings file: nothing more is read, and the root unit's P03 sits at .claude/settings.json.
-    const empty = repo({ "README.md": "# demo\n" }).dir;
+    // CORE-825: P03 requires the root unit only when the repository uses Claude Code; CLAUDE.md has no settings file.
+    const empty = repo({ "README.md": "# demo\n", "CLAUDE.md": "# instructions\n" }).dir;
     const emptyWith = await runCli(empty, true);
     const emptyWithout = await runCli(empty, false);
     // The policy file itself is read at the base too (CORE-14 follow-up: the CLI passes `policyFileBase`, as the

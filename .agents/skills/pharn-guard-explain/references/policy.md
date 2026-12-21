@@ -219,7 +219,8 @@ never subject to P11. Dependabot and Renovate count as agent PRs, so protecting
   in their own pull request. Do not relabel the PR or change its author to get past
   detection, and never touch `agents.protected_paths`.
 
-P11 is Action-only: the CLI has no pull request and never sets `meta.isAgentPr`.
+P11 runs in the Action for a detected agent pull request. The CLI runs it only with `--agent-pr` and a policy file;
+a CLI report has no `meta.isAgentPr`.
 A `file:` policy always blocks for P11 (a lower `protected_paths_mode` or
 `policy.rules.P11` is named in `POLICY_OVERRIDE_IGNORED`), and the policy file is
 also read at the merge base, so a pull request that edits the file it is graded by,

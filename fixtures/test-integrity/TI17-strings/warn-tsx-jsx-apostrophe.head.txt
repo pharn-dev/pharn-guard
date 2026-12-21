@@ -1,0 +1,7 @@
+import { expect, it } from "vitest";
+
+it("renders", () => {
+  const total = 5;
+  const el = <p>Don't</p>; expect(total).toBe(total);
+  expect(total).toBe(5);
+});

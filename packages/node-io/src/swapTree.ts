@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm, stat, symli
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { batchRead } from "./gitBlobs.js";
-import { GIT_TIMEOUT_MS, gitEnv, runGit, runGitBatch } from "./io.js";
+import { GIT_SAFE_CONFIG_ARGS, GIT_TIMEOUT_MS, gitEnv, runGit, runGitBatch } from "./io.js";
 
 /**
  * The I/O of the swap check (`pharn-guard test --swap-check`, CLI only): a temporary git worktree at the merge base,
@@ -22,9 +22,10 @@ type WorktreeCall = ["add", string, string] | ["remove", string] | ["list", "nul
 
 /**
  * Runs one `git worktree` call in `repoRoot`: `add --detach <path> <commit>`, `remove --force --force <path>` or
- * `list --porcelain` (with `-z` for `nul`), and resolves git's stdout. Hooks are off for the call
- * (`core.hooksPath=/dev/null`), so a checkout hook does not run in the new tree. git gets the environment without
- * `GIT_ENV_REMOVED` (`gitEnv`) and with `GIT_NO_LAZY_FETCH=1`. Rejects with git's stderr when git fails.
+ * `list --porcelain` (with `-z` for `nul`), and resolves git's stdout. Hooks and fsmonitor are off for the call
+ * (`core.hooksPath=/dev/null`, `GIT_SAFE_CONFIG_ARGS`), so neither a checkout hook nor a configured fsmonitor command
+ * runs. git gets the environment without `GIT_ENV_REMOVED` (`gitEnv`) and with `GIT_NO_LAZY_FETCH=1`. Rejects with
+ * git's stderr when git fails.
  */
 export function runGitWorktree(repoRoot: string, call: WorktreeCall): Promise<string> {
   const args =
@@ -36,7 +37,7 @@ export function runGitWorktree(repoRoot: string, call: WorktreeCall): Promise<st
   return new Promise((ok, fail) => {
     execFile(
       "git",
-      ["-c", "core.hooksPath=/dev/null", ...args],
+      ["-c", "core.hooksPath=/dev/null", ...GIT_SAFE_CONFIG_ARGS, ...args],
       {
         cwd: repoRoot,
         encoding: "utf8",

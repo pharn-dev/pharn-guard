@@ -20,6 +20,8 @@ Pharn Guard runs in your CI on every pull request and reports:
 | `claude-md`                   | `CLAUDE.md`, any directory                                                                     | claude-code                                       |
 | `claude-local-md`             | `CLAUDE.local.md`, any directory                                                               | claude-code                                       |
 | `agents-md`                   | `AGENTS.md`, any directory                                                                     | amp, codex, copilot, cursor, jules, opencode, zed |
+| `agents-override-md`          | `AGENTS.override.md`, any directory                                                            | codex                                             |
+| `agents-skill`                | files under `.agents/skills/`, any directory                                                   | codex                                             |
 | `gemini-md`                   | `GEMINI.md`, any directory                                                                     | gemini                                            |
 | `claude-settings`             | `.claude/settings.json`, repo root                                                             | claude-code                                       |
 | `claude-settings-local`       | `.claude/settings.local.json`, repo root                                                       | claude-code                                       |
@@ -36,6 +38,9 @@ Pharn Guard runs in your CI on every pull request and reports:
 | `copilot-prompts`             | files under `.github/prompts/`                                                                 | copilot                                           |
 | `vscode-mcp`                  | `.vscode/mcp.json`, repo root                                                                  | copilot, mcp                                      |
 | `codex-config`                | `.codex/config.toml`, repo root                                                                | codex                                             |
+| `codex-hooks`                 | `.codex/hooks.json`, repo root                                                                 | codex                                             |
+| `codex-agent`                 | `*.toml` files under `.codex/agents/`, any directory                                           | codex                                             |
+| `codex-rule`                  | `*.rules` files under `.codex/rules/`, any directory                                           | codex                                             |
 | `windsurf-rules`              | `.windsurfrules`, files under `.windsurf/rules/`                                               | windsurf                                          |
 | `cline-rules`                 | `.clinerules` (file or directory)                                                              | cline                                             |
 | `mcp-config`                  | `.mcp.json`, repo root                                                                         | mcp                                               |

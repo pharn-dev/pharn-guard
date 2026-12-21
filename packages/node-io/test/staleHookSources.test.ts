@@ -167,4 +167,48 @@ describe("readStaleInstructionSources: agent settings files (CORE-627)", () => {
     });
     expect(findings).toEqual([]);
   });
+
+  it("reads root and nested .codex/hooks.json at HEAD (never the working tree) and detects SI01 and SI02 (CORE-826)", async () => {
+    write(".codex/hooks.json", settingsWith("npm run tsc"));
+    write("pkg/a/.codex/hooks.json", settingsWith(`node "\${CODEX_PROJECT_DIR}"/scripts/missing.mjs`));
+    sh(["add", ".codex/hooks.json", "pkg/a/.codex/hooks.json"]);
+    sh(["commit", "-q", "-m", "codex hooks"]);
+    // Working-tree edit must not be read.
+    write(".codex/hooks.json", settingsWith("npm run working-tree-only"));
+
+    const files = repoFiles();
+    const codexDiff: DiffFile[] = [
+      { path: ".codex/hooks.json", oldPath: ".codex/hooks.json", status: "added", addedLines: [1] },
+      { path: "pkg/a/.codex/hooks.json", oldPath: "pkg/a/.codex/hooks.json", status: "added", addedLines: [1] },
+    ];
+    const sources = await readStaleInstructionSources(deps(), {
+      repoFiles: files,
+      diff: codexDiff,
+      revisions: runRevisions(deps(), "main"),
+    });
+    if (sources === undefined || sources.settings === undefined || "unavailable" in sources.settings) {
+      throw new Error("no settings sources");
+    }
+    expect(sources.settings.files.map((f) => f.path)).toEqual([
+      ".claude/settings.json",
+      ".claude/settings.local.json",
+      ".codex/hooks.json",
+      "pkg/a/.claude/settings.json",
+      "pkg/a/.codex/hooks.json",
+    ]);
+    const rootText = sources.settings.files.find((f) => f.path === ".codex/hooks.json")?.text;
+    expect(rootText).toContain("npm run tsc");
+    expect(rootText).not.toContain("working-tree-only");
+
+    const { findings } = detectStaleInstructions({
+      sources,
+      diff: codexDiff,
+      repoFiles: files,
+      agentSetup: scanAgentSetup(files),
+    });
+    expect(findings.map((f) => `${f.id} ${f.path}:${f.line} ${f.token}`)).toEqual([
+      "SI01 .codex/hooks.json:8 npm run tsc",
+      "SI02 pkg/a/.codex/hooks.json:8 pkg/a/scripts/missing.mjs",
+    ]);
+  });
 });

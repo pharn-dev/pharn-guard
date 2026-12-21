@@ -1,0 +1,6 @@
+const doc = `
+const expect = `; const other = 2;
+
+it("adds", () => {
+  expect(1).toBe(other);
+});

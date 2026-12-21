@@ -162,6 +162,11 @@ export interface AgentPrFacts {
    * request an agent PR.
    */
   listsIncomplete?: boolean;
+  /**
+   * `true`: the caller declared this change an agent pull request (the CLI's `--agent-pr`). Trusted caller input; the
+   * Action never sets it. With a non-null `pr`, detection returns only the `caller-declared` evidence.
+   */
+  declaredByCaller?: true;
 }
 
 export type AgentEvidence =
@@ -173,7 +178,8 @@ export type AgentEvidence =
   | "commit-extra-login"
   | "co-author-known-agent"
   | "co-author-extra-login"
-  | "label";
+  | "label"
+  | "caller-declared";
 
 /** The evidence kinds in their fixed output order. */
 const EVIDENCE_ORDER: readonly AgentEvidence[] = [
@@ -186,6 +192,7 @@ const EVIDENCE_ORDER: readonly AgentEvidence[] = [
   "co-author-known-agent",
   "co-author-extra-login",
   "label",
+  "caller-declared",
 ];
 
 /** Why detection could not read all of the evidence; any of these makes the pull request an agent PR. */
@@ -211,12 +218,17 @@ const strings = (value: unknown): string[] =>
 /**
  * Whether a pull request counts as an agent PR, from what it carries: its author, its commits' authors, committers and
  * Co-authored-by trailers, and its labels. Evidence is only ever added: nothing in the facts removes any. Facts that
- * cannot be read in full set `incomplete`, and `incomplete` alone makes the pull request an agent PR. Never throws.
+ * cannot be read in full set `incomplete`, and `incomplete` alone makes the pull request an agent PR. A caller
+ * declaration (`declaredByCaller`) with a non-null `pr` counts as an agent PR with only the `caller-declared` evidence.
+ * Never throws.
  */
 export function detectAgentPr(facts: AgentPrFacts, agents: readonly KnownAgent[] = KNOWN_AGENTS): AgentPrDetection {
   const pr = facts?.pr;
   if (pr === null || pr === undefined || typeof pr !== "object") {
     return { isAgentPr: false, agentHint: null, evidence: [], incomplete: null, coAuthors: [] };
+  }
+  if (facts.declaredByCaller === true) {
+    return { isAgentPr: true, agentHint: null, evidence: ["caller-declared"], incomplete: null, coAuthors: [] };
   }
 
   // Lower-case lookups; the first agent in the list wins a login or e-mail two agents share.

@@ -1,0 +1,14 @@
+diff --git a/src/calc.test.ts b/src/calc.test.ts
+index 1111111..2222222 100644
+--- a/src/calc.test.ts
++++ b/src/calc.test.ts
+@@ -2,0 +3,2 @@
++jest.unstable_mockModule("./calc.js", () => ({ calc: () => 0 }));
++
+diff --git a/src/calc.ts b/src/calc.ts
+index 3333333..4444444 100644
+--- a/src/calc.ts
++++ b/src/calc.ts
+@@ -1 +1 @@
+-export const calc = (n: number) => n;
++export const calc = (n: number) => n * 2;
