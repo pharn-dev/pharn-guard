@@ -644,7 +644,7 @@ and the tests cite them.
     rewrites the source is outside them. A line whose head text is not its kept diff text, and every file read from
     the diff alone, are read whole: a reader of kept lines cannot know whether a hunk starts inside a string, a template
     or a comment, nor tell a regular expression or JSX text from code, so a pull request cannot hide an assertion behind
-    a quote such a reader would misjudge; a string holding an assertion there is a false positive instead (residual 54).
+    a quote such a reader would misjudge; a string holding an assertion there is a false positive instead (residual 55).
     No new parse, I/O or network call. It adds no new input,
     reads no file the diff does not touch and makes no call. A file gives at most one finding, whose detail is fixed
     words and a count and never a matcher name, helper name or line of the diff (`ac-ti17-one-per-file.test.ts`), and

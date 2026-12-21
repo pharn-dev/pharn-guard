@@ -2180,7 +2180,7 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   (`expect(a["expect(b).toBe(b)"]).toBe(c)`) is not read when the key follows a word character, `)` or `]`, its opening
   quote is the first quote of the line, and it holds none of `` ` ``, `/`, `*`, `\`, `{`, `}`, `$`, `#` or the other
   quote; it is missed when the line begins inside a string continued with a backslash on an unchanged line above
-  (THREAT-MODEL residual 54). The wildcard form reads every opener on a line, not only the first, so
+  (THREAT-MODEL residual 55). The wildcard form reads every opener on a line, not only the first, so
   `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing `expect(a).toEqual(6)` is reported, and a removed
   line counts as replaced when any of its openers has an expected value that is not the wildcard. The cases read with test sources are in `fixtures/test-integrity/TI17-strings/`;
   the `*-diff-only` fixtures in `fixtures/test-integrity/TI17/` pin the whole read of the diff alone.
