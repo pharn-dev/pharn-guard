@@ -79,8 +79,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   SC02 4 of 24 (16.7 %), SC03 9 of 24 (37.5 %), each because the contract did not fit the work, none because the check compared
   wrongly. Both stay at `warn`; a run over pull requests that a tool published with real contracts is still owed before either
   may ship at `block`. Every finding is reviewed in `docs/precision/core-478/`.
-- Docs: `docs/what-it-proves.md` says where a model's review fits (CORE-479): it is advice beside the check, never part of the
-  report, the verdict or the exit code, and Pharn Guard never makes it a required check. No behaviour changes.
+- Docs: `docs/what-it-proves.md` says where a model's review fits (CORE-479): it is advice beside the check. Pharn Guard
+  reads no review into its report, none changes the verdict or the exit code, and Pharn Guard never makes one a required
+  check. No behaviour changes.
 
 ### Changed
 

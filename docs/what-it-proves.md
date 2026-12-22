@@ -62,21 +62,26 @@ inclusive threshold (79.995% fails at 80); which known agent setup files are tra
 ## A model's review is advice
 
 Pharn Guard decides with no model. The Action and the CLI call none, and every verdict comes from fixed rules. A model's
-review of a pull request is advice: it is never part of Pharn Guard's report, and it never changes the verdict or the exit
-code. Pharn Guard never makes it a required check, and no input, `.pharn/ci.yml` key or org policy setting does.
+review of a pull request is advice: Pharn Guard reads no review into its report, and none changes the verdict or the exit
+code. Pharn Guard never makes one a required check, and no input, `.pharn/ci.yml` key or org policy setting does.
 
 - **Your own reviewer runs beside the check.** CodeRabbit or any other reviewer posts its own comments, and a person weighs
   them. Pharn Guard needs no setting for it and takes nothing from its comments, reviews or checks.
 - **What GitHub requires before a merge is your repository's setting.** You can require another reviewer's check or
   approval, and a model can then hold back a merge. That is the reviewer's result, not Pharn Guard's.
-- **What a reviewer changes is part of the pull request.** A suggestion you commit is measured like any other change, and a
-  commit by a bot or a known agent can make the pull request an [agent PR](output.md#agent-prs). When a run reads the
-  [task contract](checks/spec.md) (off by default) and pharn.dev gives none for the task, the one in the description is
-  read as it stands, whoever edited it.
+- **What a reviewer changes is part of the pull request.** A suggestion you commit is measured like any other change. Label
+  names go into the Action's report, whoever added them, and `agent` or `ai-generated` among them makes the pull request an
+  [agent PR](output.md#agent-prs). A commit can do that too, such as a bot's, or one that names a known agent as co-author,
+  as GitHub does when you commit its suggestion. Being an agent PR changes the verdict only under an
+  [org policy](policy.md).
+- **So is the description.** When a run reads the [task contract](checks/spec.md) (off by default) and pharn.dev gives none
+  for the task, the one in the description is read as it stands, whoever edited it. Once a reviewer has approved it, an
+  edit that changes or removes it fails the check if an org policy sets SC02 or SC03 to `block`.
 - **A person's sign-off does change the outcome.** A reviewer who is not the author can lower test-integrity blocks with the
   [accept label](action.md#accept-label), or [approve a task contract](checks/spec.md#a-reviewers-approval) so that an org
-  policy's `block` applies to it. A bot's label counts for neither. Pharn Guard sees an account, not who is behind it: a
-  model that works through a person's account counts as that person
+  policy's `block` applies to it. A bot's label counts for neither, but a bot that removes the accept label ends that
+  sign-off, even if it adds the label again. A bot cannot end a contract's approval that way. Pharn Guard sees an account,
+  not who is behind it: a model that works through a person's account counts as that person
   ([`docs/LIMITS.md`](LIMITS.md#what-the-accept-label-misses)).
 
 ## Policy mode: agent instruction files
