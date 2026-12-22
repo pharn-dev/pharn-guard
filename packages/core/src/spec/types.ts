@@ -3,6 +3,9 @@
 /** The document type every contract names. */
 export const TASK_CONTRACT_SCHEMA = "task-contract.v1";
 
+/** The label a reviewer approves a contract with, compared as GitHub compares names. Fixed: no setting can name another. */
+export const CONTRACT_APPROVAL_LABEL = "pharn/contract-approved";
+
 /** The largest block or CLI file read, in UTF-8 bytes. */
 export const TASK_CONTRACT_MAX_BYTES = 32_768;
 
@@ -57,8 +60,23 @@ export type ParsedTaskContract =
  */
 export type TaskContractAppAnswer = "found" | "unknown" | "not-asked" | "no-answer";
 
-/** What `check()` takes: the contract in use and where it came from, or why there is none. */
-export type TaskContractInput =
+/**
+ * What became of the reviewer's approval of the description's contract (`decideContractApproval`). `stands`: a reviewer
+ * applied the label and the description holds the same contract. `not-counted`: the label is there, and nobody who counts
+ * put it there. `unusable`: a reviewer applied it, and the contract changed since, there was none, or that cannot be told.
+ */
+export type ContractApproval =
+  | { state: "stands"; by: string }
+  | { state: "not-counted" }
+  | { state: "unusable"; reason: "changed" | "no-contract" | "unreadable" };
+
+/** What `check()` takes: the contract in use and where it came from, or why there is none, and its approval. */
+export type TaskContractInput = TaskContractSource & {
+  /** Absent when no approval was given, and for the CLI's file. */
+  approval?: ContractApproval;
+};
+
+type TaskContractSource =
   | { source: "app"; contract: TaskContract; app: "found" }
   | { source: "description"; contract: TaskContract; app: Exclude<TaskContractAppAnswer, "found"> }
   | { source: "file"; contract: TaskContract }

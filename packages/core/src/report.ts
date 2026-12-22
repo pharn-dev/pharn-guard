@@ -78,6 +78,10 @@ export interface ReportSpec {
   counts?: { criteria: number; tests: number; allowedPaths: number; protectedPaths: number };
   /** SC02's outcome; present only with a contract in use. */
   testResults?: ReportSpecTestResults;
+  /** SC03's outcome; present only with a contract in use. */
+  scope?: ReportSpecScope;
+  /** What became of the `pharn/contract-approved` label; absent when no approval was given. */
+  approval?: ReportSpecApproval;
   /** The findings of the checks against the contract, at most 200. Empty when nothing was found or nothing was checked. */
   signals: ReportSpecSignal[];
   /** How many findings the 200-entry cap left out of `signals`; absent when none were. */
@@ -101,8 +105,34 @@ export interface ReportSpecTestResults {
   incomplete?: true;
   /** How many JUnit files prove no pass because the repository holds them (a failure in one counts); absent when none. */
   committedFiles?: number;
-  /** `true` when the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev. */
+  /** `true` when the org policy's `block` was applied as `warn`: the contract is not from pharn.dev and no reviewer approved it. */
   limitedBySource?: true;
+}
+
+/** Whether the change stayed inside the contract's paths. The lists are from the document `ReportSpec.source` names. */
+export interface ReportSpecScope {
+  checked: boolean;
+  /** Why nothing was checked; only with `checked: false`. */
+  reason?: "policy-off" | "no-scope" | "no-diff";
+  /** The distinct changed paths, both paths of a rename; only with `checked: true`, like the next two. */
+  paths?: number;
+  /** How many of them are not in the allowed paths (a path that is also protected counts there only). */
+  outside?: number;
+  protected?: number;
+  /** How many more are outside the scope and left out as a lockfile or a generated file; absent when none. */
+  generated?: number;
+  /** As `ReportSpecTestResults.limitedBySource`. */
+  limitedBySource?: true;
+}
+
+/** A reviewer's approval of the contract in the pull request description. It can only make the check stricter. */
+export interface ReportSpecApproval {
+  /** `unusable`: a reviewer approved, and what they approved is not what the description holds, or that cannot be told. */
+  state: "stands" | "not-counted" | "unusable";
+  /** The reviewer's login; only with `stands`. */
+  by?: string;
+  /** Only with `unusable`. */
+  reason?: "changed" | "no-contract" | "unreadable";
 }
 
 /** An SC02 finding: a test of a criterion that did not run or did not pass. Both ids are the contract's own. */
@@ -117,8 +147,19 @@ export interface ReportSpecTestSignal {
   fix?: FixHint;
 }
 
+/** An SC03 finding: a changed path outside the contract's scope. One per path. */
+export interface ReportSpecScopeSignal {
+  id: "SC03";
+  severity: "block" | "warn" | "info";
+  path: string;
+  /** `protected` wins for a path that is also outside the allowed paths. */
+  rule: "outside-allowed" | "protected";
+  /** How to fix it; set by `buildReport`. */
+  fix?: FixHint;
+}
+
 /** A finding of a check against the task contract. */
-export type ReportSpecSignal = ReportSpecTestSignal;
+export type ReportSpecSignal = ReportSpecTestSignal | ReportSpecScopeSignal;
 
 /**
  * One stale-instruction finding: the instruction file or agent settings file (for a hook command, since CORE-627), the
@@ -423,6 +464,10 @@ export type MessageCode =
   | "TASK_CONTRACT_UNAVAILABLE"
   | "TASK_CONTRACT_SC02"
   | "TASK_CONTRACT_TESTS_NOT_CHECKED"
+  | "TASK_CONTRACT_SC03"
+  | "TASK_CONTRACT_SCOPE_NOT_CHECKED"
+  | "TASK_CONTRACT_APPROVAL_UNUSABLE"
+  | "TASK_CONTRACT_APPROVAL_IGNORED"
   | "POLICY_P15";
 
 export interface Message {
