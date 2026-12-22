@@ -279,8 +279,8 @@ that the change was made or was right; the next run's report is the only check. 
 
 In the Action, `meta.isAgentPr` says whether the pull request counts as an agent PR, and `meta.agentHint`,
 `meta.prAuthor`, `meta.prLabels` and `meta.coAuthors` carry what it was read from. The detection is metadata only: it
-reads the pull request's author, labels and commits (their authors, committers and `Co-authored-by` trailers), never a
-file or the diff. Detection runs on every pull request run. On its own the flag changes no verdict, message, comment or
+reads the pull request's author, labels and commits (their authors, committers, and `Co-authored-by` and `Pharn-Agent`
+trailers), never a file or the diff. Detection runs on every pull request run. On its own the flag changes no verdict, message, comment or
 exit code; under an org policy, rules P11 (with `agents.protected_paths`), P13 (always), P14 (with
 `agents.max_files` or `agents.max_changed_lines`) and P16 (with `agents.task_contract` or `policy.rules.P16`) use it (see [Org policy](policy.md)). A pull
 request counts as an agent PR when any of this holds:
@@ -290,12 +290,17 @@ request counts as an agent PR when any of this holds:
 - one of its commits is authored or committed by such a login (`commit-bot`, `commit-known-agent`,
   `commit-extra-login`);
 - a commit carries a `Co-authored-by` trailer of a known agent (`co-author-known-agent`, `co-author-extra-login`);
+- a commit carries a `Pharn-Agent:` trailer, with or without an id, by which an agent declares itself
+  (`trailer-declared`);
 - it carries one of the default labels `agent` or `ai-generated` (`label`).
 
-The known agents are Claude Code, Copilot, Codex, Devin, Cursor, Gemini and Jules. Evidence that cannot be read in full
+The known agents are Claude Code, Copilot, Codex, Devin, Cursor, Gemini and Jules. `meta.agentHint` names the one whose
+login or e-mail matched; when none did, the one a `Pharn-Agent:` trailer names by its id (the first in that order when
+several are named); otherwise it is `null`. An id outside the list is never recorded
+([Declaring an agent pull request](policy.md#declaring-an-agent-pull-request)). Evidence that cannot be read in full
 counts as an agent PR (fail closed): an unknown author, commits that cannot be listed, a pull request of more than
 250 commits or whose commit count does not match the list, and an edited policy file whose base cannot be read (a
-`file:` policy that the pull request edits and that cannot be read at the base commit). Only trailers of known agents are
+`file:` policy that the pull request edits and that cannot be read at the base commit). Only `Co-authored-by` trailers of known agents are
 recorded, as a hint and an address; a human co-author never is. A run with no pull request records `isAgentPr: false`,
 and the CLI does not set the field. A CLI run with `--agent-pr` still has no `meta`; P11, P13, P14 and P16 name the evidence
 as a declaration by the caller. The org policy's `agents.labels` and `agents.extra_logins` add to the defaults (for

@@ -175,7 +175,7 @@ at least one finding of that rule; when every finding of the rule was cut, the m
 
 The CLI takes an org policy as a file (`--policy-file`). It does not fetch one. Agent-only rules run on the CLI only
 when the caller passes `--agent-pr`. The Action has no such input: it detects an agent pull request from the pull
-request itself.
+request itself, which can [declare it](#declaring-an-agent-pull-request).
 
 | Rule | Applied by the Action | Applied by the CLI |
 | --- | --- | --- |
@@ -224,6 +224,25 @@ pull request whose diff is unavailable gets one violation that says so. A `file:
 file is also read at the base commit so that editing it removes nothing. Dependabot and Renovate count as agent PRs, so
 protecting `package.json` or a lockfile blocks them: do not protect files those bots must update. At most 50 violations
 are listed (the rest are counted in the message). The accept label never touches P11.
+
+## Declaring an agent pull request
+
+P11, P13, P14 and P16 judge only a pull request the Action counts as an agent's ([Agent PRs](output.md#agent-prs)). An
+agent that works under a person's account, with no login or e-mail on the known list, has to say so. Two ways count
+without any setting:
+
+- **The label `agent`**, put on the pull request by the agent or by the tool that opens it.
+- **The commit trailer `Pharn-Agent: <id>`** in any commit of the pull request, for example `Pharn-Agent: codex`.
+
+A label is read as the event delivered it, and a tool may add it just after the pull request opens. List `labeled` in the
+workflow's `pull_request` `types` (`[opened, synchronize, reopened, labeled]`), or the first run may judge the pull
+request as a person's. A trailer needs no extra event, and it also works where the author may not add labels, such as on
+a pull request from a fork.
+
+The id is one of `claude-code`, `copilot`, `codex`, `devin`, `cursor`, `gemini` or `jules`, and sets `meta.agentHint` when
+no known login or e-mail does. Any other value, or none, still declares the pull request, leaves the hint `null` and never
+reaches the report. No rule reads which agent it is. A declaration is voluntary and only adds rules
+([`docs/LIMITS.md`](LIMITS.md) §9).
 
 ## P13, agent self-modification
 

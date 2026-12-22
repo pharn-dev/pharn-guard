@@ -4323,7 +4323,7 @@ per side). Every other input is limited by git, Node or GitHub alone.
 `meta.isAgentPr` in the Action's report says whether the pull request counts as an agent PR. What it does not do:
 
 - **Metadata only.** It reads the pull request's author, labels and commit count, and its commits' authors, committers
-  and `Co-authored-by` trailers. It never reads the diff or any file, and it says nothing about who wrote the code. An
+  and `Co-authored-by` and `Pharn-Agent` trailers. It never reads the diff or any file, and it says nothing about who wrote the code. An
   agent that commits through a person's account with no trailer, label or known login counts as human.
 - **Commits are read through the API, at most 3 pages of 100.** A pull request of more than 250 commits, a commit count
   that does not match the list, a page that cannot be read and a list cut at the third page all count as an agent PR:
@@ -4333,13 +4333,25 @@ per side). Every other input is limited by git, Node or GitHub alone.
 - **Labels are read as the event delivered them.** A label added after the event started the run is not seen until the
   next run.
 - **The known-agent list holds only the seven verified entries** (Claude Code, Copilot, Codex, Devin, Cursor, Gemini and
-  Jules). Another agent is recognized only by a `[bot]` login, a label or a `Co-authored-by` trailer of a login on the
-  list.
+  Jules). Another agent is recognized only by a `[bot]` login, a label, a `Co-authored-by` trailer of a login on the
+  list or a `Pharn-Agent:` trailer.
+- **A declaration is voluntary.** The label `agent` or `ai-generated` and the `Pharn-Agent:` trailer count because the
+  author, or its tool, put them there. An agent that carries none of them, and no known login or e-mail, is still judged
+  as a person, and the report does not say so.
+- **What the marker changes.** Adding it only adds rules (P11, P13, P14 and P16) and lifts none; anyone with triage rights
+  can label another person's pull request. Removing it (the label, or the trailer by rewriting the commit) makes the next
+  run judge the pull request as a person's, the same limit as never declaring. It does not remove a known login or e-mail.
+- **The agent a trailer names is a claim.** It is compared with the seven ids and sets only `meta.agentHint`; a known login
+  or e-mail wins, and when trailers name several agents, the first in the list's order counts.
+- **The trailer is bounded like the Co-authored-by reader.** At most 50 `Pharn-Agent:` trailers are read from one message,
+  from its first 65,536 UTF-16 code units; a line that bound cuts is not read. Any line of a message counts, so a pull
+  request that carries another one's declared commits (a release or a stacked branch) counts as an agent's too.
 - **Only the org policy adds labels and logins.** `agents.labels` and `agents.extra_logins` of the org policy add to the
   defaults and never remove one; no `.pharn/ci.yml` key and no input does. A `file:` policy the pull request edits
   counts with the lists it has at the merge base too, and when that version cannot be read the pull request counts as
   an agent PR.
-- **A human co-author is never recorded.** Only trailers of known agents reach the report, as a hint and an address.
+- **A human co-author is never recorded.** Only `Co-authored-by` trailers of known agents reach the report, as a hint and an
+  address.
 - **The CLI does not set `meta.isAgentPr`.** A CLI report has no `meta`. Without `--agent-pr` the CLI gathers no pull
   request facts. With `--agent-pr` it treats the change as an agent pull request by a declaration of the caller, and
   P11, P13, P14 and P16 name that evidence as fixed words. On its own the detection changes no verdict, message, comment or

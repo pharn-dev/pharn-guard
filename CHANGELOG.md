@@ -9,6 +9,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- An agent that is not on the known list can declare its pull request (CORE-480): with the label `agent`, which already counted and
+  is now documented, or with the new commit trailer `Pharn-Agent: <id>`. The trailer makes `meta.isAgentPr` `true`, so org policy
+  rules P11, P13, P14 and P16 judge the pull request. The id of a known agent also sets `meta.agentHint` when no login or e-mail does; any
+  other value leaves it `null` and never reaches the report. Without the trailer nothing changes (`docs/policy.md`,
+  `docs/how-it-works.md`, `docs/LIMITS.md` §9, `docs/THREAT-MODEL.md` A5 and residual 22).
 - Org policy rule P16: an agent pull request must carry a valid task contract, from pharn.dev or in its description (CORE-477). It is
   off until `agents.task_contract` or `policy.rules.P16` sets a level; the new `agents.task_contract_exempt` lists paths that need
   none. Without a usable contract there is one `POLICY_P16` violation that says why. The rule turns the read of the contract on for every

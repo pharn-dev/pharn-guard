@@ -43,4 +43,16 @@ describe("agent-pr-detection: the pull request's labels", { timeout: 60_000 }, (
     expect(detection.evidence).toEqual([]);
     expect(detection.isAgentPr).toBe(false);
   });
+
+  it("CORE-480: the label agent alone marks a person's pull request, with no hint; without it it is a person's", async () => {
+    const { detectAgentPr } = await load();
+    expect(detectAgentPr(withLabels(["agent"]))).toEqual({
+      isAgentPr: true,
+      agentHint: null,
+      evidence: ["label"],
+      incomplete: null,
+      coAuthors: [],
+    });
+    expect(detectAgentPr(withLabels([])).isAgentPr).toBe(false);
+  });
 });

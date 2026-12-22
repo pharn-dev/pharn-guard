@@ -38,6 +38,8 @@ const MAX_META_LABELS = 100;
 const MAX_META_LABEL_CODE_POINTS = 50;
 
 const TRAILER_PREFIX = "co-authored-by:";
+/** The commit trailer by which an agent declares its pull request (`Pharn-Agent: <id>`), compared in lower case. */
+const AGENT_TRAILER = "pharn-agent:";
 
 /**
  * A pull request author's login, as GitHub allows it, with the `[bot]` suffix of an App. The one definition: the Action
@@ -141,6 +143,26 @@ export function parseCoAuthorTrailers(message: string): { name: string; email: s
   return readTrailerLines(message, trailerOnLine);
 }
 
+/**
+ * The declaration of a `Pharn-Agent:` line on `text[from, to)`, or null when the line is not that trailer. The hint is
+ * the list's own constant, never the trailer's text: a value that is no id of `KNOWN_AGENTS` is dropped here.
+ */
+function declarationOnLine(text: string, from: number, to: number): { hint: AgentHint | null } | null {
+  const start = trailerValueStart(text, from, to, AGENT_TRAILER);
+  if (start === -1) return null;
+  const id = text.slice(start, to).trim().toLowerCase();
+  return { hint: KNOWN_AGENTS.find((a) => a.hint === id)?.hint ?? null };
+}
+
+/**
+ * The `Pharn-Agent: <id>` trailers of a commit message, in order, with the bounds of the Co-authored-by reader: at most
+ * 50, read from the first 65,536 code units, and a line the bound cuts is not read. The key may be in any letter case
+ * after spaces or tabs. Every such line declares an agent; an id that is unknown, malformed or missing has a null hint.
+ */
+export function parseAgentDeclarations(message: string): { hint: AgentHint | null }[] {
+  return readTrailerLines(message, declarationOnLine, { completeLines: true });
+}
+
 /** What the Action read of a pull request. Untrusted data, shape-checked by the caller; nothing in it removes evidence. */
 export interface AgentPrFacts {
   pr: {
@@ -178,6 +200,7 @@ export type AgentEvidence =
   | "commit-extra-login"
   | "co-author-known-agent"
   | "co-author-extra-login"
+  | "trailer-declared"
   | "label"
   | "caller-declared";
 
@@ -191,6 +214,7 @@ const EVIDENCE_ORDER: readonly AgentEvidence[] = [
   "commit-extra-login",
   "co-author-known-agent",
   "co-author-extra-login",
+  "trailer-declared",
   "label",
   "caller-declared",
 ];
@@ -201,7 +225,10 @@ export type AgentPrIncomplete =
 
 export interface AgentPrDetection {
   isAgentPr: boolean;
-  /** The known agent of the lowest index in the agent list among the matches, or null. */
+  /**
+   * The known agent of the lowest index in the agent list among the login and e-mail matches; without one, the first
+   * known agent a `Pharn-Agent:` trailer declares; or null.
+   */
   agentHint: AgentHint | null;
   evidence: AgentEvidence[];
   incomplete: AgentPrIncomplete | null;
@@ -214,7 +241,7 @@ const strings = (value: unknown): string[] =>
 
 /**
  * Whether a pull request counts as an agent PR, from what it carries: its author, its commits' authors, committers and
- * Co-authored-by trailers, and its labels. Evidence is only ever added: nothing in the facts removes any. Facts that
+ * Co-authored-by and Pharn-Agent trailers, and its labels. Evidence is only ever added: nothing in the facts removes any. Facts that
  * cannot be read in full set `incomplete`, and `incomplete` alone makes the pull request an agent PR. A caller
  * declaration (`declaredByCaller`) with a non-null `pr` counts as an agent PR with only the `caller-declared` evidence.
  * Never throws.
@@ -243,6 +270,7 @@ export function detectAgentPr(facts: AgentPrFacts, agents: readonly KnownAgent[]
   const found = new Set<AgentEvidence>();
   let hintIndex = Number.POSITIVE_INFINITY;
   const coAuthors: string[] = [];
+  const declared = new Set<AgentHint>();
   const known = (index: number) => {
     if (index < hintIndex) hintIndex = index;
   };
@@ -287,6 +315,10 @@ export function detectAgentPr(facts: AgentPrFacts, agents: readonly KnownAgent[]
         if (extraLogins.has(login)) found.add("commit-extra-login");
       }
       if (typeof message !== "string") continue;
+      for (const { hint } of parseAgentDeclarations(message)) {
+        found.add("trailer-declared");
+        if (hint !== null) declared.add(hint);
+      }
       for (const trailer of parseCoAuthorTrailers(message)) {
         const email = trailer.email.toLowerCase();
         const noreply = NOREPLY_PATTERN.exec(email);
@@ -322,10 +354,12 @@ export function detectAgentPr(facts: AgentPrFacts, agents: readonly KnownAgent[]
   else if (pr.commitsIncomplete === true) incomplete = "commits-truncated";
   else if (facts.listsIncomplete === true) incomplete = "policy-lists-unreadable";
 
+  // A declared id fills the hint only when no login or e-mail names the agent.
+  const declaredHint = KNOWN_AGENTS.find((a) => declared.has(a.hint))?.hint ?? null;
   const evidence = EVIDENCE_ORDER.filter((kind) => found.has(kind));
   return {
     isAgentPr: evidence.length > 0 || incomplete !== null,
-    agentHint: Number.isFinite(hintIndex) ? (agents[hintIndex]?.hint ?? null) : null,
+    agentHint: Number.isFinite(hintIndex) ? (agents[hintIndex]?.hint ?? null) : declaredHint,
     evidence,
     incomplete,
     coAuthors,

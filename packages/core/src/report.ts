@@ -342,7 +342,7 @@ export interface ReportMeta {
   prLabels?: string[];
   /** The agent co-authors of its commits, as `<hint or login> <email>`; at most 20. A person is never recorded. */
   coAuthors?: string[];
-  /** The known agent the evidence points to, or `null`. */
+  /** The known agent the evidence points to or a commit trailer declares, or `null`. */
   agentHint?: string | null;
   /** `true` when the pull request counts as an agent PR, including when the evidence could not be read in full. */
   isAgentPr?: boolean;

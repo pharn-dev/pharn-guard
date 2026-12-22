@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { expectValidReport } from "../../core/test/schema.js";
 import { harness } from "./harness.js";
@@ -99,5 +100,40 @@ describe("action: agent PR detection on a pull_request run", { timeout: 60_000 }
     expect(agent.report.messages).toEqual(humanRun.report.messages);
     expect(agent.h.summary.length).toBeGreaterThan(0);
     expect(agent.h.summary).toEqual(humanRun.h.summary);
+  });
+
+  it("CORE-480: a person's pull request with a pharn-loop commit is reported as an agent's, with its hint", async () => {
+    const message = readFileSync(new URL("../../../fixtures/agent-pr/pharn-loop-codex.txt", import.meta.url), "utf8");
+    const { report } = await runPr({ ...HUMAN_PR, commits: 1 }, [apiCommit(1, "octocat", message)]);
+    expect(report.meta.isAgentPr).toBe(true);
+    expect(report.meta.agentHint).toBe("codex");
+    expect(report.meta.coAuthors).toEqual([]);
+    expectValidReport(report);
+  });
+
+  it("CORE-480: the label agent marks a person's pull request, with no hint", async () => {
+    const { report } = await runPr({ ...HUMAN_PR, labels: [{ name: "agent" }] }, HUMAN_COMMITS);
+    expect(report.meta.isAgentPr).toBe(true);
+    expect(report.meta.agentHint).toBeNull();
+    expectValidReport(report);
+  });
+
+  it("CORE-480: an unknown declared id reaches no output of the run", async () => {
+    const { h, report } = await runPr({ ...HUMAN_PR, commits: 1 }, [
+      apiCommit(1, "octocat", "Add retry\n\nPharn-Agent: zq-sentinel-agent\n"),
+    ]);
+    expect(report.meta.isAgentPr).toBe(true);
+    expect(report.meta.agentHint).toBeNull();
+    const { written, summary, comments, infos, warnings, outputs } = h;
+    expect(comments.length).toBeGreaterThan(0);
+    expect(JSON.stringify({ written, summary, comments, infos, warnings, outputs })).not.toContain("zq-sentinel");
+  });
+
+  it("CORE-480: a trailer line the message bound cuts declares nothing", async () => {
+    const line = "Pharn-Agent: codex";
+    const message = `${"x".repeat(65_535 - line.length)}\n${line}-next\n`;
+    const { report } = await runPr({ ...HUMAN_PR, commits: 1 }, [apiCommit(1, "octocat", message)]);
+    expect(report.meta.isAgentPr).toBe(false);
+    expectValidReport(report);
   });
 });

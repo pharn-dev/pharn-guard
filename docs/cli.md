@@ -97,7 +97,8 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   the two copies, key by key ([Changing a `file:` policy](policy.md#org-policy)). The CLI never fetches a policy.
 - `--agent-pr` declares the change an agent pull request so rules P11, P13, P14 and, with `--task-contract`, P16 can run under a policy. It only
   adds findings. The evidence is a declaration by the caller, as fixed words in the report. Without the flag the CLI
-  still gathers no pull request facts. The Action has no equivalent input.
+  still gathers no pull request facts. The Action has no equivalent input: there a pull request is
+  [declared by a label or a commit trailer](policy.md#declaring-an-agent-pull-request), which the CLI does not read.
 - `--junit <file|glob>` is repeatable and reads JUnit XML relative to the current directory into the report's `flaky`
   object and the Flaky section; `--quarantine-file <path>` names a JSON array of test ids treated as quarantined. A
   pattern outside the current directory, or a quarantine file that is missing, over 1 MiB or not such an array, exits
