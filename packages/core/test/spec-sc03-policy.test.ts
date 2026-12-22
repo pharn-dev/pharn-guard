@@ -1,13 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { acceptTestIntegrity } from "../src/acceptLabel.js";
 import { resolveInputs } from "../src/inputs.js";
+import { type JunitResults, parseJunitSources } from "../src/junit/results.js";
 import { applyPolicy } from "../src/policy/apply.js";
 import type { ResolvedPolicy } from "../src/policy/resolved.js";
 import type { PolicyDocument, PolicySeverity } from "../src/policy/types.js";
+import type { ReportSpecScope, ReportSpecTestResults } from "../src/report.js";
 import { policyReadsContract } from "../src/spec/policy.js";
-import type { ContractApproval, TaskContractInput } from "../src/spec/types.js";
-import { contractInput, contractOf, input, type Source } from "./sc02.js";
-import { codesOf, LISTS, sc03, specPolicy, textOf } from "./sc03.js";
+import type { ContractApproval, TaskContract, TaskContractInput } from "../src/spec/types.js";
+import { contractInput, contractOf, input, junitFile, junitText, type Source } from "./sc02.js";
+import { codesOf, LISTS, sc03, scoped, specPolicy, textOf } from "./sc03.js";
 import { expectValidReport } from "./schema.js";
 import { check } from "./text-coverage.js";
 
@@ -19,6 +21,10 @@ const CHANGED: ContractApproval = { state: "unusable", reason: "changed" };
 const LIMITED =
   "The org policy sets SC03 to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.";
 const FAILS = "The org policy sets SC03 to block, so this fails the check.";
+const named = (name: string) => `test/auth.test.ts::${name}`;
+/** The run's JUnit results: all of them read, and with one file that could not be. */
+const READ = parseJunitSources({ files: [junitFile("outcomes")] });
+const PARTLY_READ = parseJunitSources({ files: [junitFile("outcomes"), junitText("<broken", "b.xml")] });
 
 describe("the level of SC03", () => {
   it.each<[PolicySeverity | undefined, Source, ContractApproval | undefined, string]>([
@@ -66,19 +72,64 @@ describe("the level of SC03", () => {
 });
 
 describe("a reviewer's approval binds SC02 too", () => {
-  const run = (approval?: ContractApproval) =>
+  const all = /^TASK_CONTRACT_/;
+  const run = (
+    approval?: ContractApproval,
+    {
+      test = "fails",
+      junit,
+      lists = LISTS,
+      policy = specPolicy({ SC02: "block" }),
+    }: { test?: string; junit?: JunitResults; lists?: Partial<typeof LISTS>; policy?: ResolvedPolicy } = {},
+  ) =>
     sc03("inside", {
-      contract: { ...contractOf({ AC1: ["test/auth.test.ts::fails"] }), ...LISTS },
+      contract: { ...scoped(lists), criteria: contractOf({ AC1: [named(test)] }).criteria },
       ...(approval === undefined ? {} : { approval }),
-      policy: specPolicy({ SC02: "block" }),
-      extra: {},
+      policy,
+      extra: { junit },
     });
 
   it("a test that is not proven is an error once the contract is approved", () => {
-    const all = /^TASK_CONTRACT_/;
     expect(codesOf(run(), all)).toEqual([["info", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
     expect(codesOf(run(STANDS), all)).toEqual([["error", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
     expect(run(STANDS).spec?.approval).toEqual(STANDS);
+  });
+
+  it("a named test that failed is a warning, and fails the check once the contract is approved", () => {
+    const own = run(undefined, { junit: READ });
+    expect(codesOf(own, all)).toEqual([["warn", "TASK_CONTRACT_SC02"]]);
+    expect(own.spec?.testResults).toEqual({ checked: true, passed: 0, notPassed: 1, limitedBySource: true });
+    expect(own.spec?.signals).toMatchObject([{ id: "SC02", severity: "warn", result: "failed" }]);
+    expect(own.verdict).toBe("warn");
+    const approved = run(STANDS, { junit: READ });
+    expect(codesOf(approved, all)).toEqual([["error", "TASK_CONTRACT_SC02"]]);
+    expect(approved.spec?.testResults).toEqual({ checked: true, passed: 0, notPassed: 1 });
+    expect(approved.spec?.signals).toMatchObject([
+      { id: "SC02", severity: "block", test: named("fails"), result: "failed" },
+    ]);
+    expect(approved.verdict).toBe("fail");
+  });
+
+  it("results that were not all read are a note, and fail the check once the contract is approved", () => {
+    const own = run(undefined, { test: "passes", junit: PARTLY_READ });
+    expect(codesOf(own, all)).toEqual([["info", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
+    expect(own.verdict).not.toBe("fail");
+    const approved = run(STANDS, { test: "passes", junit: PARTLY_READ });
+    expect(codesOf(approved, all)).toEqual([["error", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
+    expect(approved.spec?.testResults).toEqual({ checked: true, passed: 1, notPassed: 0, incomplete: true });
+    expect(approved.verdict).toBe("fail");
+    expect(codesOf(run(STANDS, { test: "passes", junit: READ }), all)).toEqual([]);
+  });
+
+  it("a contract without path lists is bound for its tests, and its paths stay a note", () => {
+    const policy = specPolicy({ SC02: "block", SC03: "block" });
+    const approved = run(STANDS, { junit: READ, lists: {}, policy });
+    expect(codesOf(approved, all)).toEqual([
+      ["error", "TASK_CONTRACT_SC02"],
+      ["info", "TASK_CONTRACT_SCOPE_NOT_CHECKED"],
+    ]);
+    expect(approved.spec?.scope).toEqual({ checked: false, reason: "no-scope" });
+    expect(approved.verdict).toBe("fail");
   });
 });
 
@@ -214,25 +265,28 @@ describe("a policy file, which the pull request carries", () => {
 
 // What could a pull request author do with a forged, hidden or stale approval? Only make their own check harder to pass.
 describe("an approval never lowers anything", () => {
-  const RANK = { info: 0, warn: 1, error: 2 };
-  const VERDICT = { pass: 0, warn: 1, fail: 2 };
-  const approvals: ContractApproval[] = [
-    STANDS,
-    { state: "not-counted" },
-    CHANGED,
-    { state: "unusable", reason: "no-contract" },
-    { state: "unusable", reason: "unreadable" },
+  const failing = { ...contractOf({ AC1: [named("passes"), named("fails")] }), ...LISTS };
+  const passing = contractOf({ AC1: [named("passes")] });
+  // A contract, the run's JUnit results and what SC02 and SC03 make of them: a row like another one would test nothing.
+  // The changed path is outside the lists of `failing` and inside those of `passing`; the last contract names no test and
+  // has no path lists.
+  const rows: Array<[TaskContract, JunitResults | undefined, ReportSpecTestResults, Partial<ReportSpecScope>]> = [
+    [failing, undefined, { checked: false, reason: "no-junit" }, { outside: 1 }],
+    [failing, READ, { checked: true, passed: 1, notPassed: 1 }, { outside: 1 }],
+    [failing, PARTLY_READ, { checked: true, passed: 1, notPassed: 1, incomplete: true }, { outside: 1 }],
+    [passing, undefined, { checked: false, reason: "no-junit" }, { outside: 0 }],
+    [passing, READ, { checked: true, passed: 1, notPassed: 0 }, { outside: 0 }],
+    [passing, PARTLY_READ, { checked: true, passed: 1, notPassed: 0, incomplete: true }, { outside: 0 }],
+    [scoped({}), undefined, { checked: false, reason: "no-tests" }, { checked: false, reason: "no-scope" }],
   ];
-  const contract = { ...contractOf({ AC1: ["test/auth.test.ts::fails"] }), ...LISTS };
-  const whole = (["app", "description", "file"] as const).map((source) => contractInput(contract, source));
-  const passing = whole.map((entry) => ({ ...entry, contract: contractOf({ AC1: ["test/auth.test.ts::passes"] }) }));
-  const inputs: TaskContractInput[] = [
-    ...whole,
-    ...passing,
-    { source: "none", reason: "no-block" },
-    { source: "none", reason: "description-unreadable" },
-    { source: "none", reason: "unusable", from: "description", problem: { reason: "nested" } },
-    { source: "none", reason: "reference-only", taskId: "T-1", app: "not-asked" },
+  const inputs: Array<{ taskContract: TaskContractInput; junit?: JunitResults | undefined }> = [
+    ...(["app", "description", "file"] as const).flatMap((source) =>
+      rows.map(([contract, junit]) => ({ taskContract: contractInput(contract, source), junit })),
+    ),
+    { taskContract: { source: "none", reason: "no-block" } },
+    { taskContract: { source: "none", reason: "description-unreadable" } },
+    { taskContract: { source: "none", reason: "unusable", from: "description", problem: { reason: "nested" } } },
+    { taskContract: { source: "none", reason: "reference-only", taskId: "T-1", app: "not-asked" } },
   ];
   const levels = ["off", "info", "warn", "block"] as const;
   const policies = [
@@ -245,36 +299,88 @@ describe("an approval never lowers anything", () => {
     { parsed: [{ path: "src/x.ts", oldPath: "src/x.ts", status: "modified" as const, addedLines: [1] }] },
     { unavailable: "no base" },
   ];
+  const runs = inputs.flatMap((entry) =>
+    policies.flatMap((policy) => diffs.map((diff) => ({ ...entry, policy, diff }))),
+  );
+  type Run = (typeof runs)[number];
 
-  it.each(approvals)("%o", { timeout: 60_000 }, (approval) => {
-    for (const taskContract of inputs) {
-      for (const policy of policies) {
-        for (const diff of diffs) {
-          const run = (value: TaskContractInput) =>
-            check(
-              input({
-                diff,
-                taskContract: value,
-                ...(policy === undefined ? {} : { policy }),
-              }),
-            );
-          const without = run(taskContract);
-          const approved = run({ ...taskContract, approval });
-          expect(VERDICT[approved.verdict]).toBeGreaterThanOrEqual(VERDICT[without.verdict]);
-          for (const { code, level } of without.messages) {
-            const now = approved.messages.find((m) => m.code === code);
-            expect(now, code).toBeDefined();
-            expect(RANK[now?.level ?? "info"], code).toBeGreaterThanOrEqual(RANK[level]);
-          }
-          const strength = (report: typeof without) =>
-            (report.spec?.signals ?? []).map((s) => ["info", "warn", "block"].indexOf(s.severity));
-          const before = strength(without);
-          expect(strength(approved)).toHaveLength(before.length);
-          strength(approved).forEach((rank, i) => {
-            expect(rank).toBeGreaterThanOrEqual(before[i] ?? 0);
-          });
+  const RANK = { pass: 0, info: 0, warn: 1, error: 2, fail: 2, block: 2 };
+  /** All an approval could lower, as ranks: the verdict, every message of a code and every finding of a signal. */
+  function ranksOf(run: Run, approval?: ContractApproval): Map<string, number[]> {
+    const taskContract = approval === undefined ? run.taskContract : { ...run.taskContract, approval };
+    const report = check(input({ ...run, taskContract }));
+    const ranks = new Map<string, number[]>([
+      ["verdict", [RANK[report.verdict]]],
+      ["SC02", []],
+      ["SC03", []],
+    ]);
+    const add = (name: string, rank: number) => ranks.set(name, [...(ranks.get(name) ?? []), rank]);
+    for (const { code, level } of report.messages) add(code, RANK[level]);
+    for (const signal of report.spec?.signals ?? []) add(signal.id, RANK[signal.severity]);
+    return ranks;
+  }
+
+  // Each run without an approval, made once for all of them.
+  let cells: Array<{ run: Run; before: Map<string, number[]> }> = [];
+  beforeAll(() => {
+    cells = runs.map((run) => ({ run, before: ranksOf(run) }));
+  }, 60_000);
+
+  it("the runs reach every outcome of SC02 and every code of a contract, so no axis is empty", () => {
+    for (const [contract, junit, tests, scope] of rows) {
+      const { spec } = check(input({ taskContract: contractInput(contract, "description"), junit }));
+      expect(spec?.testResults).toEqual(tests);
+      expect(spec?.scope).toMatchObject(scope);
+    }
+    const codes = new Set(cells.flatMap(({ before }) => [...before.keys()].filter((name) => /^TASK_/.test(name))));
+    expect([...codes].sort()).toEqual([
+      "TASK_CONTRACT_SC02",
+      "TASK_CONTRACT_SC03",
+      "TASK_CONTRACT_SCOPE_NOT_CHECKED",
+      "TASK_CONTRACT_TESTS_NOT_CHECKED",
+      "TASK_CONTRACT_UNAVAILABLE",
+      "TASK_CONTRACT_UNUSABLE",
+    ]);
+  });
+
+  const everywhere = (code: string) => ["app", "description", "file", "none"].map((source) => `${source} ${code}`);
+  // What each approval raises or adds, and for which contract. Only one that stands raises a level, and only the
+  // description's; the others add their own message.
+  it.each<[ContractApproval, string[]]>([
+    [
+      STANDS,
+      [
+        "description SC02",
+        "description SC03",
+        "description TASK_CONTRACT_SC02",
+        "description TASK_CONTRACT_SC03",
+        "description TASK_CONTRACT_SCOPE_NOT_CHECKED",
+        "description TASK_CONTRACT_TESTS_NOT_CHECKED",
+      ],
+    ],
+    [{ state: "not-counted" }, everywhere("TASK_CONTRACT_APPROVAL_IGNORED")],
+    [CHANGED, everywhere("TASK_CONTRACT_APPROVAL_UNUSABLE")],
+    [{ state: "unusable", reason: "no-contract" }, everywhere("TASK_CONTRACT_APPROVAL_UNUSABLE")],
+    [{ state: "unusable", reason: "unreadable" }, everywhere("TASK_CONTRACT_APPROVAL_UNUSABLE")],
+  ])("%o", { timeout: 60_000 }, (approval, raises) => {
+    const lowered: string[] = [];
+    const raised = new Set<string>();
+    for (const { run, before } of cells) {
+      const after = ranksOf(run, approval);
+      const { source } = run.taskContract;
+      // As many as before too: an approval takes nothing away and finds nothing new.
+      for (const [name, ranks] of before) {
+        const now = after.get(name) ?? [];
+        if (now.length !== ranks.length || ranks.some((rank, i) => (now[i] ?? -1) < rank)) {
+          lowered.push(`${source} ${name} under ${JSON.stringify(run.policy)}`);
         }
       }
+      for (const [name, ranks] of after) {
+        const higher = ranks.some((rank, i) => rank > (before.get(name)?.[i] ?? -1));
+        if (name !== "verdict" && higher) raised.add(`${source} ${name}`);
+      }
     }
+    expect(lowered).toEqual([]);
+    expect([...raised].sort()).toEqual(raises);
   });
 });
