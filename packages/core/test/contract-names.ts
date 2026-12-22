@@ -1,9 +1,7 @@
 import { readFileSync } from "node:fs";
-import { parseConfig } from "../src/config.js";
+import { type PharnConfig, parseConfig } from "../src/config.js";
 import { FIX_KINDS, SIGNAL_FIXES } from "../src/fix/table.js";
-import { DEFAULT_INJECTION_SEVERITIES } from "../src/injection/policy.js";
 import { POLICY_RULE_IDS } from "../src/policy/limits.js";
-import { DEFAULT_SPEC_SEVERITIES } from "../src/spec/policy.js";
 import { SWAP_OUTCOMES, SWAP_REASONS, SWAP_RESULTS } from "../src/swap/types.js";
 import { messageCodes } from "./codeTable.js";
 
@@ -30,30 +28,42 @@ export function actionNames(yml: string): string[] {
   return out;
 }
 
-/** One `.pharn/ci.yml` per key the contract names; a key the parser no longer knows is a ConfigError. */
-const CONFIG_KEYS: Readonly<Record<string, string>> = {
-  "coverage.file": "coverage:\n  file: a.info\n",
-  "coverage.format": "coverage:\n  format: lcov\n",
-  "coverage.threshold": "coverage:\n  threshold: 80\n",
-  "coverage.exclude": "coverage:\n  exclude:\n    - a/**\n",
-  "coverage.root": "coverage:\n  root: a\n",
-  "setup.require": "setup:\n  require: true\n",
-  "setup.expect": "setup:\n  expect:\n    - cursor\n",
-  "test_integrity.mode": "test_integrity:\n  mode: block\n",
-  "dependencies.lookup": "dependencies:\n  lookup: true\n",
-  "dependencies.min_age_days": "dependencies:\n  min_age_days: 30\n",
-  "dependencies.min_weekly_downloads": "dependencies:\n  min_weekly_downloads: 100\n",
+/**
+ * One `.pharn/ci.yml` per setting of `PharnConfig`. The type asks for every setting, so a new one with no entry here
+ * fails the typecheck of `pnpm lint`; its `config` line is then missing from the record until a release PR adds it.
+ */
+const CONFIG_FILES: {
+  [Section in keyof PharnConfig]-?: { [Key in keyof Required<PharnConfig>[Section]]-?: string };
+} = {
+  coverage: {
+    file: "coverage:\n  file: a.info\n",
+    format: "coverage:\n  format: lcov\n",
+    threshold: "coverage:\n  threshold: 80\n",
+    exclude: "coverage:\n  exclude:\n    - a/**\n",
+    root: "coverage:\n  root: a\n",
+  },
+  setup: { require: "setup:\n  require: true\n", expect: "setup:\n  expect:\n    - cursor\n" },
+  testIntegrity: { mode: "test_integrity:\n  mode: block\n" },
+  dependencies: {
+    lookup: "dependencies:\n  lookup: true\n",
+    minAgeDays: "dependencies:\n  min_age_days: 30\n",
+    minWeeklyDownloads: "dependencies:\n  min_weekly_downloads: 100\n",
+  },
 };
 
+/** The keys as a file writes them, each with a file that sets its setting; for a key that is gone the parser throws. */
 function configKeys(): string[] {
-  return Object.entries(CONFIG_KEYS).flatMap(([key, text]) => {
-    try {
-      parseConfig(text);
-      return [`config ${key}`];
-    } catch {
-      return [];
-    }
-  });
+  return Object.entries(CONFIG_FILES).flatMap(([section, files]) =>
+    Object.entries<string>(files).flatMap(([setting, text]) => {
+      const [, parent, key] = /^(\w+):\n {2}(\w+):/.exec(text) ?? [];
+      try {
+        const config = parseConfig(text) as Record<string, Record<string, unknown> | undefined>;
+        return config[section]?.[setting] === undefined ? [] : [`config ${parent}.${key}`];
+      } catch {
+        return [];
+      }
+    }),
+  );
 }
 
 /** The default level of each signal and rule, from the table of the contract (docs/RELEASING.md). */
@@ -77,12 +87,6 @@ export function documentedLevels(markdown = read("docs/RELEASING.md")): Map<stri
 
 /** Every id a report or a policy can name: the signals of every family, and the policy rules. */
 export const signalIds = () => Object.keys(SIGNAL_FIXES).filter((id) => !/^P\d/.test(id));
-
-/** The levels the code holds as constants; the others are decided per finding, and their own fixtures hold them. */
-export const CONSTANT_LEVELS: Readonly<Record<string, string>> = {
-  ...DEFAULT_INJECTION_SEVERITIES,
-  ...DEFAULT_SPEC_SEVERITIES,
-};
 
 /** Every frozen name of today's tree but the CLI's. */
 export function surface(): string[] {

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 
 // The shape of a JSON Schema as one line per path, and the comparison the 1.0 contract asks for (docs/RELEASING.md,
-// "The 1.0 contract"): within a major version a schema only gains optional fields. contract.test.ts compares the
-// committed lines of fixtures/release/contract-schemas.txt with the schemas of today.
+// "The 1.0 contract"): within a major version a schema only gains optional fields, and values in the lists that can grow.
+// contract.test.ts compares the committed lines of fixtures/release/contract-schemas.txt with the schemas of today.
 
 const ROOT = new URL("../../../", import.meta.url);
 
@@ -147,10 +147,110 @@ export function parseShape(text: string): Shape {
   return shape;
 }
 
-/** Verdicts and levels: a consumer branches on every one of them, so a list made only of these never grows. */
-const LEVELS = new Set<Json>(["pass", "warn", "fail", "error", "info", "block", "off", "pending"]);
+/**
+ * The lists that can grow within a major version: the words of "Lists that can grow" in docs/RELEASING.md, and the paths
+ * that hold such a list. A value gained at any other path is refused. Message codes and setup kinds stand in that
+ * sentence and not here: their patterns take any name already.
+ */
+export const CAN_GROW = {
+  ids: [
+    "report.v2 $.messages[].rule",
+    "report.v2 $.testIntegrity.signals[].id",
+    "report.v2 $.policy.violations[].id",
+    "report.v2 $.setupHealth.stale[].id",
+    "report.v2 $.injection.signals[].id",
+    "report.v2 $.dependencies.signals[].id",
+    "report.v2 $.spec.signals[].id",
+    "report.v2 $.spec.fixTask.signals[].id",
+    "fix-task.v1 $<oneOf 2>.finding.signal",
+  ],
+  "fix kinds": [
+    "report.v2 $.messages[].fix.kind",
+    "report.v2 $.testIntegrity.signals[].fix.kind",
+    "report.v2 $.policy.violations[].fix.kind",
+    "report.v2 $.setupHealth.stale[].fix.kind",
+    "report.v2 $.injection.signals[].fix.kind",
+    "report.v2 $.dependencies.signals[].fix.kind",
+    "report.v2 $.spec.signals[].fix.kind",
+    "report.v2 $.spec.fixTask.signals[].fix.kind",
+    "fix-task.v1 $<oneOf 2>.finding.kind",
+  ],
+  reasons: [
+    "report.v2 $.dependencies.unread[].reason",
+    "report.v2 $.swapCheck.reason",
+    "report.v2 $.spec.reason",
+    "report.v2 $.spec.testResults.reason",
+    "report.v2 $.spec.scope.reason",
+    "report.v2 $.spec.approval.reason",
+    "report.v2 $.spec.fixTask.scope.reason",
+  ],
+  "swap check case outcomes": ["report.v2 $.swapCheck.cases[].outcome"],
+  sources: [
+    "report.v2 $.testIntegrity.source",
+    "report.v2 $.policy.source",
+    "report.v2 $.spec.source",
+    "fix-task.v1 $<oneOf 1>.untrusted[].source",
+    "fix-task.v1 $<oneOf 1>.incident.source",
+    "fix-task.v1 $<oneOf 2>.untrusted[].source",
+  ],
+  "tool names": ["report.v2 $.tool.name", "upload-meta.v1 $.tool.name", "fix-task.v1 $<oneOf 2>.report.tool"],
+  "agent tools": ["policy.v1 $.setup.expect[]"],
+  "programming languages": [
+    "report.v2 $.testIntegrity.languages[]",
+    "report.v2 $.testIntegrity.changes.files[].language",
+  ],
+  "test runners": ["report.v2 $.swapCheck.runner"],
+  "coverage formats": ["report.v1 $.diffCoverage<oneOf 2>.format", "report.v2 $.diffCoverage<oneOf 2>.format"],
+  "package ecosystems": ["report.v2 $.dependencies.signals[].ecosystem", "policy.v1 $.dependencies.registries[]"],
+  "run events": ["report.v2 $.meta.event", "upload-meta.v1 $.event"],
+} satisfies Record<string, readonly string[]>;
+const GROWS = new Set<string>(Object.values(CAN_GROW).flat());
 
 const show = (value: Json | undefined): string => (value === undefined ? "nothing" : JSON.stringify(value));
+
+/** The keywords that can list ids. A list of ids may move from one to another, such as from a const to an enum. */
+export const ID_WORDS = ["pattern", "const", "enum"];
+/** Every id there can be: one or two capital letters and two digits. */
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const IDS = ["", ...LETTERS].flatMap((first) =>
+  LETTERS.flatMap((last) => Array.from({ length: 100 }, (_, n) => `${first}${last}${String(n).padStart(2, "0")}`)),
+);
+
+/** Which of `values` a path takes, by the keywords that can list ids. */
+function taken({ facts }: ShapeEntry, values: readonly string[]): string[] {
+  const pattern = typeof facts.pattern === "string" ? new RegExp(facts.pattern, "u") : null;
+  return values.filter(
+    (value) =>
+      (pattern === null || pattern.test(value)) &&
+      (facts.const === undefined || facts.const === value) &&
+      (!Array.isArray(facts.enum) || facts.enum.includes(value)),
+  );
+}
+
+/** A changed list of ids still takes every id it took before, and still refuses an id with something around it. */
+function idBreaks(key: string, old: ShapeEntry, now: ShapeEntry): string[] {
+  const before = taken(old, IDS);
+  const kept = new Set(taken(now, before));
+  const lost = before.filter((id) => !kept.has(id));
+  const out = lost.length > 0 ? [`${key}: no longer takes ${lost.join(", ")}`] : [];
+  const around = before.flatMap((id) => [`x${id}`, `${id}0`]);
+  if (taken(now, around).length > 0) out.push(`${key}: takes more than ids`);
+  return out;
+}
+
+/** True for the branch `{ if: <the id is X>, then }` of an allOf, when the list of ids beside it did not take X. */
+function onlyForNewId(branch: Json, ids: ShapeEntry | undefined): boolean {
+  if (ids === undefined || !isObject(branch)) return false;
+  if (Object.keys(branch).some((word) => word !== "if" && word !== "then")) return false;
+  const id = /^\{"properties":\{"id":\{"const":"(\w+)"\}\}\}$/.exec(show(branch.if))?.[1];
+  return id !== undefined && taken(ids, [id]).length === 0;
+}
+
+/** The branches of one allOf that the other does not have. */
+function branchesNotIn(other: Json | undefined, one: Json | undefined): Json[] {
+  const known = Array.isArray(other) ? other.map(show) : [];
+  return Array.isArray(one) ? one.filter((branch) => !known.includes(show(branch))) : [];
+}
 
 /** The path a path hangs from: `$.a[].b` from `$.a[]`. */
 const parentOf = (key: string): string => key.replace(/(?:\.[^.[\]<>]+|\[\]|<\w+ \d+>)$/, "");
@@ -165,16 +265,28 @@ export function breaks(before: Shape, after: Shape): string[] {
       continue;
     }
     if (now.presence !== old.presence) out.push(`${key}: ${old.presence} became ${now.presence}`);
-    for (const word of new Set([...Object.keys(old.facts), ...Object.keys(now.facts)])) {
+    const changed = [...new Set([...Object.keys(old.facts), ...Object.keys(now.facts)])].filter(
+      (word) => JSON.stringify(old.facts[word]) !== JSON.stringify(now.facts[word]),
+    );
+    const listsIds = CAN_GROW.ids.includes(key) && changed.some((word) => ID_WORDS.includes(word));
+    if (listsIds) out.push(...idBreaks(key, old, now));
+    for (const word of changed) {
+      if (listsIds && ID_WORDS.includes(word)) continue;
       const was = old.facts[word];
       const is = now.facts[word];
-      if (JSON.stringify(was) === JSON.stringify(is)) continue;
       if (word === "enum" && Array.isArray(was) && Array.isArray(is)) {
         const lost = was.filter((value) => !is.includes(value));
         const gained = is.filter((value) => !was.includes(value));
         if (lost.length > 0) out.push(`${key}: lost the value ${lost.map(show).join(", ")}`);
-        if (gained.length > 0 && was.every((value) => LEVELS.has(value))) {
-          out.push(`${key}: a list of levels gained ${gained.map(show).join(", ")}`);
+        if (gained.length > 0 && !GROWS.has(key)) {
+          out.push(`${key}: a closed list gained ${gained.map(show).join(", ")}`);
+        }
+        continue;
+      }
+      if (word === "allOf") {
+        const ids = before.get(`${key}.id`);
+        if (branchesNotIn(is, was).length > 0 || !branchesNotIn(was, is).every((branch) => onlyForNewId(branch, ids))) {
+          out.push(`${key}: allOf changed, and not only for a new id`);
         }
         continue;
       }

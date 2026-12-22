@@ -1,7 +1,8 @@
 # The names the 1.0 contract freezes (docs/RELEASING.md, The 1.0 contract). Edited by hand: no test or script writes this
 # file. A line is never deleted. A release PR adds a line for each name the release adds.
 # contract.test.ts (packages/core/test) and contract-cli.test.ts (packages/cli/test) fail when a line is no longer true.
-# Lines: input <name> <default, or -> | output <name> | cli <command> <flag> <type> | exit check <code> <meaning> |
+# Lines: input <name> <default, or -> | output <name> | cli <command> <flag> <type> | cli <command> <flag> repeatable |
+# cli <command> <short flag> <flag> | exit check <code> <meaning> |
 # config <key> | code | signal | rule | fix-kind | swap-result | swap-outcome | swap-reason | level <id> <default level>
 input coverage-file -
 input coverage-format -
@@ -318,6 +319,16 @@ cli test --swap-base string
 cli test --swap-report string
 cli test --swap-head-junit string
 cli test --swap-timeout string
+cli check -h --help
+cli check -v --version
+cli test -h --help
+cli check --coverage repeatable
+cli check --exclude repeatable
+cli check --expect-agent-setup repeatable
+cli check --dependency-allowed-host repeatable
+cli check --junit repeatable
+cli test --junit repeatable
+cli test --swap-head-junit repeatable
 exit check 0 pass-or-warn
 exit check 1 fail
 exit check 2 error

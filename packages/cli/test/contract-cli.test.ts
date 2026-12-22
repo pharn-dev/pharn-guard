@@ -29,11 +29,31 @@ async function accepts(command: string, flag: string, type: string): Promise<boo
   return code === EXIT_OK;
 }
 
-/** The flags a command's help names in its option list. */
-async function helpFlags(command: string): Promise<string[]> {
+/** Whether the command reads every value of the flag: it refuses a bad one also when a good one follows. */
+async function repeats(command: string, flag: string): Promise<boolean> {
+  const rest = command === "test" ? ["--junit=a", "--swap-check", "--swap-base=a", "--swap-report=a", "--", "a"] : [];
+  const refuses = async (...values: string[]) => {
+    const fake = fakeDeps({});
+    await main([command, ...values.map((value) => `${flag}=${value}`), ...rest], fake);
+    return fake.err.startsWith(`pharn-guard: ${flag}`);
+  };
+  return (await refuses("a{b}", "cursor")) && !(await refuses("cursor"));
+}
+
+/** The exit code and the output of a call that only prints. */
+async function printed(...args: string[]) {
   const fake = fakeDeps({});
-  await main([command, "--help"], fake);
-  return [...fake.out.matchAll(/^ {2}(?:-[a-z], )?(--[a-z-]+)/gm)].map((m) => m[1] as string);
+  return { code: await main(args, fake), out: fake.out };
+}
+
+/** The record's lines for the flags a command's help lists. */
+async function helpLines(command: string): Promise<string[]> {
+  const { out } = await printed(command, "--help");
+  return [...out.matchAll(/^ {2}(?:(-[a-z]), )?(--[a-z-]+)( <)?(.*)$/gm)].flatMap(([, short, flag, value, text]) => [
+    `cli ${command} ${flag} ${value ? "string" : "boolean"}`,
+    ...(short ? [`cli ${command} ${short} ${flag}`] : []),
+    ...(text?.includes("(repeatable") ? [`cli ${command} ${flag} repeatable`] : []),
+  ]);
 }
 
 describe("the CLI's frozen surface", () => {
@@ -45,6 +65,30 @@ describe("the CLI's frozen surface", () => {
       if (!(await accepts(command, flag, type))) refused.push(`${command} ${flag} ${type}`);
     }
     expect(refused, "recorded flags that are gone or changed").toEqual([]);
+    const known = /^cli (?:check|test) (?:--[a-z-]+ (?:string|boolean|repeatable)|-[a-z] --[a-z-]+)$/;
+    expect(recorded().filter((line) => line.startsWith("cli ") && !known.test(line))).toEqual([]);
+  });
+
+  it("reads every value of a recorded repeatable flag", async () => {
+    const lines = recorded().filter((line) => /^cli .* repeatable$/.test(line));
+    expect(lines.length).toBeGreaterThanOrEqual(7);
+    for (const line of lines) {
+      const [, command = "", flag = ""] = line.split(" ");
+      expect(await repeats(command, flag), line).toBe(true);
+    }
+    expect(await repeats("check", "--base"), "control: of two --base the last one counts").toBe(false);
+  });
+
+  it("takes every recorded short flag as its long one, and those of check with no command too", async () => {
+    const lines = recorded().filter((line) => /^cli \w+ -[a-z] /.test(line));
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    for (const line of lines) {
+      const [, command = "", short = "", long = ""] = line.split(" ");
+      const expected = await printed(command, long);
+      expect(expected.code, line).toBe(EXIT_OK);
+      expect(await printed(command, short), line).toEqual(expected);
+      if (command === "check") expect([await printed(short), await printed(long)], line).toEqual([expected, expected]);
+    }
   });
 
   it("tests of the test: a flag that is not there, or has the other type, is refused", async () => {
@@ -64,13 +108,9 @@ describe("the CLI's frozen surface", () => {
   it("records every flag of the help when a release is prepared", async () => {
     // Between releases a new flag may wait for its line; the release PR, with nothing under Unreleased, adds it.
     const releasing = !/^- /m.test(read("CHANGELOG.md").split(/^## \[/m)[1] ?? "");
-    const unrecorded: string[] = [];
-    for (const command of ["check", "test"]) {
-      const known = new Set(recordedFlags().flatMap((entry) => (entry.command === command ? [entry.flag] : [])));
-      const flags = await helpFlags(command);
-      expect(flags, `${command} --help lists its flags`).toContain("--junit");
-      unrecorded.push(...flags.filter((flag) => !known.has(flag)).map((flag) => `cli ${command} ${flag}`));
-    }
+    const lines = [...(await helpLines("check")), ...(await helpLines("test"))];
+    expect(lines).toEqual(expect.arrayContaining(["cli check --junit string", "cli test --junit string"]));
+    const unrecorded = lines.filter((line) => !recorded().includes(line));
     expect(releasing ? unrecorded : [], "add these to fixtures/release/contract-names.txt").toEqual([]);
   });
 });

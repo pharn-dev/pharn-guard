@@ -15,14 +15,14 @@ one tool and does not refuse a name it knew before.
 
 | Code                            | Meaning                                                        |
 | ------------------------------- | -------------------------------------------------------------- |
-| `DIFF_COVERAGE_BELOW_THRESHOLD` | Diff coverage is below the configured threshold                |
+| `DIFF_COVERAGE_BELOW_THRESHOLD` | Diff coverage is below the configured threshold (`error`)      |
 | `DIFF_COVERAGE_UNGATED`         | Diff coverage was measured but not gated (no threshold, or 0); info |
-| `NO_COVERABLE_CHANGES`          | None of the added lines are tracked by the coverage report     |
+| `NO_COVERABLE_CHANGES`          | None of the added lines are tracked by the coverage report (`info`) |
 | `COVERAGE_FILE_MISSING`         | The coverage file does not exist, or no report was found at the auto-discovery paths (`error` with a threshold, else `warn`) |
-| `COVERAGE_FILE_EMPTY`           | The coverage file has no usable records                        |
-| `COVERAGE_FORMAT_UNSUPPORTED`   | The coverage file is not lcov or Cobertura XML (format `auto`) |
+| `COVERAGE_FILE_EMPTY`           | The coverage file has no usable records (`error` with a threshold, else `warn`) |
+| `COVERAGE_FORMAT_UNSUPPORTED`   | The coverage file is not lcov or Cobertura XML (format `auto`; `error` with a threshold, else `warn`) |
 | `DIFF_UNAVAILABLE`              | No diff could be produced, so diff coverage was not computed (`error` with a threshold or in `test-integrity: block`, else `warn`) |
-| `COVERAGE_PATHS_UNMATCHED`      | None of the coverage report's file paths is a tracked file, so diff coverage was not computed |
+| `COVERAGE_PATHS_UNMATCHED`      | None of the coverage report's file paths is a tracked file, so diff coverage was not computed (`error` with a threshold, else `warn`) |
 | `COVERAGE_PATHS_PARTIALLY_UNMATCHED` | Some coverage paths are not tracked files; their coverage is not used (`info`) |
 | `COVERAGE_LINES_SKIPPED`        | Malformed lcov `DA` records or Cobertura `<line>` elements were skipped; the text gives their number (`info`) |
 | `CONFIG_CHANGED_IN_DIFF`        | The change edits the Pharn Guard config in use or a workflow under `.github/workflows/`; it says the config at the merge base was used. `info` when every edit only tightens the config or is one `docs/LIMITS.md` lists as read and harmless, else `warn`; `error` when the merge-base copy could not be read under a threshold or in `test-integrity: block` |

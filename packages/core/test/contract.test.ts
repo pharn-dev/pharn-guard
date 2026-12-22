@@ -3,8 +3,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { messageCodes } from "./codeTable.js";
-import { actionNames, CONSTANT_LEVELS, documentedLevels, signalIds, surface } from "./contract-names.js";
-import { breaks, parseShape, readSchemas, type Schema, type Schemas, shapeLine, shapeOf } from "./contract-shape.js";
+import { codeLevels } from "./contract-levels.js";
+import { actionNames, documentedLevels, surface } from "./contract-names.js";
+import {
+  breaks,
+  CAN_GROW,
+  ID_WORDS,
+  parseShape,
+  readSchemas,
+  type Schema,
+  type Schemas,
+  type ShapeEntry,
+  shapeLine,
+  shapeOf,
+} from "./contract-shape.js";
 import { validateReport, validateReportV1 } from "./schema.js";
 
 // The 1.0 contract (CORE-482, docs/RELEASING.md "The 1.0 contract").
@@ -112,14 +124,23 @@ describe("the frozen surface", () => {
   });
 
   it("gives every id one default level in the contract's table, the one the code has", () => {
-    const levels = documentedLevels();
-    const ids = [...signalIds(), ...surface().flatMap((line) => (line.startsWith("rule ") ? [line.slice(5)] : []))];
-    expect(missing(ids, [...levels.keys()]), "ids with no default level in docs/RELEASING.md").toEqual([]);
-    for (const [id, level] of Object.entries(CONSTANT_LEVELS)) expect(levels.get(id), id).toBe(level);
+    expect(Object.fromEntries(documentedLevels()), "the table in docs/RELEASING.md").toEqual(codeLevels());
   });
 
   it("still has every recorded path of every schema, as it was", () => {
     expect(breaks(parseShape(read(SCHEMAS)), shapeOf(readSchemas()))).toEqual([]);
+  });
+
+  it("names the lists that can grow in the words of the contract, each by a recorded path", () => {
+    const lists = [...parseShape(read(SCHEMAS))].flatMap(([key, { facts }]) =>
+      ID_WORDS.some((word) => Object.hasOwn(facts, word)) ? [key] : [],
+    );
+    expect(missing(Object.values(CAN_GROW).flat(), lists), "paths of CAN_GROW that hold no list").toEqual([]);
+    const sentence = /\*\*Lists that can grow:\*\* ([^.]+)\./.exec(read("docs/RELEASING.md").replace(/\s+/g, " "))?.[1];
+    // Message codes and setup kinds have no path in CAN_GROW: their patterns take any name.
+    expect(sentence?.split(/, | and /).sort()).toEqual(
+      ["message codes", "setup kinds", ...Object.keys(CAN_GROW)].sort(),
+    );
   });
 
   it("is recorded in full when a release is prepared", () => {
@@ -150,6 +171,21 @@ const list = (node: Schema, key: string) => node[key] as string[];
 
 const V2 = "report.v2.json";
 const META = "upload-meta.v1.json";
+const TASK = "fix-task.v1.json";
+/** The path of the signals in a part of Report v2, such as `spec`. */
+const signals = (...part: string[]) => [
+  V2,
+  "properties",
+  ...part.flatMap((name) => [name, "properties"]),
+  "signals",
+  "items",
+];
+const idOf = (schemas: Schemas, ...part: string[]) => at(schemas, ...signals(...part), "properties", "id");
+/** The conditions of the task contract's signals: one per id, SC02 first. */
+const conditions = (schemas: Schemas) => at(schemas, ...signals("spec")).allOf as Schema[];
+const forId = (id: string) =>
+  JSON.parse(`{ "if": { "properties": { "id": { "const": "${id}" } } }, "then": { "required": ["path"] } }`) as Schema;
+const CONDITIONS_CHANGED = "report.v2 $.spec.signals[]: allOf changed, and not only for a new id";
 
 describe("tests of the test: a change the contract refuses is found", () => {
   const refused: [string, (schemas: Schemas) => void, string][] = [
@@ -200,7 +236,55 @@ describe("tests of the test: a change the contract refuses is found", () => {
     [
       "a fourth verdict",
       (s) => void list(at(s, V2, "properties", "verdict"), "enum").push("error"),
-      'report.v2 $.verdict: a list of levels gained "error"',
+      'report.v2 $.verdict: a closed list gained "error"',
+    ],
+    [
+      "a fifth result of the swap check",
+      (s) => void list(at(s, V2, "properties", "swapCheck", "properties", "result"), "enum").push("partial"),
+      'report.v2 $.swapCheck.result: a closed list gained "partial"',
+    ],
+    [
+      "a wider network for an unattended fix",
+      (s) => void list(at(s, TASK, "$defs", "allowed_actions", "properties", "network_egress"), "enum").push("any"),
+      'fix-task.v1 $<oneOf 1>.allowed_actions.network_egress: a closed list gained "any"',
+    ],
+    [
+      "an id its pattern no longer takes",
+      (s) => void set(idOf(s, "testIntegrity"), "pattern", "^TI(0[1-9]|1[0-6]|18)$"),
+      "report.v2 $.testIntegrity.signals[].id: no longer takes TI17",
+    ],
+    [
+      "an id its const no longer takes",
+      (s) => void set(idOf(s, "spec", "fixTask"), "const", "SC04"),
+      "report.v2 $.spec.fixTask.signals[].id: no longer takes SC03",
+    ],
+    [
+      "an id removed from a list of ids",
+      (s) => void list(idOf(s, "dependencies"), "enum").pop(),
+      "report.v2 $.dependencies.signals[].id: no longer takes D05",
+    ],
+    [
+      "the pattern of an id dropped",
+      (s) => delete idOf(s, "testIntegrity").pattern,
+      "report.v2 $.testIntegrity.signals[].id: takes more than ids",
+    ],
+    [
+      "the pattern of an id left open at its end",
+      (s) => void set(idOf(s, "testIntegrity"), "pattern", "^TI(0[1-9]|1[0-8])"),
+      "report.v2 $.testIntegrity.signals[].id: takes more than ids",
+    ],
+    [
+      "a pattern that holds no ids widened",
+      (s) => void set(at(s, META, "properties", "headSha"), "pattern", "^[0-9a-f]+$"),
+      'upload-meta.v1 $.headSha: pattern was "^([0-9a-f]{40}|[0-9a-f]{64})$" and is "^[0-9a-f]+$"',
+    ],
+    ["the condition of an id changed", (s) => void conditions(s).splice(0, 1, forId("SC02")), CONDITIONS_CHANGED],
+    ["the condition of an id removed", (s) => void conditions(s).pop(), CONDITIONS_CHANGED],
+    ["a second condition for an id that is not new", (s) => void conditions(s).push(forId("SC03")), CONDITIONS_CHANGED],
+    [
+      "a condition for a new id that also binds the others",
+      (s) => void conditions(s).push({ ...forId("SC04"), else: { required: ["path"] } }),
+      CONDITIONS_CHANGED,
     ],
     [
       "another version number",
@@ -225,6 +309,20 @@ describe("tests of the test: a change the contract refuses is found", () => {
   ];
   it.each(refused)("%s", (_name, edit, expected) => {
     expect(edited(edit)).toContain(expected);
+  });
+
+  it("a value added to any recorded list, unless it is one that can grow", () => {
+    const gain = (key: string, { presence, facts }: ShapeEntry) =>
+      breaks(
+        new Map([[key, { presence, facts }]]),
+        new Map([[key, { presence, facts: { ...facts, enum: [...(facts.enum as string[]), "new"] } }]]),
+      );
+    const open = new Set<string>(Object.values(CAN_GROW).flat());
+    const lists = [...parseShape(read(SCHEMAS))].filter(([, { facts }]) => Array.isArray(facts.enum));
+    expect(lists.length).toBeGreaterThan(100);
+    for (const [key, entry] of lists) {
+      expect(gain(key, entry), key).toEqual(open.has(key) ? [] : [`${key}: a closed list gained "new"`]);
+    }
   });
 
   it("a constraint word the comparison does not know", () => {
@@ -261,6 +359,22 @@ describe("tests of the test: a change the contract allows passes", () => {
     [
       "a value added to a list that can grow",
       (s) => void list(at(s, V2, "properties", "tool", "properties", "name"), "enum").push("pharn-next"),
+    ],
+    ["an id added to a pattern", (s) => void set(idOf(s, "testIntegrity"), "pattern", "^TI(0[1-9]|1[0-8])$")],
+    [
+      "an id added to a const, which becomes a list",
+      (s) => {
+        const id = idOf(s, "spec", "fixTask");
+        delete id.const;
+        id.enum = ["SC03", "SC04"];
+      },
+    ],
+    [
+      "an id added to a list, with a condition of its own",
+      (s) => {
+        list(idOf(s, "spec"), "enum").push("SC04");
+        conditions(s).push(forId("SC04"));
+      },
     ],
     ["a description changed", (s) => void set(at(s, V2, "properties", "verdict"), "description", "Other words.")],
     [

@@ -181,8 +181,8 @@ The most-used inputs. Every input and output, with its default and rules, is in 
 | `comment`        | `true`          | Post or update one sticky PR comment per workflow and job                                      |
 | `fail-on-verdict`| `true`          | Fail the step when the verdict is `fail`                                                       |
 
-`.pharn/ci.yml` can hold the same settings, but a pull request can edit it, so it may only tighten what the workflow
-sets: [Config](docs/config.md). The CLI (`npx pharn-guard check`, which works from the first release published to npm as `pharn-guard`) is in [CLI](docs/cli.md), and the JSON report and every
+`.pharn/ci.yml` can hold some of these settings. A pull request can edit it, so each key meets the workflow's input by a
+rule of its own, and an edit applies only after merge: [Config](docs/config.md). The CLI (`npx pharn-guard check`, which works from the first release published to npm as `pharn-guard`) is in [CLI](docs/cli.md), and the JSON report and every
 message code in [Report v2](docs/output.md). The npm package `pharn-guard` replaces `pharn-gate`, which is deprecated and
 stops at 0.14.0. The `pharn-gate` and `pharn-ci` commands still work until 1.0, and
 `uses: pharn-dev/pharn-gate@…` still resolves through GitHub's redirect for the renamed repository ([Action](docs/action.md)).

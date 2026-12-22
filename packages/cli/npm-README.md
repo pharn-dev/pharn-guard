@@ -11,8 +11,8 @@ npx pharn-guard check
 
 Pharn Guard needs Node 24 or later. It reads your coverage report and the git history of the repository it runs in, and
 it makes no network call of its own. `pharn-guard check --agent-pr --policy-file <path>` treats the change as an agent
-pull request under a policy file in the repository; the flag only adds findings. The CLI never fetches a policy. The CLI
-exits 0 on pass or warn, 1 on fail and 2 on a usage or runtime error. The
+pull request under a policy file in the repository; the flag only adds findings. The CLI never fetches a policy.
+`pharn-guard check` exits 0 on pass or warn, 1 on fail and 2 on a usage or runtime error. The
 package also provides the `pharn-gate` and `pharn-ci` commands until 1.0, replacing the deprecated `pharn-gate` and
 `pharn-ci` npm packages. The report's `tool.name` is `pharn-guard` from 0.16.0; 0.14.0 to 0.15.0 wrote `pharn-gate`
 and earlier releases `pharn-ci`.

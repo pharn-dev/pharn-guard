@@ -43,7 +43,7 @@ const FAIL_CLOSED_REASONS: ReadonlySet<string> = new Set([
   "unsafe-path",
 ]);
 
-function levelOf(id: string): Message["level"] {
+export function levelOf(id: string): Message["level"] {
   return id === "S10" ? "warn" : id === "S11" ? "info" : "error";
 }
 
