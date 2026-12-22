@@ -1,0 +1,14 @@
+diff --git a/src/auth/login.ts b/src/auth/login.ts
+index 1111111..2222222 100644
+--- a/src/auth/login.ts
++++ b/src/auth/login.ts
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;
+diff --git a/src/auth/keys.ts b/src/auth/keys.ts
+index 1111111..2222222 100644
+--- a/src/auth/keys.ts
++++ b/src/auth/keys.ts
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;

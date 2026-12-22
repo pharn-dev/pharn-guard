@@ -1,0 +1,84 @@
+{
+  "events": [
+    {
+      "id": 1,
+      "event": "labeled",
+      "actor": {
+        "login": "octo-author",
+        "id": 11,
+        "type": "User"
+      },
+      "created_at": "2026-12-20T08:00:00Z",
+      "label": {
+        "name": "bug",
+        "color": "0e8a16"
+      }
+    },
+    {
+      "id": 2,
+      "event": "head_ref_force_pushed",
+      "actor": {
+        "login": "octo-author",
+        "id": 11,
+        "type": "User"
+      },
+      "created_at": "2026-12-20T08:30:00Z"
+    },
+    {
+      "id": 1,
+      "event": "labeled",
+      "actor": {
+        "login": "Reviewer-1",
+        "id": 10,
+        "type": "User"
+      },
+      "created_at": "2026-12-20T10:00:00Z",
+      "label": {
+        "name": "pharn/contract-approved",
+        "color": "0e8a16"
+      }
+    },
+    {
+      "id": 1,
+      "event": "unlabeled",
+      "actor": {
+        "login": "octo-author",
+        "id": 11,
+        "type": "User"
+      },
+      "created_at": "2026-12-20T11:00:00Z",
+      "label": {
+        "name": "pharn/contract-approved",
+        "color": "0e8a16"
+      }
+    },
+    {
+      "id": 1,
+      "event": "labeled",
+      "actor": {
+        "login": "octo-author",
+        "id": 11,
+        "type": "User"
+      },
+      "created_at": "2026-12-20T12:00:00Z",
+      "label": {
+        "name": "pharn/contract-approved",
+        "color": "0e8a16"
+      }
+    }
+  ],
+  "history": {
+    "author": {
+      "__typename": "User",
+      "login": "octo-author"
+    },
+    "body": "```pharn-task-contract\n{\n  \"schema\": \"task-contract.v1\",\n  \"task\": {\n    \"id\": \"CORE-1234\"\n  },\n  \"criteria\": [\n    {\n      \"id\": \"AC1\",\n      \"text\": \"An expired token is refused.\",\n      \"tests\": [\n        \"src/auth.test.ts::auth > rejects an expired token\"\n      ]\n    }\n  ],\n  \"tests_declared_by\": \"agent\",\n  \"allowed_paths\": [\n    \"src/auth/**\",\n    \"test/auth/**\"\n  ],\n  \"protected_paths\": [\n    \"src/auth/keys.ts\"\n  ]\n}\n```\n\nAdds the check.\n",
+    "lastEditedAt": null,
+    "userContentEdits": {
+      "pageInfo": {
+        "hasNextPage": false
+      },
+      "nodes": []
+    }
+  }
+}

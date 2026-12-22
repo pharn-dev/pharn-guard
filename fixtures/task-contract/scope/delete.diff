@@ -1,0 +1,7 @@
+diff --git a/src/billing/old.ts b/src/billing/old.ts
+deleted file mode 100644
+index 1111111..0000000
+--- a/src/billing/old.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-const a = 1;
