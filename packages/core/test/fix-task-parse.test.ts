@@ -84,8 +84,12 @@ describe("parseFixTask", { timeout: 60_000 }, () => {
     expect(validate(nonce)).toBe(true);
     expect(parseFixTask(JSON.stringify(nonce))).toBeUndefined();
     const text = unattended("task.json");
-    expect(parseFixTask(text.replace("{", '{ "allowed_paths": ["src/"],'))).toBeUndefined();
-    expect(parseFixTask(text.replace("{", '{ "__proto__": {},'))).toBeUndefined();
+    // The key goes in right after the document's opening brace.
+    const withKey = (key: string) => `{ ${key},${text.slice(1)}`;
+    expect(text.startsWith("{")).toBe(true);
+    expect(JSON.parse(withKey('"a": 1'))).toEqual({ a: 1, ...TASK });
+    expect(parseFixTask(withKey('"allowed_paths": ["src/"]'))).toBeUndefined();
+    expect(parseFixTask(withKey('"__proto__": {}'))).toBeUndefined();
   });
 
   it("refuses text that is no JSON or longer than the cap", () => {
