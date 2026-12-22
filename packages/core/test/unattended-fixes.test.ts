@@ -138,6 +138,27 @@ describe("no file name takes a file out of the test P15 asks for", { timeout: 60
     expect(paths(runFix("passes", { policy: p15, extra: adding(1, path) }))).toEqual([]);
   });
 
+  it("a file renamed into a test name counts as a test only with a line of code added", () => {
+    const invoice = unattended("no-test/change.diff");
+    const from = "src/billing/check.ts";
+    const to = "test/billing/check.test.ts";
+    const text =
+      'import { expect, it } from "vitest";\nimport { applyDiscount } from "../../src/billing/invoice.js";\nit("x", () => {\n  expect(applyDiscount({ total: 1 })).toBe(1);\n});\n';
+    const renamed = (hunk: string, index: number) =>
+      `${invoice}diff --git a/${from} b/${to}\nsimilarity index ${index}%\nrename from ${from}\nrename to ${to}\n${hunk}`;
+    const run = (diff: string) =>
+      runFix("no-test", {
+        fixTask: inUse({ ...task(), allowedPaths: ["src/", "test/"] }),
+        extra: {
+          diff: { parsed: parseUnifiedDiff(diff, { keepText: () => true }) },
+          testSources: { base: { files: [], dropped: [] }, head: { files: [{ path: to, text }], dropped: [] } },
+        },
+      });
+    expect(paths(run(renamed("", 100)))).toEqual(["src/billing/invoice.ts"]);
+    const edited = `--- a/${from}\n+++ b/${to}\n@@ -3,0 +4 @@\n+  expect(applyDiscount({ total: 1 })).toBe(1);\n`;
+    expect(paths(run(renamed(edited, 90)))).toEqual([]);
+  });
+
   it("an excluded path is asked about too, and a declaration file, a dotfile and a test config are not", () => {
     expect(broken(runFix("no-test", { extra: { exclude: ["src/**"] } }))).toEqual(["P15"]);
     const quiet = ["src/billing/x.d.ts", "src/billing/.x.js", "src/billing/vitest.config.ts"];

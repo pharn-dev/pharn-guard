@@ -49915,6 +49915,7 @@ function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = t
   const lookup2 = (candidate) => known2.has(candidate) ? candidate : void 0;
   const evidence = [];
   for (const file of touched.added) {
+    if (strict && !edited.has(file.headPath)) continue;
     if (file.headImports !== void 0 && assertionsOf(file.head) > 0) {
       evidence.push({ path: file.headPath, imports: file.headImports });
     }

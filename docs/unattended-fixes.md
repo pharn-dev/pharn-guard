@@ -48,7 +48,7 @@ test, and a [swap check](output.md#swap-check) with the result `proof` clears th
 directory and everything under it. Both paths of a rename count, and so do deleted files, lockfiles, snapshots and generated
 files. The list has to name the test files too. A task without the list fails, because nothing then bounds the fix.
 
-**A file's name hides nothing.** Elsewhere P14 does not count lockfiles, snapshots, `*.generated.*` files and
+**A generated or excluded name hides nothing.** Elsewhere P14 does not count lockfiles, snapshots, `*.generated.*` files and
 `coverage.exclude` paths, and P15 does not ask about them or about `dist/`, `vendor/`, `node_modules/`, `*.min.*` and `.config.`
 names. Here both do, because the author picks the names. Only a lockfile that `allowed_paths` lists by its own path stays out of
 the size: an honest fix can change thousands of its lines. A lockfile that is just inside an allowed directory counts. A fix that

@@ -882,8 +882,9 @@ and the tests cite them.
     and an unattended fix can pass. `policy: required` fails that run (`unattended-fixes-action.test.ts` pins both).
 65. **The task bounds where a fix is, not what it does.** (D13) Code inside the allowed paths can do anything, and a test file that
     imports the changed file, holds an assertion and gains one line of code satisfies P15, as does a forged `proof` (residual 53). No
-    name takes a file out of the size or out of P15 (`unattended-fixes.test.ts`), but a deleted file, a declaration file, a dotfile and a
-    test-runner config are not asked about, and a binary file has no lines to count. A reviewer still has to read the change.
+    generated, vendored or excluded name takes a file out of the size or out of P15 (`unattended-fixes.test.ts`), but a test file (any
+    file in a `test` directory), a deleted file, a declaration file, a dotfile and a test-runner config are not asked about, and what a
+    binary file, a submodule or a Git LFS pointer brings in is not measured. A reviewer still has to read the change.
 
 ## 4. Keeping this document honest
 

@@ -300,6 +300,8 @@ export function detectUnexercisedChanges(
 
   const evidence: Array<{ path: string; imports: readonly string[] }> = [];
   for (const file of touched.added) {
+    // A file renamed into a test name without a line of code added is no test the change brings.
+    if (strict && !edited.has(file.headPath)) continue;
     if (file.headImports !== undefined && assertionsOf(file.head) > 0) {
       evidence.push({ path: file.headPath, imports: file.headImports });
     }

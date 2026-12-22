@@ -3811,7 +3811,10 @@ there and keeps the rules of its schema, nothing more. What it misses:
   edits no other file.
 - **A mixed change.** A Go file beside a tested TypeScript file is not asked about.
 - **Size git does not show.** A binary file counts as a file with no lines, one very long line counts as one, and a lockfile the task
-  lists has no bound. Only a binary file next to an edited `.gitattributes` fails.
+  lists has no bound. Only a binary file next to an edited `.gitattributes` fails. A submodule moved to another commit counts as one
+  file and two lines, and a Git LFS pointer as its three lines, whatever they bring in; P15 asks about neither.
+- **Code under a test's name.** P15 does not ask about a test file, and any file in a `test`, `tests` or `__tests__` directory is one.
+  Code there that the application imports is held to the paths and the caps only.
 - **A full outage of pharn.dev under `policy: auto`.** The key comes from there too, so nothing here runs (residual 64). Use
   `policy: required`.
 
