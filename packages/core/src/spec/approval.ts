@@ -124,7 +124,7 @@ export function sameContract(a: TaskContractDocument, b: TaskContractDocument): 
 /**
  * Decides the approval from the pull request's issue events (oldest first, as the API lists them; undefined when they
  * could not be read), the raw answer of the history query (undefined when it was not asked or failed) and the block the
- * description holds now. The newest event of a user who is not the author decides: `unlabeled` ends an approval,
+ * run read from the description. An approval stands only when that block and the history's newer body both hold it. The newest event of a user who is not the author decides: `unlabeled` ends an approval,
  * `labeled` is one. The author's own events and those of any other account are passed over, and so is every push.
  * Undefined when no approval was given.
  */
@@ -153,7 +153,9 @@ export function decideContractApproval(input: {
     if (text === undefined) return UNREADABLE;
     const approved = readDescriptionContract(text);
     if (approved.kind !== "document") return { state: "unusable", reason: "no-contract" };
-    return block.kind === "document" && sameContract(approved.document, block.document)
+    // The block was read before the history: an edit between the two reads is in `body` only.
+    const now = readDescriptionContract((history as { body: string }).body);
+    return [block, now].every((read) => read.kind === "document" && sameContract(approved.document, read.document))
       ? { state: "stands", by: login }
       : { state: "unusable", reason: "changed" };
   }

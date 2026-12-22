@@ -180,6 +180,20 @@ describe("the description at the label's time", () => {
     expect(decide(value, "```pharn-task-contract\n{\n```\n")).toEqual(unusable("changed"));
   });
 
+  it("a contract changed between the run's two reads of the description is a change, other text is not", () => {
+    const approved = load("stands").history.body;
+    // The run read the approved block; the history, read later, already holds the wider one.
+    expect(decide(load("widened"), approved)).toEqual(unusable("changed"));
+    const deleted = changed("stands", ({ history }) => {
+      history.body = "Nothing here.";
+      const [newest] = history.userContentEdits?.nodes ?? [];
+      if (newest === undefined) throw new Error("no entry");
+      newest.diff = history.body;
+    });
+    expect(decide(deleted, approved)).toEqual(unusable("changed"));
+    expect(decide(load("stands"), `${approved}\nMore words.\n`)).toEqual(STANDS);
+  });
+
   it("an edit in the same second as the label counts as made after it", () => {
     const value = load("widened");
     const [wide] = value.history.userContentEdits?.nodes ?? [];
