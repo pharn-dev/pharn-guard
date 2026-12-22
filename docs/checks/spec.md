@@ -148,7 +148,8 @@ tests) and path lists. The order of a list does not count, nor do `unassigned_te
 | `unreadable` | The labeling events or the earlier versions of the description could not be read, or do not tell. GitHub keeps the first and the 99 newest versions, and a version can be deleted; more than 1,000 events are not read |
 
 To clear it, a reviewer reads the contract as it is now, removes the label and applies it again, or only removes it to take the
-approval back. A run starts by itself only with `labeled` and `unlabeled` in the workflow's `types`.
+approval back. That does not help a pull request with more than 1,000 issue events: no label can be read there any more
+([limits](../LIMITS.md#what-a-contract-approval-misses)). A run starts by itself only with `labeled` and `unlabeled` in the workflow's `types`.
 
 **An approval only makes the check stricter.** It can turn a warning into an error or add one, never the reverse. A forged or
 mistaken one gains an author nothing.
