@@ -1396,7 +1396,8 @@ rate rule, so its Decision column does not decide here. Every signal is in
 - **Neither check is near 1 % with these contracts, and a silent run would not have proved it either.** One pull request is
   4.2 %. With none false, the true rate could still be about 12 %.
 - **It does not stand for contracts a tool writes.** A run over at least 20 pull requests that a tool (pharn-loop)
-  published with real contracts is still owed, and only that run can move a check's shipped level to `block`.
+  published with real contracts is still owed, and only that run can move a check's shipped level to `block`. Twenty is
+  the least worth running, not proof: a rate under 1 % (95 % bound) takes about 300 pull requests with no false signal.
 - The descriptions were written after the work, so the contracts fit better than a plan made before it would.
 - The writer was not fully blind: it saw today's agent instructions, and today's documentation of what #463 and #465 built
   ([what it saw](./precision/core-478/SC02-SC03.md#what-the-contract-writer-saw-that-it-should-not-have)).
