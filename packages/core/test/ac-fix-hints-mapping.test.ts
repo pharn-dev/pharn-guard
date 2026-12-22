@@ -22,15 +22,18 @@ const SIGNAL_KINDS: Record<string, string> = Object.fromEntries([
   ["P14", "split-pr"],
   // CORE-470 (L3.3): P15 asks for a test the fix pull request adds or changes.
   ["P15", "add-test"],
+  // CORE-475: SC02 asks for the test a criterion of the task contract names to run and pass.
+  ["SC02", "add-test"],
   ...ids("D01 D02 D03 D05").map((id) => [id, "remove-dependency"]),
   ...ids("SI01 SI02 SI03 SI04 P01 P07 P10").map((id) => [id, "none"]),
 ]);
 
-/** The message code of a signal id: TEST_INTEGRITY_<id>, POLICY_<id>, INJECTION_<id>, SETUP_STALE_<id>, DEPENDENCY_<id>. */
+/** The message code of a signal id: TEST_INTEGRITY_<id>, POLICY_<id>, INJECTION_<id>, SETUP_STALE_<id>, TASK_CONTRACT_<id>, DEPENDENCY_<id>. */
 function messageCodeOf(id: string): string {
   if (id.startsWith("TI")) return `TEST_INTEGRITY_${id}`;
   if (id.startsWith("PI")) return `INJECTION_${id}`;
   if (id.startsWith("SI")) return `SETUP_STALE_${id}`;
+  if (id.startsWith("SC")) return `TASK_CONTRACT_${id}`;
   if (id.startsWith("P")) return `POLICY_${id}`;
   return `DEPENDENCY_${id}`;
 }
@@ -57,7 +60,9 @@ const OPERATIONAL = ids(
     // CORE-786: the swap check's result note and its unusable report file; the fix is to read the tests, or the workflow.
     "SWAP_CHECK_RESULT SWAP_REPORT_UNUSABLE " +
     // CORE-473: a task contract that could not be read; the fix is to the description, the file or the job's permissions.
-    "TASK_CONTRACT_UNUSABLE TASK_CONTRACT_UNAVAILABLE",
+    "TASK_CONTRACT_UNUSABLE TASK_CONTRACT_UNAVAILABLE " +
+    // CORE-475: the tests of a contract's criteria were not looked up; the fix is to the workflow or the contract.
+    "TASK_CONTRACT_TESTS_NOT_CHECKED",
 );
 
 /** The kind of every message code, from the SPEC's Data section. */

@@ -12,6 +12,8 @@ import {
   type ReportFlaky,
   type ReportInjectionSignal,
   type ReportPolicyViolation,
+  type ReportSpecSignal,
+  type ReportSpecTestResults,
   type ReportStaleInstruction,
 } from "../report.js";
 import { summarizeAgentSetup } from "../setup/summary.js";
@@ -637,11 +639,94 @@ const SPEC_APP_WORDS = {
 
 const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** Why the tests of the criteria were not looked up. */
+const SPEC_NOT_CHECKED_WORDS = {
+  "policy-off": "the org policy switches this check off",
+  "no-tests": "no criterion names a test",
+  "no-junit": "no JUnit paths were given",
+  "no-results": "no JUnit XML file could be used",
+} as const;
+
+const SPEC_RESULT_WORDS = {
+  missing: "not in the JUnit results",
+  quarantined: "on the org's quarantine list",
+  failed: "failed",
+  skipped: "skipped",
+} as const;
+
+/** The report's SC02 findings this code knows; a hand-built report is untrusted, so anything else is left out. */
+function specSignalsOf(report: Report): ReportSpecSignal[] {
+  const signals: unknown = report.spec?.signals;
+  if (!Array.isArray(signals)) return [];
+  return (signals as (ReportSpecSignal | null)[]).filter(
+    (s): s is ReportSpecSignal =>
+      typeof s === "object" &&
+      s !== null &&
+      s.id === "SC02" &&
+      Object.hasOwn(SEVERITY_ICON, s.severity) &&
+      typeof s.criterion === "string" &&
+      typeof s.test === "string" &&
+      Object.hasOwn(SPEC_RESULT_WORDS, s.result),
+  );
+}
+
+/** The findings the Spec section lists: blocks first, cut at MAX_FINDINGS or `maxRows` (the Messages filter uses the same list). */
+function listedSpecSignals(report: Report, maxRows: number): ReportSpecSignal[] {
+  return bySeverity(specSignalsOf(report)).slice(0, Math.min(MAX_FINDINGS, maxRows));
+}
+
+/** The SC02 lines of the Spec section: the outcome in counts and fixed words, then the findings. */
+function specTestLines(report: Report, maxRows: number): string[] {
+  const results: unknown = report.spec?.testResults;
+  if (typeof results !== "object" || results === null) return [];
+  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, limitedBySource } =
+    results as ReportSpecTestResults;
+  const label = acceptLabelOf(report);
+  const failing = count(notPassed);
+  const total = count(passed) + failing;
+  const lines: string[] = [];
+  if (checked === true && failing === 0) {
+    lines.push(`✅ ${total === 1 ? "The test" : `All ${total} tests`} its criteria name ran and passed.`);
+  } else if (checked === true) {
+    lines.push(`${failing} of ${countOf(total, "test", "tests")} its criteria name did not run or did not pass:`, "");
+    const listed = listedSpecSignals(report, maxRows);
+    for (const { severity, criterion, test, result } of listed) {
+      lines.push(
+        `- ${SEVERITY_ICON[severity]} **SC02** ${code(criterion)} · ${code(test)}: ${SPEC_RESULT_WORDS[result]}`,
+      );
+    }
+    const more = specSignalsOf(report).length - listed.length + count(report.spec?.signalsOmitted);
+    if (more > 0)
+      lines.push(`- _…and ${countOf(more, "more finding", "more findings")} (report.json lists at most 200)._`);
+    if (listed.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC02", label)}`);
+  } else if (reason !== undefined && Object.hasOwn(SPEC_NOT_CHECKED_WORDS, reason)) {
+    lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason]}.`);
+    if (reason !== "policy-off") lines.push("", `Hint: ${hintFor("TASK_CONTRACT_TESTS_NOT_CHECKED", label)}`);
+  } else {
+    return [];
+  }
+  const notes: string[] = [];
+  const untested = count(criteriaWithoutTests);
+  if (untested > 0 && reason !== "no-tests") {
+    notes.push(
+      `${countOf(untested, "criterion names", "criteria name")} no test, so nothing is checked for ${untested === 1 ? "it" : "them"}.`,
+    );
+  }
+  if (incomplete === true && failing > 0) {
+    notes.push("Some JUnit results were not read, so a test that is not in them may have run.");
+  }
+  if (limitedBySource === true && (checked !== true || failing > 0)) {
+    notes.push("The org policy sets SC02 to block, which applies only to a contract from pharn.dev.");
+  }
+  return [...lines, "", ...(notes.length === 0 ? [] : [notes.join(" "), ""])];
+}
+
 /**
- * The Spec section: which task contract was read and from where, with counts, or that none was. Fixed words, counts and
- * the task id only. A hand-built report is untrusted, so a `spec` this code does not know gives no section.
+ * The Spec section: which task contract was read and from where, with counts, or that none was, and what SC02 found.
+ * Fixed words, counts, the task id, and the criterion and test ids of the findings, each as one code span. A hand-built
+ * report is untrusted, so a `spec` this code does not know gives no section.
  */
-function specLines(report: Report): string[] {
+function specLines(report: Report, maxRows: number): string[] {
   const spec: unknown = report.spec;
   if (typeof spec !== "object" || spec === null) return [];
   const { source, taskId, reason, app, counts } = spec as NonNullable<Report["spec"]>;
@@ -676,7 +761,8 @@ function specLines(report: Report): string[] {
     ...heading,
     `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed}.${own}`,
     "",
-    "_This version reads the contract and checks nothing against it._",
+    ...specTestLines(report, maxRows),
+    "_The contract's paths are not checked against the diff._",
     "",
   ];
 }
@@ -718,7 +804,12 @@ function flakyLines(report: Report, maxRows: number): string[] {
     lines.push("", "</details>", "");
   }
   if (flaky.failed > 0) {
-    lines.push("_Test results never change the verdict: the test step fails the job for a failed test._", "");
+    lines.push(
+      report.spec?.testResults?.checked === true
+        ? "_A failed test changes the verdict only when a criterion of the task contract names it (SC02)._"
+        : "_Test results never change the verdict: the test step fails the job for a failed test._",
+      "",
+    );
   }
   return lines;
 }
@@ -876,7 +967,8 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
   );
   out.push(...injectionLines(report));
   if (hasPolicy(report)) out.push(...policyLines(report, maxRows));
-  out.push(...specLines(report));
+  const spec = specLines(report, maxRows);
+  out.push(...spec);
   const stale = staleLines(report, maxRows);
   out.push(...stale);
   const dependencySection = hasDependencySection(report);
@@ -917,6 +1009,12 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
     ((DEPENDENCY_MESSAGE_CODE.test(code) && listedDependencyCodes.has(code)) ||
       code === "DEPENDENCY_LOOKUP_UNAVAILABLE" ||
       code === "DEPENDENCY_CHECK_INCOMPLETE");
+  // The Spec section lists SC02's findings, or says why the tests were not checked. A not-checked error stays: only its
+  // text says that it fails the check.
+  const inSpecSection = (m: Message): boolean =>
+    spec.length > 0 &&
+    ((m.code === "TASK_CONTRACT_SC02" && listedSpecSignals(report, maxRows).length > 0) ||
+      (m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" && m.level !== "error"));
   const messages = report.messages.filter(
     (m) =>
       !(SIGNAL_MESSAGE_CODE.test(m.code) && listedIds.has(m.code)) &&
@@ -925,6 +1023,7 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
       !inPolicySection(m) &&
       !(stale.length > 0 && m.code.startsWith("SETUP_STALE_")) &&
       !(flaky.length > 0 && m.code === "FLAKY_QUARANTINED_FAILURES") &&
+      !inSpecSection(m) &&
       !(m.code === "TEST_INTEGRITY_ACCEPTED" && acceptedShown(report)) &&
       !(m.code === "TESTS_NOT_EXERCISING_CHANGES" && exercisePaths(report) !== null),
   );

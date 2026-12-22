@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="test/auth.test.ts">
+    <testcase classname="test/auth.test.ts" name="passes" time="0.001"/>
+    <testcase classname="test/auth.test.ts" name="passes too" time="0.001"/>
+    <testcase classname="test/auth.test.ts" name="fails" time="0.001"><failure message="expected 401">AssertionError</failure></testcase>
+    <testcase classname="test/auth.test.ts" name="errors" time="0.001"><error message="boom">Error</error></testcase>
+    <testcase classname="test/auth.test.ts" name="is skipped" time="0"><skipped/></testcase>
+    <testcase classname="test/auth.test.ts" name="runs twice" time="0.001"/>
+    <testcase classname="test/auth.test.ts" name="runs twice" time="0.001"><failure message="second run">AssertionError</failure></testcase>
+  </testsuite>
+</testsuites>
