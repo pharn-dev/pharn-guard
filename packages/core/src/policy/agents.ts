@@ -1,3 +1,4 @@
+import { type AgentPrDetection, type AgentPrFacts, detectAgentPr } from "../agents.js";
 import type { DiffFile } from "../diff/unified.js";
 import { byCodeUnit } from "../text.js";
 import type { IgnoredSetting, ResolvedPolicy } from "./resolved.js";
@@ -123,4 +124,17 @@ export function agentPolicyOf(
     maxFiles,
     maxChangedLines,
   };
+}
+
+/** The one agent pull request detection of a run: the facts' own lists united with the effective agent policy's. */
+export function detectUnderPolicy(
+  facts: AgentPrFacts,
+  agentPolicy: Pick<AgentPolicy, "labels" | "extraLogins" | "listsIncomplete">,
+): AgentPrDetection {
+  return detectAgentPr({
+    ...facts,
+    labels: [...(facts.labels ?? []), ...agentPolicy.labels],
+    extraLogins: [...(facts.extraLogins ?? []), ...agentPolicy.extraLogins],
+    listsIncomplete: facts.listsIncomplete === true || agentPolicy.listsIncomplete,
+  });
 }

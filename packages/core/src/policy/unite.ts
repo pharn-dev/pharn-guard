@@ -271,6 +271,8 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
     if (h?.task_contract_exempt?.some((glob) => !baseExempt.includes(glob)) === true) {
       looser("agents.task_contract_exempt");
     }
+    // Head only: a file may not set it.
+    put(out, "unattended_fixes", h?.unattended_fixes);
     if (h !== undefined || Object.keys(out).length > 0) united.agents = out;
   }
 
@@ -338,7 +340,7 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
  * key: each setting a file may carry takes the stricter of the two copies (lists are unions, thresholds the higher, caps
  * the lower, severities the stricter; of `agents.task_contract_exempt`, which loosens rule P16, only the entries both
  * copies name), and the keys a file may not set (`coverage.exclude`, `coverage.root`,
- * `test_integrity.accept_label`, `policy.required`, `dependencies.registries`, `dependencies.allowed_hosts`,
+ * `test_integrity.accept_label`, `policy.required`, `agents.unattended_fixes`, `dependencies.registries`, `dependencies.allowed_hosts`,
  * `injection.exempt`) are the head's alone, so a base copy's never applies. A pull request that edits the file can
  * therefore only tighten what the check grades it by. The merge-base copy is applied for any key, whether or not the head
  * copy has its parent object.

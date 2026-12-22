@@ -1,4 +1,4 @@
-import { type AgentPrFacts, agentPrMetaFields, detectAgentPr } from "./agents.js";
+import { type AgentPrFacts, agentPrMetaFields } from "./agents.js";
 import { buildChanges } from "./changes.js";
 import { parseAgentToolNames, parseCoverageRoot, parseExcludePattern } from "./config.js";
 import { configChangeIsInfo } from "./configChange/level.js";
@@ -30,7 +30,7 @@ import { injectionSettingsOf } from "./injection/policy.js";
 import { detectInjection, injectionTextPriority, keepInjectionText } from "./injection/scan.js";
 import { junitReport } from "./junit/flaky.js";
 import type { JunitResults } from "./junit/results.js";
-import { agentPolicyOf, type PolicyFileBase } from "./policy/agents.js";
+import { agentPolicyOf, detectUnderPolicy, type PolicyFileBase } from "./policy/agents.js";
 import {
   agentPrIncompleteMessage,
   policyKeysUnknownMessage,
@@ -45,6 +45,7 @@ import { exclusionsApply } from "./policy/rules/p14.js";
 import { type P15Exercise, p15Applies, p15SwapResult, policyFileBaseUnknown } from "./policy/rules/p15.js";
 import { levelOf, strongest } from "./policy/rules/severity.js";
 import type { PolicySettingsSources } from "./policy/settings/types.js";
+import { isUnattendedFix } from "./policy/unattended.js";
 import {
   type BuildReportInput,
   buildReport,
@@ -53,6 +54,7 @@ import {
   type Report,
   type ReportMeta,
   type ReportPolicy,
+  type ReportSpec,
   type ReportTestChanges,
   type TestConfigUnavailable,
   type TestIndexUnavailable,
@@ -93,6 +95,7 @@ import { detectTI16 } from "./signals/ti16.js";
 import { detectTI17 } from "./signals/ti17.js";
 import { parseTsPathAliases } from "./signals/tsPathAliases.js";
 import { splitVendoredFiles } from "./signals/vendoredFiles.js";
+import { checkFixTaskScope, type FixTaskInput, fixTaskReport } from "./spec/fixTask.js";
 import { policyAsksFor, specSettingsOf } from "./spec/policy.js";
 import { noContractGivenMessages, specReport } from "./spec/report.js";
 import { checkContractScope } from "./spec/scope.js";
@@ -100,7 +103,7 @@ import { checkContractTests } from "./spec/tests.js";
 import { todoTestIds } from "./spec/todo.js";
 import type { TaskContractInput } from "./spec/types.js";
 import { type SwapCheckInput, swapCheckMessages } from "./swap/messages.js";
-import { deletedTestFiles } from "./testFiles.js";
+import { deletedTestFiles, isTestFile } from "./testFiles.js";
 import { type PythonTestIndex, pythonTestSourceFiles } from "./testIndex/pythonSides.js";
 import { resolveTestIntegrityMode, type TestIntegrityModeSettings } from "./testIntegrityMode.js";
 import type { TestSources } from "./testSources.js";
@@ -464,6 +467,12 @@ export interface CheckInput {
    */
   taskContract?: TaskContractInput | undefined;
   /**
+   * The fix task the Action fetched from pharn.dev for an unattended fix, or why there is none (`isUnattendedFix`: an app
+   * policy with `agents.unattended_fixes`, an agent pull request, an incident named). Read only then, and its absence
+   * then fails the check: P16 asks for it, and every changed path must be in its `allowed_paths` (`spec.fixTask`).
+   */
+  fixTask?: FixTaskInput | undefined;
+  /**
    * The layers of the dependency safety settings (the `dependencies` input, `.pharn/ci.yml` and the org policy; see
    * `resolveDependencySettings`). Absent means the defaults: mode `auto`.
    */
@@ -798,14 +807,7 @@ export function check(input: CheckInput): Report {
       ? undefined
       : agentPolicyOf(input.policy, { base: input.policyFileBase, diff: parsedDiff });
   const detection =
-    agentFacts === undefined || agentPolicy === undefined
-      ? undefined
-      : detectAgentPr({
-          ...agentFacts,
-          labels: [...(agentFacts.labels ?? []), ...agentPolicy.labels],
-          extraLogins: [...(agentFacts.extraLogins ?? []), ...agentPolicy.extraLogins],
-          listsIncomplete: agentFacts.listsIncomplete === true || agentPolicy.listsIncomplete,
-        });
+    agentFacts === undefined || agentPolicy === undefined ? undefined : detectUnderPolicy(agentFacts, agentPolicy);
   // Rule P15 (a fix pull request must change a test that exercises what it changes) reads the tests-exercise check, run
   // again for it only when it judges the run: a pull request that names an incident under a policy that turns P15 on. It
   // asks about Python files even without a Python interpreter (their test files then give no evidence), indexes the
@@ -820,8 +822,12 @@ export function check(input: CheckInput): Report {
   const fixes = namedIncidents(input.fixes);
   const configRepo = configRepoPath(input.configPath, input.repoRoot);
   const policyBaseUnknown = policyFileBaseUnknown(input.policy, parsedDiff, input.policyFileBase);
+  // An unattended fix is held to P13 to P16 at block and to the fix task pharn.dev wrote; a caller that gave no task fails.
+  const fixTask: FixTaskInput | undefined = isUnattendedFix(input.policy, detection, fixes)
+    ? (input.fixTask ?? { state: "none", taskId: null, reason: "not-read" })
+    : undefined;
   let fixExercise: P15Exercise | undefined;
-  if (p15Applies(input.policy, fixes, policyBaseUnknown)) {
+  if (p15Applies(input.policy, fixes, policyBaseUnknown, fixTask !== undefined)) {
     const sources = input.testSources;
     const excluded =
       parsedDiff !== null && input.policy !== undefined && exclusionsApply(input.policy, parsedDiff, configRepo)
@@ -868,6 +874,16 @@ export function check(input: CheckInput): Report {
           ...(input.agentInstructionSources === undefined ? {} : { agentInstructions: input.agentInstructionSources }),
           ...(input.selfModificationSources === undefined ? {} : { selfModification: input.selfModificationSources }),
           ...(input.taskContract === undefined ? {} : { taskContract: input.taskContract }),
+          ...(fixTask === undefined
+            ? {}
+            : {
+                unattendedFix: {
+                  task: fixTask,
+                  addsTest: (parsedDiff ?? []).some(
+                    (file) => file.status !== "deleted" && file.addedLines.length > 0 && isTestFile(file.path),
+                  ),
+                },
+              }),
         });
   // The prompt-injection scan reads the added lines of the diff (any mode, with or without a policy); the org policy can
   // add exemptions and phrases and change severities, a policy file only tighten.
@@ -1009,13 +1025,27 @@ export function check(input: CheckInput): Report {
           scope: checkContractScope(input.taskContract.contract, parsedDiff),
         };
   // Read from P16's own violation, so the two can never disagree: a person's pull request and an exempt change have none.
+  // On an unattended fix P16 asks for the fix task, not for the contract.
   const contractRequired =
+    fixTask === undefined &&
     policyEvaluation?.violations.some((violation) => violation.id === "P16" && violation.severity === "block") === true;
   const spec =
     input.taskContract === undefined
       ? undefined
       : specReport(input.taskContract, contractFound, specSettings, contractRequired);
-  const specMessages = spec?.messages ?? noContractGivenMessages(policyAsksFor(input.policy));
+  // The fix task stands beside the contract and never in its place, so naming an incident drops no check of the contract.
+  const held =
+    fixTask === undefined
+      ? undefined
+      : fixTaskReport(fixTask, fixTask.state === "in-use" ? checkFixTaskScope(fixTask.task, parsedDiff) : undefined);
+  const reportSpec: ReportSpec | undefined =
+    held === undefined
+      ? spec?.spec
+      : { ...(spec?.spec ?? { source: "none", taskId: null, signals: [] }), fixTask: held.fixTask };
+  const specMessages = [
+    ...(spec?.messages ?? noContractGivenMessages(policyAsksFor(input.policy))),
+    ...(held?.messages ?? []),
+  ];
   const junit =
     input.junit === undefined ? null : junitReport(input.junit, quarantine, spec?.spec.testResults?.checked === true);
   // Dependency safety (A13) needs the diff and the sources; mode never computes nothing.
@@ -1103,7 +1133,7 @@ export function check(input: CheckInput): Report {
     flakyMessages: junit?.messages,
     swapCheck: input.swapCheck !== undefined && "check" in input.swapCheck ? input.swapCheck.check : undefined,
     swapMessages: input.swapCheck === undefined ? undefined : swapCheckMessages(input.swapCheck),
-    spec: spec?.spec,
+    spec: reportSpec,
     specMessages,
   };
 

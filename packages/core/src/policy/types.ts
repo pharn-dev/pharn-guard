@@ -81,6 +81,11 @@ export interface PolicyAgents {
   task_contract?: PolicySeverity;
   /** The globs of the paths rule P16 asks no contract for: a change is exempt when every path of it matches one. */
   task_contract_exempt?: string[];
+  /**
+   * Holds an agent pull request that names an incident to the fix task pharn.dev wrote for it, and P13 to P16 and SC03 to
+   * `block` there. Only an app policy sets it (`policy/unattended.ts`).
+   */
+  unattended_fixes?: boolean;
 }
 
 export interface PolicyDependencies {

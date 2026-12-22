@@ -1,0 +1,11 @@
+.claude/settings.json
+AGENTS.md
+app/[id]/page.module.css
+app/i/page.module.css
+config/flags.json
+config/limits.json
+config/rates.json
+pnpm-lock.yaml
+src/billing/invoice.ts
+src/billing/total.go
+test/billing/invoice.test.ts

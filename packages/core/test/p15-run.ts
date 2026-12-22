@@ -19,7 +19,7 @@ import { check, type TextCheckInput } from "./text-coverage.js";
 export const REPO_ROOT = "/home/runner/work/demo/demo";
 export const POLICY_PATH = ".pharn/policy.json";
 
-function sideFiles(dir: string): Array<{ path: string; text: string }> {
+export function sideFiles(dir: string): Array<{ path: string; text: string }> {
   let names: string[];
   try {
     names = readdirSync(dir, { recursive: true, encoding: "utf8" });

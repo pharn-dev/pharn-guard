@@ -13,6 +13,7 @@ import {
   type ReportInjectionSignal,
   type ReportPolicyViolation,
   type ReportSpecApproval,
+  type ReportSpecFixTask,
   type ReportSpecScope,
   type ReportSpecScopeSignal,
   type ReportSpecTestResults,
@@ -669,7 +670,11 @@ const SPEC_RULE_WORDS = { "outside-allowed": "not in the allowed paths", protect
 
 /** The entries of `spec.signals` with a known severity; a hand-built report is untrusted, so anything else is left out. */
 function specSignalsOf(report: Report): Record<string, unknown>[] {
-  const signals: unknown = report.spec?.signals;
+  return shownSignals(report.spec?.signals);
+}
+
+/** The entries of a findings list whose severity this code knows; none for anything but a list. */
+function shownSignals(signals: unknown): Record<string, unknown>[] {
   if (!Array.isArray(signals)) return [];
   return (signals as unknown[]).filter(
     (s): s is Record<string, unknown> =>
@@ -692,9 +697,54 @@ function specTestSignals(report: Report): ReportSpecTestSignal[] {
 
 /** The report's SC03 findings this code knows. */
 function specScopeSignals(report: Report): ReportSpecScopeSignal[] {
-  return specSignalsOf(report).filter(
+  return knownScopeSignals(specSignalsOf(report));
+}
+
+function knownScopeSignals(signals: readonly Record<string, unknown>[]): ReportSpecScopeSignal[] {
+  return signals.filter(
     (s) => s.id === "SC03" && typeof s.path === "string" && Object.hasOwn(SPEC_RULE_WORDS, String(s.rule)),
   ) as unknown as ReportSpecScopeSignal[];
+}
+
+/** The fix task of an unattended fix, when the report has one this code can read. */
+function fixTaskOf(report: Report): Partial<ReportSpecFixTask> | null {
+  const task: unknown = report.spec?.fixTask;
+  return typeof task === "object" && task !== null && !Array.isArray(task) ? task : null;
+}
+
+/** The SC03 findings against the fix task that this code knows. */
+function fixTaskSignals(report: Report): ReportSpecScopeSignal[] {
+  return knownScopeSignals(shownSignals(fixTaskOf(report)?.signals));
+}
+
+/** How many paths are outside the fix task's, listed in the report or not. */
+const fixTaskOutside = (report: Report): number => count(fixTaskOf(report)?.scope?.outside);
+
+/**
+ * The fix task an unattended fix is held to: its id, how many paths it allows, and the changed paths outside them. A
+ * path it allows is never printed, and why no task is in use is P16's to say.
+ */
+function specFixTaskLines(report: Report, maxRows: number): string[] {
+  const task = fixTaskOf(report);
+  if (task === null) return [];
+  if (task.inUse !== true) return ["No fix task could be used: see P16.", ""];
+  if (typeof task.taskId !== "string" || !TASK_ID.test(task.taskId)) return [];
+  const allowed = countOf(count(task.allowedPaths), "allowed path", "allowed paths");
+  const lines = [`Fix task ${code(task.taskId)} from pharn.dev: ${allowed}.`, ""];
+  if (task.scope?.checked !== true) return [...lines, "Its paths were not compared with the change.", ""];
+  const total = count(task.scope.paths);
+  const found = fixTaskOutside(report);
+  if (found === 0) {
+    return [...lines, `✅ ${total === 1 ? "The changed path is" : `All ${total} changed paths are`} inside them.`, ""];
+  }
+  const listed = listedSpec(fixTaskSignals(report), maxRows);
+  lines.push(`${found} of ${countOf(total, "changed path is", "changed paths are")} outside them:`, "");
+  for (const { severity, path } of listed) {
+    lines.push(`- ${SEVERITY_ICON[severity]} **SC03** ${code(path)}: ${SPEC_RULE_WORDS["outside-allowed"]}`);
+  }
+  lines.push(...moreFindings(found - listed.length));
+  if (listed.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC03", acceptLabelOf(report))}`);
+  return [...lines, ""];
 }
 
 /** The findings of one signal the Spec section lists: blocks first, cut at MAX_FINDINGS or `maxRows` (the Messages filter uses the same list). */
@@ -855,8 +905,11 @@ function specLines(report: Report, maxRows: number): string[] {
   const spec: unknown = report.spec;
   if (typeof spec !== "object" || spec === null) return [];
   const { source, taskId, reason, app, counts } = spec as NonNullable<Report["spec"]>;
-  const heading = ["### 📋 Spec", ""];
+  const fixTask = specFixTaskLines(report, maxRows);
+  const heading = ["### 📋 Spec", "", ...fixTask];
   if (source === "none") {
+    // Nobody asked for a task contract: the section is the fix task's alone.
+    if (reason === undefined && fixTaskOf(report) !== null) return fixTask.length === 0 ? [] : heading;
     const words =
       reason === "no-block"
         ? "No task contract block in the pull request description."
@@ -1137,10 +1190,17 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
       code === "DEPENDENCY_CHECK_INCOMPLETE");
   // The Spec section lists the findings of SC02 and SC03, or says why the tests or the paths were not checked. A
   // not-checked error stays: only its text says that it fails the check. What it says of an approval always stays.
+  // Both the contract and a fix task can give an SC03 message: it goes only when the findings of each are listed.
+  const contractListed = listedSpec(specScopeSignals(report), maxRows).length > 0;
+  const fixTaskListed = listedSpec(fixTaskSignals(report), maxRows).length > 0;
+  const scopeListed =
+    (contractListed || fixTaskListed) &&
+    (contractListed || scopeFindingCount(report) === 0) &&
+    (fixTaskListed || fixTaskOutside(report) === 0);
   const inSpecSection = (m: Message): boolean =>
     spec.length > 0 &&
     ((m.code === "TASK_CONTRACT_SC02" && listedSpec(specTestSignals(report), maxRows).length > 0) ||
-      (m.code === "TASK_CONTRACT_SC03" && listedSpec(specScopeSignals(report), maxRows).length > 0) ||
+      (m.code === "TASK_CONTRACT_SC03" && scopeListed) ||
       ((m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" || m.code === "TASK_CONTRACT_SCOPE_NOT_CHECKED") &&
         m.level !== "error"));
   const messages = report.messages.filter(

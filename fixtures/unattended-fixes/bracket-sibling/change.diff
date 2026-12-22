@@ -1,0 +1,23 @@
+diff --git a/app/i/page.module.css b/app/i/page.module.css
+index 9f84c88..125c1de 100644
+--- a/app/i/page.module.css
++++ b/app/i/page.module.css
+@@ -1 +1 @@
+-.total { color: red; }
++.total { color: blue; }
+diff --git a/src/billing/invoice.ts b/src/billing/invoice.ts
+index 843454b..a6ac155 100644
+--- a/src/billing/invoice.ts
++++ b/src/billing/invoice.ts
+@@ -5 +5 @@ export interface Order {
+-export const applyDiscount = (order: Order) => order.total * order.plan!.rate;
++export const applyDiscount = (order: Order) => order.total * (order.plan?.rate ?? 1);
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..205ae8c 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -6,0 +7,4 @@ it("applies the plan rate", () => {
++
++it("keeps the total of an order without a plan", () => {
++  expect(applyDiscount({ total: 10 })).toBe(10);
++});

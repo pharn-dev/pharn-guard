@@ -2,6 +2,7 @@ import type { DiffFile } from "../../diff/unified.js";
 import { compileGlob } from "../../glob.js";
 import { byCodeUnit, replaceUnsafeChars } from "../../text.js";
 import type { ResolvedPolicy } from "../resolved.js";
+import { UNATTENDED_FIX_CAPS } from "../unattended.js";
 import { resolveSeverity } from "./severity.js";
 import type { PolicyRuleInput, RuleFinding } from "./types.js";
 
@@ -108,7 +109,7 @@ export function exclusionsApply(policy: ResolvedPolicy, diff: readonly DiffFile[
 /**
  * P14, agent PR size cap. Runs only for an agent PR (a person's pull request is never subject to it) under an app or
  * file policy whose P14 severity is not off and whose effective `agents.max_files` or `agents.max_changed_lines` is set
- * (`agentPolicy`; there is no default cap). One path-less finding per exceeded cap: a count equal to the cap passes.
+ * (`agentPolicy`; only an unattended fix has default caps, `UNATTENDED_FIX_CAPS`, and is held to P14 at any severity). One path-less finding per exceeded cap: a count equal to the cap passes.
  * The detail names the count, the cap and the top-level directories of the counted files, never file text. Generated
  * files do not count, nor do paths the run's `coverage.exclude` matches, except when the pull request edits the config
  * in use or a workflow (the inputs of its own grade) and the exclusions are not an app policy's: then a pull request
@@ -121,10 +122,12 @@ export function detectP14(input: PolicyRuleInput): RuleFinding[] {
   const document = policy.document;
   if ((policy.source !== "app" && policy.source !== "file") || document === null || document === undefined) return [];
   if (agentPolicy === undefined) return [];
-  const { maxFiles, maxChangedLines } = agentPolicy;
+  const unattended = input.unattendedFix !== undefined;
+  const maxFiles = agentPolicy.maxFiles ?? (unattended ? UNATTENDED_FIX_CAPS.maxFiles : null);
+  const maxChangedLines = agentPolicy.maxChangedLines ?? (unattended ? UNATTENDED_FIX_CAPS.maxChangedLines : null);
   if (maxFiles === null && maxChangedLines === null) return [];
   if (agentPr?.isAgentPr !== true) return [];
-  if (resolveSeverity(policy, "P14", "block").severity === null) return [];
+  if (!unattended && resolveSeverity(policy, "P14", "block").severity === null) return [];
   const finding = (detail: string): RuleFinding => ({ id: "P14", fallback: "block", path: null, line: null, detail });
   if (input.diff === null) return [finding(P14_DIFF_UNAVAILABLE_DETAIL)];
 

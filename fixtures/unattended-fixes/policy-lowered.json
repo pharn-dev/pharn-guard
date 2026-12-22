@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "agents": {
+    "unattended_fixes": true,
+    "task_contract": "off",
+    "task_contract_exempt": [
+      "**"
+    ]
+  },
+  "policy": {
+    "rules": {
+      "P13": "off",
+      "P14": "off",
+      "P15": "off",
+      "P16": "off"
+    }
+  },
+  "spec": {
+    "signals": {
+      "SC03": "off"
+    }
+  }
+}

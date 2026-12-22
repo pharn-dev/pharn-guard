@@ -5,7 +5,7 @@ document ([`schema/policy.v1.json`](../schema/policy.v1.json)) that the pharn.de
 carries in a file. This release applies the coverage, setup (including the lists that P02 to P06 check, and
 `setup.consistency` for P07) and test-integrity keys, and `agents.labels`, `agents.extra_logins`,
 `agents.protected_paths`, `agents.protected_paths_mode`, `agents.max_files`, `agents.max_changed_lines`,
-`agents.task_contract` and `agents.task_contract_exempt`, and
+`agents.task_contract`, `agents.task_contract_exempt` and `agents.unattended_fixes`, and
 `flaky.quarantine` (whether the app's quarantine list applies to the [JUnit results](checks/flaky-tests.md)),
 and the `dependencies` keys ([Dependency safety](checks/dependencies.md)), and `spec.signals` ([Task contract](checks/spec.md)). The one other `agents` key,
 `agents.require_human_approval`, and rule P12 that it is meant for are validated and not applied: they change nothing.
@@ -98,7 +98,7 @@ app keeps sending them). A `file:` policy is not lenient: an unknown key there f
 
 **`policy: file:<path>`.** A policy document read from the workspace (in the CLI, `--policy-file <path>`). The pull
 request carries the file, so it can only tighten: a higher threshold, `setup.require: true`, a stricter mode, more
-`setup.expect` tools and higher signal severities. Exclusions, a root, an accept label, `policy.required`, `dependencies.registries`, a non-empty
+`setup.expect` tools and higher signal severities. Exclusions, a root, an accept label, `policy.required`, `agents.unattended_fixes`, `dependencies.registries`, a non-empty
 `dependencies.allowed_hosts` and `injection.exempt` are not allowed from a file, and a value lower than the workflow inputs give is ignored; both are named in
 `POLICY_OVERRIDE_IGNORED`. Nothing is fetched. The path is relative, stays inside the repository, goes through no
 symbolic link and names a regular file of at most 1 MiB; anything else fails the step (the CLI exits `2`) with a fixed
@@ -190,6 +190,7 @@ request itself, which can [declare it](#declaring-an-agent-pull-request).
 | P14 agent pull request too large | yes, when the policy sets a cap and the pull request is an agent pull request | yes, only with `--agent-pr` and a policy file that sets a cap |
 | P15 a fix must change a test that exercises it | yes, when the policy turns it on and the pull request names an incident | no: the CLI has no `meta.fixes` |
 | P16 agent pull request without a task contract | yes, when the policy turns it on, for a detected agent pull request | yes, only with `--agent-pr`, `--task-contract` and a policy file that turns it on; without `--task-contract` one note says it was not judged |
+| [Unattended fixes](unattended-fixes.md) (`agents.unattended_fixes`) | yes, under an app policy, for a detected agent pull request that names an incident | no: a policy file cannot set the key, and the CLI makes no network call |
 
 **SC02 and SC03, the task contract.** `spec.signals.SC02` sets the level of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria), the
 tests of its criteria, and `spec.signals.SC03` that of [SC03](checks/spec.md#sc03-the-changed-paths), its paths
@@ -283,8 +284,8 @@ under `--policy-file` and runs P13 only when the caller passes `--agent-pr`. Wha
 ## P14, agent PR size cap
 
 Review capacity is what large agent pull requests break, and a cap is the deterministic form of "split large
-PRs". P14 is opt-in: set `agents.max_files` / `agents.max_changed_lines` to turn it on. There is no default cap, so a
-repository whose policy sets neither sees no change. Each cap is checked only when it is set; a pull request at the cap
+PRs". P14 is opt-in: set `agents.max_files` / `agents.max_changed_lines` to turn it on. There is no default cap
+(except for an [unattended fix](#unattended-fixes)), so a repository whose policy sets neither sees no change. Each cap is checked only when it is set; a pull request at the cap
 passes, and one over it fails.
 
 ```json
@@ -350,7 +351,8 @@ of the TypeScript pull requests and none of the Python ones
 import only types from the changed file, which do not count as a direct import. So `warn` and `info` apply as set, and `block` is accepted and applies as `warn`: the violations are warnings,
 the check does not fail on them, and the `POLICY_P15` message says the policy asked for `block`. A later release that
 measures under 1 % (for example with the swap check's evidence, below) makes `block` apply as
-written; a policy that sets `block` today needs no change then.
+written; a policy that sets `block` today needs no change then. The one exception is an [unattended fix](#unattended-fixes), which P15
+blocks: nobody asked for that change, so a wrong flag costs a person's look, not a person's work.
 
 An app policy's value applies as given; a `file:` policy can turn P15 on, and when the pull request edits the file, the
 stricter of its value at the base commit and at head applies (a lower head value, a deleted key, is named in
@@ -419,6 +421,14 @@ their updates. Do not exempt `.github/workflows/**` for action updates: those ne
 both name. When the base copy cannot be read, a head copy that sets P16 applies it at `block` with no exemption. A head copy that does
 not set it leaves P16 off for that run, which fails on P09 all the same. What P16 misses is in
 [`docs/LIMITS.md`](LIMITS.md#what-p16-misses).
+
+## Unattended fixes
+
+`agents.unattended_fixes: true` holds an agent pull request that names an incident to the fix task pharn.dev wrote for it.
+P13, P14, P15 and P16 then apply at `block`, and so does SC03 against the task's `allowed_paths`, whatever `policy.rules`,
+`spec.signals` and the other `agents` keys set. P16 asks for the fix task instead of a task contract, with no exemption, and
+fails when pharn.dev does not answer. A size cap the policy does not set is 25 files or 800 lines. Only an app policy can set
+the key. What it checks, what it cannot tell and how to turn it on: [Unattended fixes](unattended-fixes.md).
 
 ## Policy mode
 

@@ -49,14 +49,14 @@ function wideningsOf(cls: SelfModificationClass, path: string, base: string | nu
  * deleted one against nothing; a rename is the old path deleted and the new path added). One finding per file that
  * widens what an agent may do, whose detail names the kinds of widening in fixed words; one finding with a fixed detail
  * per file that could not be read or parsed on a side it exists on; one path-less finding for a missing diff (fail
- * closed). The default severity is block. Nothing here repeats a rule, server, secret, owner or command.
+ * closed). The default severity is block, and an unattended fix is held to it whatever the policy sets. Nothing here repeats a rule, server, secret, owner or command.
  */
 export function detectP13(input: PolicyRuleInput): RuleFinding[] {
   const { policy, agentPr, selfModification } = input;
   if ((policy.source !== "app" && policy.source !== "file") || policy.document === null) return [];
   if (agentPr?.isAgentPr !== true) return [];
   if (selfModification === undefined) return [];
-  if (resolveSeverity(policy, "P13", "block").severity === null) return [];
+  if (input.unattendedFix === undefined && resolveSeverity(policy, "P13", "block").severity === null) return [];
   if (input.diff === null) {
     return [{ id: "P13", fallback: "block", path: null, line: null, detail: P13_DIFF_UNAVAILABLE_DETAIL }];
   }

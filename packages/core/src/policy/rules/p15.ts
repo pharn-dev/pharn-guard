@@ -26,6 +26,9 @@ export const P15_SWAP_UNDETECTED_DETAIL = "swap check: the fix PR's changed test
 export const P15_BASE_UNREADABLE_DETAIL =
   "policy file edited and unreadable at the merge base; P15 applied at its strictest level";
 
+/** The detail of the one violation for an unattended fix that asks about no source file and adds no line to a test file. */
+export const P15_NO_TEST_DETAIL = "fix PR adds no line to a test file";
+
 /**
  * Whether the pull request edits the `file:` policy it is checked against (the diff names its path, as new or old path)
  * while that file's merge-base copy was not read as a document: `unreadable` (no local diff, as in PR-number mode or with
@@ -88,7 +91,9 @@ export function p15SwapResult(check: Pick<SwapCheck, "result" | "mode"> | undefi
  * fixes") and falsely blocks more than 1 % of pull requests (2.7 % of the TypeScript corpus after the `.`, `..` and
  * Python package-root fixes), so P15 ships at warn only (CORE-470). `block` stays a valid value (the policy grammar is shared
  * with the app's policy editor and with older and newer builds) and applies as `warn`, and the POLICY_P15 message says
- * so. Raising this to `block` is the one change that ships it as block, once a re-run measures under 1 %.
+ * so. Raising this to `block` is the one change that ships it as block, once a re-run measures under 1 %. An unattended
+ * fix (`agents.unattended_fixes`) is held to P15 at `block` all the same: nobody asked for that change, so a false block
+ * costs a person's look, and the swap check's `proof` is the way out.
  */
 export const P15_STRICTEST: PolicyViolationSeverity = "warn";
 
@@ -99,16 +104,19 @@ const RANK: Record<PolicyViolationSeverity, number> = { info: 1, warn: 2, block:
  * `resolveOptInSeverity`), and at most `P15_STRICTEST`. `capped` says the policy asked for more than that; `lowered`
  * reads the values the policy copies set, so a head copy below its base copy is named whatever applies. With
  * `baseUnknown` (`policyFileBaseUnknown`: the pull request edits a `file:` policy whose merge-base copy was not read) it
- * fails closed: `P15_STRICTEST`, whatever the head copy sets, since the base copy may have set it.
+ * fails closed: `P15_STRICTEST`, whatever the head copy sets, since the base copy may have set it. For an unattended fix
+ * it is `block`, whatever the policy sets.
  */
 export function p15Severity(
   policy: ResolvedPolicy,
   baseUnknown = false,
+  unattended = false,
 ): {
   severity: PolicyViolationSeverity | null;
   lowered: boolean;
   capped: boolean;
 } {
+  if (unattended) return { severity: "block", lowered: false, capped: false };
   const resolved = resolveOptInSeverity(policy, "P15");
   const capped = resolved.severity !== null && RANK[resolved.severity] > RANK[P15_STRICTEST];
   if (capped || (baseUnknown && policy.source === "file")) {
@@ -127,8 +135,10 @@ export function p15Applies(
   policy: ResolvedPolicy | undefined,
   fixes: readonly string[] | undefined,
   baseUnknown = false,
+  unattended = false,
 ): boolean {
-  return policy !== undefined && (fixes?.length ?? 0) > 0 && p15Severity(policy, baseUnknown).severity !== null;
+  if (policy === undefined || (fixes?.length ?? 0) === 0) return false;
+  return p15Severity(policy, baseUnknown, unattended).severity !== null;
 }
 
 const UNAVAILABLE_DETAIL = {
@@ -144,7 +154,8 @@ const UNAVAILABLE_DETAIL = {
  * pull request adds or modifies imports directly while keeping or raising its assertion count (`fixExercise`). When the
  * check could not run (no diff, test files not read or not compared), or `check()` gave no result, one path-less finding
  * says so: a demand that cannot be checked is not met (fail closed). A config-only change asks about nothing and gives
- * nothing, whatever the swap check says. Otherwise the swap check's result (`swapResult`) overrides that evidence:
+ * nothing, whatever the swap check says; on an unattended fix it is a finding unless the change adds a line to a test
+ * file, so a fix in a language the check does not read needs a test too. Otherwise the swap check's result (`swapResult`) overrides that evidence:
  * `proof` gives nothing, and `tests-do-not-detect-change` adds one path-less finding. The severity is resolved here, so each finding's `fallback` is its severity.
  * When the pull request edits the `file:` policy and its merge-base copy was not read (`policyFileBaseUnknown`), P15
  * judges the run at `P15_STRICTEST` whatever the head copy sets, and any finding it gives is followed by one path-less
@@ -153,8 +164,9 @@ const UNAVAILABLE_DETAIL = {
 export function detectP15(input: PolicyRuleInput): RuleFinding[] {
   const { policy, fixes } = input;
   const baseUnknown = input.policyFileBaseUnknown === true;
-  if (!p15Applies(policy, fixes, baseUnknown)) return [];
-  const severity = p15Severity(policy, baseUnknown).severity as PolicyViolationSeverity;
+  const unattended = input.unattendedFix !== undefined;
+  if (!p15Applies(policy, fixes, baseUnknown, unattended)) return [];
+  const severity = p15Severity(policy, baseUnknown, unattended).severity as PolicyViolationSeverity;
   const finding = (path: string | null, detail: string): RuleFinding => ({
     id: "P15",
     fallback: severity,
@@ -163,7 +175,9 @@ export function detectP15(input: PolicyRuleInput): RuleFinding[] {
     detail,
   });
   const exercise: P15Exercise = input.fixExercise ?? { unavailable: input.diff === null ? "diff" : "sources" };
-  if ("checked" in exercise && exercise.checked === 0) return [];
+  if ("checked" in exercise && exercise.checked === 0) {
+    return input.unattendedFix?.addsTest === false ? [finding(null, P15_NO_TEST_DETAIL)] : [];
+  }
   if (input.swapResult === "proof") return [];
   const findings: RuleFinding[] = [];
   if ("unavailable" in exercise) findings.push(finding(null, UNAVAILABLE_DETAIL[exercise.unavailable]));

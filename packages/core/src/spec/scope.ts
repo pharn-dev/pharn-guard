@@ -11,6 +11,8 @@ export interface PathScope {
   /** Absent: every path is allowed that is not protected. */
   allows?: (path: string) => boolean;
   protects?: (path: string) => boolean;
+  /** A lockfile or a generated file outside the allowed paths is a finding too (a fix task lists all it allows). */
+  countsGenerated?: true;
 }
 
 /** One changed path outside the scope. */
@@ -55,7 +57,7 @@ export function checkPathScope(diff: readonly DiffFile[], scope: PathScope): Sco
       return;
     }
     if (scope.allows === undefined || scope.allows(path)) return;
-    if (isGenerated.some((matches) => matches(path))) generated++;
+    if (scope.countsGenerated !== true && isGenerated.some((matches) => matches(path))) generated++;
     else findings.push({ path, rule: "outside-allowed" });
   };
   for (const { path, oldPath } of diff) {

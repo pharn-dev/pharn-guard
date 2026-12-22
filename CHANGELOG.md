@@ -9,6 +9,15 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- Unattended fixes are held to their incident's fix task (CORE-481). The new app policy key `agents.unattended_fixes` applies to an
+  agent pull request that names an incident. The Action fetches the fix task its commits name (`Pharn-Fix-Task: <id>`) with one
+  `GET /api/v1/fix-tasks/<id>` that sends the OIDC token, the repository name and the id. Every changed path must then be in
+  the task's `allowed_paths` (SC03), a test must come with the change (P15), the size caps apply (P14; 25 files and 800 lines
+  where the policy sets none) and the agent's settings must not widen (P13), each as an error whatever else the policy sets.
+  Without a usable task the check fails with one `POLICY_P16` error, also while pharn.dev does not answer. A copy of the task in
+  the pull request is never read. A policy file or `.pharn/ci.yml` cannot set the key. The report's `spec` gains `fixTask`. The
+  fix hints of P16 and SC03 are reworded. Without the key nothing changes; an older version skips it in an app policy and refuses a
+  `file:` policy that holds it (`docs/unattended-fixes.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` D13 and residuals 62 to 65).
 - An agent that is not on the known list can declare its pull request (CORE-480): with the label `agent`, which already counted and
   is now documented, or with the new commit trailer `Pharn-Agent: <id>`. The trailer makes `meta.isAgentPr` `true`, so org policy
   rules P11, P13, P14 and P16 judge the pull request. The id of a known agent also sets `meta.agentHint` when no login or e-mail does; any

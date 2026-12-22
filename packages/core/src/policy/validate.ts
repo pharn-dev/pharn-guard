@@ -255,6 +255,7 @@ const agents = objectOf(
     ["max_changed_lines", integerIn(POLICY_MAX_CHANGED_LINES_MIN, POLICY_MAX_CHANGED_LINES_MAX)],
     ["task_contract", severity],
     ["task_contract_exempt", listOf(stringOf(GRAMMARS.glob))],
+    ["unattended_fixes", bool],
   ]),
 );
 

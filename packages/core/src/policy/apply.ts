@@ -68,8 +68,8 @@ function normalizedRoot(root: string): string {
  *   `test_integrity.accept_label`, and raises `coverage.threshold`, `setup.require` and the mode above whatever a lower
  *   layer gave. A lower layer's value it beat is recorded as `looser`, with that layer for P09.
  * - A policy file is carried by the pull request, so it can only tighten: a higher threshold, `setup.require: true`, a
- *   stricter mode, more `setup.expect` and higher signal severities. Exclusions, a root, an accept label and
- *   `policy.required` are `not-allowed`; a lower value than the layers already give is `looser`. Both are recorded and
+ *   stricter mode, more `setup.expect` and higher signal severities. Exclusions, a root, an accept label,
+ *   `policy.required` and `agents.unattended_fixes` are `not-allowed`; a lower value than the layers already give is `looser`. Both are recorded and
  *   not applied.
  * - `setup.expect` is the union of every layer. `dependencies` goes into the dependency settings layers (see
  *   `applyDependencies`; an app policy's `allowed_hosts` replaces the input's, a file's is `not-allowed`). Every other
@@ -127,6 +127,9 @@ export function applyPolicy(layers: PolicyLayers, policy: ResolvedPolicy, base?:
   }
   if (!app && document.policy?.required !== undefined) {
     ignored.push({ setting: "policy.required", reason: "not-allowed" });
+  }
+  if (!app && document.agents?.unattended_fixes !== undefined) {
+    ignored.push({ setting: "agents.unattended_fixes", reason: "not-allowed" });
   }
 
   // The head-vs-base records come last, so a record with numbers (a threshold) wins over the united one without.

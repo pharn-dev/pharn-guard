@@ -7,7 +7,8 @@ that:
   CLI makes none of its own; on a partial clone its git calls may fetch, as below): the GitHub API; only with `policy` set to `auto` or `required` and an OIDC token granted, one `GET`
   of the pharn.dev policy endpoint that sends the OIDC token and the repository name ([Org policy](policy.md)) and, only with
   `spec: on` or a policy that sets `spec.signals.SC02`, `spec.signals.SC03` or rule P16, one `GET` of its task contract endpoint that also sends the task id the pull request description names
-  ([Task contract](checks/spec.md)); with
+  ([Task contract](checks/spec.md)), and, only under a policy with `agents.unattended_fixes`, one `GET` of its fix task endpoint
+  that also sends the fix task id the pull request's commits name ([Unattended fixes](unattended-fixes.md)); with
   `upload` not set to `never` and an OIDC token granted, the redacted `report.json` and `meta.json` of the run to
   pharn.dev, which include the paths of the changed files and the positions of their added lines, as numbers, and
   never file contents, the text of a diff, coverage files or logs ([Upload](upload.md)), except, with
@@ -23,7 +24,7 @@ that:
   What it reads, what it sends to your GitHub and to pharn.dev, and what it stores is listed in
   [Data handling](../SECURITY.md#data-handling).
 - **Small token footprint.** `contents: read` plus `pull-requests: write`, and `id-token: write` only for
-  the org policy, a task contract and the upload to pharn.dev. It reads the compare API and the PR's comments, calls
+  the org policy, a task contract, a fix task and the upload to pharn.dev. It reads the compare API and the PR's comments, calls
   `GET /user` to learn which login its own comment has, lists the pull request's commits for agent-PR
   detection on every run that has a pull request (`pull_request`, `pull_request_target` or `pr-number` mode), with `test-integrity: block` reads the pull request and its
   issue events (`GET /issues/{n}/events`) for the accept label, with `spec: on` or such a policy reads the pull

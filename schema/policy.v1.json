@@ -333,13 +333,13 @@
           "type": "boolean"
         },
         "max_files": {
-          "description": "Most files an agent pull request may change, an integer 1-100000; feeds P14, which runs only when this or max_changed_lines is set (there is no default cap). A rename counts once; lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow, unless the app policy sets the exclusions). Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
+          "description": "Most files an agent pull request may change, an integer 1-100000; feeds P14, which runs only when this or max_changed_lines is set (there is no default cap, except for a pull request agents.unattended_fixes holds: 25 files and 800 lines, each where its key is not set). A rename counts once; lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow, unless the app policy sets the exclusions). Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
           "type": "integer",
           "minimum": 1,
           "maximum": 100000
         },
         "max_changed_lines": {
-          "description": "Most changed lines (added plus removed, as the diff shows them; a binary file has none) an agent pull request may have, an integer 1-10000000; feeds P14, which runs only when this or max_files is set (there is no default cap). The lines of lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow, unless the app policy sets the exclusions). Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
+          "description": "Most changed lines (added plus removed, as the diff shows them; a binary file has none) an agent pull request may have, an integer 1-10000000; feeds P14, which runs only when this or max_files is set (there is no default cap, except for a pull request agents.unattended_fixes holds: 25 files and 800 lines, each where its key is not set). The lines of lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow, unless the app policy sets the exclusions). Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000000
@@ -353,6 +353,10 @@
           "type": "array",
           "maxItems": 1000,
           "items": { "$ref": "#/$defs/glob" }
+        },
+        "unattended_fixes": {
+          "description": "Holds an agent pull request that names an incident (meta.fixes) to the fix task pharn.dev wrote for it (schema/fix-task.v1.json, source incident). The Action fetches the task its commits name with a Pharn-Fix-Task trailer; without exactly one usable task the check fails (P16). Every changed path must be in the task's allowed_paths (SC03), a test must come with the change (P15), the size caps apply (P14) and the agent's own settings must not widen (P13), each at block whatever policy.rules, spec.signals or the other agents keys set. Unset or false: nothing. Only an app policy can set it: from a policy file it is not applied and named in POLICY_OVERRIDE_IGNORED. See docs/unattended-fixes.md.",
+          "type": "boolean"
         }
       }
     },

@@ -6,6 +6,8 @@ export interface PrNumberTarget {
   baseSha: string;
   /** Lower-case. */
   headSha: string;
+  /** The head branch's name; absent when the API gave none. */
+  headRef?: string;
 }
 
 export interface PrNumberInputs {
@@ -53,7 +55,7 @@ export async function resolvePrNumberTarget(
   deps: Pick<ActionDeps, "api" | "context" | "warning">,
   { prNumber, headSha }: { prNumber: number; headSha?: string | undefined },
 ): Promise<PrNumberTarget> {
-  let pr: { baseSha: string; headSha: string };
+  let pr: { baseSha: string; headSha: string; headRef?: unknown };
   try {
     pr = await deps.api.getPullRequest(prNumber);
   } catch (err) {
@@ -74,5 +76,10 @@ export async function resolvePrNumberTarget(
         `set head-sha to ${HEAD_SHA_EXPRESSION}`,
     );
   }
-  return { number: prNumber, baseSha: pr.baseSha, headSha: actualHead };
+  return {
+    number: prNumber,
+    baseSha: pr.baseSha,
+    headSha: actualHead,
+    ...(typeof pr.headRef === "string" ? { headRef: pr.headRef } : {}),
+  };
 }
