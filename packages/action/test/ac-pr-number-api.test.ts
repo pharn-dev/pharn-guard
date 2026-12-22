@@ -66,7 +66,8 @@ describe("action API: read-only pull request and tree calls", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.method).toBe("pulls.get");
     expect(requests[0]?.params).toMatchObject({ owner: "octo", repo: "demo", pull_number: 42 });
-    expect(pr).toEqual({ baseSha: BASE_SHA, headSha: HEAD_SHA });
+    // CORE-481: the head branch too, which a fix task's branch prefix is compared with.
+    expect(pr).toEqual({ baseSha: BASE_SHA, headSha: HEAD_SHA, headRef: "feature" });
   });
 
   it("AC-3: lists a tree recursively, returning only blob paths and whether it was truncated", async () => {

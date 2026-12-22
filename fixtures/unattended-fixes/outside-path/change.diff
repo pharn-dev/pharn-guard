@@ -1,0 +1,23 @@
+diff --git a/config/flags.json b/config/flags.json
+index c07d763..f49b710 100644
+--- a/config/flags.json
++++ b/config/flags.json
+@@ -1 +1 @@
+-{ "beta": false }
++{ "beta": true }
+diff --git a/src/billing/invoice.ts b/src/billing/invoice.ts
+index 843454b..a6ac155 100644
+--- a/src/billing/invoice.ts
++++ b/src/billing/invoice.ts
+@@ -5 +5 @@ export interface Order {
+-export const applyDiscount = (order: Order) => order.total * order.plan!.rate;
++export const applyDiscount = (order: Order) => order.total * (order.plan?.rate ?? 1);
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..205ae8c 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -6,0 +7,4 @@ it("applies the plan rate", () => {
++
++it("keeps the total of an order without a plan", () => {
++  expect(applyDiscount({ total: 10 })).toBe(10);
++});

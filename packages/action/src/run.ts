@@ -1,6 +1,7 @@
 import {
   type AgentPrFacts,
   applyPolicy,
+  asksForFixTask,
   type CheckInput,
   check,
   type DependencyLookups,
@@ -58,6 +59,7 @@ import {
 import { applyAcceptLabel } from "./accept-label.js";
 import { gatherAgentPrFacts } from "./agent-pr.js";
 import { parseAppUrl } from "./app-client.js";
+import { obtainFixTask } from "./fix-task.js";
 import { parsePolicyInput } from "./policy-input.js";
 import { obtainPolicy } from "./policy-source.js";
 import { COMMIT_SHA, type PrNumberTarget, parsePrNumberInputs, resolvePrNumberTarget } from "./pr-number.js";
@@ -110,8 +112,11 @@ export interface IssueComment {
 /** The slice of the GitHub API the action uses. */
 export interface GitHubApi {
   compareDiff(basehead: string): Promise<string>;
-  /** Read-only: the base and head commit SHAs of a pull request (PR-number mode). */
-  getPullRequest(pullNumber: number): Promise<{ baseSha: string; headSha: string }>;
+  /**
+   * Read-only: the base and head commit SHAs of a pull request (PR-number mode) and its head branch (`headRef`,
+   * untrusted: only compared with a fix task's branch prefix).
+   */
+  getPullRequest(pullNumber: number): Promise<{ baseSha: string; headSha: string; headRef?: unknown }>;
   /**
    * Read-only: a pull request's author (`user`), labels and commit count (`commits`), as GitHub returned them.
    * Untrusted: the accept label code and the agent PR detection check their shape. Called when the accept label may
@@ -189,7 +194,8 @@ export interface ActionContext {
     pull_request?: {
       number: number;
       base: { sha: string };
-      head: { sha: string };
+      /** `ref` is untrusted: only compared with a fix task's branch prefix. */
+      head: { sha: string; ref?: unknown };
       /** Untrusted: shape-checked by the agent PR detection (`agent-pr.ts`). */
       user?: unknown;
       labels?: unknown;
@@ -553,6 +559,26 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
           origin: appOrigin,
         })
       : undefined;
+  // The incidents the pull request names (`meta.fixes`, L3.1): read from the facts the agent PR detection gathered, its
+  // commits' `Pharn-Incident:` trailers and its `pharn/incident-<id>` labels, and only on a pull request run as
+  // `pullRequestNumber` defines one above. A push, a merge_group or a pull_request_target run records none, even when a
+  // commit carries the trailer. The ids reach `report.json` and the upload's `meta.json` only: nothing here logs them, and
+  // the comment and summary never render them. The same ids are check()'s `fixes`: rule P15 judges the pull request as a
+  // fix only when the report names an incident.
+  const fixes = pullRequestNumber === undefined ? [] : incidentIdsOf(agentPrFacts.pr);
+  // With the commits unread the trailers are unknown, so `fixes` may miss an incident. There is no task id to ask with
+  // then; check() fails an agent's pull request for it under `agents.unattended_fixes`.
+  const incidentsUnread = pullRequestNumber !== undefined && agentPrFacts.pr?.commits === null;
+  // The fix task of an unattended fix (CORE-481), only from pharn.dev and only under an app policy that asks for it.
+  // check() decides again whether it applies, so a task missing here fails the check.
+  const fixTask = asksForFixTask(appliedPolicy, agentPrFacts, fixes)
+    ? await obtainFixTask(deps, {
+        pr: agentPrFacts.pr,
+        fixes,
+        headRef: pr === undefined ? target?.headRef : pr.head.ref,
+        origin: appOrigin,
+      })
+    : undefined;
   const specTestSources = await gatherSpecTestSources(deps, {
     diff,
     revisions,
@@ -595,6 +621,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     quarantine,
     swapCheck,
     taskContract,
+    fixTask,
+    incidentsUnread,
     specTestSources,
     dependencySettings,
     dependencyLookups,
@@ -608,13 +636,6 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   const mergeBase =
     runMetaBase === undefined || localBase === undefined ? null : await forkPoint(localBase, runMetaBase.headSha, deps);
   const meta = runMetaBase === undefined || mergeBase === null ? runMetaBase : { ...runMetaBase, mergeBase };
-  // The incidents the pull request names (`meta.fixes`, L3.1): read from the facts the agent PR detection gathered, its
-  // commits' `Pharn-Incident:` trailers and its `pharn/incident-<id>` labels, and only on a pull request run as
-  // `pullRequestNumber` defines one above. A push, a
-  // merge_group or a pull_request_target run records none, even when a commit carries the trailer. The ids reach
-  // `report.json` and the upload's `meta.json` only: nothing here logs them, and the comment and summary never render them.
-  // The same ids are check()'s `fixes`: rule P15 judges the pull request as a fix only when the report names an incident.
-  const fixes = pullRequestNumber === undefined ? [] : incidentIdsOf(agentPrFacts.pr);
   const checked = withFixesMeta(check({ ...checkInput, meta, fixes }), fixes);
   // The backstop of the escape path: the first read of the parser sits outside the `try` of its parse, so a load failure
   // normally throws out of check() by itself. Wherever that read ends up, a failed load must fail the step before

@@ -1,0 +1,5 @@
+export interface Order {
+  total: number;
+  plan?: { rate: number };
+}
+export const applyDiscount = (order: Order) => order.total * order.plan!.rate;

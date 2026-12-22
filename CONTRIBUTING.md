@@ -150,6 +150,9 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
   `packages/core/src/spec/report.ts`: when a test proves a criterion of the task contract (SC02), which changed paths are outside
   its scope (SC03), whose contract a `block` binds, what fails closed, and when an org policy turns the read of a contract on.
 - `packages/core/src/spec/approval.ts` and `packages/action/src/task-contract.ts`: when a reviewer's approval of a contract stands.
+- `packages/core/src/spec/fixTask.ts` and `packages/action/src/fix-task.ts`: which fix task an unattended fix is held to, and what
+  fails without one (when it is held is in `packages/core/src/policy/unattended.ts`).
+- `packages/core/src/signals/exercise.ts`: which files an unattended fix needs a test for, and which test counts (P15).
 - `packages/core/src/codeowners.ts`: the CODEOWNERS reader rule P13 compares with; the upload uses it too.
 - Any change elsewhere that lowers a level: a `block` finding or an `error` message that becomes a warning, a note or
   nothing, or a check that stops running.

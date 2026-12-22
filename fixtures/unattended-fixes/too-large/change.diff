@@ -1,0 +1,184 @@
+diff --git a/src/billing/invoice.ts b/src/billing/invoice.ts
+index 843454b..a6ac155 100644
+--- a/src/billing/invoice.ts
++++ b/src/billing/invoice.ts
+@@ -5 +5 @@ export interface Order {
+-export const applyDiscount = (order: Order) => order.total * order.plan!.rate;
++export const applyDiscount = (order: Order) => order.total * (order.plan?.rate ?? 1);
+diff --git a/src/billing/rates/01.json b/src/billing/rates/01.json
+new file mode 100644
+index 0000000..6cc48b4
+--- /dev/null
++++ b/src/billing/rates/01.json
+@@ -0,0 +1 @@
++{ "rate": 1 }
+diff --git a/src/billing/rates/02.json b/src/billing/rates/02.json
+new file mode 100644
+index 0000000..8d710a7
+--- /dev/null
++++ b/src/billing/rates/02.json
+@@ -0,0 +1 @@
++{ "rate": 2 }
+diff --git a/src/billing/rates/03.json b/src/billing/rates/03.json
+new file mode 100644
+index 0000000..217659b
+--- /dev/null
++++ b/src/billing/rates/03.json
+@@ -0,0 +1 @@
++{ "rate": 3 }
+diff --git a/src/billing/rates/04.json b/src/billing/rates/04.json
+new file mode 100644
+index 0000000..7b60e9a
+--- /dev/null
++++ b/src/billing/rates/04.json
+@@ -0,0 +1 @@
++{ "rate": 4 }
+diff --git a/src/billing/rates/05.json b/src/billing/rates/05.json
+new file mode 100644
+index 0000000..748287b
+--- /dev/null
++++ b/src/billing/rates/05.json
+@@ -0,0 +1 @@
++{ "rate": 5 }
+diff --git a/src/billing/rates/06.json b/src/billing/rates/06.json
+new file mode 100644
+index 0000000..2ebbbd5
+--- /dev/null
++++ b/src/billing/rates/06.json
+@@ -0,0 +1 @@
++{ "rate": 6 }
+diff --git a/src/billing/rates/07.json b/src/billing/rates/07.json
+new file mode 100644
+index 0000000..1d05f4e
+--- /dev/null
++++ b/src/billing/rates/07.json
+@@ -0,0 +1 @@
++{ "rate": 7 }
+diff --git a/src/billing/rates/08.json b/src/billing/rates/08.json
+new file mode 100644
+index 0000000..46cc562
+--- /dev/null
++++ b/src/billing/rates/08.json
+@@ -0,0 +1 @@
++{ "rate": 8 }
+diff --git a/src/billing/rates/09.json b/src/billing/rates/09.json
+new file mode 100644
+index 0000000..8dcff81
+--- /dev/null
++++ b/src/billing/rates/09.json
+@@ -0,0 +1 @@
++{ "rate": 9 }
+diff --git a/src/billing/rates/10.json b/src/billing/rates/10.json
+new file mode 100644
+index 0000000..b8aa075
+--- /dev/null
++++ b/src/billing/rates/10.json
+@@ -0,0 +1 @@
++{ "rate": 10 }
+diff --git a/src/billing/rates/11.json b/src/billing/rates/11.json
+new file mode 100644
+index 0000000..69c5b06
+--- /dev/null
++++ b/src/billing/rates/11.json
+@@ -0,0 +1 @@
++{ "rate": 11 }
+diff --git a/src/billing/rates/12.json b/src/billing/rates/12.json
+new file mode 100644
+index 0000000..971f0c6
+--- /dev/null
++++ b/src/billing/rates/12.json
+@@ -0,0 +1 @@
++{ "rate": 12 }
+diff --git a/src/billing/rates/13.json b/src/billing/rates/13.json
+new file mode 100644
+index 0000000..57ce0bc
+--- /dev/null
++++ b/src/billing/rates/13.json
+@@ -0,0 +1 @@
++{ "rate": 13 }
+diff --git a/src/billing/rates/14.json b/src/billing/rates/14.json
+new file mode 100644
+index 0000000..1efb51d
+--- /dev/null
++++ b/src/billing/rates/14.json
+@@ -0,0 +1 @@
++{ "rate": 14 }
+diff --git a/src/billing/rates/15.json b/src/billing/rates/15.json
+new file mode 100644
+index 0000000..c481bf9
+--- /dev/null
++++ b/src/billing/rates/15.json
+@@ -0,0 +1 @@
++{ "rate": 15 }
+diff --git a/src/billing/rates/16.json b/src/billing/rates/16.json
+new file mode 100644
+index 0000000..0c44948
+--- /dev/null
++++ b/src/billing/rates/16.json
+@@ -0,0 +1 @@
++{ "rate": 16 }
+diff --git a/src/billing/rates/17.json b/src/billing/rates/17.json
+new file mode 100644
+index 0000000..c93989f
+--- /dev/null
++++ b/src/billing/rates/17.json
+@@ -0,0 +1 @@
++{ "rate": 17 }
+diff --git a/src/billing/rates/18.json b/src/billing/rates/18.json
+new file mode 100644
+index 0000000..c673bba
+--- /dev/null
++++ b/src/billing/rates/18.json
+@@ -0,0 +1 @@
++{ "rate": 18 }
+diff --git a/src/billing/rates/19.json b/src/billing/rates/19.json
+new file mode 100644
+index 0000000..0ee8a2f
+--- /dev/null
++++ b/src/billing/rates/19.json
+@@ -0,0 +1 @@
++{ "rate": 19 }
+diff --git a/src/billing/rates/20.json b/src/billing/rates/20.json
+new file mode 100644
+index 0000000..a8dff0d
+--- /dev/null
++++ b/src/billing/rates/20.json
+@@ -0,0 +1 @@
++{ "rate": 20 }
+diff --git a/src/billing/rates/21.json b/src/billing/rates/21.json
+new file mode 100644
+index 0000000..8e993a9
+--- /dev/null
++++ b/src/billing/rates/21.json
+@@ -0,0 +1 @@
++{ "rate": 21 }
+diff --git a/src/billing/rates/22.json b/src/billing/rates/22.json
+new file mode 100644
+index 0000000..1f45610
+--- /dev/null
++++ b/src/billing/rates/22.json
+@@ -0,0 +1 @@
++{ "rate": 22 }
+diff --git a/src/billing/rates/23.json b/src/billing/rates/23.json
+new file mode 100644
+index 0000000..02e6c65
+--- /dev/null
++++ b/src/billing/rates/23.json
+@@ -0,0 +1 @@
++{ "rate": 23 }
+diff --git a/src/billing/rates/24.json b/src/billing/rates/24.json
+new file mode 100644
+index 0000000..423ff92
+--- /dev/null
++++ b/src/billing/rates/24.json
+@@ -0,0 +1 @@
++{ "rate": 24 }
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..205ae8c 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -6,0 +7,4 @@ it("applies the plan rate", () => {
++
++it("keeps the total of an order without a plan", () => {
++  expect(applyDiscount({ total: 10 })).toBe(10);
++});

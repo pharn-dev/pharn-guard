@@ -86,6 +86,34 @@ export interface ReportSpec {
   signals: ReportSpecSignal[];
   /** How many findings the 200-entry cap left out of `signals`; absent when none were. */
   signalsOmitted?: number;
+  /**
+   * The fix task an unattended fix is held to, beside the task contract and apart from it; present only for an agent pull
+   * request that names an incident under an app policy with `agents.unattended_fixes`.
+   */
+  fixTask?: ReportSpecFixTask;
+}
+
+/** The incident's fix task, as pharn.dev answered it, and SC03's findings against its `allowed_paths`. */
+export interface ReportSpecFixTask {
+  /** The task the pull request's commits name; null when they name none, or several. */
+  taskId: string | null;
+  /** `false`: no task could be used, and the P16 violation says why. */
+  inUse: boolean;
+  /** How many paths the task allows; only with `inUse`. */
+  allowedPaths?: number;
+  /** Only with `inUse`. */
+  scope?: {
+    checked: boolean;
+    /** Only with `checked: false`. */
+    reason?: "no-scope" | "no-diff";
+    /** The distinct changed paths, both paths of a rename; only with `checked: true`, like the next one. */
+    paths?: number;
+    outside?: number;
+  };
+  /** One per changed path outside the task's, at most 200, always `block`. */
+  signals: ReportSpecScopeSignal[];
+  /** How many findings the cap left out; absent when none. */
+  signalsOmitted?: number;
 }
 
 /** Whether the tests the contract's criteria name ran and passed, by the run's JUnit results. */

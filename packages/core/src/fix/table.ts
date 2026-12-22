@@ -121,7 +121,7 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   P13: { kind: "revert-config", hint: "Revert the edit that widens what an agent may do." },
   P14: {
     kind: "split-pr",
-    hint: "Split the change into smaller pull requests within the org policy's size caps (`agents.max_files`, `agents.max_changed_lines`); lockfiles, snapshots and `*.generated.*` files do not count.",
+    hint: "Split the change into smaller pull requests within `agents.max_files` and `agents.max_changed_lines`; lockfiles, snapshots and `*.generated.*` files count only in a fix held to its fix task.",
   },
   P15: {
     kind: "add-test",
@@ -129,7 +129,7 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   },
   P16: {
     kind: "request-review",
-    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md).",
+    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md.",
   },
   SI01: {
     kind: "none",
@@ -178,7 +178,7 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   },
   SC03: {
     kind: "split-pr",
-    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when they are protected.",
+    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected, or in a fix held to its fix task.",
   },
 };
 

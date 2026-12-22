@@ -1,0 +1,4 @@
+export function refund(paid: number, amount: number): number {
+  if (amount > paid) throw new Error("a refund above what was paid");
+  return paid - amount;
+}

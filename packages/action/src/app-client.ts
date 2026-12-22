@@ -1,8 +1,8 @@
 /**
  * The Action's one client of the pharn.dev app: an OIDC token and a single request (a GET, or a JSON POST) with a few
  * fixed headers. Besides the signed-URL PUT of the upload (upload.ts), it is the only place the Action talks to
- * anything but the GitHub API, and it is small on purpose. Three callers use it: the org policy (policy-fetch.ts, GET),
- * the task contract (task-contract.ts, GET) and the run upload (upload.ts, POST).
+ * anything but the GitHub API, and it is small on purpose. Four callers use it: the org policy (policy-fetch.ts, GET),
+ * the task contract (task-contract.ts, GET), the fix task (fix-task.ts, GET) and the run upload (upload.ts, POST).
  *
  *   parseAppUrl(value)          the `app-url` input as an https origin, or one fixed Error that never repeats the value
  *   requestAppToken(deps, line) the OIDC token for the audience `pharn.dev`, masked; or `not-offered` (the job did not

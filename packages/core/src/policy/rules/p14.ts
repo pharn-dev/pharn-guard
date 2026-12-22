@@ -1,17 +1,14 @@
 import type { DiffFile } from "../../diff/unified.js";
 import { compileGlob } from "../../glob.js";
+import type { FixTaskInput } from "../../spec/fixTask.js";
 import { byCodeUnit, replaceUnsafeChars } from "../../text.js";
 import type { ResolvedPolicy } from "../resolved.js";
+import { UNATTENDED_FIX_CAPS } from "../unattended.js";
 import { resolveSeverity } from "./severity.js";
 import type { PolicyRuleInput, RuleFinding } from "./types.js";
 
-/**
- * The generated files rule P14 never counts, as globs in the syntax of `coverage.exclude` matched against a diff path:
- * the lockfiles of the common package managers by name in any directory, snapshot files (anything under a
- * `__snapshots__` directory, and any `.snap` file) and files named `*.generated.*`. A file outside this list counts
- * unless the run's `coverage.exclude` patterns match it.
- */
-export const P14_GENERATED_FILES: readonly string[] = Object.freeze([
+/** The lockfiles of the common package managers, by name in any directory. */
+const LOCKFILES: readonly string[] = [
   "**/package-lock.json",
   "**/npm-shrinkwrap.json",
   "**/pnpm-lock.yaml",
@@ -25,6 +22,16 @@ export const P14_GENERATED_FILES: readonly string[] = Object.freeze([
   "**/composer.lock",
   "**/Gemfile.lock",
   "**/go.sum",
+];
+
+/**
+ * The generated files rule P14 does not count, except on an unattended fix, as globs in the syntax of `coverage.exclude` matched against a diff path:
+ * the lockfiles of the common package managers by name in any directory, snapshot files (anything under a
+ * `__snapshots__` directory, and any `.snap` file) and files named `*.generated.*`. A file outside this list counts
+ * unless the run's `coverage.exclude` patterns match it.
+ */
+export const P14_GENERATED_FILES: readonly string[] = Object.freeze([
+  ...LOCKFILES,
   "**/__snapshots__/**",
   "**/*.snap",
   "**/*.generated.*",
@@ -40,6 +47,10 @@ export const P14_DIFF_UNAVAILABLE_DETAIL = "diff unavailable; the size of the ag
 /** The detail of the violation for an edited policy file whose merge-base version could not be read. */
 export const P14_BASE_UNREADABLE_DETAIL =
   "policy file edited and unreadable at the merge base; the size caps could not be checked";
+
+/** How the detail starts when an unattended fix edits a `.gitattributes` and git shows files as binary. */
+export const P14_HIDDEN_SIZE_PREFIX =
+  "the size of the change cannot be told: it edits a .gitattributes file and git shows ";
 
 const WORKFLOWS_DIR = ".github/workflows/";
 
@@ -62,10 +73,14 @@ const areaOf = (path: string): string => {
 /**
  * The size of a diff as P14 counts it. An entry is left out when every path it has (its path, and its old path for a
  * rename) is a generated file (`P14_GENERATED_FILES`) or matches `excluded`; so renaming a file to a generated name
- * does not hide it. Pure; linear in the size of the diff.
+ * does not hide it. `generatedFiles` is another list of generated files. Pure; linear in the size of the diff.
  */
-export function agentPrSize(diff: readonly DiffFile[], excluded: (path: string) => boolean): AgentPrSize {
-  const generated = P14_GENERATED_FILES.map((glob) => compileGlob(glob));
+export function agentPrSize(
+  diff: readonly DiffFile[],
+  excluded: (path: string) => boolean,
+  generatedFiles: readonly string[] = P14_GENERATED_FILES,
+): AgentPrSize {
+  const generated = generatedFiles.map((glob) => compileGlob(glob));
   const skipped = (path: string) => generated.some((matches) => matches(path)) || excluded(path);
   let files = 0;
   let lines = 0;
@@ -78,6 +93,27 @@ export function agentPrSize(diff: readonly DiffFile[], excluded: (path: string) 
     if (entry.oldPath !== entry.path) areas.add(areaOf(entry.oldPath));
   }
   return { files, lines, areas: [...areas].sort(byCodeUnit) };
+}
+
+/**
+ * What P14 leaves out on an unattended fix: a lockfile the fix task lists by its own path. An honest fix can change
+ * thousands of its lines, and pharn.dev wrote the list. One that is only inside an allowed directory counts, since the
+ * author picks that name.
+ */
+function listedLockfile(task: FixTaskInput): (path: string) => boolean {
+  const listed = new Set<string>(task.state === "in-use" ? task.task.allowedPaths : []);
+  const lockfiles = LOCKFILES.map((glob) => compileGlob(glob));
+  return (path) => listed.has(path) && lockfiles.some((matches) => matches(path));
+}
+
+/**
+ * How many files git shows as binary in a change that edits a `.gitattributes` file, 0 without such an edit: an attribute
+ * the change sets can hide the lines of any file it names, and P14 would count none.
+ */
+function filesOfHiddenSize(diff: readonly DiffFile[]): number {
+  const isAttributes = (path: string) => path === ".gitattributes" || path.endsWith("/.gitattributes");
+  if (!diff.some((entry) => isAttributes(entry.path) || isAttributes(entry.oldPath))) return 0;
+  return diff.filter((entry) => entry.binary === true).length;
 }
 
 /**
@@ -96,6 +132,7 @@ function areaList(areas: readonly string[]): string {
  * Whether a policy rule may leave out the paths the run's `coverage.exclude` matches (P14, P15): not when the pull
  * request edits the config in use or a workflow (the inputs of its own grade, by its path or a rename's old path), since
  * it could then exclude its own files, unless the exclusions are an app policy's, which a pull request cannot change.
+ * Not asked on an unattended fix, where nothing is excluded.
  */
 export function exclusionsApply(policy: ResolvedPolicy, diff: readonly DiffFile[], configPath: string | null): boolean {
   const gradeInputEdited = (path: string) =>
@@ -108,11 +145,13 @@ export function exclusionsApply(policy: ResolvedPolicy, diff: readonly DiffFile[
 /**
  * P14, agent PR size cap. Runs only for an agent PR (a person's pull request is never subject to it) under an app or
  * file policy whose P14 severity is not off and whose effective `agents.max_files` or `agents.max_changed_lines` is set
- * (`agentPolicy`; there is no default cap). One path-less finding per exceeded cap: a count equal to the cap passes.
+ * (`agentPolicy`; only an unattended fix has default caps, `UNATTENDED_FIX_CAPS`, and is held to P14 at any severity). One path-less finding per exceeded cap: a count equal to the cap passes.
  * The detail names the count, the cap and the top-level directories of the counted files, never file text. Generated
  * files do not count, nor do paths the run's `coverage.exclude` matches, except when the pull request edits the config
  * in use or a workflow (the inputs of its own grade) and the exclusions are not an app policy's: then a pull request
- * could exclude its own files, so every file counts. A missing diff is one path-less finding (fail closed), and so is an
+ * could exclude its own files, so every file counts. On an unattended fix every file counts but a lockfile its task lists
+ * by its own path (`listedLockfile`), and an edited `.gitattributes` next to a binary file is one more finding, since the
+ * lines of that file may be hidden. A missing diff is one path-less finding (fail closed), and so is an
  * edited policy file that could not be read at the merge base. Each finding's `fallback` is block; `evaluate.ts`
  * applies `policy.rules.P14`.
  */
@@ -121,18 +160,28 @@ export function detectP14(input: PolicyRuleInput): RuleFinding[] {
   const document = policy.document;
   if ((policy.source !== "app" && policy.source !== "file") || document === null || document === undefined) return [];
   if (agentPolicy === undefined) return [];
-  const { maxFiles, maxChangedLines } = agentPolicy;
+  const unattended = input.unattendedFix !== undefined;
+  const maxFiles = agentPolicy.maxFiles ?? (unattended ? UNATTENDED_FIX_CAPS.maxFiles : null);
+  const maxChangedLines = agentPolicy.maxChangedLines ?? (unattended ? UNATTENDED_FIX_CAPS.maxChangedLines : null);
   if (maxFiles === null && maxChangedLines === null) return [];
   if (agentPr?.isAgentPr !== true) return [];
-  if (resolveSeverity(policy, "P14", "block").severity === null) return [];
+  if (!unattended && resolveSeverity(policy, "P14", "block").severity === null) return [];
   const finding = (detail: string): RuleFinding => ({ id: "P14", fallback: "block", path: null, line: null, detail });
   if (input.diff === null) return [finding(P14_DIFF_UNAVAILABLE_DETAIL)];
 
-  const patterns = exclusionsApply(policy, input.diff, input.configPath) ? (input.coverageExclude ?? []) : [];
-  const matchers = patterns.map((pattern) => compileGlob(pattern));
-  const size = agentPrSize(input.diff, (path) => matchers.some((matches) => matches(path)));
-
   const findings: RuleFinding[] = [];
+  let size: AgentPrSize;
+  if (input.unattendedFix !== undefined) {
+    size = agentPrSize(input.diff, listedLockfile(input.unattendedFix.task), []);
+    const hidden = filesOfHiddenSize(input.diff);
+    if (hidden > 0)
+      findings.push(finding(`${P14_HIDDEN_SIZE_PREFIX}${hidden} changed ${hidden === 1 ? "file" : "files"} as binary`));
+  } else {
+    const patterns = exclusionsApply(policy, input.diff, input.configPath) ? (input.coverageExclude ?? []) : [];
+    const matchers = patterns.map((pattern) => compileGlob(pattern));
+    size = agentPrSize(input.diff, (path) => matchers.some((matches) => matches(path)));
+  }
+
   const areas = areaList(size.areas);
   if (maxFiles !== null && size.files > maxFiles) {
     findings.push(finding(`${P14_SIZE_PREFIX}${size.files} files (cap ${maxFiles}); split it by area: ${areas}`));

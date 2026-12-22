@@ -1,0 +1,14 @@
+diff --git a/src/billing/total.go b/src/billing/total.go
+index 848db1d..ef0c7ec 100644
+--- a/src/billing/total.go
++++ b/src/billing/total.go
+@@ -3 +3 @@ package billing
+-func Total(a int, b int) int { return a - b }
++func Total(a int, b int) int { return a + b }
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..8c4ebee 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -6,0 +7,2 @@ it("applies the plan rate", () => {
++
++// Checked by hand.

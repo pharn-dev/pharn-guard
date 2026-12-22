@@ -16,6 +16,12 @@ describe("P16 in the comment", () => {
     expect(policy).toContain("Hint: Ask a person which task this pull request is for");
   });
 
+  it("the hint ends with where a fix of an incident is described (CORE-481)", () => {
+    expect(section(markdown, "📜 Policy")).toContain(
+      "(docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md.",
+    );
+  });
+
   it("does not repeat POLICY_P16 in Messages, and keeps what is wrong with the block there", () => {
     const messages = section(markdown, "💬 Messages");
     expect(messages).not.toContain("POLICY_P16");

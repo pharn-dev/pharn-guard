@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseUnifiedDiff } from "../src/diff/unified.js";
-import { detectUnexercisedChanges, exerciseCandidates } from "../src/signals/exercise.js";
+import { addsCodeLine, detectUnexercisedChanges, exerciseCandidates } from "../src/signals/exercise.js";
 import { resolveRelativeModule } from "../src/signals/mockTargets.js";
 import { indexTouchedTestFiles } from "../src/signals/testPairs.js";
 import { fixture } from "./helpers.js";
@@ -55,6 +55,42 @@ describe("exerciseCandidates", () => {
     expect(exerciseCandidates(diff, none)).toEqual(["scripts/build.py", "src/excluded.ts"]);
     expect(exerciseCandidates(diff, none, false)).toEqual(["src/excluded.ts"]);
     expect(exerciseCandidates(diff, (path) => path === "src/excluded.ts" || path === "scripts/build.py")).toEqual([]);
+  });
+
+  // CORE-481: an unattended fix picks its own file names, so none of them takes a file out.
+  it("strict leaves out only deleted files, tests, declarations, dotfiles and test configs", () => {
+    const diff = parseUnifiedDiff(fixture("exercise/pass-not-checked/change.diff"));
+    expect(exerciseCandidates(diff, none, true, true)).toEqual([
+      "dist/index.js",
+      "scripts/build.py",
+      "src/api.generated.ts",
+      "src/app.min.js",
+      "src/excluded.ts",
+      "src/logo.ts",
+      "src/new.ts",
+      "src/trimmed.ts",
+      "vendor/lib.js",
+    ]);
+    const quiet = parseUnifiedDiff(
+      "diff --git a/src/__init__.py b/src/__init__.py\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git a/run.py b/run.py\nold mode 100644\nnew mode 100755\n",
+    );
+    expect(quiet).toHaveLength(2);
+    expect(exerciseCandidates(quiet, none, true, true)).toEqual([]);
+  });
+});
+
+describe("addsCodeLine", () => {
+  const adds = (line: string, keep = true) => {
+    const text = `diff --git a/a.test.ts b/a.test.ts\n--- a/a.test.ts\n+++ b/a.test.ts\n@@ -1,0 +2 @@\n+${line}\n`;
+    const [file] = parseUnifiedDiff(text, { keepText: () => keep });
+    if (file === undefined) throw new Error("no entry");
+    return addsCodeLine(file);
+  };
+
+  it("a blank line or a comment is no code; without the kept text any added line counts", () => {
+    for (const line of ["", "   ", "// x", "  # x", "/* x */", " * x"]) expect(adds(line), line).toBe(false);
+    for (const line of ["x();", "  expect(1).toBe(1); // x", "});"]) expect(adds(line), line).toBe(true);
+    expect(adds("// x", false)).toBe(true);
   });
 });
 

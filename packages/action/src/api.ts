@@ -95,7 +95,7 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
     },
     async getPullRequest(pullNumber) {
       const data = await getPull(pullNumber);
-      return { baseSha: data.base.sha, headSha: data.head.sha };
+      return { baseSha: data.base.sha, headSha: data.head.sha, headRef: data.head.ref };
     },
     async getPullRequestSignoff(pullNumber) {
       const data = await getPull(pullNumber);

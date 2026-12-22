@@ -1,0 +1,1 @@
+{ "permissions": { "allow": ["Bash(pnpm test)", "Bash(curl *)"], "deny": ["Read(./.env)"] } }

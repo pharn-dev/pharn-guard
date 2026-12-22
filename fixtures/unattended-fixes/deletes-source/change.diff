@@ -1,0 +1,17 @@
+diff --git a/src/billing/refund.ts b/src/billing/refund.ts
+deleted file mode 100644
+index 908a388..0000000
+--- a/src/billing/refund.ts
++++ /dev/null
+@@ -1,4 +0,0 @@
+-export function refund(paid: number, amount: number): number {
+-  if (amount > paid) throw new Error("a refund above what was paid");
+-  return paid - amount;
+-}
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..8c4ebee 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -6,0 +7,2 @@ it("applies the plan rate", () => {
++
++// Checked by hand.

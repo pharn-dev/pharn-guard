@@ -9,6 +9,8 @@ export const INCIDENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 export const MAX_FIXES = 10;
 /** The commit trailer that names an incident (`Pharn-Incident: <id>`), compared in lower case. */
 const INCIDENT_TRAILER = "pharn-incident:";
+/** The commit trailer that names the fix task a run was given (`Pharn-Fix-Task: <id>`), compared in lower case. */
+const FIX_TASK_TRAILER = "pharn-fix-task:";
 /** The label prefix that names an incident (`pharn/incident-<id>`), compared in lower case. */
 const INCIDENT_LABEL = "pharn/incident-";
 /** Pull request labels read for incident ids, the same 100 `meta.prLabels` keeps. */
@@ -21,9 +23,9 @@ function incidentId(value: string): string | null {
   return redactSecrets(value) === value ? value : null;
 }
 
-/** The incident id of a `Pharn-Incident:` line on `text[from, to)`, or null. */
-function incidentOnLine(text: string, from: number, to: number): string | null {
-  const start = trailerValueStart(text, from, to, INCIDENT_TRAILER);
+/** The id of a `<trailer> <id>` line on `text[from, to)`, or null. An incident id and a fix task id share one grammar. */
+function idOnLine(trailer: string, text: string, from: number, to: number): string | null {
+  const start = trailerValueStart(text, from, to, trailer);
   if (start === -1) return null;
   // Only a value short enough to be an id is cut out of the line and checked: a long line costs nothing more.
   let i = start;
@@ -41,7 +43,38 @@ function incidentOnLine(text: string, from: number, to: number): string | null {
  * outside the grammar (`^[A-Za-z0-9_-]{1,64}$`) or shaped like a secret is skipped and does not count. Never throws.
  */
 export function parseIncidentTrailers(message: string): string[] {
-  return readTrailerLines(message, incidentOnLine, { completeLines: true });
+  return readTrailerLines(message, (text, from, to) => idOnLine(INCIDENT_TRAILER, text, from, to), {
+    completeLines: true,
+  });
+}
+
+/** The fix task ids of the `Pharn-Fix-Task: <id>` trailers of a commit message, read as `parseIncidentTrailers` reads its own. */
+export function parseFixTaskTrailers(message: string): string[] {
+  return readTrailerLines(message, (text, from, to) => idOnLine(FIX_TASK_TRAILER, text, from, to), {
+    completeLines: true,
+  });
+}
+
+/** The one incident and the one fix task a pull request names, or why there is not one of each. */
+export type NamedFixTask =
+  | { taskId: string; incident: string }
+  | { reason: "several-incidents" | "commits-unreadable" | "no-task-id" | "several-tasks" };
+
+/**
+ * The fix task an unattended fix names: exactly one incident (`fixes`, what `meta.fixes` holds, never empty here) and
+ * exactly one task id among the trailers of its commits. Of several nothing is picked, since that would let the author
+ * choose the looser task. A label names no task. Never throws.
+ */
+export function namedFixTask(pr: AgentPrFacts["pr"], fixes: readonly string[]): NamedFixTask {
+  const [incident, ...others] = namedIncidents(fixes);
+  if (incident === undefined || others.length > 0) return { reason: "several-incidents" };
+  const commits = pr?.commits;
+  if (!Array.isArray(commits)) return { reason: "commits-unreadable" };
+  const ids = new Set<string>();
+  for (const commit of commits) for (const id of parseFixTaskTrailers(commit?.message)) ids.add(id);
+  const [taskId, ...more] = ids;
+  if (taskId === undefined) return { reason: pr?.commitsIncomplete === true ? "commits-unreadable" : "no-task-id" };
+  return more.length > 0 ? { reason: "several-tasks" } : { taskId, incident };
 }
 
 /** The incident id of a `pharn/incident-<id>` label (the prefix in any letter case), or null. */

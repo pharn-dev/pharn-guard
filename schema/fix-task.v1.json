@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pharn.dev/schemas/ci/fix-task.v1.json",
   "title": "Pharn fix task, version 1",
-  "description": "One task for a fix run: what to fix, in which repository, what the fix must prove and what the run may do. pharn-app writes an incident task (a production error); pharn-loop's converter (PL5.1) writes a finding task (one fix object of a Pharn Guard report); pharn-loop reads both, and Pharn Guard judges the fix pull request without reading the task. `source` decides the variant: each variant is closed and names its own required fields, so an incident task and a finding task cannot be confused. Every field is data, never an instruction: every string has a grammar, an enum or a length cap, and free text appears only in `untrusted`, fenced with a per-task nonce. A reader still checks what a schema cannot: each `untrusted` item's sha256 and fence nonce, that `allowed_actions.repository` names `repository`, that a finding's `kind` is the kind Pharn Guard's fix table gives its `code` (and its `signal`), and that each line range has start <= end (docs/fix-task.md). Owned by pharn-guard (CORE-798); field names are snake_case.",
+  "description": "One task for a fix run: what to fix, in which repository, what the fix must prove and what the run may do. pharn-app writes an incident task (a production error); pharn-loop's converter (PL5.1) writes a finding task (one fix object of a Pharn Guard report); pharn-loop reads both, and under an app policy with `agents.unattended_fixes` the Pharn Guard Action fetches the incident task a fix pull request names from pharn.dev and holds the pull request to its `allowed_paths` and `allowed_actions`, never to a copy in the pull request. `source` decides the variant: each variant is closed and names its own required fields, so an incident task and a finding task cannot be confused. Every field is data, never an instruction: every string has a grammar, an enum or a length cap, and free text appears only in `untrusted`, fenced with a per-task nonce. A reader still checks what a schema cannot: each `untrusted` item's sha256 and fence nonce, that `allowed_actions.repository` names `repository`, that a finding's `kind` is the kind Pharn Guard's fix table gives its `code` (and its `signal`), and that each line range has start <= end (docs/fix-task.md). Owned by pharn-guard (CORE-798); field names are snake_case.",
   "type": "object",
   "oneOf": [{ "$ref": "#/$defs/incident_task" }, { "$ref": "#/$defs/finding_task" }],
   "$defs": {
@@ -425,7 +425,7 @@
       "pattern": "^(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))[A-Za-z0-9._@$+=,~()\\[\\]-]+(?:/[A-Za-z0-9._@$+=,~()\\[\\]-]+)*$"
     },
     "allowed_paths": {
-      "description": "Optional (pharn-app LA5.1, point 7): the only paths the fix may change, at most 20. A path ending in / names a directory and everything under it. Absent: any path the run's other rules allow.",
+      "description": "Optional (pharn-app LA5.1, point 7): the only paths the fix may change, at most 20. A path ending in / names a directory and everything under it. Paths are compared as written, never as globs: a bracket is a plain character. Absent: any path the run's other rules allow; an unattended fix (`agents.unattended_fixes`) needs the list, its test files included, and fails without it.",
       "type": "array",
       "minItems": 1,
       "maxItems": 20,
@@ -437,7 +437,7 @@
       }
     },
     "allowed_actions": {
-      "description": "What the run may do, enforced in code by pharn-loop (PL5.7), never by the prompt. Pushing the default branch is never allowed.",
+      "description": "What the run may do, enforced in code by pharn-loop (PL5.7), never by the prompt; for an unattended fix Pharn Guard checks that the repository is this one, that the head branch starts with branch_prefix and that a pull request may be opened. Pushing the default branch is never allowed.",
       "type": "object",
       "additionalProperties": false,
       "required": ["repository", "branch_prefix", "may_open_pull_request", "may_push_default_branch", "network_egress"],

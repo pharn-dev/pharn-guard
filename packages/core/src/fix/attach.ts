@@ -1,4 +1,4 @@
-import type { Message, Report, ReportSpecSignal } from "../report.js";
+import type { Message, Report, ReportSpecScopeSignal, ReportSpecSignal } from "../report.js";
 import { type FixEntry, type FixHint, MESSAGE_FIXES, SIGNAL_FIXES } from "./table.js";
 
 /** `Object.hasOwn` over a table, so a code like `constructor` is never read from the prototype. */
@@ -58,7 +58,7 @@ function withFindingFix<F extends Finding>(finding: F): F {
 
 /**
  * The report with a `fix` on every message and every finding (`testIntegrity.signals`, `policy.violations`,
- * `setupHealth.stale`, `injection.signals`, `dependencies.signals`, `spec.signals`), each from the fixed tables. A new report; the input
+ * `setupHealth.stale`, `injection.signals`, `dependencies.signals`, `spec.signals`, `spec.fixTask.signals`), each from the fixed tables. A new report; the input
  * is not changed and key order is kept, with `fix` appended.
  */
 export function withFixHints(report: Report): Report {
@@ -80,7 +80,14 @@ export function withFixHints(report: Report): Report {
     next.dependencies = { ...report.dependencies, signals: report.dependencies.signals.map(withFindingFix) };
   }
   if (report.spec !== undefined) {
-    next.spec = { ...report.spec, signals: report.spec.signals.map(withSpecFix) };
+    const { fixTask } = report.spec;
+    next.spec = {
+      ...report.spec,
+      signals: report.spec.signals.map(withSpecFix),
+      ...(fixTask === undefined
+        ? {}
+        : { fixTask: { ...fixTask, signals: fixTask.signals.map((s) => withSpecFix(s) as ReportSpecScopeSignal) } }),
+    };
   }
   return next;
 }

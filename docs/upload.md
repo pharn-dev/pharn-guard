@@ -63,6 +63,8 @@ the limit below.
 With `spec: on`, or a policy that sets SC02, SC03 or P16, it includes the [`spec` object](output.md#task-contract): the task contract's source, its task id,
 counts, the criterion and test ids of SC02's findings, the changed paths SC03 found outside the contract's scope, and the login of a
 reviewer who approved the contract, redacted like every other text, never the text of a criterion or a glob of the contract.
+For an [unattended fix](unattended-fixes.md) `spec.fixTask` holds the fix task's id, the number of paths it allows and the changed
+paths outside them, never one of its paths or any other field of the task.
 Never file contents, the text of a diff, coverage files or logs, with one opt-in exception: the path patterns and owners
 of [CODEOWNERS](#codeowners-rules). With [`junit-paths`](checks/flaky-tests.md) the archive
 also holds `junit/results.xml`, a minimal JUnit document rebuilt from the parsed test cases (names, status, time, and

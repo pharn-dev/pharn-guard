@@ -12,7 +12,7 @@ import { check } from "./text-coverage.js";
 // text and a login is a reviewer's, so each stands in one code span; a glob of the contract is never shown.
 
 const HINT =
-  "Hint: Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when they are protected.";
+  "Hint: Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected, or in a fix held to its fix task.";
 const STANDS: ContractApproval = { state: "stands", by: "Reviewer-1" };
 
 function rendered(report: Report, maxRows?: number) {

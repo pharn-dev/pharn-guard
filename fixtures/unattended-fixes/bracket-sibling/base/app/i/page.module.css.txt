@@ -1,0 +1,1 @@
+.total { color: red; }

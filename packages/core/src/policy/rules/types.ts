@@ -2,6 +2,7 @@ import type { AgentEvidence, AgentPrDetection, AgentPrIncomplete } from "../../a
 import type { DiffFile } from "../../diff/unified.js";
 import type { AgentConfigSources } from "../../secrets/scan.js";
 import type { AgentTool } from "../../setup/summary.js";
+import type { FixTaskInput } from "../../spec/fixTask.js";
 import type { TaskContractInput } from "../../spec/types.js";
 import type { TestSources } from "../../testSources.js";
 import type { AgentPolicy } from "../agents.js";
@@ -90,6 +91,17 @@ export interface PolicyRuleInput {
    * finding, except in a run whose caller declared the agent pull request (the CLI), which it does not judge.
    */
   taskContract?: TaskContractInput;
+  /**
+   * Present when the run judges an unattended fix (`isUnattendedFix`): P13 to P16 then apply at `block` whatever the
+   * policy sets for them, P14 has caps, and P16 asks for `task` instead of a task contract. `addsTest`: the
+   * change adds a line that is not blank or a comment to some test file, in any language.
+   */
+  unattendedFix?: { task: FixTaskInput; addsTest: boolean };
+  /**
+   * True when nobody can tell whether an agent's pull request names an incident, because its commits were not read
+   * (`isIncidentUnknown`). Only P16 reads it: one finding at `block`. Never together with `unattendedFix`. Absent otherwise.
+   */
+  incidentUnknown?: true;
 }
 
 export interface PolicyEvaluation {
@@ -109,6 +121,8 @@ export interface PolicyEvaluation {
   p15Capped?: true;
   /** True when P16 asks for a task contract and the CLI was given none, so the rule was not judged. Absent otherwise. */
   p16Unchecked?: true;
+  /** True when the run judged an unattended fix (`agents.unattended_fixes`), which the messages say. Absent otherwise. */
+  unattendedFix?: true;
   /**
    * What the settings reader found. Present only when a policy is in force and the sources were given (files or
    * unavailable); absent otherwise, never written as undefined or null.

@@ -32,6 +32,8 @@ const SETTINGS_READERS = ["P02", "P03", "P04", "P05", "P06"] as const satisfies 
 const SETTINGS_RULES: readonly string[] = SETTINGS_READERS;
 /** The rules whose findings carry their final severity as `fallback`. */
 const RESOLVED_RULES: readonly PolicyRuleId[] = ["P07", "P10", "P11", "P15", "P16"];
+/** With them, the rules an unattended fix is held to at their fallback (block), whatever severity the policy gives. */
+const UNATTENDED_RULES: readonly PolicyRuleId[] = [...RESOLVED_RULES, "P13", "P14"];
 /** The cap's order of severities: block first, then warn, then info. */
 const SEVERITY_RANK: Record<PolicyViolation["severity"], number> = { block: 0, warn: 1, info: 2 };
 
@@ -78,7 +80,9 @@ export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
   // P15 is off by default, so its value is resolved once here, whether or not the pull request names an incident: a
   // policy file the pull request edits that lowers it below its merge-base copy is named either way. An edited policy
   // file whose merge-base copy was not read makes it fail closed (`p15Severity`).
-  const p15 = p15Severity(policy, input.policyFileBaseUnknown === true);
+  const unattended = input.unattendedFix !== undefined;
+  const resolvedRules = unattended ? UNATTENDED_RULES : RESOLVED_RULES;
+  const p15 = p15Severity(policy, input.policyFileBaseUnknown === true, unattended);
   if (p15.lowered) lowered.add("P15");
   if (p16Settings(policy).lowered) lowered.add("P16");
 
@@ -86,8 +90,9 @@ export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
     const out: PolicyViolation[] = [];
     for (const finding of findings) {
       // P10 is fixed, and the severities of P07 (`consistencySeverity`), P11 (`agentPolicy.severity`), P15
-      // (`p15Severity`) and P16 (`p16Settings`) are already resolved: the finding carries them.
-      if (RESOLVED_RULES.includes(finding.id)) {
+      // (`p15Severity`) and P16 (`p16Settings`) are already resolved: the finding carries them. So do P13 and P14 on an
+      // unattended fix.
+      if (resolvedRules.includes(finding.id)) {
         out.push({
           id: finding.id,
           severity: finding.fallback,
@@ -220,6 +225,7 @@ export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
     ...(settings === undefined ? {} : { settings }),
     ...(p15.capped && violations.some((violation) => violation.id === "P15") ? { p15Capped: true as const } : {}),
     ...(p16Unchecked(input) ? { p16Unchecked: true as const } : {}),
+    ...(unattended ? { unattendedFix: true as const } : {}),
   };
   if (input.agentPr !== null && input.agentPr !== undefined) {
     evaluation.agentPr = { evidence: [...input.agentPr.evidence], incomplete: input.agentPr.incomplete };

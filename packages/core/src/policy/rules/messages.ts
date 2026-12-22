@@ -5,15 +5,16 @@ import type { PolicyRuleId } from "../types.js";
 import { P07_PACKAGE_MANAGER_PREFIX, P07_TEST_RUNNER_PREFIX, P07_UNREAD_DETAIL } from "./p07.js";
 import { P11_BASE_UNREADABLE_DETAIL, P11_DIFF_UNAVAILABLE_DETAIL } from "./p11.js";
 import { P13_DIFF_UNAVAILABLE_DETAIL } from "./p13.js";
-import { P14_BASE_UNREADABLE_DETAIL, P14_DIFF_UNAVAILABLE_DETAIL } from "./p14.js";
+import { P14_BASE_UNREADABLE_DETAIL, P14_DIFF_UNAVAILABLE_DETAIL, P14_HIDDEN_SIZE_PREFIX } from "./p14.js";
 import {
   P15_BASE_UNREADABLE_DETAIL,
   P15_DIFF_UNAVAILABLE_DETAIL,
   P15_INDEX_UNAVAILABLE_DETAIL,
+  P15_NO_TEST_DETAIL,
   P15_SOURCES_UNAVAILABLE_DETAIL,
   P15_SWAP_UNDETECTED_DETAIL,
 } from "./p15.js";
-import { P16_DETAIL_PREFIX } from "./p16.js";
+import { P16_DETAIL_PREFIX, P16_FIX_TASK_PREFIX, P16_INCIDENT_UNKNOWN_DETAIL } from "./p16.js";
 import { levelOf, strongest } from "./severity.js";
 import type { PolicyEvaluation, PolicyViolation } from "./types.js";
 
@@ -52,6 +53,14 @@ function agentEvidence(evaluation: PolicyEvaluation): string[] {
   const incomplete = evaluation.agentPr?.incomplete ?? null;
   if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
   return words.length === 0 ? [] : [`It counts as an agent PR by: ${words.join("; ")}.`];
+}
+
+/** The sentence that says why P13, P14 or P15 applies at block to an unattended fix, whatever the policy sets for the rule. */
+function heldToBlock(evaluation: PolicyEvaluation): string[] {
+  if (evaluation.unattendedFix !== true) return [];
+  return [
+    "It is an agent pull request that names an incident, and the org policy holds such a fix to this rule at block (`agents.unattended_fixes`).",
+  ];
 }
 
 /**
@@ -129,7 +138,7 @@ const RULE_MESSAGES: Partial<
         "This agent pull request could not be checked for changes to agent settings, MCP configs, workflows and CODEOWNERS, because the diff is unavailable.",
       );
     }
-    sentences.push(...agentEvidence(evaluation));
+    sentences.push(...heldToBlock(evaluation), ...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P02: (violations, omitted) =>
@@ -212,8 +221,18 @@ const RULE_MESSAGES: Partial<
     // Files before lines, whatever order the violations sorted in.
     const sizes = [counts.files, counts.lines].filter((size): size is string => size !== undefined);
     if (sizes.length > 0) {
+      const whatCounts =
+        evaluation.unattendedFix === true
+          ? "Every changed file counts, whatever its name, except a lockfile the fix task lists by its own path."
+          : "Lockfiles, snapshots and *.generated.* files are not counted, nor are coverage.exclude paths unless the pull request edits the config or a workflow.";
       sentences.push(
-        `This agent pull request changes ${sizes.join(" and ")}, more than the org policy allows; split it by area: ${areas}. Lockfiles, snapshots and *.generated.* files are not counted, nor are coverage.exclude paths unless the pull request edits the config or a workflow.`,
+        `This agent pull request changes ${sizes.join(" and ")}, more than the org policy allows; split it by area: ${areas}. ${whatCounts}`,
+      );
+    }
+    const hidden = violations.find((violation) => violation.detail.startsWith(P14_HIDDEN_SIZE_PREFIX));
+    if (hidden !== undefined) {
+      sentences.push(
+        `The size of this pull request cannot be told: it edits a .gitattributes file, which can hide the lines of a file, and git shows ${hidden.detail.slice(P14_HIDDEN_SIZE_PREFIX.length)}.`,
       );
     }
     if (violations.some((violation) => violation.detail === P14_DIFF_UNAVAILABLE_DETAIL)) {
@@ -226,7 +245,7 @@ const RULE_MESSAGES: Partial<
         "This agent pull request edits the policy file, and its version at the merge base could not be read, so the size caps that version sets could not be checked.",
       );
     }
-    sentences.push(...agentEvidence(evaluation));
+    sentences.push(...heldToBlock(evaluation), ...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P15: (violations, omitted, evaluation) => {
@@ -236,8 +255,10 @@ const RULE_MESSAGES: Partial<
     if (total > 0) {
       const notListed =
         omitted > 0 ? ` ${omitted} of ${omitted === 1 ? "them is" : "them are"} not listed in the report.` : "";
+      const codeLine =
+        evaluation.unattendedFix === true ? ", and an edited one gains a line that is not blank or a comment" : "";
       sentences.push(
-        `This pull request names an incident it fixes, and ${counted(total, "changed source file is", "changed source files are")} not exercised by a test file it adds or modifies: ${listOf(kept, total)}.${notListed} A file counts when such a test file imports it directly and keeps or raises its assertion count.`,
+        `This pull request names an incident it fixes, and ${counted(total, "changed source file is", "changed source files are")} not exercised by a test file it adds or modifies: ${listOf(kept, total)}.${notListed} A file counts when such a test file imports it directly and keeps or raises its assertion count${codeLine}.`,
       );
     }
     const why: Array<[string, string]> = [
@@ -268,6 +289,10 @@ const RULE_MESSAGES: Partial<
         "This pull request edits the policy file, and its version at the merge base could not be read, so P15 was applied at its strictest level whatever the pull request's version sets.",
       );
     }
+    if (violations.some((violation) => violation.detail === P15_NO_TEST_DETAIL)) {
+      sentences.push("This pull request names an incident it fixes and adds no line of code to any test file.");
+    }
+    sentences.push(...heldToBlock(evaluation));
     if (evaluation.p15Capped === true) {
       sentences.push(
         "The policy sets P15 to block; this release applies P15 as a warning at most, because its evidence (a direct import and an assertion count) blocks too many pull requests whose tests do exercise the change.",
@@ -276,6 +301,16 @@ const RULE_MESSAGES: Partial<
     return sentences.join(" ");
   },
   P16: (violations, _omitted, evaluation) => {
+    if (violations.some((violation) => violation.detail === P16_INCIDENT_UNKNOWN_DETAIL)) {
+      const unknown =
+        "The org policy holds an agent pull request that names an incident to the fix task pharn.dev wrote for it (`agents.unattended_fixes`). Whether this one names an incident is unknown, because its commits could not be read through the GitHub API, so this fails the check. Give the job `pull-requests: read` if it lacks it, and run the check again.";
+      return [unknown, ...agentEvidence(evaluation)].join(" ");
+    }
+    if (evaluation.unattendedFix === true) {
+      const reason = violations.map((violation) => violation.detail.slice(P16_FIX_TASK_PREFIX.length)).join("; ");
+      const held = `The org policy holds an agent pull request that names an incident to the fix task pharn.dev wrote for it (\`agents.unattended_fixes\`), and this one has none that can be used: ${reason}. A copy in the pull request does not count.`;
+      return [held, ...agentEvidence(evaluation)].join(" ");
+    }
     const why = violations.map((violation) => violation.detail.slice(P16_DETAIL_PREFIX.length)).join("; ");
     const what = `The org policy requires an agent pull request to carry a task contract, and this one has none that can be used: ${why}.`;
     return [what, ...agentEvidence(evaluation)].join(" ");

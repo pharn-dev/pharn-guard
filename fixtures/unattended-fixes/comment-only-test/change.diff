@@ -1,0 +1,14 @@
+diff --git a/src/billing/invoice.ts b/src/billing/invoice.ts
+index 843454b..a6ac155 100644
+--- a/src/billing/invoice.ts
++++ b/src/billing/invoice.ts
+@@ -5 +5 @@ export interface Order {
+-export const applyDiscount = (order: Order) => order.total * order.plan!.rate;
++export const applyDiscount = (order: Order) => order.total * (order.plan?.rate ?? 1);
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..8c4ebee 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -6,0 +7,2 @@ it("applies the plan rate", () => {
++
++// Checked by hand.

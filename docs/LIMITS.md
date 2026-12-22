@@ -3692,7 +3692,8 @@ What it misses:
   file counts as a file with no lines. A rename counts once, by its edited lines only.
 - **Only the fixed list of generated files is left out.** Lockfiles of the managers the README names, snapshots
   (`__snapshots__/`, `*.snap`) and `*.generated.*` files. Any other generated file (a protobuf stub, a vendored
-  bundle, a migration a tool wrote) counts unless `coverage.exclude` matches it.
+  bundle, a migration a tool wrote) counts unless `coverage.exclude` matches it. On an [unattended fix](unattended-fixes.md) they
+  all count, except a lockfile the task lists by its own path, and `coverage.exclude` is not used.
 - **`coverage.exclude` is not used when the pull request edits the config in use or a workflow,** unless the app policy
   sets the exclusions; then every file those patterns would have left out counts, and a pull request that only
   reformats its config can go over the cap. Without such an edit, exclusions the workflow inputs or `.pharn/ci.yml` set
@@ -3726,9 +3727,11 @@ so it misses what that check misses. What it misses:
   the base (reading a file the change edits, telling the base tree from the head) produces `proof` without exercising
   the change (`docs/THREAT-MODEL.md`, residual 53). It is evidence, never a pass by itself: it only removes P15's own
   violations, the proving tests are named in `swapCheck.cases` for a reviewer, and while P15 applies `warn` at most, a
-  forged `proof` removes a warning, never a block.
+  forged `proof` removes a warning, never a block. On an [unattended fix](unattended-fixes.md) P15 blocks, so there it
+  removes a block.
 - **JavaScript, TypeScript and Python only.** A changed Go, Java or Ruby file, or any other language, is not asked, so
-  a fix written only in one of them is not judged. A Python source root set only in configuration (pytest's
+  a fix written only in one of them is not judged; an [unattended fix](unattended-fixes.md) must then add a line that is not
+  blank or a comment to some test file, which is all that is asked. A Python source root set only in configuration (pytest's
   `pythonpath`, a package directory named in `pyproject.toml`) is not resolved, so its tests do not count; a root that
   holds a package's `__init__.py`, and the test's own pytest base directory, are
   ([What the tests-exercise check misses](#what-the-tests-exercise-check-misses)).
@@ -3740,10 +3743,12 @@ so it misses what that check misses. What it misses:
   with `.config.` in it, a test-runner config), generated and vendored files, binary entries, deleted files, renames
   without edits and changes that only remove lines are not asked, so a fix that lives only in one of them gives nothing.
   `coverage.exclude` leaves a file out unless the pull request edits the config in use or a workflow (and the exclusions
-  are not the app policy's), as for P14.
+  are not the app policy's), as for P14. On an [unattended fix](unattended-fixes.md) only deleted files, declaration files,
+  dotfiles, test-runner configs, test files, empty new files and changes of mode are not asked, and nothing is excluded.
 - **It ships at `warn` only.** Its evidence falsely flags more than 1 % of pull requests on the precision corpora
   (2.7 % of the TypeScript corpus after the `.`, `..` and Python package-root fixes, 0.0 % of the Python one), so a
-  policy's `block` applies as `warn` and P15 never fails the check in this release
+  policy's `block` applies as `warn` and P15 fails the check in this release only for an
+  [unattended fix](unattended-fixes.md), where the same share of false flags blocks
   ([`docs/PRECISION.md`](PRECISION.md#p15-after-the-resolution-fixes-core-470-follow-up-2026-12-16)). Most of what
   remains is a test that imports only types from the changed file, which does not count.
 - **It fails closed.** With no diff, or with test files that were not read (test integrity `off`, a compare-API diff,
@@ -3783,6 +3788,42 @@ there and keeps the rules of its schema, nothing more. What it misses:
 - **An unreadable base copy of an edited `file:` policy.** When that copy cannot be read, a pull request that takes P16 out of the file is
   not judged by P16, because whether the base copy set it is unknown. That run fails on P09, which a file cannot lower. With no diff at
   all, whether the file was edited is unknown, and the copy the run read applies; an agent pull request without a diff fails on P13.
+
+### What the unattended-fix set misses
+
+[`agents.unattended_fixes`](unattended-fixes.md) holds an agent pull request that names an incident to its fix task. What it misses:
+
+- **A pull request that does not say what it is.** Without the incident's trailer or label, or without any sign of an agent, it is
+  not held (`docs/THREAT-MODEL.md`, residual 62). Push, `merge_group` and `pull_request_target` runs and the CLI never hold one.
+- **An incident in commits that were not read.** When GitHub gives no commits, only a pull request whose author or label shows an
+  agent fails (P16). One that shows an agent only in its commits passes, with a line in the step log and nothing in the report;
+  `agents.extra_logins` covers the accounts it lists. When GitHub gives a part, because there are more than 250 commits or their
+  count does not match the list, the incidents of that part count, the rest are missed and nothing fails for it.
+- **The right task.** The incident and the task are the author's claims. Naming another incident of the repository with its task
+  passes the match when the branch prefix fits (residual 63). Pharn Guard does not know whether a task was used before or is old.
+- **Whether the fix works.** It is not run, and nothing tells whether the error stops. A wrong change inside the allowed paths, with
+  a hollow test that imports the file, passes (residual 65). `must_prove` is not checked beyond P15.
+- **What a test line is.** Where P15 has no file to ask about, one added line that is not blank and does not start like a comment is
+  enough, in any file of a `test`, `tests` or `__tests__` directory or with a test's name, whatever it says. A Java or Ruby test
+  elsewhere does not count.
+- **A source file that goes away, and a config.** A deleted file, one renamed to a name that is not asked about, a declaration file, a
+  dotfile and a test-runner config need only that line. Deleting a file that a framework loads by its name, such as a middleware,
+  edits no other file.
+- **A mixed change.** A Go file beside a tested TypeScript file is not asked about.
+- **Size git does not show.** A binary file counts as a file with no lines, one very long line counts as one, and a lockfile the task
+  lists has no bound. Only a binary file next to an edited `.gitattributes` fails. A submodule moved to another commit counts as one
+  file and two lines, and a Git LFS pointer as its three lines, whatever they bring in; P15 asks about neither.
+- **Code under a test's name.** P15 does not ask about a test file, and any file in a `test`, `tests` or `__tests__` directory is one.
+  Code there that the application imports is held to the paths and the caps only.
+- **A full outage of pharn.dev under `policy: auto`.** The key comes from there too, so nothing here runs (residual 64). Use
+  `policy: required`.
+
+It can also fail an honest pull request: one a person wrote with an agent's trailer; any bot's while GitHub does not give its
+commits, and every bot's in a job whose token may not read them; a release pull request that carries the commits
+of several fixes; a task whose list leaves out the test file or the lockfile the fix has to change; a regenerated client, snapshot or committed
+`dist/` that is over the caps or that no test imports; a tool's config such as `next.config.ts`, which P15 asks a test for; a `pr-number` run or a
+shallow checkout, where P15 cannot read the tests; and P15's own false flags. The default caps, 25 files and 800 lines, were chosen,
+not measured.
 
 ### What P07 misses
 
@@ -4399,5 +4440,6 @@ What it does not do:
   sorted. So which ten are kept does not depend on the order of the commits or labels, and ten low-sorting trailer ids
   (anyone who can push can write them) never push out an id a label names (adding one takes triage rights). Ids past
   the cap are dropped.
-- **A fix task is not carried.** A `Pharn-Fix-Task:` trailer is not read into the report.
+- **A fix task is not carried.** A `Pharn-Fix-Task:` trailer is not read into `meta`. Only an
+  [unattended fix](unattended-fixes.md) reads it, and its task id is then in `spec.fixTask`.
 - **The CLI does not set it.** It has no pull request facts.

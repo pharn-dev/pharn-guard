@@ -2,8 +2,8 @@
 
 A fix task is one JSON document that tells a fix run what to fix, in which repository, what the fix must prove and
 what the run may do. It is defined once, in [`schema/fix-task.v1.json`](../schema/fix-task.v1.json), and this
-repository owns it: no other project defines a field of it. Pharn Guard itself neither writes nor reads a fix task
-today; the Action and the CLI do not change.
+repository owns it: no other project defines a field of it. Pharn Guard writes none. The Action reads an incident task in one
+case, to hold an [unattended fix](unattended-fixes.md) to it; the CLI reads none.
 
 ## Who writes it, who reads it
 
@@ -13,7 +13,9 @@ today; the Action and the CLI do not change.
   report into a task.
 - **pharn-loop reads** both and runs the fix, held to the task's `allowed_actions` in code (PL5.7). A run in customer CI
   receives only the task's `id` and fetches the task from pharn.dev with its GitHub OIDC token (N2).
-- **Pharn Guard judges** the fix pull request like any other pull request, with no model.
+- **Pharn Guard judges** the fix pull request like any other pull request, with no model. Under an app policy with
+  `agents.unattended_fixes` the Action also fetches the incident task the pull request names from pharn.dev, with its OIDC
+  token, and holds the pull request to its `allowed_paths` and `allowed_actions`. It never reads a copy in the pull request.
 
 ## Every field is data
 
@@ -54,7 +56,9 @@ A reader checks what a JSON Schema cannot:
   the kind it gives its `signal` when one is present, so a task never carries a finding a person must decide;
 - each line range of `finding.lines` has `start` at most `end`.
 
-A reader refuses a task that fails one, as it refuses one that does not validate.
+A reader refuses a task that fails one, as it refuses one that does not validate. Pharn Guard makes the second and the third
+of these checks; it uses none of the untrusted text, so it does not check its `sha256`, and it takes no finding task. It
+also refuses a document that holds a key twice.
 
 ## Ids
 
@@ -74,7 +78,7 @@ with the commit trailers `Pharn-Incident: <id>` and `Pharn-Fix-Task: <id>`.
 | `base_commit` | The commit the fix branches from (40 or 64 lowercase hex). For a finding, the commit the report judged. |
 | `must_prove` | What the fix must prove; always includes `gate_not_blocked` (Pharn Guard's verdict on the fix is pass or warn). An incident may add `regression_test` (a test that fails at `base_commit` and passes with the fix) and `lines_covered` (only with at least one matched frame); a finding may add `finding_resolved` (the report on the fix no longer has the finding's code at its path) and `lines_covered` (only with `finding.lines`). |
 | `launch` | `local`, `customer_ci` or `hosted`: where the run executes. |
-| `allowed_paths` | Optional, at most 20: the only paths the fix may change; a path ending in `/` names a directory. Absent: any path the run's other rules allow. |
+| `allowed_paths` | Optional, at most 20: the only paths the fix may change; a path ending in `/` names a directory. The entries are literal, never globs. Absent: any path the run's other rules allow; an [unattended fix](unattended-fixes.md) fails without the list, which has to name its test files too. List a lockfile by its own path: only then does it stay out of that fix's size. |
 | `allowed_actions` | `repository` (`owner/name`), `branch_prefix` (such as `pharn-fix/`), `may_open_pull_request`, `may_push_default_branch` (always `false`; `true` is refused) and `network_egress` (only `none`; widening it is a schema change). |
 | `nonce` | The fence nonce; present exactly when `untrusted` is. |
 | `untrusted` | Optional, 1 to 3 items of `field`, `source`, `sha256`, `truncated` and `text`, as above. |
