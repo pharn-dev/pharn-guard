@@ -17,7 +17,9 @@ describe("P16 in the comment", () => {
   });
 
   it("the hint ends with where a fix of an incident is described (CORE-481)", () => {
-    expect(section(markdown, "📜 Policy")).toContain("(docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md.");
+    expect(section(markdown, "📜 Policy")).toContain(
+      "(docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md.",
+    );
   });
 
   it("does not repeat POLICY_P16 in Messages, and keeps what is wrong with the block there", () => {
