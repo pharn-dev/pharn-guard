@@ -234,14 +234,21 @@ without any setting:
 - **The label `agent`**, put on the pull request by the agent or by the tool that opens it.
 - **The commit trailer `Pharn-Agent: <id>`** in any commit of the pull request, for example `Pharn-Agent: codex`.
 
-A label is read as the event delivered it, and a tool may add it just after the pull request opens. List `labeled` in the
-workflow's `pull_request` `types` (`[opened, synchronize, reopened, labeled]`), or the first run may judge the pull
-request as a person's. A trailer needs no extra event, and it also works where the author may not add labels, such as on
-a pull request from a fork.
+A label is read as the event delivered it, and a tool may add it just after the pull request opens. Add `labeled` to the
+workflow's `pull_request` `types`, or the pull request may be judged as a person's until the next push. Keep the types
+you already list. The list that covers every label and the [task contract](checks/spec.md) is
+`[opened, synchronize, reopened, edited, labeled, unlabeled]`: without `unlabeled`, a green check stays after the
+[accept label](action.md#accept-label) is taken off, and without `edited`, a changed description starts no run. A label
+added with a workflow's own `GITHUB_TOKEN` starts no run, so use the trailer there.
+
+Re-running an earlier run replays its event, so a run from before the label was added still judges the pull request as a
+person's. A trailer is read from the API on every run, so it has no such gap. It needs no extra event either, and it
+also works where the author may not add labels, such as on a pull request from a fork.
 
 The id is one of `claude-code`, `copilot`, `codex`, `devin`, `cursor`, `gemini` or `jules`, and sets `meta.agentHint` when
 no known login or e-mail does. Any other value, or none, still declares the pull request, leaves the hint `null` and never
-reaches the report. No rule reads which agent it is. A declaration is voluntary and only adds rules
+reaches the report. No rule reads which agent it is. The label, the key and the id may be in any letter case, and the
+key and the id may follow spaces or tabs. A declaration is voluntary and only adds rules
 ([`docs/LIMITS.md`](LIMITS.md) §9).
 
 ## P13, agent self-modification

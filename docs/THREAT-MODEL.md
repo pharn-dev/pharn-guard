@@ -413,8 +413,9 @@ and the tests cite them.
     person's account, with no trailer, no label and no known login, counts as a human or a person: nothing in the
     metadata tells it apart. The list of known agents is finite and fixed in the code, so a new agent is not recognized
     until the list gains it; the org policy can add labels and logins (`agents.labels`, `agents.extra_logins`), while
-    `.pharn/ci.yml` and the inputs cannot. **Residual:** the flag is a signal from
-    the metadata, never proof that no agent wrote the change.
+    `.pharn/ci.yml` and the inputs cannot. On a `pull_request` run the labels come from the event, so re-running a run
+    from before the label was added judges the pull request as a person's, also when someone other than its author added
+    it. **Residual:** the flag is a signal from the metadata, never proof that no agent wrote the change.
 23. **The Action now reads the text of the pull request's commit messages** (A5). They are untrusted input held in
     memory while the detection runs: capped at 3 pages of 100 commits and 65,536 UTF-16 code units each, parsed for
     trailers in linear time, and never stored, logged or sent. A forged agent trailer can only make a pull request

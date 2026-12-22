@@ -5,6 +5,7 @@ import { renderMarkdown } from "../src/render/markdown.js";
 import type { ReportMeta } from "../src/report.js";
 import { fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
+import type { TextCheckInput } from "./text-coverage.js";
 
 // CORE-811. A caller declaration is exclusive: it does not invent labels, logins or an incomplete reason.
 
@@ -84,7 +85,11 @@ const META: ReportMeta = {
   upload: { status: "skipped" },
 };
 
-async function checked(facts: AgentPrFacts, agents: PolicyDocument["agents"] = { protected_paths: ["src/**"] }) {
+async function checked(
+  facts: AgentPrFacts,
+  agents: PolicyDocument["agents"] = { protected_paths: ["src/**"] },
+  over: Partial<TextCheckInput> = {},
+) {
   const { check } = await import("./text-coverage.js");
   const report = check({
     version: "0.1.0",
@@ -98,6 +103,7 @@ async function checked(facts: AgentPrFacts, agents: PolicyDocument["agents"] = {
     policy: { source: "file", version: null, path: "policy/org.json", document: { version: 1, agents } },
     meta: META,
     agentPrFacts: facts,
+    ...over,
   });
   expectValidReport(report);
   return report;
@@ -122,8 +128,17 @@ describe("a pull request declared by the Pharn-Agent commit trailer", { timeout:
     }
   });
 
-  it("a pharn-loop squashed commit is an agent PR with the hint of the adapter it names", () => {
-    expect(detectAgentPr(person([message("pharn-loop-codex.txt")]))).toEqual({ ...DECLARED, agentHint: "codex" });
+  it("the squash message pharn-loop writes today, with only its run id, declares nothing", () => {
+    const detection = detectAgentPr(person([message("pharn-loop-squash.txt")]));
+    expect(detection.isAgentPr).toBe(false);
+    expect(detection.evidence).toEqual([]);
+  });
+
+  it("the squash message planned for pharn-loop (CORE-694) is an agent PR with the hint of the adapter it names", () => {
+    // Not output of pharn-loop: its message of today plus the trailer CORE-694 plans there, with the key defined here.
+    const planned = message("pharn-loop-squash-planned.txt");
+    expect(planned).toBe(`${message("pharn-loop-squash.txt")}Pharn-Agent: codex\n`);
+    expect(detectAgentPr(person([planned]))).toEqual({ ...DECLARED, agentHint: "codex" });
   });
 
   it("a line that only looks like the trailer declares nothing", () => {
@@ -174,6 +189,9 @@ describe("a pull request declared by the Pharn-Agent commit trailer", { timeout:
     expect(detectAgentPr(person([cut])).isAgentPr).toBe(false);
     expect(detectAgentPr(person([cut.slice(0, 65_537)])).isAgentPr).toBe(false);
     expect(parseAgentDeclarations(`${upTo(65_600)}${line}\n`)).toEqual([]);
+    // With CRLF a line whose text ends exactly at the bound is lost; one unit earlier it is read.
+    expect(parseAgentDeclarations(`${upTo(65_536 - line.length)}${line}\r\nrest\n`)).toEqual([]);
+    expect(parseAgentDeclarations(`${upTo(65_535 - line.length)}${line}\r\nrest\n`)).toEqual([{ hint: "codex" }]);
 
     const unknown = (n: number) => "Pharn-Agent: acme\n".repeat(n);
     expect(parseAgentDeclarations(`${unknown(60)}`)).toHaveLength(50);
@@ -189,7 +207,7 @@ describe("a pull request declared by the Pharn-Agent commit trailer", { timeout:
   });
 
   it("check() applies P11 to a person's pull request with the trailer, in fixed words, and not without it", async () => {
-    const declared = await checked(person([message("pharn-loop-codex.txt")]));
+    const declared = await checked(person([message("pharn-loop-squash-planned.txt")]));
     expect(declared.meta?.isAgentPr).toBe(true);
     expect(declared.meta?.agentHint).toBe("codex");
     const text = declared.messages.find((m) => m.code === "POLICY_P11")?.text ?? "";
@@ -200,16 +218,26 @@ describe("a pull request declared by the Pharn-Agent commit trailer", { timeout:
     expect(human.messages.map((m) => m.code)).not.toContain("POLICY_P11");
   });
 
-  it("check() gives the same report for every declared agent but for meta.agentHint", async () => {
+  it("check() finds P11, P13, P14 and P16 for every declared agent, in reports equal but for meta.agentHint", async () => {
+    // Two files over a cap of one (P14): a protected path (P11) and agent settings that gain an allow rule (P13). The run
+    // has no task contract (P16).
+    const agents: PolicyDocument["agents"] = { protected_paths: ["src/**"], max_files: 1, task_contract: "block" };
+    const settings = ".claude/settings.json";
+    const settingsAt = (name: string) => ({
+      files: [{ path: settings, text: fixture(`policy-rules/p13/settings/${name}.json.txt`) }],
+      dropped: [],
+    });
+    const paths = ["src/a.ts", settings];
+    const change: Partial<TextCheckInput> = {
+      diff: { parsed: paths.map((path) => ({ path, oldPath: path, status: "modified" as const, addedLines: [3] })) },
+      repoFiles: ["AGENTS.md", ...paths],
+      selfModificationSources: { base: settingsAt("base"), head: settingsAt("allow-grew") },
+    };
     const reports = [];
     for (const id of [...KNOWN_AGENTS.map((a) => a.hint), "acme-coder"]) {
-      const report = await checked(person([declaredAs(id)]), {
-        protected_paths: ["src/**"],
-        max_files: 1,
-        task_contract: "block",
-      });
+      const report = await checked(person([declaredAs(id)]), agents, change);
       const rules = (report.policy?.violations ?? []).map((v) => v.id);
-      expect(rules).toEqual(expect.arrayContaining(["P11", "P16"]));
+      expect(rules, id).toEqual(["P11", "P13", "P14", "P16"]);
       reports.push({ ...report, meta: { ...report.meta, agentHint: null } });
     }
     for (const report of reports) expect(report).toEqual(reports[0]);
