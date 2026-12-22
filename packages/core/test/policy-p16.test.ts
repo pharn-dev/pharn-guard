@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { acceptTestIntegrity } from "../src/acceptLabel.js";
 import type { PolicyDocument } from "../src/policy/types.js";
 import { policyReadsContract } from "../src/spec/policy.js";
 import type { TaskContractInput } from "../src/spec/types.js";
 import {
-  AGENT,
   appPolicy,
   contractFrom,
   DECLARED,
@@ -18,6 +18,7 @@ import {
   runP16,
   UNUSABLE,
 } from "./p16-run.js";
+import { expectValidReport } from "./schema.js";
 
 // Policy rule P16 (CORE-477): an agent pull request under a policy that sets it needs a task contract in use. Any
 // source meets it, whoever approved it; every other case is one violation that says why, in fixed words.
@@ -125,10 +126,13 @@ describe("P16: whom it judges, and at which level", () => {
     }
   });
 
-  it("the accept label's settings do not touch it", () => {
-    const document: PolicyDocument = { ...BLOCK, test_integrity: { accept_label: "ok-to-merge" } };
-    const facts = { pr: { ...AGENT.pr, labels: ["ok-to-merge"] } } as typeof AGENT;
-    expect(p16Finding(runP16({ policy: appPolicy(document), facts }))?.[0]).toBe("block");
+  it("the accept label does not lift it, nor the error about an unusable block", () => {
+    const report = runP16({ policy: appPolicy(BLOCK), contract: UNUSABLE });
+    const accepted = acceptTestIntegrity(report, { label: "pharn/accepted", by: "Reviewer-1" });
+    expectValidReport(accepted);
+    expect(p16Finding(accepted)?.[0]).toBe("block");
+    expect(messagesOf(accepted, "TASK_CONTRACT_UNUSABLE")).toMatchObject([{ level: "error" }]);
+    expect(accepted.verdict).toBe("fail");
   });
 
   /** `agents.task_contract`, `policy.rules.P16` and the level that applies. */
