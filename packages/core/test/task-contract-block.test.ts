@@ -164,7 +164,8 @@ describe("the task contract block", () => {
       const decoy = REFERENCE.replace("```pharn-task-contract", "```json");
       const type = decoy.replace("contract.v1", `contract.${char}v1`);
       const fence = `~~~pharn-${char}task-contract\n{}\n~~~\n`;
-      for (const text of [type, fence]) {
+      const behindName = `~~~pharn-task-contract${char}x\n{}\n~~~\n`;
+      for (const text of [type, fence, behindName]) {
         expect(outcomeOf(`${text}\n${REFERENCE}`)).toBe("several-blocks");
         expect(outcomeOf(`${REFERENCE}\n${text}`)).toBe("several-blocks");
       }

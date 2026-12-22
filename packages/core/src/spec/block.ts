@@ -452,8 +452,8 @@ function findBlock(description: string): FoundBlock {
     const blank = BLANK.test(line);
 
     if (!OPENING.test(line)) {
-      const seen = visibleText(line);
-      if (LOOKALIKE.test(seen) || CONTRACT_TYPE.test(seen)) lookalikes++;
+      // As it is written too: without its hidden characters, a name can run into the text behind it.
+      if ([line, visibleText(line)].some((text) => LOOKALIKE.test(text) || CONTRACT_TYPE.test(text))) lookalikes++;
     }
     if (state.kind === "fence") {
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];

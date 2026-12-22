@@ -61289,8 +61289,7 @@ function findBlock(description) {
     const line = lines[i];
     const blank = BLANK.test(line);
     if (!OPENING.test(line)) {
-      const seen = visibleText(line);
-      if (LOOKALIKE.test(seen) || CONTRACT_TYPE.test(seen)) lookalikes++;
+      if ([line, visibleText(line)].some((text2) => LOOKALIKE.test(text2) || CONTRACT_TYPE.test(text2))) lookalikes++;
     }
     if (state.kind === "fence") {
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
