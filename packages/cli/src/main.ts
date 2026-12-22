@@ -28,6 +28,7 @@ import {
   type FileStamp,
   gatherPolicyFileBase,
   gatherSources,
+  gatherSpecTestSources,
   headIsInBase,
   loadConfigInUse,
   type PathStat,
@@ -491,6 +492,14 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
     contractPath === undefined
       ? undefined
       : await readTaskContractFile(deps, { baseDir: deps.cwd, path: contractPath });
+  const specTestSources = await gatherSpecTestSources(deps, {
+    diff,
+    revisions,
+    checkout: "head",
+    gathered,
+    taskContract,
+    log,
+  });
 
   const input: CheckInput = {
     version: VERSION,
@@ -534,6 +543,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
     quarantine,
     swapCheck,
     taskContract,
+    specTestSources,
   };
   const report = check(input);
 

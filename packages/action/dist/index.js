@@ -26368,11 +26368,26 @@ function trackedCoverageFile(file, repoRoot, repoFiles) {
   const path = normalizePath(file, repoRoot);
   return repoFiles.includes(path) ? path : null;
 }
+function trackedPrefix(dir, repoRoot) {
+  if (repoRoot?.startsWith("/") && dir.startsWith("/")) {
+    const root2 = repoRoot.replace(/\/$/, "");
+    if (dir === root2 || dir === `${root2}/`) return "";
+    if (dir.startsWith(`${root2}/`)) return `${dir.slice(root2.length + 1)}/`;
+  }
+  const root = normalizeRoot(repoRoot);
+  const path = normalizePath(dir, repoRoot);
+  return path === "" || foldForRoot(path, root) === foldForRoot(root, root) ? "" : `${path}/`;
+}
 function trackedFileTest(repoFiles, repoRoot, baseDir = repoRoot) {
+  const prefix = baseDir === void 0 ? "" : trackedPrefix(baseDir, repoRoot);
   let tracked;
   return (path) => {
     tracked ??= new Set(repoFiles);
-    return tracked.has(normalizePath(baseDir === void 0 ? path : `${baseDir}/${path}`, repoRoot));
+    const full = `${prefix}${path}`;
+    for (let end = full.length; end > 0; end = full.lastIndexOf("/", end - 1)) {
+      if (tracked.has(full.slice(0, end))) return true;
+    }
+    return false;
   };
 }
 function trackedCoverageInDiff(path, diff) {
@@ -47129,14 +47144,14 @@ function record(root, parts, form, id) {
 }
 function changedFileIndex(changed) {
   const paths = [];
-  const idOf = /* @__PURE__ */ new Map();
+  const idOf2 = /* @__PURE__ */ new Map();
   const root = { children: /* @__PURE__ */ new Map(), forms: [void 0, void 0, void 0, void 0] };
   for (const [key, value] of changed) {
-    let id = idOf.get(value);
+    let id = idOf2.get(value);
     if (id === void 0) {
       id = paths.length;
       paths.push(value);
-      idOf.set(value, id);
+      idOf2.set(value, id);
     }
     if (!key.endsWith(".py")) continue;
     const segments = key.slice(0, -3).split("/");
@@ -47148,7 +47163,7 @@ function changedFileIndex(changed) {
     if (first === "src" && segments.length >= 2) record(root, segments.slice(1), 2, id);
     if (first === "src" && last === "__init__" && segments.length >= 3) record(root, segments.slice(1, -1), 3, id);
   }
-  return { paths, idOf, root };
+  return { paths, idOf: idOf2, root };
 }
 function resolvePythonModule(parts, index, longest, shortest, charge) {
   const depth = Math.min(longest, parts.length);
@@ -57723,7 +57738,7 @@ function noContractGivenMessage() {
 }
 
 // ../core/src/spec/tests.ts
-function checkContractTests(contract, junit, quarantine, isCommitted = () => false, isTodo2 = () => false) {
+function checkContractTests(contract, junit, quarantine, isCommitted = () => false, todosOf = () => []) {
   const criteriaWithoutTests = contract.criteria.filter((criterion) => criterion.tests.length === 0).length;
   const named = new Set(contract.criteria.flatMap((criterion) => criterion.tests));
   if (named.size === 0) return { criteriaWithoutTests, checked: false, reason: "no-tests" };
@@ -57736,20 +57751,17 @@ function checkContractTests(contract, junit, quarantine, isCommitted = () => fal
   let next = 0;
   for (const file of junit.files) {
     const end = next + file.cases;
-    if (isCommitted(file.path)) {
-      committedFiles++;
-      next = end;
-      continue;
-    }
+    const committed = isCommitted(file.path);
+    if (committed) committedFiles++;
     for (; next < end; next++) {
       const { id, status } = junit.cases[next];
       if (!named.has(id)) continue;
-      seen.add(id);
+      if (!committed) seen.add(id);
       if (status === "failed" || status === "error") failed2.add(id);
       else if (status === "skipped") skipped.add(id);
     }
   }
-  for (const id of seen) if (!failed2.has(id) && !skipped.has(id) && isTodo2(id)) skipped.add(id);
+  for (const id of todosOf([...seen].filter((id2) => !failed2.has(id2) && !skipped.has(id2)))) skipped.add(id);
   const quarantined = new Set((quarantine ?? []).filter((id) => named.has(id)));
   const resultOf = (id) => {
     if (!seen.has(id)) return "missing";
@@ -57765,6 +57777,8 @@ function checkContractTests(contract, junit, quarantine, isCommitted = () => fal
     else notPassed[result]++;
   }
   const otherXml = new Set(junit.otherXml);
+  const unread = [...junit.invalid.map(({ path }) => path).filter((path) => !otherXml.has(path)), ...junit.dropped];
+  const committedUnread = unread.filter(isCommitted).length;
   const findings = [];
   for (const { id: criterion, tests: tests2 } of contract.criteria) {
     for (const test2 of tests2) {
@@ -57778,8 +57792,8 @@ function checkContractTests(contract, junit, quarantine, isCommitted = () => fal
     passed,
     notPassed,
     findings,
-    committedFiles,
-    incomplete: junit.walkLimit || junit.invalid.some(({ path }) => !otherXml.has(path) && !isCommitted(path)) || junit.dropped.some((path) => !isCommitted(path)) || junit.files.some(({ path, dropped }) => dropped > 0 && !isCommitted(path))
+    committedFiles: committedFiles + committedUnread,
+    incomplete: junit.walkLimit || unread.length > committedUnread || junit.files.some(({ path, dropped }) => dropped > 0 && !isCommitted(path))
   };
 }
 
@@ -57817,46 +57831,94 @@ function junitTestId(parts) {
 
 // ../core/src/spec/todo.ts
 var MAX_TODO_TESTS = 2e4;
-var SEPARATORS = " >\u203A\xBB\xB7-\u2013\u2014/|:.,";
-function beforeNames(text, names2) {
-  let rest = text;
-  for (let i = names2.length - 1; i >= 0; i--) {
-    const name = names2[i];
-    if (!rest.endsWith(name)) return null;
-    rest = rest.slice(0, rest.length - name.length);
-    if (i === 0) break;
-    let end = rest.length;
-    while (end > 0 && SEPARATORS.includes(rest[end - 1])) end--;
-    if (end === rest.length) return null;
-    rest = rest.slice(0, end);
+var SEPARATORS = [" ", ...[..."\u203A>\xBB\xB7-\u2013\u2014|/:"].map((mark2) => ` ${mark2} `), "::"];
+var namesFile = (owner, file) => owner === file || owner.endsWith(`/${file}`) || file.endsWith(`/${owner}`);
+function idOf(classname, name) {
+  const id = `${classname}::${name}`;
+  return id.length <= TEST_ID_MAX_UNITS ? id : junitTestId({ classname, file: "", suite: "", name });
+}
+function selectTodoSourcePaths(diff) {
+  const { head } = selectTestSourcePaths(diff);
+  return { base: [], head: head.filter((path) => isTestFile(path) && testLanguage(path) === "jsts") };
+}
+function namesOf(path) {
+  const names2 = [];
+  let length = 0;
+  for (const part of path) {
+    length += part.length;
+    if (length > TEST_ID_MAX_UNITS || part.length >= MAX_TEST_NAME_CHARS) return null;
+    const name = collapseWhitespace2(part);
+    if (name !== "") names2.push(name);
   }
-  return rest;
+  return names2.length === 0 ? null : names2;
 }
-var namesFile = (owner, file) => owner === file || owner.endsWith(`/${file}`) || owner.includes(".") && file.endsWith(`/${owner}`);
-function isTodo(id, { file, names: names2 }) {
-  const before = beforeNames(id, names2);
-  if (before === null) return false;
-  if (before === "") return true;
-  if (!before.endsWith("::")) return false;
-  const owner = before.slice(0, -2);
-  return namesFile(owner, file) || beforeNames(owner, names2) === "";
-}
-function todoTestMatcher(sources) {
-  if (sources === void 0 || "unavailable" in sources.head) return () => false;
+function todoTests(sources) {
   const todos = [];
-  for (const { path, text } of sources.head.files) {
+  for (const { path, text } of "unavailable" in sources.head ? [] : sources.head.files) {
     if (testLanguage(path) !== "jsts" || !text.includes("todo")) continue;
     const index = indexTestFile(path, text);
     if (!index.parsed) continue;
-    for (const block of index.tests) {
-      if (block.kind !== "test" || block.nameDynamic || !block.modifiers.includes("todo")) continue;
-      const names2 = block.path.map(collapseWhitespace2);
-      if (names2.some((name) => name === "" || name.length >= MAX_TEST_NAME_CHARS)) continue;
-      if (todos.length >= MAX_TODO_TESTS) break;
-      todos.push({ file: path, names: names2 });
+    const tests2 = index.tests.filter((block) => block.kind === "test" && !block.nameDynamic);
+    const running = /* @__PURE__ */ new Set();
+    for (const { path: names2, modifiers } of tests2) {
+      if (!modifiers.includes("todo") && !modifiers.includes("skip")) running.add(namesOf(names2)?.join("\0") ?? "");
+    }
+    for (const { path: all, modifiers } of tests2) {
+      const names2 = modifiers.includes("todo") ? namesOf(all) : null;
+      if (names2 === null || running.has(names2.join("\0"))) continue;
+      if (todos.length >= MAX_TODO_TESTS) return todos;
+      todos.push({ file: path, suites: names2.slice(0, -1), title: names2[names2.length - 1] });
     }
   }
-  return (id) => todos.some((todo) => isTodo(id, todo));
+  return todos;
+}
+function idsByNameInFile(ids) {
+  const found2 = /* @__PURE__ */ new Map();
+  for (const id of ids) {
+    for (let at = id.indexOf("::"); at !== -1; at = id.indexOf("::", at + 1)) {
+      if (!/\.[cm]?[jt]sx?$/.test(id.slice(Math.max(0, at - 5), at))) continue;
+      const name = id.slice(at + 2);
+      const entry = { id, owner: id.slice(0, at) };
+      const same = found2.get(name);
+      if (same === void 0) found2.set(name, [entry]);
+      else same.push(entry);
+    }
+  }
+  return found2;
+}
+function todoTestIds(ids, sources) {
+  const found2 = /* @__PURE__ */ new Set();
+  if (sources === void 0 || ids.length === 0) return found2;
+  const wanted = new Set(ids);
+  const anyCut = ids.some((id) => id.length === TEST_ID_MAX_UNITS || id.length === TEST_ID_MAX_UNITS - 1);
+  const inFile = idsByNameInFile(ids);
+  for (const { file, suites, title } of todoTests(sources)) {
+    const keep = (id) => {
+      if (wanted.has(id)) found2.add(id);
+    };
+    const keepPair = (classname, name) => {
+      if (anyCut || classname.length + name.length + 2 <= TEST_ID_MAX_UNITS) keep(idOf(classname, name));
+    };
+    const spelled = (full) => {
+      keep(full);
+      keepPair(full, full);
+      for (const { id, owner } of inFile.get(full) ?? []) if (namesFile(owner, file)) found2.add(id);
+    };
+    if (suites.length === 0) {
+      spelled(title);
+      continue;
+    }
+    for (const separator of SEPARATORS) {
+      const owner = suites.join(separator);
+      keepPair(owner, title);
+      for (const beforeTitle of separator === " " ? [" "] : [separator, " "]) {
+        const full = `${owner}${beforeTitle}${title}`;
+        spelled(full);
+        keepPair(owner, full);
+      }
+    }
+  }
+  return found2;
 }
 
 // ../core/src/swap/messages.ts
@@ -58241,7 +58303,7 @@ function check(input) {
     input.junit,
     quarantine,
     trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
-    todoTestMatcher(input.testSources)
+    (ids) => specSettings.severity === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources)
   );
   const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractTests, specSettings);
   const specMessages = spec2?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : void 0);
@@ -59682,7 +59744,8 @@ function readTime(value) {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 function ownStatus(attrs) {
-  return attrs.get("status") === "notrun" || attrs.get("result") === "suppressed" ? "skipped" : "passed";
+  const result = attrs.get("result");
+  return attrs.get("status") === "notrun" || result === "suppressed" || result === "skipped" ? "skipped" : "passed";
 }
 function parseJunitXml(text, maxCases, options = {}) {
   const details = options.details === true;
@@ -59822,12 +59885,41 @@ function parseJunitXml(text, maxCases, options = {}) {
 var JUNIT_MAX_FILES = 50;
 var JUNIT_MAX_TOTAL_BYTES = 26214400;
 var JUNIT_MAX_CASES = 2e4;
+var RESULT_TAG = /<(?:[\w.-]+:)?test(?!project)/i;
+var ELEMENT_NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y;
+function rootElement(text) {
+  let at = text.indexOf("<");
+  while (at !== -1) {
+    const close = text.startsWith("<!--", at) ? "-->" : text.startsWith("<?", at) ? "?>" : null;
+    if (close === null) {
+      ELEMENT_NAME.lastIndex = at + 1;
+      const name = ELEMENT_NAME.exec(text)?.[0];
+      if (name !== void 0) return { name, at };
+      if (text[at + 1] !== "!") return null;
+      at = text.indexOf("<", at + 1);
+      continue;
+    }
+    const end = text.indexOf(close, at + 2);
+    if (end === -1) return null;
+    at = text.indexOf("<", end);
+  }
+  return null;
+}
+function withoutTrailer(text) {
+  let rest = text.trimEnd();
+  for (; ; ) {
+    const open3 = rest.endsWith("-->") ? "<!--" : rest.endsWith("?>") ? "<?" : null;
+    const at = open3 === null ? -1 : rest.lastIndexOf(open3);
+    if (at === -1) return rest;
+    rest = rest.slice(0, at).trimEnd();
+  }
+}
 function isOtherXml(text, reason) {
-  if (reason !== "not-junit" && reason !== "doctype" || text.includes("testsuite")) return false;
-  const root = /<([A-Za-z_][A-Za-z0-9_.:-]*)/.exec(text);
+  if (reason !== "not-junit" && reason !== "doctype" || RESULT_TAG.test(text)) return false;
+  const root = rootElement(text);
   if (root === null) return false;
-  const end = text.trimEnd();
-  return end.endsWith(`</${root[1]}>`) || end.endsWith("/>") && end.lastIndexOf("<") === root.index;
+  const end = withoutTrailer(text);
+  return end.endsWith(`</${root.name}>`) || end.endsWith("/>") && end.lastIndexOf("<") === root.at;
 }
 function parseJunitSources(sources, options = {}) {
   const cases = [];
@@ -60779,7 +60871,7 @@ function specTestLines(report, maxRows) {
   const committed = count(committedFiles);
   if (committed > 0) {
     notes.push(
-      `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so ${committed === 1 ? "its" : "their"} results do not count: this run may not have written them.`
+      `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so a pass in ${committed === 1 ? "it" : "them"} does not count: this run may not have written ${committed === 1 ? "it" : "them"}.`
     );
   }
   if (limitedBySource === true && (checked !== true || failing > 0)) {
@@ -65559,6 +65651,18 @@ async function gatherTestSources(deps, options) {
   });
   return mergeWorkflowSources(sources, workflows);
 }
+async function gatherSpecTestSources(deps, options) {
+  const { gathered, taskContract } = options;
+  if (gathered.testSources !== void 0 || taskContract === void 0 || taskContract.source === "none") {
+    return void 0;
+  }
+  const sources = await readChangedSources(deps, options, {
+    select: selectTodoSourcePaths,
+    what: "the changed test files",
+    effect: "SC02 cannot tell a todo test from one that passed"
+  });
+  return "unavailable" in sources.head || sources.head.files.length > 0 ? sources : void 0;
+}
 async function gatherSubjectSources(deps, options) {
   if (resolveTestIntegrityMode(options.testIntegrityMode).mode === "off") return void 0;
   const { diff, revisions } = options;
@@ -67337,6 +67441,14 @@ async function runUnsafe(deps) {
     policy: policyChoice.kind,
     origin: appOrigin
   }) : void 0;
+  const specTestSources = await gatherSpecTestSources(deps, {
+    diff,
+    revisions,
+    checkout,
+    gathered,
+    taskContract,
+    log: (line) => deps.info(line)
+  });
   const checkInput = {
     version: VERSION8,
     coverage: coverage2,
@@ -67370,6 +67482,7 @@ async function runUnsafe(deps) {
     quarantine,
     swapCheck,
     taskContract,
+    specTestSources,
     dependencySettings,
     dependencyLookups
   };

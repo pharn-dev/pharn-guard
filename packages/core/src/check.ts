@@ -96,7 +96,7 @@ import { splitVendoredFiles } from "./signals/vendoredFiles.js";
 import { policyReadsContract, specSettingsOf } from "./spec/policy.js";
 import { noContractGivenMessage, specReport } from "./spec/report.js";
 import { checkContractTests } from "./spec/tests.js";
-import { todoTestMatcher } from "./spec/todo.js";
+import { todoTestIds } from "./spec/todo.js";
 import type { TaskContractInput } from "./spec/types.js";
 import { type SwapCheckInput, swapCheckMessages } from "./swap/messages.js";
 import { deletedTestFiles } from "./testFiles.js";
@@ -256,6 +256,11 @@ export interface CheckInput {
    * subject-gone rule reads the test files' imports and the removed tests' calls from it, beside `subjectSources`.
    */
   testSources?: TestSources | undefined;
+  /**
+   * The JS/TS test files the change touches, at HEAD, for SC02 alone: which tests of the task contract are a `todo`.
+   * Read only when there is no `testSources`, which is with test-integrity mode off; no test-integrity signal sees them.
+   */
+  specTestSources?: TestSources | undefined;
   /**
    * The text of the JavaScript and TypeScript source modules the change modifies, at the merge base and at HEAD
    * (`selectSubjectSourcePaths`: only when the change also modifies a JS/TS test file and removes a line of it), for
@@ -990,7 +995,7 @@ export function check(input: CheckInput): Report {
           input.junit,
           quarantine,
           trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
-          todoTestMatcher(input.testSources),
+          (ids) => (specSettings.severity === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources)),
         );
   const spec =
     input.taskContract === undefined ? undefined : specReport(input.taskContract, contractTests, specSettings);

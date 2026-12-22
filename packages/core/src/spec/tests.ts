@@ -28,7 +28,7 @@ export type ContractTests = { criteriaWithoutTests: number } & (
        * file the repository holds, which never counts, or for XML of another kind.
        */
       incomplete: boolean;
-      /** How many parsed files were left out because the repository holds them, so this run may not have written them. */
+      /** How many JUnit files, read or not, prove no pass because the repository holds them: this run may not have written them. */
       committedFiles: number;
     }
 );
@@ -36,16 +36,16 @@ export type ContractTests = { criteriaWithoutTests: number } & (
 /**
  * Looks up every test the criteria name in the JUnit results, by exact id (`junitTestId`). A test passed when it has at
  * least one case and every case of its id passed. A test on the quarantine list never counts as passed: the org says its
- * result cannot be trusted. The results of a file for which `isCommitted` is true do not count: a pull request could
- * bring it along instead of running the tests. An id for which `isTodo` is true did not run although it looks passed
- * (`todoTestMatcher`). One pass over the cases, whatever the contract holds.
+ * result cannot be trusted. A pass in a file for which `isCommitted` is true does not count: a pull request could bring it
+ * along instead of running the tests. A failure or a skip in it does, since a run may have written over the committed file. `todosOf` picks the ids that did not run although they look passed
+ * (`todoTestIds`). One pass over the cases, whatever the contract holds.
  */
 export function checkContractTests(
   contract: TaskContract,
   junit: JunitResults | undefined,
   quarantine: readonly string[] | undefined,
   isCommitted: (path: string) => boolean = () => false,
-  isTodo: (id: string) => boolean = () => false,
+  todosOf: (ids: readonly string[]) => Iterable<string> = () => [],
 ): ContractTests {
   const criteriaWithoutTests = contract.criteria.filter((criterion) => criterion.tests.length === 0).length;
   const named = new Set(contract.criteria.flatMap((criterion) => criterion.tests));
@@ -60,20 +60,17 @@ export function checkContractTests(
   let next = 0;
   for (const file of junit.files) {
     const end = next + file.cases;
-    if (isCommitted(file.path)) {
-      committedFiles++;
-      next = end;
-      continue;
-    }
+    const committed = isCommitted(file.path);
+    if (committed) committedFiles++;
     for (; next < end; next++) {
       const { id, status } = junit.cases[next] as JunitCase;
       if (!named.has(id)) continue;
-      seen.add(id);
+      if (!committed) seen.add(id);
       if (status === "failed" || status === "error") failed.add(id);
       else if (status === "skipped") skipped.add(id);
     }
   }
-  for (const id of seen) if (!failed.has(id) && !skipped.has(id) && isTodo(id)) skipped.add(id);
+  for (const id of todosOf([...seen].filter((id) => !failed.has(id) && !skipped.has(id)))) skipped.add(id);
   const quarantined = new Set((quarantine ?? []).filter((id) => named.has(id)));
   const resultOf = (id: string): ContractTestResult | null => {
     if (!seen.has(id)) return "missing";
@@ -90,6 +87,8 @@ export function checkContractTests(
     else notPassed[result]++;
   }
   const otherXml = new Set(junit.otherXml);
+  const unread = [...junit.invalid.map(({ path }) => path).filter((path) => !otherXml.has(path)), ...junit.dropped];
+  const committedUnread = unread.filter(isCommitted).length;
   const findings: ContractTestFinding[] = [];
   for (const { id: criterion, tests } of contract.criteria) {
     for (const test of tests) {
@@ -103,11 +102,10 @@ export function checkContractTests(
     passed,
     notPassed,
     findings,
-    committedFiles,
+    committedFiles: committedFiles + committedUnread,
     incomplete:
       junit.walkLimit ||
-      junit.invalid.some(({ path }) => !otherXml.has(path) && !isCommitted(path)) ||
-      junit.dropped.some((path) => !isCommitted(path)) ||
+      unread.length > committedUnread ||
       junit.files.some(({ path, dropped }) => dropped > 0 && !isCommitted(path)),
   };
 }

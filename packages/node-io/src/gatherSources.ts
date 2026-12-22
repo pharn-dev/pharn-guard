@@ -41,6 +41,7 @@ import {
   selectSelfModificationPaths,
   selectSourceCopyPaths,
   selectSubjectSourcePaths,
+  selectTodoSourcePaths,
   selectWorkflowReadPaths,
   type TestIntegrityModeSettings,
   type TestSources,
@@ -162,6 +163,9 @@ export interface GatheredSources {
  * - `renamedText` (the prompt-injection scan): the files the change renames to a path the scan guards
  *   (`selectRenamedTextPaths`), from a second `git diff` of the same two commits without rename detection, in every mode;
  *   only with a local diff that has one. Absent when that diff fails: the scan then fails closed.
+ *
+ * The changed test files SC02 reads when there are no `testSources` are not read here: `gatherSpecTestSources` reads them
+ * once the task contract is known.
  *
  * The `file:` policy's merge-base copy is not read here: `gatherPolicyFileBase` reads it before `applyPolicy`, which
  * unites it with the head copy for every key a file may set.
@@ -649,6 +653,30 @@ async function gatherTestSources(
 }
 
 /**
+ * The text at HEAD of the JS/TS test files the change touches, for SC02 (which tests of the task contract are a `todo`).
+ * Test-integrity mode `off` gathers no test sources, and it switches off the signals, not the contract's check. Undefined
+ * when those sources are there, when no contract is in use, or when no such file changed.
+ */
+export async function gatherSpecTestSources(
+  deps: GatherSourcesDeps,
+  options: Pick<GatherSourcesOptions, "diff" | "revisions" | "checkout" | "log"> & {
+    gathered: Pick<GatheredSources, "testSources">;
+    taskContract: CheckInput["taskContract"];
+  },
+): Promise<TestSources | undefined> {
+  const { gathered, taskContract } = options;
+  if (gathered.testSources !== undefined || taskContract === undefined || taskContract.source === "none") {
+    return undefined;
+  }
+  const sources = await readChangedSources(deps, options, {
+    select: selectTodoSourcePaths,
+    what: "the changed test files",
+    effect: "SC02 cannot tell a todo test from one that passed",
+  });
+  return "unavailable" in sources.head || sources.head.files.length > 0 ? sources : undefined;
+}
+
+/**
  * The base and head text of the JavaScript and TypeScript source modules the change modifies beside a JS/TS test file it
  * removes a line of, for TI02's subject-gone rule (CORE-413), in a read of its own with the test sources' caps, so a
  * change that edits many modules never costs a test file its place. Undefined (no git call) when the effective
@@ -816,7 +844,7 @@ async function gatherDependencySources(
 /** The selected files of a local diff at the base and at HEAD; empty sources, and no git call, when none is selected. */
 async function readChangedSources(
   deps: GatherSourcesDeps,
-  options: GatherSourcesOptions,
+  options: Pick<GatherSourcesOptions, "diff" | "revisions" | "checkout" | "log">,
   read: {
     select: (files: readonly DiffFile[]) => { base: string[]; head: string[]; beside?: string[] };
     what: string;

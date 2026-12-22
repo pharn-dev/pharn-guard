@@ -727,7 +727,7 @@ function specTestLines(report: Report, maxRows: number): string[] {
   const committed = count(committedFiles);
   if (committed > 0) {
     notes.push(
-      `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so ${committed === 1 ? "its" : "their"} results do not count: this run may not have written them.`,
+      `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so a pass in ${committed === 1 ? "it" : "them"} does not count: this run may not have written ${committed === 1 ? "it" : "them"}.`,
     );
   }
   if (limitedBySource === true && (checked !== true || failing > 0)) {

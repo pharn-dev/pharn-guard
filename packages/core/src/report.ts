@@ -94,9 +94,12 @@ export interface ReportSpecTestResults {
   notPassed?: number;
   /** How many criteria name no test, so nothing is checked for them; absent when none. */
   criteriaWithoutTests?: number;
-  /** `true` when a JUnit file or test case of this run was refused or left out, so a missing test may be in it. */
+  /**
+   * `true` when a JUnit file or test case of this run was refused or left out: a missing test may be in it, and so may a
+   * failed run of a test counted in `passed`.
+   */
   incomplete?: true;
-  /** How many JUnit files did not count because the repository holds them; absent when none. */
+  /** How many JUnit files prove no pass because the repository holds them (a failure in one counts); absent when none. */
   committedFiles?: number;
   /** `true` when the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev. */
   limitedBySource?: true;

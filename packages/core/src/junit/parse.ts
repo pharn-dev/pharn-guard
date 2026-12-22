@@ -84,7 +84,8 @@ function readTime(value: string | undefined): number | null {
 
 /** The status a `<testcase>` starts with, before its children are read (see `JunitStatus`). */
 function ownStatus(attrs: ReadonlyMap<string, string>): JunitStatus {
-  return attrs.get("status") === "notrun" || attrs.get("result") === "suppressed" ? "skipped" : "passed";
+  const result = attrs.get("result");
+  return attrs.get("status") === "notrun" || result === "suppressed" || result === "skipped" ? "skipped" : "passed";
 }
 
 interface OpenCase {

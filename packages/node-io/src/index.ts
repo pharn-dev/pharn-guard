@@ -22,6 +22,7 @@ export {
   type GatherSourcesOptions,
   gatherPolicyFileBase,
   gatherSources,
+  gatherSpecTestSources,
   type HeadCheckout,
   headIsInBase,
 } from "./gatherSources.js";

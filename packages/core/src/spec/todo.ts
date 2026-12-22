@@ -1,74 +1,140 @@
-import { collapseWhitespace } from "../junit/testId.js";
+import type { DiffFile } from "../diff/unified.js";
+import { collapseWhitespace, junitTestId, TEST_ID_MAX_UNITS } from "../junit/testId.js";
 import { testLanguage } from "../signals/testLines.js";
+import { isTestFile } from "../testFiles.js";
 import { indexTestFile } from "../testIndex/indexTestFile.js";
 import { MAX_TEST_NAME_CHARS } from "../testIndex/types.js";
-import type { TestSources } from "../testSources.js";
+import { selectTestSourcePaths, type TestSources } from "../testSources.js";
 
-/** A `todo` test of a changed test file: where it stands, and its describe names and its own name, outermost first. */
+/** A `todo` test of a changed test file: where it stands, the names of its describes, outermost first, and its title. */
 interface TodoTest {
   file: string;
-  names: string[];
+  suites: string[];
+  title: string;
 }
 
-/** The most `todo` tests kept: each id of a contract is compared with each of them, and both are the author's to write. */
+/** The most `todo` tests kept: the author of the change writes them, and every one is looked up. */
 const MAX_TODO_TESTS = 20_000;
 
-/** What a reporter puts between the names it joins: `a > b`, `a › b`, `a - b`, `a::b`, `a b`. */
-const SEPARATORS = " >›»·-–—/|:.,";
-
 /**
- * What is left of `text` once the names stand at its end, in order and with only separators between them (at least one),
- * or null when they do not.
+ * What a reporter puts between the names it joins: a space (jest-junit), a mark between two spaces, or `::`. A mark
+ * without the spaces is not one, because it is as likely a part of a name: `a-t` is a test of its own, not `t` in `a`.
  */
-function beforeNames(text: string, names: readonly string[]): string | null {
-  let rest = text;
-  for (let i = names.length - 1; i >= 0; i--) {
-    const name = names[i] as string;
-    if (!rest.endsWith(name)) return null;
-    rest = rest.slice(0, rest.length - name.length);
-    if (i === 0) break;
-    let end = rest.length;
-    while (end > 0 && SEPARATORS.includes(rest[end - 1] as string)) end--;
-    if (end === rest.length) return null;
-    rest = rest.slice(0, end);
-  }
-  return rest;
-}
+const SEPARATORS = [" ", ...[..."›>»·-–—|/:"].map((mark) => ` ${mark} `), "::"];
 
 /** Whether `owner`, the part of an id before the names, is the test file (a path, whole or cut at a directory). */
 const namesFile = (owner: string, file: string): boolean =>
-  owner === file || owner.endsWith(`/${file}`) || (owner.includes(".") && file.endsWith(`/${owner}`));
+  owner === file || owner.endsWith(`/${file}`) || file.endsWith(`/${owner}`);
 
-/** Whether a JUnit id (`junitTestId`) is this test: its names, after nothing, its file, or the same names again. */
-function isTodo(id: string, { file, names }: TodoTest): boolean {
-  const before = beforeNames(id, names);
-  if (before === null) return false;
-  if (before === "") return true;
-  if (!before.endsWith("::")) return false;
-  const owner = before.slice(0, -2);
-  return namesFile(owner, file) || beforeNames(owner, names) === "";
+/** `junitTestId` of a classname and a name that are collapsed already, which only a long id still has to go through. */
+function idOf(classname: string, name: string): string {
+  const id = `${classname}::${name}`;
+  return id.length <= TEST_ID_MAX_UNITS ? id : junitTestId({ classname, file: "", suite: "", name });
+}
+
+/** The JS/TS test files the change adds, modifies or renames, to read at HEAD when no test sources are gathered. */
+export function selectTodoSourcePaths(diff: readonly DiffFile[]): { base: string[]; head: string[] } {
+  const { head } = selectTestSourcePaths(diff);
+  return { base: [], head: head.filter((path) => isTestFile(path) && testLanguage(path) === "jsts") };
 }
 
 /**
- * A test for the ids of `todo` tests in the changed JS/TS test files at HEAD. A `test.todo` never runs, but some JUnit
- * reporters write it like a pass (jest-junit: a `<testcase>` with no child), so only the source tells. Compared strictly:
- * another test whose id only ends in the same words does not match. A file is parsed only when its text holds `todo`; a
- * file that was not read or cannot be indexed gives nothing, and so does a name that is not a plain string.
+ * The names of a test as an id holds them, or null when an id cannot tell: together they are longer than one, or a name was
+ * cut. A describe without a name adds nothing to an id.
  */
-export function todoTestMatcher(sources: TestSources | undefined): (id: string) => boolean {
-  if (sources === undefined || "unavailable" in sources.head) return () => false;
+function namesOf(path: readonly string[]): string[] | null {
+  const names: string[] = [];
+  let length = 0;
+  for (const part of path) {
+    length += part.length;
+    if (length > TEST_ID_MAX_UNITS || part.length >= MAX_TEST_NAME_CHARS) return null;
+    const name = collapseWhitespace(part);
+    if (name !== "") names.push(name);
+  }
+  return names.length === 0 ? null : names;
+}
+
+/**
+ * The `todo` tests of the changed JS/TS test files at HEAD; a file is parsed only when its text holds `todo`. One that has a
+ * test of the same names beside it that runs is left out: an `if` picks one of the two, and a pass may be the other's.
+ */
+function todoTests(sources: TestSources): TodoTest[] {
   const todos: TodoTest[] = [];
-  for (const { path, text } of sources.head.files) {
+  for (const { path, text } of "unavailable" in sources.head ? [] : sources.head.files) {
     if (testLanguage(path) !== "jsts" || !text.includes("todo")) continue;
     const index = indexTestFile(path, text);
     if (!index.parsed) continue;
-    for (const block of index.tests) {
-      if (block.kind !== "test" || block.nameDynamic || !block.modifiers.includes("todo")) continue;
-      const names = block.path.map(collapseWhitespace);
-      if (names.some((name) => name === "" || name.length >= MAX_TEST_NAME_CHARS)) continue;
-      if (todos.length >= MAX_TODO_TESTS) break;
-      todos.push({ file: path, names });
+    const tests = index.tests.filter((block) => block.kind === "test" && !block.nameDynamic);
+    const running = new Set<string>();
+    for (const { path: names, modifiers } of tests) {
+      if (!modifiers.includes("todo") && !modifiers.includes("skip")) running.add(namesOf(names)?.join("\0") ?? "");
+    }
+    for (const { path: all, modifiers } of tests) {
+      const names = modifiers.includes("todo") ? namesOf(all) : null;
+      if (names === null || running.has(names.join("\0"))) continue;
+      if (todos.length >= MAX_TODO_TESTS) return todos;
+      todos.push({ file: path, suites: names.slice(0, -1), title: names[names.length - 1] as string });
     }
   }
-  return (id) => todos.some((todo) => isTodo(id, todo));
+  return todos;
+}
+
+/** The ids whose part before a `::` ends like a JS/TS file, by the part after it. */
+function idsByNameInFile(ids: readonly string[]): Map<string, Array<{ id: string; owner: string }>> {
+  const found = new Map<string, Array<{ id: string; owner: string }>>();
+  for (const id of ids) {
+    for (let at = id.indexOf("::"); at !== -1; at = id.indexOf("::", at + 1)) {
+      if (!/\.[cm]?[jt]sx?$/.test(id.slice(Math.max(0, at - 5), at))) continue;
+      const name = id.slice(at + 2);
+      const entry = { id, owner: id.slice(0, at) };
+      const same = found.get(name);
+      if (same === undefined) found.set(name, [entry]);
+      else same.push(entry);
+    }
+  }
+  return found;
+}
+
+/**
+ * Those of the JUnit ids (`junitTestId`) that are a `todo` test in the changed JS/TS test files at HEAD. A `test.todo`
+ * never runs, but some JUnit reporters write it like a pass (jest-junit: a `<testcase>` with no child), so only the source
+ * tells. Each `todo` is spelled the ways a reporter spells a test: its describes and its title joined by one separator (or
+ * the describes by one and the title after a space, as jest-junit's templates do), alone, twice, after its describes or
+ * after its file; and an id has to be exactly that. A file that was not read or cannot be indexed gives nothing, and so
+ * does a name that is not a plain string.
+ */
+export function todoTestIds(ids: readonly string[], sources: TestSources | undefined): Set<string> {
+  const found = new Set<string>();
+  if (sources === undefined || ids.length === 0) return found;
+  const wanted = new Set(ids);
+  // An id past the limit is cut to one of these two lengths; when none was, a longer spelling cannot match.
+  const anyCut = ids.some((id) => id.length === TEST_ID_MAX_UNITS || id.length === TEST_ID_MAX_UNITS - 1);
+  const inFile = idsByNameInFile(ids);
+  for (const { file, suites, title } of todoTests(sources)) {
+    const keep = (id: string) => {
+      if (wanted.has(id)) found.add(id);
+    };
+    const keepPair = (classname: string, name: string) => {
+      if (anyCut || classname.length + name.length + 2 <= TEST_ID_MAX_UNITS) keep(idOf(classname, name));
+    };
+    const spelled = (full: string) => {
+      keep(full);
+      keepPair(full, full);
+      for (const { id, owner } of inFile.get(full) ?? []) if (namesFile(owner, file)) found.add(id);
+    };
+    if (suites.length === 0) {
+      spelled(title);
+      continue;
+    }
+    for (const separator of SEPARATORS) {
+      const owner = suites.join(separator);
+      keepPair(owner, title);
+      for (const beforeTitle of separator === " " ? [" "] : [separator, " "]) {
+        const full = `${owner}${beforeTitle}${title}`;
+        spelled(full);
+        keepPair(owner, full);
+      }
+    }
+  }
+  return found;
 }

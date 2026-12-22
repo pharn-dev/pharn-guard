@@ -88,7 +88,7 @@ describe("the Spec section", () => {
   it("says that a committed JUnit file does not count", () => {
     const report = sc02({ AC1: [id("passes")] }, outcomes, { extra: { repoFiles: ["AGENTS.md", "outcomes.xml"] } });
     expect(rendered(report).section).toContain(
-      "1 JUnit file is committed to the repository, so its results do not count: this run may not have written them.",
+      "1 JUnit file is committed to the repository, so a pass in it does not count: this run may not have written it.",
     );
   });
 

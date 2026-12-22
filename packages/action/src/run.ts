@@ -41,6 +41,7 @@ import {
   diffEnds,
   gatherPolicyFileBase,
   gatherSources,
+  gatherSpecTestSources,
   type HeadCheckout,
   headIsInBase,
   loadConfigInUse,
@@ -543,6 +544,14 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
           origin: appOrigin,
         })
       : undefined;
+  const specTestSources = await gatherSpecTestSources(deps, {
+    diff,
+    revisions,
+    checkout,
+    gathered,
+    taskContract,
+    log: (line) => deps.info(line),
+  });
 
   const checkInput: CheckInput = {
     version: VERSION,
@@ -577,6 +586,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     quarantine,
     swapCheck,
     taskContract,
+    specTestSources,
     dependencySettings,
     dependencyLookups,
   };

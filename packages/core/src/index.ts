@@ -84,6 +84,7 @@ export { SOURCE_COPY_LIMITS, selectSourceCopyPaths } from "./sourceCopies.js";
 export { readDescriptionContract } from "./spec/block.js";
 export { parseTaskContract } from "./spec/parse.js";
 export { policyReadsContract } from "./spec/policy.js";
+export { selectTodoSourcePaths } from "./spec/todo.js";
 export {
   TASK_CONTRACT_MAX_BYTES,
   type TaskContract,

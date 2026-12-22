@@ -63,7 +63,7 @@ your own test run. Each test that does not hold gives one SC02 finding with the 
 | ------ | ------- |
 | `missing` | No test with this id is in the results: it was renamed, removed, not run, or ran in another job |
 | `failed` | It failed or ended in an error. When the results hold the id more than once, every one has to pass |
-| `skipped` | It was skipped, or it is a `todo`, which never runs. Some reporters (jest-junit) write a `todo` like a pass, so the JS/TS test files the change touches are read for it |
+| `skipped` | It was skipped, or it is a `todo`, which never runs. Some reporters (jest-junit) write a `todo` like a pass, so the JS/TS test files the change touches are read for it, also with `test-integrity: off` |
 | `quarantined` | It is on the org's quarantine list, so its result proves nothing, a pass included |
 
 **Not checked is said, never silent.** When results were left out (a refused file, a cap) and no named test failed in the rest,
@@ -72,8 +72,9 @@ repository tracks holds no result of this run, so it does not count as left out.
 one `TASK_CONTRACT_TESTS_NOT_CHECKED` note says why. A criterion that names no test beside others that do is counted in the
 comment.
 
-**A committed JUnit file does not count.** The results have to come from this run, so a file the repository tracks is left out
-of SC02 (the Flaky section still shows it) and the comment says so. Write the JUnit file to a path git ignores.
+**A committed JUnit file does not count.** The results have to come from this run, so a pass in a file the repository
+tracks, or in a submodule, proves nothing, and the comment says so. A failure or a skip in one counts, since your run may have
+written over it. The Flaky section still shows the file. Write the JUnit file to a path git ignores.
 
 **The level.** SC02 warns by default. The [org policy](../policy.md) sets it, and nothing else does:
 

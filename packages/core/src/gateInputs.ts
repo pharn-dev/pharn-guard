@@ -1,6 +1,6 @@
 import type { CoverageMap } from "./coverage/types.js";
 import type { DiffFile } from "./diff/unified.js";
-import { isAbsolutePath, normalizePath } from "./paths.js";
+import { foldForRoot, isAbsolutePath, normalizePath, normalizeRoot } from "./paths.js";
 import { byCodeUnit } from "./text.js";
 
 /** Config file read when no `--config` / `config` input names another. */
@@ -87,18 +87,40 @@ export function trackedCoverageFile(
 }
 
 /**
+ * `dir` as the prefix the tracked paths under it start with: "" for the repository root. Under a POSIX root the names stay
+ * as they are, a backslash included, since git spells it that way; a drive-letter path is normalized.
+ */
+function trackedPrefix(dir: string, repoRoot: string | undefined): string {
+  if (repoRoot?.startsWith("/") && dir.startsWith("/")) {
+    const root = repoRoot.replace(/\/$/, "");
+    if (dir === root || dir === `${root}/`) return "";
+    if (dir.startsWith(`${root}/`)) return `${dir.slice(root.length + 1)}/`;
+  }
+  const root = normalizeRoot(repoRoot);
+  const path = normalizePath(dir, repoRoot);
+  return path === "" || foldForRoot(path, root) === foldForRoot(root, root) ? "" : `${path}/`;
+}
+
+/**
  * A test for whether the repository tracks a file, by its path relative to `baseDir` (absent: `repoRoot`): the JUnit files
- * the CLI and the Action read, which come from this run only when the repository does not hold them.
+ * the CLI and the Action read, which come from this run only when the repository does not hold them. The path is compared
+ * as the directory listing spelled it, never normalized: `a\b.xml` and ` a.xml` are file names git tracks as they are.
+ * A file under a tracked path is in a submodule, which git lists as one path: it counts as tracked.
  */
 export function trackedFileTest(
   repoFiles: readonly string[],
   repoRoot: string | undefined,
   baseDir: string | undefined = repoRoot,
 ): (path: string) => boolean {
+  const prefix = baseDir === undefined ? "" : trackedPrefix(baseDir, repoRoot);
   let tracked: Set<string> | undefined;
   return (path) => {
     tracked ??= new Set(repoFiles);
-    return tracked.has(normalizePath(baseDir === undefined ? path : `${baseDir}/${path}`, repoRoot));
+    const full = `${prefix}${path}`;
+    for (let end = full.length; end > 0; end = full.lastIndexOf("/", end - 1)) {
+      if (tracked.has(full.slice(0, end))) return true;
+    }
+    return false;
   };
 }
 

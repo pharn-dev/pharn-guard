@@ -45,16 +45,55 @@ export interface JunitResults {
 }
 
 /**
- * Whether a refused file is XML of another kind: it is whole, from its root element's start tag to the end tag, and nothing
- * in it names a test suite. An empty file, one that breaks off and results inside another root element are not: test
- * results may be lost with them.
+ * A tag that can hold a test's result: `<testsuite>` and `<testcase>`, and what NUnit, xUnit.net and TRX write (`<test-run>`,
+ * `<test>`, `<TestRun>`). Not Clover's `<testproject>`.
+ */
+const RESULT_TAG = /<(?:[\w.-]+:)?test(?!project)/i;
+
+const ELEMENT_NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y;
+
+/** The name of the root element and where its start tag begins, past comments, processing instructions and a DOCTYPE. */
+function rootElement(text: string): { name: string; at: number } | null {
+  let at = text.indexOf("<");
+  while (at !== -1) {
+    const close = text.startsWith("<!--", at) ? "-->" : text.startsWith("<?", at) ? "?>" : null;
+    if (close === null) {
+      ELEMENT_NAME.lastIndex = at + 1;
+      const name = ELEMENT_NAME.exec(text)?.[0];
+      if (name !== undefined) return { name, at };
+      if (text[at + 1] !== "!") return null;
+      at = text.indexOf("<", at + 1);
+      continue;
+    }
+    const end = text.indexOf(close, at + 2);
+    if (end === -1) return null;
+    at = text.indexOf("<", end);
+  }
+  return null;
+}
+
+/** The text without the whitespace, comments and processing instructions after its last tag. */
+function withoutTrailer(text: string): string {
+  let rest = text.trimEnd();
+  for (;;) {
+    const open = rest.endsWith("-->") ? "<!--" : rest.endsWith("?>") ? "<?" : null;
+    const at = open === null ? -1 : rest.lastIndexOf(open);
+    if (at === -1) return rest;
+    rest = rest.slice(0, at).trimEnd();
+  }
+}
+
+/**
+ * Whether a refused file is XML of another kind: it is whole, from its root element's start tag to the end tag (comments
+ * and processing instructions may stand around them), and no tag in it is one of a test's. An empty file, one that breaks
+ * off and results inside another root element are not: test results may be lost with them.
  */
 function isOtherXml(text: string, reason: JunitInvalidReason): boolean {
-  if ((reason !== "not-junit" && reason !== "doctype") || text.includes("testsuite")) return false;
-  const root = /<([A-Za-z_][A-Za-z0-9_.:-]*)/.exec(text);
+  if ((reason !== "not-junit" && reason !== "doctype") || RESULT_TAG.test(text)) return false;
+  const root = rootElement(text);
   if (root === null) return false;
-  const end = text.trimEnd();
-  return end.endsWith(`</${root[1]}>`) || (end.endsWith("/>") && end.lastIndexOf("<") === root.index);
+  const end = withoutTrailer(text);
+  return end.endsWith(`</${root.name}>`) || (end.endsWith("/>") && end.lastIndexOf("<") === root.at);
 }
 
 /**

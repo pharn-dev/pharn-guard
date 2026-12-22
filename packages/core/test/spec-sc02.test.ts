@@ -106,16 +106,20 @@ describe("a JUnit file the repository tracks", () => {
     expect(run(["AGENTS.md", "other/outcomes.xml"]).verdict).not.toBe("fail");
   });
 
-  it("is told apart from the file beside it that this run wrote", () => {
+  it("proves no pass, and a failure in it counts: a run may have written over the committed file", () => {
     const passed = `<testcase classname="test/auth.test.ts" name="passes"/>`;
     const failed = `<testcase classname="test/auth.test.ts" name="passes"><failure/></testcase>`;
     const files = (first: string, second: string) => [
       junitText(suite(first), "a.xml"),
       junitText(suite(second), "b.xml"),
     ];
-    expect(found(run(["a.xml"], {}, files(failed, passed)))).toEqual([]);
-    expect(found(run(["b.xml"], {}, files(passed, failed)))).toEqual([]);
-    expect(found(run(["a.xml"], {}, files(passed, failed)))).toEqual([`AC1 ${id("passes")} failed`]);
+    const none = suite("");
+    for (const committed of ["a.xml", "b.xml"]) {
+      expect(found(run([committed], {}, files(failed, passed))), committed).toEqual([`AC1 ${id("passes")} failed`]);
+      expect(found(run([committed], {}, files(passed, failed))), committed).toEqual([`AC1 ${id("passes")} failed`]);
+    }
+    expect(found(run(["a.xml"], {}, files(none, passed)))).toEqual([]);
+    expect(found(run(["a.xml"], {}, files(passed, none)))).toEqual([`AC1 ${id("passes")} missing`]);
   });
 
   it("is found from the directory the paths are relative to", () => {
