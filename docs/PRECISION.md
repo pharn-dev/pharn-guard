@@ -1362,7 +1362,8 @@ second, from a test run at the commit the pull request was opened with.
 
 `node scripts/spec-corpus-run.mjs --out <file.csv>`, with the CLI built at commit `d09517d4` (`packages/*/src` as on
 `main` at `d1b14ab0`): for each pull request it checks out the merge commit, runs the test files the contract names, and
-runs that `pharn-guard check` over the diff that landed. 24 ran, 0 errors.
+runs that `pharn-guard check` over the diff that landed. 24 ran, 0 errors. A second run with the CLI built on `main` at
+`a4f98c45` (rule P16, #467) gave the same 68 rows.
 
 | Check | PRs | PRs with a signal | Signals | True | False | Unclear | PRs with a false signal | Ships at |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
