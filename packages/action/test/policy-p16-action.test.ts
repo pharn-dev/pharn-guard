@@ -35,6 +35,8 @@ interface Setup {
   diff?: string;
   event?: string;
   files?: Record<string, string>;
+  /** No local git and a failing compare API: the run has no diff. */
+  noDiff?: boolean;
 }
 
 async function action(setup: Setup) {
@@ -64,11 +66,12 @@ async function action(setup: Setup) {
     context,
     files: committed,
     lsFiles: ["AGENTS.md", "src/a.ts", ...Object.keys(setup.files ?? {})],
+    ...(setup.noDiff === true ? { localGit: false, compareError: new Error("diff too large") } : {}),
     inputs: { upload: "never", policy: "auto", ...setup.inputs },
   });
   const { git, readFile } = h.deps;
   h.deps.git = async (args) =>
-    args[0] === "diff" ? fixture(`policy-rules/p16/${setup.diff ?? "code"}.diff`) : git(args);
+    args[0] === "diff" && setup.noDiff !== true ? fixture(`policy-rules/p16/${setup.diff ?? "code"}.diff`) : git(args);
   const opened: string[] = [];
   h.deps.readFile = async (path) => {
     opened.push(path);
@@ -250,5 +253,19 @@ describe("action: P16, when the description is read", { timeout: 60_000 }, () =>
     expect(report).not.toHaveProperty("spec");
     expect(JSON.stringify(report)).not.toMatch(/P16|TASK_CONTRACT/);
     expect(h.failed).toEqual([]);
+  });
+
+  it("a file: policy without the key and no diff: P16 is silent, and P13 fails the agent's run", async () => {
+    // Without a diff nobody knows whether the pull request took P16 out of the file; P16 relies on P13 there.
+    const { found, h, levelOf, bodies } = await action({
+      noDiff: true,
+      inputs: { policy: "file:policy.json" },
+      files: { "policy.json": JSON.stringify(policy("no-key")) },
+    });
+    expect(h.apiCalls.some((call) => call.startsWith("compare "))).toBe(true);
+    expect(found).toBeUndefined();
+    expect(bodies).toBe(0);
+    expect(levelOf("POLICY_P13")).toBe("error");
+    expect(h.failed).toHaveLength(1);
   });
 });

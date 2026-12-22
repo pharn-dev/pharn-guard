@@ -3781,7 +3781,7 @@ there and keeps the rules of its schema, nothing more. What it misses:
   wherever it lies, inside the repository too. Without a file it says that P16 was not judged, and passes.
 - **An unreadable base copy of an edited `file:` policy.** When that copy cannot be read, a pull request that takes P16 out of the file is
   not judged by P16, because whether the base copy set it is unknown. That run fails on P09, which a file cannot lower. With no diff at
-  all, whether the file was edited is unknown, and the copy the run read applies.
+  all, whether the file was edited is unknown, and the copy the run read applies; an agent pull request without a diff fails on P13.
 
 ### What P07 misses
 
