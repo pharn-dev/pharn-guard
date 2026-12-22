@@ -92,6 +92,16 @@ function union<T>(
   return [...(head ?? []), ...missingFromHead(head, base, key)];
 }
 
+/**
+ * The head's entries that the base has too, as written, each once; undefined when neither copy has the list. A copy
+ * without the list counts as an empty one: for a list that loosens a rule, an entry applies only when both copies name it.
+ */
+function namedByBoth(head: readonly string[] | undefined, base: readonly string[] | undefined): string[] | undefined {
+  if (head === undefined && base === undefined) return undefined;
+  const theirs = new Set(base ?? []);
+  return [...new Set(head ?? [])].filter((entry) => theirs.has(entry));
+}
+
 /** `true` when either copy says `true`; otherwise the head's value. */
 function eitherTrue(head: boolean | undefined, base: boolean | undefined): boolean | undefined {
   return head === true || base === true ? true : head;
@@ -253,6 +263,14 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
       const cap = b?.[key];
       if (cap !== undefined && (h?.[key] ?? Infinity) > cap) looser(`agents.${key}`);
     }
+    put(out, "task_contract", strictest(SEVERITY_RANK, h?.task_contract, b?.task_contract));
+    if (belowBase(SEVERITY_RANK, "off", h?.task_contract, b?.task_contract)) looser("agents.task_contract");
+    // The exemptions of P16 loosen it, so an entry only the pull request's copy names does not apply and is named.
+    put(out, "task_contract_exempt", namedByBoth(h?.task_contract_exempt, b?.task_contract_exempt));
+    const baseExempt = b?.task_contract_exempt ?? [];
+    if (h?.task_contract_exempt?.some((glob) => !baseExempt.includes(glob)) === true) {
+      looser("agents.task_contract_exempt");
+    }
     if (h !== undefined || Object.keys(out).length > 0) united.agents = out;
   }
 
@@ -318,7 +336,8 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
 /**
  * The `file:` policy a run applies, with the head copy the pull request carries united with the merge base's copy, key by
  * key: each setting a file may carry takes the stricter of the two copies (lists are unions, thresholds the higher, caps
- * the lower, severities the stricter), and the keys a file may not set (`coverage.exclude`, `coverage.root`,
+ * the lower, severities the stricter; of `agents.task_contract_exempt`, which loosens rule P16, only the entries both
+ * copies name), and the keys a file may not set (`coverage.exclude`, `coverage.root`,
  * `test_integrity.accept_label`, `policy.required`, `dependencies.registries`, `dependencies.allowed_hosts`,
  * `injection.exempt`) are the head's alone, so a base copy's never applies. A pull request that edits the file can
  * therefore only tighten what the check grades it by. The merge-base copy is applied for any key, whether or not the head

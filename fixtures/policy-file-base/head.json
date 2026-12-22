@@ -20,7 +20,9 @@
     "labels": ["other"],
     "protected_paths": ["migrations/**"],
     "protected_paths_mode": "warn",
-    "max_files": 50
+    "max_files": 50,
+    "task_contract": "warn",
+    "task_contract_exempt": ["src/**", "docs/**"]
   },
   "dependencies": {
     "lookup": false,

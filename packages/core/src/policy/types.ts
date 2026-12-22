@@ -10,7 +10,7 @@ export type PolicySignalId = TestIntegritySignalId;
 
 /** A policy rule id. */
 export type PolicyRuleId =
-  "P01" | "P02" | "P03" | "P04" | "P05" | "P06" | "P07" | "P08" | "P09" | "P10" | "P11" | "P12" | "P13" | "P14" | "P15";
+  "P01" | "P02" | "P03" | "P04" | "P05" | "P06" | "P07" | "P08" | "P09" | "P10" | "P11" | "P12" | "P13" | "P14" | "P15" | "P16";
 
 export type PolicyRegistry = "npm" | "pypi";
 export type PolicyProtectedPathsMode = "block" | "warn";
@@ -62,6 +62,10 @@ export interface PolicyAgents {
   require_human_approval?: boolean;
   max_files?: number;
   max_changed_lines?: number;
+  /** What an agent pull request without a usable task contract does (rule P16). Unset: `off`. */
+  task_contract?: PolicySeverity;
+  /** The globs of the paths rule P16 asks no contract for: a change is exempt when every path of it matches one. */
+  task_contract_exempt?: string[];
 }
 
 export interface PolicyDependencies {
