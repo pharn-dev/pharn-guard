@@ -6,7 +6,7 @@ carries in a file. This release applies the coverage, setup (including the lists
 `setup.consistency` for P07) and test-integrity keys, and `agents.labels`, `agents.extra_logins`,
 `agents.protected_paths`, `agents.protected_paths_mode`, `agents.max_files` and `agents.max_changed_lines`, and
 `flaky.quarantine` (whether the app's quarantine list applies to the [JUnit results](checks/flaky-tests.md)),
-and the `dependencies` keys ([Dependency safety](checks/dependencies.md)). The one other `agents` key,
+and the `dependencies` keys ([Dependency safety](checks/dependencies.md)), and `spec.signals` ([Task contract](checks/spec.md)). The one other `agents` key,
 `agents.require_human_approval`, and rule P12 that it is meant for are validated and not applied: they change nothing.
 
 **What is sent.** With `policy: auto` (the default) or `required`, and only when the job grants `id-token: write`, the
@@ -125,7 +125,7 @@ stricter of the two copies applies:
 - Switches: `setup.require`, `dependencies.lookup` and `agents.require_human_approval` are on when either copy says
   `true`; `flaky.quarantine` is off when either says `false`.
 - Severities take the stricter value: `setup.consistency`, `test_integrity.mode`, `test_integrity.signals.<id>`,
-  `policy.rules.<id>`, `agents.protected_paths_mode` and `injection.signals.<id>`.
+  `policy.rules.<id>`, `agents.protected_paths_mode`, `injection.signals.<id>` and `spec.signals.SC02`.
 - Head copy only, because a file may not set them: `coverage.exclude`, `coverage.root`, `test_integrity.accept_label`,
   `policy.required`, `dependencies.registries`, `dependencies.allowed_hosts` and `injection.exempt`. The base's value
   of these is neither applied nor named.
@@ -184,6 +184,13 @@ request itself.
 | P13 agent self-modification | yes, for a detected agent pull request with a local diff | yes, only with `--agent-pr`, a policy file and a local diff |
 | P14 agent pull request too large | yes, when the policy sets a cap and the pull request is an agent pull request | yes, only with `--agent-pr` and a policy file that sets a cap |
 | P15 a fix must change a test that exercises it | yes, when the policy turns it on and the pull request names an incident | no: the CLI has no `meta.fixes` |
+
+**SC02, the task contract's tests.** `spec.signals.SC02` sets the level of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria)
+(default `warn`), and any value but `off` makes the Action read the pull request's task contract whatever the workflow's `spec`
+input says. With an app policy the Action then asks pharn.dev for the task the description names. `block` binds only a
+contract from pharn.dev; there, missing JUnit results or a description that cannot be read fail the check too. For the
+author's own contract it warns. A `file:` policy can raise the level and never lower it (`POLICY_OVERRIDE_IGNORED`). A version
+older than the key skips it in an app policy (`POLICY_KEYS_UNKNOWN`) and refuses a policy file that has it. The accept label never touches SC02.
 
 **P11.** `agents.protected_paths` is a list of globs (the syntax of `coverage.exclude`) of the paths an agent pull
 request may not change, and `agents.protected_paths_mode` (`block` or `warn`, default `block`) sets the severity; the

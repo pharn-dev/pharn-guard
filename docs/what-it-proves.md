@@ -40,6 +40,8 @@ inclusive threshold (79.995% fails at 80); which known agent setup files are tra
   [`docs/LIMITS.md`](LIMITS.md#what-test-integrity-does-not-catch)).
 - **Pharn Guard trusts the coverage file.** The PR's own tests write it in the same job; a PR that
   alters its test setup can produce a favorable one.
+- **It trusts the JUnit file the same way.** [SC02](checks/spec.md#sc02-the-tests-of-the-criteria) says that the tests a task
+  contract names are in that file and passed. It does not say that a test checks what its criterion says.
 - **Exclusions come from the workflow and the merge base's config.** A PR's edit to `coverage.exclude` applies after
   merge, but the `exclude` input lives in the workflow file the PR can edit ([Excluding files](config.md#excluding-files)).
 - **P11 guards paths, not authors.** It sees only agent PRs that identify themselves (by author, commits, trailers or

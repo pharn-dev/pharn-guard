@@ -1,7 +1,8 @@
 # Flaky tests and JUnit results
 
 Pharn Guard reads the JUnit XML your test step writes, reports what failed in a **🧫 Flaky** section, and applies the
-organization's quarantine list from pharn.dev. It never fails a check because a test failed: the test step does that.
+organization's quarantine list from pharn.dev. A failed test does not fail the check: the test step does that. The one exception is
+a [task contract](spec.md) that names the test (SC02).
 What it adds is a view of which failures are known to be flaky, and, with an upload, the results for the app's history.
 
 ```yaml

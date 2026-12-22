@@ -157,7 +157,8 @@ check (what it misses is in [`docs/LIMITS.md`](docs/LIMITS.md#what-test-integrit
 - Committed secrets in agent config files such as `.mcp.json` and `.claude/settings.json`: [Secrets in agent configs](docs/checks/secrets.md).
 - Agent instructions that name a script, path or file the repository no longer has, and agent settings hooks that run one: [Stale agent instructions](docs/checks/stale-instructions.md).
 - Invisible Unicode, hidden Markdown and known injection phrases in the added lines: [Prompt-injection scan](docs/checks/prompt-injection.md).
-- JUnit results listed from `junit-paths`, which never change the verdict: [Flaky tests and JUnit results](docs/checks/flaky-tests.md).
+- JUnit results listed from `junit-paths`, which do not change the verdict by themselves: [Flaky tests and JUnit results](docs/checks/flaky-tests.md).
+- The tests that a pull request's acceptance criteria name, checked against those results; off by default: [Task contract](docs/checks/spec.md).
 - Added or changed npm and Python dependencies, checked for lockfile drift and sources outside the public registries: [Dependency safety](docs/checks/dependencies.md).
 - One gate for every repository of an organization, which a pull request cannot loosen: [Org policy](docs/policy.md).
 - Upload of the redacted report to pharn.dev, opt-in with `id-token: write`: [Upload to pharn.dev](docs/upload.md).
@@ -191,7 +192,7 @@ stops at 0.14.0. The `pharn-gate` and `pharn-ci` commands still work until 1.0, 
 
 No backend of its own, no telemetry, and no network calls except these, all made by the Action (the CLI makes none):
 the GitHub API; only with `policy` set to `auto` or `required` and an OIDC token granted, one `GET` of the pharn.dev
-policy endpoint that sends the OIDC token and the repository name and, only with `spec: on` (off by default), one `GET` of
+policy endpoint that sends the OIDC token and the repository name and, only with `spec: on` (off by default) or a policy that asks for it, one `GET` of
 its task contract endpoint that also sends the task id the pull request description names; with `upload` not set to `never` and an OIDC token
 granted, the redacted `report.json` and `meta.json` of the run to pharn.dev, where the report includes
 the paths of the changed files and the positions of their added lines, as numbers; and only with the `dependencies`

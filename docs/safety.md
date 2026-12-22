@@ -6,7 +6,7 @@ that:
 - **Stateless.** No backend of its own, no telemetry, and no network calls except these, all made by the Action (the
   CLI makes none of its own; on a partial clone its git calls may fetch, as below): the GitHub API; only with `policy` set to `auto` or `required` and an OIDC token granted, one `GET`
   of the pharn.dev policy endpoint that sends the OIDC token and the repository name ([Org policy](policy.md)) and, only with
-  `spec: on`, one `GET` of its task contract endpoint that also sends the task id the pull request description names
+  `spec: on` or a policy that sets `spec.signals.SC02`, one `GET` of its task contract endpoint that also sends the task id the pull request description names
   ([Task contract](checks/spec.md)); with
   `upload` not set to `never` and an OIDC token granted, the redacted `report.json` and `meta.json` of the run to
   pharn.dev, which include the paths of the changed files and the positions of their added lines, as numbers, and
@@ -26,7 +26,7 @@ that:
   the org policy, a task contract and the upload to pharn.dev. It reads the compare API and the PR's comments, calls
   `GET /user` to learn which login its own comment has, lists the pull request's commits for agent-PR
   detection on every run that has a pull request (`pull_request`, `pull_request_target` or `pr-number` mode), with `test-integrity: block` reads the pull request and its
-  issue events (`GET /issues/{n}/events`) for the accept label, with `spec: on` reads the pull
+  issue events (`GET /issues/{n}/events`) for the accept label, with `spec: on` or such a policy reads the pull
   request's description, and in `pr-number` mode also reads the
   pull request and its git tree. It updates only a comment its own
   login wrote for this workflow and job, and it makes one more write: the removal of the configured accept label from

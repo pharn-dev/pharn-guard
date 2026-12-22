@@ -2975,8 +2975,7 @@ head failed on the base. What that does not show, and what the check misses:
 With `spec: on` or `--task-contract`, Pharn Guard reads a [task contract](checks/spec.md) and names it in the report. What
 that does not do:
 
-- **Nothing is checked against it yet.** Its criteria are not compared with test results, nor its paths with the diff. The
-  verdict changes only by the warning about a contract that could not be read.
+- **Its paths are not checked yet.** A change outside `allowed_paths` or inside `protected_paths` gets no finding.
 - **The task id is the author's claim.** An author can leave out the id of the task that started on pharn.dev, invent one, or
   name another task of the same repository whose contract is wider. `source: app` says the contract is pharn.dev's, not that
   it belongs to this pull request. The report shows the id.
@@ -2990,11 +2989,34 @@ that does not do:
   description is never refused for this.
 - **The scan is not GitHub's renderer.** It was compared with GitHub's Markdown API on generated descriptions, and every way
   to hide a block that was found is a fixture. A way nobody found, or a later change of GitHub's renderer, could still let a
-  block through that a reviewer does not see. The report names the task id, and no check reads the contract yet.
+  block through that a reviewer does not see. The report names the task id and the source.
 - **Letters that look alike are not told apart.** A path in `protected_paths` with a Cyrillic letter in it looks right and
   matches nothing.
 - **Visible is not read.** A block is refused when it could be folded or hidden, not when it is long: a line of JSON can still
   run past the edge of the page.
+
+### What SC02 misses
+
+[SC02](checks/spec.md#sc02-the-tests-of-the-criteria) looks up the tests a criterion names in the run's JUnit results.
+
+- **A passing test proves the test, not the sentence of its criterion.** A test that asserts something else, or nothing, passes
+  as well. The contract names tests by id only, so a named test can be rewritten under the same name; the
+  [test-integrity](checks/test-integrity.md) signals look at that, SC02 does not.
+- **The JUnit file is written by the pull request's own test run,** like the coverage file. A pull request that writes the file
+  itself decides what passed.
+- **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
+  then nothing blocks, also when the org policy sets SC02 to `block`. The report says that no contract, or the author's own one,
+  was used.
+- **Tests of another job are `missing`.** Only the JUnit files of this job's workspace are read. Bring the other job's files in as
+  artifacts, or name only tests that run here.
+- **An id is compared as written.** A test that was renamed or moved is `missing` until the contract changes, and an id differs
+  between runners. jest-junit's default ids hold no file name, so two files with the same `describe` and test name share an id;
+  then both have to pass.
+- **A rerun that records both results did not pass.** A runner that writes a failed first try and a passed second one as two
+  cases of one id gives `failed`.
+- **Some tests cannot be named.** The contract refuses an id with an invisible character, some emoji included, so a test with
+  such a name cannot prove a criterion.
+- **`missing` can mean "not read".** When a JUnit file was refused or a cap left results out, the comment says so beside the findings.
 
 ## Dependency safety
 

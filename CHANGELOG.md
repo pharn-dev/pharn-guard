@@ -9,13 +9,22 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- SC02: every test a criterion of the task contract names has to be in the run's JUnit results and have passed (CORE-475). With
+  `spec: on` and `junit-paths` (CLI: `--task-contract` and `--junit`), a missing, failed, skipped or quarantined test is one
+  finding in the report's `spec.signals` and the comment's Spec section, with the ids of the criterion and the test, and one
+  `TASK_CONTRACT_SC02` warning. `TASK_CONTRACT_TESTS_NOT_CHECKED` says when nothing could be compared. The new org policy key
+  `spec.signals.SC02` sets the level and turns the read of the contract on whatever the workflow's `spec` says, which for an app
+  policy includes the `GET` of the task contract. `block` binds only a contract from pharn.dev, and there missing JUnit results
+  or an unreadable description fail the check; the author's own contract warns. Without a contract nothing changes. An older
+  version refuses a `file:` policy with the new key (`docs/checks/spec.md`, `docs/policy.md`, `docs/LIMITS.md`,
+  `docs/THREAT-MODEL.md` A9, A15, D11 and residual 58).
 - Pharn Guard can read a pull request's task contract: the task, its acceptance criteria with their tests, and the paths the
   change may touch (CORE-473). The Action input `spec: on` reads one visible `pharn-task-contract` block from the pull request
   description and, with `policy: auto` or `required` and `id-token: write`, asks pharn.dev for the task the block names; the
   app's contract wins. That is one new `GET`, which sends the OIDC token, the repository name and the task id. The CLI flag
   `--task-contract <path>` names a file instead. The report's new optional `spec` and a Spec section in the comment hold the
   source, the task id and counts, never the contract's text. New: `schema/task-contract.v1.json` and the codes
-  `TASK_CONTRACT_UNUSABLE` and `TASK_CONTRACT_UNAVAILABLE` (`warn`). Nothing is checked against the contract yet, and with the
+  `TASK_CONTRACT_UNUSABLE` and `TASK_CONTRACT_UNAVAILABLE` (`warn`). The paths are not checked against the diff yet, and with the
   input and the flag unset nothing changes (`docs/checks/spec.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` A15 and D11).
 - Five Codex project setup kinds (CORE-826): `codex-hooks` (`.codex/hooks.json`, any directory), `codex-agent`
   (`*.toml` under `.codex/agents/`, any directory), `codex-rule` (`*.rules` under `.codex/rules/`, any directory),
