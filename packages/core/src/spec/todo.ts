@@ -11,6 +11,8 @@ interface TodoTest {
   file: string;
   suites: string[];
   title: string;
+  /** The titles of the file's own top-level tests that are no `todo`. */
+  titles: ReadonlySet<string>;
 }
 
 /** The most `todo` tests kept: the author of the change writes them, and every one is looked up. */
@@ -55,8 +57,9 @@ function namesOf(path: readonly string[]): string[] | null {
 }
 
 /**
- * The `todo` tests of the changed JS/TS test files at HEAD; a file is parsed only when its text holds `todo`. One that has a
- * test of the same names beside it that runs is left out: an `if` picks one of the two, and a pass may be the other's.
+ * The `todo` tests of the changed JS/TS test files at HEAD; a file is parsed only when its text holds `todo`. One under
+ * an `if` is left out when a test of the same names is under an `if` too: the pass may be the other branch's. A `todo`
+ * outside an `if` is always one, whatever stands beside it.
  */
 function todoTests(sources: TestSources): TodoTest[] {
   const todos: TodoTest[] = [];
@@ -65,15 +68,18 @@ function todoTests(sources: TestSources): TodoTest[] {
     const index = indexTestFile(path, text);
     if (!index.parsed) continue;
     const tests = index.tests.filter((block) => block.kind === "test" && !block.nameDynamic);
-    const running = new Set<string>();
-    for (const { path: names, modifiers } of tests) {
-      if (!modifiers.includes("todo") && !modifiers.includes("skip")) running.add(namesOf(names)?.join("\0") ?? "");
+    const otherBranch = new Set<string>();
+    const titles = new Set<string>();
+    for (const { path: all, modifiers, guarded } of tests) {
+      const names = modifiers.includes("todo") || modifiers.includes("skip") ? null : namesOf(all);
+      if (names?.length === 1) titles.add(names[0] as string);
+      if (names && guarded === "if") otherBranch.add(names.join("\0"));
     }
-    for (const { path: all, modifiers } of tests) {
+    for (const { path: all, modifiers, guarded } of tests) {
       const names = modifiers.includes("todo") ? namesOf(all) : null;
-      if (names === null || running.has(names.join("\0"))) continue;
+      if (names === null || (guarded === "if" && otherBranch.has(names.join("\0")))) continue;
       if (todos.length >= MAX_TODO_TESTS) return todos;
-      todos.push({ file: path, suites: names.slice(0, -1), title: names[names.length - 1] as string });
+      todos.push({ file: path, suites: names.slice(0, -1), title: names[names.length - 1] as string, titles });
     }
   }
   return todos;
@@ -110,7 +116,7 @@ export function todoTestIds(ids: readonly string[], sources: TestSources | undef
   // An id past the limit is cut to one of these two lengths; when none was, a longer spelling cannot match.
   const anyCut = ids.some((id) => id.length === TEST_ID_MAX_UNITS || id.length === TEST_ID_MAX_UNITS - 1);
   const inFile = idsByNameInFile(ids);
-  for (const { file, suites, title } of todoTests(sources)) {
+  for (const { file, suites, title, titles } of todoTests(sources)) {
     const keep = (id: string) => {
       if (wanted.has(id)) found.add(id);
     };
@@ -128,6 +134,9 @@ export function todoTestIds(ids: readonly string[], sources: TestSources | undef
     }
     for (const separator of SEPARATORS) {
       const owner = suites.join(separator);
+      // `{classname}-{title}` for both halves, the template of jest-junit's README; not when a test is really called that.
+      const dashed = `${owner}-${title}`;
+      if (!titles.has(dashed)) keepPair(dashed, dashed);
       keepPair(owner, title);
       for (const beforeTitle of separator === " " ? [" "] : [separator, " "]) {
         const full = `${owner}${beforeTitle}${title}`;

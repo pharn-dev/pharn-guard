@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { trackedFileTest } from "../src/gateInputs.js";
 import { parseJunitXml } from "../src/junit/parse.js";
 import { parseJunitSources } from "../src/junit/results.js";
+import { todoTestIds } from "../src/spec/todo.js";
 import type { TestSources } from "../src/testSources.js";
 import { fixture } from "./helpers.js";
 import { found, junitFile, junitText, policyOf, sc02, specCodes } from "./sc02.js";
@@ -101,8 +102,15 @@ describe("a `todo` test that its reporter writes like a pass", () => {
     }
     expect(run(todo(""), [twice("t")], pass("t"))).toHaveLength(1);
     // A mark without a space on both sides belongs to a name: these are tests of their own.
-    const others = ["a-t", "a.t", "a:t", "a/t", "a -t", "a- t"].map(twice);
-    expect(run(todo("a"), others, pass(...["a-t", "a.t", "a:t", "a/t", "a -t", "a- t"]))).toEqual([]);
+    const others = ["a.t", "a:t", "a/t", "a -t", "a- t"];
+    expect(run(todo("a"), others.map(twice), pass(...others))).toEqual([]);
+    // `a-t` twice is what jest-junit's README writes for the todo, unless the file has a test of that name.
+    const both = source('describe("a", () => { test.todo("t"); }); test("a-t", run);');
+    expect(run(todo("a"), [twice("a-t")], pass("a-t"))).toHaveLength(1);
+    expect(run(both, [twice("a-t")], pass("a-t"))).toEqual([]);
+    expect(
+      run(todo("a"), ["x::a-t"], [junitText('<testsuite><testcase classname="x" name="a-t"/></testsuite>')]),
+    ).toEqual([]);
     for (const joined of ["a t", "a › t", "a &gt; t", "a - t", "a::t"]) {
       const files = pass(joined);
       const id = twice(joined.replace("&gt;", ">"));
@@ -110,11 +118,20 @@ describe("a `todo` test that its reporter writes like a pass", () => {
     }
   });
 
-  it("leaves out a todo beside a running test of the same names: one `if` picks between them", () => {
+  it("leaves out a todo under an `if` when a test of the same names is under one too, and no other", () => {
     const either = (other: string) =>
       source(`if (process.env.DB) { ${other}("adds", run) } else { test.todo("adds") }`);
     const files = [junitText('<testsuite><testcase classname="adds" name="adds"/></testsuite>')];
     expect(run(either("test"), [twice("adds")], files)).toEqual([]);
+    // A todo outside an `if` is always declared, and a test in a function nobody calls never is.
+    for (const other of [
+      'function never() { test("adds", run) } test.todo("adds")',
+      'if (false) { test("adds", run) } test.todo("adds")',
+      'test("adds", run); test.todo("adds")',
+      'function never() { test("adds", run) } if (x) { test.todo("adds") }',
+    ]) {
+      expect(run(source(other), [twice("adds")], files), other).toHaveLength(1);
+    }
     // A skipped test shows as skipped, so a pass is the todo's.
     expect(run(either("test.skip"), [twice("adds")], files)).toHaveLength(1);
   });
@@ -131,6 +148,7 @@ describe("a `todo` test that its reporter writes like a pass", () => {
     expect(result("a › b t", "a › b t")).toBe(1);
     expect(result("a › b", "t")).toBe(1);
     expect(result("a b", "a b t")).toBe(1);
+    expect(result("a › b-t", "a › b-t")).toBe(1);
     // Two marks in one id are no reporter's.
     expect(result("a › b - t", "a › b - t")).toBe(0);
     expect(result("b", "t")).toBe(0);
@@ -168,6 +186,27 @@ describe("a `todo` test that its reporter writes like a pass", () => {
     // The files were read: t7 is a todo there. t5 of a file with another name is not.
     expect(found(report)).toEqual(["AC0 t7 skipped"]);
     expect(report.spec?.testResults).toMatchObject({ passed: 2499, notPassed: 1 });
+    expect((process.cpuUsage().user - started) / 1e6).toBeLessThan(15);
+  });
+
+  it("reads nested todos with long names in bounded time", { timeout: 30_000 }, () => {
+    const outer = "x".repeat(80);
+    const files = Array.from({ length: 7 }, (_, n) => ({
+      path: `test/${n}.test.ts`,
+      text: Array.from(
+        { length: 1500 },
+        (_, i) => `describe("${outer}${n}-${i}", () => { describe("${outer}", () => { test.todo("${outer}"); }); });`,
+      ).join("\n"),
+    }));
+    // A describe chain whose names are longer than an id together is not put together for every test under it.
+    const deep = { path: "test/deep.test.ts", text: "" };
+    deep.text = `${`describe("${"y".repeat(450)}", () => { `.repeat(200)}${'test.todo("t"); test("u", run);\n'.repeat(10_000)}${"});".repeat(200)}`;
+    const wanted = twice(`${outer}6-1499 ${outer} ${outer}`);
+    const [classname, name] = wanted.split("::");
+    const ids = Array.from({ length: 2499 }, (_, i) => `${"a.ts::".repeat(80)}${i}`);
+    const started = process.cpuUsage().user;
+    const found = todoTestIds([...ids, wanted], headOf([deep, ...files]));
+    expect([classname, [...found]]).toEqual([name, [wanted]]);
     expect((process.cpuUsage().user - started) / 1e6).toBeLessThan(15);
   });
 

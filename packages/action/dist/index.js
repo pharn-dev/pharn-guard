@@ -57859,15 +57859,18 @@ function todoTests(sources) {
     const index = indexTestFile(path, text);
     if (!index.parsed) continue;
     const tests2 = index.tests.filter((block) => block.kind === "test" && !block.nameDynamic);
-    const running = /* @__PURE__ */ new Set();
-    for (const { path: names2, modifiers } of tests2) {
-      if (!modifiers.includes("todo") && !modifiers.includes("skip")) running.add(namesOf(names2)?.join("\0") ?? "");
+    const otherBranch = /* @__PURE__ */ new Set();
+    const titles = /* @__PURE__ */ new Set();
+    for (const { path: all, modifiers, guarded } of tests2) {
+      const names2 = modifiers.includes("todo") || modifiers.includes("skip") ? null : namesOf(all);
+      if (names2?.length === 1) titles.add(names2[0]);
+      if (names2 && guarded === "if") otherBranch.add(names2.join("\0"));
     }
-    for (const { path: all, modifiers } of tests2) {
+    for (const { path: all, modifiers, guarded } of tests2) {
       const names2 = modifiers.includes("todo") ? namesOf(all) : null;
-      if (names2 === null || running.has(names2.join("\0"))) continue;
+      if (names2 === null || guarded === "if" && otherBranch.has(names2.join("\0"))) continue;
       if (todos.length >= MAX_TODO_TESTS) return todos;
-      todos.push({ file: path, suites: names2.slice(0, -1), title: names2[names2.length - 1] });
+      todos.push({ file: path, suites: names2.slice(0, -1), title: names2[names2.length - 1], titles });
     }
   }
   return todos;
@@ -57892,7 +57895,7 @@ function todoTestIds(ids, sources) {
   const wanted = new Set(ids);
   const anyCut = ids.some((id) => id.length === TEST_ID_MAX_UNITS || id.length === TEST_ID_MAX_UNITS - 1);
   const inFile = idsByNameInFile(ids);
-  for (const { file, suites, title } of todoTests(sources)) {
+  for (const { file, suites, title, titles } of todoTests(sources)) {
     const keep = (id) => {
       if (wanted.has(id)) found2.add(id);
     };
@@ -57910,6 +57913,8 @@ function todoTestIds(ids, sources) {
     }
     for (const separator of SEPARATORS) {
       const owner = suites.join(separator);
+      const dashed = `${owner}-${title}`;
+      if (!titles.has(dashed)) keepPair(dashed, dashed);
       keepPair(owner, title);
       for (const beforeTitle of separator === " " ? [" "] : [separator, " "]) {
         const full = `${owner}${beforeTitle}${title}`;

@@ -3006,8 +3006,9 @@ that does not do:
 - **The JUnit file is written by the pull request's own test run,** like the coverage file. A pull request that writes the file
   itself decides what passed. Only a pass in a file the repository tracks, or in a submodule, is left out; a test step that
   copies a committed file to another path, prints one, or uploads one as an artifact that this job downloads, is not seen.
-- **A run that writes over a committed JUnit file proves nothing with it.** A failure in that file counts, a pass does not, and
-  when the file breaks off only the comment's note about committed files says so. Write the results to a path git ignores.
+- **A run that writes over a committed JUnit file proves nothing with it.** A failure in that file counts, a pass does not.
+  When the file breaks off, or a cap leaves it out (committed files are read last), its failures are not seen and the check can
+  pass; only the comment's note about committed files says so. Write the results to a path git ignores.
 - **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
   then nothing blocks, also when the org policy sets SC02 to `block`. The same holds when pharn.dev does not answer the
   request, and on an event other than `pull_request` and a `pr-number` run (a workflow changed to `on: push`, say). The report
@@ -3021,14 +3022,15 @@ that does not do:
   cases of one id gives `failed`.
 - **A `todo` test can look passed.** jest-junit writes a `test.todo` like a pass. SC02 finds it in the JS/TS test files the
   change adds or edits, as committed, also with `test-integrity: off`. It does not see one in a file the change does not
-  touch, in `pr-number` mode (no test file is read there), in a file over 524,288 characters, past the read caps or with more
+  touch, in `pr-number` mode or without a local diff (a shallow checkout that lacks the base; no test file is read then), in a file over 524,288 characters, past the read caps or with more
   than a few syntax errors, or past the first 20,000. Nor one that is not spelled plainly: a name or a `describe` name that
   is not a plain string (`describe(Foo.name, …)`), `test["todo"]`, `test.todo.each`, a `todo` taken out of `test`, `test` under
-  another name, or a choice between `test` and `test.todo`; one with a running test of the same names in its file; one whose
+  another name, or a choice between `test` and `test.todo`; one under an `if` when a test of the same names is under an `if` in its file; one whose
   names are longer than 500 characters together; and one whose id a reporter template builds from more than the file, the
   `describe` names and the title. Those names have to be joined by a space, `::` or a mark between two spaces
-  (`a › t`); with another separator (`a.t`, `a-t`) the `todo` is not found, since `a-t` is as likely a test's own name. A test
-  that is really called `a - t`, beside a `todo` `t` in the `describe` `a`, is taken for it.
+  (`a › t`), or by `-` before the title in both halves of the id (`a-t::a-t`, the template in jest-junit's README); with another
+  separator (`a.t`) the `todo` is not found, since `a.t` is as likely a test's own name. A test that is really called `a - t`,
+  beside a `todo` `t` in the `describe` `a`, is taken for it, and so is one called `a-t` in another file.
 - **Some tests cannot be named.** The contract refuses an id with an invisible character, some emoji included, so a test with
   such a name cannot prove a criterion.
 - **`missing` can mean "not read".** When a JUnit file was refused or a cap left results out, the comment says so beside the findings.
