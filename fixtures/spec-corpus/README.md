@@ -42,7 +42,11 @@ base commit (the parent of the merge commit). Never the diff, the current tree o
 - 2 to 8 criteria, each one behaviour the description promises, in own words. `tests` stays empty in this phase.
 - `allowed_paths` has two parts:
   - **The standing list, the same in every contract,** from this repository's own rules (tests, fixtures, docs, changelog,
-    committed bundle): `packages/*/test/**`, `fixtures/**`, `docs/**`, `CHANGELOG.md`, `packages/action/dist/**`.
+    committed bundle, the build tool's run records): `packages/*/test/**`, `fixtures/**`, `docs/**`, `CHANGELOG.md`,
+    `packages/action/dist/**`, `pharn/**`.
+    `pharn/**` was added after the script's builder counted the merged diffs and before any contract was written: eleven
+    of the 24 merges also commit run records of the tool that built them under `pharn/features/`, about 230 files, which
+    no task names and every such merge carries. The list was not fitted to any other path.
   - **The task's own paths,** found by reading the base commit (`git ls-tree -r --name-only <merge commit>^`, `git show`).
     Name the directory or file that holds the behaviour. Never `**` alone, and nothing wider than
     `packages/<name>/src/**`.

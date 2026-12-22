@@ -42,6 +42,7 @@ const STANDING_LIST = [
   "docs/**",
   "CHANGELOG.md",
   "packages/action/dist/**",
+  "pharn/**",
 ] as const;
 
 type Row = Record<
