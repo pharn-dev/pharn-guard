@@ -5,6 +5,7 @@ import type { Report } from "../src/report.js";
 import type { ContractApproval } from "../src/spec/types.js";
 import { contractOf, input } from "./sc02.js";
 import { edits, LISTS, sc03, specPolicy } from "./sc03.js";
+import { expectValidReport } from "./schema.js";
 import { check } from "./text-coverage.js";
 
 // CORE-476 (SC03): what the comment says about the changed paths and the approval. A path is the pull request author's
@@ -97,6 +98,7 @@ describe("the approval", () => {
     expect(run.messages).toContain("no longer holds that contract");
     expect(run.messages).toContain("Ask a reviewer who is not the author to read the contract");
     const gone = check(input({ taskContract: { source: "none", reason: "no-block", approval: changed } }));
+    expectValidReport(gone);
     expect(rendered(gone).messages).toContain("no longer holds that contract");
     expect(rendered(sc03("inside", { approval: { state: "not-counted" } })).messages).toContain(
       "does not count as an approval of the task contract",
@@ -152,6 +154,7 @@ it("keeps hostile paths inside their code span", () => {
 
 it("a report another build or a hand wrote shows none of the text this code does not know", () => {
   const report = check(input());
+  expectValidReport(report);
   const marked = "SEEDED";
   for (const extra of [
     { scope: marked, approval: marked },

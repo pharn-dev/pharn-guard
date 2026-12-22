@@ -11,7 +11,7 @@ import type { ContractApproval, TaskContract, TaskContractInput } from "../src/s
 import { contractInput, contractOf, input, junitFile, junitText, type Source } from "./sc02.js";
 import { codesOf, LISTS, sc03, scoped, specPolicy, textOf } from "./sc03.js";
 import { expectValidReport } from "./schema.js";
-import { check } from "./text-coverage.js";
+import { check, type TextCheckInput } from "./text-coverage.js";
 
 // CORE-476: the org policy's `spec.signals.SC03`, and a reviewer's approval, which lets a `block` bind the description's
 // contract for SC02 and SC03 alike. An approval can only make the check stricter; the last test here holds it to that.
@@ -25,6 +25,13 @@ const named = (name: string) => `test/auth.test.ts::${name}`;
 /** The run's JUnit results: all of them read, and with one file that could not be. */
 const READ = parseJunitSources({ files: [junitFile("outcomes")] });
 const PARTLY_READ = parseJunitSources({ files: [junitFile("outcomes"), junitText("<broken", "b.xml")] });
+
+/** The report of a run of check(), validated against the schema. */
+function checked(extra: Partial<TextCheckInput>) {
+  const report = check(input(extra));
+  expectValidReport(report);
+  return report;
+}
 
 describe("the level of SC03", () => {
   it.each<[PolicySeverity | undefined, Source, ContractApproval | undefined, string]>([
@@ -151,9 +158,7 @@ describe("block, and a run that cannot tell", () => {
   });
 
   const reading = (taskContract: TaskContractInput, policy?: ResolvedPolicy) => {
-    const report = check(input({ taskContract, ...(policy === undefined ? {} : { policy }) }));
-    expectValidReport(report);
-    return report;
+    return checked({ taskContract, ...(policy === undefined ? {} : { policy }) });
   };
 
   it("an unreadable description fails under any policy's block, with one message that names the signals", () => {
@@ -254,7 +259,7 @@ describe("a policy file, which the pull request carries", () => {
   });
 
   it("nobody gave a contract: one note for each signal the policy asks for (the CLI)", () => {
-    const run = (policy: ResolvedPolicy) => codesOf(check(input({ policy })), /^TASK_CONTRACT_/);
+    const run = (policy: ResolvedPolicy) => codesOf(checked({ policy }), /^TASK_CONTRACT_/);
     const tests = ["info", "TASK_CONTRACT_TESTS_NOT_CHECKED"];
     const paths = ["info", "TASK_CONTRACT_SCOPE_NOT_CHECKED"];
     expect(run(specPolicy({ SC02: "block", SC03: "block" }, "file"))).toEqual([tests, paths]);
@@ -308,7 +313,7 @@ describe("an approval never lowers anything", () => {
   /** All an approval could lower, as ranks: the verdict, every message of a code and every finding of a signal. */
   function ranksOf(run: Run, approval?: ContractApproval): Map<string, number[]> {
     const taskContract = approval === undefined ? run.taskContract : { ...run.taskContract, approval };
-    const report = check(input({ ...run, taskContract }));
+    const report = checked({ ...run, taskContract });
     const ranks = new Map<string, number[]>([
       ["verdict", [RANK[report.verdict]]],
       ["SC02", []],
@@ -328,7 +333,7 @@ describe("an approval never lowers anything", () => {
 
   it("the runs reach every outcome of SC02 and every code of a contract, so no axis is empty", () => {
     for (const [contract, junit, tests, scope] of rows) {
-      const { spec } = check(input({ taskContract: contractInput(contract, "description"), junit }));
+      const { spec } = checked({ taskContract: contractInput(contract, "description"), junit });
       expect(spec?.testResults).toEqual(tests);
       expect(spec?.scope).toMatchObject(scope);
     }
