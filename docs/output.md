@@ -6,7 +6,7 @@ it. See [`schema/report.v2.json`](../schema/report.v2.json): Report v1
 report and a `meta` block (run metadata) from the Action, with `schemaVersion` the number 2. Every v1 field
 except `schemaVersion` (the string `"1"` in v1) keeps its name, type and meaning; a tool that validates the report switches on `schemaVersion`. Branch on
 message `code`s, not on text. This table is the list of codes the schema's `code` description points to: new codes may
-be added within v2, so a consumer must tolerate one it does not know, and no code is removed or renamed before 1.0.
+be added within v2, so a consumer must tolerate one it does not know, and no code is removed or renamed within v2.
 
 `tool.name` names the tool that wrote the report, and `meta.json`'s `tool.name` the tool that wrote an upload:
 `pharn-ci` through v0.13.0, `pharn-gate` in v0.14.0 to v0.15.0, and `pharn-guard` from v0.16.0 (CORE-1223). It is

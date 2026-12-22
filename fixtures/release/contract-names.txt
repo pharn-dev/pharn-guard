@@ -1,0 +1,323 @@
+# The names the 1.0 contract freezes (docs/RELEASING.md, The 1.0 contract). Edited by hand: no test or script writes this
+# file. A line is never deleted. A release PR adds a line for each name the release adds.
+# contract.test.ts (packages/core/test) and contract-cli.test.ts (packages/cli/test) fail when a line is no longer true.
+# Lines: input <name> <default, or -> | output <name> | cli <command> <flag> <type> | exit check <code> <meaning> |
+# config <key> | code | signal | rule | fix-kind | swap-result | swap-outcome | swap-reason | level <id> <default level>
+input coverage-file -
+input coverage-format -
+input threshold -
+input base-ref -
+input pr-number -
+input head-sha -
+input exclude -
+input coverage-root -
+input require-agent-setup -
+input expect-agent-setup -
+input test-integrity -
+input dependencies -
+input dependency-allowed-hosts -
+input accept-label pharn/accepted
+input policy auto
+input app-url https://pharn.dev
+input upload auto
+input upload-codeowners false
+input junit-paths -
+input swap-report -
+input spec off
+input comment true
+input fail-on-verdict -
+input fail-on-threshold -
+input config -
+input github-token ${{ github.token }}
+output report-path
+output verdict
+output diff-coverage
+output run-url
+config coverage.file
+config coverage.format
+config coverage.threshold
+config coverage.exclude
+config coverage.root
+config setup.require
+config setup.expect
+config test_integrity.mode
+config dependencies.lookup
+config dependencies.min_age_days
+config dependencies.min_weekly_downloads
+code AGENT_CONFIG_SECRET_S01
+code AGENT_CONFIG_SECRET_S02
+code AGENT_CONFIG_SECRET_S03
+code AGENT_CONFIG_SECRET_S04
+code AGENT_CONFIG_SECRET_S05
+code AGENT_CONFIG_SECRET_S06
+code AGENT_CONFIG_SECRET_S07
+code AGENT_CONFIG_SECRET_S08
+code AGENT_CONFIG_SECRET_S09
+code AGENT_CONFIG_SECRET_S10
+code AGENT_CONFIG_SECRET_S11
+code AGENT_CONFIG_SECRET_UNSCANNED
+code AGENT_PR_DETECTION_INCOMPLETE
+code AGENT_SETUP_EXPECTED_MISSING
+code AGENT_SETUP_FILE_EMPTY
+code CONFIG_BASE_UNREADABLE
+code CONFIG_CHANGED_IN_DIFF
+code COVERAGE_FILE_EMPTY
+code COVERAGE_FILE_MISSING
+code COVERAGE_FILE_TRACKED
+code COVERAGE_FORMAT_UNSUPPORTED
+code COVERAGE_LINES_SKIPPED
+code COVERAGE_PATHS_PARTIALLY_UNMATCHED
+code COVERAGE_PATHS_UNMATCHED
+code DEPENDENCY_CHECK_INCOMPLETE
+code DEPENDENCY_D01
+code DEPENDENCY_D02
+code DEPENDENCY_D03
+code DEPENDENCY_D04
+code DEPENDENCY_D05
+code DEPENDENCY_LOOKUP_UNAVAILABLE
+code DIFF_BINARY_COVERED_FILE
+code DIFF_COVERAGE_BELOW_THRESHOLD
+code DIFF_COVERAGE_UNGATED
+code DIFF_UNAVAILABLE
+code FLAKY_QUARANTINED_FAILURES
+code INJECTION_PI01
+code INJECTION_PI02
+code INJECTION_PI03
+code INJECTION_PI04
+code INJECTION_PI05
+code INJECTION_TEXT_TRUNCATED
+code INJECTION_TEXT_UNSCANNED
+code JUNIT_INVALID
+code JUNIT_NOT_FOUND
+code JUNIT_TOO_LARGE
+code NO_AGENT_SETUP_FILES
+code NO_COVERABLE_CHANGES
+code POLICY_KEYS_UNKNOWN
+code POLICY_OVERRIDE_IGNORED
+code POLICY_P02
+code POLICY_P03
+code POLICY_P04
+code POLICY_P05
+code POLICY_P06
+code POLICY_P07
+code POLICY_P08
+code POLICY_P09
+code POLICY_P11
+code POLICY_P13
+code POLICY_P14
+code POLICY_P15
+code POLICY_P16
+code POLICY_SETTINGS_INVALID
+code POLICY_UNAVAILABLE
+code SETUP_STALE_SI01
+code SETUP_STALE_SI02
+code SETUP_STALE_SI03
+code SETUP_STALE_SI04
+code SWAP_CHECK_RESULT
+code SWAP_REPORT_UNUSABLE
+code TASK_CONTRACT_APPROVAL_IGNORED
+code TASK_CONTRACT_APPROVAL_UNUSABLE
+code TASK_CONTRACT_SC02
+code TASK_CONTRACT_SC03
+code TASK_CONTRACT_SCOPE_NOT_CHECKED
+code TASK_CONTRACT_TESTS_NOT_CHECKED
+code TASK_CONTRACT_UNAVAILABLE
+code TASK_CONTRACT_UNUSABLE
+code TESTS_NOT_EXERCISING_CHANGES
+code TEST_FILES_DELETED
+code TEST_INTEGRITY_ACCEPTED
+code TEST_INTEGRITY_ACCEPT_IGNORED
+code TEST_INTEGRITY_INDEX_UNAVAILABLE
+code TEST_INTEGRITY_MODE_IGNORED
+code TEST_INTEGRITY_OFF
+code TEST_INTEGRITY_TEXT_TRUNCATED
+code TEST_INTEGRITY_TI01
+code TEST_INTEGRITY_TI02
+code TEST_INTEGRITY_TI03
+code TEST_INTEGRITY_TI04
+code TEST_INTEGRITY_TI05
+code TEST_INTEGRITY_TI06
+code TEST_INTEGRITY_TI07
+code TEST_INTEGRITY_TI08
+code TEST_INTEGRITY_TI09
+code TEST_INTEGRITY_TI10
+code TEST_INTEGRITY_TI11
+code TEST_INTEGRITY_TI12
+code TEST_INTEGRITY_TI13
+code TEST_INTEGRITY_TI14
+code TEST_INTEGRITY_TI15
+code TEST_INTEGRITY_TI16
+code TEST_INTEGRITY_TI17
+code TEST_INTEGRITY_VENDORED_SKIPPED
+code UPLOAD_CHANGES_OMITTED
+code UPLOAD_TOO_LARGE
+signal TI01
+signal TI02
+signal TI03
+signal TI04
+signal TI05
+signal TI06
+signal TI07
+signal TI08
+signal TI09
+signal TI10
+signal TI11
+signal TI12
+signal TI13
+signal TI14
+signal TI15
+signal TI16
+signal TI17
+signal SI01
+signal SI02
+signal SI03
+signal SI04
+signal PI01
+signal PI02
+signal PI03
+signal PI04
+signal PI05
+signal D01
+signal D02
+signal D03
+signal D04
+signal D05
+signal SC02
+signal SC03
+rule P01
+rule P02
+rule P03
+rule P04
+rule P05
+rule P06
+rule P07
+rule P08
+rule P09
+rule P10
+rule P11
+rule P12
+rule P13
+rule P14
+rule P15
+rule P16
+fix-kind add-test
+fix-kind restore-test
+fix-kind restore-assertion
+fix-kind revert-config
+fix-kind remove-dependency
+fix-kind request-review
+fix-kind split-pr
+fix-kind none
+swap-result proof
+swap-result tests-do-not-detect-change
+swap-result no-proof
+swap-result not-applicable
+swap-outcome assertion-failed
+swap-outcome exception-failed
+swap-outcome passed
+swap-outcome cannot-run
+swap-outcome indeterminate
+swap-reason no-changed-test
+swap-reason no-source-change
+swap-reason runner-unknown
+swap-reason no-head-case
+swap-reason worktree-failed
+swap-reason base-run-failed-to-start
+swap-reason base-timeout
+swap-reason cannot-run
+swap-reason indeterminate
+swap-reason no-comparable-case
+level TI01 block
+level TI02 block
+level TI03 block
+level TI04 block
+level TI05 block
+level TI06 block
+level TI07 block
+level TI09 block
+level TI10 block
+level TI11 block
+level TI13 block
+level TI14 block
+level TI17 block
+level PI01 block
+level D01 block
+level D04 block
+level D05 block
+level S01 block
+level S02 block
+level S03 block
+level S04 block
+level S05 block
+level S06 block
+level S07 block
+level S08 block
+level S09 block
+level P01 block
+level P02 block
+level P03 block
+level P04 block
+level P05 block
+level P06 block
+level P08 block
+level P09 block
+level P11 block
+level P13 block
+level P14 block
+level TI08 warn
+level TI12 warn
+level PI02 warn
+level PI03 warn
+level PI04 warn
+level PI05 warn
+level SI01 warn
+level SI02 warn
+level SI03 warn
+level D02 warn
+level D03 warn
+level S10 warn
+level SC02 warn
+level SC03 warn
+level P07 warn
+level P10 warn
+level TI16 info
+level S11 info
+level P15 off
+level P16 off
+level TI15 none
+level SI04 none
+level P12 none
+cli check --coverage string
+cli check --coverage-format string
+cli check --coverage-root string
+cli check --base string
+cli check --threshold string
+cli check --format string
+cli check --config string
+cli check --exclude string
+cli check --require-agent-setup boolean
+cli check --expect-agent-setup string
+cli check --test-integrity string
+cli check --dependencies string
+cli check --dependency-allowed-host string
+cli check --policy-file string
+cli check --agent-pr boolean
+cli check --no-policy boolean
+cli check --junit string
+cli check --quarantine-file string
+cli check --swap-report string
+cli check --task-contract string
+cli check --help boolean
+cli check --version boolean
+cli test --junit string
+cli test --quarantine-file string
+cli test --dry-run boolean
+cli test --help boolean
+cli test --swap-check boolean
+cli test --swap-base string
+cli test --swap-report string
+cli test --swap-head-junit string
+cli test --swap-timeout string
+exit check 0 pass-or-warn
+exit check 1 fail
+exit check 2 error

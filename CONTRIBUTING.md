@@ -194,6 +194,8 @@ tighten.
   `.github/codeql/**`.
 - `scripts/check-action-pins.mjs`, `.gitleaks.toml` and `action.yml`.
 - `.pharn/ci.yml` and `.github/pharn-policy.json`: the settings and the policy this repository's own check runs with.
+- `fixtures/release/**` and `fixtures/released-outputs/**`: the records the 1.0 contract is tested against
+  (`docs/RELEASING.md`). A deleted or edited line there is a change of the contract.
 
 ## Commits & releases
 

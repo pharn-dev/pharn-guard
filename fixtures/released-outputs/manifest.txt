@@ -1,0 +1,40 @@
+# file | git blob id | path in the tag | release tags whose copy of that path is this blob
+v0.1.0/golden.json  3a3809b6b184d599a127b80af75b415e5c35f9f0  fixtures/golden/report.json  v0.1.0
+v0.1.0/golden-cobertura.json  c560b4dad80bd1c320e1f3f1d4d51aea63109170  fixtures/golden-cobertura/report.json  v0.1.0
+v0.1.0/golden-exclusions.json  a6b83ab6214bd7cd60fd173434be0216dde44eaf  fixtures/golden-exclusions/report.json  v0.1.0
+v0.1.0/coverage-paths-report.json  700b0163718898865026589d1ff44182a58787e8  fixtures/coverage-paths/package-relative/report.json  v0.1.0
+v0.1.0/coverage-paths-report-warn.json  335d4f96b4252fc07275b671ff34d9dd832ef8d1  fixtures/coverage-paths/package-relative/report-warn.json  v0.1.0
+v0.2.0/golden.json  9ce2ceca2d50d0ca0bb4f38f8dd0e6aeb75cffc7  fixtures/golden/report.json  v0.2.0 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0
+v0.2.0/golden-cobertura.json  a0d8539397d3364160262c95224c5d9256e55d4f  fixtures/golden-cobertura/report.json  v0.2.0 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0
+v0.2.0/golden-exclusions.json  203213696ef61f0ed00448c0e5a935001888f417  fixtures/golden-exclusions/report.json  v0.2.0 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0 v0.9.0 v0.9.1 v0.10.0 v0.11.0 v0.12.0
+v0.2.0/coverage-paths-report.json  4327a8eea79bb96514aa7189f49b2488adbcfffd  fixtures/coverage-paths/package-relative/report.json  v0.2.0 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0
+v0.2.0/coverage-paths-report-warn.json  697ad077a397bf70cc8b547483f5af3886faed9b  fixtures/coverage-paths/package-relative/report-warn.json  v0.2.0 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0
+v0.4.0/bundle-report.json  963aa1f45bdfe7c7ec61dc2b1259f773e265983c  fixtures/upload/bundle-golden/report.json  v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0 v0.9.0 v0.9.1 v0.10.0 v0.11.0 v0.12.0 v0.13.0
+v0.4.0/bundle-meta.json  3de94d2e4544b9ba82f5033454ea18a0a482cfbc  fixtures/upload/bundle-golden/meta.json  v0.4.0 v0.5.0 v0.6.0 v0.7.0 v0.8.0 v0.9.0 v0.9.1 v0.10.0 v0.11.0 v0.12.0 v0.13.0
+v0.9.0/golden.json  c9c4479c916f5cd2b378c25eb0be5c2229e68083  fixtures/golden/report.json  v0.9.0 v0.9.1 v0.10.0 v0.11.0
+v0.9.0/golden-cobertura.json  d1850a5690e54e96f7cb0ad7b76977981ee7a410  fixtures/golden-cobertura/report.json  v0.9.0 v0.9.1 v0.10.0 v0.11.0
+v0.9.0/coverage-paths-report.json  2fd55d4f7df97d57321b89577a68704c7180f9fc  fixtures/coverage-paths/package-relative/report.json  v0.9.0 v0.9.1 v0.10.0 v0.11.0
+v0.9.0/coverage-paths-report-warn.json  62934c6e97cae617ff7e003356e2b24eac8ed88e  fixtures/coverage-paths/package-relative/report-warn.json  v0.9.0 v0.9.1 v0.10.0 v0.11.0
+v0.12.0/golden.json  4696ae54ae9d1e1c0a3023bef3dd9a40ff69c724  fixtures/golden/report.json  v0.12.0
+v0.12.0/golden-cobertura.json  042508f243d7818bef0845fdd809cd69874d2897  fixtures/golden-cobertura/report.json  v0.12.0
+v0.12.0/coverage-paths-report.json  9cd84352097eca88bf578c32348856263356dc17  fixtures/coverage-paths/package-relative/report.json  v0.12.0
+v0.12.0/coverage-paths-report-warn.json  2eeb70b82cc95367019940af5506eb50947bd3fb  fixtures/coverage-paths/package-relative/report-warn.json  v0.12.0
+v0.13.0/golden.json  60f4472e3fdc1f9308f3a3e021852405b9d84f95  fixtures/golden/report.json  v0.13.0
+v0.13.0/golden-cobertura.json  89e5624b6cac9a3107f1d51d1fff17bca348cb1e  fixtures/golden-cobertura/report.json  v0.13.0
+v0.13.0/golden-exclusions.json  78d5141674043b1df34d5d526ff573ca594b6f26  fixtures/golden-exclusions/report.json  v0.13.0
+v0.13.0/coverage-paths-report.json  1239de6f593dec5fddf4a8a663b7981153e866de  fixtures/coverage-paths/package-relative/report.json  v0.13.0
+v0.13.0/coverage-paths-report-warn.json  1ca9110af571226e33442ecc74eaa82ccbd716a5  fixtures/coverage-paths/package-relative/report-warn.json  v0.13.0
+v0.14.0/golden.json  6c0d64f27ea96af90d37f690e00092c05c652521  fixtures/golden/report.json  v0.14.0 v0.14.1 v0.15.0
+v0.14.0/golden-cobertura.json  63ba76dc89e577ed665aadf702a6dded3dc03e27  fixtures/golden-cobertura/report.json  v0.14.0 v0.14.1 v0.15.0
+v0.14.0/golden-exclusions.json  29749d91ce17c8785ba8c73955ec91ee70d52aea  fixtures/golden-exclusions/report.json  v0.14.0 v0.14.1 v0.15.0
+v0.14.0/coverage-paths-report.json  dbe5f6ba27220fa31efa741fe31b6cf7ce1d2179  fixtures/coverage-paths/package-relative/report.json  v0.14.0 v0.14.1 v0.15.0
+v0.14.0/coverage-paths-report-warn.json  b9594d902f0bf176a6cf57015df0896a8263281a  fixtures/coverage-paths/package-relative/report-warn.json  v0.14.0 v0.14.1 v0.15.0
+v0.14.0/bundle-report.json  2ae1f61e3094bed0eaacaa5a146e351e0bb3b984  fixtures/upload/bundle-golden/report.json  v0.14.0 v0.14.1 v0.15.0
+v0.14.0/bundle-meta.json  9df3644f423ac267fd2863716ef62fbc62787406  fixtures/upload/bundle-golden/meta.json  v0.14.0 v0.14.1 v0.15.0
+v0.16.0/golden.json  8108396db4c246323e153e5e4ec5a797e3bad612  fixtures/golden/report.json  v0.16.0 v0.17.0
+v0.16.0/golden-cobertura.json  8b57854debf439fb0da20915b03de8e1d972f13e  fixtures/golden-cobertura/report.json  v0.16.0 v0.17.0
+v0.16.0/golden-exclusions.json  a0a90eda975d0793d3b0c1e02a2b149801462fb1  fixtures/golden-exclusions/report.json  v0.16.0 v0.17.0
+v0.16.0/coverage-paths-report.json  7a299c57e501cb4d7c0e8306a55612859464661f  fixtures/coverage-paths/package-relative/report.json  v0.16.0 v0.17.0
+v0.16.0/coverage-paths-report-warn.json  363d9eeb0de176712d7b28b68e6da56ad831635b  fixtures/coverage-paths/package-relative/report-warn.json  v0.16.0 v0.17.0
+v0.16.0/bundle-report.json  4654a22a08598b88e43d00c5378bf8210744d518  fixtures/upload/bundle-golden/report.json  v0.16.0 v0.17.0
+v0.16.0/bundle-meta.json  2fef64ebe94ec55627d199ec8e2cdcf7050ede70  fixtures/upload/bundle-golden/meta.json  v0.16.0 v0.17.0

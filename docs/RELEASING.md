@@ -55,6 +55,128 @@ that worked on the previous release. Before 1.0 the rules are:
 - **The logo is pinned to a commit.** When `docs/assets/pharn-logo.svg` changes, a PR after it merges sets `LOGO_COMMIT` in `packages/core/src/render/logo.ts` to that merge commit's full SHA,
   so comments already posted keep their image.
 
+## The 1.0 contract
+
+**Not in force yet.** This section is what v1.0.0 will promise for every 1.x release. 1.0 is not out: until it is, the
+rules above apply.
+
+A workflow, a script or a service that works with one 1.x release works with every later 1.x release, and a verdict
+means the same thing in both. A change that breaks this needs a new major version.
+
+### What cannot change within a major version
+
+| Surface | What is frozen |
+| --- | --- |
+| The Action (`action.yml`) | Every input and output name, the values an input accepts, its default, and what an output holds |
+| The CLI | The commands `check` and `test` and every flag of each. `check` exits `0` (pass or warn), `1` (fail) or `2` (usage or runtime error). `test` exits with the wrapped command's own code (128 + n when signal n stopped it), `0` when only quarantined tests failed or when the base-only swap check wrote its report, and `2` for a usage error |
+| `.pharn/ci.yml` | The path, every key, and that a key only tightens what the workflow sets, as [Config](config.md) says |
+| Message codes | Every code in the [code table](output.md#report-v2), the two that are no longer emitted included (`TEST_INTEGRITY_TI15`, `SETUP_STALE_SI04`) |
+| Signal and rule ids | Every id in the table below. An id is never given another meaning, also when nothing emits it any more |
+| Default levels | The table below |
+| Report v2 | [`schema/report.v2.json`](../schema/report.v2.json) and the [`schema/report.v1.json`](../schema/report.v1.json) it refers to |
+| The upload | [`schema/upload-meta.v1.json`](../schema/upload-meta.v1.json), and the archive's file names: `report.json`, `meta.json` and the optional `junit/results.xml` ([Versions](upload.md#versions)) |
+| The documents it reads | [`schema/policy.v1.json`](../schema/policy.v1.json), [`schema/fix-task.v1.json`](../schema/fix-task.v1.json) and [`schema/task-contract.v1.json`](../schema/task-contract.v1.json): a document that is valid stays valid and keeps its meaning |
+| Words in a pull request | The commit trailers `Pharn-Incident`, `Pharn-Fix-Task` and `Pharn-Agent`, the labels `agent`, `ai-generated`, `pharn/incident-<id>` and `pharn/contract-approved`, and the block name `pharn-task-contract` |
+
+In a schema, frozen means: no field is removed, renamed or retyped, an optional field does not become required or the other
+way round, no new field is required, and no pattern or limit changes.
+
+**What a level means.** `block` is an `error` message and makes the verdict `fail`. `warn` turns a `pass` into a `warn`.
+`info` never changes the verdict. `off` reports nothing. The default is the level a finding has when no input,
+`.pharn/ci.yml` or org policy sets another:
+
+| Default level | Ids |
+| --- | --- |
+| `block` | TI01 to TI07, TI09 to TI11, TI13, TI14, TI17; PI01; D01, D04, D05; S01 to S09; P01 to P06, P08, P09, P11, P13, P14 |
+| `warn` | TI08, TI12; PI02 to PI05; SI01 to SI03; D02, D03; S10; SC02, SC03; P07, P10 |
+| `info` | TI16; S11 |
+| `off` | P15, P16 |
+| `none` | TI15, SI04, P12 |
+
+- The test-integrity signals at `block` have that level in the mode `block`. The mode `warn`, the default, caps them at
+  `warn`.
+- The table gives the highest level an id has by default. Some findings of an id have a lower one, such as TI02 for a test
+  with a computed name; the page of each check says which.
+- P10 is `block` when the workflow says `policy: required`. P11 and P14 report nothing until the policy lists protected
+  paths or sets a cap. P15 is at most `warn`, whatever the policy sets.
+- An unattended fix (`agents.unattended_fixes`) is held to P13, P14, P15, P16 and SC03 at `block`
+  ([Unattended fixes](unattended-fixes.md)).
+- `none` is an id that stays valid and that nothing emits.
+
+Raising or lowering a default level is a breaking change.
+
+**The fields of the loop.** pharn-loop and pharn.dev read these, and the tables above cover them. They are named here so
+that nobody takes them for internal:
+
+- `meta.fixes`: the incidents a pull request says it fixes, in the report and in `meta.json`.
+- `swapCheck.result` of the swap check: `proof`, `tests-do-not-detect-change`, `no-proof` and `not-applicable`, with the
+  codes in `swapCheck.reason` and in each case's `outcome` (`cannot-run` is in both).
+- `spec`: the task contract a run read, with its `source` (`app`, `description`, `file` or `none`), and the signals SC02
+  and SC03 with their policy keys `spec.signals.SC02` and `spec.signals.SC03`.
+- The policy rules P15 and P16, with `agents.task_contract` and `agents.task_contract_exempt`.
+- The policy key `agents.unattended_fixes` and the report's `spec.fixTask`.
+
+### How something is added
+
+A minor release may add an input, an output, a flag, a config key, a field, a code or an id. A patch release only fixes.
+
+- **A field is optional**, is described in the schema, and does not change `schemaVersion`.
+- **A message code** gets a row in the code table of [`output.md`](output.md#report-v2), and **an id** a row in its check's
+  page and in the table above.
+- **A new signal or rule arrives at `warn`, `info` or `off`**, never at `block`: an update does not fail a pull request
+  for something no release looked for before.
+- **Lists that can grow:** message codes, ids, fix kinds, setup kinds, reasons, outcomes, sources and tool names. A consumer
+  treats a value it does not know as unknown, not as an error. **Lists that cannot:** verdicts, message levels and
+  severities.
+- **The schemas are closed** (`additionalProperties: false`), so an older copy refuses a newer report. Validate a report
+  with the schema of the release that wrote it, or ignore the keys you do not know.
+- **A document written for a newer release may be refused by an older one.** That holds for a policy file, a task contract
+  and a fix task that use a newer key. Update Pharn Guard first. An app policy is the exception: its unknown keys are
+  skipped and named in one `POLICY_KEYS_UNKNOWN` message.
+
+Everything else needs a new major version. A schema that has to break gets a new file, such as `schema/report.v3.json`,
+and the old file stays in the repository.
+
+### What is not frozen
+
+- The layout and the wording of the pull request comment, the job summary, the CLI's text output and the logs, and the logo.
+- The text of a message, a `detail` and a `fix.hint`. Branch on codes and ids, never on text.
+- Which changes a signal finds. A false alarm that is fixed or a miss that is closed is a bug fix, listed in the changelog, so
+  the same change can get another verdict from a later release.
+- Run time, memory use and the numbers in [`PRECISION.md`](PRECISION.md).
+- The Node version the Action runs on (`runs.using`), which follows the versions GitHub supports.
+- The code: the bundles, and the `packages/*` modules, which are not published as a library.
+- What pharn.dev does with an upload or a request.
+
+### The old names at 1.0
+
+The recorded decision on the rename to `pharn-guard` (2026-12-15) says: "The old names stay accepted as aliases until
+1.0". No 0.x release drops one. At 1.0:
+
+| Old name | What happens |
+| --- | --- |
+| The commands `pharn-gate` and `pharn-ci` | 1.0.0 is the release that ends them, as the README, the CLI docs and the changelog have said since 0.14.0. Its npm package installs `pharn-guard` only, and its changelog lists both under **Removed** |
+| The npm packages `pharn-gate` (up to 0.14.0) and `pharn-ci` (up to 0.13.0) | Nothing changes: deprecated, still installable, no new version |
+| `tool.name` `pharn-gate` and `pharn-ci` | Still valid in Report v2 and in the upload's `meta.json`, because a schema value is never removed within a version |
+| The comment markers `<!-- pharn-gate -->` and `<!-- pharn-ci -->` | Still found, so an old comment is updated and not doubled. No release is stated for their end, so they stay until a changelog states one |
+| The input `fail-on-threshold` | Still read as `fail-on-verdict`, with its warning. No release is stated for its end, so it stays through 1.x |
+| The folder in `$RUNNER_TEMP/pharn-gate/report.json` | Stays. Read the `report-path` output, not the path |
+| `uses: pharn-dev/pharn-gate@…` and `uses: pharn-dev/pharn-ci@…` | Not covered: they work through GitHub's redirect for a renamed repository, which GitHub does not promise for actions. Use `pharn-dev/pharn-guard` |
+
+### How the contract is held
+
+`packages/core/test/contract.test.ts` and `packages/cli/test/contract-cli.test.ts` run in `ci`. They compare the tree with
+three committed records, which are edited by hand and never written by a test or a script:
+
+- `fixtures/release/contract-names.txt`: inputs, outputs, commands, flags, exit codes, config keys, message codes, ids and
+  default levels;
+- `fixtures/release/contract-schemas.txt`: every path of the six schemas, with what constrains it;
+- `fixtures/released-outputs/`: the reports and upload bundles of every released version, copied from its tag. Each still
+  validates against today's schemas, or the test names the difference and its reason.
+
+A line that is missing from the tree fails the test, and so does a schema change that is not allowed above. An added name or
+an optional field passes. The release PR adds its line (step 1 below).
+
 ## Cutting a release
 
 1. **Prepare a PR** titled `chore: release X.Y.Z`. The version bump edits exactly these files, and no other
@@ -88,6 +210,15 @@ that worked on the previous release. Before 1.0 the rules are:
      `fixtures/release/codes.txt`, under a `# vX.Y.Z` line, and never remove or reorder an earlier line.
      `packages/core/test/report-v2-compat.test.ts` fails when a listed code is no longer a `MessageCode`, no longer
      valid in a message `schema/report.v2.json` checks, or no longer has a row in the code table of `docs/output.md`.
+   - **Add the new names and fields to the contract's records.** Add what this release adds to
+     `fixtures/release/contract-names.txt` and `fixtures/release/contract-schemas.txt`
+     ([How the contract is held](#how-the-contract-is-held)). With an empty `[Unreleased]` section,
+     `packages/core/test/contract.test.ts` and `packages/cli/test/contract-cli.test.ts` print the lines that are missing.
+     Never delete a line; edit one only for a change the contract allows, such as a new value in a list that can grow, and
+     say so in the PR.
+   - **Only for 1.0.0: end the old commands.** Remove `pharn-gate` and `pharn-ci` from the `bin` of
+     `packages/cli/package.json` and `scripts/npm-package.mjs`, with the tests that run them
+     ([The old names at 1.0](#the-old-names-at-10)), and make the sections above say that the contract is in force.
    - Run `pnpm build` (the version is compiled into `packages/action/dist`) and commit the result.
    - **The app accepts the report (the app first).** pharn.dev's intake validates the fields it reads (pharn-app
      `docs/product/ACTION-APP-CONTRACT.md`, "What the intake validates"); a release whose report the deployed app
@@ -191,6 +322,9 @@ that worked on the previous release. Before 1.0 the rules are:
    (`git rev-list -n1 vX.Y.Z`) and the comment in all five. The docs-contract test accepts the previous release in a
    SHA pin only while the newest `CHANGELOG.md` heading is the package version, so the next release PR fails until
    this PR has merged.
+   The same PR copies the release's outputs from its tag into `fixtures/released-outputs/` (its README says how), or adds
+   the tag to the rows of `manifest.txt` whose blobs did not change. `contract.test.ts` accepts only the newest release
+   as missing there.
 
 ## Verify the release
 
