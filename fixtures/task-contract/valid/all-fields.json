@@ -1,0 +1,41 @@
+{
+  "schema": "task-contract.v1",
+  "task": {
+    "id": "a-B_9",
+    "sha256": "000000000000000000000000000000000000000000000000000000000000000f"
+  },
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "Zażółć: a <b> & \"quotes\".",
+      "tests": [
+        "pkg.mod::test_a[1-2]",
+        "only a name"
+      ]
+    },
+    {
+      "id": "AC2",
+      "text": "Shares a test.",
+      "tests": [
+        "only a name"
+      ]
+    },
+    {
+      "id": "AC3",
+      "text": "Has none.",
+      "tests": []
+    }
+  ],
+  "unassigned_tests": [
+    "src/b.test.ts::b"
+  ],
+  "tests_declared_by": "person",
+  "allowed_paths": [
+    "app/?id?/page.tsx",
+    "**/*.md",
+    "docs/a b.md"
+  ],
+  "protected_paths": [
+    "*"
+  ]
+}

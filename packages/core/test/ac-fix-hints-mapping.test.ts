@@ -55,7 +55,9 @@ const OPERATIONAL = ids(
     // The fix is to .gitattributes or the file's encoding, so the scan can read the text.
     "INJECTION_TEXT_UNSCANNED " +
     // CORE-786: the swap check's result note and its unusable report file; the fix is to read the tests, or the workflow.
-    "SWAP_CHECK_RESULT SWAP_REPORT_UNUSABLE",
+    "SWAP_CHECK_RESULT SWAP_REPORT_UNUSABLE " +
+    // CORE-473: a task contract that could not be read; the fix is to the description, the file or the job's permissions.
+    "TASK_CONTRACT_UNUSABLE TASK_CONTRACT_UNAVAILABLE",
 );
 
 /** The kind of every message code, from the SPEC's Data section. */

@@ -747,6 +747,30 @@
         },
         "truncated": { "type": "boolean" }
       }
+    },
+    "spec": {
+      "description": "The task contract the pull request was read for (since the release after 0.17.0; schema/task-contract.v1.json). Absent unless the Action's spec input or the CLI's --task-contract asked for one. source is where the contract in use came from: app (pharn.dev, by the task id a block names), description (the block in the pull request description) or file (the CLI's file); none when no contract is in use, and reason then says why: no-pull-request (the run is not for a pull request), no-block, description-unreadable, unusable (a TASK_CONTRACT_UNUSABLE message says what is wrong) or reference-only (only a task id, and no contract from pharn.dev). taskId is the task's id, the author's claim in a description; with source none it is the id of a reference, or null. app is what pharn.dev said about the id: found, unknown (no contract for it in this repository), not-asked (the job may not call it) or no-answer (nothing usable came back); absent when no usable block was read. counts holds the number of criteria, of distinct tests they name and of allowed and protected paths. signals is always empty: no check reads the contract yet. No criterion's text, no test id and no path of the contract is in the report. See docs/checks/spec.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "taskId", "signals"],
+      "properties": {
+        "source": { "enum": ["app", "description", "file", "none"] },
+        "taskId": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "reason": { "enum": ["no-pull-request", "no-block", "description-unreadable", "unusable", "reference-only"] },
+        "app": { "enum": ["found", "unknown", "not-asked", "no-answer"] },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["criteria", "tests", "allowedPaths", "protectedPaths"],
+          "properties": {
+            "criteria": { "type": "integer", "minimum": 0 },
+            "tests": { "type": "integer", "minimum": 0 },
+            "allowedPaths": { "type": "integer", "minimum": 0 },
+            "protectedPaths": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "signals": { "type": "array", "maxItems": 0 }
+      }
     }
   }
 }

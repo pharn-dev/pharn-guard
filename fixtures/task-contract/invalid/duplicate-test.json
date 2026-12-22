@@ -1,0 +1,24 @@
+{
+  "schema": "task-contract.v1",
+  "task": {
+    "id": "CORE-1234"
+  },
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "An expired token gives 401.",
+      "tests": [
+        "a",
+        "a"
+      ]
+    }
+  ],
+  "tests_declared_by": "agent",
+  "allowed_paths": [
+    "src/auth/**",
+    "src/auth.test.ts"
+  ],
+  "protected_paths": [
+    ".github/**"
+  ]
+}

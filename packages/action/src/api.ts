@@ -50,16 +50,17 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
     }
     return client;
   };
+  const fetchPull = async (pullNumber: number): Promise<PullRequest> => {
+    const { octokit, owner, repo } = connect();
+    return (await octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber })).data;
+  };
   // One `GET /pulls/{n}` per pull request for the client's life (one run): the PR-number target, the agent PR detection
   // and the accept label all read the same pull request. A failed read is not kept, so a later caller asks again.
   const pulls = new Map<number, Promise<PullRequest>>();
   const getPull = (pullNumber: number): Promise<PullRequest> => {
     let pending = pulls.get(pullNumber);
     if (pending === undefined) {
-      pending = (async () => {
-        const { octokit, owner, repo } = connect();
-        return (await octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber })).data;
-      })();
+      pending = fetchPull(pullNumber);
       pulls.set(pullNumber, pending);
       pending.catch(() => pulls.delete(pullNumber));
     }
@@ -84,6 +85,11 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
     async getPullRequestSignoff(pullNumber) {
       const data = await getPull(pullNumber);
       return { author: data.user, labels: data.labels, commits: data.commits };
+    },
+    async getPullRequestBody(pullNumber) {
+      // Takes a copy that is there, and leaves none: the accept label is judged later, and on a pull_request run it has to
+      // see the labels of that moment, not the ones from before the contract request.
+      return (await (pulls.get(pullNumber) ?? fetchPull(pullNumber))).body;
     },
     async listPullRequestCommits(pullNumber, page) {
       const { octokit, owner, repo } = connect();

@@ -1,0 +1,15 @@
+{
+  "schema": "task-contract.v1",
+  "task": {
+    "id": "CORE-1234"
+  },
+  "criteria": null,
+  "tests_declared_by": "agent",
+  "allowed_paths": [
+    "src/auth/**",
+    "src/auth.test.ts"
+  ],
+  "protected_paths": [
+    ".github/**"
+  ]
+}

@@ -2970,6 +2970,32 @@ head failed on the base. What that does not show, and what the check misses:
   tracked files) and its removal. On a large repository the worktree is the larger part; it is still far less than
   running the whole command twice.
 
+## Task contract
+
+With `spec: on` or `--task-contract`, Pharn Guard reads a [task contract](checks/spec.md) and names it in the report. What
+that does not do:
+
+- **Nothing is checked against it yet.** Its criteria are not compared with test results, nor its paths with the diff. The
+  verdict changes only by the warning about a contract that could not be read.
+- **The task id is the author's claim.** An author can leave out the id of the task that started on pharn.dev, invent one, or
+  name another task of the same repository whose contract is wider. `source: app` says the contract is pharn.dev's, not that
+  it belongs to this pull request. The report shows the id.
+- **The description can change at any time.** It is read once per run. An edit after the run is not seen until the next one,
+  and an edit starts no run unless the workflow lists `edited`.
+- **Some blocks a reviewer can see are refused.** Whether GitHub folds or hides a block depends on everything above it, and
+  Pharn Guard does not render Markdown. It lets a short list of things stand above a block
+  ([the list](checks/spec.md#the-block)) and refuses the rest: an indented nested `<details>`, `text</details>` on one line, a
+  code block with HTML or JSX in a list, a `<picture>` or `<video>` outside another element, or a `<table>` in backticks in
+  a paragraph that also holds a `|`. A block at the start of the
+  description is never refused for this.
+- **The scan is not GitHub's renderer.** It was compared with GitHub's Markdown API on generated descriptions, and every way
+  to hide a block that was found is a fixture. A way nobody found, or a later change of GitHub's renderer, could still let a
+  block through that a reviewer does not see. The report names the task id, and no check reads the contract yet.
+- **Letters that look alike are not told apart.** A path in `protected_paths` with a Cyrillic letter in it looks right and
+  matches nothing.
+- **Visible is not read.** A block is refused when it could be folded or hidden, not when it is long: a line of JSON can still
+  run past the edge of the page.
+
 ## Dependency safety
 
 Dependency safety (D01 to D05, `DEPENDENCY_*`) reads the manifests and lockfiles a change touches, at the merge base

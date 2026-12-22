@@ -164,6 +164,17 @@ function isReservedDefaultIgnorable(cp: number): boolean {
   );
 }
 
+/**
+ * Whether PI01 names this code point at all, whatever stands next to it: a named character, a tag character, a
+ * variation selector or a reserved default-ignorable. For text in which nothing invisible is allowed (the task
+ * contract); `scanInvisible` below allows some of them by context.
+ */
+export function isInvisibleCodePoint(cp: number): boolean {
+  return (
+    NAMES.has(cp) || (cp >= TAG_FIRST && cp <= TAG_LAST) || isVariationSelector(cp) || isReservedDefaultIgnorable(cp)
+  );
+}
+
 /** A base a lone U+FE00 to U+FE0D may follow: a listed standardized variation base or an ideograph. */
 function isStandardizedVariantBase(cp: number): boolean {
   return STANDARDIZED_VARIANT_BASES.some(([lo, hi]) => cp >= lo && cp <= hi) || test(IDEOGRAPHIC, cp);

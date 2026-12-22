@@ -60,6 +60,8 @@ bodies.
 `changes` object of [Report v2](output.md#changed-files); what such a number can and cannot be tied to is in
 [Changed lines](LIMITS.md#changed-lines)); it is left out of the uploaded copy when that is what makes the report fit
 the limit below.
+With `spec: on` it includes the [`spec` object](output.md#task-contract): the task contract's source, its task id and
+counts, never its text.
 Never file contents, the text of a diff, coverage files or logs, with one opt-in exception: the path patterns and owners
 of [CODEOWNERS](#codeowners-rules). With [`junit-paths`](checks/flaky-tests.md) the archive
 also holds `junit/results.xml`, a minimal JUnit document rebuilt from the parsed test cases (names, status, time, and

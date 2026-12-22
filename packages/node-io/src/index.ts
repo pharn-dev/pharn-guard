@@ -72,4 +72,5 @@ export {
   writeFileReplacing,
   writeSwapFiles,
 } from "./swapTree.js";
+export { readTaskContractFile } from "./taskContractFile.js";
 export { type ReadTestSourcesOptions, readTestSources } from "./testSources.js";

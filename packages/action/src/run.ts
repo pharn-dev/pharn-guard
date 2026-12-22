@@ -60,6 +60,7 @@ import { obtainPolicy } from "./policy-source.js";
 import { COMMIT_SHA, type PrNumberTarget, parsePrNumberInputs, resolvePrNumberTarget } from "./pr-number.js";
 import { lookupDependencies } from "./registry-lookup.js";
 import { resolveBase, runMeta } from "./run-meta.js";
+import { obtainTaskContract } from "./task-contract.js";
 import { runUpload } from "./upload.js";
 import { codeownersUpload } from "./upload-codeowners.js";
 import { parseUploadInput } from "./upload-input.js";
@@ -114,6 +115,12 @@ export interface GitHubApi {
    * apply, and in PR-number mode for the agent PR detection.
    */
   getPullRequestSignoff(pullNumber: number): Promise<{ author: unknown; labels: unknown; commits: unknown }>;
+  /**
+   * Read-only: a pull request's description as GitHub returned it (null when empty). Untrusted, and written by the pull
+   * request's author: only the task contract reads it, and only with the `spec` input on. Optional in the type only, like
+   * `removeLabel`: without it the description counts as unreadable.
+   */
+  getPullRequestBody?(pullNumber: number): Promise<unknown>;
   /**
    * Read-only: one page (100 commits, oldest first) of a pull request's commits, and whether another page follows.
    * Untrusted: the agent PR detection checks their shape and reads only logins and commit messages, in memory.
@@ -347,6 +354,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   const uploadChoice = parseUploadInput(input("upload"));
   // The workflow's alone (never .pharn/ci.yml or an org policy): it widens what leaves the job.
   const uploadCodeowners = parseBool(input("upload-codeowners"), "upload-codeowners") ?? false;
+  // The workflow's alone too: it adds a read of the pull request and a request to pharn.dev.
+  const readSpec = parseBool(input("spec"), "spec") ?? false;
   // The JUnit paths are the workflow's alone (never .pharn/ci.yml); a bad pattern fails here, before anything is read.
   const junitPatterns = splitPatternList(input("junit-paths"));
   for (const pattern of junitPatterns) parseExcludePattern(pattern, "junit-paths");
@@ -519,6 +528,18 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     );
   }
 
+  // Only a pull_request event with its payload, or a pr-number target, is a pull request run (not pull_request_target,
+  // push or merge_group): the task contract, the incidents and the accept label are read for no other.
+  const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
+  // The task contract (`spec: on`), from the description and pharn.dev; never a file of the repository.
+  const taskContract = readSpec
+    ? await obtainTaskContract(deps, {
+        pullNumber: pullRequestNumber,
+        policy: policyChoice.kind,
+        origin: appOrigin,
+      })
+    : undefined;
+
   const checkInput: CheckInput = {
     version: VERSION,
     coverage,
@@ -551,6 +572,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     // Only the app's own answer carries a quarantine list; a pull request has no way to add one.
     quarantine,
     swapCheck,
+    taskContract,
     dependencySettings,
     dependencyLookups,
   };
@@ -565,21 +587,18 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   const meta = runMetaBase === undefined || mergeBase === null ? runMetaBase : { ...runMetaBase, mergeBase };
   // The incidents the pull request names (`meta.fixes`, L3.1): read from the facts the agent PR detection gathered, its
   // commits' `Pharn-Incident:` trailers and its `pharn/incident-<id>` labels, and only on a pull request run as
-  // the accept label defines one below (a `pull_request` event with its payload, or a pr-number target). A push, a
+  // `pullRequestNumber` defines one above. A push, a
   // merge_group or a pull_request_target run records none, even when a commit carries the trailer. The ids reach
   // `report.json` and the upload's `meta.json` only: nothing here logs them, and the comment and summary never render them.
   // The same ids are check()'s `fixes`: rule P15 judges the pull request as a fix only when the report names an incident.
-  const fixesPr = (deps.context.eventName === "pull_request" && pr) || target !== undefined;
-  const fixes = fixesPr ? incidentIdsOf(agentPrFacts.pr) : [];
+  const fixes = pullRequestNumber === undefined ? [] : incidentIdsOf(agentPrFacts.pr);
   const checked = withFixesMeta(check({ ...checkInput, meta, fixes }), fixes);
   // The backstop of the escape path: the first read of the parser sits outside the `try` of its parse, so a load failure
   // normally throws out of check() by itself. Wherever that read ends up, a failed load must fail the step before
   // anything is written, never be refused by the test index as an ordinary parser throw (docs/THREAT-MODEL.md, G1).
   const parserFailure = deps.parserLoadFailure?.();
   if (parserFailure !== undefined) throw new Error(parserFailure);
-  // The accept label is the Action's alone: check() and the CLI never see it. Only a pull_request event with its
-  // payload, or a pr-number target, is a pull request run (not pull_request_target, push or merge_group).
-  const signoffNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
+  // The accept label is the Action's alone: check() and the CLI never see it.
   // An app policy's accept label replaces the input's when it passes the same check; otherwise the input's applies,
   // with one fixed warning that never names the value.
   let label = acceptLabel.label;
@@ -595,7 +614,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize"
       ? { at: pr.updated_at, labels: pr.labels }
       : undefined;
-  const labelled = await applyAcceptLabel(deps, checked, label, { pullNumber: signoffNumber, push });
+  const labelled = await applyAcceptLabel(deps, checked, label, { pullNumber: pullRequestNumber, push });
   // The agent PR detection ran inside check() (see the facts above): its agent fields are already in `meta`.
   let report = labelled;
   // The upload is the last thing that reads the report before it is rendered and written: its outcome is part of it.

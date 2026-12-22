@@ -26,7 +26,8 @@ policy from pharn.dev and uploads the redacted report there (rule 5).
   test file, at the merge base and `HEAD`); bundled into their dists.
 - `schema/` — JSON Schemas: `report.v2.json` (the report the tools write; `report.v1.json` is the earlier version),
   `policy.v1.json` (the org policy), `upload-meta.v1.json` (the upload's `meta.json`) and `fix-task.v1.json` (the fix
-  task pharn-app and pharn-loop write and pharn-loop reads; `docs/fix-task.md`). **Source of truth for all output.**
+  task pharn-app and pharn-loop write and pharn-loop reads; `docs/fix-task.md`) and `task-contract.v1.json` (the task
+  contract `spec: on` and `--task-contract` read; `docs/checks/spec.md`). **Source of truth for all output.**
 - `fixtures/` — hand-written lcov files, diffs and golden outputs used by tests.
 - `action.yml` — Action metadata; runs `packages/action/dist/index.js`.
 
@@ -54,7 +55,9 @@ policy from pharn.dev and uploads the redacted report there (rule 5).
    redacted `report.json` and `meta.json` to the signed URL the app returns, and `POST /api/v1/runs` (SECURITY.md, Data
    handling); `upload: never` makes none of them. Only with `upload-codeowners: true`, and only from a push run of the
    default branch, `meta.json` also holds the path patterns and owners of CODEOWNERS, never its other text (THREAT-MODEL
-   row D10). With the `dependencies` mode `lookup` (the input, `.pharn/ci.yml`
+   row D10). Only with `spec: on`, under the same `policy` values and token as the policy GET, and only when the pull
+   request description holds a usable task contract block, the action sends one `GET /api/v1/task-contract` with the token,
+   the repository name and the block's task id, and nothing else of the block (THREAT-MODEL row D11). With the `dependencies` mode `lookup` (the input, `.pharn/ci.yml`
    `dependencies.lookup: true`, or an org policy), the action also sends one `GET` per added unscoped package to
    `registry.npmjs.org/<name>`, `api.npmjs.org/downloads/point/last-week/<name>` or `pypi.org/pypi/<name>/json`: the
    package name in the path and nothing else (no token, no repository name); `auto` and `never` make none (SECURITY.md,

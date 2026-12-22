@@ -92,6 +92,8 @@ import { detectTI16 } from "./signals/ti16.js";
 import { detectTI17 } from "./signals/ti17.js";
 import { parseTsPathAliases } from "./signals/tsPathAliases.js";
 import { splitVendoredFiles } from "./signals/vendoredFiles.js";
+import { reportSpec, specMessages } from "./spec/report.js";
+import type { TaskContractInput } from "./spec/types.js";
 import { type SwapCheckInput, swapCheckMessages } from "./swap/messages.js";
 import { deletedTestFiles } from "./testFiles.js";
 import { type PythonTestIndex, pythonTestSourceFiles } from "./testIndex/pythonSides.js";
@@ -439,6 +441,12 @@ export interface CheckInput {
    * adds nothing and the report is the one it was.
    */
   swapCheck?: SwapCheckInput | undefined;
+  /**
+   * The task contract the Action (input `spec`) or the CLI (`--task-contract`) read for this change, or why there is
+   * none. It fills the report's `spec` and can add one `TASK_CONTRACT_UNUSABLE` or `TASK_CONTRACT_UNAVAILABLE` warning; no
+   * check reads the contract itself yet. Absent (nobody asked) adds nothing and the report is the one it was.
+   */
+  taskContract?: TaskContractInput | undefined;
   /**
    * The layers of the dependency safety settings (the `dependencies` input, `.pharn/ci.yml` and the org policy; see
    * `resolveDependencySettings`). Absent means the defaults: mode `auto`.
@@ -1049,6 +1057,8 @@ export function check(input: CheckInput): Report {
     flakyMessages: junit?.messages,
     swapCheck: input.swapCheck !== undefined && "check" in input.swapCheck ? input.swapCheck.check : undefined,
     swapMessages: input.swapCheck === undefined ? undefined : swapCheckMessages(input.swapCheck),
+    spec: input.taskContract === undefined ? undefined : reportSpec(input.taskContract),
+    specMessages: input.taskContract === undefined ? undefined : specMessages(input.taskContract),
   };
 
   // The unavailable diff first: DIFF_UNAVAILABLE is the reason that fails closed under test-integrity block, and a

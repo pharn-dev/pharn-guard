@@ -1,0 +1,10 @@
+{
+  "schema": "task-contract.v1",
+  "task": {
+    "id": "tsk_8f2c1a"
+  },
+  "criteria": [],
+  "protected_paths": [
+    ".github/**"
+  ]
+}

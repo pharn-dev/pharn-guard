@@ -36,7 +36,7 @@ pharn-guard check [--coverage <file|glob>]... [--coverage-format lcov|cobertura|
                [--test-integrity block|warn|off] [--dependencies auto|lookup|never]
                [--dependency-allowed-host <host>]... [--policy-file <path>] [--agent-pr]
                [--no-policy] [--junit <file|glob>]... [--quarantine-file <path>] [--swap-report <path>]
-               [-h|--help] [-v|--version]
+               [--task-contract <path>] [-h|--help] [-v|--version]
 pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
                [--swap-check --swap-base <ref> --swap-report <path> [--swap-head-junit <glob>]... [--swap-timeout <s>]]
                -- <command> [args...]
@@ -125,5 +125,9 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   into the report's `swapCheck`; an empty path exits `2`, as in `pharn-guard test`, and a file that cannot be used is a
   `SWAP_REPORT_UNUSABLE` warning, not an exit `2`. `proof` is evidence, not a pass ([`docs/LIMITS.md`](LIMITS.md),
   Swap check).
+- `--task-contract <path>` names a file that holds a whole [task contract](checks/spec.md) as JSON, relative to where you run
+  the CLI. The report's `spec` then says `file` and the task id; nothing is checked against the contract yet. An empty path
+  exits `2`; a file that cannot be used, or that only names a task on pharn.dev (the CLI makes no network call), is a warning,
+  not an exit `2`. The CLI never looks for a contract by itself.
 - `--format json` prints only the report to stdout, for agents and scripts.
 - Exit codes: `0` pass or warn, `1` fail, `2` usage or runtime error.
