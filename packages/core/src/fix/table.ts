@@ -403,7 +403,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   TASK_CONTRACT_APPROVAL_IGNORED: {
     kind: "request-review",
-    hint: "Ask a reviewer who is not the author to apply `pharn/contract-approved`; the author's own label and a bot's do not count (docs/checks/spec.md).",
+    hint: "Ask a reviewer who is not the author to read the contract, remove `pharn/contract-approved` first and then apply it again; the author's own label and a bot's do not count (docs/checks/spec.md).",
   },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",

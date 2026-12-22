@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { MESSAGE_FIXES } from "../src/fix/table.js";
 import { decideContractApproval, needsDescriptionHistory, sameContract } from "../src/spec/approval.js";
 import { readDescriptionContract } from "../src/spec/block.js";
 import { parseTaskContract } from "../src/spec/parse.js";
@@ -70,6 +72,23 @@ describe("who applied the label", () => {
       });
     });
     expect(decide(own)).toEqual({ state: "not-counted" });
+  });
+
+  // GitHub records no `labeled` event for a label that is already there, so applying it alone would change nothing.
+  it("a reviewer who removes the author's label and applies it again approves, as the hint and the docs say", () => {
+    const value = changed("stands", ({ events }) => {
+      events[2] = labelled({ actor: { login: "octo-author", type: "User" } });
+    });
+    expect(decide(value)).toEqual({ state: "not-counted" });
+    value.events.push(labelled({ event: "unlabeled", created_at: at(12) }));
+    expect(decide(value)).toBeUndefined();
+    value.events.push(labelled({ created_at: at(13) }));
+    expect(decide(value)).toEqual(STANDS);
+    expect(MESSAGE_FIXES.TASK_CONTRACT_APPROVAL_IGNORED.hint).toContain(
+      "remove `pharn/contract-approved` first and then apply it again",
+    );
+    const docs = readFileSync(new URL("../../../docs/checks/spec.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+    expect(docs).toContain("a reviewer removes the label first and then applies it again");
   });
 
   it("a label that is gone says nothing: the author's, a bot's, or a reviewer's that a reviewer removed", () => {

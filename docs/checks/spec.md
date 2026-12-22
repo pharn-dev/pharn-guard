@@ -130,8 +130,9 @@ label once in the repository. The name is fixed: no setting changes it, and `acc
 a contract never signs off test-integrity findings.
 
 **Who counts.** A user account that is not the pull request's author. The author's own label and a bot's do not count
-(`TASK_CONTRACT_APPROVAL_IGNORED`, a note). Pharn Guard reads the pull request's labeling events, not whether the label is there
-now: neither the author nor a bot can end a reviewer's approval by removing the label.
+(`TASK_CONTRACT_APPROVAL_IGNORED`, a note). When one of them applied it, a reviewer removes the label first and then applies it
+again: GitHub records no event when a label that is already there is applied. Pharn Guard reads the pull request's labeling
+events, not whether the label is there now: neither the author nor a bot can end a reviewer's approval by removing the label.
 
 **What ends it.** A reviewer who removes the label. A push does not: the approval is of the contract, not of the code. An edit of
 the description does not either, as long as the contract stays the same: the same task id, criteria (ids, texts and
