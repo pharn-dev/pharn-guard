@@ -81,11 +81,13 @@ export { selectPythonSourcePaths } from "./signals/pythonSourceFiles.js";
 export { modifiedTestSourcePaths, pythonNotFoundStopsComparison } from "./signals/testPairs.js";
 export { diffHasJsTsTestFile } from "./signals/tsPathAliases.js";
 export { SOURCE_COPY_LIMITS, selectSourceCopyPaths } from "./sourceCopies.js";
-export { readDescriptionContract } from "./spec/block.js";
+export { decideContractApproval, needsDescriptionHistory } from "./spec/approval.js";
+export { type DescriptionContract, readDescriptionContract } from "./spec/block.js";
 export { parseTaskContract } from "./spec/parse.js";
 export { policyReadsContract } from "./spec/policy.js";
 export { selectTodoSourcePaths } from "./spec/todo.js";
 export {
+  type ContractApproval,
   TASK_CONTRACT_MAX_BYTES,
   type TaskContract,
   type TaskContractAppAnswer,
