@@ -3039,7 +3039,8 @@ that does not do:
   When the file breaks off, or a cap leaves it out (committed files are read last), its failures are not seen and the check can
   pass; only the comment's note about committed files says so. Write the results to a path git ignores.
 - **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
-  then nothing blocks, also when the org policy sets SC02 to `block`, unless a reviewer had approved the contract that is gone. The same holds when pharn.dev does not answer the
+  then nothing blocks, also when the org policy sets SC02 to `block`, unless a reviewer had approved the contract that is gone. Policy rule P16 at `block` closes this for an
+  agent pull request ([What P16 misses](#what-p16-misses)). SC02 blocks nothing either when pharn.dev does not answer the
   request, and on an event other than `pull_request` and a `pr-number` run (a workflow changed to `on: push`, say). The report
   says that no contract, or the author's own one, was used.
 - **Tests of another job are `missing`.** Only the JUnit files of this job's workspace are read. Bring the other job's files in as
