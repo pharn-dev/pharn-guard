@@ -30,7 +30,7 @@ describe("the typescript5 dependency and the dists", () => {
   // dists carry it under the size limit; only the title changed.
   it("AC-14: core depends on typescript5 at npm:typescript@5.9.3 and both dists carry the parser within the size limit", () => {
     expect(manifest("packages/core/package.json").dependencies?.typescript5).toBe("npm:typescript@5.9.3");
-    expect(manifest("package.json").devDependencies?.typescript).toBe("~7.0.2");
+    expect(manifest("package.json").devDependencies?.typescript).toBe("~7.1.2");
 
     expectParser(
       "the committed packages/action/dist/index.js",
