@@ -377,7 +377,8 @@ diff is not exempt. Only paths are read, so an exempt `package.json` may change 
 **What fails.** Everything else is one violation with no path, and it says why: no block, a block that cannot be used, or only a task
 id for which pharn.dev gave no contract. It fails closed too when the description cannot be read (the job needs
 `pull-requests: read`) and on `pull_request_target`, which reads none. While pharn.dev does not answer, a whole block passes
-and a block with only an id does not. At `block`, the `TASK_CONTRACT_UNUSABLE` message about a broken block is an error as well. A
+and a block with only an id does not. Under a `file:` policy, or without an OIDC token, pharn.dev is not asked, so a block with
+only an id never passes. At `block`, the `TASK_CONTRACT_UNUSABLE` message about a broken block is an error as well. A
 `push` or `merge_group` run has no pull request, so P16 does not run there. The accept label does not lift it.
 
 **It turns the read on.** At any level but `off` the Action reads the contract of every pull request, a person's too, whatever the

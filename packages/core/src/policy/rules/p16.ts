@@ -65,8 +65,9 @@ function reasonWords(contract: Extract<TaskContractInput, { source: "none" }> | 
         ? "the file the caller named cannot be used"
         : "the block in its description cannot be used";
     case "reference-only":
-      return contract.app === undefined
-        ? "the file names only a task id, and the CLI asks nobody"
+      if (contract.app === undefined) return "the file names only a task id, and the CLI asks nobody";
+      return contract.app === "not-asked"
+        ? "its description names only a task id, and this run could not ask pharn.dev for its contract"
         : "its description names only a task id, and pharn.dev gave no contract for it";
     case "description-unreadable":
       return "its description could not be read";

@@ -36,11 +36,16 @@ describe("P16: what violates it", () => {
       none({ reason: "unusable", from: "file", problem: { reason: "not-found" } }),
       "the file the caller named cannot be used",
     ],
-    ...(["unknown", "not-asked", "no-answer"] as const).map((app): [string, TaskContractInput, string] => [
+    ...(["unknown", "no-answer"] as const).map((app): [string, TaskContractInput, string] => [
       `only an id, pharn.dev: ${app}`,
       none({ reason: "reference-only", taskId: TASK, app }),
       "its description names only a task id, and pharn.dev gave no contract for it",
     ]),
+    [
+      "only an id, pharn.dev: not-asked",
+      none({ reason: "reference-only", taskId: TASK, app: "not-asked" }),
+      "its description names only a task id, and this run could not ask pharn.dev for its contract",
+    ],
     [
       "a file with only an id",
       none({ reason: "reference-only", taskId: TASK }),
