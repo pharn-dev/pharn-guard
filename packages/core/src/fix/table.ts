@@ -42,7 +42,7 @@ export interface FixHint {
 
 /**
  * Every signal id core produces: TI01 to TI17 (from the registry), the P ids with a rule file (there is no P12), SI01 to SI04, PI01 to PI05
- * D01 to D05 and SC02. TI15 and SI04 are not emitted since CORE-144; their entries stay because their message codes stay.
+ * D01 to D05, SC02 and SC03. TI15 and SI04 are not emitted since CORE-144; their entries stay because their message codes stay.
  */
 export type FixSignalId =
   | TestIntegritySignalId
@@ -74,7 +74,8 @@ export type FixSignalId =
   | "D03"
   | "D04"
   | "D05"
-  | "SC02";
+  | "SC02"
+  | "SC03";
 
 const REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses an AI agent before merging.";
 
@@ -169,6 +170,10 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   SC02: {
     kind: "add-test",
     hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count.",
+  },
+  SC03: {
+    kind: "split-pr",
+    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files do not count.",
   },
 };
 
@@ -386,6 +391,19 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   TASK_CONTRACT_TESTS_NOT_CHECKED: {
     kind: "none",
     hint: "Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md).",
+  },
+  TASK_CONTRACT_SC03: S.SC03,
+  TASK_CONTRACT_SCOPE_NOT_CHECKED: {
+    kind: "none",
+    hint: "Name the paths the change may and must not touch in the contract (`allowed_paths`, `protected_paths`), and check out the full history (`fetch-depth: 0`) for the diff (docs/checks/spec.md).",
+  },
+  TASK_CONTRACT_APPROVAL_UNUSABLE: {
+    kind: "request-review",
+    hint: "Ask a reviewer who is not the author to read the contract and apply `pharn/contract-approved` again (remove it first when it is there), or only to remove it (docs/checks/spec.md).",
+  },
+  TASK_CONTRACT_APPROVAL_IGNORED: {
+    kind: "request-review",
+    hint: "Ask a reviewer who is not the author to apply `pharn/contract-approved`; the author's own label and a bot's do not count (docs/checks/spec.md).",
   },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",

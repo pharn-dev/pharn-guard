@@ -93,8 +93,9 @@ import { detectTI16 } from "./signals/ti16.js";
 import { detectTI17 } from "./signals/ti17.js";
 import { parseTsPathAliases } from "./signals/tsPathAliases.js";
 import { splitVendoredFiles } from "./signals/vendoredFiles.js";
-import { policyReadsContract, specSettingsOf } from "./spec/policy.js";
-import { noContractGivenMessage, specReport } from "./spec/report.js";
+import { policyAsksFor, specSettingsOf } from "./spec/policy.js";
+import { noContractGivenMessages, specReport } from "./spec/report.js";
+import { checkContractScope } from "./spec/scope.js";
 import { checkContractTests } from "./spec/tests.js";
 import { todoTestIds } from "./spec/todo.js";
 import type { TaskContractInput } from "./spec/types.js";
@@ -456,7 +457,8 @@ export interface CheckInput {
    * The task contract the Action (input `spec`) or the CLI (`--task-contract`) read for this change, or why there is
    * none. It fills the report's `spec`. A contract that could not be read adds `TASK_CONTRACT_UNUSABLE` or
    * `TASK_CONTRACT_UNAVAILABLE`; the tests its criteria name are looked up in `junit` (SC02, `TASK_CONTRACT_SC02`), or
-   * `TASK_CONTRACT_TESTS_NOT_CHECKED` says why not. Absent (nobody asked) adds nothing and the report is the one it was.
+   * `TASK_CONTRACT_TESTS_NOT_CHECKED` says why not; the changed paths are compared with its lists (SC03,
+   * `TASK_CONTRACT_SC03`), or `TASK_CONTRACT_SCOPE_NOT_CHECKED` says why not. Absent (nobody asked) adds nothing and the report is the one it was.
    */
   taskContract?: TaskContractInput | undefined;
   /**
@@ -866,7 +868,7 @@ export function check(input: CheckInput): Report {
   // The prompt-injection scan reads the added lines of the diff (any mode, with or without a policy); the org policy can
   // add exemptions and phrases and change severities, a policy file only tighten.
   const injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase);
-  // The level of the check against the task contract (SC02); a policy file can only raise it.
+  // The levels of the checks against the task contract (SC02, SC03); a policy file can only raise them.
   const specSettings = specSettingsOf(input.policy, input.policyFileBase);
   const injection =
     parsedDiff === null
@@ -986,20 +988,25 @@ export function check(input: CheckInput): Report {
   // The JUnit results ride on every report path; the org policy can turn its quarantine list off.
   const quarantineOn = input.policy?.document?.flaky?.quarantine !== false;
   const quarantine = quarantineOn ? input.quarantine : undefined;
-  // SC02: every test a criterion of the task contract names must be in the JUnit results and have passed.
-  const contractTests =
+  // SC02: every test a criterion of the task contract names must be in the JUnit results and have passed. SC03: every
+  // changed path must be inside the contract's scope; it reads the whole diff, vendored files and exclusions included.
+  const contractFound =
     input.taskContract === undefined || input.taskContract.source === "none"
       ? undefined
-      : checkContractTests(
-          input.taskContract.contract,
-          input.junit,
-          quarantine,
-          trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
-          (ids) => (specSettings.severity === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources)),
-        );
+      : {
+          tests: checkContractTests(
+            input.taskContract.contract,
+            input.junit,
+            quarantine,
+            trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
+            (ids) =>
+              specSettings.severity.SC02 === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources),
+          ),
+          scope: checkContractScope(input.taskContract.contract, parsedDiff),
+        };
   const spec =
-    input.taskContract === undefined ? undefined : specReport(input.taskContract, contractTests, specSettings);
-  const specMessages = spec?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : undefined);
+    input.taskContract === undefined ? undefined : specReport(input.taskContract, contractFound, specSettings);
+  const specMessages = spec?.messages ?? noContractGivenMessages(policyAsksFor(input.policy));
   const junit =
     input.junit === undefined ? null : junitReport(input.junit, quarantine, spec?.spec.testResults?.checked === true);
   // Dependency safety (A13) needs the diff and the sources; mode never computes nothing.

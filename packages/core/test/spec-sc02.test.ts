@@ -18,8 +18,9 @@ describe("the result of a named test", () => {
       source: "description",
       taskId: "T-1",
       app: "unknown",
-      counts: { criteria: 2, tests: 2, allowedPaths: 0, protectedPaths: 0 },
+      counts: { criteria: 2, tests: 2, allowedPaths: 1, protectedPaths: 0 },
       testResults: { checked: true, passed: 2, notPassed: 0 },
+      scope: { checked: true, paths: 1, outside: 0, protected: 0 },
       signals: [],
     });
     expect(specCodes(report)).toEqual([]);

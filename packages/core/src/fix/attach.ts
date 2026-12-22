@@ -40,11 +40,11 @@ interface Finding {
   fix?: FixHint;
 }
 
-/** The finding of a check against the task contract with its entry's `fix`; it names no path, so there is no target. */
+/** The finding of a check against the task contract with its entry's `fix`. SC03 names a path; SC02 does not, so it has no target. */
 function withSpecFix(signal: ReportSpecSignal): ReportSpecSignal {
   const { fix: _old, ...rest } = signal;
   const { kind, hint } = SIGNAL_FIXES[signal.id];
-  return { ...rest, fix: { kind, hint } };
+  return { ...rest, fix: { kind, ...(signal.id === "SC03" ? { target: signal.path } : {}), hint } } as ReportSpecSignal;
 }
 
 /** The finding with `fix: { kind, target?, hint }` from its signal id's entry; an id with no entry gets no `fix`. */
