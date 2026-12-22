@@ -70,8 +70,9 @@ code. Pharn Guard never makes it a required check, and no input, `.pharn/ci.yml`
 - **What GitHub requires before a merge is your repository's setting.** You can require another reviewer's check or
   approval, and a model can then hold back a merge. That is the reviewer's result, not Pharn Guard's.
 - **What a reviewer changes is part of the pull request.** A suggestion you commit is measured like any other change, and a
-  commit by a bot or a known agent can make the pull request an [agent PR](output.md#agent-prs). A
-  [task contract](checks/spec.md) in the description is read as it stands, whoever edited it.
+  commit by a bot or a known agent can make the pull request an [agent PR](output.md#agent-prs). When a run reads the
+  [task contract](checks/spec.md) (off by default) and pharn.dev gives none for the task, the one in the description is
+  read as it stands, whoever edited it.
 - **A person's sign-off does change the outcome.** A reviewer who is not the author can lower test-integrity blocks with the
   [accept label](action.md#accept-label), or [approve a task contract](checks/spec.md#a-reviewers-approval) so that an org
   policy's `block` applies to it. A bot's label counts for neither. Pharn Guard sees an account, not who is behind it: a
