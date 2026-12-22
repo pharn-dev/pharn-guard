@@ -175,7 +175,9 @@ describe("fixtures/spec-corpus", () => {
       expect(allowed, `${name}: the standing list`).toEqual(expect.arrayContaining([...STANDING_LIST]));
       const own = allowed.filter((glob) => !STANDING_LIST.some((standing) => standing === glob));
       expect(own.length, `${name}: paths of its own`).toBeGreaterThan(0);
-      const tooWide = /^(?:\*.*|packages\/\*.*|packages\/[^/]+\/\*.*)$/;
+      // `packages/<name>/*` names the files directly in a package's folder (`*` never crosses a `/`), which is not wider
+      // than `packages/<name>/src/**`; a globstar at that level is.
+      const tooWide = /^(?:\*.*|packages\/\*.*|packages\/[^/]+\/\*\*.*)$/;
       expect(
         own.filter((glob) => tooWide.test(glob)),
         `${name}: too wide`,
