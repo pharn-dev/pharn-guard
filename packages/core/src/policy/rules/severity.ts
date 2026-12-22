@@ -128,7 +128,11 @@ export function resolveKeyedSeverity(
       headFeatureValue !== undefined && RANK[headFeatureValue] < RANK[fallback]
         ? [{ setting: featureSetting, reason: "looser" }]
         : [];
-    return { severity: severity === "off" ? null : severity, ignored, lowered: ruleValue !== undefined && ruleLowered(policy, id, fallback) };
+    return {
+      severity: severity === "off" ? null : severity,
+      ignored,
+      lowered: ruleValue !== undefined && ruleLowered(policy, id, fallback),
+    };
   }
   return none;
 }

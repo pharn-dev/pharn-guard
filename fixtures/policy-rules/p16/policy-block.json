@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "agents": {
+    "task_contract": "block",
+    "task_contract_exempt": ["docs/**", "**/package.json", "pnpm-lock.yaml"]
+  }
+}
