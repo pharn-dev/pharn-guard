@@ -1884,7 +1884,8 @@ findings. It is the Action's alone; the CLI never honours it.
   `TEST_INTEGRITY_ACCEPT_IGNORED`.
 - **No permission check on the applier.** Any user account that can label the pull request and is not the author counts,
   whether or not it may approve or merge. A bot never counts, so a team that labels through an app has no sign-off by
-  that route, and a user acting through an app's token is read as the app.
+  that route, and a user acting through an app's token is read as the app. Nor can Pharn Guard tell who is behind an
+  account: a model that works through a person's account counts as that person.
 - **Pull request runs only.** A `merge_group` or `push` run, and `pull_request_target`, never ask, so a block there
   stays a block even for a pull request that carries the label.
 - **Only the newest event decides.** An earlier sign-off by another reviewer does not count once the author or a bot has
