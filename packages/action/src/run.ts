@@ -543,7 +543,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   // push or merge_group): the task contract, the incidents and the accept label are read for no other.
   const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
   // The task contract, from the description and pharn.dev; never a file of the repository. Read with `spec: on`, or when
-  // the org policy asks for SC02 or SC03: a pull request can edit the workflow, so the input cannot switch a policy's check off.
+  // the org policy asks for SC02 or SC03 or sets P16: a pull request can edit the workflow, so the input cannot switch a
+  // policy's check off.
   const taskContract =
     readSpec || policyReadsContract(appliedPolicy)
       ? await obtainTaskContract(deps, {

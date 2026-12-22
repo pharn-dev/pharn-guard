@@ -442,7 +442,7 @@
       }
     },
     "spec": {
-      "description": "Task contract check settings (docs/checks/spec.md). A contract is read only when the workflow's spec input is on, the CLI names a file, or signals here asks for it.",
+      "description": "Task contract check settings (docs/checks/spec.md). A contract is read only when the workflow's spec input is on, the CLI names a file, signals here asks for it, or rule P16 is set (agents.task_contract or policy.rules.P16).",
       "type": "object",
       "additionalProperties": false,
       "properties": {

@@ -458,7 +458,9 @@ export interface CheckInput {
    * none. It fills the report's `spec`. A contract that could not be read adds `TASK_CONTRACT_UNUSABLE` or
    * `TASK_CONTRACT_UNAVAILABLE`; the tests its criteria name are looked up in `junit` (SC02, `TASK_CONTRACT_SC02`), or
    * `TASK_CONTRACT_TESTS_NOT_CHECKED` says why not; the changed paths are compared with its lists (SC03,
-   * `TASK_CONTRACT_SC03`), or `TASK_CONTRACT_SCOPE_NOT_CHECKED` says why not. Absent (nobody asked) adds nothing and the report is the one it was.
+   * `TASK_CONTRACT_SC03`), or `TASK_CONTRACT_SCOPE_NOT_CHECKED` says why not. Org-policy
+   * rule P16 reads whether a contract is in use. Absent (nobody asked) adds nothing and the report is the one it was,
+   * but for P16.
    */
   taskContract?: TaskContractInput | undefined;
   /**
@@ -1006,8 +1008,13 @@ export function check(input: CheckInput): Report {
           ),
           scope: checkContractScope(input.taskContract.contract, parsedDiff),
         };
+  // Read from P16's own violation, so the two can never disagree: a person's pull request and an exempt change have none.
+  const contractRequired =
+    policyEvaluation?.violations.some((violation) => violation.id === "P16" && violation.severity === "block") === true;
   const spec =
-    input.taskContract === undefined ? undefined : specReport(input.taskContract, contractFound, specSettings);
+    input.taskContract === undefined
+      ? undefined
+      : specReport(input.taskContract, contractFound, specSettings, contractRequired);
   const specMessages = spec?.messages ?? noContractGivenMessages(policyAsksFor(input.policy));
   const junit =
     input.junit === undefined ? null : junitReport(input.junit, quarantine, spec?.spec.testResults?.checked === true);
