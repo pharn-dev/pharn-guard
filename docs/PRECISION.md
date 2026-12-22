@@ -1385,7 +1385,9 @@ rate rule, so its Decision column does not decide here. Every signal is in
   contract, a diff or a test result. Each comes from a contract that was too narrow or no longer matched the work.
 - **All ten false SC02 signals are tests renamed, moved or split after the pull request was opened:** seven tests in four
   pull requests. The criterion was still proved by a passing test each time. SC02 compares ids exactly, so a contract
-  fixed at the opening goes stale with the first rename. It found no lost test here.
+  fixed at the opening goes stale with the first rename. It found no lost test here. The contract of #463 leaves out one
+  more test that was renamed before the merge; had it named that test, SC02 would have given a false signal in 5 of 24 pull
+  requests (20.8 %).
 - **Most false SC03 signals are companions of the change that the list did not name:** a comment, a help text, a README, an
   export, a new module. The other eight are paths first touched after the opening, seven of them in #465 for fixes its
   reviews asked for. #465 alone gives 10 of the 23 signals.
