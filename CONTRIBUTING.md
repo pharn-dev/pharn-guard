@@ -142,7 +142,7 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
   inputs, and when `CONFIG_CHANGED_IN_DIFF` drops to a note.
 - `packages/core/src/acceptLabel.ts` and `packages/action/src/accept-label.ts`: who can accept test-integrity blocks
   with the label.
-- `packages/action/src/agent-pr.ts`: which pull requests count as agent PRs for the agent policy rules.
+- `packages/core/src/agents.ts` and `packages/action/src/agent-pr.ts`: which pull requests count as agent PRs for the agent policy rules.
 - `packages/core/src/policy/**`: the org policy, its rules (P01 to P16), their severities, and how a policy is
   validated and merged over the settings. The generated files in `rules/p14.ts` are also the ones SC03
   leaves out of its `outside-allowed` findings, never out of its `protected` ones.

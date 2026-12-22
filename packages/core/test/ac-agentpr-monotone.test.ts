@@ -73,6 +73,12 @@ const AGENT_CASES: { name: string; facts: Facts }[] = [
       { extraLogins: ["acme-agent"] },
     ),
   },
+  {
+    name: "a Pharn-Agent trailer only in commit 1 of 3",
+    facts: pr({
+      commits: [human("Add retry\n\nPharn-Agent: codex\n"), human("Address review\n"), human("Fix lint\n")],
+    }),
+  },
   { name: "the label AI-Generated", facts: pr({ labels: ["AI-Generated"] }) },
   { name: "the label Bot-PR with labels [bot-pr]", facts: pr({ labels: ["Bot-PR"] }, { labels: ["bot-pr"] }) },
   { name: "the label agent with labels [bot-pr]", facts: pr({ labels: ["agent"] }, { labels: ["bot-pr"] }) },
@@ -96,6 +102,10 @@ const ADDITIONS: { name: string; add: (facts: Facts) => Facts }[] = [
     add: (f) => withCommitsAdded(f, [human("Start the branch\n")], [human("Last human touch\n")]),
   },
   { name: "human co-author trailers", add: (f) => withCommitsAdded(f, [HUMAN_TRAILER], [HUMAN_TRAILER]) },
+  {
+    name: "a commit with a Pharn-Agent trailer",
+    add: (f) => withCommitsAdded(f, [], [human("Bump\n\nPharn-Agent: acme-coder\n")]),
+  },
   { name: "other labels", add: (f) => ({ ...f, pr: { ...f.pr, labels: [...f.pr.labels, "bug", "enhancement"] } }) },
   { name: "a non-matching labels list", add: (f) => ({ ...f, labels: [...(f.labels ?? []), "needs-review"] }) },
   {

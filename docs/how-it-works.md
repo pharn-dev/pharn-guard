@@ -106,6 +106,14 @@ flowchart LR
 On a `push` to the default branch the same steps run against the branch's previous head, with no PR comment:
 see [Runs on the default branch](action.md#runs-on-the-default-branch).
 
+## Agent pull requests
+
+Pharn Guard measures every change the same way. Only the org policy's agent rules ask whether an agent opened the pull
+request, and they go by what it carries: a bot author, a known agent's login or e-mail, a label or a commit trailer. An
+agent that has none of these declares itself with the label `agent` on the pull request, or with a `Pharn-Agent: <id>`
+line in a commit message. Without a declaration it is judged as a person. See
+[Declaring an agent pull request](policy.md#declaring-an-agent-pull-request).
+
 ## Example PR comment
 
 > <img src="https://raw.githubusercontent.com/pharn-dev/pharn-guard/515998146a22a1886341d94236e4138e1777c13a/docs/assets/pharn-logo.svg" alt="pharn" width="48" height="48">

@@ -32384,6 +32384,7 @@ var MAX_CO_AUTHORS = 20;
 var MAX_META_LABELS = 100;
 var MAX_META_LABEL_CODE_POINTS = 50;
 var TRAILER_PREFIX = "co-authored-by:";
+var AGENT_TRAILER = "pharn-agent:";
 var LOGIN_PATTERN = /^(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?|(?=[A-Za-z0-9_-]{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})$/;
 var NOREPLY_PATTERN = /^(?:[0-9]+\+)?([^@+]+)@users\.noreply\.github\.com$/i;
 function isSpaceUnit(c) {
@@ -32433,6 +32434,15 @@ function readTrailerLines(message, read2, options = {}) {
 function parseCoAuthorTrailers(message) {
   return readTrailerLines(message, trailerOnLine);
 }
+function declarationOnLine(text, from, to) {
+  const start = trailerValueStart(text, from, to, AGENT_TRAILER);
+  if (start === -1) return null;
+  const id = text.slice(start, to).trim().toLowerCase();
+  return { hint: KNOWN_AGENTS.find((a) => a.hint === id)?.hint ?? null };
+}
+function parseAgentDeclarations(message) {
+  return readTrailerLines(message, declarationOnLine, { completeLines: true });
+}
 var EVIDENCE_ORDER = [
   "author-bot",
   "author-known-agent",
@@ -32442,6 +32452,7 @@ var EVIDENCE_ORDER = [
   "commit-extra-login",
   "co-author-known-agent",
   "co-author-extra-login",
+  "trailer-declared",
   "label",
   "caller-declared"
 ];
@@ -32467,6 +32478,7 @@ function detectAgentPr(facts, agents2 = KNOWN_AGENTS) {
   const found2 = /* @__PURE__ */ new Set();
   let hintIndex = Number.POSITIVE_INFINITY;
   const coAuthors = [];
+  const declared = /* @__PURE__ */ new Set();
   const known2 = (index) => {
     if (index < hintIndex) hintIndex = index;
   };
@@ -32503,6 +32515,10 @@ function detectAgentPr(facts, agents2 = KNOWN_AGENTS) {
         if (extraLogins.has(login)) found2.add("commit-extra-login");
       }
       if (typeof message !== "string") continue;
+      for (const { hint } of parseAgentDeclarations(message)) {
+        found2.add("trailer-declared");
+        if (hint !== null) declared.add(hint);
+      }
       for (const trailer of parseCoAuthorTrailers(message)) {
         const email = trailer.email.toLowerCase();
         const noreply = NOREPLY_PATTERN.exec(email);
@@ -32533,10 +32549,11 @@ function detectAgentPr(facts, agents2 = KNOWN_AGENTS) {
   else if (!Array.isArray(commits)) incomplete = "commits-unreadable";
   else if (pr.commitsIncomplete === true) incomplete = "commits-truncated";
   else if (facts.listsIncomplete === true) incomplete = "policy-lists-unreadable";
+  const declaredHint = KNOWN_AGENTS.find((a) => declared.has(a.hint))?.hint ?? null;
   const evidence = EVIDENCE_ORDER.filter((kind) => found2.has(kind));
   return {
     isAgentPr: evidence.length > 0 || incomplete !== null,
-    agentHint: Number.isFinite(hintIndex) ? agents2[hintIndex]?.hint ?? null : null,
+    agentHint: Number.isFinite(hintIndex) ? agents2[hintIndex]?.hint ?? null : declaredHint,
     evidence,
     incomplete,
     coAuthors
@@ -45258,6 +45275,7 @@ var EVIDENCE_WORDS = {
   "commit-extra-login": "a commit by a login the policy lists",
   "co-author-known-agent": "a known agent's Co-authored-by trailer",
   "co-author-extra-login": "a Co-authored-by trailer of a login the policy lists",
+  "trailer-declared": "a commit's Pharn-Agent trailer",
   label: "an agent label",
   "caller-declared": "a declaration by the caller"
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expectValidReport } from "../../core/test/schema.js";
-import { harness } from "./harness.js";
+import { fixture, harness, WORKSPACE } from "./harness.js";
 
 // run() is loaded inside each test body, like the other AC tests: they are written before the build. The fake GitHub
 // API gains listPullRequestCommits, which serves one page of the pull request's commits and records every call.
@@ -36,9 +36,25 @@ function prContext(pullRequest: Record<string, unknown>) {
   };
 }
 
-async function runPr(pullRequest: Record<string, unknown>, commits: ApiCommit[]) {
+/** Runs the Action on the pull request; `policy` is the text of a `file:` org policy, absent for a run without one. */
+async function runPr(pullRequest: Record<string, unknown>, commits: ApiCommit[], policy?: string) {
   const { run } = await import("../src/run.js");
-  const h = harness({ context: prContext(pullRequest) as never });
+  const h = harness({
+    context: prContext(pullRequest) as never,
+    ...(policy === undefined
+      ? {}
+      : {
+          inputs: { policy: "file:policy.json", upload: "never" },
+          files: { [`${WORKSPACE}/policy.json`]: policy },
+          lsFiles: [...fixture("golden/files.txt").trim().split("\n"), "policy.json"],
+        }),
+  });
+  if (policy !== undefined) {
+    // The harness reads files from a map; the policy file's own lstat answers from it too.
+    const lstat = h.deps.lstat;
+    h.deps.lstat = async (path) =>
+      path === `${WORKSPACE}/policy.json` ? { kind: "file", size: policy.length } : lstat(path);
+  }
   const commitCalls: Array<[number, number]> = [];
   h.deps.api = {
     ...h.deps.api,
@@ -51,7 +67,9 @@ async function runPr(pullRequest: Record<string, unknown>, commits: ApiCommit[])
   const path = h.outputs["report-path"];
   expect(path, "report-path output").toBeDefined();
   const text = h.written[path as string] as string;
-  return { h, text, report: JSON.parse(text), commitCalls };
+  const report = JSON.parse(text);
+  expectValidReport(report);
+  return { h, text, report, commitCalls };
 }
 
 const AGENT_PR = {
@@ -99,5 +117,49 @@ describe("action: agent PR detection on a pull_request run", { timeout: 60_000 }
     expect(agent.report.messages).toEqual(humanRun.report.messages);
     expect(agent.h.summary.length).toBeGreaterThan(0);
     expect(agent.h.summary).toEqual(humanRun.h.summary);
+  });
+
+  it("CORE-480: a person's pull request with the commit planned for pharn-loop is reported as an agent's, with its hint", async () => {
+    const message = fixture("agent-pr/pharn-loop-squash-planned.txt");
+    const { report } = await runPr({ ...HUMAN_PR, commits: 1 }, [apiCommit(1, "octocat", message)]);
+    expect(report.meta.isAgentPr).toBe(true);
+    expect(report.meta.agentHint).toBe("codex");
+    expect(report.meta.coAuthors).toEqual([]);
+    expectValidReport(report);
+  });
+
+  it("CORE-480: the label agent marks a person's pull request, with no hint", async () => {
+    const { report } = await runPr({ ...HUMAN_PR, labels: [{ name: "agent" }] }, HUMAN_COMMITS);
+    expect(report.meta.isAgentPr).toBe(true);
+    expect(report.meta.agentHint).toBeNull();
+    expectValidReport(report);
+  });
+
+  it("CORE-480: an unknown declared id reaches no output of the run, nor of one that P11 fails", async () => {
+    const commits = [apiCommit(1, "octocat", "Add retry\n\nPharn-Agent: zq-sentinel-agent\n")];
+    const plain = await runPr({ ...HUMAN_PR, commits: 1 }, commits);
+    // The golden diff changes files under src/. The step's failure quotes the P11 message, which names the evidence.
+    const policy = JSON.stringify({ version: 1, agents: { protected_paths: ["src/**"] } });
+    const failing = await runPr({ ...HUMAN_PR, commits: 1 }, commits, policy);
+    expect(failing.h.failed).toHaveLength(1);
+    expect(failing.h.failed[0]).toContain("It counts as an agent PR by: a commit's Pharn-Agent trailer.");
+    expect(failing.h.posted.join("\n")).toContain("**P11**");
+
+    for (const { h, report } of [plain, failing]) {
+      expect(report.meta.isAgentPr).toBe(true);
+      expect(report.meta.agentHint).toBeNull();
+      expect(h.comments.length).toBeGreaterThan(0);
+      // Everything the harness records: the report, summary, comments, log lines, outputs and the step's failure.
+      const { deps: _deps, ...recorded } = h;
+      expect(JSON.stringify(recorded)).not.toContain("zq-sentinel");
+    }
+  });
+
+  it("CORE-480: a trailer line the message bound cuts declares nothing", async () => {
+    const line = "Pharn-Agent: codex";
+    const message = `${"x".repeat(65_535 - line.length)}\n${line}-next\n`;
+    const { report } = await runPr({ ...HUMAN_PR, commits: 1 }, [apiCommit(1, "octocat", message)]);
+    expect(report.meta.isAgentPr).toBe(false);
+    expectValidReport(report);
   });
 });

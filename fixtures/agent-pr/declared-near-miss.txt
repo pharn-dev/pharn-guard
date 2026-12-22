@@ -1,0 +1,8 @@
+Explain the Pharn-Agent: codex trailer
+
+> Pharn-Agent: codex
+See Pharn-Agent: codex in the docs.
+Pharn-Agent : codex
+Pharn-Agents: codex
+X-Pharn-Agent: codex
+Pharn-Loop-Run: 20261222T101500123Z-a1b2c3

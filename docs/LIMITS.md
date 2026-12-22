@@ -4323,23 +4323,39 @@ per side). Every other input is limited by git, Node or GitHub alone.
 `meta.isAgentPr` in the Action's report says whether the pull request counts as an agent PR. What it does not do:
 
 - **Metadata only.** It reads the pull request's author, labels and commit count, and its commits' authors, committers
-  and `Co-authored-by` trailers. It never reads the diff or any file, and it says nothing about who wrote the code. An
+  and `Co-authored-by` and `Pharn-Agent` trailers. It never reads the diff or any file, and it says nothing about who wrote the code. An
   agent that commits through a person's account with no trailer, label or known login counts as human.
 - **Commits are read through the API, at most 3 pages of 100.** A pull request of more than 250 commits, a commit count
   that does not match the list, a page that cannot be read and a list cut at the third page all count as an agent PR:
   evidence that cannot be read in full fails closed. The Action says so in one fixed log line.
 - **Dependabot and any `[bot]` author count as agent PRs.** So does a pull request whose author is not a user, a bot or
   an organization (a deleted account, a Mannequin) or is missing.
-- **Labels are read as the event delivered them.** A label added after the event started the run is not seen until the
-  next run.
+- **Labels are read as the event delivered them.** A label added after the event started the run is not seen until a new
+  event starts one. Re-running an earlier run replays its event, so a run from before the label was added still judges a
+  pull request that only the label marks as a person's. The `Pharn-Agent:` trailer has no such gap: the commits are read
+  from the API on every run. In `pr-number` mode the labels come from the API too.
 - **The known-agent list holds only the seven verified entries** (Claude Code, Copilot, Codex, Devin, Cursor, Gemini and
-  Jules). Another agent is recognized only by a `[bot]` login, a label or a `Co-authored-by` trailer of a login on the
-  list.
+  Jules). Another agent is recognized only by a `[bot]` login, a label, a `Co-authored-by` trailer of a login on the
+  list or a `Pharn-Agent:` trailer.
+- **A declaration is voluntary.** The label `agent` or `ai-generated` and the `Pharn-Agent:` trailer count because the
+  author, or its tool, put them there. An agent that carries none of them, and no known login or e-mail, is still judged
+  as a person, and the report does not say so.
+- **What the marker changes.** Adding it only adds rules (P11, P13, P14 and P16) and lifts none; anyone with triage rights
+  can label another person's pull request. Removing it (the label, or the trailer by rewriting the commit) makes the next
+  run judge the pull request as a person's, the same limit as never declaring. It does not remove a known login or e-mail.
+- **The agent a trailer names is a claim.** It is compared with the seven ids and sets only `meta.agentHint`; a known login
+  or e-mail wins, and when trailers name several agents, the first in the list's order counts.
+- **The trailer is bounded like the Co-authored-by reader.** At most 50 `Pharn-Agent:` trailers are read from one message,
+  from its first 65,536 UTF-16 code units; a line that bound cuts is not read, and with `\r\n` line ends neither is one
+  whose text ends exactly at the bound. A trailer past the bound, for example at the end of a very long squash message,
+  declares nothing, and the report does not say so. Any line of a message counts, so a pull request that carries another
+  one's declared commits (a release or a stacked branch) counts as an agent's too.
 - **Only the org policy adds labels and logins.** `agents.labels` and `agents.extra_logins` of the org policy add to the
   defaults and never remove one; no `.pharn/ci.yml` key and no input does. A `file:` policy the pull request edits
   counts with the lists it has at the merge base too, and when that version cannot be read the pull request counts as
   an agent PR.
-- **A human co-author is never recorded.** Only trailers of known agents reach the report, as a hint and an address.
+- **A human co-author is never recorded.** Only `Co-authored-by` trailers of known agents reach the report, as a hint and an
+  address.
 - **The CLI does not set `meta.isAgentPr`.** A CLI report has no `meta`. Without `--agent-pr` the CLI gathers no pull
   request facts. With `--agent-pr` it treats the change as an agent pull request by a declaration of the caller, and
   P11, P13, P14 and P16 name that evidence as fixed words. On its own the detection changes no verdict, message, comment or
@@ -4361,13 +4377,13 @@ What it does not do:
   300) and the labels the event or the API delivered. A push run sets nothing, even when the landed commit carries the
   trailer (a squash merge may keep it or drop it, depending on the repository's setting), and so do `merge_group` and
   `pull_request_target` runs.
-- **Labels are read as the event delivered them.** A label added after the event started the run is seen only on the
-  next run; list the `labeled` and `unlabeled` trigger types, as [`docs/action.md`](action.md) (Accept label,
-  Triggers) shows, so adding the label starts one. A label carries the `pharn/incident-` prefix in its name, so a long
+- **Labels are read as the event delivered them.** A label added after the event started the run is seen only on a
+  run a new event starts, not on a re-run; list the `labeled` and `unlabeled` trigger types, as
+  [`docs/action.md`](action.md) (Accept label, Triggers) shows, so adding the label starts one. A label carries the `pharn/incident-` prefix in its name, so a long
   id may not fit in a label name GitHub accepts; a trailer can carry any id of the grammar.
 - **Bounded like the Co-authored-by reader.** At most 50 incident trailers are read from one message, from its first
-  65,536 UTF-16 code units; a line that bound cuts is not read, and with `\r\n` line ends a line whose `\n` falls
-  past the bound counts as cut. Only the first 100 labels are read.
+  65,536 UTF-16 code units; a line that bound cuts is not read, and with `\r\n` line ends a line whose text ends
+  exactly at the bound counts as cut. Only the first 100 labels are read.
 - **Any line of a message counts.** As with `Co-authored-by`, a `Pharn-Incident:` line is read wherever it stands in
   a message, not only in its last paragraph. A pull request that carries commits of other pull requests (a release
   pull request of squash commits, a branch built on another) names their incidents too, up to the cap.
