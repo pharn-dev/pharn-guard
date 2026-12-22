@@ -1,6 +1,6 @@
 import { DEFAULT_MIN_AGE_DAYS, DEFAULT_MIN_WEEKLY_DOWNLOADS } from "../dependencies/settings.js";
 import { DEFAULT_INJECTION_SEVERITIES } from "../injection/policy.js";
-import { DEFAULT_SC02_SEVERITY } from "../spec/policy.js";
+import { DEFAULT_SPEC_SEVERITIES } from "../spec/policy.js";
 import { byCodeUnit } from "../text.js";
 import type { PolicyFileBase } from "./agents.js";
 import type { IgnoredSetting, ResolvedPolicy } from "./resolved.js";
@@ -19,6 +19,7 @@ import type {
   PolicySeverity,
   PolicySpec,
   PolicyTestIntegrity,
+  SpecSignalId,
 } from "./types.js";
 
 /** `off < info < warn < block`. */
@@ -297,14 +298,16 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
     if (h !== undefined || Object.keys(out).length > 0) united.injection = out;
   }
 
-  // spec: the severities are the strictest; SC02 warns by default.
+  // spec: the severities are the strictest.
   {
     const h = head.spec;
     const b = base.spec;
     const out: PolicySpec = {};
     put(out, "signals", strictestRecord(SEVERITY_RANK, h?.signals, b?.signals));
-    if (belowBase(SEVERITY_RANK, DEFAULT_SC02_SEVERITY, h?.signals?.SC02, b?.signals?.SC02)) {
-      looser("spec.signals.SC02");
+    for (const id of Object.keys(DEFAULT_SPEC_SEVERITIES) as SpecSignalId[]) {
+      if (belowBase(SEVERITY_RANK, DEFAULT_SPEC_SEVERITIES[id], h?.signals?.[id], b?.signals?.[id])) {
+        looser(`spec.signals.${id}`);
+      }
     }
     if (h !== undefined || Object.keys(out).length > 0) united.spec = out;
   }

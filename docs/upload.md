@@ -60,8 +60,9 @@ bodies.
 `changes` object of [Report v2](output.md#changed-files); what such a number can and cannot be tied to is in
 [Changed lines](LIMITS.md#changed-lines)); it is left out of the uploaded copy when that is what makes the report fit
 the limit below.
-With `spec: on`, or a policy that sets SC02, it includes the [`spec` object](output.md#task-contract): the task contract's source, its task id,
-counts, and the criterion and test ids of SC02's findings, redacted like every other text, never the text of a criterion.
+With `spec: on`, or a policy that sets SC02 or SC03, it includes the [`spec` object](output.md#task-contract): the task contract's source, its task id,
+counts, the criterion and test ids of SC02's findings, the changed paths SC03 found outside the contract's scope, and the login of a
+reviewer who approved the contract, redacted like every other text, never the text of a criterion or a glob of the contract.
 Never file contents, the text of a diff, coverage files or logs, with one opt-in exception: the path patterns and owners
 of [CODEOWNERS](#codeowners-rules). With [`junit-paths`](checks/flaky-tests.md) the archive
 also holds `junit/results.xml`, a minimal JUnit document rebuilt from the parsed test cases (names, status, time, and

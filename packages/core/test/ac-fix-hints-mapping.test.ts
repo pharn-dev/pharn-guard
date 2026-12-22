@@ -24,6 +24,8 @@ const SIGNAL_KINDS: Record<string, string> = Object.fromEntries([
   ["P15", "add-test"],
   // CORE-475: SC02 asks for the test a criterion of the task contract names to run and pass.
   ["SC02", "add-test"],
+  // CORE-476: SC03 asks for the paths outside the task contract's scope to leave the pull request.
+  ["SC03", "split-pr"],
   ...ids("D01 D02 D03 D05").map((id) => [id, "remove-dependency"]),
   ...ids("SI01 SI02 SI03 SI04 P01 P07 P10").map((id) => [id, "none"]),
 ]);
@@ -62,7 +64,9 @@ const OPERATIONAL = ids(
     // CORE-473: a task contract that could not be read; the fix is to the description, the file or the job's permissions.
     "TASK_CONTRACT_UNUSABLE TASK_CONTRACT_UNAVAILABLE " +
     // CORE-475: the tests of a contract's criteria were not looked up; the fix is to the workflow or the contract.
-    "TASK_CONTRACT_TESTS_NOT_CHECKED",
+    "TASK_CONTRACT_TESTS_NOT_CHECKED " +
+    // CORE-476: the changed paths were not compared; the fix is to the contract or the checkout.
+    "TASK_CONTRACT_SCOPE_NOT_CHECKED",
 );
 
 /** The kind of every message code, from the SPEC's Data section. */
@@ -71,6 +75,9 @@ const MESSAGE_KINDS: Record<string, string> = Object.fromEntries([
   ["TESTS_NOT_EXERCISING_CHANGES", "add-test"],
   ["TEST_FILES_DELETED", "restore-test"],
   ["CONFIG_CHANGED_IN_DIFF", "request-review"],
+  // CORE-476: only a reviewer can approve a task contract, or take an approval back.
+  ["TASK_CONTRACT_APPROVAL_UNUSABLE", "request-review"],
+  ["TASK_CONTRACT_APPROVAL_IGNORED", "request-review"],
   ["COVERAGE_FILE_TRACKED", "request-review"],
   ...range("AGENT_CONFIG_SECRET_S", 1, 11).map((code) => [code, "request-review"]),
   ...Object.entries(SIGNAL_KINDS).map(([id, kind]) => [messageCodeOf(id), kind]),

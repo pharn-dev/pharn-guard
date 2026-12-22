@@ -81,7 +81,7 @@ export const POLICY_INJECTION_SIGNAL_IDS = [
 ] as const satisfies readonly InjectionSignalId[];
 
 /** The task contract signal ids a `spec.signals` map may name. */
-export const POLICY_SPEC_SIGNAL_IDS = ["SC02"] as const satisfies readonly SpecSignalId[];
+export const POLICY_SPEC_SIGNAL_IDS = ["SC02", "SC03"] as const satisfies readonly SpecSignalId[];
 
 export const POLICY_REGISTRIES = ["npm", "pypi"] as const satisfies readonly PolicyRegistry[];
 

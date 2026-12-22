@@ -88,7 +88,7 @@ export interface PolicyInjection {
 }
 
 /** A signal id of the task contract checks. */
-export type SpecSignalId = "SC02";
+export type SpecSignalId = "SC02" | "SC03";
 
 /** The `spec` key: the severities of the task contract checks. Any value but `off` also makes the Action read the contract. */
 export interface PolicySpec {

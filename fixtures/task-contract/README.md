@@ -13,3 +13,12 @@
   test, and a `test.todo`, which jest-junit writes with no child and leaves out of the suite's `tests`.
 
 Invisible characters, CR line endings and caps are built in the tests, not kept here.
+
+- `scope/` (CORE-476): diffs for SC03, hand-written: a change inside the contract's paths, one outside, one in a protected
+  path, renames out of and into the scope, a deletion, a mode change with a submodule, lockfiles with generated files, and
+  a new workflow with a generated name beside a lockfile (`generated-protected.diff`), which are findings only for a contract
+  that protects them.
+- `approval/` (CORE-476): a pull request's issue events as the REST API lists them (oldest first) and its description history as
+  the GraphQL query answers it (newest first). Hand-written in the shape a live read of this repository gave on 2026-12-22:
+  `diff` holds the full text of a version, and a description that was never edited has no entries. The full list of 100
+  versions is built in the test.

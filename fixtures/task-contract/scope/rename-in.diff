@@ -1,0 +1,4 @@
+diff --git a/src/billing/token.ts b/src/auth/token.ts
+similarity index 100%
+rename from src/billing/token.ts
+rename to src/auth/token.ts

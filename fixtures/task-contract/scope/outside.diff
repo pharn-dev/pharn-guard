@@ -1,0 +1,14 @@
+diff --git a/src/auth/login.ts b/src/auth/login.ts
+index 1111111..2222222 100644
+--- a/src/auth/login.ts
++++ b/src/auth/login.ts
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;
+diff --git a/src/billing/pay.ts b/src/billing/pay.ts
+index 1111111..2222222 100644
+--- a/src/billing/pay.ts
++++ b/src/billing/pay.ts
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;

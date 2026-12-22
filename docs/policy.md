@@ -67,7 +67,8 @@ threshold you rely on with the `threshold` input or a policy (docs/THREAT-MODEL.
 - raises `coverage.threshold` (the larger value applies) and `setup.require` (`true` wins), and raises the
   test-integrity mode above the input and the config (`block > warn > off`);
 - replaces `coverage.exclude` and `coverage.root` (`null` is the repo root) and sets per-signal severities
-  (`test_integrity.signals`) and the `test_integrity.accept_label`;
+  (`test_integrity.signals`) and the `test_integrity.accept_label` (not `pharn/contract-approved`, which approves a
+  [task contract](checks/spec.md#a-reviewers-approval): with that name the step warns and the input's label applies);
 - adds its `setup.expect` tools to the others.
 
 A setting of the workflow inputs or `.pharn/ci.yml` that the policy beat is named in one `POLICY_OVERRIDE_IGNORED`
@@ -125,7 +126,7 @@ stricter of the two copies applies:
 - Switches: `setup.require`, `dependencies.lookup` and `agents.require_human_approval` are on when either copy says
   `true`; `flaky.quarantine` is off when either says `false`.
 - Severities take the stricter value: `setup.consistency`, `test_integrity.mode`, `test_integrity.signals.<id>`,
-  `policy.rules.<id>`, `agents.protected_paths_mode`, `injection.signals.<id>` and `spec.signals.SC02`.
+  `policy.rules.<id>`, `agents.protected_paths_mode`, `injection.signals.<id>` and `spec.signals.<id>`.
 - Head copy only, because a file may not set them: `coverage.exclude`, `coverage.root`, `test_integrity.accept_label`,
   `policy.required`, `dependencies.registries`, `dependencies.allowed_hosts` and `injection.exempt`. The base's value
   of these is neither applied nor named.
@@ -185,12 +186,16 @@ request itself.
 | P14 agent pull request too large | yes, when the policy sets a cap and the pull request is an agent pull request | yes, only with `--agent-pr` and a policy file that sets a cap |
 | P15 a fix must change a test that exercises it | yes, when the policy turns it on and the pull request names an incident | no: the CLI has no `meta.fixes` |
 
-**SC02, the task contract's tests.** `spec.signals.SC02` sets the level of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria)
-(default `warn`), and any value but `off` makes the Action read the pull request's task contract whatever the workflow's `spec`
-input says. With an app policy the Action then asks pharn.dev for the task the description names. `block` binds only a
-contract from pharn.dev; there, missing or partly unread JUnit results or a description that cannot be read fail the check too. For the
-author's own contract it warns. A `file:` policy can raise the level and never lower it (`POLICY_OVERRIDE_IGNORED`). A version
-older than the key skips it in an app policy (`POLICY_KEYS_UNKNOWN`) and refuses a policy file that has it. The accept label never touches SC02.
+**SC02 and SC03, the task contract.** `spec.signals.SC02` sets the level of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria), the
+tests of its criteria, and `spec.signals.SC03` that of [SC03](checks/spec.md#sc03-the-changed-paths), its paths
+(both default to `warn`). Any value but `off` makes the Action read the pull request's task contract whatever the workflow's `spec`
+input says. With an app policy the Action then asks pharn.dev for the task the description names. `block` binds a
+contract from pharn.dev and one in the description that [a reviewer approved](checks/spec.md#a-reviewers-approval) with the label
+`pharn/contract-approved`; there, missing or partly unread JUnit results (SC02) or a missing diff (SC03) fail the check too. For the
+author's own contract without an approval it warns. A description that cannot be read, and an approval that no longer fits the
+contract, fail the check under either `block`, whatever kind of policy sets it. A `file:` policy can raise a level and never lower
+it (`POLICY_OVERRIDE_IGNORED`). A version older than a key skips it in an app policy (`POLICY_KEYS_UNKNOWN`) and refuses a policy
+file that has it. The accept label never touches SC02 or SC03.
 
 **P11.** `agents.protected_paths` is a list of globs (the syntax of `coverage.exclude`) of the paths an agent pull
 request may not change, and `agents.protected_paths_mode` (`block` or `warn`, default `block`) sets the severity; the

@@ -114,9 +114,13 @@ one tool and does not refuse a name it knew before.
 | `SWAP_CHECK_RESULT` | The [swap check](#swap-check) ran and its file was read (`pharn-guard check --swap-report`, the Action's `swap-report` input): the text gives the result, for `proof` how many changed tests failed on the base by a failed assertion and how many by an exception from the repository's source, for `no-proof` and `not-applicable` the reason, and whether the mode was base-only or a lockfile changed (`info`). It never changes the verdict |
 | `SWAP_REPORT_UNUSABLE` | A swap report was named and could not be used: the file does not exist, is not a regular file (a symbolic link is refused), is over 1 MiB, is not JSON, is not a swap check, or its result does not follow from its own cases; the report then has no `swapCheck` (`warn`) |
 | `TASK_CONTRACT_UNUSABLE` | The [task contract](checks/spec.md) block of the pull request description, or the CLI's `--task-contract` file, cannot be used, and the text says why in fixed words: more than one block or a fence that looks like it, text above it that may hide it, a place in a list or a quote, a fence never closed, an escaped or invisible character, over 32 KiB, not JSON, a key given twice, a rule of the schema broken (with the position of the field), or a file that is missing, no regular file or unreadable. No contract is in use (`warn`) |
-| `TASK_CONTRACT_UNAVAILABLE` | A task contract was asked for and could not be had: the pull request description could not be read, or it names only the id of a task and pharn.dev has no contract for it in this repository, was not asked or gave no usable answer, or the CLI's file holds only an id (`warn`; an unreadable description is an `error` when the app's policy sets SC02 to `block`) |
-| `TASK_CONTRACT_SC02` | [SC02](checks/spec.md#sc02-the-tests-of-the-criteria): tests that the criteria of the task contract name did not run or did not pass (`warn`, or the level the org policy sets; `error` only for a contract from pharn.dev). The text gives the counts per result, never an id; the findings are in `spec.signals` |
-| `TASK_CONTRACT_TESTS_NOT_CHECKED` | The tests the task contract's criteria name were not looked up: no JUnit paths, no usable JUnit file, no criterion that names a test, some results that were not read while no named test failed in the rest, or, in the CLI, an org policy that asks for SC02 and no contract (`info`; `error` without JUnit results, or with some unread, when the policy sets SC02 to `block` and the contract is from pharn.dev) |
+| `TASK_CONTRACT_UNAVAILABLE` | A task contract was asked for and could not be had: the pull request description could not be read, or it names only the id of a task and pharn.dev has no contract for it in this repository, was not asked or gave no usable answer, or the CLI's file holds only an id (`warn`; an unreadable description is an `error` when the org policy sets SC02 or SC03 to `block`) |
+| `TASK_CONTRACT_SC02` | [SC02](checks/spec.md#sc02-the-tests-of-the-criteria): tests that the criteria of the task contract name did not run or did not pass (`warn`, or the level the org policy sets; `error` only for a contract from pharn.dev or one a reviewer approved). The text gives the counts per result, never an id; the findings are in `spec.signals` |
+| `TASK_CONTRACT_TESTS_NOT_CHECKED` | The tests the task contract's criteria name were not looked up: no JUnit paths, no usable JUnit file, no criterion that names a test, some results that were not read while no named test failed in the rest, or, in the CLI, an org policy that asks for SC02 and no contract (`info`; `error` without JUnit results, or with some unread, when the policy sets SC02 to `block` and the contract is from pharn.dev or approved by a reviewer) |
+| `TASK_CONTRACT_SC03` | [SC03](checks/spec.md#sc03-the-changed-paths): the change touches paths outside the allowed paths of the task contract, or protected ones (`warn`, or the level the org policy sets; `error` only for a contract from pharn.dev or one a reviewer approved). The text gives counts and where the contract is from, never a path; the findings are in `spec.signals` |
+| `TASK_CONTRACT_SCOPE_NOT_CHECKED` | The changed paths were not compared with the task contract: it has no path lists, there is no diff, or, in the CLI, an org policy asks for SC03 and no contract was given (`info`; `error` without a diff when the policy sets SC03 to `block`, the contract has path lists and is from pharn.dev or approved by a reviewer) |
+| `TASK_CONTRACT_APPROVAL_UNUSABLE` | A reviewer applied `pharn/contract-approved`, and the description no longer holds the contract they approved, held none at that time, or that cannot be told ([approval](checks/spec.md#a-reviewers-approval); `warn`, `error` when the org policy sets SC02 or SC03 to `block`) |
+| `TASK_CONTRACT_APPROVAL_IGNORED` | The label `pharn/contract-approved` is on the pull request, and only its author or a bot applied it, or a reviewer had removed it before (`info`) |
 
 **`TEST_INTEGRITY_TI09` in detail.** TI09: the change loosens a test-runner setting so that fewer tests run, a weaker run
 passes or the coverage gate drops: a lowered or removed coverage threshold, a narrowed test list or widened exclusion,
@@ -424,7 +428,7 @@ pass by itself; the verdict of this report does not change with it.
 
 ## Task contract
 
-With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, or the CLI's `--task-contract`, the report's optional `spec` says which
+With the Action's `spec: on`, an org policy that sets `spec.signals.SC02` or `spec.signals.SC03`, or the CLI's `--task-contract`, the report's optional `spec` says which
 [task contract](checks/spec.md) was read (since the release after 0.17.0):
 
 ```json
@@ -434,6 +438,8 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, or th
   "app": "unknown",
   "counts": { "criteria": 1, "tests": 1, "allowedPaths": 2, "protectedPaths": 1 },
   "testResults": { "checked": true, "passed": 0, "notPassed": 1 },
+  "scope": { "checked": true, "paths": 12, "outside": 1, "protected": 0 },
+  "approval": { "state": "stands", "by": "octocat" },
   "signals": [
     {
       "id": "SC02",
@@ -444,6 +450,17 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, or th
       "fix": {
         "kind": "add-test",
         "hint": "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count."
+      }
+    },
+    {
+      "id": "SC03",
+      "severity": "warn",
+      "path": "src/billing/pay.ts",
+      "rule": "outside-allowed",
+      "fix": {
+        "kind": "split-pr",
+        "target": "src/billing/pay.ts",
+        "hint": "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when they are protected."
       }
     }
   ]
@@ -463,11 +480,21 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, or th
   `no-tests` or `policy-off`. With `true`, `passed` and `notPassed` count distinct test ids; beside `incomplete`, `passed` means passed in the results that were read, not that every run of the test passed. Present only when they apply:
   `criteriaWithoutTests` (a count), `incomplete` (`true`: a JUnit file or case of this run was refused or left out), `committedFiles` (how many JUnit files prove no pass because the
   repository holds them) and `limitedBySource`
-  (`true`: the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev).
-- `signals`: the findings, at most 200, each with `id` (`SC02`), `severity`, `criterion`, `test`, `result` (`missing`, `failed`,
-  `skipped` or `quarantined`) and `fix`. `signalsOmitted` counts what the cap left out.
+  (`true`: the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev and not approved by a reviewer).
+- `scope`, only with a contract in use, is the outcome of [SC03](checks/spec.md#sc03-the-changed-paths). `checked` says whether the
+  changed paths were compared with the contract's lists, which are always from the document `source` names. With `false`,
+  `reason` is `no-scope`, `no-diff` or `policy-off`. With `true`, `paths` counts the distinct changed paths, `outside` those not in the
+  allowed paths and `protected` the protected ones. `generated`, when there are any, counts further paths that are not in
+  the allowed paths and are no finding, because they are a lockfile or a generated file; a protected path is never among
+  them. `limitedBySource` is as in `testResults`.
+- `approval`, only when a reviewer approved the contract or the label is there: `state` is `stands` (with the reviewer's login in
+  `by`), `not-counted` or `unusable` (with `reason`: `changed`, `no-contract` or `unreadable`). See
+  [approval](checks/spec.md#a-reviewers-approval).
+- `signals`: the findings, at most 200 together, each with `id`, `severity` and `fix`. `SC02` has `criterion`, `test` and `result`
+  (`missing`, `failed`, `skipped` or `quarantined`); `SC03` has `path` and `rule` (`outside-allowed` or `protected`). SC02's come first,
+  and with many of both each keeps at least 100. `signalsOmitted` counts what the cap left out.
 
-It holds no text and no path of the contract. Without the input, the flag or a policy that asks for it, it is absent, and the report is byte for
+It holds no text and no glob of the contract. Without the input, the flag or a policy that asks for it, it is absent, and the report is byte for
 byte the report it was before.
 
 Within v2, as within v1, fields are only added and codes are never renamed or removed.

@@ -13,7 +13,8 @@ import { expectValidReport } from "./schema.js";
 import { check } from "./text-coverage.js";
 
 // CORE-475 (SC02): the org policy's `spec.signals.SC02`. `block` binds only a contract from pharn.dev, and there a run that
-// cannot tell fails; a policy file, which the pull request carries, can only raise the level.
+// cannot tell fails; a policy file, which the pull request carries, can only raise the level. Since CORE-476 a reviewer's
+// approval binds a description's contract too (spec-sc03-policy.test.ts); no run here has one.
 
 const FAILS = { AC1: ["test/auth.test.ts::fails"] };
 const PASSES = { AC1: ["test/auth.test.ts::passes"] };
@@ -24,7 +25,8 @@ const under = (
   criteria = FAILS,
   files: typeof outcomes | undefined = outcomes,
 ) => sc02(criteria, files, { source, extra: { policy } });
-const LIMITED = "The org policy's block applies only to a contract from pharn.dev, so this is a warning.";
+const LIMITED =
+  "The org policy sets SC02 to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.";
 
 describe("the level of SC02", () => {
   it.each<[PolicySeverity | undefined, Source, string, string]>([
@@ -93,14 +95,17 @@ describe("block, and a run that cannot tell", () => {
     expect(specCodes(report)).toEqual([["info", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
   });
 
-  it("an unreadable description is an error only under an app policy's block", () => {
+  // CORE-476: also under a file: policy's block, where a reviewer's approval can bind a contract now.
+  it("an unreadable description is an error under a policy's block, whatever kind of policy it is", () => {
     const level = (policy: ResolvedPolicy | undefined) => {
       const report = check(input({ policy, taskContract: { source: "none", reason: "description-unreadable" } }));
       expectValidReport(report);
       return specCodes(report);
     };
-    expect(level(policyOf("block"))).toEqual([["error", "TASK_CONTRACT_UNAVAILABLE"]]);
-    for (const policy of [undefined, policyOf("warn"), policyOf("block", "file")]) {
+    for (const policy of [policyOf("block"), policyOf("block", "file")]) {
+      expect(level(policy)).toEqual([["error", "TASK_CONTRACT_UNAVAILABLE"]]);
+    }
+    for (const policy of [undefined, policyOf("warn"), policyOf("warn", "file")]) {
       expect(level(policy)).toEqual([["warn", "TASK_CONTRACT_UNAVAILABLE"]]);
     }
   });
@@ -180,10 +185,10 @@ describe("the policy key", () => {
     expect(policyReadsContract(undefined)).toBe(false);
   });
 
-  it("holds SC02 only, with a severity", () => {
+  it("holds the known signals only, with a severity", () => {
     expect(validatePolicy({ version: 1, spec: { signals: { SC02: "block" } } })).toMatchObject({ ok: true });
     expect(validatePolicy({ version: 1, spec: {} })).toMatchObject({ ok: true });
-    for (const spec of [{ signals: { SC02: "error" } }, { signals: { SC03: "warn" } }, { mode: "on" }, "on"]) {
+    for (const spec of [{ signals: { SC02: "error" } }, { signals: { SC04: "warn" } }, { mode: "on" }, "on"]) {
       expect(validatePolicy({ version: 1, spec })).toMatchObject({ ok: false });
     }
   });
@@ -191,11 +196,11 @@ describe("the policy key", () => {
   it("a signal this version does not know is skipped in an app policy", () => {
     const answer = validatePolicyResponse({
       version: 4,
-      policy: { version: 1, spec: { signals: { SC02: "block", SC03: "block" } } },
+      policy: { version: 1, spec: { signals: { SC02: "block", SC04: "block" } } },
       quarantine: [],
       settings: { uploadJunit: true, messageMaxBytes: 2048 },
     });
-    expect(JSON.stringify(answer)).toContain("policy.spec.signals.SC03");
+    expect(JSON.stringify(answer)).toContain("policy.spec.signals.SC04");
     expect(answer).toMatchObject({ ok: true });
   });
 });

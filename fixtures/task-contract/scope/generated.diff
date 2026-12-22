@@ -1,0 +1,32 @@
+diff --git a/src/auth/login.ts b/src/auth/login.ts
+index 1111111..2222222 100644
+--- a/src/auth/login.ts
++++ b/src/auth/login.ts
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 1111111..2222222 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;
+diff --git a/src/api/client.generated.ts b/src/api/client.generated.ts
+index 1111111..2222222 100644
+--- a/src/api/client.generated.ts
++++ b/src/api/client.generated.ts
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;
+diff --git a/test/billing/__snapshots__/pay.test.ts.snap b/test/billing/__snapshots__/pay.test.ts.snap
+index 1111111..2222222 100644
+--- a/test/billing/__snapshots__/pay.test.ts.snap
++++ b/test/billing/__snapshots__/pay.test.ts.snap
+@@ -1 +1 @@
+-const a = 1;
++const a = 2;
+diff --git a/src/billing/pay.ts b/src/billing/pay.generated.ts
+similarity index 100%
+rename from src/billing/pay.ts
+rename to src/billing/pay.generated.ts

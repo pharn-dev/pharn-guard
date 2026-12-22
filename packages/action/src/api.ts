@@ -37,6 +37,21 @@ export function diffText(data: unknown): string {
 }
 
 /**
+ * A pull request's author and its description with the earlier versions. Constant: the numbers and names are variables.
+ * 100 entries are all GitHub keeps.
+ */
+const DESCRIPTION_HISTORY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      author { __typename login }
+      body
+      lastEditedAt
+      userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt deletedAt diff } }
+    }
+  }
+}`;
+
+/**
  * The GitHub API, with the client built on first use. A run with `comment: false` and a local diff
  * makes no API call, so it needs no token. Without one, every call rejects, and run() degrades the
  * way it does for any API failure (DIFF_UNAVAILABLE for the compare fallback, a warning for the comment).
@@ -90,6 +105,18 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
       // Takes a copy that is there, and leaves none: the accept label is judged later, and on a pull_request run it has to
       // see the labels of that moment, not the ones from before the contract request.
       return (await (pulls.get(pullNumber) ?? fetchPull(pullNumber))).body;
+    },
+    async getDescriptionHistory(pullNumber) {
+      const { octokit, owner, repo } = connect();
+      const data = await octokit.graphql<{ repository?: { pullRequest?: unknown } | null } | null>(
+        DESCRIPTION_HISTORY,
+        {
+          owner,
+          repo,
+          number: pullNumber,
+        },
+      );
+      return data?.repository?.pullRequest;
     },
     async listPullRequestCommits(pullNumber, page) {
       const { octokit, owner, repo } = connect();

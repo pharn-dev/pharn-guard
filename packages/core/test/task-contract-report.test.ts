@@ -15,9 +15,10 @@ function input(taskContract?: TaskContractInput): CheckInput {
   return {
     version: "0.18.0",
     coverage: { text: "SF:src/a.ts\nDA:1,1\nend_of_record\n", format: "lcov" },
-    diff: { parsed: [{ path: "src/a.ts", oldPath: "src/a.ts", status: "modified", addedLines: [1] }] },
+    // CORE-476: a path the contract below allows, so SC03 has no finding here (spec-sc03.test.ts has its cases).
+    diff: { parsed: [{ path: "docs/a.md", oldPath: "docs/a.md", status: "modified", addedLines: [1] }] },
     threshold: null,
-    repoFiles: ["AGENTS.md", "src/a.ts"],
+    repoFiles: ["AGENTS.md", "docs/a.md", "src/a.ts"],
     ...(taskContract === undefined ? {} : { taskContract }),
   };
 }
@@ -51,13 +52,14 @@ describe("a contract in use", () => {
   const listed = "3 criteria, 2 tests, 3 allowed paths, 1 protected path.";
   // CORE-475: these runs have no JUnit results, so the tests of the criteria are "not checked" (spec-sc02.test.ts).
   const testResults = { checked: false, reason: "no-junit", criteriaWithoutTests: 1 };
+  const scope = { checked: true, paths: 1, outside: 0, protected: 0 };
   const notChecked = [{ level: "info", code: "TASK_CONTRACT_TESTS_NOT_CHECKED" }];
   const only =
-    "Tests not checked: no JUnit paths were given.\n\nHint: Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md).\n\n1 criterion names no test, so nothing is checked for it.\n\n_The contract's paths are not checked against the diff._";
+    "Tests not checked: no JUnit paths were given.\n\nHint: Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md).\n\n1 criterion names no test, so nothing is checked for it.\n\n✅ The changed path is inside its scope.";
 
   it("names pharn.dev as the source", () => {
     const { spec, messages, section } = run({ source: "app", contract, app: "found" });
-    expect(spec).toEqual({ source: "app", taskId: "a-B_9", app: "found", counts, testResults, signals: [] });
+    expect(spec).toEqual({ source: "app", taskId: "a-B_9", app: "found", counts, testResults, scope, signals: [] });
     expect(messages).toMatchObject(notChecked);
     expect(section).toBe(`Task contract \`a-B_9\` from pharn.dev: ${listed}\n\n${only}`);
   });
@@ -68,7 +70,7 @@ describe("a contract in use", () => {
     ["no-answer", "pharn.dev gave no usable answer for this id."],
   ] as const)("names the description, and why it is not the app's: %s", (app, words) => {
     const { spec, messages, section } = run({ source: "description", contract, app });
-    expect(spec).toEqual({ source: "description", taskId: "a-B_9", app, counts, testResults, signals: [] });
+    expect(spec).toEqual({ source: "description", taskId: "a-B_9", app, counts, testResults, scope, signals: [] });
     expect(messages).toMatchObject(notChecked);
     expect(section).toBe(
       `Task contract \`a-B_9\` from the pull request description: ${listed} It is the author's own statement: ${words}\n\n${only}`,
@@ -77,7 +79,7 @@ describe("a contract in use", () => {
 
   it("names the CLI's file", () => {
     const { spec, messages, section } = run({ source: "file", contract });
-    expect(spec).toEqual({ source: "file", taskId: "a-B_9", counts, testResults, signals: [] });
+    expect(spec).toEqual({ source: "file", taskId: "a-B_9", counts, testResults, scope, signals: [] });
     expect(messages).toMatchObject(notChecked);
     expect(section).toContain("from the file the caller named: ");
     expect(section).toContain("It is the caller's own statement.\n");

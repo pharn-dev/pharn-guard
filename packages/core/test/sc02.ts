@@ -8,7 +8,8 @@ import { fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
 import { type TextCheckInput as CheckInput, check } from "./text-coverage.js";
 
-// Shared by the SC02 tests (CORE-475): a contract written from criteria, and a run of check() with JUnit results.
+// Shared by the SC02 tests (CORE-475): a contract written from criteria, and a run of check() with JUnit results. The
+// contract allows the path the run changes, so SC03 (CORE-476) has nothing to say in these tests.
 
 /** A contract that passed the reader, from criterion ids and their test ids. */
 export function contractOf(criteria: Record<string, readonly string[]>): TaskContract {
@@ -18,6 +19,7 @@ export function contractOf(criteria: Record<string, readonly string[]>): TaskCon
       task: { id: "T-1" },
       criteria: Object.entries(criteria).map(([id, tests]) => ({ id, text: `Criterion ${id}.`, tests })),
       tests_declared_by: "agent",
+      allowed_paths: ["src/**"],
     }),
   );
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.problem));
@@ -83,4 +85,4 @@ export const specText = (report: Report) =>
   report.messages.find((m) => m.code.startsWith("TASK_CONTRACT_"))?.text ?? "";
 /** The findings without severity and fix. */
 export const found = (report: Report) =>
-  (report.spec?.signals ?? []).map((s) => `${s.criterion} ${s.test} ${s.result}`);
+  (report.spec?.signals ?? []).map((s) => (s.id === "SC02" ? `${s.criterion} ${s.test} ${s.result}` : s.id));

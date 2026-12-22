@@ -31,6 +31,8 @@ const contract = (tests: string[]) => ({
   task: { id: "tsk_1" },
   criteria: [{ id: `AC-${MARK}`, text: "A criterion.", tests }],
   tests_declared_by: "agent",
+  // CORE-476: every path is allowed, so SC03 has no finding and no note in these runs.
+  allowed_paths: ["**"],
 });
 const NAMED = contract([`auth::${MARK} passes`, `auth::${MARK} fails`]);
 const RESULTS = `<testsuite name="s"><testcase classname="auth" name="${MARK} passes"/><testcase classname="auth" name="${MARK} fails"><failure message="${MARK}"/></testcase></testsuite>`;
@@ -71,6 +73,7 @@ async function action(setup: {
   const requests: string[] = [];
   let bodyReads = 0;
   const body = setup.body ?? block(NAMED);
+  h.deps.api.listIssueEvents = async () => ({ events: [], hasNext: false });
   h.deps.api.getPullRequestBody = async () => {
     bodyReads++;
     if (body instanceof Error) throw body;
@@ -123,7 +126,7 @@ describe("action: SC02 with spec: on", { timeout: 60_000 }, () => {
       inputs: { spec: "on" },
       policy: appPolicy(undefined, [`auth::${MARK} passes`]),
     });
-    expect(report.spec?.signals.map((s) => s.result)).toEqual(["quarantined", "failed"]);
+    expect(report.spec?.signals.map((s) => (s.id === "SC02" ? s.result : s.id))).toEqual(["quarantined", "failed"]);
   });
 
   it("says that nothing was checked without junit-paths", async () => {
