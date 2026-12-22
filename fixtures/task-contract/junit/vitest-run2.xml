@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="7" failures="0" errors="0" time="0.002194208">
+    <testsuite name="test/auth.test.ts" timestamp="2026-12-22T12:00:02" hostname="runner" tests="7" failures="0" errors="0" skipped="0" time="0.002194208">
+        <testcase classname="test/auth.test.ts" name="auth &gt; rejects an expired token" time="0.00073225">
+        </testcase>
+        <testcase classname="test/auth.test.ts" name="auth &gt; says &quot;no&quot; to &lt;odd&gt; &amp; strange input" time="0.000084">
+        </testcase>
+        <testcase classname="test/auth.test.ts" name="auth &gt; accepts scope a" time="0.000350292">
+        </testcase>
+        <testcase classname="test/auth.test.ts" name="auth &gt; accepts scope b" time="0.0001105">
+        </testcase>
+        <testcase classname="test/auth.test.ts" name="auth &gt; same name" time="0.000086709">
+        </testcase>
+        <testcase classname="test/auth.test.ts" name="auth &gt; same name" time="0.000054167">
+        </testcase>
+        <testcase classname="test/auth.test.ts" name="runs outside a describe" time="0.000056834">
+        </testcase>
+    </testsuite>
+</testsuites>

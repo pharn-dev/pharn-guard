@@ -59,7 +59,8 @@ export interface Report {
   swapCheck?: SwapCheck;
   /**
    * The task contract the pull request was read for (since the release after 0.17.0); present only when the Action's
-   * `spec` input or the CLI's `--task-contract` asked for one. It holds no text of the contract.
+   * `spec` input, the org policy's `spec.signals` or the CLI's `--task-contract` asked for one. Of the contract it holds
+   * the task id, counts, and the criterion and test ids of its findings.
    */
   spec?: ReportSpec;
 }
@@ -75,9 +76,49 @@ export interface ReportSpec {
   app?: "found" | "unknown" | "not-asked" | "no-answer";
   /** Present only when a contract is in use. `tests` counts the distinct test ids its criteria name. */
   counts?: { criteria: number; tests: number; allowedPaths: number; protectedPaths: number };
-  /** Always empty: no check reads the contract yet. */
-  signals: never[];
+  /** SC02's outcome; present only with a contract in use. */
+  testResults?: ReportSpecTestResults;
+  /** The findings of the checks against the contract, at most 200. Empty when nothing was found or nothing was checked. */
+  signals: ReportSpecSignal[];
+  /** How many findings the 200-entry cap left out of `signals`; absent when none were. */
+  signalsOmitted?: number;
 }
+
+/** Whether the tests the contract's criteria name ran and passed, by the run's JUnit results. */
+export interface ReportSpecTestResults {
+  checked: boolean;
+  /** Why nothing was checked; only with `checked: false`. */
+  reason?: "policy-off" | "no-tests" | "no-junit" | "no-results";
+  /** Distinct test ids; only with `checked: true`, and together `counts.tests`. */
+  passed?: number;
+  notPassed?: number;
+  /** How many criteria name no test, so nothing is checked for them; absent when none. */
+  criteriaWithoutTests?: number;
+  /**
+   * `true` when a JUnit file or test case of this run was refused or left out: a missing test may be in it, and so may a
+   * failed run of a test counted in `passed`.
+   */
+  incomplete?: true;
+  /** How many JUnit files prove no pass because the repository holds them (a failure in one counts); absent when none. */
+  committedFiles?: number;
+  /** `true` when the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev. */
+  limitedBySource?: true;
+}
+
+/** An SC02 finding: a test of a criterion that did not run or did not pass. Both ids are the contract's own. */
+export interface ReportSpecTestSignal {
+  id: "SC02";
+  severity: "block" | "warn" | "info";
+  criterion: string;
+  test: string;
+  /** `quarantined`: the test is on the org's quarantine list, whatever its result. */
+  result: "missing" | "quarantined" | "failed" | "skipped";
+  /** How to fix it; set by `buildReport`. */
+  fix?: FixHint;
+}
+
+/** A finding of a check against the task contract. */
+export type ReportSpecSignal = ReportSpecTestSignal;
 
 /**
  * One stale-instruction finding: the instruction file or agent settings file (for a hook command, since CORE-627), the
@@ -380,6 +421,8 @@ export type MessageCode =
   | "SWAP_REPORT_UNUSABLE"
   | "TASK_CONTRACT_UNUSABLE"
   | "TASK_CONTRACT_UNAVAILABLE"
+  | "TASK_CONTRACT_SC02"
+  | "TASK_CONTRACT_TESTS_NOT_CHECKED"
   | "POLICY_P15";
 
 export interface Message {
@@ -605,9 +648,9 @@ export interface BuildReportInput {
   swapCheck?: SwapCheck | undefined;
   /** The swap check's message (see `swapCheckMessages`), appended after the JUnit messages as given. Absent or empty adds nothing. */
   swapMessages?: readonly Message[] | undefined;
-  /** The task contract's object (see `reportSpec`), copied into the report's `spec` as given; absent adds no key. */
+  /** The task contract's object (see `specReport`), copied into the report's `spec` as given; absent adds no key. */
   spec?: ReportSpec | undefined;
-  /** The task contract's message (see `specMessages`), appended last as given. Absent or empty adds nothing. */
+  /** The task contract's messages (see `specReport`), appended last as given. Absent or empty adds nothing. */
   specMessages?: readonly Message[] | undefined;
 }
 

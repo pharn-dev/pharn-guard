@@ -1,7 +1,8 @@
 /**
- * The task contract of a pull request (the `spec` input, CORE-473): the one block of the pull request description, and
- * pharn.dev's own contract for the task id that block names, which wins over the block. Read before the check runs. The
- * request sends the OIDC token, the repository name and the task id, and nothing else of the block.
+ * The task contract of a pull request (the `spec` input, or an org policy that sets SC02; CORE-473, CORE-475): the one
+ * block of the pull request description, and pharn.dev's own contract for the task id that block names, which wins over
+ * the block. Read before the check runs. The request sends the OIDC token, the repository name and the task id, and
+ * nothing else of the block.
  */
 import {
   parseTaskContract,

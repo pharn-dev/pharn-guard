@@ -27,6 +27,7 @@ import {
   POLICY_RULE_IDS,
   POLICY_SEVERITIES,
   POLICY_SIGNAL_IDS,
+  POLICY_SPEC_SIGNAL_IDS,
   POLICY_THRESHOLD_MAX,
   POLICY_THRESHOLD_MIN,
 } from "./limits.js";
@@ -273,6 +274,10 @@ const injection = objectOf(
   ]),
 );
 
+const spec = objectOf(
+  known([["signals", objectOf(known(POLICY_SPEC_SIGNAL_IDS.map((id) => [id, severity] as const)))]]),
+);
+
 const document = objectOf(
   known([
     ["version", version],
@@ -284,6 +289,7 @@ const document = objectOf(
     ["agents", agents],
     ["dependencies", dependencies],
     ["injection", injection],
+    ["spec", spec],
   ]),
   ["version"],
 );

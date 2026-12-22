@@ -1,4 +1,4 @@
-import type { Message, Report } from "../report.js";
+import type { Message, Report, ReportSpecSignal } from "../report.js";
 import { type FixEntry, type FixHint, MESSAGE_FIXES, SIGNAL_FIXES } from "./table.js";
 
 /** `Object.hasOwn` over a table, so a code like `constructor` is never read from the prototype. */
@@ -40,6 +40,13 @@ interface Finding {
   fix?: FixHint;
 }
 
+/** The finding of a check against the task contract with its entry's `fix`; it names no path, so there is no target. */
+function withSpecFix(signal: ReportSpecSignal): ReportSpecSignal {
+  const { fix: _old, ...rest } = signal;
+  const { kind, hint } = SIGNAL_FIXES[signal.id];
+  return { ...rest, fix: { kind, hint } };
+}
+
 /** The finding with `fix: { kind, target?, hint }` from its signal id's entry; an id with no entry gets no `fix`. */
 function withFindingFix<F extends Finding>(finding: F): F {
   const entry = entryOf<FixEntry>(SIGNAL_FIXES, finding.id);
@@ -51,7 +58,7 @@ function withFindingFix<F extends Finding>(finding: F): F {
 
 /**
  * The report with a `fix` on every message and every finding (`testIntegrity.signals`, `policy.violations`,
- * `setupHealth.stale`, `injection.signals`, `dependencies.signals`), each from the fixed tables. A new report; the input
+ * `setupHealth.stale`, `injection.signals`, `dependencies.signals`, `spec.signals`), each from the fixed tables. A new report; the input
  * is not changed and key order is kept, with `fix` appended.
  */
 export function withFixHints(report: Report): Report {
@@ -71,6 +78,9 @@ export function withFixHints(report: Report): Report {
   }
   if (report.dependencies !== undefined) {
     next.dependencies = { ...report.dependencies, signals: report.dependencies.signals.map(withFindingFix) };
+  }
+  if (report.spec !== undefined) {
+    next.spec = { ...report.spec, signals: report.spec.signals.map(withSpecFix) };
   }
   return next;
 }

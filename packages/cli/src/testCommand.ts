@@ -82,9 +82,13 @@ export async function readQuarantineFile(deps: CliDeps, path: string): Promise<s
   return list.ids;
 }
 
-/** Reads and parses the JUnit files of `--junit` patterns, relative to the working directory. */
-export async function readJunit(deps: CliDeps, patterns: readonly string[]): Promise<JunitResults> {
-  return parseJunitSources(await readJunitFiles(deps, { patterns, label: "--junit", baseDir: deps.cwd }));
+/** Reads and parses the JUnit files of `--junit` patterns, relative to the working directory; the `tracked` ones last. */
+export async function readJunit(
+  deps: CliDeps,
+  patterns: readonly string[],
+  tracked: (path: string) => boolean,
+): Promise<JunitResults> {
+  return parseJunitSources(await readJunitFiles(deps, { patterns, label: "--junit", baseDir: deps.cwd, tracked }));
 }
 
 /** The most stale paths one stderr line names; the rest are counted. */

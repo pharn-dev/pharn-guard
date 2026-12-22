@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="7" failures="0" errors="0" time="0.19">
+  <testsuite name="auth" errors="0" failures="0" skipped="0" timestamp="2026-12-22T12:00:01" time="0.117" tests="7">
+    <testcase classname="auth rejects an expired token" name="auth rejects an expired token" time="0.001">
+    </testcase>
+    <testcase classname="auth says &quot;no&quot; to &lt;odd&gt; &amp; strange input" name="auth says &quot;no&quot; to &lt;odd&gt; &amp; strange input" time="0">
+    </testcase>
+    <testcase classname="auth accepts scope a" name="auth accepts scope a" time="0">
+    </testcase>
+    <testcase classname="auth accepts scope b" name="auth accepts scope b" time="0">
+    </testcase>
+    <testcase classname="auth same name" name="auth same name" time="0">
+    </testcase>
+    <testcase classname="auth same name" name="auth same name" time="0.001">
+    </testcase>
+    <testcase classname=" runs outside a describe" name=" runs outside a describe" time="0">
+    </testcase>
+  </testsuite>
+</testsuites>

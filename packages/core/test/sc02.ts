@@ -1,0 +1,86 @@
+import { type JunitSources, parseJunitSources } from "../src/junit/results.js";
+import type { ResolvedPolicy } from "../src/policy/resolved.js";
+import type { PolicySeverity } from "../src/policy/types.js";
+import type { Report } from "../src/report.js";
+import { parseTaskContract } from "../src/spec/parse.js";
+import type { TaskContract, TaskContractInput } from "../src/spec/types.js";
+import { fixture } from "./helpers.js";
+import { expectValidReport } from "./schema.js";
+import { type TextCheckInput as CheckInput, check } from "./text-coverage.js";
+
+// Shared by the SC02 tests (CORE-475): a contract written from criteria, and a run of check() with JUnit results.
+
+/** A contract that passed the reader, from criterion ids and their test ids. */
+export function contractOf(criteria: Record<string, readonly string[]>): TaskContract {
+  const parsed = parseTaskContract(
+    JSON.stringify({
+      schema: "task-contract.v1",
+      task: { id: "T-1" },
+      criteria: Object.entries(criteria).map(([id, tests]) => ({ id, text: `Criterion ${id}.`, tests })),
+      tests_declared_by: "agent",
+    }),
+  );
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.problem));
+  if (parsed.document.form !== "whole") throw new Error("not a whole contract");
+  return parsed.document.contract;
+}
+
+export const junitFile = (name: string) => ({ path: `${name}.xml`, text: fixture(`task-contract/junit/${name}.xml`) });
+export const junitText = (text: string, path = "junit.xml") => ({ path, text });
+
+export type Source = "app" | "description" | "file";
+
+export function contractInput(contract: TaskContract, source: Source): TaskContractInput {
+  if (source === "app") return { source, contract, app: "found" };
+  return source === "file" ? { source, contract } : { source, contract, app: "unknown" };
+}
+
+export function policyOf(
+  severity: PolicySeverity | undefined,
+  source: "app" | "file" = "app",
+  extra: Partial<NonNullable<ResolvedPolicy["document"]>> = {},
+): ResolvedPolicy {
+  return {
+    source,
+    version: source === "app" ? 3 : null,
+    ...(source === "app" ? { fetchedAt: "2026-12-22T00:00:00.000Z" } : { path: "policy.json" }),
+    document: { version: 1, ...(severity === undefined ? {} : { spec: { signals: { SC02: severity } } }), ...extra },
+  };
+}
+
+export function input(extra: Partial<CheckInput> = {}): CheckInput {
+  return {
+    version: "0.18.0",
+    coverage: { text: "SF:src/a.ts\nDA:1,1\nend_of_record\n", format: "lcov" },
+    diff: { parsed: [{ path: "src/a.ts", oldPath: "src/a.ts", status: "modified", addedLines: [1] }] },
+    threshold: null,
+    repoFiles: ["AGENTS.md", "src/a.ts"],
+    ...extra,
+  };
+}
+
+/** check() with a contract of `criteria`, and the JUnit files when given; the report is validated against the schema. */
+export function sc02(
+  criteria: Record<string, readonly string[]>,
+  files?: JunitSources["files"],
+  options: { source?: Source; extra?: Partial<CheckInput> } = {},
+): Report {
+  const report = check(
+    input({
+      taskContract: contractInput(contractOf(criteria), options.source ?? "description"),
+      ...(files === undefined ? {} : { junit: parseJunitSources({ files }) }),
+      ...options.extra,
+    }),
+  );
+  expectValidReport(report);
+  return report;
+}
+
+/** The report's task contract messages, as level and code. */
+export const specCodes = (report: Report) =>
+  report.messages.filter((m) => m.code.startsWith("TASK_CONTRACT_")).map((m) => [m.level, m.code]);
+export const specText = (report: Report) =>
+  report.messages.find((m) => m.code.startsWith("TASK_CONTRACT_"))?.text ?? "";
+/** The findings without severity and fix. */
+export const found = (report: Report) =>
+  (report.spec?.signals ?? []).map((s) => `${s.criterion} ${s.test} ${s.result}`);

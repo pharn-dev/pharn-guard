@@ -42,7 +42,7 @@ export interface FixHint {
 
 /**
  * Every signal id core produces: TI01 to TI17 (from the registry), the P ids with a rule file (there is no P12), SI01 to SI04, PI01 to PI05
- * and D01 to D05. TI15 and SI04 are not emitted since CORE-144; their entries stay because their message codes stay.
+ * D01 to D05 and SC02. TI15 and SI04 are not emitted since CORE-144; their entries stay because their message codes stay.
  */
 export type FixSignalId =
   | TestIntegritySignalId
@@ -73,7 +73,8 @@ export type FixSignalId =
   | "D02"
   | "D03"
   | "D04"
-  | "D05";
+  | "D05"
+  | "SC02";
 
 const REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses an AI agent before merging.";
 
@@ -164,6 +165,10 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   D05: {
     kind: "remove-dependency",
     hint: "Depend on a published registry version, name the host of a registry your team runs in dependency-allowed-hosts, or remove it. To keep a git source, a maintainer reviews it and merges over the check.",
+  },
+  SC02: {
+    kind: "add-test",
+    hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count.",
   },
 };
 
@@ -376,6 +381,11 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   TASK_CONTRACT_UNUSABLE: {
     kind: "none",
     hint: "Keep one valid `pharn-task-contract` block, first in the description where nothing above can hide it, or pass a valid file (docs/checks/spec.md).",
+  },
+  TASK_CONTRACT_SC02: S.SC02,
+  TASK_CONTRACT_TESTS_NOT_CHECKED: {
+    kind: "none",
+    hint: "Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md).",
   },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",

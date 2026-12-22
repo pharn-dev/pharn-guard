@@ -19,6 +19,7 @@ import {
   renderMarkdown,
   resolveDependencySettings,
   resolveInputs,
+  trackedFileTest,
   VERSION,
 } from "@pharn-guard/core";
 import {
@@ -27,6 +28,7 @@ import {
   type FileStamp,
   gatherPolicyFileBase,
   gatherSources,
+  gatherSpecTestSources,
   headIsInBase,
   loadConfigInUse,
   type PathStat,
@@ -128,7 +130,7 @@ Options:
   --junit <file|glob>  JUnit XML to report in the Flaky section, relative to where you run the CLI (repeatable)
   --quarantine-file <path>  A JSON array of test ids to treat as quarantined in the JUnit results
   --swap-report <path>  The swap check result pharn-guard test --swap-check wrote, read into the report's swapCheck
-  --task-contract <path>  A task contract (JSON) the change was built for, named in the report's spec; nothing is checked against it yet
+  --task-contract <path>  A task contract (JSON) the change was built for; with --junit, checks that the tests its criteria name ran and passed
   -h, --help           Show this help
   -v, --version        Show the version
 
@@ -474,7 +476,10 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   }
 
   // The JUnit results, read only with --junit; nothing read is printed but counts and paths.
-  const junit = junitPatterns.length === 0 ? undefined : await readJunit(deps, junitPatterns);
+  const junit =
+    junitPatterns.length === 0
+      ? undefined
+      : await readJunit(deps, junitPatterns, trackedFileTest(repoFiles, repoRoot, deps.cwd));
   // The swap check `pharn-guard test --swap-check` wrote, read only with --swap-report: a file that cannot be used is a
   // SWAP_REPORT_UNUSABLE warning in the report, never an exit 2 and never a swapCheck.
   const swapReport = values["swap-report"];
@@ -487,6 +492,14 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
     contractPath === undefined
       ? undefined
       : await readTaskContractFile(deps, { baseDir: deps.cwd, path: contractPath });
+  const specTestSources = await gatherSpecTestSources(deps, {
+    diff,
+    revisions,
+    checkout: "head",
+    gathered,
+    taskContract,
+    log,
+  });
 
   const input: CheckInput = {
     version: VERSION,
@@ -525,10 +538,12 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
         }
       : {}),
     junit,
+    junitBaseDir: deps.cwd,
     // A quarantine list applies only to JUnit results.
     quarantine,
     swapCheck,
     taskContract,
+    specTestSources,
   };
   const report = check(input);
 

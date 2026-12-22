@@ -126,7 +126,8 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   `SWAP_REPORT_UNUSABLE` warning, not an exit `2`. `proof` is evidence, not a pass ([`docs/LIMITS.md`](LIMITS.md),
   Swap check).
 - `--task-contract <path>` names a file that holds a whole [task contract](checks/spec.md) as JSON, relative to where you run
-  the CLI. The report's `spec` then says `file` and the task id; nothing is checked against the contract yet. An empty path
+  the CLI. The report's `spec` then says `file` and the task id. With `--junit`, every test a criterion names has to be in the results and
+  have passed (SC02; it warns, also under a policy file that says `block`). An empty path
   exits `2`; a file that cannot be used, or that only names a task on pharn.dev (the CLI makes no network call), is a warning,
   not an exit `2`. The CLI never looks for a contract by itself.
 - `--format json` prints only the report to stdout, for agents and scripts.

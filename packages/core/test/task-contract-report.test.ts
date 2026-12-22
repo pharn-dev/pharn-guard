@@ -49,12 +49,16 @@ describe("a report without a task contract input", () => {
 describe("a contract in use", () => {
   const counts = { criteria: 3, tests: 2, allowedPaths: 3, protectedPaths: 1 };
   const listed = "3 criteria, 2 tests, 3 allowed paths, 1 protected path.";
-  const only = "_This version reads the contract and checks nothing against it._";
+  // CORE-475: these runs have no JUnit results, so the tests of the criteria are "not checked" (spec-sc02.test.ts).
+  const testResults = { checked: false, reason: "no-junit", criteriaWithoutTests: 1 };
+  const notChecked = [{ level: "info", code: "TASK_CONTRACT_TESTS_NOT_CHECKED" }];
+  const only =
+    "Tests not checked: no JUnit paths were given.\n\nHint: Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md).\n\n1 criterion names no test, so nothing is checked for it.\n\n_The contract's paths are not checked against the diff._";
 
   it("names pharn.dev as the source", () => {
     const { spec, messages, section } = run({ source: "app", contract, app: "found" });
-    expect(spec).toEqual({ source: "app", taskId: "a-B_9", app: "found", counts, signals: [] });
-    expect(messages).toEqual([]);
+    expect(spec).toEqual({ source: "app", taskId: "a-B_9", app: "found", counts, testResults, signals: [] });
+    expect(messages).toMatchObject(notChecked);
     expect(section).toBe(`Task contract \`a-B_9\` from pharn.dev: ${listed}\n\n${only}`);
   });
 
@@ -64,8 +68,8 @@ describe("a contract in use", () => {
     ["no-answer", "pharn.dev gave no usable answer for this id."],
   ] as const)("names the description, and why it is not the app's: %s", (app, words) => {
     const { spec, messages, section } = run({ source: "description", contract, app });
-    expect(spec).toEqual({ source: "description", taskId: "a-B_9", app, counts, signals: [] });
-    expect(messages).toEqual([]);
+    expect(spec).toEqual({ source: "description", taskId: "a-B_9", app, counts, testResults, signals: [] });
+    expect(messages).toMatchObject(notChecked);
     expect(section).toBe(
       `Task contract \`a-B_9\` from the pull request description: ${listed} It is the author's own statement: ${words}\n\n${only}`,
     );
@@ -73,8 +77,8 @@ describe("a contract in use", () => {
 
   it("names the CLI's file", () => {
     const { spec, messages, section } = run({ source: "file", contract });
-    expect(spec).toEqual({ source: "file", taskId: "a-B_9", counts, signals: [] });
-    expect(messages).toEqual([]);
+    expect(spec).toEqual({ source: "file", taskId: "a-B_9", counts, testResults, signals: [] });
+    expect(messages).toMatchObject(notChecked);
     expect(section).toContain("from the file the caller named: ");
     expect(section).toContain("It is the caller's own statement.\n");
   });

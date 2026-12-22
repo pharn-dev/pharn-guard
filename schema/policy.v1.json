@@ -426,6 +426,24 @@
           }
         }
       }
+    },
+    "spec": {
+      "description": "Task contract check settings (docs/checks/spec.md). A contract is read only when the workflow's spec input is on, the CLI names a file, or signals here asks for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "signals": {
+          "description": "Per-signal severity overrides, keyed by signal id SC02; any other key is an error. An app policy replaces the default (off switches the signal off); a policy file can only raise it. Tighten: per-signal severities, block > warn > info > off.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "SC02": {
+              "description": "Severity of signal SC02, a test a criterion of the task contract names did not run or did not pass (default warn). Any value but off makes the Action read the contract whatever the workflow's spec input says. block applies only to a contract from pharn.dev; one from the pull request description or a file is the author's own statement and warns. Tighten: block > warn > info > off.",
+              "$ref": "#/$defs/severity"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {

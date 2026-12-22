@@ -20,6 +20,7 @@ import {
   parseJunitSources,
   parseUnifiedDiff,
   planDependencyLookups,
+  policyReadsContract,
   type RawInputs,
   REGISTRY_LOOKUP_HOSTS,
   type RenderMarkdownOptions,
@@ -30,6 +31,7 @@ import {
   resolveInputs,
   type TestSourceSide,
   type TestSources,
+  trackedFileTest,
   VERSION,
   validateAcceptLabel,
   withFixesMeta,
@@ -39,6 +41,7 @@ import {
   diffEnds,
   gatherPolicyFileBase,
   gatherSources,
+  gatherSpecTestSources,
   type HeadCheckout,
   headIsInBase,
   loadConfigInUse,
@@ -516,7 +519,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     );
   }
   // The JUnit results the test step wrote: read from the workspace, never through a symbolic link, under the run's caps.
-  const junit = junitPatterns.length === 0 ? undefined : await gatherJunit(deps, junitPatterns);
+  const junit = junitPatterns.length === 0 ? undefined : await gatherJunit(deps, junitPatterns, repoFiles);
   // The swap check a test step wrote (`pharn-guard test --swap-check`), read only when the input names it.
   const swapCheck =
     swapReportPath === "" ? undefined : await readSwapReport(deps, { baseDir: deps.workspace, path: swapReportPath });
@@ -531,14 +534,24 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   // Only a pull_request event with its payload, or a pr-number target, is a pull request run (not pull_request_target,
   // push or merge_group): the task contract, the incidents and the accept label are read for no other.
   const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
-  // The task contract (`spec: on`), from the description and pharn.dev; never a file of the repository.
-  const taskContract = readSpec
-    ? await obtainTaskContract(deps, {
-        pullNumber: pullRequestNumber,
-        policy: policyChoice.kind,
-        origin: appOrigin,
-      })
-    : undefined;
+  // The task contract, from the description and pharn.dev; never a file of the repository. Read with `spec: on`, or when
+  // the org policy asks for SC02: a pull request can edit the workflow, so the input cannot switch the policy's check off.
+  const taskContract =
+    readSpec || policyReadsContract(appliedPolicy)
+      ? await obtainTaskContract(deps, {
+          pullNumber: pullRequestNumber,
+          policy: policyChoice.kind,
+          origin: appOrigin,
+        })
+      : undefined;
+  const specTestSources = await gatherSpecTestSources(deps, {
+    diff,
+    revisions,
+    checkout,
+    gathered,
+    taskContract,
+    log: (line) => deps.info(line),
+  });
 
   const checkInput: CheckInput = {
     version: VERSION,
@@ -573,6 +586,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     quarantine,
     swapCheck,
     taskContract,
+    specTestSources,
     dependencySettings,
     dependencyLookups,
   };
@@ -764,8 +778,17 @@ async function trackedFiles(
  * The JUnit results of the `junit-paths` patterns, read from the workspace (`readJunitFiles`) and parsed under the run's
  * caps, with one log line of counts. Only counts and fixed words reach the log; never a test name or file text.
  */
-async function gatherJunit(deps: ActionDeps, patterns: readonly string[]): Promise<JunitResults> {
-  const sources = await readJunitFiles(deps, { patterns, label: "junit-paths", baseDir: deps.workspace });
+async function gatherJunit(
+  deps: ActionDeps,
+  patterns: readonly string[],
+  repoFiles: readonly string[],
+): Promise<JunitResults> {
+  const sources = await readJunitFiles(deps, {
+    patterns,
+    label: "junit-paths",
+    baseDir: deps.workspace,
+    tracked: trackedFileTest(repoFiles, deps.workspace),
+  });
   const results = parseJunitSources(sources);
   deps.info(
     `pharn-guard: read ${results.parsed} JUnit XML file(s) with ${results.cases.length} test case(s)` +

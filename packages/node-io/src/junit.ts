@@ -29,6 +29,11 @@ export interface ReadJunitFilesOptions {
   label: string;
   /** What the patterns are relative to: the workspace in the Action, the working directory in the CLI. */
   baseDir: string;
+  /**
+   * Whether the repository tracks the file at a matched path. Those files are read last, so that a results file or a
+   * fixture someone committed never takes the room of what this run wrote. Absent: every file is read in pattern order.
+   */
+  tracked?: (path: string) => boolean;
 }
 
 /**
@@ -36,12 +41,14 @@ export interface ReadJunitFilesOptions {
  * (relative, no `..` segment, no leading `/`, only `*`, `**` and `?`), so a path outside `baseDir` is refused with a
  * ConfigError. A plain path is a pattern that matches itself. Each pattern is walked over directory listings that report
  * a symbolic link and never follow it, so neither a linked file nor a linked directory is read. The matches are taken
- * in pattern order, each pattern's sorted, each file once; the first 50 are read, in order, until 25 MiB of text are
+ * in pattern order, each pattern's sorted, each file once (the `tracked` ones after the others); the first 50 are read, in order, until 25 MiB of text are
  * read in all: the file that goes past it and every later one are dropped unread (a file is read as a stream and given
  * up as soon as the total is over). A walk past its limit stops the search and is reported as `walkLimit`.
  */
 export async function readJunitFiles(deps: JunitReadDeps, options: ReadJunitFilesOptions): Promise<JunitSources> {
-  const { paths, walkLimit } = await matchJunitFiles(deps, options);
+  const { paths: matched, walkLimit } = await matchJunitFiles(deps, options);
+  const tracked = options.tracked ?? (() => false);
+  const paths = [...matched.filter((path) => !tracked(path)), ...matched.filter(tracked)];
   const files: Array<JunitSources["files"][number]> = [];
   let bytes = 0;
   let overBytes = false;

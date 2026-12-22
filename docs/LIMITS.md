@@ -2856,11 +2856,13 @@ what the test runner wrote. They do not detect flakiness themselves; that needs 
 What they miss:
 
 - **The files are the pull request's.** Its own tests write them, so they say what the tests chose to write: a test
-  reported as passed, a renamed test, a file not written. Pharn Guard never fails or passes a check on test results, so
-  this changes only the Flaky section, the uploaded history and the exit code of `pharn-guard test` (THREAT-MODEL residual
-  42).
+  reported as passed, a renamed test, a file not written. Only [SC02](checks/spec.md#sc02-the-tests-of-the-criteria) judges
+  a pull request by test results, and it fails a check only when an app policy sets it to `block` and the task contract comes
+  from pharn.dev. Beyond that this changes the Flaky section, the uploaded history and the exit code of `pharn-guard test`
+  (THREAT-MODEL residual 42).
 - **A subset of JUnit.** `<testsuites>`, `<testsuite>` (nested) and `<testcase>` with `<failure>`, `<error>` and
-  `<skipped>`. Surefire's `<flakyFailure>` and `<rerunFailure>` are ignored, so a test that passed on a rerun counts as
+  `<skipped>`, and GoogleTest's `status="notrun"`, `result="suppressed"` and `result="skipped"` as a skip. Another way to write a test that did
+  not run, with no such child, reads as passed. Surefire's `<flakyFailure>` and `<rerunFailure>` are ignored, so a test that passed on a rerun counts as
   passed and its earlier failures are not counted; a test listed once per retry (some runners write each attempt) counts
   once per entry. `<properties>`, `<system-out>`, `<system-err>`, attachments and the `tests`/`failures` attributes of a
   suite are not read; the counts come from the test cases.
@@ -2868,7 +2870,7 @@ What they miss:
   crashed mid-write), an end tag that closes the wrong element, a second root, a root other than `testsuites` or
   `testsuite`, or nesting deeper than 256 is refused whole (`JUNIT_INVALID`), even when most of it would read. An
   undefined entity such as `&nbsp;` is kept as written, not refused.
-- **Caps.** The first 50 files in pattern order (each pattern's matches sorted), 25 MiB of text in all, and 20,000 test
+- **Caps.** The first 50 files in pattern order (each pattern's matches sorted, the files the repository tracks after all others), 25 MiB of text in all, and 20,000 test
   cases; the file that crosses 25 MiB and every later file are left out, and a failure message is kept to 8192 UTF-16
   code units while reading. Over a cap the results are partial and `JUNIT_TOO_LARGE` says so. The glob walk shares the
   coverage walk's limits; past them the search stops and some files may not be found.
@@ -2975,8 +2977,7 @@ head failed on the base. What that does not show, and what the check misses:
 With `spec: on` or `--task-contract`, Pharn Guard reads a [task contract](checks/spec.md) and names it in the report. What
 that does not do:
 
-- **Nothing is checked against it yet.** Its criteria are not compared with test results, nor its paths with the diff. The
-  verdict changes only by the warning about a contract that could not be read.
+- **Its paths are not checked yet.** A change outside `allowed_paths` or inside `protected_paths` gets no finding.
 - **The task id is the author's claim.** An author can leave out the id of the task that started on pharn.dev, invent one, or
   name another task of the same repository whose contract is wider. `source: app` says the contract is pharn.dev's, not that
   it belongs to this pull request. The report shows the id.
@@ -2990,11 +2991,55 @@ that does not do:
   description is never refused for this.
 - **The scan is not GitHub's renderer.** It was compared with GitHub's Markdown API on generated descriptions, and every way
   to hide a block that was found is a fixture. A way nobody found, or a later change of GitHub's renderer, could still let a
-  block through that a reviewer does not see. The report names the task id, and no check reads the contract yet.
+  block through that a reviewer does not see. The report names the task id and the source.
 - **Letters that look alike are not told apart.** A path in `protected_paths` with a Cyrillic letter in it looks right and
   matches nothing.
 - **Visible is not read.** A block is refused when it could be folded or hidden, not when it is long: a line of JSON can still
   run past the edge of the page.
+
+### What SC02 misses
+
+[SC02](checks/spec.md#sc02-the-tests-of-the-criteria) looks up the tests a criterion names in the run's JUnit results.
+
+- **A passing test proves the test, not the sentence of its criterion.** A test that asserts something else, or nothing, passes
+  as well. The contract names tests by id only, so a named test can be rewritten under the same name; the
+  [test-integrity](checks/test-integrity.md) signals look at that, SC02 does not.
+- **The JUnit file is written by the pull request's own test run,** like the coverage file. A pull request that writes the file
+  itself decides what passed. Only a pass in a file the repository tracks, or in a submodule, is left out; a test step that
+  copies a committed file to another path, prints one, or uploads one as an artifact that this job downloads, is not seen.
+- **A run that writes over a committed JUnit file proves nothing with it.** A failure in that file counts, a pass does not.
+  When the file breaks off, or a cap leaves it out (committed files are read last), its failures are not seen and the check can
+  pass; only the comment's note about committed files says so. Write the results to a path git ignores.
+- **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
+  then nothing blocks, also when the org policy sets SC02 to `block`. The same holds when pharn.dev does not answer the
+  request, and on an event other than `pull_request` and a `pr-number` run (a workflow changed to `on: push`, say). The report
+  says that no contract, or the author's own one, was used.
+- **Tests of another job are `missing`.** Only the JUnit files of this job's workspace are read. Bring the other job's files in as
+  artifacts, or name only tests that run here.
+- **An id is compared as written.** A test that was renamed or moved is `missing` until the contract changes, and an id differs
+  between runners. jest-junit's default ids hold no file name, so two files with the same `describe` and test name share an id;
+  then both have to pass.
+- **A rerun that records both results did not pass.** A runner that writes a failed first try and a passed second one as two
+  cases of one id gives `failed`.
+- **A `todo` test can look passed.** jest-junit writes a `test.todo` like a pass. SC02 finds it in the JS/TS test files the
+  change adds or edits, as committed, also with `test-integrity: off`. It does not see one in a file the change does not
+  touch, in `pr-number` mode or without a local diff (a shallow checkout that lacks the base; no test file is read then), in a file over 524,288 characters, past the read caps or with more
+  than a few syntax errors, or past the first 20,000. Nor one that is not spelled plainly: a name or a `describe` name that
+  is not a plain string (`describe(Foo.name, …)`), `test["todo"]`, `test.todo.each`, a `todo` taken out of `test`, `test` under
+  another name, or a choice between `test` and `test.todo`; one under an `if` when a test of the same names is under an `if` in its file; one whose
+  names are longer than 500 characters together; and one whose id a reporter template builds from more than the file, the
+  `describe` names and the title. Those names have to be joined by a space, `::` or a mark between two spaces
+  (`a › t`), or by `-` before the title in both halves of the id (`a-t::a-t`, the template in jest-junit's README); with another
+  separator (`a.t`) the `todo` is not found, since `a.t` is as likely a test's own name. A test that is really called `a - t`,
+  beside a `todo` `t` in the `describe` `a`, is taken for it, and so is one called `a-t` in another file or inside a
+  `describe`. When the same file has a test called `a-t` outside a `describe`, the id `a-t::a-t` is that test's, not the `todo`'s.
+- **A choice between a test and a `todo` is read only as an `if` right around both.** Then the test's pass counts. With an early
+  `return`, a `switch`, a `? :`, or an `if` around the whole `describe`, the test is `skipped` also when it ran.
+- **Some tests cannot be named.** The contract refuses an id with an invisible character, some emoji included, so a test with
+  such a name cannot prove a criterion.
+- **`missing` can mean "not read".** When a JUnit file was refused or a cap left results out, the comment says so beside the findings.
+  A refused file is taken for XML of another kind (a coverage report, say), not for lost results, when it is whole and
+  no tag in it starts with `test` (Clover's `<testproject>` aside); comments may stand around it.
 
 ## Dependency safety
 

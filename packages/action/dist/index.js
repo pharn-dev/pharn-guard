@@ -25718,6 +25718,10 @@ var SIGNAL_FIXES = {
   D05: {
     kind: "remove-dependency",
     hint: "Depend on a published registry version, name the host of a registry your team runs in dependency-allowed-hosts, or remove it. To keep a git source, a maintainer reviews it and merges over the check."
+  },
+  SC02: {
+    kind: "add-test",
+    hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count."
   }
 };
 var S = SIGNAL_FIXES;
@@ -25927,6 +25931,11 @@ var MESSAGE_FIXES = {
     kind: "none",
     hint: "Keep one valid `pharn-task-contract` block, first in the description where nothing above can hide it, or pass a valid file (docs/checks/spec.md)."
   },
+  TASK_CONTRACT_SC02: S.SC02,
+  TASK_CONTRACT_TESTS_NOT_CHECKED: {
+    kind: "none",
+    hint: "Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md)."
+  },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",
     hint: "Check the task id, and that the job has `pull-requests: read`, `id-token: write` and `policy: auto`; or give the whole contract (docs/checks/spec.md)."
@@ -25968,6 +25977,11 @@ function withMessageFix(message) {
   const { fix: _old, ...rest } = message;
   return { ...rest, fix };
 }
+function withSpecFix(signal2) {
+  const { fix: _old, ...rest } = signal2;
+  const { kind, hint } = SIGNAL_FIXES[signal2.id];
+  return { ...rest, fix: { kind, hint } };
+}
 function withFindingFix(finding2) {
   const entry = entryOf(SIGNAL_FIXES, finding2.id);
   if (entry === void 0) return finding2;
@@ -25992,6 +26006,9 @@ function withFixHints(report) {
   }
   if (report.dependencies !== void 0) {
     next.dependencies = { ...report.dependencies, signals: report.dependencies.signals.map(withFindingFix) };
+  }
+  if (report.spec !== void 0) {
+    next.spec = { ...report.spec, signals: report.spec.signals.map(withSpecFix) };
   }
   return next;
 }
@@ -26350,6 +26367,28 @@ function trackedCoverageFile(file, repoRoot, repoFiles) {
   if (file === void 0) return null;
   const path = normalizePath(file, repoRoot);
   return repoFiles.includes(path) ? path : null;
+}
+function trackedPrefix(dir, repoRoot) {
+  if (repoRoot?.startsWith("/") && dir.startsWith("/")) {
+    const root2 = repoRoot.replace(/\/$/, "");
+    if (dir === root2 || dir === `${root2}/`) return "";
+    if (dir.startsWith(`${root2}/`)) return `${dir.slice(root2.length + 1)}/`;
+  }
+  const root = normalizeRoot(repoRoot);
+  const path = normalizePath(dir, repoRoot);
+  return path === "" || foldForRoot(path, root) === foldForRoot(root, root) ? "" : `${path}/`;
+}
+function trackedFileTest(repoFiles, repoRoot, baseDir = repoRoot) {
+  const prefix = baseDir === void 0 ? "" : trackedPrefix(baseDir, repoRoot);
+  let tracked;
+  return (path) => {
+    tracked ??= new Set(repoFiles);
+    const full = `${prefix}${path}`;
+    for (let end = full.length; end > 0; end = full.lastIndexOf("/", end - 1)) {
+      if (tracked.has(full.slice(0, end))) return true;
+    }
+    return false;
+  };
 }
 function trackedCoverageInDiff(path, diff) {
   return diff.some((file) => file.status !== "deleted" && file.path === path);
@@ -34685,15 +34724,15 @@ function normalizePypiName(name) {
   }
   return out;
 }
-function isReportableVersion(spec) {
-  if (spec.length === 0 || spec.length > MAX_REPORTED_VERSION) return false;
-  for (let i = 0; i < spec.length; i++) {
-    const c = spec.charCodeAt(i);
+function isReportableVersion(spec2) {
+  if (spec2.length === 0 || spec2.length > MAX_REPORTED_VERSION) return false;
+  for (let i = 0; i < spec2.length; i++) {
+    const c = spec2.charCodeAt(i);
     if (isAlnum(c)) continue;
-    if (".^~<>=*|!,+_- ".includes(spec[i])) continue;
+    if (".^~<>=*|!,+_- ".includes(spec2[i])) continue;
     return false;
   }
-  return spec.trim() === spec;
+  return spec2.trim() === spec2;
 }
 function isReportableName(ecosystem, name) {
   return ecosystem === "npm" ? isReportableNpmName(name) : isReportablePypiName(name);
@@ -35068,8 +35107,8 @@ function toolArchive(key, url, line) {
   });
   return { kind: "archive", url, allowed, line };
 }
-function isRuntimeSpec(name, spec) {
-  return /^(?:node|deno|bun)$/.test(name) && RUNTIME_SPEC.test(spec);
+function isRuntimeSpec(name, spec2) {
+  return /^(?:node|deno|bun)$/.test(name) && RUNTIME_SPEC.test(spec2);
 }
 var RUNTIME_SPEC = /^(?:runtime|tool):(?:(?:release|rc|nightly|test|v8-canary)\/)?[^:/@#]*$/;
 var CRATES_URL = "https://crates.io/";
@@ -35206,8 +35245,8 @@ function splitSpec(text) {
   const match = /^((?:@[^/]+\/)?[^@/]+)@(.*)$/s.exec(text);
   return match === null ? null : { name: match[1], spec: match[2] };
 }
-function wrappedSpec(spec) {
-  const text = spec.trim();
+function wrappedSpec(spec2) {
+  const text = spec2.trim();
   let target;
   if (text.slice(0, 4).toLowerCase() === "npm:") target = text.slice(4);
   else if (text.slice(0, 6).toLowerCase() === "patch:") {
@@ -35220,8 +35259,8 @@ function wrappedSpec(spec) {
   } else return null;
   return splitSpec(target) ?? (target.includes("@", 1) ? "unread" : null);
 }
-function innermostSpec(spec) {
-  let at = { name: null, spec };
+function innermostSpec(spec2) {
+  let at = { name: null, spec: spec2 };
   for (let i = 0; i <= MAX_WRAPPERS; i++) {
     const inner = wrappedSpec(at.spec);
     if (inner === "unread") return inner;
@@ -35230,35 +35269,35 @@ function innermostSpec(spec) {
   }
   return "unread";
 }
-function npmAliasTarget(spec) {
-  const text = spec.trim();
+function npmAliasTarget(spec2) {
+  const text = spec2.trim();
   if (!text.toLowerCase().startsWith("npm:")) return null;
   const inner = innermostSpec(text);
   return (inner === "unread" ? null : inner.name) ?? text.slice(4);
 }
-function npmPatchTarget(spec, name) {
-  const text = spec.trim();
+function npmPatchTarget(spec2, name) {
+  const text = spec2.trim();
   if (!text.toLowerCase().startsWith("patch:")) return null;
   const inner = innermostSpec(text);
   return inner === "unread" || inner.name === name ? null : inner.name;
 }
-function isWorkspacePath(spec) {
-  return /^workspace:(?:[./\\]|~[/\\]|[a-z]:)/i.test(spec.trim());
+function isWorkspacePath(spec2) {
+  return /^workspace:(?:[./\\]|~[/\\]|[a-z]:)/i.test(spec2.trim());
 }
-function workspacePath(spec) {
-  return isWorkspacePath(spec) ? spec.trim().slice("workspace:".length).replaceAll("\\", "/") : null;
+function workspacePath(spec2) {
+  return isWorkspacePath(spec2) ? spec2.trim().slice("workspace:".length).replaceAll("\\", "/") : null;
 }
-function isNestedAlias(spec) {
-  const text = spec.trim();
+function isNestedAlias(spec2) {
+  const text = spec2.trim();
   return text.slice(0, 4).toLowerCase() === "npm:" && text.includes(":", 4);
 }
-function isWorkspaceSpec(spec) {
-  const inner = innermostSpec(spec);
+function isWorkspaceSpec(spec2) {
+  const inner = innermostSpec(spec2);
   return inner !== "unread" && inner.spec.trim().toLowerCase().startsWith("workspace:");
 }
-function wrappedPackages(spec) {
+function wrappedPackages(spec2) {
   const names2 = [];
-  let at = spec;
+  let at = spec2;
   for (let i = 0; i <= MAX_WRAPPERS; i++) {
     const inner = wrappedSpec(at);
     if (inner === null || inner === "unread") break;
@@ -35268,8 +35307,8 @@ function wrappedPackages(spec) {
   const linked = /^workspace:([^@]+)@/i.exec(at.trim())?.[1];
   return linked === void 0 ? names2 : [...names2, linked];
 }
-function npmBareSelector(spec) {
-  const text = spec.trim();
+function npmBareSelector(spec2) {
+  const text = spec2.trim();
   if (!text.toLowerCase().startsWith("npm:")) return null;
   const selector = text.slice(4).trim();
   return selector.includes("@") ? null : selector;
@@ -35278,15 +35317,15 @@ function isVersionLike(text) {
   return /^v?(?:\d+|x)(?:\.(?:\d+|x)(?:\.(?:\d+|x)(?:-[\da-z.-]+)?)?)?$/i.test(text);
 }
 var isAsciiLetter3 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
-function classifyWrapped(spec) {
-  const inner = innermostSpec(spec);
+function classifyWrapped(spec2) {
+  const inner = innermostSpec(spec2);
   if (inner === "unread") return { kind: "url", allowedUrl: false };
   if (inner.name === null) return { kind: "registry" };
   const inside = classifyNpmSpec(inner.spec);
   return inside.kind === "url" ? { url: inner.spec.trim(), ...inside } : inside;
 }
-function classifyNpmSpec(spec) {
-  const text = spec.trim();
+function classifyNpmSpec(spec2) {
+  const text = spec2.trim();
   const lower = text.toLowerCase();
   if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
   if (lower.startsWith("http://") || lower.startsWith("https://")) {
@@ -35340,18 +35379,18 @@ var PACKAGE_EXTENSIONS = "pnpm.packageExtensions";
 function isTreeSection(section) {
   return isOverrideSection(section) || section === PACKAGE_EXTENSIONS;
 }
-function npmDependency(name, spec, section, line, key) {
-  const kind = isRuntimeSpec(name, spec) ? { kind: "registry" } : classifyNpmSpec(spec);
+function npmDependency(name, spec2, section, line, key) {
+  const kind = isRuntimeSpec(name, spec2) ? { kind: "registry" } : classifyNpmSpec(spec2);
   return {
     name,
     named: name !== "",
-    spec,
+    spec: spec2,
     section,
     line,
     ...key === void 0 ? {} : { key },
     kind: kind.kind,
     ...kind.allowedUrl === void 0 ? {} : { allowedUrl: kind.allowedUrl },
-    ...kind.kind === "url" ? { url: kind.url ?? spec.trim() } : {},
+    ...kind.kind === "url" ? { url: kind.url ?? spec2.trim() } : {},
     ...kind.registry === void 0 ? {} : { registry: kind.registry }
   };
 }
@@ -35904,9 +35943,9 @@ function parseNpmLock(text) {
 }
 
 // ../core/src/dependencies/pnpmCatalogs.ts
-var isCatalogSpec = (spec) => spec.trim().toLowerCase().startsWith("catalog:");
-function appliedOverride(name, spec, line, selector) {
-  return npmDependency(name, spec.replace(/^npmjs:/, "npm:"), "pnpm.overrides", line, selector);
+var isCatalogSpec = (spec2) => spec2.trim().toLowerCase().startsWith("catalog:");
+function appliedOverride(name, spec2, line, selector) {
+  return npmDependency(name, spec2.replace(/^npmjs:/, "npm:"), "pnpm.overrides", line, selector);
 }
 var VERSION7 = "\\d+\\.\\d+\\.\\d+(?:[-+][\\dA-Za-z.+-]*)?";
 var PLAIN_VERSION = new RegExp(`^${VERSION7}$`);
@@ -35933,10 +35972,10 @@ function shownFor(dep, lock, dir) {
   const applied = lock?.overrides?.get(dep.key);
   return applied === void 0 ? [] : [applied];
 }
-function asShown(dep, { spec, kind, url, allowedUrl }) {
+function asShown(dep, { spec: spec2, kind, url, allowedUrl }) {
   return {
     ...dep,
-    spec,
+    spec: spec2,
     kind,
     ...url === void 0 ? {} : { url },
     ...allowedUrl === void 0 ? {} : { allowedUrl }
@@ -36441,9 +36480,9 @@ function askedBy(from, specs) {
   const directories = /* @__PURE__ */ new Set();
   let workspace2 = false;
   for (const written of specs) {
-    const spec = written.replaceAll("\\", "/");
-    const path = DIRECTORY_SPEC.exec(spec)?.[1];
-    if (path === void 0) workspace2 ||= spec.startsWith("workspace:") && !isWorkspacePath(spec);
+    const spec2 = written.replaceAll("\\", "/");
+    const path = DIRECTORY_SPEC.exec(spec2)?.[1];
+    if (path === void 0) workspace2 ||= spec2.startsWith("workspace:") && !isWorkspacePath(spec2);
     else if (from.length <= MAX_DIRECTORY) directories.add(directoryAt(from, path));
   }
   return { directories, workspace: workspace2 };
@@ -36572,7 +36611,7 @@ function parsePnpmLock(text) {
     if (found2.size > 0) links.set(dir, new Map([...found2, ...links.get(dir) ?? []]));
     const known2 = importers.get(dir);
     if (known2 === void 0) importers.set(dir, specs);
-    else for (const [name, spec] of specs) if (!known2.has(name)) known2.set(name, spec);
+    else for (const [name, spec2] of specs) if (!known2.has(name)) known2.set(name, spec2);
     const own = plainDirectory(dir, "");
     projects.add(own);
     const published = node.get("publishDirectory")?.value;
@@ -36681,8 +36720,8 @@ function parsePnpmLock(text) {
 }
 
 // ../core/src/dependencies/yarnLock.ts
-function nameOfSpec(spec) {
-  return splitSpec(spec)?.name ?? null;
+function nameOfSpec(spec2) {
+  return splitSpec(spec2)?.name ?? null;
 }
 function decodeBinding(text) {
   try {
@@ -36724,7 +36763,7 @@ function berrySource(resolution, soft) {
   return sourceOfResolved(rest);
 }
 function entryNames(specs, resolution) {
-  const header2 = specs.map((spec) => ({ name: nameOfSpec(spec), spec }));
+  const header2 = specs.map((spec2) => ({ name: nameOfSpec(spec2), spec: spec2 }));
   const names2 = header2.flatMap(({ name: name2 }) => name2 === null ? [] : [name2]);
   const first = header2[0];
   const target = resolution !== null ? nameOfSpec(resolution) : first === void 0 || first.name === null ? null : npmAliasTarget(first.spec.slice(first.name.length + 1));
@@ -36733,11 +36772,11 @@ function entryNames(specs, resolution) {
   return { name, ...aliases.length === 0 ? {} : { aliases } };
 }
 var DEPENDENCY_BLOCKS = /* @__PURE__ */ new Set(["dependencies", "optionalDependencies"]);
-function offRegistryDependency(name, spec, line) {
-  const { kind, allowedUrl, url = spec.trim() } = classifyNpmSpec(spec);
+function offRegistryDependency(name, spec2, line) {
+  const { kind, allowedUrl, url = spec2.trim() } = classifyNpmSpec(spec2);
   const onRegistry = allowedUrl === true && isPlainRegistryUrl(url, REGISTRY_HOSTS.npm);
   if (kind === "registry" || !isOffRegistry(kind, onRegistry)) return null;
-  return { name, spec, kind, ...kind === "url" ? { url } : {}, line };
+  return { name, spec: spec2, kind, ...kind === "url" ? { url } : {}, line };
 }
 function addUnlisted(named, listedFor) {
   for (const [entry, deps] of named) {
@@ -36771,7 +36810,7 @@ function headerSpecs(key) {
     if (i < parts.length - 1) while (end > start && part[end - 1] === " ") end--;
     return part.slice(start, end);
   });
-  return specs.filter((spec) => spec !== "");
+  return specs.filter((spec2) => spec2 !== "");
 }
 var UNICODE_BLANK = /[\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
 var LOCATOR = "::locator=";
@@ -36801,13 +36840,13 @@ function parseBerry(text, before) {
   const paths = /* @__PURE__ */ new Map();
   for (const [key, node] of root) {
     const header2 = headerSpecs(key);
-    for (const spec of header2) {
-      specs.add(spec);
-      const locators = bindingsOf(spec).flatMap(
+    for (const spec2 of header2) {
+      specs.add(spec2);
+      const locators = bindingsOf(spec2).flatMap(
         ({ name, value }) => name === "locator" && value !== null ? [value] : []
       );
       if (locators.length === 0) continue;
-      const range = spec.slice(0, spec.indexOf("::"));
+      const range = spec2.slice(0, spec2.indexOf("::"));
       const known2 = bound.get(range) ?? /* @__PURE__ */ new Set();
       for (const locator of locators) known2.add(locator);
       bound.set(range, known2);
@@ -36824,17 +36863,17 @@ function parseBerry(text, before) {
     const source = berrySource(resolution, field("linkType") === "soft");
     const reference = resolution.slice((nameOfSpec(resolution) ?? "").length + 1);
     const kept = isKept(reference, source);
-    for (const spec of header2) {
-      if (!kept) dropped.add(spec);
-      const at = spec.lastIndexOf(LOCATOR);
+    for (const spec2 of header2) {
+      if (!kept) dropped.add(spec2);
+      const at = spec2.lastIndexOf(LOCATOR);
       if (at === -1) continue;
-      const range = spec.slice(0, at);
+      const range = spec2.slice(0, at);
       const locators = paths.get(range) ?? /* @__PURE__ */ new Map();
-      const locator = spec.slice(at + LOCATOR.length);
+      const locator = spec2.slice(at + LOCATOR.length);
       paths.set(range, locators.set(locator, kept && locators.get(locator) !== false));
     }
     const names2 = [...new Set(header2.map(nameOfSpec))].sort();
-    const sameRegistry = !reference.startsWith("jsr:") || header2.every((spec) => splitSpec(spec)?.spec.startsWith("jsr:"));
+    const sameRegistry = !reference.startsWith("jsr:") || header2.every((spec2) => splitSpec(spec2)?.spec.startsWith("jsr:"));
     const archive = source.kind === "url" && versionOf(reference) !== null && sameRegistry;
     const entry = {
       key,
@@ -36870,9 +36909,9 @@ function parseBerry(text, before) {
   addUnlisted(named, ({ resolution }) => {
     const locator = encodedLocator(resolution ?? "");
     return (dep) => {
-      const spec = `${dep.name}@${dep.spec}`;
-      if (dep.kind !== "file") return specs.has(spec) && !dropped.has(spec);
-      const kept = locator === null ? void 0 : paths.get(spec)?.get(locator);
+      const spec2 = `${dep.name}@${dep.spec}`;
+      if (dep.kind !== "file") return specs.has(spec2) && !dropped.has(spec2);
+      const kept = locator === null ? void 0 : paths.get(spec2)?.get(locator);
       return kept === true || kept === false && /^(?:link|portal):/.test(dep.spec);
     };
   });
@@ -36927,7 +36966,7 @@ function classicDependency(text, line) {
 }
 function classicSource(specs, resolved) {
   const source = resolved === void 0 ? { kind: "registry" } : sourceOfResolved(resolved);
-  const off = specs.flatMap((spec) => classicDependency(spec, 0) ?? []);
+  const off = specs.flatMap((spec2) => classicDependency(spec2, 0) ?? []);
   const [first] = resolved === void 0 ? off : off.filter((dep) => dep.kind === "file");
   if (first === void 0 || source.kind === "file") return source;
   if (off.some((dep) => dep.spec !== first.spec)) return null;
@@ -36956,7 +36995,7 @@ function parseClassic(text) {
     const source = classicSource(header2, resolved);
     if (source === null) return false;
     const version2 = current.fields.get("version") ?? null;
-    const ranges = resolved !== void 0 && header2.every((spec) => classicDependency(spec, 0) === null);
+    const ranges = resolved !== void 0 && header2.every((spec2) => classicDependency(spec2, 0) === null);
     const names2 = [...new Set(header2.map(nameOfSpec))].sort();
     const entry = {
       key: current.key,
@@ -36990,7 +37029,7 @@ function parseClassic(text) {
       if (!finish3()) return null;
       const header2 = content.endsWith(":") ? classicHeader(content.slice(0, -1)) : null;
       if (header2 === null || header2.includes(METADATA)) return null;
-      for (const spec of header2) specs.add(spec);
+      for (const spec2 of header2) specs.add(spec2);
       current = { key: content.slice(0, -1), specs: header2, line: i + 1, fields: /* @__PURE__ */ new Map(), deps: [] };
       open3 = "fields";
       continue;
@@ -37015,7 +37054,7 @@ function parseClassic(text) {
   if (!finish3()) return null;
   addUnlisted(
     named,
-    () => ({ name, spec }) => specs.has(`${name}@${spec}`)
+    () => ({ name, spec: spec2 }) => specs.has(`${name}@${spec2}`)
   );
   if (entries.length === 0 && text.trim() !== "" && !text.includes("yarn lockfile")) return null;
   return { ecosystem: "npm", format: "yarn", entries, importers: null, specs, names: null };
@@ -37059,9 +37098,9 @@ function isWrittenKey(key) {
   }
   return true;
 }
-function isWrittenSpec(spec) {
-  if (spec === "__metadata") return true;
-  const name = nameOfSpec(spec);
+function isWrittenSpec(spec2) {
+  if (spec2 === "__metadata") return true;
+  const name = nameOfSpec(spec2);
   return name !== null && isReportableNpmName(name);
 }
 function isReadAsWritten(lock) {
@@ -37092,9 +37131,9 @@ function workspaceLinks(lockPath, lock) {
     else known2.add(dir);
   };
   for (const dir of lock.importers?.keys() ?? []) member2(dir);
-  for (const spec of lock.specs ?? []) {
-    const at = spec.indexOf(WORKSPACE);
-    if (at > 0) member2(spec.slice(at + WORKSPACE.length));
+  for (const spec2 of lock.specs ?? []) {
+    const at = spec2.indexOf(WORKSPACE);
+    if (at > 0) member2(spec2.slice(at + WORKSPACE.length));
   }
   for (const entry of lock.entries) {
     const names2 = /* @__PURE__ */ new Set();
@@ -37154,9 +37193,9 @@ function isVersion(text) {
   const tails = [...plus === -1 ? [] : [text.slice(plus + 1)], ...dash === -1 ? [] : [main.slice(dash + 1)]];
   return plainVersion(core) !== null && tails.every((tail) => tail.split(".").every(isVersionPart));
 }
-function inPlainRange(version2, spec) {
+function inPlainRange(version2, spec2) {
   if (!isVersion(version2)) return false;
-  const range = spec.trim();
+  const range = spec2.trim();
   const operator = [">=", "^", "~"].find((prefix) => range.startsWith(prefix)) ?? "";
   const bound = range.slice(operator.length).trim();
   if (bound === version2) return true;
@@ -37356,12 +37395,12 @@ function governs(lockPath, lock, manifestPath) {
   if (lock === null) return null;
   if (lock.importers !== null) return lock.importers.has(rel);
   if (lock.format === "yarn-berry" && lock.specs !== null) {
-    for (const spec of lock.specs) if (spec.endsWith(`@workspace:${rel}`)) return true;
+    for (const spec2 of lock.specs) if (spec2.endsWith(`@workspace:${rel}`)) return true;
   }
   return false;
 }
 var REMOVED = "-";
-var runtimeSpelled = (spec) => spec?.trim().replace(/^tool:/, "runtime:");
+var runtimeSpelled = (spec2) => spec2?.trim().replace(/^tool:/, "runtime:");
 function recordsDependency(lock, rel, dep, project = null) {
   if (lock.ecosystem === "pypi") return lock.names === null ? null : lock.names.has(normalizePypiName(dep.name));
   if (lock.importers !== null) {
@@ -37373,17 +37412,17 @@ function recordsDependency(lock, rel, dep, project = null) {
     if (lock.overrideSpecs?.get(dep.name)?.has(value) === true) return true;
     if (project === null) return false;
     return (lock.parentOverrideSpecs?.get(dep.name) ?? []).some(
-      ({ parent, range, spec }) => parent === project.name && spec === value && (range === null || project.version !== null && inPlainRange(project.version, range))
+      ({ parent, range, spec: spec2 }) => parent === project.name && spec2 === value && (range === null || project.version !== null && inPlainRange(project.version, range))
     );
   }
   if (lock.specs !== null) {
-    const spec = dep.spec.trim();
-    if (lock.specs.has(`${dep.name}@${spec}`)) return true;
+    const spec2 = dep.spec.trim();
+    if (lock.specs.has(`${dep.name}@${spec2}`)) return true;
     if (lock.format !== "yarn-berry") return false;
-    if (lock.specs.has(`${dep.name}@npm:${spec}`)) return true;
-    if (dep.kind !== "file" && !spec.toLowerCase().startsWith("patch:")) return false;
+    if (lock.specs.has(`${dep.name}@npm:${spec2}`)) return true;
+    if (dep.kind !== "file" && !spec2.toLowerCase().startsWith("patch:")) return false;
     const workspace2 = `@workspace:${rel === "" ? "." : rel}`;
-    for (const locator of lock.bound?.get(`${dep.name}@${spec}`) ?? []) if (locator.endsWith(workspace2)) return true;
+    for (const locator of lock.bound?.get(`${dep.name}@${spec2}`) ?? []) if (locator.endsWith(workspace2)) return true;
     return false;
   }
   return null;
@@ -37997,8 +38036,8 @@ function parseRequirement(text, line, section) {
       ...kind.kind === "url" ? { allowedUrl: kind.allowedUrl === true, url } : {}
     };
   }
-  const spec = body.startsWith("(") && body.endsWith(")") ? strip(body.slice(1, -1)) : body;
-  return { name, named: true, spec, section, line, kind: "registry" };
+  const spec2 = body.startsWith("(") && body.endsWith(")") ? strip(body.slice(1, -1)) : body;
+  return { name, named: true, spec: spec2, section, line, kind: "registry" };
 }
 var VARIABLE = /\$\{[A-Z0-9_]+\}/;
 var variableLine = (text, line, section = "requirements") => ({
@@ -42686,7 +42725,7 @@ function namedPaths(paths) {
   const named = paths.slice(0, NAMED_PATHS2).join(", ");
   return paths.length > NAMED_PATHS2 ? `${named}, +${paths.length - NAMED_PATHS2} more` : named;
 }
-function junitReport(results, quarantine) {
+function junitReport(results, quarantine, contractChecked = false) {
   const messages = [];
   if (results.notFound) {
     messages.push({
@@ -42722,7 +42761,7 @@ function junitReport(results, quarantine) {
     messages.push({
       level: "info",
       code: "FLAKY_QUARANTINED_FAILURES",
-      text: `${tally.quarantinedFailures} of ${formatCount(tally.failed, "failed test is", "failed tests are")} on the org's quarantine list. Pharn Guard never fails a check because a test failed; the test step decides.`
+      text: `${tally.quarantinedFailures} of ${formatCount(tally.failed, "failed test is", "failed tests are")} on the org's quarantine list.${contractChecked ? "" : " Pharn Guard never fails a check because a test failed; the test step decides."}`
     });
   }
   return {
@@ -42937,6 +42976,7 @@ var POLICY_INJECTION_SIGNAL_IDS = [
   "PI04",
   "PI05"
 ];
+var POLICY_SPEC_SIGNAL_IDS = ["SC02"];
 var POLICY_REGISTRIES = ["npm", "pypi"];
 var POLICY_PROTECTED_PATHS_MODES = ["block", "warn"];
 
@@ -43388,23 +43428,23 @@ function tokens(text) {
   }
   return out;
 }
-function parseBash(spec) {
-  if (spec.endsWith(":*")) {
-    const prefix = spec.slice(0, -2);
+function parseBash(spec2) {
+  if (spec2.endsWith(":*")) {
+    const prefix = spec2.slice(0, -2);
     if (prefix.includes(":*")) return null;
     return [tokens(prefix), [...tokens(prefix), " ", STAR2]];
   }
-  if (spec.includes(":*")) return null;
-  if (spec.endsWith(" *")) {
-    const prefix = spec.slice(0, -2);
+  if (spec2.includes(":*")) return null;
+  if (spec2.endsWith(" *")) {
+    const prefix = spec2.slice(0, -2);
     return [tokens(prefix), [...tokens(prefix), " ", STAR2]];
   }
-  return [tokens(spec)];
+  return [tokens(spec2)];
 }
 var collapseGlobstars = (segments) => segments.filter((segment, i) => !(segment === "**" && segments[i - 1] === "**"));
-function parsePath(spec, tool) {
-  if (spec.startsWith("!")) return null;
-  let rest = spec;
+function parsePath(spec2, tool) {
+  if (spec2.startsWith("!")) return null;
+  let rest = spec2;
   let root = "ANCHOR";
   let anchored = false;
   if (rest.startsWith("//")) {
@@ -43449,9 +43489,9 @@ function parseMcp(tool) {
   if (!MCP_TOOL.test(name)) return null;
   return { kind: "mcp", server, tool: name };
 }
-function parseWebFetch(spec) {
-  if (!spec.startsWith("domain:")) return null;
-  let host = spec.slice("domain:".length);
+function parseWebFetch(spec2) {
+  if (!spec2.startsWith("domain:")) return null;
+  let host = spec2.slice("domain:".length);
   const wildcard = host.startsWith("*.");
   if (wildcard) host = host.slice(2);
   if (!HOST.test(host)) return null;
@@ -43460,28 +43500,28 @@ function parseWebFetch(spec) {
 function parseRule(text, policy) {
   const open3 = text.indexOf("(");
   let tool = text;
-  let spec = null;
+  let spec2 = null;
   if (open3 !== -1) {
     if (!text.endsWith(")")) return "unknown";
     tool = text.slice(0, open3);
-    spec = text.slice(open3 + 1, -1);
-    if (spec === "") return "unknown";
+    spec2 = text.slice(open3 + 1, -1);
+    if (spec2 === "") return "unknown";
   }
-  if (tool.startsWith("mcp__")) return spec !== null ? "unknown" : parseMcp(tool) ?? "unknown";
+  if (tool.startsWith("mcp__")) return spec2 !== null ? "unknown" : parseMcp(tool) ?? "unknown";
   if (!TOOL.test(tool)) return "unknown";
-  if (!policy && spec !== null && INERT_TOOLS.has(tool)) return "inert";
+  if (!policy && spec2 !== null && INERT_TOOLS.has(tool)) return "inert";
   if (policy) {
     if (tool === "Write" || tool === "NotebookEdit") tool = "Edit";
     else if (tool === "Glob") tool = "Read";
   }
-  if (spec === null) return { kind: "bare", tool };
+  if (spec2 === null) return { kind: "bare", tool };
   if (tool === "Bash") {
-    const alternatives = parseBash(spec);
+    const alternatives = parseBash(spec2);
     return alternatives === null ? "unknown" : { kind: "bash", alternatives };
   }
-  if (tool === "Read" || tool === "Edit") return parsePath(spec, tool) ?? "unknown";
-  if (tool === "WebFetch") return parseWebFetch(spec) ?? "unknown";
-  return { kind: "other", tool, spec };
+  if (tool === "Read" || tool === "Edit") return parsePath(spec2, tool) ?? "unknown";
+  if (tool === "WebFetch") return parseWebFetch(spec2) ?? "unknown";
+  return { kind: "other", tool, spec: spec2 };
 }
 function parsePermissionRule(text, side) {
   const parsed = parseRule(side === "allow" ? asciiTrim(text) : text, false);
@@ -47104,14 +47144,14 @@ function record(root, parts, form, id) {
 }
 function changedFileIndex(changed) {
   const paths = [];
-  const idOf = /* @__PURE__ */ new Map();
+  const idOf2 = /* @__PURE__ */ new Map();
   const root = { children: /* @__PURE__ */ new Map(), forms: [void 0, void 0, void 0, void 0] };
   for (const [key, value] of changed) {
-    let id = idOf.get(value);
+    let id = idOf2.get(value);
     if (id === void 0) {
       id = paths.length;
       paths.push(value);
-      idOf.set(value, id);
+      idOf2.set(value, id);
     }
     if (!key.endsWith(".py")) continue;
     const segments = key.slice(0, -3).split("/");
@@ -47123,7 +47163,7 @@ function changedFileIndex(changed) {
     if (first === "src" && segments.length >= 2) record(root, segments.slice(1), 2, id);
     if (first === "src" && last === "__init__" && segments.length >= 3) record(root, segments.slice(1, -1), 3, id);
   }
-  return { paths, idOf, root };
+  return { paths, idOf: idOf2, root };
 }
 function resolvePythonModule(parts, index, longest, shortest, charge) {
   const depth = Math.min(longest, parts.length);
@@ -49232,6 +49272,9 @@ function buildBlocks(text, walked) {
       ...d.bodySkip === null ? {} : { bodySkip: d.bodySkip }
     };
   });
+}
+function indexTestFile(path, text) {
+  return indexTestFileWithImports(path, text).result;
 }
 function indexTestFileWithImports(path, text) {
   if (typeof path !== "string" || typeof text !== "string") return { result: refuse("parser-threw"), imports: [] };
@@ -57503,6 +57546,32 @@ function splitVendoredFiles(diff, baseGitattributes, configPath, repoRoot) {
   return { signalDiff, skipped: [...skipped].sort(byCodeUnit) };
 }
 
+// ../core/src/spec/policy.ts
+var DEFAULT_SC02_SEVERITY = "warn";
+var RANK6 = { off: 0, info: 1, warn: 2, block: 3 };
+function specSettingsOf(policy, base) {
+  const none = { severity: DEFAULT_SC02_SEVERITY, failsClosed: false, ignored: [] };
+  const document2 = policy?.document;
+  if (policy === void 0 || policy.source === "none" || document2 === null || document2 === void 0) return none;
+  const value = document2.spec?.signals?.SC02;
+  if (policy.source === "app") {
+    if (value === void 0) return none;
+    return { severity: value === "off" ? null : value, failsClosed: value === "block", ignored: [] };
+  }
+  const baseValue = base?.kind === "document" ? base.document.spec?.signals?.SC02 : void 0;
+  const raised = [value, baseValue].some((given) => given !== void 0 && RANK6[given] > RANK6[DEFAULT_SC02_SEVERITY]);
+  const own = policy.copies === void 0 ? value : policy.copies.head.spec?.signals?.SC02;
+  return {
+    severity: raised ? "block" : DEFAULT_SC02_SEVERITY,
+    failsClosed: false,
+    ignored: own !== void 0 && RANK6[own] < RANK6[DEFAULT_SC02_SEVERITY] ? [{ setting: "spec.signals.SC02", reason: "looser" }] : []
+  };
+}
+function policyReadsContract(policy) {
+  const value = policy?.source === "none" ? void 0 : policy?.document?.spec?.signals?.SC02;
+  return value !== void 0 && value !== "off";
+}
+
 // ../core/src/spec/report.ts
 var PROBLEM_WORDS = {
   "several-blocks": "there is more than one, or another fence that looks like it, so none is used",
@@ -57517,6 +57586,15 @@ var PROBLEM_WORDS = {
   "not-a-file": "it is not a regular file",
   unreadable: "it could not be read"
 };
+var NOT_CHECKED_WORDS = {
+  "no-tests": "no criterion of the task contract names a test",
+  "no-junit": "no JUnit paths were given (`junit-paths`, or `--junit` in the CLI)",
+  "no-results": "no JUnit XML file could be used"
+};
+var RESULTS = ["missing", "failed", "skipped", "quarantined"];
+var FAILS_CLOSED = " The org policy sets SC02 to block, so this fails the check.";
+var LIMITED = " The org policy's block applies only to a contract from pharn.dev, so this is a warning.";
+var SPEC_SIGNALS_CAP = 200;
 var ANSWER_WORDS = {
   unknown: "pharn.dev has no contract for it in this repository",
   "not-asked": "pharn.dev was not asked (the job has no OIDC token, or the policy input is never or file:)",
@@ -57534,7 +57612,7 @@ function countsOf2(contract) {
     protectedPaths: contract.protectedPaths?.length ?? 0
   };
 }
-function reportSpec(input) {
+function baseSpec(input) {
   if (input.source !== "none") {
     return {
       source: input.source,
@@ -57553,7 +57631,7 @@ function reportSpec(input) {
     signals: []
   };
 }
-function specMessages(input) {
+function readMessages(input, settings2) {
   if (input.source !== "none") return [];
   switch (input.reason) {
     case "no-pull-request":
@@ -57562,9 +57640,9 @@ function specMessages(input) {
     case "description-unreadable":
       return [
         {
-          level: "warn",
+          level: settings2.failsClosed ? "error" : "warn",
           code: "TASK_CONTRACT_UNAVAILABLE",
-          text: "The pull request description could not be read through the GitHub API, so no task contract was read."
+          text: `The pull request description could not be read through the GitHub API, so no task contract was read.${settings2.failsClosed ? FAILS_CLOSED : ""}`
         }
       ];
     case "unusable": {
@@ -57582,6 +57660,271 @@ function specMessages(input) {
       return [{ level: "warn", code: "TASK_CONTRACT_UNAVAILABLE", text: `${why}, so no task contract was read.` }];
     }
   }
+}
+function specReport(input, tests2, settings2) {
+  const spec2 = baseSpec(input);
+  if (input.source === "none" || tests2 === void 0) return { spec: spec2, messages: readMessages(input, settings2) };
+  if (settings2.severity === null) {
+    return { spec: { ...spec2, testResults: { checked: false, reason: "policy-off" } }, messages: [] };
+  }
+  const limited = settings2.severity === "block" && input.source !== "app";
+  const severity2 = limited ? "warn" : settings2.severity;
+  const notes = {
+    ...tests2.criteriaWithoutTests === 0 ? {} : { criteriaWithoutTests: tests2.criteriaWithoutTests },
+    ...limited ? { limitedBySource: true } : {}
+  };
+  if (!tests2.checked) {
+    const fails = severity2 === "block" && tests2.reason !== "no-tests";
+    return {
+      spec: { ...spec2, testResults: { checked: false, reason: tests2.reason, ...notes } },
+      messages: [
+        {
+          level: fails ? "error" : "info",
+          code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
+          text: `The tests of the task contract's criteria were not checked: ${NOT_CHECKED_WORDS[tests2.reason]}.${fails ? FAILS_CLOSED : ""}`
+        }
+      ]
+    };
+  }
+  const notPassed = RESULTS.reduce((sum, result) => sum + tests2.notPassed[result], 0);
+  const signals = tests2.findings.slice(0, SPEC_SIGNALS_CAP).map((finding2) => ({ id: "SC02", severity: severity2, ...finding2 }));
+  const omitted = tests2.findings.length - signals.length;
+  const checkedSpec = {
+    ...spec2,
+    testResults: {
+      checked: true,
+      passed: tests2.passed,
+      notPassed,
+      ...notes,
+      ...tests2.incomplete ? { incomplete: true } : {},
+      ...tests2.committedFiles === 0 ? {} : { committedFiles: tests2.committedFiles }
+    },
+    signals,
+    ...omitted > 0 ? { signalsOmitted: omitted } : {}
+  };
+  if (notPassed === 0) {
+    if (!tests2.incomplete) return { spec: checkedSpec, messages: [] };
+    const fails = severity2 === "block";
+    return {
+      spec: checkedSpec,
+      messages: [
+        {
+          level: fails ? "error" : "info",
+          code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
+          text: `The tests the task contract's criteria name passed in the JUnit results that were read, and some results were not read, so another run of them may have failed.${fails ? FAILS_CLOSED : ""}`
+        }
+      ]
+    };
+  }
+  const total = tests2.passed + notPassed;
+  const listed2 = RESULTS.filter((result) => tests2.notPassed[result] > 0).map((result) => `${tests2.notPassed[result]} ${result}`).join(", ");
+  return {
+    spec: checkedSpec,
+    messages: [
+      {
+        level: levelOf(severity2),
+        code: "TASK_CONTRACT_SC02",
+        text: `${notPassed} of ${total} ${total === 1 ? "test" : "tests"} the task contract's criteria name did not run or did not pass: ${listed2}.${limited ? LIMITED : ""}`
+      }
+    ]
+  };
+}
+function noContractGivenMessage() {
+  return {
+    level: "info",
+    code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
+    text: "The org policy asks for the tests of the task contract's criteria (SC02), and no task contract was given (`--task-contract` in the CLI), so they were not checked."
+  };
+}
+
+// ../core/src/spec/tests.ts
+function checkContractTests(contract, junit, quarantine, isCommitted = () => false, todosOf = () => []) {
+  const criteriaWithoutTests = contract.criteria.filter((criterion) => criterion.tests.length === 0).length;
+  const named = new Set(contract.criteria.flatMap((criterion) => criterion.tests));
+  if (named.size === 0) return { criteriaWithoutTests, checked: false, reason: "no-tests" };
+  if (junit === void 0) return { criteriaWithoutTests, checked: false, reason: "no-junit" };
+  if (junit.parsed === 0) return { criteriaWithoutTests, checked: false, reason: "no-results" };
+  const seen = /* @__PURE__ */ new Set();
+  const failed2 = /* @__PURE__ */ new Set();
+  const skipped = /* @__PURE__ */ new Set();
+  let committedFiles = 0;
+  let next = 0;
+  for (const file of junit.files) {
+    const end = next + file.cases;
+    const committed = isCommitted(file.path);
+    if (committed) committedFiles++;
+    for (; next < end; next++) {
+      const { id, status } = junit.cases[next];
+      if (!named.has(id)) continue;
+      if (!committed) seen.add(id);
+      if (status === "failed" || status === "error") failed2.add(id);
+      else if (status === "skipped") skipped.add(id);
+    }
+  }
+  for (const id of todosOf([...seen].filter((id2) => !failed2.has(id2) && !skipped.has(id2)))) skipped.add(id);
+  const quarantined = new Set((quarantine ?? []).filter((id) => named.has(id)));
+  const resultOf = (id) => {
+    if (!seen.has(id)) return "missing";
+    if (quarantined.has(id)) return "quarantined";
+    if (failed2.has(id)) return "failed";
+    return skipped.has(id) ? "skipped" : null;
+  };
+  const notPassed = { missing: 0, quarantined: 0, failed: 0, skipped: 0 };
+  let passed = 0;
+  for (const id of named) {
+    const result = resultOf(id);
+    if (result === null) passed++;
+    else notPassed[result]++;
+  }
+  const otherXml = new Set(junit.otherXml);
+  const unread = [...junit.invalid.map(({ path }) => path).filter((path) => !otherXml.has(path)), ...junit.dropped];
+  const committedUnread = unread.filter(isCommitted).length;
+  const findings = [];
+  for (const { id: criterion, tests: tests2 } of contract.criteria) {
+    for (const test2 of tests2) {
+      const result = resultOf(test2);
+      if (result !== null) findings.push({ criterion, test: test2, result });
+    }
+  }
+  return {
+    criteriaWithoutTests,
+    checked: true,
+    passed,
+    notPassed,
+    findings,
+    committedFiles: committedFiles + committedUnread,
+    incomplete: junit.walkLimit || unread.length > committedUnread || junit.files.some(({ path, dropped }) => dropped > 0 && !isCommitted(path))
+  };
+}
+
+// ../core/src/junit/testId.ts
+var TEST_ID_MAX_UNITS = 500;
+var HASH_SUFFIX_UNITS = 9;
+function isCollapsed(code2) {
+  return code2 <= 32 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233;
+}
+function collapseWhitespace2(text) {
+  let out = "";
+  let pendingSpace = false;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (!isCollapsed(text.charCodeAt(i))) continue;
+    if (i > from) {
+      out += (pendingSpace && out !== "" ? " " : "") + text.slice(from, i);
+      pendingSpace = false;
+    }
+    pendingSpace = true;
+    from = i + 1;
+  }
+  if (text.length > from) out += (pendingSpace && out !== "" ? " " : "") + text.slice(from);
+  return out;
+}
+function junitTestId(parts) {
+  const name = collapseWhitespace2(parts.name);
+  let owner = collapseWhitespace2(parts.classname);
+  if (owner === "") owner = collapseWhitespace2(parts.file);
+  if (owner === "") owner = collapseWhitespace2(parts.suite);
+  const id = owner === "" ? name : `${owner}::${name}`;
+  if (id.length <= TEST_ID_MAX_UNITS) return id;
+  return `${cutCodeUnits(id, TEST_ID_MAX_UNITS - HASH_SUFFIX_UNITS, { marker: false })}~${fnv1a32Hex(id)}`;
+}
+
+// ../core/src/spec/todo.ts
+var MAX_TODO_TESTS = 2e4;
+var SEPARATORS = [" ", ...[..."\u203A>\xBB\xB7-\u2013\u2014|/:"].map((mark2) => ` ${mark2} `), "::"];
+var namesFile = (owner, file) => owner === file || owner.endsWith(`/${file}`) || file.endsWith(`/${owner}`);
+function idOf(classname, name) {
+  const id = `${classname}::${name}`;
+  return id.length <= TEST_ID_MAX_UNITS ? id : junitTestId({ classname, file: "", suite: "", name });
+}
+function selectTodoSourcePaths(diff) {
+  const { head } = selectTestSourcePaths(diff);
+  return { base: [], head: head.filter((path) => isTestFile(path) && testLanguage(path) === "jsts") };
+}
+function namesOf(path) {
+  const names2 = [];
+  let length = 0;
+  for (const part of path) {
+    length += part.length;
+    if (length > TEST_ID_MAX_UNITS || part.length >= MAX_TEST_NAME_CHARS) return null;
+    const name = collapseWhitespace2(part);
+    if (name !== "") names2.push(name);
+  }
+  return names2.length === 0 ? null : names2;
+}
+function todoTests(sources) {
+  const todos = [];
+  for (const { path, text } of "unavailable" in sources.head ? [] : sources.head.files) {
+    if (testLanguage(path) !== "jsts" || !text.includes("todo")) continue;
+    const index = indexTestFile(path, text);
+    if (!index.parsed) continue;
+    const tests2 = index.tests.filter((block) => block.kind === "test" && !block.nameDynamic);
+    const otherBranch = /* @__PURE__ */ new Set();
+    const titles = /* @__PURE__ */ new Set();
+    for (const { path: all, modifiers, guarded } of tests2) {
+      const names2 = modifiers.includes("todo") || modifiers.includes("skip") ? null : namesOf(all);
+      if (names2?.length === 1 && guarded !== "uncalled-function") titles.add(names2[0]);
+      if (names2 && guarded === "if") otherBranch.add(names2.join("\0"));
+    }
+    for (const { path: all, modifiers, guarded } of tests2) {
+      const names2 = modifiers.includes("todo") ? namesOf(all) : null;
+      if (names2 === null || guarded === "if" && otherBranch.has(names2.join("\0"))) continue;
+      if (todos.length >= MAX_TODO_TESTS) return todos;
+      todos.push({ file: path, suites: names2.slice(0, -1), title: names2[names2.length - 1], titles });
+    }
+  }
+  return todos;
+}
+function idsByNameInFile(ids) {
+  const found2 = /* @__PURE__ */ new Map();
+  for (const id of ids) {
+    for (let at = id.indexOf("::"); at !== -1; at = id.indexOf("::", at + 1)) {
+      if (!/\.[cm]?[jt]sx?$/.test(id.slice(Math.max(0, at - 5), at))) continue;
+      const name = id.slice(at + 2);
+      const entry = { id, owner: id.slice(0, at) };
+      const same = found2.get(name);
+      if (same === void 0) found2.set(name, [entry]);
+      else same.push(entry);
+    }
+  }
+  return found2;
+}
+function todoTestIds(ids, sources) {
+  const found2 = /* @__PURE__ */ new Set();
+  if (sources === void 0 || ids.length === 0) return found2;
+  const wanted = new Set(ids);
+  const anyCut = ids.some((id) => id.length === TEST_ID_MAX_UNITS || id.length === TEST_ID_MAX_UNITS - 1);
+  const inFile = idsByNameInFile(ids);
+  for (const { file, suites, title, titles } of todoTests(sources)) {
+    const keep = (id) => {
+      if (wanted.has(id)) found2.add(id);
+    };
+    const keepPair = (classname, name) => {
+      if (anyCut || classname.length + name.length + 2 <= TEST_ID_MAX_UNITS) keep(idOf(classname, name));
+    };
+    const spelled = (full) => {
+      keep(full);
+      keepPair(full, full);
+      for (const { id, owner } of inFile.get(full) ?? []) if (namesFile(owner, file)) found2.add(id);
+    };
+    if (suites.length === 0) {
+      spelled(title);
+      if (!titles.has(`-${title}`)) keepPair(`-${title}`, `-${title}`);
+      continue;
+    }
+    for (const separator of SEPARATORS) {
+      const owner = suites.join(separator);
+      const dashed = `${owner}-${title}`;
+      if (!titles.has(dashed)) keepPair(dashed, dashed);
+      keepPair(owner, title);
+      for (const beforeTitle of separator === " " ? [" "] : [separator, " "]) {
+        const full = `${owner}${beforeTitle}${title}`;
+        spelled(full);
+        keepPair(owner, full);
+      }
+    }
+  }
+  return found2;
 }
 
 // ../core/src/swap/messages.ts
@@ -57890,6 +58233,7 @@ function check(input) {
     ...input.selfModificationSources === void 0 ? {} : { selfModification: input.selfModificationSources }
   });
   const injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase);
+  const specSettings = specSettingsOf(input.policy, input.policyFileBase);
   const injection2 = parsedDiff === null ? null : detectInjection(parsedDiff, injectionSettings, {
     repoFiles: input.repoFiles,
     ...input.repoLinks === void 0 ? {} : { repoLinks: input.repoLinks },
@@ -57903,6 +58247,7 @@ function check(input) {
   const policyIgnored = [
     ...input.policyIgnored ?? [],
     ...injectionSettings.ignored,
+    ...specSettings.ignored,
     ...(overridden?.lowered ?? []).map(
       (id) => ({ setting: `test_integrity.signals.${id}`, reason: "looser" })
     ),
@@ -57958,7 +58303,17 @@ function check(input) {
   });
   const staleMessages = stale === null ? [] : staleInstructionMessages(stale.findings, stale.omitted);
   const quarantineOn = input.policy?.document?.flaky?.quarantine !== false;
-  const junit = input.junit === void 0 ? null : junitReport(input.junit, quarantineOn ? input.quarantine : void 0);
+  const quarantine = quarantineOn ? input.quarantine : void 0;
+  const contractTests = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : checkContractTests(
+    input.taskContract.contract,
+    input.junit,
+    quarantine,
+    trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
+    (ids) => specSettings.severity === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources)
+  );
+  const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractTests, specSettings);
+  const specMessages = spec2?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : void 0);
+  const junit = input.junit === void 0 ? null : junitReport(input.junit, quarantine, spec2?.spec.testResults?.checked === true);
   const dependencySettings = resolveDependencySettings(input.dependencySettings);
   const dependencyResult = parsedDiff === null || input.dependencySources === void 0 || dependencySettings.mode === "never" ? void 0 : checkDependencies({
     diff: parsedDiff,
@@ -58026,8 +58381,8 @@ function check(input) {
     flakyMessages: junit?.messages,
     swapCheck: input.swapCheck !== void 0 && "check" in input.swapCheck ? input.swapCheck.check : void 0,
     swapMessages: input.swapCheck === void 0 ? void 0 : swapCheckMessages(input.swapCheck),
-    spec: input.taskContract === void 0 ? void 0 : reportSpec(input.taskContract),
-    specMessages: input.taskContract === void 0 ? void 0 : specMessages(input.taskContract)
+    spec: spec2?.spec,
+    specMessages
   };
   if ("unavailable" in input.diff) {
     return buildReport({
@@ -59248,6 +59603,9 @@ var injection = objectOf(
     ["signals", objectOf(known(POLICY_INJECTION_SIGNAL_IDS.map((id) => [id, severity])))]
   ])
 );
+var spec = objectOf(
+  known([["signals", objectOf(known(POLICY_SPEC_SIGNAL_IDS.map((id) => [id, severity])))]])
+);
 var document = objectOf(
   known([
     ["version", version],
@@ -59258,7 +59616,8 @@ var document = objectOf(
     ["policy", policySettings],
     ["agents", agents],
     ["dependencies", dependencies],
-    ["injection", injection]
+    ["injection", injection],
+    ["spec", spec]
   ]),
   ["version"]
 );
@@ -59379,38 +59738,6 @@ function validatePolicyResponse(value) {
   return { ok: true, response: { version: version2, policy, quarantine, settings: settings2 }, unknown: errors.unknown() };
 }
 
-// ../core/src/junit/testId.ts
-var TEST_ID_MAX_UNITS = 500;
-var HASH_SUFFIX_UNITS = 9;
-function isCollapsed(code2) {
-  return code2 <= 32 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233;
-}
-function collapseWhitespace2(text) {
-  let out = "";
-  let pendingSpace = false;
-  let from = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (!isCollapsed(text.charCodeAt(i))) continue;
-    if (i > from) {
-      out += (pendingSpace && out !== "" ? " " : "") + text.slice(from, i);
-      pendingSpace = false;
-    }
-    pendingSpace = true;
-    from = i + 1;
-  }
-  if (text.length > from) out += (pendingSpace && out !== "" ? " " : "") + text.slice(from);
-  return out;
-}
-function junitTestId(parts) {
-  const name = collapseWhitespace2(parts.name);
-  let owner = collapseWhitespace2(parts.classname);
-  if (owner === "") owner = collapseWhitespace2(parts.file);
-  if (owner === "") owner = collapseWhitespace2(parts.suite);
-  const id = owner === "" ? name : `${owner}::${name}`;
-  if (id.length <= TEST_ID_MAX_UNITS) return id;
-  return `${cutCodeUnits(id, TEST_ID_MAX_UNITS - HASH_SUFFIX_UNITS, { marker: false })}~${fnv1a32Hex(id)}`;
-}
-
 // ../core/src/junit/parse.ts
 var JUNIT_MAX_DEPTH = 256;
 var JUNIT_MESSAGE_READ_UNITS = 8192;
@@ -59421,6 +59748,10 @@ function readTime(value) {
   if (trimmed === "" || trimmed.length > 32) return null;
   const n = Number(trimmed);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+function ownStatus(attrs) {
+  const result = attrs.get("result");
+  return attrs.get("status") === "notrun" || result === "suppressed" || result === "skipped" ? "skipped" : "passed";
 }
 function parseJunitXml(text, maxCases, options = {}) {
   const details = options.details === true;
@@ -59472,7 +59803,7 @@ function parseJunitXml(text, maxCases, options = {}) {
         file: attrs.get("file") ?? "",
         name: attrs.get("name") ?? "",
         time: readTime(attrs.get("time")),
-        status: "passed",
+        status: ownStatus(attrs),
         message: void 0,
         failureType: "",
         collectDepth: -1,
@@ -59560,9 +59891,49 @@ function parseJunitXml(text, maxCases, options = {}) {
 var JUNIT_MAX_FILES = 50;
 var JUNIT_MAX_TOTAL_BYTES = 26214400;
 var JUNIT_MAX_CASES = 2e4;
+var START_TAG = /<(?<result>(?:[\w.-]+:)?test(?!project))?(?<name>[a-z_][\w.:-]*)?/iy;
+var NO_ELEMENT = [
+  ["<!--", "-->"],
+  ["<?", "?>"],
+  ["<![CDATA[", "]]>"]
+];
+function rootWithoutResults(text) {
+  let root = null;
+  for (let at = text.indexOf("<"); at !== -1; at = text.indexOf("<", at + 1)) {
+    const skipped = NO_ELEMENT.find(([open3]) => text.startsWith(open3, at));
+    if (skipped !== void 0) {
+      at = text.indexOf(skipped[1], at + 2);
+      if (at === -1) return null;
+      continue;
+    }
+    START_TAG.lastIndex = at;
+    const { result, name } = START_TAG.exec(text)?.groups ?? {};
+    if (result !== void 0) return null;
+    if (name !== void 0) root ??= { name, at };
+  }
+  return root;
+}
+function withoutTrailer(text) {
+  let rest = text.trimEnd();
+  for (; ; ) {
+    const open3 = rest.endsWith("-->") ? "<!--" : rest.endsWith("?>") ? "<?" : null;
+    const at = open3 === null ? -1 : rest.lastIndexOf(open3);
+    if (at === -1) return rest;
+    rest = rest.slice(0, at).trimEnd();
+  }
+}
+function isOtherXml(text, reason) {
+  if (reason !== "not-junit" && reason !== "doctype") return false;
+  const root = rootWithoutResults(text);
+  if (root === null) return false;
+  const end = withoutTrailer(text);
+  return end.endsWith(`</${root.name}>`) || end.endsWith("/>") && end.lastIndexOf("<") === root.at;
+}
 function parseJunitSources(sources, options = {}) {
   const cases = [];
+  const files = [];
   const invalid = [];
+  const otherXml = [];
   const dropped = [];
   let parsed = 0;
   let droppedCases = 0;
@@ -59583,16 +59954,20 @@ function parseJunitSources(sources, options = {}) {
     const result = parseJunitXml(file.text, JUNIT_MAX_CASES - cases.length, options);
     if (!result.ok) {
       invalid.push({ path: file.path, reason: result.reason });
+      if (isOtherXml(file.text, result.reason)) otherXml.push(file.path);
       return;
     }
     parsed++;
     cases.push(...result.cases);
+    files.push({ path: file.path, cases: result.cases.length, dropped: result.dropped });
     droppedCases += result.dropped;
   });
   return {
     parsed,
     cases,
+    files,
     invalid: invalid.sort((a, b) => byCodeUnit(a.path, b.path)),
+    otherXml: otherXml.sort(byCodeUnit),
     dropped: dropped.sort(byCodeUnit),
     droppedCases,
     walkLimit: sources.walkLimit === true,
@@ -59796,6 +60171,16 @@ function uniteDocuments(head, base, ignored) {
       }
     }
     if (h !== void 0 || Object.keys(out).length > 0) united.injection = out;
+  }
+  {
+    const h = head.spec;
+    const b = base.spec;
+    const out = {};
+    put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals));
+    if (belowBase(SEVERITY_RANK2, DEFAULT_SC02_SEVERITY, h?.signals?.SC02, b?.signals?.SC02)) {
+      looser("spec.signals.SC02");
+    }
+    if (h !== void 0 || Object.keys(out).length > 0) united.spec = out;
   }
   return united;
 }
@@ -60426,10 +60811,86 @@ var SPEC_APP_WORDS = {
   "no-answer": "pharn.dev gave no usable answer for this id."
 };
 var TASK_ID = /^[A-Za-z0-9_-]{1,64}$/;
-function specLines(report) {
-  const spec = report.spec;
-  if (typeof spec !== "object" || spec === null) return [];
-  const { source, taskId, reason, app, counts: counts2 } = spec;
+var SPEC_NOT_CHECKED_WORDS = {
+  "policy-off": "the org policy switches this check off",
+  "no-tests": "no criterion names a test",
+  "no-junit": "no JUnit paths were given",
+  "no-results": "no JUnit XML file could be used"
+};
+var SPEC_RESULT_WORDS = {
+  missing: "not in the JUnit results",
+  quarantined: "on the org's quarantine list",
+  failed: "failed",
+  skipped: "skipped"
+};
+function specSignalsOf(report) {
+  const signals = report.spec?.signals;
+  if (!Array.isArray(signals)) return [];
+  return signals.filter(
+    (s) => typeof s === "object" && s !== null && s.id === "SC02" && Object.hasOwn(SEVERITY_ICON, s.severity) && typeof s.criterion === "string" && typeof s.test === "string" && Object.hasOwn(SPEC_RESULT_WORDS, s.result)
+  );
+}
+function listedSpecSignals(report, maxRows) {
+  return bySeverity2(specSignalsOf(report)).slice(0, Math.min(MAX_FINDINGS, maxRows));
+}
+function specTestLines(report, maxRows) {
+  const results = report.spec?.testResults;
+  if (typeof results !== "object" || results === null) return [];
+  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles, limitedBySource } = results;
+  const label = acceptLabelOf(report);
+  const failing = count(notPassed);
+  const total = count(passed) + failing;
+  const lines = [];
+  if (checked === true && failing === 0) {
+    const tests2 = total === 1 ? "The test" : `All ${total} tests`;
+    lines.push(
+      incomplete === true ? `${LEVEL_ICON.warn} ${tests2} its criteria name passed in the JUnit results that were read.` : `\u2705 ${tests2} its criteria name ran and passed.`
+    );
+  } else if (checked === true) {
+    lines.push(`${failing} of ${countOf(total, "test", "tests")} its criteria name did not run or did not pass:`, "");
+    const listed2 = listedSpecSignals(report, maxRows);
+    for (const { severity: severity2, criterion, test: test2, result } of listed2) {
+      lines.push(
+        `- ${SEVERITY_ICON[severity2]} **SC02** ${code(criterion)} \xB7 ${code(test2)}: ${SPEC_RESULT_WORDS[result]}`
+      );
+    }
+    const more = specSignalsOf(report).length - listed2.length + count(report.spec?.signalsOmitted);
+    if (more > 0)
+      lines.push(`- _\u2026and ${countOf(more, "more finding", "more findings")} (report.json lists at most 200)._`);
+    if (listed2.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC02", label)}`);
+  } else if (reason !== void 0 && Object.hasOwn(SPEC_NOT_CHECKED_WORDS, reason)) {
+    lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason]}.`);
+    if (reason !== "policy-off") lines.push("", `Hint: ${hintFor("TASK_CONTRACT_TESTS_NOT_CHECKED", label)}`);
+  } else {
+    return [];
+  }
+  const notes = [];
+  const untested = count(criteriaWithoutTests);
+  if (untested > 0 && reason !== "no-tests") {
+    notes.push(
+      `${countOf(untested, "criterion names", "criteria name")} no test, so nothing is checked for ${untested === 1 ? "it" : "them"}.`
+    );
+  }
+  if (incomplete === true) {
+    notes.push(
+      failing > 0 ? "Some JUnit results were not read, so a missing test may have run." : "Some JUnit results were not read, so another run of these tests may have failed."
+    );
+  }
+  const committed = count(committedFiles);
+  if (committed > 0) {
+    notes.push(
+      `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so a pass in ${committed === 1 ? "it" : "them"} does not count: this run may not have written ${committed === 1 ? "it" : "them"}.`
+    );
+  }
+  if (limitedBySource === true && (checked !== true || failing > 0)) {
+    notes.push("The org policy sets SC02 to block, which applies only to a contract from pharn.dev.");
+  }
+  return [...lines, "", ...notes.length === 0 ? [] : [notes.join(" "), ""]];
+}
+function specLines(report, maxRows) {
+  const spec2 = report.spec;
+  if (typeof spec2 !== "object" || spec2 === null) return [];
+  const { source, taskId, reason, app, counts: counts2 } = spec2;
   const heading = ["### \u{1F4CB} Spec", ""];
   if (source === "none") {
     const words = reason === "no-block" ? "No task contract block in the pull request description." : reason === "no-pull-request" ? "Not checked: this run is not for a pull request." : "No task contract was read: see the messages below.";
@@ -60447,7 +60908,8 @@ function specLines(report) {
     ...heading,
     `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed2}.${own}`,
     "",
-    "_This version reads the contract and checks nothing against it._",
+    ...specTestLines(report, maxRows),
+    "_The contract's paths are not checked against the diff._",
     ""
   ];
 }
@@ -60478,7 +60940,10 @@ function flakyLines(report, maxRows) {
     lines.push("", "</details>", "");
   }
   if (flaky2.failed > 0) {
-    lines.push("_Test results never change the verdict: the test step fails the job for a failed test._", "");
+    lines.push(
+      report.spec?.testResults?.checked === true ? "_A failed test changes the verdict only when a criterion of the task contract names it (SC02)._" : "_Test results never change the verdict: the test step fails the job for a failed test._",
+      ""
+    );
   }
   return lines;
 }
@@ -60597,7 +61062,8 @@ function renderMarkdown(report, options = {}) {
   );
   out.push(...injectionLines(report));
   if (hasPolicy(report)) out.push(...policyLines(report, maxRows));
-  out.push(...specLines(report));
+  const spec2 = specLines(report, maxRows);
+  out.push(...spec2);
   const stale = staleLines(report, maxRows);
   out.push(...stale);
   const dependencySection = hasDependencySection(report);
@@ -60613,8 +61079,9 @@ function renderMarkdown(report, options = {}) {
     dependencySection ? listedDependencySignals(report, maxRows).map((s) => `DEPENDENCY_${String(s.id)}`) : []
   );
   const inDependencySection = (code2) => dependencySection && (DEPENDENCY_MESSAGE_CODE.test(code2) && listedDependencyCodes.has(code2) || code2 === "DEPENDENCY_LOOKUP_UNAVAILABLE" || code2 === "DEPENDENCY_CHECK_INCOMPLETE");
+  const inSpecSection = (m) => spec2.length > 0 && (m.code === "TASK_CONTRACT_SC02" && listedSpecSignals(report, maxRows).length > 0 || m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" && m.level !== "error");
   const messages = report.messages.filter(
-    (m) => !(SIGNAL_MESSAGE_CODE.test(m.code) && listedIds.has(m.code)) && !(INJECTION_MESSAGE_CODE.test(m.code) && listedInjectionIds.has(m.code)) && !inDependencySection(m.code) && !inPolicySection(m) && !(stale.length > 0 && m.code.startsWith("SETUP_STALE_")) && !(flaky2.length > 0 && m.code === "FLAKY_QUARANTINED_FAILURES") && !(m.code === "TEST_INTEGRITY_ACCEPTED" && acceptedShown(report)) && !(m.code === "TESTS_NOT_EXERCISING_CHANGES" && exercisePaths(report) !== null)
+    (m) => !(SIGNAL_MESSAGE_CODE.test(m.code) && listedIds.has(m.code)) && !(INJECTION_MESSAGE_CODE.test(m.code) && listedInjectionIds.has(m.code)) && !inDependencySection(m.code) && !inPolicySection(m) && !(stale.length > 0 && m.code.startsWith("SETUP_STALE_")) && !(flaky2.length > 0 && m.code === "FLAKY_QUARANTINED_FAILURES") && !inSpecSection(m) && !(m.code === "TEST_INTEGRITY_ACCEPTED" && acceptedShown(report)) && !(m.code === "TESTS_NOT_EXERCISING_CHANGES" && exercisePaths(report) !== null)
   );
   if (messages.length > 0) {
     out.push(`### \u{1F4AC} Messages (${messages.length})`, "");
@@ -65192,6 +65659,18 @@ async function gatherTestSources(deps, options) {
   });
   return mergeWorkflowSources(sources, workflows);
 }
+async function gatherSpecTestSources(deps, options) {
+  const { gathered, taskContract } = options;
+  if (gathered.testSources !== void 0 || taskContract === void 0 || taskContract.source === "none") {
+    return void 0;
+  }
+  const sources = await readChangedSources(deps, options, {
+    select: selectTodoSourcePaths,
+    what: "the changed test files",
+    effect: "SC02 cannot tell a todo test from one that passed"
+  });
+  return "unavailable" in sources.head || sources.head.files.length > 0 ? sources : void 0;
+}
 async function gatherSubjectSources(deps, options) {
   if (resolveTestIntegrityMode(options.testIntegrityMode).mode === "off") return void 0;
   const { diff, revisions } = options;
@@ -65577,7 +66056,9 @@ async function listDir(path) {
 var MAX_JUNIT_GLOB_FILES = 1e3;
 var MAX_JUNIT_WALK_ENTRIES = 1e5;
 async function readJunitFiles(deps, options) {
-  const { paths, walkLimit } = await matchJunitFiles(deps, options);
+  const { paths: matched, walkLimit } = await matchJunitFiles(deps, options);
+  const tracked = options.tracked ?? (() => false);
+  const paths = [...matched.filter((path) => !tracked(path)), ...matched.filter(tracked)];
   const files = [];
   let bytes = 0;
   let overBytes = false;
@@ -66955,7 +67436,7 @@ async function runUnsafe(deps) {
       `pharn-guard: agent PR detection could not read all of the pull request's evidence (${defaultDetection.incomplete}), so it counts as an agent PR`
     );
   }
-  const junit = junitPatterns.length === 0 ? void 0 : await gatherJunit(deps, junitPatterns);
+  const junit = junitPatterns.length === 0 ? void 0 : await gatherJunit(deps, junitPatterns, repoFiles);
   const swapCheck = swapReportPath === "" ? void 0 : await readSwapReport(deps, { baseDir: deps.workspace, path: swapReportPath });
   if (swapCheck !== void 0) {
     deps.info(
@@ -66963,11 +67444,19 @@ async function runUnsafe(deps) {
     );
   }
   const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
-  const taskContract = readSpec ? await obtainTaskContract(deps, {
+  const taskContract = readSpec || policyReadsContract(appliedPolicy) ? await obtainTaskContract(deps, {
     pullNumber: pullRequestNumber,
     policy: policyChoice.kind,
     origin: appOrigin
   }) : void 0;
+  const specTestSources = await gatherSpecTestSources(deps, {
+    diff,
+    revisions,
+    checkout,
+    gathered,
+    taskContract,
+    log: (line) => deps.info(line)
+  });
   const checkInput = {
     version: VERSION8,
     coverage: coverage2,
@@ -67001,6 +67490,7 @@ async function runUnsafe(deps) {
     quarantine,
     swapCheck,
     taskContract,
+    specTestSources,
     dependencySettings,
     dependencyLookups
   };
@@ -67125,8 +67615,13 @@ async function trackedFiles(target, deps) {
   }
   return { paths: tree.paths, links: tree.links };
 }
-async function gatherJunit(deps, patterns) {
-  const sources = await readJunitFiles(deps, { patterns, label: "junit-paths", baseDir: deps.workspace });
+async function gatherJunit(deps, patterns, repoFiles) {
+  const sources = await readJunitFiles(deps, {
+    patterns,
+    label: "junit-paths",
+    baseDir: deps.workspace,
+    tracked: trackedFileTest(repoFiles, deps.workspace)
+  });
   const results = parseJunitSources(sources);
   deps.info(
     `pharn-guard: read ${results.parsed} JUnit XML file(s) with ${results.cases.length} test case(s)` + (results.invalid.length > 0 ? `; ${results.invalid.length} file(s) refused` : "") + (results.dropped.length > 0 ? `; ${results.dropped.length} file(s) over the limits` : "")

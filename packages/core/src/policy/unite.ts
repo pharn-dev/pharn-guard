@@ -1,5 +1,6 @@
 import { DEFAULT_MIN_AGE_DAYS, DEFAULT_MIN_WEEKLY_DOWNLOADS } from "../dependencies/settings.js";
 import { DEFAULT_INJECTION_SEVERITIES } from "../injection/policy.js";
+import { DEFAULT_SC02_SEVERITY } from "../spec/policy.js";
 import { byCodeUnit } from "../text.js";
 import type { PolicyFileBase } from "./agents.js";
 import type { IgnoredSetting, ResolvedPolicy } from "./resolved.js";
@@ -16,6 +17,7 @@ import type {
   PolicySettings,
   PolicySetup,
   PolicySeverity,
+  PolicySpec,
   PolicyTestIntegrity,
 } from "./types.js";
 
@@ -293,6 +295,18 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
       }
     }
     if (h !== undefined || Object.keys(out).length > 0) united.injection = out;
+  }
+
+  // spec: the severities are the strictest; SC02 warns by default.
+  {
+    const h = head.spec;
+    const b = base.spec;
+    const out: PolicySpec = {};
+    put(out, "signals", strictestRecord(SEVERITY_RANK, h?.signals, b?.signals));
+    if (belowBase(SEVERITY_RANK, DEFAULT_SC02_SEVERITY, h?.signals?.SC02, b?.signals?.SC02)) {
+      looser("spec.signals.SC02");
+    }
+    if (h !== undefined || Object.keys(out).length > 0) united.spec = out;
   }
 
   return united;

@@ -86,11 +86,13 @@ function namedPaths(paths: readonly string[]): string {
  * no file matched, JUNIT_INVALID (warn) naming the refused files with a reason word each, JUNIT_TOO_LARGE (warn) when a
  * cap or the walk limit left something out, and FLAKY_QUARANTINED_FAILURES (info) when a failure is quarantined. They
  * hold counts, fixed words and paths, never a test name or file text, and none of them is an error: Pharn Guard never fails
- * because a test failed.
+ * because a test failed. With `contractChecked` (SC02 compared a task contract with these results) the message leaves that
+ * sentence out: a failed test a criterion names can then change the verdict.
  */
 export function junitReport(
   results: JunitResults,
   quarantine: readonly string[] | undefined,
+  contractChecked = false,
 ): { flaky?: ReportFlaky; messages: Message[] } {
   const messages: Message[] = [];
   if (results.notFound) {
@@ -129,7 +131,7 @@ export function junitReport(
     messages.push({
       level: "info",
       code: "FLAKY_QUARANTINED_FAILURES",
-      text: `${tally.quarantinedFailures} of ${formatCount(tally.failed, "failed test is", "failed tests are")} on the org's quarantine list. Pharn Guard never fails a check because a test failed; the test step decides.`,
+      text: `${tally.quarantinedFailures} of ${formatCount(tally.failed, "failed test is", "failed tests are")} on the org's quarantine list.${contractChecked ? "" : " Pharn Guard never fails a check because a test failed; the test step decides."}`,
     });
   }
   return {
