@@ -15,7 +15,7 @@
       "properties": {
         "level": { "enum": ["info", "warn", "error"] },
         "code": {
-          "description": "Stable identifier; branch on this, never on text: the codes and their levels are listed in the code table at https://github.com/pharn-dev/pharn-guard/blob/main/docs/output.md#report-v2, new codes may be added within v2 (a consumer must tolerate one it does not know), and no code is removed or renamed before 1.0.",
+          "description": "Stable identifier; branch on this, never on text: the codes and their levels are listed in the code table at https://github.com/pharn-dev/pharn-guard/blob/main/docs/output.md#report-v2, new codes may be added within v2 (a consumer must tolerate one it does not know), and no code is removed or renamed within v2.",
           "type": "string",
           "pattern": "^[A-Z][A-Z0-9_]*$"
         },

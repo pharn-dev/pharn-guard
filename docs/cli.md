@@ -133,4 +133,6 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   not an exit `2`. With `--agent-pr`, a policy file that sets [P16](policy.md#p16-an-agent-pr-must-carry-a-task-contract) makes such a file a
   violation, which exits `1` at `block`; with no `--task-contract` one note says that P16 was not judged. The CLI never looks for a contract by itself.
 - `--format json` prints only the report to stdout, for agents and scripts.
-- Exit codes: `0` pass or warn, `1` fail, `2` usage or runtime error.
+- Exit codes of `pharn-guard check`: `0` pass or warn, `1` fail, `2` usage or runtime error. `pharn-guard test` exits
+  with the command's own code, as described above, and `2` for a usage error, when the command cannot be started, or
+  when the base-only swap check wrote no report.

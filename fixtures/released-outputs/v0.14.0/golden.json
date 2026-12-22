@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 2,
+  "tool": {
+    "name": "pharn-gate",
+    "version": "0.1.0"
+  },
+  "verdict": "fail",
+  "diffCoverage": {
+    "format": "lcov",
+    "percent": 71.43,
+    "threshold": 80,
+    "coveredLines": 5,
+    "coverableLines": 7,
+    "files": [
+      {
+        "path": "src/math.ts",
+        "percent": 75,
+        "coveredLines": 3,
+        "coverableLines": 4,
+        "uncoveredLines": [
+          10
+        ]
+      },
+      {
+        "path": "src/new.ts",
+        "percent": 50,
+        "coveredLines": 1,
+        "coverableLines": 2,
+        "uncoveredLines": [
+          5
+        ]
+      },
+      {
+        "path": "src/utils/new-name.ts",
+        "percent": 100,
+        "coveredLines": 1,
+        "coverableLines": 1,
+        "uncoveredLines": []
+      }
+    ]
+  },
+  "agentSetup": {
+    "files": [
+      {
+        "path": ".claude/settings.json",
+        "kind": "claude-settings"
+      },
+      {
+        "path": ".claude/skills/release/SKILL.md",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".cursor/rules/style.mdc",
+        "kind": "cursor-rules"
+      },
+      {
+        "path": ".github/copilot-instructions.md",
+        "kind": "copilot-instructions"
+      },
+      {
+        "path": ".mcp.json",
+        "kind": "mcp-config"
+      },
+      {
+        "path": "AGENTS.md",
+        "kind": "agents-md"
+      },
+      {
+        "path": "CLAUDE.md",
+        "kind": "claude-md"
+      },
+      {
+        "path": "packages/web/CLAUDE.md",
+        "kind": "claude-md"
+      }
+    ],
+    "summary": {
+      "byKind": {
+        "agents-md": 1,
+        "claude-md": 2,
+        "claude-settings": 1,
+        "claude-skill": 1,
+        "copilot-instructions": 1,
+        "cursor-rules": 1,
+        "mcp-config": 1
+      },
+      "tools": [
+        "amp",
+        "claude-code",
+        "codex",
+        "copilot",
+        "cursor",
+        "jules",
+        "mcp",
+        "opencode",
+        "zed"
+      ]
+    }
+  },
+  "messages": [
+    {
+      "level": "error",
+      "code": "DIFF_COVERAGE_BELOW_THRESHOLD",
+      "text": "Diff coverage 71.43% is below the threshold of 80%.",
+      "fix": {
+        "kind": "add-test",
+        "hint": "Add tests that run the changed lines listed in the report."
+      }
+    },
+    {
+      "level": "info",
+      "code": "COVERAGE_PATHS_PARTIALLY_UNMATCHED",
+      "text": "1 file path in the coverage report is not a tracked file in the repository; its coverage is not used.",
+      "fix": {
+        "kind": "none",
+        "hint": "Check that the coverage paths start at the repository root or at `coverage.root`, so every changed file is matched; generated files and files outside the repository need nothing."
+      }
+    }
+  ],
+  "testIntegrity": {
+    "mode": "warn",
+    "source": "default",
+    "verdict": "pass",
+    "signals": [],
+    "languages": []
+  },
+  "changes": {
+    "files": [
+      {
+        "path": "README.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            4,
+            5
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 0,
+            "newStart": 4,
+            "newLines": 2
+          }
+        ]
+      },
+      {
+        "path": "src/math.ts",
+        "status": "modified",
+        "addedLines": [
+          [
+            3,
+            5
+          ],
+          [
+            10,
+            10
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 2,
+            "oldLines": 0,
+            "newStart": 3,
+            "newLines": 3
+          },
+          {
+            "oldStart": 7,
+            "oldLines": 1,
+            "newStart": 10,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "src/new.ts",
+        "status": "added",
+        "addedLines": [
+          [
+            1,
+            6
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 0,
+            "oldLines": 0,
+            "newStart": 1,
+            "newLines": 6
+          }
+        ]
+      },
+      {
+        "path": "src/utils/new-name.ts",
+        "oldPath": "src/old-name.ts",
+        "status": "renamed",
+        "addedLines": [
+          [
+            2,
+            2
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 2,
+            "oldLines": 1,
+            "newStart": 2,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "src/legacy.ts",
+        "status": "deleted",
+        "addedLines": [],
+        "hunks": [
+          {
+            "oldStart": 1,
+            "oldLines": 3,
+            "newStart": 0,
+            "newLines": 0
+          }
+        ]
+      }
+    ]
+  }
+}

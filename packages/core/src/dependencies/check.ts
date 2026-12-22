@@ -102,7 +102,7 @@ const URL_RANGE = /^@?[^@]*@https?:\/\//i;
 
 const DAY_MS = 86_400_000;
 
-const SEVERITY: Readonly<Record<DependencySignalId, "block" | "warn">> = {
+export const SEVERITY: Readonly<Record<DependencySignalId, "block" | "warn">> = {
   D01: "block",
   D02: "warn",
   D03: "warn",

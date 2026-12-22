@@ -123,6 +123,26 @@ GitHub, so text that is not a comment and not a rule sends its first word too.
 - **Turn it off.** Remove the input or set it to `false`. Like `upload`, it is read only from the workflow, never from
   `.pharn/ci.yml` or an org policy.
 
+<a id="versions"></a>
+**Versions.** `meta.json`'s `schemaVersion`, the number 1, is the version of the upload. A consumer reads it first, then
+the `schemaVersion` of `report.json`, the number 2; the two change independently. `tool.version` is the release that wrote
+the files and never says how to read them.
+
+- **What a consumer does.** It accepts the versions it knows. It refuses any other version as a whole, with a clear
+  status: a `422` with a JSON `code` that says the version is not supported. It does not answer a 2xx for an upload it did not read, nor a 5xx, which
+  says "try again". Within a version it knows, it ignores a key it does not know: the schema is closed to say what a
+  release writes, not what a consumer has to refuse.
+- **What keeps the version.** A new optional field, a new value in a list that can grow, or a new optional file in the
+  archive.
+- **What raises it.** Removing, renaming or retyping a field, changing what one means, or requiring a new one. The
+  new version gets its own schema file, such as `schema/upload-meta.v2.json`, and `schema/upload-meta.v1.json` stays. It ships in
+  a new major version of Pharn Guard, and only after the consumer accepts it
+  ([The 1.0 contract](RELEASING.md#the-10-contract)).
+- **What the Action does with a refusal.** A `422` to `POST /api/v1/runs` is a failed upload like any other: one warning with the reason
+  `runs:report_invalid`, `meta.upload.status: failed`, and the same verdict.
+
+This is the rule for a consumer of the format. What pharn.dev answers is documented by pharn.dev.
+
 **What the job sees.** The signed URL and the token are masked and never logged. An upload that succeeds sets the
 `run-url` output and logs one line without a URL. The App's answer to `POST /api/v1/runs` says whether it commented:
 only when its `commentUrl` is an `https` URL of at most 2,048 characters (the App posted or edited its comment before

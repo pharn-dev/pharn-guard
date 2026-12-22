@@ -4174,7 +4174,9 @@ that added it. What those numbers cannot tell:
   Inputs, outputs and message codes are never removed before 1.0, and a renamed input keeps its old
   name, with a warning, for at least one minor release. Defaults may still change, but only in a
   minor release listed under **Changed** in the changelog, and the comment layout may change in any
-  release ([`RELEASING.md`](./RELEASING.md#inputs-outputs-and-message-codes)).
+  release ([`RELEASING.md`](./RELEASING.md#inputs-outputs-and-message-codes)). What 1.0 will
+  freeze, and what it will not, is written down but not in force
+  ([The 1.0 contract](./RELEASING.md#the-10-contract)).
 - **The CLI is on npm as `pharn-guard`** (`npx pharn-guard check`), from the first release published to npm as
   `pharn-guard`, 0.15.0 (CORE-1218). A version from before the first npm release is built from source
   (`pnpm install && pnpm build`), and so is 0.14.1, which is on GitHub only. The old package `pharn-gate` is deprecated

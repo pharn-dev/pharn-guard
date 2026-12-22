@@ -6,7 +6,7 @@ it. See [`schema/report.v2.json`](../schema/report.v2.json): Report v1
 report and a `meta` block (run metadata) from the Action, with `schemaVersion` the number 2. Every v1 field
 except `schemaVersion` (the string `"1"` in v1) keeps its name, type and meaning; a tool that validates the report switches on `schemaVersion`. Branch on
 message `code`s, not on text. This table is the list of codes the schema's `code` description points to: new codes may
-be added within v2, so a consumer must tolerate one it does not know, and no code is removed or renamed before 1.0.
+be added within v2, so a consumer must tolerate one it does not know, and no code is removed or renamed within v2.
 
 `tool.name` names the tool that wrote the report, and `meta.json`'s `tool.name` the tool that wrote an upload:
 `pharn-ci` through v0.13.0, `pharn-gate` in v0.14.0 to v0.15.0, and `pharn-guard` from v0.16.0 (CORE-1223). It is
@@ -15,14 +15,14 @@ one tool and does not refuse a name it knew before.
 
 | Code                            | Meaning                                                        |
 | ------------------------------- | -------------------------------------------------------------- |
-| `DIFF_COVERAGE_BELOW_THRESHOLD` | Diff coverage is below the configured threshold                |
+| `DIFF_COVERAGE_BELOW_THRESHOLD` | Diff coverage is below the configured threshold (`error`)      |
 | `DIFF_COVERAGE_UNGATED`         | Diff coverage was measured but not gated (no threshold, or 0); info |
-| `NO_COVERABLE_CHANGES`          | None of the added lines are tracked by the coverage report     |
+| `NO_COVERABLE_CHANGES`          | None of the added lines are tracked by the coverage report (`info`) |
 | `COVERAGE_FILE_MISSING`         | The coverage file does not exist, or no report was found at the auto-discovery paths (`error` with a threshold, else `warn`) |
-| `COVERAGE_FILE_EMPTY`           | The coverage file has no usable records                        |
-| `COVERAGE_FORMAT_UNSUPPORTED`   | The coverage file is not lcov or Cobertura XML (format `auto`) |
+| `COVERAGE_FILE_EMPTY`           | The coverage file has no usable records (`error` with a threshold, else `warn`) |
+| `COVERAGE_FORMAT_UNSUPPORTED`   | The coverage file is not lcov or Cobertura XML (format `auto`; `error` with a threshold, else `warn`) |
 | `DIFF_UNAVAILABLE`              | No diff could be produced, so diff coverage was not computed (`error` with a threshold or in `test-integrity: block`, else `warn`) |
-| `COVERAGE_PATHS_UNMATCHED`      | None of the coverage report's file paths is a tracked file, so diff coverage was not computed |
+| `COVERAGE_PATHS_UNMATCHED`      | None of the coverage report's file paths is a tracked file, so diff coverage was not computed (`error` with a threshold, else `warn`) |
 | `COVERAGE_PATHS_PARTIALLY_UNMATCHED` | Some coverage paths are not tracked files; their coverage is not used (`info`) |
 | `COVERAGE_LINES_SKIPPED`        | Malformed lcov `DA` records or Cobertura `<line>` elements were skipped; the text gives their number (`info`) |
 | `CONFIG_CHANGED_IN_DIFF`        | The change edits the Pharn Guard config in use or a workflow under `.github/workflows/`; it says the config at the merge base was used. `info` when every edit only tightens the config or is one `docs/LIMITS.md` lists as read and harmless, else `warn`; `error` when the merge-base copy could not be read under a threshold or in `test-integrity: block` |

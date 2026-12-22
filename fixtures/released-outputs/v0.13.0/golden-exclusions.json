@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 2,
+  "tool": {
+    "name": "pharn-ci",
+    "version": "0.1.0"
+  },
+  "verdict": "pass",
+  "diffCoverage": {
+    "format": "lcov",
+    "percent": 80,
+    "threshold": 80,
+    "coveredLines": 4,
+    "coverableLines": 5,
+    "files": [
+      {
+        "path": "src/app.ts",
+        "percent": 100,
+        "coveredLines": 2,
+        "coverableLines": 2,
+        "uncoveredLines": []
+      },
+      {
+        "path": "src/util.ts",
+        "percent": 66.67,
+        "coveredLines": 2,
+        "coverableLines": 3,
+        "uncoveredLines": [
+          7
+        ]
+      }
+    ],
+    "excludedFiles": [
+      "schema.gen.ts",
+      "src/generated/api.ts"
+    ]
+  },
+  "agentSetup": {
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "kind": "agents-md"
+      },
+      {
+        "path": "CLAUDE.md",
+        "kind": "claude-md"
+      }
+    ],
+    "summary": {
+      "byKind": {
+        "agents-md": 1,
+        "claude-md": 1
+      },
+      "tools": [
+        "amp",
+        "claude-code",
+        "codex",
+        "copilot",
+        "cursor",
+        "jules",
+        "opencode",
+        "zed"
+      ]
+    }
+  },
+  "messages": [],
+  "testIntegrity": {
+    "mode": "warn",
+    "source": "default",
+    "verdict": "pass",
+    "signals": [],
+    "languages": []
+  },
+  "changes": {
+    "files": [
+      {
+        "path": "README.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            2,
+            2
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 1,
+            "oldLines": 0,
+            "newStart": 2,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "schema.gen.ts",
+        "status": "added",
+        "addedLines": [
+          [
+            1,
+            2
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 0,
+            "oldLines": 0,
+            "newStart": 1,
+            "newLines": 2
+          }
+        ]
+      },
+      {
+        "path": "src/app.ts",
+        "status": "modified",
+        "addedLines": [
+          [
+            2,
+            4
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 1,
+            "oldLines": 0,
+            "newStart": 2,
+            "newLines": 3
+          }
+        ]
+      },
+      {
+        "path": "src/generated/api.ts",
+        "status": "added",
+        "addedLines": [
+          [
+            1,
+            4
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 0,
+            "oldLines": 0,
+            "newStart": 1,
+            "newLines": 4
+          }
+        ]
+      },
+      {
+        "path": "src/generated/old.ts",
+        "status": "deleted",
+        "addedLines": [],
+        "hunks": [
+          {
+            "oldStart": 1,
+            "oldLines": 2,
+            "newStart": 0,
+            "newLines": 0
+          }
+        ]
+      },
+      {
+        "path": "src/util.ts",
+        "status": "modified",
+        "addedLines": [
+          [
+            5,
+            7
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 4,
+            "oldLines": 0,
+            "newStart": 5,
+            "newLines": 3
+          }
+        ]
+      }
+    ]
+  }
+}

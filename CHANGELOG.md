@@ -9,6 +9,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- The contract that v1.0.0 will freeze is written down (CORE-482): which inputs, outputs, flags, exit codes, message codes, default
+  levels and schemas cannot change within a major version, how something is added, what is not frozen, and what happens to the
+  names `pharn-gate` and `pharn-ci`. It is not in force before 1.0. CI now fails when a frozen name or schema field is removed,
+  renamed or retyped, and when a report or upload of a released version no longer validates. The upload's version rule is
+  documented. Nothing a run does changes (`docs/RELEASING.md`, `docs/upload.md`).
 - Unattended fixes are held to their incident's fix task (CORE-481). The new app policy key `agents.unattended_fixes` applies to an
   agent pull request that names an incident. The Action fetches the fix task its commits name (`Pharn-Fix-Task: <id>`) with one
   `GET /api/v1/fix-tasks/<id>` that sends the OIDC token, the repository name and the id. Every changed path must then be in
