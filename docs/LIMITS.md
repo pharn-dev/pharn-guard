@@ -2857,8 +2857,8 @@ What they miss:
 
 - **The files are the pull request's.** Its own tests write them, so they say what the tests chose to write: a test
   reported as passed, a renamed test, a file not written. Only [SC02](checks/spec.md#sc02-the-tests-of-the-criteria) judges
-  a pull request by test results, and it fails a check only when an app policy sets it to `block` and the task contract comes
-  from pharn.dev. Beyond that this changes the Flaky section, the uploaded history and the exit code of `pharn-guard test`
+  a pull request by test results, and it fails a check only when an org policy sets it to `block` and the task contract comes
+  from pharn.dev or was approved by a reviewer. Beyond that this changes the Flaky section, the uploaded history and the exit code of `pharn-guard test`
   (THREAT-MODEL residual 42).
 - **A subset of JUnit.** `<testsuites>`, `<testsuite>` (nested) and `<testcase>` with `<failure>`, `<error>` and
   `<skipped>`, and GoogleTest's `status="notrun"`, `result="suppressed"` and `result="skipped"` as a skip. Another way to write a test that did
@@ -2977,7 +2977,6 @@ head failed on the base. What that does not show, and what the check misses:
 With `spec: on` or `--task-contract`, Pharn Guard reads a [task contract](checks/spec.md) and names it in the report. What
 that does not do:
 
-- **Its paths are not checked yet.** A change outside `allowed_paths` or inside `protected_paths` gets no finding.
 - **The task id is the author's claim.** An author can leave out the id of the task that started on pharn.dev, invent one, or
   name another task of the same repository whose contract is wider. `source: app` says the contract is pharn.dev's, not that
   it belongs to this pull request. The report shows the id.
@@ -2993,9 +2992,36 @@ that does not do:
   to hide a block that was found is a fixture. A way nobody found, or a later change of GitHub's renderer, could still let a
   block through that a reviewer does not see. The report names the task id and the source.
 - **Letters that look alike are not told apart.** A path in `protected_paths` with a Cyrillic letter in it looks right and
-  matches nothing.
+  matches nothing. Letter case counts too: `Src/**` does not match `src/a.ts`.
 - **Visible is not read.** A block is refused when it could be folded or hidden, not when it is long: a line of JSON can still
   run past the edge of the page.
+
+### What SC03 misses
+
+[SC03](checks/spec.md#sc03-the-changed-paths) compares the paths of the diff with the contract's lists.
+
+- **Paths, not content.** A change inside the scope can do anything, also to a part of the file the task never meant. A symbolic
+  link inside the scope can point outside it.
+- **The lists are as good as their globs.** `**` allows everything, and a contract without lists is not checked: the note says so.
+  Without a reviewer's approval, the lists of a contract in the description are the author's.
+- **Lockfiles and generated files are never a finding,** also when a protected glob names them. Code in a file called
+  `x.generated.ts`, or under a `__snapshots__` directory, is only counted; the comment gives the number, not the path.
+- **A rename is judged by both paths,** as git pairs them. A move that git shows as a deletion and a new file is two paths too.
+- **A contract that is not there is not checked,** as for SC02: leaving the block out, or an id pharn.dev does not know, avoids SC03.
+
+### What a contract approval misses
+
+- **It covers the description as it was at the label's second.** An edit moments before the label is part of what the reviewer
+  approved, whether or not their page showed it. An edit in the same second counts as made after it.
+- **Anyone who can label can approve,** except the author: a triage role is enough, and a second account of the author's looks like
+  a reviewer. A pull request a bot opened can be approved by the person who drove the bot, since only its author is left out.
+- **It reads labeling events by the label's name.** Whether old events keep the name after the label is renamed or deleted in the
+  repository was not tested; if they do not, someone with write access could make an approval go away that way.
+- **It can fail an honest pull request under `block`.** After more than 1,000 issue events the events are not read, and after 99 edits
+  of the description since the label the approved version may be gone. A new label clears the second, nothing clears the
+  first.
+- **GitHub does not document that an entry of the edit history holds the full text.** It did on every description looked at. The newest entry
+  has to equal the description, so if that changes, approvals of an edited description become unreadable, not wrong.
 
 ### What SC02 misses
 
@@ -3011,7 +3037,7 @@ that does not do:
   When the file breaks off, or a cap leaves it out (committed files are read last), its failures are not seen and the check can
   pass; only the comment's note about committed files says so. Write the results to a path git ignores.
 - **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
-  then nothing blocks, also when the org policy sets SC02 to `block`. The same holds when pharn.dev does not answer the
+  then nothing blocks, also when the org policy sets SC02 to `block`, unless a reviewer had approved the contract that is gone. The same holds when pharn.dev does not answer the
   request, and on an event other than `pull_request` and a `pr-number` run (a workflow changed to `on: push`, say). The report
   says that no contract, or the author's own one, was used.
 - **Tests of another job are `missing`.** Only the JUnit files of this job's workspace are read. Bring the other job's files in as

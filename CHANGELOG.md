@@ -9,13 +9,26 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- SC03: the change has to stay inside the paths of its task contract (CORE-476). With `spec: on` or `--task-contract`, each changed path
+  that no `allowed_paths` glob matches, or that a `protected_paths` glob does, is one finding in `spec.signals` and the comment's Spec
+  section, and one `TASK_CONTRACT_SC03` warning gives the counts. Lockfiles and generated files are never a finding and are counted.
+  `TASK_CONTRACT_SCOPE_NOT_CHECKED` says when nothing was compared. The new org policy key `spec.signals.SC03` sets the level like
+  SC02's, and also turns the read of the contract on (`docs/checks/spec.md`, `docs/policy.md`, `docs/LIMITS.md`).
+- A reviewer who is not the pull request's author can approve the task contract in its description with the label
+  `pharn/contract-approved` (CORE-476). An org policy's `block` for SC02 and SC03 then applies to that contract. A push does not end the
+  approval; a contract that changed after it, or an approval that cannot be read, is `TASK_CONTRACT_APPROVAL_UNUSABLE`, an error
+  under `block`. The author's own label and a bot's do not count (`TASK_CONTRACT_APPROVAL_IGNORED`). A run that reads a contract
+  now also reads the pull request's issue events and, only when a user ever used the label, the description's earlier versions with
+  one GraphQL query; `pull-requests: read` covers both. The report's `spec` gains `scope` and `approval`. An unreadable description now
+  fails the check under a `file:` policy's `block` too. The accept label can no longer be named `pharn/contract-approved`
+  (`docs/checks/spec.md`, `docs/THREAT-MODEL.md` D12 and residuals 57, 59 and 60).
 - SC02: every test a criterion of the task contract names has to be in the run's JUnit results and have passed (CORE-475). With
   `spec: on` and `junit-paths` (CLI: `--task-contract` and `--junit`), a missing, failed, skipped or quarantined test is one
   finding in the report's `spec.signals` and the comment's Spec section, with the ids of the criterion and the test, and one
   `TASK_CONTRACT_SC02` warning. `TASK_CONTRACT_TESTS_NOT_CHECKED` says when nothing could be compared. The new org policy key
   `spec.signals.SC02` sets the level and, at any level but `off`, turns the read of the contract on whatever the workflow's `spec` says, which for an app
   policy includes the `GET` of the task contract. A pass in a JUnit file the repository tracks does not count, and the file is read after the others. A disabled or skipped GoogleTest test counts as skipped, and so does
-  a `todo` test of a changed JS/TS test file. `block` binds only a contract from pharn.dev, and there missing or partly unread
+  a `todo` test of a changed JS/TS test file. `block` binds a contract from pharn.dev, or one a reviewer approved (CORE-476, above), and there missing or partly unread
   JUnit results or an unreadable description fail the check; the author's own contract warns. Without a contract nothing changes. An older
   version refuses a `file:` policy with the new key (`docs/checks/spec.md`, `docs/policy.md`, `docs/LIMITS.md`,
   `docs/THREAT-MODEL.md` A9, A15, D11 and residual 58).
@@ -25,7 +38,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   app's contract wins. That is one new `GET`, which sends the OIDC token, the repository name and the task id. The CLI flag
   `--task-contract <path>` names a file instead. The report's new optional `spec` and a Spec section in the comment hold the
   source, the task id and counts, never the contract's text. New: `schema/task-contract.v1.json` and the codes
-  `TASK_CONTRACT_UNUSABLE` and `TASK_CONTRACT_UNAVAILABLE` (`warn`). The paths are not checked against the diff yet, and with the
+  `TASK_CONTRACT_UNUSABLE` and `TASK_CONTRACT_UNAVAILABLE` (`warn`). With the
   input and the flag unset nothing changes (`docs/checks/spec.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` A15 and D11).
 - Five Codex project setup kinds (CORE-826): `codex-hooks` (`.codex/hooks.json`, any directory), `codex-agent`
   (`*.toml` under `.codex/agents/`, any directory), `codex-rule` (`*.rules` under `.codex/rules/`, any directory),

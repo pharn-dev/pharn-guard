@@ -2,21 +2,22 @@
 
 A task contract says what a pull request was asked to do: the task, its acceptance criteria with the tests that prove
 them, and the paths the change may and may not touch. Pharn Guard can read one, name it in the report and check that
-**every test a criterion names ran and passed** ([SC02](#sc02-the-tests-of-the-criteria)). The paths are not compared with the
-diff in this version. It is off by default.
+**every test a criterion names ran and passed** ([SC02](#sc02-the-tests-of-the-criteria)) and that **the change stays inside
+its paths** ([SC03](#sc03-the-changed-paths)). It is off by default.
 
 ## Turn it on
 
 - **Action:** `spec: on` in the workflow. `.pharn/ci.yml` has no key for it, so a pull request cannot turn it on or off
   there.
 - **CLI:** `pharn-guard check --task-contract <path>` names a file that holds the contract's JSON.
-- **Org policy:** `spec.signals.SC02` at any level but `off` makes the Action read the contract whatever `spec` says, because a pull
+- **Org policy:** `spec.signals.SC02` or `spec.signals.SC03` at any level but `off` makes the Action read the contract whatever `spec` says, because a pull
   request can edit the workflow.
 
 ```yaml
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited] # edited: a changed description starts a run
+    # edited: a changed description starts a run; labeled and unlabeled: so does a reviewer's approval
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -76,21 +77,83 @@ comment.
 tracks, or in a submodule, proves nothing, and the comment says so. A failure or a skip in one counts, since your run may have
 written over it. The Flaky section still shows the file. Write the JUnit file to a path git ignores.
 
-**The level.** SC02 warns by default. The [org policy](../policy.md) sets it, and nothing else does:
+## SC03: the changed paths
+
+Every path the change touches is compared with the contract's `allowed_paths` and `protected_paths`. A path outside gives one
+SC03 finding with the path and a rule:
+
+| Rule | Meaning |
+| ---- | ------- |
+| `protected` | A glob of `protected_paths` matches it, whether or not an allowed one does too |
+| `outside-allowed` | The contract has `allowed_paths` and none matches it. Without that list every path that is not protected is fine |
+
+- **Only the path counts,** not what was done to the file: an edit, a new file, a deletion, a mode change and a submodule are
+  alike. A rename is judged by both of its paths, so moving a file out of the scope or into it is a finding. A path is one
+  finding, however often the diff names it.
+- **Lockfiles and generated files are never a finding,** also when a protected glob names them: the files policy rule
+  [P14](../policy.md) leaves out (`pnpm-lock.yaml` and the like, `__snapshots__/`, `*.snap`, `*.generated.*`). The comment
+  and the report count those that were outside the scope. `coverage.exclude` hides nothing here, because a pull request can
+  widen it.
+- **Both lists come from the same document,** the one `spec.source` names. A list in a file of the repository is never read.
+- **Not checked is said, never silent.** A contract with neither list gives one `TASK_CONTRACT_SCOPE_NOT_CHECKED` note, and so
+  does a run without a diff.
+
+## The level
+
+SC02 and SC03 warn by default. The [org policy](../policy.md) sets each one, and nothing else does:
 
 ```json
-{ "version": 1, "spec": { "signals": { "SC02": "block" } } }
+{ "version": 1, "spec": { "signals": { "SC02": "block", "SC03": "block" } } }
 ```
 
 | Contract from | `block` in the policy |
 | ------------- | --------------------- |
-| `app` | Fails the check. When a criterion names a test, so does a run without usable JUnit results, or with some that were not read: a pull request can take them out of the workflow |
-| `description`, `file` | Warns: the contract is the author's or the caller's own statement. The report says that the block was not applied |
+| `app` | Fails the check |
+| `description`, approved by a reviewer ([below](#a-reviewers-approval)) | Fails the check |
+| `description` without an approval that stands | Warns: the contract is the author's own statement. The report says that the block was not applied |
+| `file` | Warns: it is the caller's own statement, and the CLI knows no reviewer |
 
-Under an app policy's `block` a description that cannot be read fails the check too, because a pull request can take that
-permission away. When pharn.dev gives no usable answer to the request, though, or does not know the id, no contract of the app is
-in use and the run only warns; an outage of pharn.dev does not fail your pull requests. An app policy may also set `info` or `off`. A `file:` policy can only raise the level, and pharn.dev is not
-asked under one, so there SC02 always warns. The accept label does not lift SC02.
+Where a `block` applies, a run that cannot tell fails too, because a pull request can take the evidence away: for SC02 a run
+without usable JUnit results, or with some that were not read, when a criterion names a test; for SC03 a run without a diff,
+when the contract has path lists. A description that cannot be read fails under any policy's `block`.
+
+When pharn.dev gives no usable answer to the request, though, or does not know the id, no contract of the app is
+in use; an outage of pharn.dev does not fail your pull requests. An app policy may also set `info` or `off`. A `file:` policy can
+only raise a level. pharn.dev is not asked under one, so there a `block` applies only to a contract a reviewer approved. The
+accept label lifts neither SC02 nor SC03.
+
+## A reviewer's approval
+
+A contract in the description is the author's own statement until a reviewer reads it and applies the label
+**`pharn/contract-approved`** to the pull request. Then an org policy's `block` applies to it, for SC02 and SC03 alike. Create the
+label once in the repository. The name is fixed: no setting changes it, and `accept-label` refuses it, so that approving
+a contract never signs off test-integrity findings.
+
+**Who counts.** A user account that is not the pull request's author. The author's own label and a bot's do not count
+(`TASK_CONTRACT_APPROVAL_IGNORED`, a note). Pharn Guard reads the pull request's labeling events, not whether the label is there
+now: neither the author nor a bot can end a reviewer's approval by removing the label.
+
+**What ends it.** A reviewer who removes the label. A push does not: the approval is of the contract, not of the code. An edit of
+the description does not either, as long as the contract stays the same: the same task id, criteria (ids, texts and
+tests) and path lists. The order of a list does not count, nor do `unassigned_tests`, `tests_declared_by` and `task.sha256`.
+
+**When it cannot be used.** One `TASK_CONTRACT_APPROVAL_UNUSABLE` message, a warning, or an error when the policy sets SC02 or SC03 to
+`block`:
+
+| `spec.approval.reason` | Meaning |
+| ---------------------- | ------- |
+| `changed` | The contract the reviewer approved was edited, exchanged for another task's or deleted. Also when pharn.dev's contract is in use |
+| `no-contract` | The description held no usable contract when the label was applied |
+| `unreadable` | The labeling events or the earlier versions of the description could not be read, or do not tell. GitHub keeps the first and the 99 newest versions, and a version can be deleted; more than 1,000 events are not read |
+
+To clear it, a reviewer reads the contract as it is now, removes the label and applies it again, or only removes it to take the
+approval back. A run starts by itself only with `labeled` and `unlabeled` in the workflow's `types`.
+
+**An approval only makes the check stricter.** It can turn a warning into an error or add one, never the reverse. A forged or
+mistaken one gains an author nothing.
+
+It needs `pull-requests: read`: one read of the issue events on every run that reads the description, and one GraphQL query for the
+description's versions, only when a user ever used the label. The versions are held in memory and never logged or reported.
 
 ## The block
 
@@ -188,10 +251,12 @@ CLI makes no network call, so a file with only an id gives no contract and one w
 ## What the report says
 
 The report's `spec` ([Report v2](../output.md#task-contract)) holds the source, the task id, what pharn.dev said, and the
-number of criteria, tests and paths, then SC02's outcome in `testResults` and its findings in `signals` (at most 200; the
-comment's Spec section lists 20). A finding holds the ids of the criterion and the test, which the contract's author wrote;
-the upload redacts them like every other text. No criterion's text and no path of the contract is in the report, the comment,
-the summary or the upload, and no criterion or test id is in the log or in a message's text. A message about a broken block
+number of criteria, tests and paths, then SC02's outcome in `testResults`, SC03's in `scope`, what became of an approval in
+`approval`, and the findings in `signals` (at most 200 together; the comment's Spec section lists 20 of each). An SC02 finding
+holds the ids of the criterion and the test, which the contract's author wrote, and an SC03 finding a path of the change;
+the upload redacts them like every other text. `approval` and the comment name the reviewer, in a code span, so nobody is
+notified. No criterion's text and no glob of the contract is in the report, the comment,
+the summary or the upload, and no criterion, test id, changed path or login is in the log or in the text of these messages. A message about a broken block
 names the position of the first bad field, such as `criteria[3].tests[0]`, and never its text.
 
 ## What it does not prove
@@ -199,10 +264,11 @@ names the position of the first bad field, such as `criteria[3].tests[0]`, and n
 - **A test that passes proves the test, not the sentence of its criterion.** Whether the test checks what the criterion says
   is for a reviewer.
 - **The JUnit file is written by the pull request's own test run,** like the coverage file. Pharn Guard trusts both.
-- The paths are not compared with the diff yet: a change outside `allowed_paths` gets the same result.
-- **Leaving the contract out avoids SC02,** also a `block`: without a block that names the task there is nothing to check.
+- **A path inside the scope says nothing about the change to it,** and a wide glob (`**`) allows everything.
+- **Leaving the contract out avoids SC02 and SC03,** also a `block`: without a block that names the task there is nothing to check.
 - **The task id is the author's claim.** It can be left out, invented, or be the id of another task of the same repository.
   `app` means the contract is pharn.dev's, not that it is this pull request's.
-- A contract in the description is the author's own statement, and the author can change it at any time.
+- A contract in the description is the author's own statement, and the author can change it at any time. Once a reviewer approved
+  it, a change is reported.
 
 More in [docs/LIMITS.md](../LIMITS.md#task-contract).
