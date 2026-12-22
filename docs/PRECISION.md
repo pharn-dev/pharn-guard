@@ -1,8 +1,8 @@
 # Pharn Guard — Precision
 
 How often the test-integrity signals fire on real pull requests, and how often they are right.
-Measured before the signals are built, so their design follows the data. Every number here can be
-reproduced with the script named in each section.
+Measured before the signals are built, so their design follows the data; the task contract checks (section 4) were
+measured after they were built. Every number here can be reproduced with the script named in each section.
 
 ## 1. Base rate: how often agent PRs delete, skip, narrow or weaken tests
 
@@ -1342,3 +1342,75 @@ cases have a must-not-trigger pair, so neither edit loosened a detector. A `warn
 
 In total: vitest 8 of 9, pytest 8 of 9. What each signal misses is in
 [LIMITS.md](./LIMITS.md#what-test-integrity-does-not-catch).
+
+## 4. Task contract checks on this repository's pull requests (CORE-478, 2026-12-22)
+
+SC02 (a criterion's test did not run or did not pass) and SC03 (a changed path outside the contract's scope) compare a
+pull request with its [task contract](checks/spec.md). **Both ship at `warn`.** This run is too small, and its contracts
+are written by hand, so it could not raise that level to `block` whatever it showed.
+
+### The corpus
+
+The 24 newest `feat` pull requests of this repository merged before 2026-12-22T12:30:00Z, without two product renames
+(#399, #372). None carried a contract, so each one in `fixtures/spec-corpus/` was written by hand by an AI agent.
+Criteria and paths came first, from the title and the first version of the public description with its file paths
+masked, and from the code before the change, never from the diff, with one exception: `pharn/**` (the build tool's run
+records) was added to every contract after the merged diffs were counted, before any contract was written. Test ids came
+second, from a test run at the commit the pull request was opened with.
+
+### The run
+
+`node scripts/spec-corpus-run.mjs --out <file.csv>`, with the CLI built at commit `d09517d4` (`packages/*/src` as on
+`main` at `d1b14ab0`): for each pull request it checks out the merge commit, runs the test files the contract names, and
+runs that `pharn-guard check` over the diff that landed. 24 ran, 0 errors. A second run with the CLI built on `main` at
+`a4f98c45` (rule P16, #467) gave the same 68 rows.
+
+The command writes the rows with an empty `verdict`. The counts below come from the verdicts a reviewer typed by hand in
+`docs/precision/core-478/review.csv`: a fresh run can be compared with that file row by row, and the counts can be checked
+only once each row has a verdict.
+
+| Check | PRs | PRs with a signal | Signals | True | False | Unclear | PRs with a false signal | Ships at |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| SC02 | 24 | 4 | 10 | 0 | 10 | 0 | 4 (16.7 %) | `warn` |
+| SC03 | 24 | 9 | 23 | 2 | 21 | 0 | 9 (37.5 %) | `warn` |
+
+| Cause of the false signals | SC02 | SC03 |
+|---|---:|---:|
+| The hand-written list was too narrow | – | 13 |
+| Right at opening, changed by later work | 10 | 8 |
+| The check was wrong | 0 | 0 |
+
+The CSV has severity `block`, the level measured; the run itself reported `warn`. `corpus-rate.mjs` applies only the
+rate rule, so its Decision column does not decide here. Every signal is in
+[core-478/SC02-SC03.md](./precision/core-478/SC02-SC03.md).
+
+### What this shows, and what it does not
+
+- **The checks compared correctly, and the contracts did not fit.** No false signal comes from a wrong reading of a
+  contract, a diff or a test result. Each comes from a contract that was too narrow or no longer matched the work.
+- **All ten false SC02 signals are tests renamed, moved or split after the pull request was opened:** seven tests in four
+  pull requests. The criterion was still proved by a passing test each time. SC02 compares ids exactly, so a contract
+  fixed at the opening goes stale with the first rename. It found no lost test here. The contract of #463 leaves out one
+  more test that was renamed before the merge; had it named that test, SC02 would have given a false signal in 5 of 24 pull
+  requests (20.8 %).
+- **Most false SC03 signals are companions of the change that the list did not name:** a comment, a help text, a README, an
+  export, a new module. The other eight are paths first touched after the opening, seven of them in #465 for fixes its
+  reviews asked for. #465 alone gives 10 of the 23 signals.
+- **The two true signals are both in #455,** which edited two vendored skill files by hand. `skills-lock.json` pins them to
+  a tag of another repository, and the description does not mention them.
+- **Neither check is near 1 % with these contracts, and a silent run would not have proved it either.** One pull request is
+  4.2 %. With none false, the true rate could still be about 12 %.
+- **It does not stand for contracts a tool writes.** A run over at least 20 pull requests that a tool (pharn-loop)
+  published with real contracts is still owed, and only that run can move a check's shipped level to `block`. Twenty is
+  the least worth running, not proof: a rate under 1 % (95 % bound) takes about 300 pull requests with no false signal.
+- The descriptions were written after the work, so the contracts fit better than a plan made before it would.
+- The writer was not fully blind: it saw today's agent instructions, and today's documentation of what #463 and #465 built
+  ([what it saw](./precision/core-478/SC02-SC03.md#what-the-contract-writer-saw-that-it-should-not-have)).
+- Every contract allows tests, fixtures, docs, the changelog, the built bundle and the build tool's run records
+  (`pharn/`). A contract without them would be flagged on most changes to core. Without `pharn/**`, SC03 would have fired
+  on 18 of 24 pull requests (75 %) instead of 9. The contracts of #409 and #463 allow all of core's source too, so SC03
+  says little there.
+- All 24 were merged, so the corpus holds few changes that left their task. What the checks catch is pinned by fixtures.
+- One repository, one author, one test runner, three weeks.
+- One AI agent, not an independent person, reviewed every signal. It wrote neither the checks, the script nor the
+  contracts.

@@ -36,7 +36,7 @@ The [README](../README.md) gets you to a working check. These pages are the refe
 - [Safety model](safety.md).
 - [LIMITS.md](LIMITS.md): what each check misses.
 - [THREAT-MODEL.md](THREAT-MODEL.md): trust boundaries and the test behind each claim.
-- [PRECISION.md](PRECISION.md): how the test-integrity signals were measured.
+- [PRECISION.md](PRECISION.md): how the test-integrity signals and the task contract checks were measured.
 
 ## Project
 

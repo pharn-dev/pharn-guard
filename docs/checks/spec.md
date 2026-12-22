@@ -102,7 +102,10 @@ SC03 finding with the path and a rule:
 
 ## The level
 
-SC02 and SC03 warn by default. The [org policy](../policy.md) sets each one, and nothing else does:
+SC02 and SC03 warn by default. On 24 merged pull requests of this repository, with contracts written by hand, SC02 gave a
+false signal in 4 and SC03 in 9, so neither ships at `block`
+([the measurement](../PRECISION.md#4-task-contract-checks-on-this-repositorys-pull-requests-core-478-2026-12-22)).
+The [org policy](../policy.md) sets each one, and nothing else does:
 
 ```json
 { "version": 1, "spec": { "signals": { "SC02": "block", "SC03": "block" } } }

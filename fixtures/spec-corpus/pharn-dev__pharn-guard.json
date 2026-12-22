@@ -1,0 +1,151 @@
+{
+  "repo": "pharn-dev/pharn-guard",
+  "frozenAt": "2026-12-22T12:30:00Z",
+  "contracts": "written by hand",
+  "prs": [
+    {
+      "number": 465,
+      "mergedAt": "2026-12-22T12:10:47Z",
+      "openedSha": "fed914259810453342b065b6d9819ae235646669",
+      "mergeCommitSha": "0cbdcd6c36ceb39690024e223dc78f13de18ad70"
+    },
+    {
+      "number": 463,
+      "mergedAt": "2026-12-22T07:33:03Z",
+      "openedSha": "1013cc84c669b7a098848ae1c84e6f31d6ea3e4a",
+      "mergeCommitSha": "cb62130084a169dab1362e2cce1d0d9ccdede066"
+    },
+    {
+      "number": 460,
+      "mergedAt": "2026-12-21T20:29:17Z",
+      "openedSha": "60411796abb8ac4d836206880b476c5fe0dc0b80",
+      "mergeCommitSha": "9b621cd68df5de3abd47e0aa236d557a3bbfe81f"
+    },
+    {
+      "number": 455,
+      "mergedAt": "2026-12-21T10:13:38Z",
+      "openedSha": "699f75be59a2860b9694992586370a8866e52f3f",
+      "mergeCommitSha": "6bb2d1af6dd60cf328a296ac149373ba72a40564"
+    },
+    {
+      "number": 440,
+      "mergedAt": "2026-12-20T19:54:22Z",
+      "openedSha": "d714db92232065dc3f41d5029bc9b9f524e38576",
+      "mergeCommitSha": "21171d55c0a8ea26574c6072d48354d50528cf8e"
+    },
+    {
+      "number": 408,
+      "mergedAt": "2026-12-16T19:47:21Z",
+      "openedSha": "0544d847148b5d92471c2985b6cd7ff12b1dcb0b",
+      "mergeCommitSha": "01022bbc679b988fc62283ee8e9ea529945f9215"
+    },
+    {
+      "number": 409,
+      "mergedAt": "2026-12-16T19:30:55Z",
+      "openedSha": "fcbf7456164ece8ef6f28912c078a3dd8165205c",
+      "mergeCommitSha": "f5a3a2d4b8b150ec341d42d13d7af0cce04767f9"
+    },
+    {
+      "number": 406,
+      "mergedAt": "2026-12-16T19:19:56Z",
+      "openedSha": "6a1f9ef34fdfcc7b35bc0de6e25ae9188a09cea5",
+      "mergeCommitSha": "b5d3af2e0ab5709af5c2030d1531fa404e8af194"
+    },
+    {
+      "number": 405,
+      "mergedAt": "2026-12-16T18:34:53Z",
+      "openedSha": "86fb857a65fef12cacde292606b2dbb23991a537",
+      "mergeCommitSha": "06b4c520609f583e16a19c932afb79494b7e7468"
+    },
+    {
+      "number": 401,
+      "mergedAt": "2026-12-16T10:19:04Z",
+      "openedSha": "16f8f603538017f02548308ca0c272e1d3e8e97e",
+      "mergeCommitSha": "014542f5105ab64d54c12c835a7f64d857f5b354"
+    },
+    {
+      "number": 393,
+      "mergedAt": "2026-12-15T14:32:08Z",
+      "openedSha": "7609a54f1f0ec4ed74cc55b7dc1442d7275df152",
+      "mergeCommitSha": "443659a241d105cc46c4f021591267f1344f9d14"
+    },
+    {
+      "number": 369,
+      "mergedAt": "2026-12-10T21:34:55Z",
+      "openedSha": "3986ed52b6f713588e43178e78fd488e73da9b8a",
+      "mergeCommitSha": "d1835cf3aa9e9e9f6faf43827744444dcb28418c"
+    },
+    {
+      "number": 368,
+      "mergedAt": "2026-12-10T21:16:06Z",
+      "openedSha": "daff8e9335b689f81b93322d8a2008687af16927",
+      "mergeCommitSha": "145e589ad9cb276dec83f222b54e32ebdd565002"
+    },
+    {
+      "number": 360,
+      "mergedAt": "2026-12-09T16:58:32Z",
+      "openedSha": "a51b6095f82f26d3e7e659866b1fae2b1c94bdb5",
+      "mergeCommitSha": "92ca67ffc0985ccaf4fcf553813449ba8680df72"
+    },
+    {
+      "number": 349,
+      "mergedAt": "2026-12-09T12:37:46Z",
+      "openedSha": "187e5354330387c1ac6ed7e44c3ee40e4adbab84",
+      "mergeCommitSha": "2f10c0b2d457997be70cf84e20d5d5c2380a70df"
+    },
+    {
+      "number": 347,
+      "mergedAt": "2026-12-09T11:12:18Z",
+      "openedSha": "10f6dca636298a54af36b890229ac25a62bb7739",
+      "mergeCommitSha": "494dea9538a6eaa0aa1885d300fb6ceb61bdc991"
+    },
+    {
+      "number": 348,
+      "mergedAt": "2026-12-09T10:55:33Z",
+      "openedSha": "8ee59f94873e011103ebc5ecd80c3ec3984abee4",
+      "mergeCommitSha": "4cc8ecc2015a9d432ae27e348c07e2a1799b910d"
+    },
+    {
+      "number": 344,
+      "mergedAt": "2026-12-09T08:02:33Z",
+      "openedSha": "ae7cfb58a6c03d0eb70ed4c8a5419d0ec2ff7862",
+      "mergeCommitSha": "0e9ca57ff14784ba2e16188878e6dd80b1b92c1b"
+    },
+    {
+      "number": 341,
+      "mergedAt": "2026-12-08T20:11:41Z",
+      "openedSha": "ca61b49416042ccf1d4f5e9c44eabb19eab9dbc6",
+      "mergeCommitSha": "8ae11217bdc7640d9ac28b1eb3a7189997d240b0"
+    },
+    {
+      "number": 317,
+      "mergedAt": "2026-12-07T06:41:52Z",
+      "openedSha": "ce5fb3cf313f4b6acd490a6707958a24fef3d5ac",
+      "mergeCommitSha": "e1c0cf4d6d73a5b19f630d5c44dd553f72055283"
+    },
+    {
+      "number": 320,
+      "mergedAt": "2026-12-06T21:47:30Z",
+      "openedSha": "59cb5238b288e886b5bd7e9bd7287478c75ffe8f",
+      "mergeCommitSha": "ad105d9b1b3961dd44e84e66d191629e746f1562"
+    },
+    {
+      "number": 318,
+      "mergedAt": "2026-12-06T18:11:22Z",
+      "openedSha": "6e37b9abf69b48f1146f16c8ae58b3e12f42bf59",
+      "mergeCommitSha": "9eaf9cf9cb709a17b6c47eb12d74f4a7aca31c41"
+    },
+    {
+      "number": 307,
+      "mergedAt": "2026-12-01T19:45:49Z",
+      "openedSha": "ec9c8f508cd3894a6a07d0b08a106d4541a2b0f3",
+      "mergeCommitSha": "44c7bc5890700e05ebd66f9ac416229d261a2987"
+    },
+    {
+      "number": 306,
+      "mergedAt": "2026-12-01T19:19:47Z",
+      "openedSha": "eb869885f1d3d6462411c9c0c2cfbf18b9330391",
+      "mergeCommitSha": "f955494aea623e0f064e20f41dd3574a06536527"
+    }
+  ]
+}
