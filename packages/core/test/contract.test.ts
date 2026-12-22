@@ -23,7 +23,8 @@ import { validateReport, validateReportV1 } from "./schema.js";
 // 1. What every released version wrote, copied from its tag, still validates against today's schemas; a difference is
 //    listed below by name with its reason.
 // 2. No frozen name is gone and no schema changed in a way the contract refuses, against the committed records in
-//    fixtures/release/. The records are only read here: when a test fails, the change is wrong, not the record.
+//    fixtures/release/. The records are only read here: when a test fails, the change is wrong, not the record, but for
+//    the edits docs/RELEASING.md allows until 1.0.
 // 3. Tests of the test: the comparison fails for a field removed, renamed or retyped, and passes for an optional one.
 // The CLI's part is packages/cli/test/contract-cli.test.ts.
 

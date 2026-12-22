@@ -33,4 +33,9 @@ These files hold no `policy`, `flaky`, `dependencies`, `injection`, `setupHealth
 ## Add a release
 
 After the tag exists, for each path in the manifest: when `git rev-parse vX.Y.Z:<path>` prints the blob id of a row, add the
-tag to that row. Otherwise add the file, `git show vX.Y.Z:<path> > vX.Y.Z/<name>`, and a row for it.
+tag to that row. Otherwise copy the file, from the root of the repository, and add a row for it:
+
+```bash
+mkdir -p fixtures/released-outputs/vX.Y.Z
+git show vX.Y.Z:<path> > fixtures/released-outputs/vX.Y.Z/<name>
+```

@@ -1,5 +1,6 @@
 # The names the 1.0 contract freezes (docs/RELEASING.md, The 1.0 contract). Edited by hand: no test or script writes this
-# file. A line is never deleted. A release PR adds a line for each name the release adds.
+# file. A line is never deleted. A release PR adds a line for each name the release adds. Until 1.0 a changed default or level
+# edits its line, and so does a name that no release has shipped.
 # contract.test.ts (packages/core/test) and contract-cli.test.ts (packages/cli/test) fail when a line is no longer true.
 # Lines: input <name> <default, or -> | output <name> | cli <command> <flag> <type> | cli <command> <flag> repeatable |
 # cli <command> <short flag> <flag> | exit check <code> <meaning> |

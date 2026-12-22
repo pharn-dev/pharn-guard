@@ -1,6 +1,6 @@
 # Every path of the schemas the 1.0 contract freezes (docs/RELEASING.md, The 1.0 contract). Edited by hand: no test or script
 # writes this file. A line is never deleted. A release PR adds a line for each field the release adds, and edits one only for
-# a change the contract allows, such as a new value in a list that can grow.
+# a change the contract allows, such as a new value in a list that can grow. Until 1.0 a field no release has shipped may change.
 # Line: <schema> <path> <presence> <constraints as JSON>. A $ref is followed. packages/core/test/contract-shape.ts reads it.
 report.v1 $ root {"$id":"https://pharn.dev/schemas/ci/report.v1.json","type":"object","closed":true}
 report.v1 $.schemaVersion required {"const":"1"}

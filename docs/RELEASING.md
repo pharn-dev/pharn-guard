@@ -194,6 +194,10 @@ A line that is missing from the tree fails the test, and so does a schema change
 an optional field or a value added to a list that can grow passes. The release PR adds its line (step 1 below). A new
 setting of `.pharn/ci.yml` also fails `pnpm lint` until `packages/core/test/contract-names.ts` has a file that sets it.
 
+**Until 1.0 the records follow the rules that apply now.** A PR that changes a default or a default level, or something no
+release has shipped yet, edits its line in the same PR and says why. From 1.0 on, only what the contract allows edits a
+line.
+
 The default levels are compared with the code too: with the constants of a check, and for the test-integrity signals and
 the policy rules with one change per id. That covers the highest level of an id. The findings that have a lower level, the
 caps and exceptions listed under the table and the levels of an unattended fix are held by the tests of each check.
@@ -240,12 +244,13 @@ contract.
      `fixtures/release/contract-names.txt` and `fixtures/release/contract-schemas.txt`
      ([How the contract is held](#how-the-contract-is-held)). With an empty `[Unreleased]` section,
      `packages/core/test/contract.test.ts` and `packages/cli/test/contract-cli.test.ts` print the lines that are missing.
-     Never delete a line; edit one only for a change the contract allows, such as a new value in a list that can grow, and
-     say so in the PR.
+     Never delete a line; edit one only for a change the contract allows, such as a new value in a list that can grow, or,
+     before 1.0, one that [How the contract is held](#how-the-contract-is-held) names, and say so in the PR.
    - **Only for 1.0.0: end the old commands.** Remove `pharn-gate` and `pharn-ci` from the `bin` of
-     `packages/cli/package.json` and `scripts/npm-package.mjs`, with the tests that run them, and from `README.md`,
-     `docs/cli.md` and `packages/cli/npm-README.md` ([The old names at 1.0](#the-old-names-at-10)), and make the
-     sections above say that the contract is in force.
+     `packages/cli/package.json` and `scripts/npm-package.mjs`, update the tests that expect them
+     (`packages/cli/test/ac-npm-package.test.ts` lists the whole `bin`, `ac-bin-names.test.ts` runs each name), and take
+     them out of `README.md`, `docs/cli.md` and `packages/cli/npm-README.md`
+     ([The old names at 1.0](#the-old-names-at-10)). Make the sections above say that the contract is in force.
    - Run `pnpm build` (the version is compiled into `packages/action/dist`) and commit the result.
    - **The app accepts the report (the app first).** pharn.dev's intake validates the fields it reads (pharn-app
      `docs/product/ACTION-APP-CONTRACT.md`, "What the intake validates"); a release whose report the deployed app
