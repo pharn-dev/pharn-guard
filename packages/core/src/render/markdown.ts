@@ -791,12 +791,16 @@ function specScopeLines(report: Report, maxRows: number): string[] {
   }
   const total = count(paths);
   const skipped = count(generated);
+  // A protected path is a finding whatever its name, so these are only outside the allowed paths.
+  const skippedWords =
+    skipped === 1
+      ? "is a lockfile or generated file outside the allowed paths, which is no finding"
+      : "are lockfiles or generated files outside the allowed paths, which are no findings";
   const found = scopeFindingCount(report);
   if (found === 0) {
     if (skipped > 0) {
-      const what = skipped === 1 ? "1 is a lockfile or generated file" : `${skipped} are lockfiles or generated files`;
       return [
-        `✅ ${total - skipped} of ${countOf(total, "changed path is", "changed paths are")} inside its scope; ${what}, which ${skipped === 1 ? "is never a finding" : "are never findings"}.`,
+        `✅ ${total - skipped} of ${countOf(total, "changed path is", "changed paths are")} inside its scope; ${skipped} ${skippedWords}.`,
         "",
       ];
     }
@@ -811,12 +815,7 @@ function specScopeLines(report: Report, maxRows: number): string[] {
   lines.push(...moreFindings(found - listed.length));
   if (listed.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC03", label)}`);
   lines.push("");
-  if (skipped > 0) {
-    lines.push(
-      `${skipped} more outside it ${skipped === 1 ? "is a lockfile or generated file, which is never a finding" : "are lockfiles or generated files, which are never findings"}.`,
-      "",
-    );
-  }
+  if (skipped > 0) lines.push(`${skipped} more ${skippedWords}.`, "");
   return lines;
 }
 

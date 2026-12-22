@@ -119,7 +119,10 @@ export interface ReportSpecScope {
   /** How many of them are not in the allowed paths (a path that is also protected counts there only). */
   outside?: number;
   protected?: number;
-  /** How many more are outside the scope and left out as a lockfile or a generated file; absent when none. */
+  /**
+   * How many more are not in the allowed paths and left out as a lockfile or a generated file, never a protected path;
+   * absent when none.
+   */
   generated?: number;
   /** As `ReportSpecTestResults.limitedBySource`. */
   limitedBySource?: true;

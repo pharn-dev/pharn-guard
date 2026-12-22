@@ -3004,8 +3004,9 @@ that does not do:
   link inside the scope can point outside it.
 - **The lists are as good as their globs.** `**` allows everything, and a contract without lists is not checked: the note says so.
   Without a reviewer's approval, the lists of a contract in the description are the author's.
-- **Lockfiles and generated files are never a finding,** also when a protected glob names them. Code in a file called
-  `x.generated.ts`, or under a `__snapshots__` directory, is only counted; the comment gives the number, not the path.
+- **Lockfiles and generated files outside the allowed paths are no finding,** unless a protected glob names them. Code in a
+  file called `x.generated.ts`, or under a `__snapshots__` directory, is then only counted; the comment gives the number, not
+  the path. That holds for a workflow called `x.generated.yml` too, so name `.github/**` in `protected_paths`.
 - **A rename is judged by both paths,** as git pairs them. A move that git shows as a deletion and a new file is two paths too.
 - **A contract that is not there is not checked,** as for SC02: leaving the block out, or an id pharn.dev does not know, avoids SC03.
 

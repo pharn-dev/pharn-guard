@@ -24,7 +24,10 @@ export interface ScopeResult {
   paths: number;
   /** One per path, in diff order. */
   findings: ScopeFinding[];
-  /** How many more paths are outside the scope and are no finding, because they are a lockfile or a generated file. */
+  /**
+   * How many more paths are not in the allowed ones and are no finding, because they are a lockfile or a generated file.
+   * Never a protected path.
+   */
   generated: number;
 }
 
@@ -34,8 +37,10 @@ export type ContractScope = { checked: false; reason: "no-scope" | "no-diff" } |
 /**
  * Judges every changed path against the scope: the path of each entry and, for a rename, its old path, each path once.
  * Only paths are read, so an edit, a deletion, a mode change, a link and a submodule are all alike. A path a protected
- * test matches is `protected`, also when it is outside the allowed ones. The files rule P14 never counts are no finding,
- * by their own name only: a file renamed to a generated name is still judged by its old path. Pure; one pass.
+ * test matches is `protected`, also when it is outside the allowed ones and whatever its name: GitHub runs
+ * `.github/workflows/x.generated.yml` like any other workflow. The files rule P14 never counts are no finding only where
+ * they would be `outside-allowed`, and by their own name only: a file renamed to a generated name is still judged by its
+ * old path. Pure; one pass.
  */
 export function checkPathScope(diff: readonly DiffFile[], scope: PathScope): ScopeResult {
   const isGenerated = P14_GENERATED_FILES.map((glob) => compileGlob(glob));
@@ -45,15 +50,13 @@ export function checkPathScope(diff: readonly DiffFile[], scope: PathScope): Sco
   const judge = (path: string): void => {
     if (seen.has(path)) return;
     seen.add(path);
-    const rule =
-      scope.protects?.(path) === true
-        ? "protected"
-        : scope.allows !== undefined && !scope.allows(path)
-          ? "outside-allowed"
-          : undefined;
-    if (rule === undefined) return;
+    if (scope.protects?.(path) === true) {
+      findings.push({ path, rule: "protected" });
+      return;
+    }
+    if (scope.allows === undefined || scope.allows(path)) return;
     if (isGenerated.some((matches) => matches(path))) generated++;
-    else findings.push({ path, rule });
+    else findings.push({ path, rule: "outside-allowed" });
   };
   for (const { path, oldPath } of diff) {
     judge(path);

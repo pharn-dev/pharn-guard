@@ -11,7 +11,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 - SC03: the change has to stay inside the paths of its task contract (CORE-476). With `spec: on` or `--task-contract`, each changed path
   that no `allowed_paths` glob matches, or that a `protected_paths` glob does, is one finding in `spec.signals` and the comment's Spec
-  section, and one `TASK_CONTRACT_SC03` warning gives the counts. Lockfiles and generated files are never a finding and are counted.
+  section, and one `TASK_CONTRACT_SC03` warning gives the counts. Lockfiles and generated files outside the
+  allowed paths are no finding and are counted; a protected path always is one, whatever its name.
   `TASK_CONTRACT_SCOPE_NOT_CHECKED` says when nothing was compared. The new org policy key `spec.signals.SC03` sets the level like
   SC02's, and also turns the read of the contract on (`docs/checks/spec.md`, `docs/policy.md`, `docs/LIMITS.md`).
 - A reviewer who is not the pull request's author can approve the task contract in its description with the label

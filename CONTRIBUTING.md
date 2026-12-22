@@ -144,7 +144,8 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
   with the label.
 - `packages/action/src/agent-pr.ts`: which pull requests count as agent PRs for the agent policy rules.
 - `packages/core/src/policy/**`: the org policy, its rules (P01 to P15), their severities, and how a policy is
-  validated and merged over the settings. The generated files in `rules/p14.ts` are also what SC03 skips.
+  validated and merged over the settings. The generated files in `rules/p14.ts` are also the ones SC03
+  leaves out of its `outside-allowed` findings, never out of its `protected` ones.
 - `packages/core/src/spec/tests.ts`, `packages/core/src/spec/scope.ts`, `packages/core/src/spec/policy.ts` and
   `packages/core/src/spec/report.ts`: when a test proves a criterion of the task contract (SC02), which changed paths are outside
   its scope (SC03), whose contract a `block` binds, and what fails closed.

@@ -84,16 +84,17 @@ SC03 finding with the path and a rule:
 
 | Rule | Meaning |
 | ---- | ------- |
-| `protected` | A glob of `protected_paths` matches it, whether or not an allowed one does too |
+| `protected` | A glob of `protected_paths` matches it, whatever its name and whether or not an allowed one does too |
 | `outside-allowed` | The contract has `allowed_paths` and none matches it. Without that list every path that is not protected is fine |
 
 - **Only the path counts,** not what was done to the file: an edit, a new file, a deletion, a mode change and a submodule are
   alike. A rename is judged by both of its paths, so moving a file out of the scope or into it is a finding. A path is one
   finding, however often the diff names it.
-- **Lockfiles and generated files are never a finding,** also when a protected glob names them: the files policy rule
-  [P14](../policy.md) leaves out (`pnpm-lock.yaml` and the like, `__snapshots__/`, `*.snap`, `*.generated.*`). The comment
-  and the report count those that were outside the scope. `coverage.exclude` hides nothing here, because a pull request can
-  widen it.
+- **Lockfiles and generated files outside the allowed paths are no finding,** unless they are protected: the files policy
+  rule [P14](../policy.md) leaves out (`pnpm-lock.yaml` and the like, `__snapshots__/`, `*.snap`, `*.generated.*`). The
+  comment and the report count them. A protected path is always a finding, because a name proves nothing: GitHub runs
+  `.github/workflows/x.generated.yml` like any other workflow. `coverage.exclude` hides nothing here, because a pull request
+  can widen it.
 - **Both lists come from the same document,** the one `spec.source` names. A list in a file of the repository is never read.
 - **Not checked is said, never silent.** A contract with neither list gives one `TASK_CONTRACT_SCOPE_NOT_CHECKED` note, and so
   does a run without a diff.

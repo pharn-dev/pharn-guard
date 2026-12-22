@@ -12,7 +12,7 @@ import { check } from "./text-coverage.js";
 // text and a login is a reviewer's, so each stands in one code span; a glob of the contract is never shown.
 
 const HINT =
-  "Hint: Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files do not count.";
+  "Hint: Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when they are protected.";
 const STANDS: ContractApproval = { state: "stands", by: "Reviewer-1" };
 
 function rendered(report: Report, maxRows?: number) {
@@ -31,10 +31,10 @@ describe("the Spec section", () => {
     expect(paths(sc03(edits("src/auth/a.ts")))).toBe("✅ The changed path is inside its scope.");
     expect(paths(sc03([]))).toBe("✅ No path was changed, so none is outside its scope.");
     expect(paths(sc03(edits("src/auth/a.ts", "yarn.lock")))).toBe(
-      "✅ 1 of 2 changed paths are inside its scope; 1 is a lockfile or generated file, which is never a finding.",
+      "✅ 1 of 2 changed paths are inside its scope; 1 is a lockfile or generated file outside the allowed paths, which is no finding.",
     );
     expect(paths(sc03(edits("src/auth/a.ts", "yarn.lock", "go.sum")))).toBe(
-      "✅ 1 of 3 changed paths are inside its scope; 2 are lockfiles or generated files, which are never findings.",
+      "✅ 1 of 3 changed paths are inside its scope; 2 are lockfiles or generated files outside the allowed paths, which are no findings.",
     );
   });
 
@@ -49,11 +49,19 @@ describe("the Spec section", () => {
         "",
         HINT,
         "",
-        "1 more outside it is a lockfile or generated file, which is never a finding.",
+        "1 more is a lockfile or generated file outside the allowed paths, which is no finding.",
       ].join("\n"),
     );
     expect(rendered(report).messages).not.toContain("TASK_CONTRACT_SC03");
     for (const glob of [...LISTS.allowedPaths]) expect(rendered(report).markdown).not.toContain(glob);
+  });
+
+  it("lists a protected lockfile like any other path, and does not count it as left out", () => {
+    const lists = { allowedPaths: ["src/auth/**"], protectedPaths: ["yarn.lock"] };
+    const section = paths(sc03(edits("src/auth/a.ts", "yarn.lock"), { lists }));
+    expect(section).toContain("1 of 2 changed paths are outside its scope:\n\n- ⚠️ **SC03** `yarn.lock`: protected\n");
+    expect(section).not.toContain("lockfile or generated file");
+    expect(section).not.toContain("✅");
   });
 
   it("says why nothing was checked; an error stays under Messages too", () => {

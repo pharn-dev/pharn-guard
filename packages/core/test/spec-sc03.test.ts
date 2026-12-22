@@ -108,17 +108,30 @@ describe("the lists", () => {
 });
 
 describe("lockfiles and generated files", () => {
-  it("are never a finding and are counted; a file renamed to a generated name is judged by its old path", () => {
+  it("outside the allowed paths are no finding and are counted; a file renamed to a generated name is judged by its old path", () => {
     const report = sc03("generated");
     expect(outside(report)).toEqual(["src/billing/pay.ts outside-allowed"]);
     expect(report.spec?.scope).toEqual({ checked: true, paths: 6, outside: 1, protected: 0, generated: 4 });
   });
 
-  it("also when a protected glob names them; one inside the scope is not counted", () => {
+  it("a protected one is a finding, whatever its name; one inside the scope is not counted", () => {
     const lists = { allowedPaths: ["**"], protectedPaths: ["pnpm-lock.yaml"] };
     const report = sc03(edits("pnpm-lock.yaml", "yarn.lock"), { lists });
-    expect(report.spec?.scope).toEqual({ checked: true, paths: 2, outside: 0, protected: 0, generated: 1 });
-    expect(codesOf(report)).toEqual([]);
+    expect(outside(report)).toEqual(["pnpm-lock.yaml protected"]);
+    expect(report.spec?.scope).toEqual({ checked: true, paths: 2, outside: 0, protected: 1 });
+    expect(codesOf(report)).toEqual([["warn", "TASK_CONTRACT_SC03"]]);
+  });
+
+  const WORKFLOW = ".github/workflows/deploy.generated.yml protected";
+  it.each([
+    [[".github/**", "pnpm-lock.yaml"], [WORKFLOW, "pnpm-lock.yaml protected"], { protected: 2 }],
+    [[".github/**"], [WORKFLOW], { protected: 1, generated: 1 }],
+    [["src/auth/keys.ts"], [], { protected: 0, generated: 2 }],
+  ])("generated names outside the allowed paths, %j protected", (protectedPaths, found, counts) => {
+    const report = sc03("generated-protected", { lists: { allowedPaths: ["src/auth/**"], protectedPaths } });
+    expect(outside(report)).toEqual(found);
+    expect(report.spec?.scope).toEqual({ checked: true, paths: 3, outside: 0, ...counts });
+    expect(codesOf(report)).toEqual(found.length === 0 ? [] : [["warn", "TASK_CONTRACT_SC03"]]);
   });
 
   it("coverage.exclude hides nothing: a pull request can widen it", () => {
@@ -206,4 +219,9 @@ it("the scope fixtures hold what their names say", () => {
   expect(diffOf("rename-out")).toMatchObject([{ status: "renamed", oldPath: "src/auth/token.ts" }]);
   expect(diffOf("delete")).toMatchObject([{ status: "deleted" }]);
   expect(diffOf("mode-and-submodule").map((f) => f.path)).toEqual(["scripts/run.sh", "vendor/lib"]);
+  expect(diffOf("generated-protected")).toMatchObject([
+    { path: "src/auth/login.ts" },
+    { path: ".github/workflows/deploy.generated.yml", status: "added" },
+    { path: "pnpm-lock.yaml" },
+  ]);
 });

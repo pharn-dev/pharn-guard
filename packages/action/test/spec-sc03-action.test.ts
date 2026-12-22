@@ -161,6 +161,20 @@ describe("action: SC03", { timeout: 60_000 }, () => {
     expect(h.failed.join()).toContain("1 of 2 changed paths are outside the scope of the task contract from pharn.dev");
   });
 
+  it("block fails the step for a protected workflow with a generated name", async () => {
+    const { spec, codes, h } = await action({
+      policy: BLOCK,
+      diff: scopeDiff("generated-protected"),
+      app: { "CORE-1234": { ...NARROW, protected_paths: [".github/**", "pnpm-lock.yaml"] } },
+    });
+    expect(spec?.scope).toEqual({ checked: true, paths: 3, outside: 0, protected: 2 });
+    expect(codes).toEqual([["error", "TASK_CONTRACT_SC03"]]);
+    expect(h.failed.join()).toContain(
+      "2 of 3 changed paths are outside the scope of the task contract from pharn.dev: 2 protected.",
+    );
+    expect(h.posted[0]).toContain("- ❌ **SC03** `.github/workflows/deploy.generated.yml`: protected");
+  });
+
   it("block does not bind the author's own contract", async () => {
     const { spec, codes, h } = await action({ policy: BLOCK });
     expect(codes).toEqual([["warn", "TASK_CONTRACT_SC03"]]);

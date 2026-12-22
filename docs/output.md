@@ -460,7 +460,7 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02` or `sp
       "fix": {
         "kind": "split-pr",
         "target": "src/billing/pay.ts",
-        "hint": "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files do not count."
+        "hint": "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when they are protected."
       }
     }
   ]
@@ -484,8 +484,9 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02` or `sp
 - `scope`, only with a contract in use, is the outcome of [SC03](checks/spec.md#sc03-the-changed-paths). `checked` says whether the
   changed paths were compared with the contract's lists, which are always from the document `source` names. With `false`,
   `reason` is `no-scope`, `no-diff` or `policy-off`. With `true`, `paths` counts the distinct changed paths, `outside` those not in the
-  allowed paths and `protected` the protected ones. `generated`, when there are any, counts further paths outside the scope that
-  are no finding, because they are a lockfile or a generated file. `limitedBySource` is as in `testResults`.
+  allowed paths and `protected` the protected ones. `generated`, when there are any, counts further paths that are not in
+  the allowed paths and are no finding, because they are a lockfile or a generated file; a protected path is never among
+  them. `limitedBySource` is as in `testResults`.
 - `approval`, only when a reviewer approved the contract or the label is there: `state` is `stands` (with the reviewer's login in
   `by`), `not-counted` or `unusable` (with `reason`: `changed`, `no-contract` or `unreadable`). See
   [approval](checks/spec.md#a-reviewers-approval).
