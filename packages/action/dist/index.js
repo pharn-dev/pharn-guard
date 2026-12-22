@@ -45034,7 +45034,8 @@ function reasonWords(contract) {
     case "unusable":
       return contract.from === "file" ? "the file the caller named cannot be used" : "the block in its description cannot be used";
     case "reference-only":
-      return contract.app === void 0 ? "the file names only a task id, and the CLI asks nobody" : "its description names only a task id, and pharn.dev gave no contract for it";
+      if (contract.app === void 0) return "the file names only a task id, and the CLI asks nobody";
+      return contract.app === "not-asked" ? "its description names only a task id, and this run could not ask pharn.dev for its contract" : "its description names only a task id, and pharn.dev gave no contract for it";
     case "description-unreadable":
       return "its description could not be read";
     case "no-pull-request":
