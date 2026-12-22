@@ -21,8 +21,9 @@ Pharn-Fix-Task: <fix task id>
 ```
 
 The label `pharn/incident-<id>` names an incident too; only a commit names the task. A person's pull request is not held,
-but a `Co-Authored-By: Claude` line makes a pull request an agent's, so a person who fixes an incident with an agent's help
-is held as well. An agent pull request that names no incident is judged by the rest of the policy.
+but a `Co-Authored-By: Claude` line, a `Pharn-Agent` trailer or the label `agent` makes a pull request an agent's, so a person who
+fixes an incident with an agent's help is held as well. An agent pull request that names no incident is judged by the rest of the
+policy.
 
 The trailers are in the commits, which the Action reads through the GitHub API. When it cannot read them and no label names an
 incident, nothing says whether the pull request is a fix. If its author or a label shows an agent, the check then fails with

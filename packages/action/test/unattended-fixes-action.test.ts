@@ -239,6 +239,13 @@ describe("an unattended fix in the Action", { timeout: 120_000 }, () => {
     expect(errors((await action("widens-settings", { task })).report)).toEqual(["POLICY_P13"]);
   });
 
+  it("a person's account that declares an agent with the Pharn-Agent trailer is held", async () => {
+    const setup = { user: { login: "octocat", type: "User" }, message: `${TRAILERS}Pharn-Agent: our-fixer\n` };
+    const { report, taskRequests } = await action("outside-path", setup);
+    expect(errors(report)).toEqual(["TASK_CONTRACT_SC03"]);
+    expect(taskRequests).toHaveLength(1);
+  });
+
   it("a copy of the task in the pull request, edited there, changes nothing", async () => {
     const plain = await action("outside-path");
     const body = `\`\`\`json\n${widened}\n\`\`\`\n`;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AgentPrFacts } from "../src/agents.js";
 import { parseUnifiedDiff } from "../src/diff/unified.js";
 import { incidentIdsOf, namedFixTask } from "../src/fixes.js";
 import { asksForFixTask, UNATTENDED_FIX_CAPS } from "../src/policy/unattended.js";
@@ -293,6 +294,20 @@ describe("a task contract stays beside the fix task", () => {
 
 describe("who is held", () => {
   const plain = app({ version: 1, agents: {} });
+
+  // CORE-480: an agent that is on no list declares itself with a commit trailer or the label `agent`.
+  it("a pull request from a person's account that declares an agent is held like a known agent's", () => {
+    const author = { login: "octocat", type: "User" } as const;
+    const by = (message: string, labels: string[] = []): AgentPrFacts => ({
+      pr: { author, labels, commits: [{ authorLogin: "octocat", committerLogin: "octocat", message }] },
+    });
+    for (const facts of [by("Fix\n\nPharn-Agent: our-fixer\n"), by("Fix\n\npharn-agent:\n"), by("Fix\n", ["agent"])]) {
+      expect(asksForFixTask(app(document()), facts, [INCIDENT])).toBe(true);
+      expect(broken(runFix("outside-path", { facts }))).toEqual(["SC03"]);
+      expect(errors(runFix("passes", { facts, fixTask: null }))).toEqual(["POLICY_P16"]);
+    }
+    expect(asksForFixTask(app(document()), by("Fix\n\nPharn-Agents: our-fixer\n"), [INCIDENT])).toBe(false);
+  });
 
   it("a person's pull request, one that names no incident, and a policy without the key: the report of a run without it", () => {
     for (const name of ["no-test", "outside-path", "too-large"]) {
