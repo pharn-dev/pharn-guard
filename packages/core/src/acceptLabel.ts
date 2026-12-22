@@ -7,6 +7,7 @@ import {
   testIntegritySignalMessages,
   verdictOf,
 } from "./report.js";
+import { CONTRACT_APPROVAL_LABEL } from "./spec/types.js";
 import { WHOLE_RUN_SENTENCE_LEADS } from "./testIntegrityUnreadable.js";
 import { hasUnsafeChar } from "./text.js";
 
@@ -34,6 +35,8 @@ export const GITHUB_LOGIN =
 const INVALID_LABEL =
   "the accept-label input must be at most 50 characters and must not contain control or invisible formatting characters";
 
+const RESERVED_LABEL = `the accept-label input must not be ${CONTRACT_APPROVAL_LABEL}: that label approves a task contract, and one label must not do both`;
+
 export type AcceptLabelValidation = { ok: true; label: string } | { ok: false; error: string };
 
 /**
@@ -41,12 +44,15 @@ export type AcceptLabelValidation = { ok: true; label: string } | { ok: false; e
  * case. At most 50 code points and none of the control, invisible or bidirectional characters of text.ts (control
  * characters, zero-width and directional marks, line and paragraph separators, bidirectional embeddings, overrides and
  * isolates, the byte order mark): a right-to-left override in the label would make the fixed hint text around it read
- * differently from what it says. The error is one fixed sentence that never repeats the value.
+ * differently from what it says. Not the label that approves a task contract, in any letter case. The error is one fixed
+ * sentence that never repeats the value.
  */
 export function validateAcceptLabel(raw: string): AcceptLabelValidation {
   const label = raw.trim();
   if (label === "") return { ok: true, label: DEFAULT_ACCEPT_LABEL };
   if ([...label].length > MAX_ACCEPT_LABEL_LENGTH || hasUnsafeChar(label)) return { ok: false, error: INVALID_LABEL };
+  // One label for both would let the approval of a contract accept test-integrity blocks nobody looked at.
+  if (sameName(label, CONTRACT_APPROVAL_LABEL)) return { ok: false, error: RESERVED_LABEL };
   // A spelling of the default in other letter case is the default: the hints, `accepted.label` and the absent
   // `acceptLabel` then all name `pharn/accepted`, as GitHub matches labels case-insensitively anyway.
   return { ok: true, label: isDefaultAcceptLabel(label) ? DEFAULT_ACCEPT_LABEL : label };
@@ -61,11 +67,11 @@ export function isDefaultAcceptLabel(label: string): boolean {
 const asciiLower = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 /** Two label names or logins compared as GitHub compares them: ASCII letters case-insensitively, all else exactly. */
-function sameName(a: string, b: string): boolean {
+export function sameName(a: string, b: string): boolean {
   return asciiLower(a) === asciiLower(b);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
