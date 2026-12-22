@@ -26368,6 +26368,13 @@ function trackedCoverageFile(file, repoRoot, repoFiles) {
   const path = normalizePath(file, repoRoot);
   return repoFiles.includes(path) ? path : null;
 }
+function trackedFileTest(repoFiles, repoRoot, baseDir = repoRoot) {
+  let tracked;
+  return (path) => {
+    tracked ??= new Set(repoFiles);
+    return tracked.has(normalizePath(baseDir === void 0 ? path : `${baseDir}/${path}`, repoRoot));
+  };
+}
 function trackedCoverageInDiff(path, diff) {
   return diff.some((file) => file.status !== "deleted" && file.path === path);
 }
@@ -49251,6 +49258,9 @@ function buildBlocks(text, walked) {
     };
   });
 }
+function indexTestFile(path, text) {
+  return indexTestFileWithImports(path, text).result;
+}
 function indexTestFileWithImports(path, text) {
   if (typeof path !== "string" || typeof text !== "string") return { result: refuse("parser-threw"), imports: [] };
   if (text.length > MAX_TEST_INDEX_CHARS) return { result: refuse("too-large"), imports: [] };
@@ -57713,7 +57723,7 @@ function noContractGivenMessage() {
 }
 
 // ../core/src/spec/tests.ts
-function checkContractTests(contract, junit, quarantine, isCommitted = () => false) {
+function checkContractTests(contract, junit, quarantine, isCommitted = () => false, isTodo2 = () => false) {
   const criteriaWithoutTests = contract.criteria.filter((criterion) => criterion.tests.length === 0).length;
   const named = new Set(contract.criteria.flatMap((criterion) => criterion.tests));
   if (named.size === 0) return { criteriaWithoutTests, checked: false, reason: "no-tests" };
@@ -57739,6 +57749,7 @@ function checkContractTests(contract, junit, quarantine, isCommitted = () => fal
       else if (status === "skipped") skipped.add(id);
     }
   }
+  for (const id of seen) if (!failed2.has(id) && !skipped.has(id) && isTodo2(id)) skipped.add(id);
   const quarantined = new Set((quarantine ?? []).filter((id) => named.has(id)));
   const resultOf = (id) => {
     if (!seen.has(id)) return "missing";
@@ -57753,6 +57764,7 @@ function checkContractTests(contract, junit, quarantine, isCommitted = () => fal
     if (result === null) passed++;
     else notPassed[result]++;
   }
+  const otherXml = new Set(junit.otherXml);
   const findings = [];
   for (const { id: criterion, tests: tests2 } of contract.criteria) {
     for (const test2 of tests2) {
@@ -57767,8 +57779,84 @@ function checkContractTests(contract, junit, quarantine, isCommitted = () => fal
     notPassed,
     findings,
     committedFiles,
-    incomplete: junit.invalid.length > 0 || junit.dropped.length > 0 || junit.droppedCases > 0 || junit.walkLimit === true
+    incomplete: junit.walkLimit || junit.invalid.some(({ path }) => !otherXml.has(path) && !isCommitted(path)) || junit.dropped.some((path) => !isCommitted(path)) || junit.files.some(({ path, dropped }) => dropped > 0 && !isCommitted(path))
   };
+}
+
+// ../core/src/junit/testId.ts
+var TEST_ID_MAX_UNITS = 500;
+var HASH_SUFFIX_UNITS = 9;
+function isCollapsed(code2) {
+  return code2 <= 32 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233;
+}
+function collapseWhitespace2(text) {
+  let out = "";
+  let pendingSpace = false;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (!isCollapsed(text.charCodeAt(i))) continue;
+    if (i > from) {
+      out += (pendingSpace && out !== "" ? " " : "") + text.slice(from, i);
+      pendingSpace = false;
+    }
+    pendingSpace = true;
+    from = i + 1;
+  }
+  if (text.length > from) out += (pendingSpace && out !== "" ? " " : "") + text.slice(from);
+  return out;
+}
+function junitTestId(parts) {
+  const name = collapseWhitespace2(parts.name);
+  let owner = collapseWhitespace2(parts.classname);
+  if (owner === "") owner = collapseWhitespace2(parts.file);
+  if (owner === "") owner = collapseWhitespace2(parts.suite);
+  const id = owner === "" ? name : `${owner}::${name}`;
+  if (id.length <= TEST_ID_MAX_UNITS) return id;
+  return `${cutCodeUnits(id, TEST_ID_MAX_UNITS - HASH_SUFFIX_UNITS, { marker: false })}~${fnv1a32Hex(id)}`;
+}
+
+// ../core/src/spec/todo.ts
+var MAX_TODO_TESTS = 2e4;
+var SEPARATORS = " >\u203A\xBB\xB7-\u2013\u2014/|:.,";
+function beforeNames(text, names2) {
+  let rest = text;
+  for (let i = names2.length - 1; i >= 0; i--) {
+    const name = names2[i];
+    if (!rest.endsWith(name)) return null;
+    rest = rest.slice(0, rest.length - name.length);
+    if (i === 0) break;
+    let end = rest.length;
+    while (end > 0 && SEPARATORS.includes(rest[end - 1])) end--;
+    if (end === rest.length) return null;
+    rest = rest.slice(0, end);
+  }
+  return rest;
+}
+var namesFile = (owner, file) => owner === file || owner.endsWith(`/${file}`) || owner.includes(".") && file.endsWith(`/${owner}`);
+function isTodo(id, { file, names: names2 }) {
+  const before = beforeNames(id, names2);
+  if (before === null) return false;
+  if (before === "") return true;
+  if (!before.endsWith("::")) return false;
+  const owner = before.slice(0, -2);
+  return namesFile(owner, file) || beforeNames(owner, names2) === "";
+}
+function todoTestMatcher(sources) {
+  if (sources === void 0 || "unavailable" in sources.head) return () => false;
+  const todos = [];
+  for (const { path, text } of sources.head.files) {
+    if (testLanguage(path) !== "jsts" || !text.includes("todo")) continue;
+    const index = indexTestFile(path, text);
+    if (!index.parsed) continue;
+    for (const block of index.tests) {
+      if (block.kind !== "test" || block.nameDynamic || !block.modifiers.includes("todo")) continue;
+      const names2 = block.path.map(collapseWhitespace2);
+      if (names2.some((name) => name === "" || name.length >= MAX_TEST_NAME_CHARS)) continue;
+      if (todos.length >= MAX_TODO_TESTS) break;
+      todos.push({ file: path, names: names2 });
+    }
+  }
+  return (id) => todos.some((todo) => isTodo(id, todo));
 }
 
 // ../core/src/swap/messages.ts
@@ -58148,11 +58236,13 @@ function check(input) {
   const staleMessages = stale === null ? [] : staleInstructionMessages(stale.findings, stale.omitted);
   const quarantineOn = input.policy?.document?.flaky?.quarantine !== false;
   const quarantine = quarantineOn ? input.quarantine : void 0;
-  const contractTests = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : checkContractTests(input.taskContract.contract, input.junit, quarantine, (path) => {
-    const base2 = input.junitBaseDir ?? input.repoRoot;
-    const file = base2 === void 0 ? path : `${base2}/${path}`;
-    return trackedCoverageFile(file, input.repoRoot, input.repoFiles) !== null;
-  });
+  const contractTests = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : checkContractTests(
+    input.taskContract.contract,
+    input.junit,
+    quarantine,
+    trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
+    todoTestMatcher(input.testSources)
+  );
   const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractTests, specSettings);
   const specMessages = spec2?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : void 0);
   const junit = input.junit === void 0 ? null : junitReport(input.junit, quarantine, spec2?.spec.testResults?.checked === true);
@@ -59580,38 +59670,6 @@ function validatePolicyResponse(value) {
   return { ok: true, response: { version: version2, policy, quarantine, settings: settings2 }, unknown: errors.unknown() };
 }
 
-// ../core/src/junit/testId.ts
-var TEST_ID_MAX_UNITS = 500;
-var HASH_SUFFIX_UNITS = 9;
-function isCollapsed(code2) {
-  return code2 <= 32 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233;
-}
-function collapseWhitespace2(text) {
-  let out = "";
-  let pendingSpace = false;
-  let from = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (!isCollapsed(text.charCodeAt(i))) continue;
-    if (i > from) {
-      out += (pendingSpace && out !== "" ? " " : "") + text.slice(from, i);
-      pendingSpace = false;
-    }
-    pendingSpace = true;
-    from = i + 1;
-  }
-  if (text.length > from) out += (pendingSpace && out !== "" ? " " : "") + text.slice(from);
-  return out;
-}
-function junitTestId(parts) {
-  const name = collapseWhitespace2(parts.name);
-  let owner = collapseWhitespace2(parts.classname);
-  if (owner === "") owner = collapseWhitespace2(parts.file);
-  if (owner === "") owner = collapseWhitespace2(parts.suite);
-  const id = owner === "" ? name : `${owner}::${name}`;
-  if (id.length <= TEST_ID_MAX_UNITS) return id;
-  return `${cutCodeUnits(id, TEST_ID_MAX_UNITS - HASH_SUFFIX_UNITS, { marker: false })}~${fnv1a32Hex(id)}`;
-}
-
 // ../core/src/junit/parse.ts
 var JUNIT_MAX_DEPTH = 256;
 var JUNIT_MESSAGE_READ_UNITS = 8192;
@@ -59622,6 +59680,9 @@ function readTime(value) {
   if (trimmed === "" || trimmed.length > 32) return null;
   const n = Number(trimmed);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+function ownStatus(attrs) {
+  return attrs.get("status") === "notrun" || attrs.get("result") === "suppressed" ? "skipped" : "passed";
 }
 function parseJunitXml(text, maxCases, options = {}) {
   const details = options.details === true;
@@ -59673,7 +59734,7 @@ function parseJunitXml(text, maxCases, options = {}) {
         file: attrs.get("file") ?? "",
         name: attrs.get("name") ?? "",
         time: readTime(attrs.get("time")),
-        status: "passed",
+        status: ownStatus(attrs),
         message: void 0,
         failureType: "",
         collectDepth: -1,
@@ -59761,10 +59822,18 @@ function parseJunitXml(text, maxCases, options = {}) {
 var JUNIT_MAX_FILES = 50;
 var JUNIT_MAX_TOTAL_BYTES = 26214400;
 var JUNIT_MAX_CASES = 2e4;
+function isOtherXml(text, reason) {
+  if (reason !== "not-junit" && reason !== "doctype" || text.includes("testsuite")) return false;
+  const root = /<([A-Za-z_][A-Za-z0-9_.:-]*)/.exec(text);
+  if (root === null) return false;
+  const end = text.trimEnd();
+  return end.endsWith(`</${root[1]}>`) || end.endsWith("/>") && end.lastIndexOf("<") === root.index;
+}
 function parseJunitSources(sources, options = {}) {
   const cases = [];
   const files = [];
   const invalid = [];
+  const otherXml = [];
   const dropped = [];
   let parsed = 0;
   let droppedCases = 0;
@@ -59785,11 +59854,12 @@ function parseJunitSources(sources, options = {}) {
     const result = parseJunitXml(file.text, JUNIT_MAX_CASES - cases.length, options);
     if (!result.ok) {
       invalid.push({ path: file.path, reason: result.reason });
+      if (isOtherXml(file.text, result.reason)) otherXml.push(file.path);
       return;
     }
     parsed++;
     cases.push(...result.cases);
-    files.push({ path: file.path, cases: result.cases.length });
+    files.push({ path: file.path, cases: result.cases.length, dropped: result.dropped });
     droppedCases += result.dropped;
   });
   return {
@@ -59797,6 +59867,7 @@ function parseJunitSources(sources, options = {}) {
     cases,
     files,
     invalid: invalid.sort((a, b) => byCodeUnit(a.path, b.path)),
+    otherXml: otherXml.sort(byCodeUnit),
     dropped: dropped.sort(byCodeUnit),
     droppedCases,
     walkLimit: sources.walkLimit === true,
@@ -65873,7 +65944,9 @@ async function listDir(path) {
 var MAX_JUNIT_GLOB_FILES = 1e3;
 var MAX_JUNIT_WALK_ENTRIES = 1e5;
 async function readJunitFiles(deps, options) {
-  const { paths, walkLimit } = await matchJunitFiles(deps, options);
+  const { paths: matched, walkLimit } = await matchJunitFiles(deps, options);
+  const tracked = options.tracked ?? (() => false);
+  const paths = [...matched.filter((path) => !tracked(path)), ...matched.filter(tracked)];
   const files = [];
   let bytes = 0;
   let overBytes = false;
@@ -67251,7 +67324,7 @@ async function runUnsafe(deps) {
       `pharn-guard: agent PR detection could not read all of the pull request's evidence (${defaultDetection.incomplete}), so it counts as an agent PR`
     );
   }
-  const junit = junitPatterns.length === 0 ? void 0 : await gatherJunit(deps, junitPatterns);
+  const junit = junitPatterns.length === 0 ? void 0 : await gatherJunit(deps, junitPatterns, repoFiles);
   const swapCheck = swapReportPath === "" ? void 0 : await readSwapReport(deps, { baseDir: deps.workspace, path: swapReportPath });
   if (swapCheck !== void 0) {
     deps.info(
@@ -67421,8 +67494,13 @@ async function trackedFiles(target, deps) {
   }
   return { paths: tree.paths, links: tree.links };
 }
-async function gatherJunit(deps, patterns) {
-  const sources = await readJunitFiles(deps, { patterns, label: "junit-paths", baseDir: deps.workspace });
+async function gatherJunit(deps, patterns, repoFiles) {
+  const sources = await readJunitFiles(deps, {
+    patterns,
+    label: "junit-paths",
+    baseDir: deps.workspace,
+    tracked: trackedFileTest(repoFiles, deps.workspace)
+  });
   const results = parseJunitSources(sources);
   deps.info(
     `pharn-guard: read ${results.parsed} JUnit XML file(s) with ${results.cases.length} test case(s)` + (results.invalid.length > 0 ? `; ${results.invalid.length} file(s) refused` : "") + (results.dropped.length > 0 ? `; ${results.dropped.length} file(s) over the limits` : "")

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="2" failures="0" errors="0" time="0.19">
+  <testsuite name="auth" errors="0" failures="0" skipped="0" timestamp="2026-12-22T12:00:01" time="0.117" tests="2">
+    <testcase classname="auth accepts a token" name="auth accepts a token" time="0">
+    </testcase>
+    <testcase classname="auth rejects an expired token" name="auth rejects an expired token" time="0">
+    </testcase>
+    <testcase classname="auth admin rejects an expired token" name="auth admin rejects an expired token" time="0.001">
+    </testcase>
+  </testsuite>
+</testsuites>

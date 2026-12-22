@@ -14,7 +14,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   finding in the report's `spec.signals` and the comment's Spec section, with the ids of the criterion and the test, and one
   `TASK_CONTRACT_SC02` warning. `TASK_CONTRACT_TESTS_NOT_CHECKED` says when nothing could be compared. The new org policy key
   `spec.signals.SC02` sets the level and, at any level but `off`, turns the read of the contract on whatever the workflow's `spec` says, which for an app
-  policy includes the `GET` of the task contract. A JUnit file the repository tracks does not count. `block` binds only a contract from pharn.dev, and there missing or partly unread
+  policy includes the `GET` of the task contract. A JUnit file the repository tracks does not count, and it is read after the others. A disabled GoogleTest test counts as skipped, and so does
+  a `todo` test of a changed JS/TS test file. `block` binds only a contract from pharn.dev, and there missing or partly unread
   JUnit results or an unreadable description fail the check; the author's own contract warns. Without a contract nothing changes. An older
   version refuses a `file:` policy with the new key (`docs/checks/spec.md`, `docs/policy.md`, `docs/LIMITS.md`,
   `docs/THREAT-MODEL.md` A9, A15, D11 and residual 58).

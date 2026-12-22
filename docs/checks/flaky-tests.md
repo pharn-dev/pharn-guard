@@ -16,8 +16,10 @@ What it adds is a view of which failures are known to be flaky, and, with an upl
 **What is read.** The `junit-paths` input (CLI: `--junit`, repeatable) takes paths or globs (`*`, `**`, `?`) relative to
 the workspace, separated by newlines or commas. A path outside the workspace (`..`, a leading `/`) fails the step; a
 symbolic link is never followed. At most 50 files, 25 MiB and 20,000 test cases are read in one run; the rest is left
-out with a `JUNIT_TOO_LARGE` warning. The reader is hand-written and linear in its input: `<testsuites>`, `<testsuite>`
-(nested too) and `<testcase>` with a `<failure>`, `<error>` or `<skipped>` child. Entities are the five XML ones and
+out with a `JUNIT_TOO_LARGE` warning. Files the repository tracks are read last, so they never take the room of this run's
+results. The reader is hand-written and linear in its input: `<testsuites>`, `<testsuite>`
+(nested too) and `<testcase>` with a `<failure>`, `<error>` or `<skipped>` child. A `<testcase>` with `status="notrun"` or
+`result="suppressed"`, as GoogleTest writes a disabled test, is a skipped one. Entities are the five XML ones and
 numeric references only; a file with a DOCTYPE or any other `<!` declaration is refused whole, so no entity is ever
 expanded. A refused file (`doctype`, `malformed`, `not-junit`, `too-deep`) is a `JUNIT_INVALID` warning; no file at all
 is `JUNIT_NOT_FOUND`. `<system-out>` and `<system-err>` are never kept.

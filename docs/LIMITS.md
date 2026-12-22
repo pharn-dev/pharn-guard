@@ -2860,7 +2860,8 @@ What they miss:
   this changes only the Flaky section, the uploaded history and the exit code of `pharn-guard test` (THREAT-MODEL residual
   42).
 - **A subset of JUnit.** `<testsuites>`, `<testsuite>` (nested) and `<testcase>` with `<failure>`, `<error>` and
-  `<skipped>`. Surefire's `<flakyFailure>` and `<rerunFailure>` are ignored, so a test that passed on a rerun counts as
+  `<skipped>`, and GoogleTest's `status="notrun"` and `result="suppressed"` as a skip. Another way to write a test that did
+  not run, with no such child, reads as passed. Surefire's `<flakyFailure>` and `<rerunFailure>` are ignored, so a test that passed on a rerun counts as
   passed and its earlier failures are not counted; a test listed once per retry (some runners write each attempt) counts
   once per entry. `<properties>`, `<system-out>`, `<system-err>`, attachments and the `tests`/`failures` attributes of a
   suite are not read; the counts come from the test cases.
@@ -2868,7 +2869,7 @@ What they miss:
   crashed mid-write), an end tag that closes the wrong element, a second root, a root other than `testsuites` or
   `testsuite`, or nesting deeper than 256 is refused whole (`JUNIT_INVALID`), even when most of it would read. An
   undefined entity such as `&nbsp;` is kept as written, not refused.
-- **Caps.** The first 50 files in pattern order (each pattern's matches sorted), 25 MiB of text in all, and 20,000 test
+- **Caps.** The first 50 files in pattern order (each pattern's matches sorted, the files the repository tracks after all others), 25 MiB of text in all, and 20,000 test
   cases; the file that crosses 25 MiB and every later file are left out, and a failure message is kept to 8192 UTF-16
   code units while reading. Over a cap the results are partial and `JUNIT_TOO_LARGE` says so. The glob walk shares the
   coverage walk's limits; past them the search stops and some files may not be found.
@@ -3016,9 +3017,15 @@ that does not do:
   then both have to pass.
 - **A rerun that records both results did not pass.** A runner that writes a failed first try and a passed second one as two
   cases of one id gives `failed`.
+- **A `todo` test can look passed.** jest-junit writes a `test.todo` like a pass. SC02 finds it in the JS/TS test files the
+  change adds or edits, as committed. It does not see one in a file the change does not touch, in a run with
+  `test-integrity: off` or in `pr-number` mode (no test file is read there), one whose name is not a plain string, one past
+  the first 20,000, or one whose id a reporter template builds from more than the file, the `describe` names and the title.
 - **Some tests cannot be named.** The contract refuses an id with an invisible character, some emoji included, so a test with
   such a name cannot prove a criterion.
 - **`missing` can mean "not read".** When a JUnit file was refused or a cap left results out, the comment says so beside the findings.
+  A refused file is taken for XML of another kind (a coverage report, say), not for lost results, when it is whole and
+  nothing in it says `testsuite`.
 
 ## Dependency safety
 

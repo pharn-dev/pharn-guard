@@ -31,6 +31,7 @@ import {
   resolveInputs,
   type TestSourceSide,
   type TestSources,
+  trackedFileTest,
   VERSION,
   validateAcceptLabel,
   withFixesMeta,
@@ -517,7 +518,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     );
   }
   // The JUnit results the test step wrote: read from the workspace, never through a symbolic link, under the run's caps.
-  const junit = junitPatterns.length === 0 ? undefined : await gatherJunit(deps, junitPatterns);
+  const junit = junitPatterns.length === 0 ? undefined : await gatherJunit(deps, junitPatterns, repoFiles);
   // The swap check a test step wrote (`pharn-guard test --swap-check`), read only when the input names it.
   const swapCheck =
     swapReportPath === "" ? undefined : await readSwapReport(deps, { baseDir: deps.workspace, path: swapReportPath });
@@ -767,8 +768,17 @@ async function trackedFiles(
  * The JUnit results of the `junit-paths` patterns, read from the workspace (`readJunitFiles`) and parsed under the run's
  * caps, with one log line of counts. Only counts and fixed words reach the log; never a test name or file text.
  */
-async function gatherJunit(deps: ActionDeps, patterns: readonly string[]): Promise<JunitResults> {
-  const sources = await readJunitFiles(deps, { patterns, label: "junit-paths", baseDir: deps.workspace });
+async function gatherJunit(
+  deps: ActionDeps,
+  patterns: readonly string[],
+  repoFiles: readonly string[],
+): Promise<JunitResults> {
+  const sources = await readJunitFiles(deps, {
+    patterns,
+    label: "junit-paths",
+    baseDir: deps.workspace,
+    tracked: trackedFileTest(repoFiles, deps.workspace),
+  });
   const results = parseJunitSources(sources);
   deps.info(
     `pharn-guard: read ${results.parsed} JUnit XML file(s) with ${results.cases.length} test case(s)` +

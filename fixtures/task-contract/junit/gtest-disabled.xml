@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="2" failures="0" disabled="1" errors="0" time="0." timestamp="2026-12-22T12:00:01.000" name="AllTests">
+  <testsuite name="Auth" tests="2" failures="0" disabled="1" skipped="0" errors="0" time="0." timestamp="2026-12-22T12:00:01.000">
+    <testcase name="RejectsExpiredToken" file="auth_test.cc" line="4" status="run" result="completed" time="0." timestamp="2026-12-22T12:00:01.000" classname="Auth" />
+    <testcase name="DISABLED_AcceptsScope" file="auth_test.cc" line="9" status="notrun" result="suppressed" time="0." timestamp="2026-12-22T12:00:01.000" classname="Auth" />
+  </testsuite>
+</testsuites>

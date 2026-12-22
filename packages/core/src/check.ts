@@ -21,6 +21,7 @@ import {
   configRepoPath,
   trackedCoverageFile,
   trackedCoverageInDiff,
+  trackedFileTest,
 } from "./gateInputs.js";
 import { compileGlob } from "./glob.js";
 import { injectionMessages } from "./injection/messages.js";
@@ -95,6 +96,7 @@ import { splitVendoredFiles } from "./signals/vendoredFiles.js";
 import { policyReadsContract, specSettingsOf } from "./spec/policy.js";
 import { noContractGivenMessage, specReport } from "./spec/report.js";
 import { checkContractTests } from "./spec/tests.js";
+import { todoTestMatcher } from "./spec/todo.js";
 import type { TaskContractInput } from "./spec/types.js";
 import { type SwapCheckInput, swapCheckMessages } from "./swap/messages.js";
 import { deletedTestFiles } from "./testFiles.js";
@@ -983,11 +985,13 @@ export function check(input: CheckInput): Report {
   const contractTests =
     input.taskContract === undefined || input.taskContract.source === "none"
       ? undefined
-      : checkContractTests(input.taskContract.contract, input.junit, quarantine, (path) => {
-          const base = input.junitBaseDir ?? input.repoRoot;
-          const file = base === undefined ? path : `${base}/${path}`;
-          return trackedCoverageFile(file, input.repoRoot, input.repoFiles) !== null;
-        });
+      : checkContractTests(
+          input.taskContract.contract,
+          input.junit,
+          quarantine,
+          trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
+          todoTestMatcher(input.testSources),
+        );
   const spec =
     input.taskContract === undefined ? undefined : specReport(input.taskContract, contractTests, specSettings);
   const specMessages = spec?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : undefined);

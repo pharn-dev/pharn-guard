@@ -94,7 +94,7 @@ export interface ReportSpecTestResults {
   notPassed?: number;
   /** How many criteria name no test, so nothing is checked for them; absent when none. */
   criteriaWithoutTests?: number;
-  /** `true` when a JUnit file or test case was refused or left out, so a missing test may be in it. */
+  /** `true` when a JUnit file or test case of this run was refused or left out, so a missing test may be in it. */
   incomplete?: true;
   /** How many JUnit files did not count because the repository holds them; absent when none. */
   committedFiles?: number;

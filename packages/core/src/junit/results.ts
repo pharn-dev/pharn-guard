@@ -28,10 +28,12 @@ export interface JunitResults {
   parsed: number;
   /** The test cases of the parsed files, in file order then document order, at most 20,000. */
   cases: JunitCase[];
-  /** The parsed files in the order of `cases`, each with how many of them it gave. */
-  files: Array<{ path: string; cases: number }>;
+  /** The parsed files in the order of `cases`, each with how many of them it gave and how many the cap left out. */
+  files: Array<{ path: string; cases: number; dropped: number }>;
   /** The files that were read and refused, with the reason, sorted by path. */
   invalid: Array<{ path: string; reason: JunitInvalidReason }>;
+  /** The paths of `invalid` that are XML of another kind, a coverage report say, so no test result was lost with them. */
+  otherXml: string[];
   /** The files left out by the caps, sorted by path. */
   dropped: string[];
   /** How many test cases the 20,000-case cap left out. */
@@ -40,6 +42,19 @@ export interface JunitResults {
   walkLimit: boolean;
   /** True when no file matched the JUnit paths at all. */
   notFound: boolean;
+}
+
+/**
+ * Whether a refused file is XML of another kind: it is whole, from its root element's start tag to the end tag, and nothing
+ * in it names a test suite. An empty file, one that breaks off and results inside another root element are not: test
+ * results may be lost with them.
+ */
+function isOtherXml(text: string, reason: JunitInvalidReason): boolean {
+  if ((reason !== "not-junit" && reason !== "doctype") || text.includes("testsuite")) return false;
+  const root = /<([A-Za-z_][A-Za-z0-9_.:-]*)/.exec(text);
+  if (root === null) return false;
+  const end = text.trimEnd();
+  return end.endsWith(`</${root[1]}>`) || (end.endsWith("/>") && end.lastIndexOf("<") === root.index);
 }
 
 /**
@@ -52,6 +67,7 @@ export function parseJunitSources(sources: JunitSources, options: JunitParseOpti
   const cases: JunitCase[] = [];
   const files: JunitResults["files"] = [];
   const invalid: JunitResults["invalid"] = [];
+  const otherXml: string[] = [];
   const dropped: string[] = [];
   let parsed = 0;
   let droppedCases = 0;
@@ -72,11 +88,12 @@ export function parseJunitSources(sources: JunitSources, options: JunitParseOpti
     const result = parseJunitXml(file.text, JUNIT_MAX_CASES - cases.length, options);
     if (!result.ok) {
       invalid.push({ path: file.path, reason: result.reason });
+      if (isOtherXml(file.text, result.reason)) otherXml.push(file.path);
       return;
     }
     parsed++;
     cases.push(...result.cases);
-    files.push({ path: file.path, cases: result.cases.length });
+    files.push({ path: file.path, cases: result.cases.length, dropped: result.dropped });
     droppedCases += result.dropped;
   });
   return {
@@ -84,6 +101,7 @@ export function parseJunitSources(sources: JunitSources, options: JunitParseOpti
     cases,
     files,
     invalid: invalid.sort((a, b) => byCodeUnit(a.path, b.path)),
+    otherXml: otherXml.sort(byCodeUnit),
     dropped: dropped.sort(byCodeUnit),
     droppedCases,
     walkLimit: sources.walkLimit === true,

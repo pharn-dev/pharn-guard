@@ -19,6 +19,7 @@ import {
   renderMarkdown,
   resolveDependencySettings,
   resolveInputs,
+  trackedFileTest,
   VERSION,
 } from "@pharn-guard/core";
 import {
@@ -474,7 +475,10 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   }
 
   // The JUnit results, read only with --junit; nothing read is printed but counts and paths.
-  const junit = junitPatterns.length === 0 ? undefined : await readJunit(deps, junitPatterns);
+  const junit =
+    junitPatterns.length === 0
+      ? undefined
+      : await readJunit(deps, junitPatterns, trackedFileTest(repoFiles, repoRoot, deps.cwd));
   // The swap check `pharn-guard test --swap-check` wrote, read only with --swap-report: a file that cannot be used is a
   // SWAP_REPORT_UNUSABLE warning in the report, never an exit 2 and never a swapCheck.
   const swapReport = values["swap-report"];

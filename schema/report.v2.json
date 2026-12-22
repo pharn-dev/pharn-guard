@@ -770,7 +770,7 @@
           }
         },
         "testResults": {
-          "description": "SC02's outcome; present only with a contract in use. checked says whether the tests the criteria name were looked up in the JUnit results. With checked false, reason says why: policy-off (the org policy switches SC02 off), no-tests (no criterion names a test), no-junit (no JUnit paths were given) or no-results (no JUnit file could be used). With checked true, passed and notPassed count distinct test ids and add up to counts.tests. criteriaWithoutTests is how many criteria name no test, so nothing is checked for them. incomplete is true when a JUnit file or test case was refused or left out, so a missing test may be in it. committedFiles is how many JUnit files did not count because the repository holds them, so the run may not have written them. limitedBySource is true when the org policy sets SC02 to block and it was applied as warn, because the contract is not from pharn.dev.",
+          "description": "SC02's outcome; present only with a contract in use. checked says whether the tests the criteria name were looked up in the JUnit results. With checked false, reason says why: policy-off (the org policy switches SC02 off), no-tests (no criterion names a test), no-junit (no JUnit paths were given) or no-results (no JUnit file could be used). With checked true, passed and notPassed count distinct test ids and add up to counts.tests. criteriaWithoutTests is how many criteria name no test, so nothing is checked for them. incomplete is true when a JUnit file or test case of this run was refused or left out, so a missing test may be in it (not for a file the repository tracks, or for XML of another kind). committedFiles is how many JUnit files did not count because the repository holds them, so the run may not have written them. limitedBySource is true when the org policy sets SC02 to block and it was applied as warn, because the contract is not from pharn.dev.",
           "type": "object",
           "additionalProperties": false,
           "required": ["checked"],
@@ -786,7 +786,7 @@
           }
         },
         "signals": {
-          "description": "The findings of the checks against the contract, in the contract's order, at most 200. SC02 is a test of a criterion that did not run or did not pass, one per criterion and test: criterion and test are the contract's ids (in an uploaded report, text that looks like a secret is replaced, which can make them longer), and result is missing (not in the JUnit results), quarantined (on the org's quarantine list, whatever its result), failed (a failure or an error) or skipped. A test whose id the results hold more than once passed only when every one passed.",
+          "description": "The findings of the checks against the contract, in the contract's order, at most 200. SC02 is a test of a criterion that did not run or did not pass, one per criterion and test: criterion and test are the contract's ids (in an uploaded report, text that looks like a secret is replaced, which can make them longer), and result is missing (not in the JUnit results), quarantined (on the org's quarantine list, whatever its result), failed (a failure or an error) or skipped (a todo test included). A test whose id the results hold more than once passed only when every one passed.",
           "type": "array",
           "maxItems": 200,
           "items": {

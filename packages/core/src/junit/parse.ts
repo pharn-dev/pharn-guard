@@ -8,12 +8,15 @@ import { junitTestId } from "./testId.js";
  * (DOCTYPE, ENTITY) is refused whole, so no entity is ever defined or expanded.
  *
  * Read: `<testsuites>` and `<testsuite>` (nested suites too) and their `<testcase>` elements, with a `<failure>`,
- * `<error>` or `<skipped>` child. Everything else (`<properties>`, `<system-out>`, `<system-err>`, Surefire's
+ * `<error>` or `<skipped>` child, or GoogleTest's attributes for a test that did not run. Everything else (`<properties>`, `<system-out>`, `<system-err>`, Surefire's
  * `<flakyFailure>` and `<rerunFailure>`, unknown elements) is skipped, and the text of `<system-out>` and
  * `<system-err>` is never kept.
  */
 
-/** How a test case ended: no child, `<failure>`, `<error>` or `<skipped>` (an error beats a failure, both beat a skip). */
+/**
+ * How a test case ended: no child, `<failure>`, `<error>` or `<skipped>` (an error beats a failure, both beat a skip).
+ * Without a child, `status="notrun"` or `result="suppressed"` is a skip too: GoogleTest writes a disabled test so.
+ */
 export type JunitStatus = "passed" | "failed" | "error" | "skipped";
 
 /** One `<testcase>` as read. `message` is set for a failure or an error only. */
@@ -77,6 +80,11 @@ function readTime(value: string | undefined): number | null {
   if (trimmed === "" || trimmed.length > 32) return null;
   const n = Number(trimmed);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** The status a `<testcase>` starts with, before its children are read (see `JunitStatus`). */
+function ownStatus(attrs: ReadonlyMap<string, string>): JunitStatus {
+  return attrs.get("status") === "notrun" || attrs.get("result") === "suppressed" ? "skipped" : "passed";
 }
 
 interface OpenCase {
@@ -153,7 +161,7 @@ export function parseJunitXml(text: string, maxCases: number, options: JunitPars
         file: attrs.get("file") ?? "",
         name: attrs.get("name") ?? "",
         time: readTime(attrs.get("time")),
-        status: "passed",
+        status: ownStatus(attrs),
         message: undefined,
         failureType: "",
         collectDepth: -1,

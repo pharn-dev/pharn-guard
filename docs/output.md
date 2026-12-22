@@ -461,7 +461,7 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, or th
 - `testResults`, only with a contract in use, is the outcome of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria).
   `checked` says whether the tests were looked up in the JUnit results. With `false`, `reason` is `no-junit`, `no-results`,
   `no-tests` or `policy-off`. With `true`, `passed` and `notPassed` count distinct test ids. Present only when they apply:
-  `criteriaWithoutTests` (a count), `incomplete` (`true`: a JUnit file or case was refused or left out), `committedFiles` (how many JUnit files did not count because the
+  `criteriaWithoutTests` (a count), `incomplete` (`true`: a JUnit file or case of this run was refused or left out), `committedFiles` (how many JUnit files did not count because the
   repository holds them) and `limitedBySource`
   (`true`: the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev).
 - `signals`: the findings, at most 200, each with `id` (`SC02`), `severity`, `criterion`, `test`, `result` (`missing`, `failed`,

@@ -47,6 +47,19 @@ describe("readJunitFiles", () => {
     expect(await read(["reports/linked.xml", "reports/linked-dir/*.xml"])).toEqual({ files: [] });
   });
 
+  it("reads the files the repository tracks last, so they never take the room of this run's (CORE-475)", async () => {
+    mkdirSync(join(dir, "held"));
+    for (let i = 0; i < 50; i++) writeFileSync(join(dir, `held/${String(i).padStart(2, "0")}.xml`), "<testsuite/>");
+    writeFileSync(join(dir, "held/result.xml"), "<testsuite name='run'/>");
+    const patterns = ["held/*.xml"];
+    const dropped = (files: { path: string }[]) => files.filter((f) => "dropped" in f).map((f) => f.path);
+    expect(dropped((await read(patterns)).files.slice())).toEqual(["held/result.xml"]);
+    const tracked = (path: string) => path !== "held/result.xml";
+    const { files } = await readJunitFiles(deps, { patterns, label: "junit-paths", baseDir: dir, tracked });
+    expect(files[0]).toEqual({ path: "held/result.xml", text: "<testsuite name='run'/>" });
+    expect(dropped(files.slice())).toEqual(["held/49.xml"]);
+  });
+
   it("refuses a pattern outside the base directory or one the matcher does not support", async () => {
     await expect(read(["../x.xml"])).rejects.toThrow('junit-paths "../x.xml" must not contain a ".." segment');
     await expect(read(["/etc/x.xml"])).rejects.toThrow('must not start with "/"');

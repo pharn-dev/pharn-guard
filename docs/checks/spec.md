@@ -63,11 +63,12 @@ your own test run. Each test that does not hold gives one SC02 finding with the 
 | ------ | ------- |
 | `missing` | No test with this id is in the results: it was renamed, removed, not run, or ran in another job |
 | `failed` | It failed or ended in an error. When the results hold the id more than once, every one has to pass |
-| `skipped` | It was skipped |
+| `skipped` | It was skipped, or it is a `todo`, which never runs. Some reporters (jest-junit) write a `todo` like a pass, so the JS/TS test files the change touches are read for it |
 | `quarantined` | It is on the org's quarantine list, so its result proves nothing, a pass included |
 
 **Not checked is said, never silent.** When results were left out (a refused file, a cap) and no named test failed in the rest,
-the same note says that a pass is not certain. Without JUnit paths, without one usable JUnit file, or when no criterion names a test,
+the same note says that a pass is not certain. A file that is XML of another kind, a coverage report say, or that the
+repository tracks holds no result of this run, so it does not count as left out. Without JUnit paths, without one usable JUnit file, or when no criterion names a test,
 one `TASK_CONTRACT_TESTS_NOT_CHECKED` note says why. A criterion that names no test beside others that do is counted in the
 comment.
 

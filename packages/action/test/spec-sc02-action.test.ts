@@ -52,14 +52,20 @@ async function action(setup: {
   body?: string | Error;
   results?: string;
   policyFile?: unknown;
+  /** Files beside `junit.xml` in `reports/`, by name, that the repository tracks. */
+  tracked?: Record<string, string>;
 }) {
   const files: Record<string, string> = {
     [JUNIT]: setup.results ?? RESULTS,
+    ...Object.fromEntries(Object.entries(setup.tracked ?? {}).map(([n, text]) => [`${WORKSPACE}/reports/${n}`, text])),
     ...(setup.policyFile === undefined ? {} : { [POLICY]: JSON.stringify(setup.policyFile) }),
   };
   const h = harness({
     context,
     files,
+    ...(setup.tracked === undefined
+      ? {}
+      : { lsFiles: ["AGENTS.md", ...Object.keys(setup.tracked).map((n) => `reports/${n}`)] }),
     inputs: { upload: "never", "junit-paths": "reports/junit.xml", ...setup.inputs },
   });
   const requests: string[] = [];
@@ -76,7 +82,7 @@ async function action(setup: {
     listDir: async (dir: string) =>
       dir.replace(/\/$/, "") === WORKSPACE
         ? [{ name: "reports", kind: "directory" }]
-        : [{ name: "junit.xml", kind: "file" }],
+        : ["junit.xml", ...Object.keys(setup.tracked ?? {})].map((name) => ({ name, kind: "file" })),
     hasOidcEnv: true,
     getIDToken: async () => TOKEN,
     setSecret: () => {},
@@ -155,6 +161,21 @@ describe("action: SC02 under an org policy", { timeout: 60_000 }, () => {
     const unreadable = await action({ policy, app: NAMED, body: new Error("403") });
     expect(unreadable.codes).toEqual([["error", "TASK_CONTRACT_UNAVAILABLE"]]);
     expect(unreadable.h.failed).toHaveLength(1);
+  });
+
+  it("files the repository tracks neither fail a block nor take the room of this run's results", async () => {
+    const passes = contract([`auth::${MARK} passes`]);
+    const names = Array.from({ length: 60 }, (_, i) => `a${String(i).padStart(2, "0")}.xml`);
+    const { results, codes, h } = await action({
+      inputs: { "junit-paths": "reports/*.xml" },
+      policy: appPolicy("block"),
+      app: passes,
+      tracked: Object.fromEntries(names.map((name, i) => [name, i === 0 ? "<broken" : "<testsuites/>"])),
+    });
+    expect(results).toMatchObject({ checked: true, passed: 1, notPassed: 0 });
+    expect(results).not.toHaveProperty("incomplete");
+    expect(codes).toEqual([]);
+    expect(h.failed).toEqual([]);
   });
 
   it("without the key, or with off, nothing is read and nothing is asked", async () => {

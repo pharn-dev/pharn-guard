@@ -87,6 +87,22 @@ export function trackedCoverageFile(
 }
 
 /**
+ * A test for whether the repository tracks a file, by its path relative to `baseDir` (absent: `repoRoot`): the JUnit files
+ * the CLI and the Action read, which come from this run only when the repository does not hold them.
+ */
+export function trackedFileTest(
+  repoFiles: readonly string[],
+  repoRoot: string | undefined,
+  baseDir: string | undefined = repoRoot,
+): (path: string) => boolean {
+  let tracked: Set<string> | undefined;
+  return (path) => {
+    tracked ??= new Set(repoFiles);
+    return tracked.has(normalizePath(baseDir === undefined ? path : `${baseDir}/${path}`, repoRoot));
+  };
+}
+
+/**
  * Whether the diff adds, modifies or renames a file to `path` (a repo-relative tracked coverage file), so the change
  * under review wrote the coverage numbers it is graded by. A deletion or a rename away from `path` does not count.
  */

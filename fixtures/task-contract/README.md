@@ -8,6 +8,8 @@
 - `junit/` (CORE-475): JUnit results for SC02. `<runner>-run1.xml` and `-run2.xml` are two runs of one commit, captured from
   vitest 5.1.2 (`--reporter=junit`), jest 30.5.2 with jest-junit 17.0.0 (defaults) and pytest 9.2.0 (`--junitxml`); host names and
   timestamps are replaced, the times are as written. The vitest and jest suites hold two tests with the same name. `outcomes.xml` is
-  hand-written: one test per result, and one id that both passed and failed.
+  hand-written: one test per result, and one id that both passed and failed. `gtest-disabled.xml` and `jest-todo.xml` are
+  hand-written after the source of GoogleTest 1.17.0 (`gtest.cc`) and jest-junit 17.0.0 (`buildJsonResults.js`): a disabled
+  test, and a `test.todo`, which jest-junit writes with no child and leaves out of the suite's `tests`.
 
 Invisible characters, CR line endings and caps are built in the tests, not kept here.
