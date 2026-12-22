@@ -25725,7 +25725,7 @@ var SIGNAL_FIXES = {
   },
   SC03: {
     kind: "split-pr",
-    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files do not count."
+    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when they are protected."
   }
 };
 var S = SIGNAL_FIXES;
@@ -57900,10 +57900,13 @@ function checkPathScope(diff, scope) {
   const judge = (path) => {
     if (seen.has(path)) return;
     seen.add(path);
-    const rule2 = scope.protects?.(path) === true ? "protected" : scope.allows !== void 0 && !scope.allows(path) ? "outside-allowed" : void 0;
-    if (rule2 === void 0) return;
+    if (scope.protects?.(path) === true) {
+      findings.push({ path, rule: "protected" });
+      return;
+    }
+    if (scope.allows === void 0 || scope.allows(path)) return;
     if (isGenerated.some((matches) => matches(path))) generated++;
-    else findings.push({ path, rule: rule2 });
+    else findings.push({ path, rule: "outside-allowed" });
   };
   for (const { path, oldPath } of diff) {
     judge(path);
@@ -61118,12 +61121,12 @@ function specScopeLines(report, maxRows) {
   }
   const total = count(paths);
   const skipped = count(generated);
+  const skippedWords = skipped === 1 ? "is a lockfile or generated file outside the allowed paths, which is no finding" : "are lockfiles or generated files outside the allowed paths, which are no findings";
   const found2 = scopeFindingCount(report);
   if (found2 === 0) {
     if (skipped > 0) {
-      const what = skipped === 1 ? "1 is a lockfile or generated file" : `${skipped} are lockfiles or generated files`;
       return [
-        `\u2705 ${total - skipped} of ${countOf(total, "changed path is", "changed paths are")} inside its scope; ${what}, which ${skipped === 1 ? "is never a finding" : "are never findings"}.`,
+        `\u2705 ${total - skipped} of ${countOf(total, "changed path is", "changed paths are")} inside its scope; ${skipped} ${skippedWords}.`,
         ""
       ];
     }
@@ -61138,12 +61141,7 @@ function specScopeLines(report, maxRows) {
   lines.push(...moreFindings(found2 - listed2.length));
   if (listed2.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC03", label)}`);
   lines.push("");
-  if (skipped > 0) {
-    lines.push(
-      `${skipped} more outside it ${skipped === 1 ? "is a lockfile or generated file, which is never a finding" : "are lockfiles or generated files, which are never findings"}.`,
-      ""
-    );
-  }
+  if (skipped > 0) lines.push(`${skipped} more ${skippedWords}.`, "");
   return lines;
 }
 function specApprovalLines(report) {
