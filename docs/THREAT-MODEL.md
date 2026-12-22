@@ -582,8 +582,8 @@ and the tests cite them.
     tool permissions and sandboxing as the boundary: an agent must not be able to do harm because it read a file.
 42. **Pharn Guard trusts the JUnit files, and `pharn-guard test` trusts its quarantine file.** (A9) The pull request's own
     tests write the JUnit XML, so it can report any test as passed, rename a failing test to a quarantined id, or write
-    no file at all; the Flaky section and the uploaded history show what the files say. The Action's verdict never
-    depends on them, but the exit code of the CLI's `pharn-guard test` does: it exits `0` when every failed test is on the
+    no file at all; the Flaky section and the uploaded history show what the files say. The Action's verdict
+    depends on them only for SC02 (residual 58). The exit code of the CLI's `pharn-guard test` does too: it exits `0` when every failed test is on the
     `--quarantine-file` list, so a quarantine file the pull request can edit, or a JUnit file it can forge after its
     tests ran, lets it turn its own failing run green. A JUnit file the run did not write (left by an earlier run, a
     cache or a commit: modification time and sha256 both unchanged since before the command started) never counts, so

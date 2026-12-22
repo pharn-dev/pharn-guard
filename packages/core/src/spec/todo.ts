@@ -11,7 +11,7 @@ interface TodoTest {
   file: string;
   suites: string[];
   title: string;
-  /** The titles of the file's own top-level tests that are no `todo`. */
+  /** The titles of the file's own top-level tests that are no `todo` and that something calls. */
   titles: ReadonlySet<string>;
 }
 
@@ -72,7 +72,7 @@ function todoTests(sources: TestSources): TodoTest[] {
     const titles = new Set<string>();
     for (const { path: all, modifiers, guarded } of tests) {
       const names = modifiers.includes("todo") || modifiers.includes("skip") ? null : namesOf(all);
-      if (names?.length === 1) titles.add(names[0] as string);
+      if (names?.length === 1 && guarded !== "uncalled-function") titles.add(names[0] as string);
       if (names && guarded === "if") otherBranch.add(names.join("\0"));
     }
     for (const { path: all, modifiers, guarded } of tests) {
@@ -130,6 +130,8 @@ export function todoTestIds(ids: readonly string[], sources: TestSources | undef
     };
     if (suites.length === 0) {
       spelled(title);
+      // What the template below makes of a test outside a describe.
+      if (!titles.has(`-${title}`)) keepPair(`-${title}`, `-${title}`);
       continue;
     }
     for (const separator of SEPARATORS) {

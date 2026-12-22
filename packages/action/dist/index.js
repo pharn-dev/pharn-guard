@@ -57863,7 +57863,7 @@ function todoTests(sources) {
     const titles = /* @__PURE__ */ new Set();
     for (const { path: all, modifiers, guarded } of tests2) {
       const names2 = modifiers.includes("todo") || modifiers.includes("skip") ? null : namesOf(all);
-      if (names2?.length === 1) titles.add(names2[0]);
+      if (names2?.length === 1 && guarded !== "uncalled-function") titles.add(names2[0]);
       if (names2 && guarded === "if") otherBranch.add(names2.join("\0"));
     }
     for (const { path: all, modifiers, guarded } of tests2) {
@@ -57909,6 +57909,7 @@ function todoTestIds(ids, sources) {
     };
     if (suites.length === 0) {
       spelled(title);
+      if (!titles.has(`-${title}`)) keepPair(`-${title}`, `-${title}`);
       continue;
     }
     for (const separator of SEPARATORS) {
@@ -59890,25 +59891,27 @@ function parseJunitXml(text, maxCases, options = {}) {
 var JUNIT_MAX_FILES = 50;
 var JUNIT_MAX_TOTAL_BYTES = 26214400;
 var JUNIT_MAX_CASES = 2e4;
-var RESULT_TAG = /<(?:[\w.-]+:)?test(?!project)/i;
-var ELEMENT_NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y;
-function rootElement(text) {
-  let at = text.indexOf("<");
-  while (at !== -1) {
-    const close = text.startsWith("<!--", at) ? "-->" : text.startsWith("<?", at) ? "?>" : null;
-    if (close === null) {
-      ELEMENT_NAME.lastIndex = at + 1;
-      const name = ELEMENT_NAME.exec(text)?.[0];
-      if (name !== void 0) return { name, at };
-      if (text[at + 1] !== "!") return null;
-      at = text.indexOf("<", at + 1);
+var START_TAG = /<(?<result>(?:[\w.-]+:)?test(?!project))?(?<name>[a-z_][\w.:-]*)?/iy;
+var NO_ELEMENT = [
+  ["<!--", "-->"],
+  ["<?", "?>"],
+  ["<![CDATA[", "]]>"]
+];
+function rootWithoutResults(text) {
+  let root = null;
+  for (let at = text.indexOf("<"); at !== -1; at = text.indexOf("<", at + 1)) {
+    const skipped = NO_ELEMENT.find(([open3]) => text.startsWith(open3, at));
+    if (skipped !== void 0) {
+      at = text.indexOf(skipped[1], at + 2);
+      if (at === -1) return null;
       continue;
     }
-    const end = text.indexOf(close, at + 2);
-    if (end === -1) return null;
-    at = text.indexOf("<", end);
+    START_TAG.lastIndex = at;
+    const { result, name } = START_TAG.exec(text)?.groups ?? {};
+    if (result !== void 0) return null;
+    if (name !== void 0) root ??= { name, at };
   }
-  return null;
+  return root;
 }
 function withoutTrailer(text) {
   let rest = text.trimEnd();
@@ -59920,8 +59923,8 @@ function withoutTrailer(text) {
   }
 }
 function isOtherXml(text, reason) {
-  if (reason !== "not-junit" && reason !== "doctype" || RESULT_TAG.test(text)) return false;
-  const root = rootElement(text);
+  if (reason !== "not-junit" && reason !== "doctype") return false;
+  const root = rootWithoutResults(text);
   if (root === null) return false;
   const end = withoutTrailer(text);
   return end.endsWith(`</${root.name}>`) || end.endsWith("/>") && end.lastIndexOf("<") === root.at;

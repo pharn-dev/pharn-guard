@@ -108,6 +108,10 @@ describe("a `todo` test that its reporter writes like a pass", () => {
     const both = source('describe("a", () => { test.todo("t"); }); test("a-t", run);');
     expect(run(todo("a"), [twice("a-t")], pass("a-t"))).toHaveLength(1);
     expect(run(both, [twice("a-t")], pass("a-t"))).toEqual([]);
+    const uncalled = source('describe("a", () => { test.todo("t"); }); function never() { test("a-t", run); }');
+    expect(run(uncalled, [twice("a-t")], pass("a-t"))).toHaveLength(1);
+    expect(run(source('test.todo("t")'), [twice("-t")], pass("-t"))).toHaveLength(1);
+    expect(run(source('test.todo("1"); test("-1", run)'), [twice("-1")], pass("-1"))).toEqual([]);
     expect(
       run(todo("a"), ["x::a-t"], [junitText('<testsuite><testcase classname="x" name="a-t"/></testsuite>')]),
     ).toEqual([]);
@@ -237,6 +241,10 @@ describe("a file that holds no result of this run", () => {
     ["an HTML report", "<!DOCTYPE html><html><body>7 tests</body></html>"],
     ["a coverage report with a comment after it", "<coverage/><!-- generated -->\n"],
     ["a coverage report that names a test suite", '<coverage><class filename="src/testsuite.py"/></coverage>'],
+    [
+      "a report with a test case in a comment",
+      "<coverage><!-- <testcase> --><![CDATA[<testsuite>]]><?x <test?></coverage>",
+    ],
     ["a Clover report", "<coverage><testproject/></coverage>"],
     ["a report between comments and instructions", "<!-- <a> --><?x <b>?>\n<c>1</c>\n<?y?> <!-- <d> -->"],
   ])("%s beside the results does not fail a block", (_name, text) => {
@@ -260,6 +268,9 @@ describe("a file that holds no result of this run", () => {
     ["a TRX report", "<TestRun><Results/></TestRun>"],
     ["an xUnit.net report", '<assemblies><assembly><test name="a" result="Fail"/></assembly></assemblies>'],
     ["test cases inside another root", "<results><testcase><failure/></testcase></results>"],
+    ["a test case after a comment", "<report><!-- x --><testcase/></report>"],
+    ["a test case with a namespace", "<report><j:testcase/></report>"],
+    ["a report whose comment never ends", "<report><!-- </report>"],
     ["results inside another root", "<report><testsuites/></report>"],
     ["results with a DOCTYPE", fixture("junit/doctype.xml")],
   ])("%s still does", (_name, text) => {

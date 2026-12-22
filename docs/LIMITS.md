@@ -2856,11 +2856,12 @@ what the test runner wrote. They do not detect flakiness themselves; that needs 
 What they miss:
 
 - **The files are the pull request's.** Its own tests write them, so they say what the tests chose to write: a test
-  reported as passed, a renamed test, a file not written. Pharn Guard never fails or passes a check on test results, so
-  this changes only the Flaky section, the uploaded history and the exit code of `pharn-guard test` (THREAT-MODEL residual
-  42).
+  reported as passed, a renamed test, a file not written. Only [SC02](checks/spec.md#sc02-the-tests-of-the-criteria) judges
+  a pull request by test results, and it fails a check only when an app policy sets it to `block` and the task contract comes
+  from pharn.dev. Beyond that this changes the Flaky section, the uploaded history and the exit code of `pharn-guard test`
+  (THREAT-MODEL residual 42).
 - **A subset of JUnit.** `<testsuites>`, `<testsuite>` (nested) and `<testcase>` with `<failure>`, `<error>` and
-  `<skipped>`, and GoogleTest's `status="notrun"` and `result="suppressed"` as a skip. Another way to write a test that did
+  `<skipped>`, and GoogleTest's `status="notrun"`, `result="suppressed"` and `result="skipped"` as a skip. Another way to write a test that did
   not run, with no such child, reads as passed. Surefire's `<flakyFailure>` and `<rerunFailure>` are ignored, so a test that passed on a rerun counts as
   passed and its earlier failures are not counted; a test listed once per retry (some runners write each attempt) counts
   once per entry. `<properties>`, `<system-out>`, `<system-err>`, attachments and the `tests`/`failures` attributes of a
@@ -3030,7 +3031,10 @@ that does not do:
   `describe` names and the title. Those names have to be joined by a space, `::` or a mark between two spaces
   (`a › t`), or by `-` before the title in both halves of the id (`a-t::a-t`, the template in jest-junit's README); with another
   separator (`a.t`) the `todo` is not found, since `a.t` is as likely a test's own name. A test that is really called `a - t`,
-  beside a `todo` `t` in the `describe` `a`, is taken for it, and so is one called `a-t` in another file.
+  beside a `todo` `t` in the `describe` `a`, is taken for it, and so is one called `a-t` in another file or inside a
+  `describe`. When the same file has a test called `a-t` outside a `describe`, the id `a-t::a-t` is that test's, not the `todo`'s.
+- **A choice between a test and a `todo` is read only as an `if` right around both.** Then the test's pass counts. With an early
+  `return`, a `switch`, a `? :`, or an `if` around the whole `describe`, the test is `skipped` also when it ran.
 - **Some tests cannot be named.** The contract refuses an id with an invisible character, some emoji included, so a test with
   such a name cannot prove a criterion.
 - **`missing` can mean "not read".** When a JUnit file was refused or a cap left results out, the comment says so beside the findings.

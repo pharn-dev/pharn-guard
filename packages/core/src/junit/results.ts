@@ -45,31 +45,37 @@ export interface JunitResults {
 }
 
 /**
- * A tag that can hold a test's result: `<testsuite>` and `<testcase>`, and what NUnit, xUnit.net and TRX write (`<test-run>`,
- * `<test>`, `<TestRun>`). Not Clover's `<testproject>`.
+ * The start of an element's name, or of one that can hold a test's result (`result`): `<testsuite>` and `<testcase>`, and
+ * what NUnit, xUnit.net and TRX write (`<test-run>`, `<test>`, `<TestRun>`). Not Clover's `<testproject>`.
  */
-const RESULT_TAG = /<(?:[\w.-]+:)?test(?!project)/i;
+const START_TAG = /<(?<result>(?:[\w.-]+:)?test(?!project))?(?<name>[a-z_][\w.:-]*)?/iy;
 
-const ELEMENT_NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y;
+/** What ends each part of a document that holds no element, by how it starts. */
+const NO_ELEMENT = [
+  ["<!--", "-->"],
+  ["<?", "?>"],
+  ["<![CDATA[", "]]>"],
+] as const;
 
-/** The name of the root element and where its start tag begins, past comments, processing instructions and a DOCTYPE. */
-function rootElement(text: string): { name: string; at: number } | null {
-  let at = text.indexOf("<");
-  while (at !== -1) {
-    const close = text.startsWith("<!--", at) ? "-->" : text.startsWith("<?", at) ? "?>" : null;
-    if (close === null) {
-      ELEMENT_NAME.lastIndex = at + 1;
-      const name = ELEMENT_NAME.exec(text)?.[0];
-      if (name !== undefined) return { name, at };
-      if (text[at + 1] !== "!") return null;
-      at = text.indexOf("<", at + 1);
+/**
+ * The name of the root element and where its start tag begins. Null when there is none, when a comment or the like never
+ * ends, or when an element of the document can hold a test's result.
+ */
+function rootWithoutResults(text: string): { name: string; at: number } | null {
+  let root: { name: string; at: number } | null = null;
+  for (let at = text.indexOf("<"); at !== -1; at = text.indexOf("<", at + 1)) {
+    const skipped = NO_ELEMENT.find(([open]) => text.startsWith(open, at));
+    if (skipped !== undefined) {
+      at = text.indexOf(skipped[1], at + 2);
+      if (at === -1) return null;
       continue;
     }
-    const end = text.indexOf(close, at + 2);
-    if (end === -1) return null;
-    at = text.indexOf("<", end);
+    START_TAG.lastIndex = at;
+    const { result, name } = START_TAG.exec(text)?.groups ?? {};
+    if (result !== undefined) return null;
+    if (name !== undefined) root ??= { name, at };
   }
-  return null;
+  return root;
 }
 
 /** The text without the whitespace, comments and processing instructions after its last tag. */
@@ -89,8 +95,8 @@ function withoutTrailer(text: string): string {
  * off and results inside another root element are not: test results may be lost with them.
  */
 function isOtherXml(text: string, reason: JunitInvalidReason): boolean {
-  if ((reason !== "not-junit" && reason !== "doctype") || RESULT_TAG.test(text)) return false;
-  const root = rootElement(text);
+  if (reason !== "not-junit" && reason !== "doctype") return false;
+  const root = rootWithoutResults(text);
   if (root === null) return false;
   const end = withoutTrailer(text);
   return end.endsWith(`</${root.name}>`) || (end.endsWith("/>") && end.lastIndexOf("<") === root.at);
