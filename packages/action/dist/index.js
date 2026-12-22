@@ -25722,6 +25722,10 @@ var SIGNAL_FIXES = {
   SC02: {
     kind: "add-test",
     hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count."
+  },
+  SC03: {
+    kind: "split-pr",
+    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files do not count."
   }
 };
 var S = SIGNAL_FIXES;
@@ -25936,6 +25940,19 @@ var MESSAGE_FIXES = {
     kind: "none",
     hint: "Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md)."
   },
+  TASK_CONTRACT_SC03: S.SC03,
+  TASK_CONTRACT_SCOPE_NOT_CHECKED: {
+    kind: "none",
+    hint: "Name the paths the change may and must not touch in the contract (`allowed_paths`, `protected_paths`), and check out the full history (`fetch-depth: 0`) for the diff (docs/checks/spec.md)."
+  },
+  TASK_CONTRACT_APPROVAL_UNUSABLE: {
+    kind: "request-review",
+    hint: "Ask a reviewer who is not the author to read the contract and apply `pharn/contract-approved` again (remove it first when it is there), or only to remove it (docs/checks/spec.md)."
+  },
+  TASK_CONTRACT_APPROVAL_IGNORED: {
+    kind: "request-review",
+    hint: "Ask a reviewer who is not the author to apply `pharn/contract-approved`; the author's own label and a bot's do not count (docs/checks/spec.md)."
+  },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",
     hint: "Check the task id, and that the job has `pull-requests: read`, `id-token: write` and `policy: auto`; or give the whole contract (docs/checks/spec.md)."
@@ -25980,7 +25997,7 @@ function withMessageFix(message) {
 function withSpecFix(signal2) {
   const { fix: _old, ...rest } = signal2;
   const { kind, hint } = SIGNAL_FIXES[signal2.id];
-  return { ...rest, fix: { kind, hint } };
+  return { ...rest, fix: { kind, ...signal2.id === "SC03" ? { target: signal2.path } : {}, hint } };
 }
 function withFindingFix(finding2) {
   const entry = entryOf(SIGNAL_FIXES, finding2.id);
@@ -32189,15 +32206,22 @@ function formatNumber(n) {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, "");
 }
 
+// ../core/src/spec/types.ts
+var TASK_CONTRACT_SCHEMA = "task-contract.v1";
+var CONTRACT_APPROVAL_LABEL = "pharn/contract-approved";
+var TASK_CONTRACT_MAX_BYTES = 32768;
+
 // ../core/src/acceptLabel.ts
 var DEFAULT_ACCEPT_LABEL = "pharn/accepted";
 var MAX_ACCEPT_LABEL_LENGTH = 50;
 var GITHUB_LOGIN = /^(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}|(?=[A-Za-z0-9_-]{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})$/;
 var INVALID_LABEL = "the accept-label input must be at most 50 characters and must not contain control or invisible formatting characters";
+var RESERVED_LABEL = `the accept-label input must not be ${CONTRACT_APPROVAL_LABEL}: that label approves a task contract, and one label must not do both`;
 function validateAcceptLabel(raw) {
   const label = raw.trim();
   if (label === "") return { ok: true, label: DEFAULT_ACCEPT_LABEL };
   if ([...label].length > MAX_ACCEPT_LABEL_LENGTH || hasUnsafeChar(label)) return { ok: false, error: INVALID_LABEL };
+  if (sameName(label, CONTRACT_APPROVAL_LABEL)) return { ok: false, error: RESERVED_LABEL };
   return { ok: true, label: isDefaultAcceptLabel(label) ? DEFAULT_ACCEPT_LABEL : label };
 }
 function isDefaultAcceptLabel(label) {
@@ -42976,7 +43000,7 @@ var POLICY_INJECTION_SIGNAL_IDS = [
   "PI04",
   "PI05"
 ];
-var POLICY_SPEC_SIGNAL_IDS = ["SC02"];
+var POLICY_SPEC_SIGNAL_IDS = ["SC02", "SC03"];
 var POLICY_REGISTRIES = ["npm", "pypi"];
 var POLICY_PROTECTED_PATHS_MODES = ["block", "warn"];
 
@@ -48477,8 +48501,8 @@ var EXPECT_VALUE_CHAINS = /* @__PURE__ */ new Set([
 ]);
 var ASSERT_IDENTITY_METHODS = /* @__PURE__ */ new Set(["strictEqual", "equal"]);
 var ASSERT_VALUE_METHODS = /* @__PURE__ */ new Set(["deepStrictEqual", "deepEqual"]);
-function hashKey(kind, canonical) {
-  const payload = `${kind}\0${canonical}`;
+function hashKey(kind, canonical2) {
+  const payload = `${kind}\0${canonical2}`;
   return `${fnv1a32Hex(payload)}${fnv1a32Hex(`#${payload}`)}`;
 }
 function unwrapNode(node) {
@@ -57547,29 +57571,37 @@ function splitVendoredFiles(diff, baseGitattributes, configPath, repoRoot) {
 }
 
 // ../core/src/spec/policy.ts
-var DEFAULT_SC02_SEVERITY = "warn";
+var DEFAULT_SPEC_SEVERITIES = {
+  SC02: "warn",
+  SC03: "warn"
+};
 var RANK6 = { off: 0, info: 1, warn: 2, block: 3 };
 function specSettingsOf(policy, base) {
-  const none = { severity: DEFAULT_SC02_SEVERITY, failsClosed: false, ignored: [] };
+  const severity2 = { ...DEFAULT_SPEC_SEVERITIES };
+  const ignored = [];
   const document2 = policy?.document;
-  if (policy === void 0 || policy.source === "none" || document2 === null || document2 === void 0) return none;
-  const value = document2.spec?.signals?.SC02;
-  if (policy.source === "app") {
-    if (value === void 0) return none;
-    return { severity: value === "off" ? null : value, failsClosed: value === "block", ignored: [] };
+  if (policy !== void 0 && policy.source !== "none" && document2 !== null && document2 !== void 0) {
+    for (const id of POLICY_SPEC_SIGNAL_IDS) {
+      const value = document2.spec?.signals?.[id];
+      if (policy.source === "app") {
+        if (value !== void 0) severity2[id] = value === "off" ? null : value;
+        continue;
+      }
+      const floor = RANK6[DEFAULT_SPEC_SEVERITIES[id]];
+      const baseValue = base?.kind === "document" ? base.document.spec?.signals?.[id] : void 0;
+      if ([value, baseValue].some((given) => given !== void 0 && RANK6[given] > floor)) severity2[id] = "block";
+      const own = policy.copies === void 0 ? value : policy.copies.head.spec?.signals?.[id];
+      if (own !== void 0 && RANK6[own] < floor) ignored.push({ setting: `spec.signals.${id}`, reason: "looser" });
+    }
   }
-  const baseValue = base?.kind === "document" ? base.document.spec?.signals?.SC02 : void 0;
-  const raised = [value, baseValue].some((given) => given !== void 0 && RANK6[given] > RANK6[DEFAULT_SC02_SEVERITY]);
-  const own = policy.copies === void 0 ? value : policy.copies.head.spec?.signals?.SC02;
-  return {
-    severity: raised ? "block" : DEFAULT_SC02_SEVERITY,
-    failsClosed: false,
-    ignored: own !== void 0 && RANK6[own] < RANK6[DEFAULT_SC02_SEVERITY] ? [{ setting: "spec.signals.SC02", reason: "looser" }] : []
-  };
+  return { severity: severity2, failsClosed: POLICY_SPEC_SIGNAL_IDS.filter((id) => severity2[id] === "block"), ignored };
+}
+function policyAsksFor(policy) {
+  const signals = policy === void 0 || policy.source === "none" ? void 0 : policy.document?.spec?.signals;
+  return POLICY_SPEC_SIGNAL_IDS.filter((id) => signals?.[id] !== void 0 && signals[id] !== "off");
 }
 function policyReadsContract(policy) {
-  const value = policy?.source === "none" ? void 0 : policy?.document?.spec?.signals?.SC02;
-  return value !== void 0 && value !== "off";
+  return policyAsksFor(policy).length > 0;
 }
 
 // ../core/src/spec/report.ts
@@ -57592,9 +57624,24 @@ var NOT_CHECKED_WORDS = {
   "no-results": "no JUnit XML file could be used"
 };
 var RESULTS = ["missing", "failed", "skipped", "quarantined"];
-var FAILS_CLOSED = " The org policy sets SC02 to block, so this fails the check.";
-var LIMITED = " The org policy's block applies only to a contract from pharn.dev, so this is a warning.";
+var SCOPE_NOT_CHECKED_WORDS = {
+  "no-scope": "it names no allowed and no protected paths",
+  "no-diff": "the diff is unavailable"
+};
+var SOURCE_WORDS = {
+  app: "from pharn.dev",
+  description: "from the pull request description",
+  file: "from the file the caller named"
+};
+var UNUSABLE_APPROVAL_WORDS = {
+  changed: `A reviewer approved a task contract with \`${CONTRACT_APPROVAL_LABEL}\`, and the pull request description no longer holds that contract, so the approval does not count.`,
+  "no-contract": `A reviewer applied \`${CONTRACT_APPROVAL_LABEL}\` when the pull request description held no usable task contract, so the approval does not count.`,
+  unreadable: `Whether a reviewer approved the task contract with \`${CONTRACT_APPROVAL_LABEL}\` could not be told from the GitHub API, so no approval counts.`
+};
+var failsClosed = (ids) => ` The org policy sets ${ids.join(" and ")} to block, so this fails the check.`;
+var limitedTo = (id) => ` The org policy sets ${id} to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.`;
 var SPEC_SIGNALS_CAP = 200;
+var SCOPE_SIGNALS_SHARE = 100;
 var ANSWER_WORDS = {
   unknown: "pharn.dev has no contract for it in this repository",
   "not-asked": "pharn.dev was not asked (the job has no OIDC token, or the policy input is never or file:)",
@@ -57637,14 +57684,16 @@ function readMessages(input, settings2) {
     case "no-pull-request":
     case "no-block":
       return [];
-    case "description-unreadable":
+    case "description-unreadable": {
+      const fails = settings2.failsClosed.length > 0;
       return [
         {
-          level: settings2.failsClosed ? "error" : "warn",
+          level: fails ? "error" : "warn",
           code: "TASK_CONTRACT_UNAVAILABLE",
-          text: `The pull request description could not be read through the GitHub API, so no task contract was read.${settings2.failsClosed ? FAILS_CLOSED : ""}`
+          text: `The pull request description could not be read through the GitHub API, so no task contract was read.${fails ? failsClosed(settings2.failsClosed) : ""}`
         }
       ];
+    }
     case "unusable": {
       const what = input.from === "file" ? "file" : "block in the pull request description";
       return [
@@ -57661,79 +57710,223 @@ function readMessages(input, settings2) {
     }
   }
 }
-function specReport(input, tests2, settings2) {
-  const spec2 = baseSpec(input);
-  if (input.source === "none" || tests2 === void 0) return { spec: spec2, messages: readMessages(input, settings2) };
-  if (settings2.severity === null) {
-    return { spec: { ...spec2, testResults: { checked: false, reason: "policy-off" } }, messages: [] };
-  }
-  const limited = settings2.severity === "block" && input.source !== "app";
-  const severity2 = limited ? "warn" : settings2.severity;
-  const notes = {
-    ...tests2.criteriaWithoutTests === 0 ? {} : { criteriaWithoutTests: tests2.criteriaWithoutTests },
-    ...limited ? { limitedBySource: true } : {}
-  };
-  if (!tests2.checked) {
-    const fails = severity2 === "block" && tests2.reason !== "no-tests";
+function binds(input) {
+  return input.source === "app" || input.source === "description" && input.approval?.state === "stands";
+}
+function approvalPart(approval, settings2) {
+  const off = Object.values(settings2.severity).every((severity2) => severity2 === null);
+  if (approval === void 0 || off) return { messages: [] };
+  if (approval.state === "stands") return { approval, messages: [] };
+  if (approval.state === "not-counted") {
     return {
-      spec: { ...spec2, testResults: { checked: false, reason: tests2.reason, ...notes } },
+      approval,
       messages: [
         {
-          level: fails ? "error" : "info",
-          code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
-          text: `The tests of the task contract's criteria were not checked: ${NOT_CHECKED_WORDS[tests2.reason]}.${fails ? FAILS_CLOSED : ""}`
+          level: "info",
+          code: "TASK_CONTRACT_APPROVAL_IGNORED",
+          text: `The label \`${CONTRACT_APPROVAL_LABEL}\` does not count as an approval of the task contract: no reviewer applied it, or a reviewer had removed it before the author or a bot applied it again.`
         }
       ]
     };
   }
-  const notPassed = RESULTS.reduce((sum, result) => sum + tests2.notPassed[result], 0);
-  const signals = tests2.findings.slice(0, SPEC_SIGNALS_CAP).map((finding2) => ({ id: "SC02", severity: severity2, ...finding2 }));
-  const omitted = tests2.findings.length - signals.length;
-  const checkedSpec = {
-    ...spec2,
-    testResults: {
-      checked: true,
-      passed: tests2.passed,
-      notPassed,
-      ...notes,
-      ...tests2.incomplete ? { incomplete: true } : {},
-      ...tests2.committedFiles === 0 ? {} : { committedFiles: tests2.committedFiles }
-    },
-    signals,
-    ...omitted > 0 ? { signalsOmitted: omitted } : {}
-  };
-  if (notPassed === 0) {
-    if (!tests2.incomplete) return { spec: checkedSpec, messages: [] };
-    const fails = severity2 === "block";
-    return {
-      spec: checkedSpec,
-      messages: [
-        {
-          level: fails ? "error" : "info",
-          code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
-          text: `The tests the task contract's criteria name passed in the JUnit results that were read, and some results were not read, so another run of them may have failed.${fails ? FAILS_CLOSED : ""}`
-        }
-      ]
-    };
-  }
-  const total = tests2.passed + notPassed;
-  const listed2 = RESULTS.filter((result) => tests2.notPassed[result] > 0).map((result) => `${tests2.notPassed[result]} ${result}`).join(", ");
+  const fails = settings2.failsClosed.length > 0;
   return {
-    spec: checkedSpec,
+    approval,
     messages: [
       {
-        level: levelOf(severity2),
-        code: "TASK_CONTRACT_SC02",
-        text: `${notPassed} of ${total} ${total === 1 ? "test" : "tests"} the task contract's criteria name did not run or did not pass: ${listed2}.${limited ? LIMITED : ""}`
+        level: fails ? "error" : "warn",
+        code: "TASK_CONTRACT_APPROVAL_UNUSABLE",
+        text: `${UNUSABLE_APPROVAL_WORDS[approval.reason]}${fails ? failsClosed(settings2.failsClosed) : ""}`
       }
     ]
   };
 }
-function noContractGivenMessage() {
+function testsPart(tests2, policySeverity, bound) {
+  if (policySeverity === null) {
+    return { outcome: { checked: false, reason: "policy-off" }, signals: [], messages: [] };
+  }
+  const limited = policySeverity === "block" && !bound;
+  const severity2 = limited ? "warn" : policySeverity;
+  const notes = {
+    ...tests2.criteriaWithoutTests === 0 ? {} : { criteriaWithoutTests: tests2.criteriaWithoutTests },
+    ...limited ? { limitedBySource: true } : {}
+  };
+  const notChecked = (fails, text) => ({
+    level: fails ? "error" : "info",
+    code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
+    text: `${text}${fails ? failsClosed(["SC02"]) : ""}`
+  });
+  if (!tests2.checked) {
+    return {
+      outcome: { checked: false, reason: tests2.reason, ...notes },
+      signals: [],
+      messages: [
+        notChecked(
+          severity2 === "block" && tests2.reason !== "no-tests",
+          `The tests of the task contract's criteria were not checked: ${NOT_CHECKED_WORDS[tests2.reason]}.`
+        )
+      ]
+    };
+  }
+  const notPassed = RESULTS.reduce((sum, result) => sum + tests2.notPassed[result], 0);
+  const outcome = {
+    checked: true,
+    passed: tests2.passed,
+    notPassed,
+    ...notes,
+    ...tests2.incomplete ? { incomplete: true } : {},
+    ...tests2.committedFiles === 0 ? {} : { committedFiles: tests2.committedFiles }
+  };
+  if (notPassed === 0) {
+    const messages = tests2.incomplete ? [
+      notChecked(
+        severity2 === "block",
+        "The tests the task contract's criteria name passed in the JUnit results that were read, and some results were not read, so another run of them may have failed."
+      )
+    ] : [];
+    return { outcome, signals: [], messages };
+  }
+  const total = tests2.passed + notPassed;
+  const listed2 = RESULTS.filter((result) => tests2.notPassed[result] > 0).map((result) => `${tests2.notPassed[result]} ${result}`).join(", ");
   return {
+    outcome,
+    signals: tests2.findings.map((finding2) => ({ id: "SC02", severity: severity2, ...finding2 })),
+    messages: [
+      {
+        level: levelOf(severity2),
+        code: "TASK_CONTRACT_SC02",
+        text: `${notPassed} of ${total} ${total === 1 ? "test" : "tests"} the task contract's criteria name did not run or did not pass: ${listed2}.${limited ? limitedTo("SC02") : ""}`
+      }
+    ]
+  };
+}
+function scopePart(scope, source, policySeverity, bound) {
+  if (policySeverity === null) {
+    return { outcome: { checked: false, reason: "policy-off" }, signals: [], messages: [] };
+  }
+  const limited = policySeverity === "block" && !bound;
+  const severity2 = limited ? "warn" : policySeverity;
+  const note = limited ? { limitedBySource: true } : {};
+  if (!scope.checked) {
+    const fails = severity2 === "block" && scope.reason === "no-diff";
+    return {
+      outcome: { checked: false, reason: scope.reason, ...note },
+      signals: [],
+      messages: [
+        {
+          level: fails ? "error" : "info",
+          code: "TASK_CONTRACT_SCOPE_NOT_CHECKED",
+          text: `The changed paths were not compared with the task contract: ${SCOPE_NOT_CHECKED_WORDS[scope.reason]}.${fails ? failsClosed(["SC03"]) : ""}`
+        }
+      ]
+    };
+  }
+  const { paths, findings, generated } = scope;
+  const isProtected = findings.filter((finding2) => finding2.rule === "protected").length;
+  const outside = findings.length - isProtected;
+  const outcome = {
+    checked: true,
+    paths,
+    outside,
+    protected: isProtected,
+    ...generated === 0 ? {} : { generated },
+    ...note
+  };
+  if (findings.length === 0) return { outcome, signals: [], messages: [] };
+  const listed2 = [
+    ...outside === 0 ? [] : [`${outside} not in its allowed paths`],
+    ...isProtected === 0 ? [] : [`${isProtected} protected`]
+  ].join(", ");
+  return {
+    outcome,
+    signals: findings.map((finding2) => ({ id: "SC03", severity: severity2, ...finding2 })),
+    messages: [
+      {
+        level: levelOf(severity2),
+        code: "TASK_CONTRACT_SC03",
+        text: `${findings.length} of ${paths} changed ${paths === 1 ? "path is" : "paths are"} outside the scope of the task contract ${SOURCE_WORDS[source]}: ${listed2}.${limited ? limitedTo("SC03") : ""}`
+      }
+    ]
+  };
+}
+function specReport(input, found2, settings2) {
+  const base = baseSpec(input);
+  const { approval, messages: approvalMessages } = approvalPart(input.approval, settings2);
+  const approvalField = approval === void 0 ? {} : { approval };
+  if (input.source === "none" || found2 === void 0) {
+    return { spec: { ...base, ...approvalField }, messages: [...readMessages(input, settings2), ...approvalMessages] };
+  }
+  const bound = binds(input);
+  const tests2 = testsPart(found2.tests, settings2.severity.SC02, bound);
+  const scope = scopePart(found2.scope, input.source, settings2.severity.SC03, bound);
+  const scopeRoom = Math.max(SCOPE_SIGNALS_SHARE, SPEC_SIGNALS_CAP - tests2.signals.length);
+  const scopeSignals = scope.signals.slice(0, scopeRoom);
+  const signals = [...tests2.signals.slice(0, SPEC_SIGNALS_CAP - scopeSignals.length), ...scopeSignals];
+  const omitted = tests2.signals.length + scope.signals.length - signals.length;
+  return {
+    spec: {
+      ...base,
+      testResults: tests2.outcome,
+      scope: scope.outcome,
+      ...approvalField,
+      signals,
+      ...omitted > 0 ? { signalsOmitted: omitted } : {}
+    },
+    messages: [...approvalMessages, ...tests2.messages, ...scope.messages]
+  };
+}
+var NO_CONTRACT_GIVEN = {
+  SC02: {
     level: "info",
     code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
     text: "The org policy asks for the tests of the task contract's criteria (SC02), and no task contract was given (`--task-contract` in the CLI), so they were not checked."
+  },
+  SC03: {
+    level: "info",
+    code: "TASK_CONTRACT_SCOPE_NOT_CHECKED",
+    text: "The org policy asks for the paths of the task contract (SC03), and no task contract was given (`--task-contract` in the CLI), so the changed paths were not compared with it."
+  }
+};
+function noContractGivenMessages(asked) {
+  return asked.map((id) => ({ ...NO_CONTRACT_GIVEN[id] }));
+}
+
+// ../core/src/spec/scope.ts
+function checkPathScope(diff, scope) {
+  const isGenerated = P14_GENERATED_FILES.map((glob) => compileGlob(glob));
+  const seen = /* @__PURE__ */ new Set();
+  const findings = [];
+  let generated = 0;
+  const judge = (path) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const rule2 = scope.protects?.(path) === true ? "protected" : scope.allows !== void 0 && !scope.allows(path) ? "outside-allowed" : void 0;
+    if (rule2 === void 0) return;
+    if (isGenerated.some((matches) => matches(path))) generated++;
+    else findings.push({ path, rule: rule2 });
+  };
+  for (const { path, oldPath } of diff) {
+    judge(path);
+    judge(oldPath);
+  }
+  return { paths: seen.size, findings, generated };
+}
+function anyOf(globs) {
+  if (globs === void 0) return void 0;
+  const matchers2 = globs.map((glob) => compileGlob(glob));
+  return (path) => matchers2.some((matches) => matches(path));
+}
+function checkContractScope(contract, diff) {
+  const allows = anyOf(contract.allowedPaths);
+  const protects = anyOf(contract.protectedPaths);
+  if (allows === void 0 && protects === void 0) return { checked: false, reason: "no-scope" };
+  if (diff === null) return { checked: false, reason: "no-diff" };
+  return {
+    checked: true,
+    ...checkPathScope(diff, {
+      ...allows === void 0 ? {} : { allows },
+      ...protects === void 0 ? {} : { protects }
+    })
   };
 }
 
@@ -58304,15 +58497,18 @@ function check(input) {
   const staleMessages = stale === null ? [] : staleInstructionMessages(stale.findings, stale.omitted);
   const quarantineOn = input.policy?.document?.flaky?.quarantine !== false;
   const quarantine = quarantineOn ? input.quarantine : void 0;
-  const contractTests = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : checkContractTests(
-    input.taskContract.contract,
-    input.junit,
-    quarantine,
-    trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
-    (ids) => specSettings.severity === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources)
-  );
-  const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractTests, specSettings);
-  const specMessages = spec2?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : void 0);
+  const contractFound = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : {
+    tests: checkContractTests(
+      input.taskContract.contract,
+      input.junit,
+      quarantine,
+      trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
+      (ids) => specSettings.severity.SC02 === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources)
+    ),
+    scope: checkContractScope(input.taskContract.contract, parsedDiff)
+  };
+  const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractFound, specSettings);
+  const specMessages = spec2?.messages ?? noContractGivenMessages(policyAsksFor(input.policy));
   const junit = input.junit === void 0 ? null : junitReport(input.junit, quarantine, spec2?.spec.testResults?.checked === true);
   const dependencySettings = resolveDependencySettings(input.dependencySettings);
   const dependencyResult = parsedDiff === null || input.dependencySources === void 0 || dependencySettings.mode === "never" ? void 0 : checkDependencies({
@@ -60177,8 +60373,10 @@ function uniteDocuments(head, base, ignored) {
     const b = base.spec;
     const out = {};
     put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals));
-    if (belowBase(SEVERITY_RANK2, DEFAULT_SC02_SEVERITY, h?.signals?.SC02, b?.signals?.SC02)) {
-      looser("spec.signals.SC02");
+    for (const id of Object.keys(DEFAULT_SPEC_SEVERITIES)) {
+      if (belowBase(SEVERITY_RANK2, DEFAULT_SPEC_SEVERITIES[id], h?.signals?.[id], b?.signals?.[id])) {
+        looser(`spec.signals.${id}`);
+      }
     }
     if (h !== void 0 || Object.keys(out).length > 0) united.spec = out;
   }
@@ -60823,20 +61021,42 @@ var SPEC_RESULT_WORDS = {
   failed: "failed",
   skipped: "skipped"
 };
+var SPEC_SCOPE_NOT_CHECKED_WORDS = {
+  "policy-off": "the org policy switches this check off",
+  "no-scope": "the contract names no allowed and no protected paths",
+  "no-diff": "the diff is unavailable"
+};
+var SPEC_RULE_WORDS = { "outside-allowed": "not in the allowed paths", protected: "protected" };
 function specSignalsOf(report) {
   const signals = report.spec?.signals;
   if (!Array.isArray(signals)) return [];
   return signals.filter(
-    (s) => typeof s === "object" && s !== null && s.id === "SC02" && Object.hasOwn(SEVERITY_ICON, s.severity) && typeof s.criterion === "string" && typeof s.test === "string" && Object.hasOwn(SPEC_RESULT_WORDS, s.result)
+    (s) => typeof s === "object" && s !== null && Object.hasOwn(SEVERITY_ICON, String(s.severity))
   );
 }
-function listedSpecSignals(report, maxRows) {
-  return bySeverity2(specSignalsOf(report)).slice(0, Math.min(MAX_FINDINGS, maxRows));
+function specTestSignals(report) {
+  return specSignalsOf(report).filter(
+    (s) => s.id === "SC02" && typeof s.criterion === "string" && typeof s.test === "string" && Object.hasOwn(SPEC_RESULT_WORDS, String(s.result))
+  );
+}
+function specScopeSignals(report) {
+  return specSignalsOf(report).filter(
+    (s) => s.id === "SC03" && typeof s.path === "string" && Object.hasOwn(SPEC_RULE_WORDS, String(s.rule))
+  );
+}
+function listedSpec(signals, maxRows) {
+  return bySeverity2(signals).slice(0, Math.min(MAX_FINDINGS, maxRows));
+}
+function moreFindings(more) {
+  return more > 0 ? [`- _\u2026and ${countOf(more, "more finding", "more findings")} (report.json lists at most 200)._`] : [];
+}
+function scopeFindingCount(report) {
+  return count(report.spec?.scope?.outside) + count(report.spec?.scope?.protected);
 }
 function specTestLines(report, maxRows) {
   const results = report.spec?.testResults;
   if (typeof results !== "object" || results === null) return [];
-  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles, limitedBySource } = results;
+  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles } = results;
   const label = acceptLabelOf(report);
   const failing = count(notPassed);
   const total = count(passed) + failing;
@@ -60848,15 +61068,16 @@ function specTestLines(report, maxRows) {
     );
   } else if (checked === true) {
     lines.push(`${failing} of ${countOf(total, "test", "tests")} its criteria name did not run or did not pass:`, "");
-    const listed2 = listedSpecSignals(report, maxRows);
+    const signals = specTestSignals(report);
+    const listed2 = listedSpec(signals, maxRows);
     for (const { severity: severity2, criterion, test: test2, result } of listed2) {
       lines.push(
         `- ${SEVERITY_ICON[severity2]} **SC02** ${code(criterion)} \xB7 ${code(test2)}: ${SPEC_RESULT_WORDS[result]}`
       );
     }
-    const more = specSignalsOf(report).length - listed2.length + count(report.spec?.signalsOmitted);
-    if (more > 0)
-      lines.push(`- _\u2026and ${countOf(more, "more finding", "more findings")} (report.json lists at most 200)._`);
+    const omittedPaths = Math.max(0, scopeFindingCount(report) - specScopeSignals(report).length);
+    const omitted = Math.max(0, count(report.spec?.signalsOmitted) - omittedPaths);
+    lines.push(...moreFindings(signals.length - listed2.length + omitted));
     if (listed2.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC02", label)}`);
   } else if (reason !== void 0 && Object.hasOwn(SPEC_NOT_CHECKED_WORDS, reason)) {
     lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason]}.`);
@@ -60882,10 +61103,69 @@ function specTestLines(report, maxRows) {
       `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so a pass in ${committed === 1 ? "it" : "them"} does not count: this run may not have written ${committed === 1 ? "it" : "them"}.`
     );
   }
-  if (limitedBySource === true && (checked !== true || failing > 0)) {
-    notes.push("The org policy sets SC02 to block, which applies only to a contract from pharn.dev.");
-  }
   return [...lines, "", ...notes.length === 0 ? [] : [notes.join(" "), ""]];
+}
+function specScopeLines(report, maxRows) {
+  const scope = report.spec?.scope;
+  if (typeof scope !== "object" || scope === null) return [];
+  const { checked, reason, paths, generated } = scope;
+  const label = acceptLabelOf(report);
+  if (checked !== true) {
+    if (reason === void 0 || !Object.hasOwn(SPEC_SCOPE_NOT_CHECKED_WORDS, reason)) return [];
+    const lines2 = [`Paths not checked: ${SPEC_SCOPE_NOT_CHECKED_WORDS[reason]}.`, ""];
+    if (reason !== "policy-off") lines2.push(`Hint: ${hintFor("TASK_CONTRACT_SCOPE_NOT_CHECKED", label)}`, "");
+    return lines2;
+  }
+  const total = count(paths);
+  const skipped = count(generated);
+  const found2 = scopeFindingCount(report);
+  if (found2 === 0) {
+    if (skipped > 0) {
+      const what = skipped === 1 ? "1 is a lockfile or generated file" : `${skipped} are lockfiles or generated files`;
+      return [
+        `\u2705 ${total - skipped} of ${countOf(total, "changed path is", "changed paths are")} inside its scope; ${what}, which ${skipped === 1 ? "is never a finding" : "are never findings"}.`,
+        ""
+      ];
+    }
+    if (total === 0) return ["\u2705 No path was changed, so none is outside its scope.", ""];
+    return [`\u2705 ${total === 1 ? "The changed path is" : `All ${total} changed paths are`} inside its scope.`, ""];
+  }
+  const listed2 = listedSpec(specScopeSignals(report), maxRows);
+  const lines = [`${found2} of ${countOf(total, "changed path is", "changed paths are")} outside its scope:`, ""];
+  for (const { severity: severity2, path, rule: rule2 } of listed2) {
+    lines.push(`- ${SEVERITY_ICON[severity2]} **SC03** ${code(path)}: ${SPEC_RULE_WORDS[rule2]}`);
+  }
+  lines.push(...moreFindings(found2 - listed2.length));
+  if (listed2.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC03", label)}`);
+  lines.push("");
+  if (skipped > 0) {
+    lines.push(
+      `${skipped} more outside it ${skipped === 1 ? "is a lockfile or generated file, which is never a finding" : "are lockfiles or generated files, which are never findings"}.`,
+      ""
+    );
+  }
+  return lines;
+}
+function specApprovalLines(report) {
+  const approval = report.spec?.approval;
+  if (typeof approval !== "object" || approval === null) return [];
+  const { state, by } = approval;
+  if (state !== "stands" || typeof by !== "string" || !GITHUB_LOGIN.test(by)) return [];
+  const what = report.spec?.source === "app" ? "the contract in the pull request description" : "this contract";
+  return [`\u2705 ${code(by)} approved ${what} with ${code(CONTRACT_APPROVAL_LABEL)}.`, ""];
+}
+function specLimitedLines(report) {
+  const tests2 = report.spec?.testResults;
+  const scope = report.spec?.scope;
+  const ids = [
+    ...tests2?.limitedBySource === true && (tests2.checked !== true || count(tests2.notPassed) > 0) ? ["SC02"] : [],
+    ...scope?.limitedBySource === true && (scope.checked !== true || scopeFindingCount(report) > 0) ? ["SC03"] : []
+  ];
+  if (ids.length === 0) return [];
+  return [
+    `The org policy sets ${ids.join(" and ")} to block, which applies only to a contract from pharn.dev or one a reviewer approved.`,
+    ""
+  ];
 }
 function specLines(report, maxRows) {
   const spec2 = report.spec;
@@ -60908,9 +61188,10 @@ function specLines(report, maxRows) {
     ...heading,
     `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed2}.${own}`,
     "",
+    ...specApprovalLines(report),
     ...specTestLines(report, maxRows),
-    "_The contract's paths are not checked against the diff._",
-    ""
+    ...specScopeLines(report, maxRows),
+    ...specLimitedLines(report)
   ];
 }
 var UNQUARANTINED_ROWS = 20;
@@ -61079,7 +61360,7 @@ function renderMarkdown(report, options = {}) {
     dependencySection ? listedDependencySignals(report, maxRows).map((s) => `DEPENDENCY_${String(s.id)}`) : []
   );
   const inDependencySection = (code2) => dependencySection && (DEPENDENCY_MESSAGE_CODE.test(code2) && listedDependencyCodes.has(code2) || code2 === "DEPENDENCY_LOOKUP_UNAVAILABLE" || code2 === "DEPENDENCY_CHECK_INCOMPLETE");
-  const inSpecSection = (m) => spec2.length > 0 && (m.code === "TASK_CONTRACT_SC02" && listedSpecSignals(report, maxRows).length > 0 || m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" && m.level !== "error");
+  const inSpecSection = (m) => spec2.length > 0 && (m.code === "TASK_CONTRACT_SC02" && listedSpec(specTestSignals(report), maxRows).length > 0 || m.code === "TASK_CONTRACT_SC03" && listedSpec(specScopeSignals(report), maxRows).length > 0 || (m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" || m.code === "TASK_CONTRACT_SCOPE_NOT_CHECKED") && m.level !== "error");
   const messages = report.messages.filter(
     (m) => !(SIGNAL_MESSAGE_CODE.test(m.code) && listedIds.has(m.code)) && !(INJECTION_MESSAGE_CODE.test(m.code) && listedInjectionIds.has(m.code)) && !inDependencySection(m.code) && !inPolicySection(m) && !(stale.length > 0 && m.code.startsWith("SETUP_STALE_")) && !(flaky2.length > 0 && m.code === "FLAKY_QUARANTINED_FAILURES") && !inSpecSection(m) && !(m.code === "TEST_INTEGRITY_ACCEPTED" && acceptedShown(report)) && !(m.code === "TESTS_NOT_EXERCISING_CHANGES" && exercisePaths(report) !== null)
   );
@@ -61334,10 +61615,6 @@ function selectSourceCopyPaths(diff) {
   }
   return { base: [...base].sort(byCodeUnit), head: [...head].sort(byCodeUnit) };
 }
-
-// ../core/src/spec/types.ts
-var TASK_CONTRACT_SCHEMA = "task-contract.v1";
-var TASK_CONTRACT_MAX_BYTES = 32768;
 
 // ../core/src/spec/parse.ts
 var ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -61851,6 +62128,105 @@ function readDescriptionContract(description) {
   if (hidesText(found2.text)) return { kind: "unusable", problem: { reason: "hidden-text" } };
   const parsed = parseTaskContract(found2.text);
   return parsed.ok ? { kind: "document", document: parsed.document } : { kind: "unusable", problem: parsed.problem };
+}
+
+// ../core/src/spec/approval.ts
+var KEPT_VERSIONS = 100;
+function labelEventOf(event) {
+  if (!isRecord(event) || typeof event.event !== "string") return { kind: "unreadable" };
+  if (event.event !== "labeled" && event.event !== "unlabeled") return { kind: "other" };
+  const { label, actor } = event;
+  if (!isRecord(label) || typeof label.name !== "string") return { kind: "unreadable" };
+  if (!sameName(label.name, CONTRACT_APPROVAL_LABEL)) return { kind: "other" };
+  if (!isRecord(actor) || typeof actor.type !== "string") return { kind: "unreadable" };
+  return {
+    kind: "ours",
+    added: event.event === "labeled",
+    actorType: actor.type,
+    login: actor.login,
+    at: event.created_at
+  };
+}
+function needsDescriptionHistory(events) {
+  return Array.isArray(events) && events.some((entry) => {
+    const event = labelEventOf(entry);
+    return event.kind === "ours" && event.actorType === "User";
+  });
+}
+var UNREADABLE = { state: "unusable", reason: "unreadable" };
+function authorOf(history) {
+  if (!isRecord(history) || !isRecord(history.author)) return void 0;
+  const { __typename: type, login } = history.author;
+  if (typeof type !== "string" || type === "" || typeof login !== "string" || login === "") return void 0;
+  return type === "User" ? login : null;
+}
+function textAtLabel(history, at) {
+  if (!isRecord(history) || typeof history.body !== "string") return void 0;
+  const { body, lastEditedAt, userContentEdits } = history;
+  const edits = isRecord(userContentEdits) ? userContentEdits : void 0;
+  const entries = edits?.nodes;
+  if (lastEditedAt === null) {
+    const none = userContentEdits === null || Array.isArray(entries) && entries.length === 0;
+    return none ? body : void 0;
+  }
+  const edited = parseIsoInstant(lastEditedAt);
+  if (edited === void 0) return void 0;
+  if (edited < at) return body;
+  if (!Array.isArray(entries) || entries.length === 0) return void 0;
+  const times = [];
+  for (const entry of entries) {
+    const time = isRecord(entry) ? parseIsoInstant(entry.editedAt) : void 0;
+    if (time === void 0 || time > (times.at(-1) ?? time)) return void 0;
+    times.push(time);
+  }
+  const [newest] = entries;
+  if (times[0] !== edited || newest.deletedAt !== null || newest.diff !== body) return void 0;
+  const index = times.findIndex((time) => time < at);
+  if (index === -1) return void 0;
+  const more = isRecord(edits?.pageInfo) ? edits.pageInfo.hasNextPage !== false : true;
+  if (index === entries.length - 1 && (entries.length >= KEPT_VERSIONS || more)) return void 0;
+  const { deletedAt, diff } = entries[index];
+  return deletedAt === null && typeof diff === "string" ? diff : void 0;
+}
+function canonical(document2) {
+  if (document2.form === "reference") return JSON.stringify(["reference", document2.taskId]);
+  const { taskId, criteria, allowedPaths, protectedPaths } = document2.contract;
+  const sorted = (list) => list === void 0 ? null : [...list].sort();
+  return JSON.stringify([
+    "whole",
+    taskId,
+    // The ids of a contract are distinct, so sorting the rows by their text sorts them by id.
+    criteria.map(({ id, text, tests: tests2 }) => JSON.stringify([id, text, sorted(tests2)])).sort(),
+    sorted(allowedPaths),
+    sorted(protectedPaths)
+  ]);
+}
+function sameContract(a, b) {
+  return canonical(a) === canonical(b);
+}
+function decideContractApproval(input) {
+  const { events, history, block } = input;
+  if (!Array.isArray(events)) return UNREADABLE;
+  const author = authorOf(history);
+  let present;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = labelEventOf(events[i]);
+    if (event.kind === "other") continue;
+    if (event.kind === "unreadable") return UNREADABLE;
+    present ??= event.added;
+    if (event.actorType !== "User") continue;
+    const { login } = event;
+    if (typeof login !== "string" || !GITHUB_LOGIN.test(login) || author === void 0) return UNREADABLE;
+    if (author !== null && sameName(login, author)) continue;
+    if (!event.added) break;
+    const at = parseIsoInstant(event.at);
+    const text = at === void 0 ? void 0 : textAtLabel(history, at);
+    if (text === void 0) return UNREADABLE;
+    const approved = readDescriptionContract(text);
+    if (approved.kind !== "document") return { state: "unusable", reason: "no-contract" };
+    return block.kind === "document" && sameContract(approved.document, block.document) ? { state: "stands", by: login } : { state: "unusable", reason: "changed" };
+  }
+  return present === true ? { state: "not-counted" } : void 0;
 }
 
 // ../core/src/subjectSources.ts
@@ -62940,6 +63316,16 @@ function diffText(data) {
   const got = data === null ? "null" : data === void 0 ? "no body" : Array.isArray(data) ? "an array" : typeof data === "object" ? "an object" : `a ${typeof data}`;
   throw new Error(`the compare API returned ${got} instead of diff text`);
 }
+var DESCRIPTION_HISTORY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      author { __typename login }
+      body
+      lastEditedAt
+      userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt deletedAt diff } }
+    }
+  }
+}`;
 function createGitHubApi(opts) {
   let client;
   const connect = () => {
@@ -62984,6 +63370,18 @@ function createGitHubApi(opts) {
     },
     async getPullRequestBody(pullNumber) {
       return (await (pulls.get(pullNumber) ?? fetchPull(pullNumber))).body;
+    },
+    async getDescriptionHistory(pullNumber) {
+      const { octokit, owner, repo } = connect();
+      const data = await octokit.graphql(
+        DESCRIPTION_HISTORY,
+        {
+          owner,
+          repo,
+          number: pullNumber
+        }
+      );
+      return data?.repository?.pullRequest;
     },
     async listPullRequestCommits(pullNumber, page) {
       const { octokit, owner, repo } = connect();
@@ -66351,7 +66749,7 @@ async function gatherAgentPrFacts(deps, target) {
     const incomplete = cut2 || commits !== null && commits.length > MAX_PR_COMMITS || count2 !== void 0 && (count2 > MAX_PR_COMMITS || commits !== null && count2 !== commits.length);
     return {
       pr: {
-        author: authorOf(rawAuthor),
+        author: authorOf2(rawAuthor),
         labels: labelsOf(rawLabels),
         commits,
         ...incomplete ? { commitsIncomplete: true } : {}
@@ -66361,7 +66759,7 @@ async function gatherAgentPrFacts(deps, target) {
     return { pr: { author: null, labels: [], commits: null } };
   }
 }
-function authorOf(user) {
+function authorOf2(user) {
   if (typeof user !== "object" || user === null) return null;
   const { login, type } = user;
   if (typeof login !== "string" || !LOGIN_PATTERN.test(login)) return null;
@@ -66856,16 +67254,40 @@ async function readDescription(deps, pullNumber) {
     return void 0;
   }
 }
+var APPROVAL_LINE = {
+  stands: "a reviewer's approval of the task contract stands",
+  "not-counted": "the label that approves a task contract does not count: no reviewer's approval stands",
+  unusable: "a reviewer's approval of the task contract cannot be used"
+};
+async function readApproval(deps, pullNumber, block) {
+  const events = await readEvents(deps, pullNumber);
+  let history;
+  if (needsDescriptionHistory(events)) {
+    try {
+      history = await deps.api.getDescriptionHistory?.(pullNumber);
+    } catch {
+      history = void 0;
+    }
+  }
+  const approval = decideContractApproval({ events, history, block });
+  if (approval !== void 0) deps.info(`pharn-guard: ${APPROVAL_LINE[approval.state]}`);
+  return approval;
+}
 async function obtainTaskContract(deps, options) {
   if (options.pullNumber === void 0) return { source: "none", reason: "no-pull-request" };
   const description = await readDescription(deps, options.pullNumber);
   if (description === void 0) return { source: "none", reason: "description-unreadable" };
-  const read2 = readDescriptionContract(description);
-  if (read2.kind === "none") return { source: "none", reason: "no-block" };
-  if (read2.kind === "unusable") {
-    return { source: "none", reason: "unusable", from: "description", problem: read2.problem };
+  const block = readDescriptionContract(description);
+  const approval = await readApproval(deps, options.pullNumber, block);
+  const contract = await contractOf(deps, options, block);
+  return approval === void 0 ? contract : { ...contract, approval };
+}
+async function contractOf(deps, options, block) {
+  if (block.kind === "none") return { source: "none", reason: "no-block" };
+  if (block.kind === "unusable") {
+    return { source: "none", reason: "unusable", from: "description", problem: block.problem };
   }
-  const { document: document2 } = read2;
+  const { document: document2 } = block;
   const taskId = document2.form === "whole" ? document2.contract.taskId : document2.taskId;
   const repository = deps.context.payload.repository?.full_name;
   const answer = options.policy === "auto" || options.policy === "required" ? await fetchTaskContract(deps, {
