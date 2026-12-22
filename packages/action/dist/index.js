@@ -25951,7 +25951,7 @@ var MESSAGE_FIXES = {
   },
   TASK_CONTRACT_APPROVAL_IGNORED: {
     kind: "request-review",
-    hint: "Ask a reviewer who is not the author to apply `pharn/contract-approved`; the author's own label and a bot's do not count (docs/checks/spec.md)."
+    hint: "Ask a reviewer who is not the author to read the contract, remove `pharn/contract-approved` first and then apply it again; the author's own label and a bot's do not count (docs/checks/spec.md)."
   },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",
@@ -62224,7 +62224,8 @@ function decideContractApproval(input) {
     if (text === void 0) return UNREADABLE;
     const approved = readDescriptionContract(text);
     if (approved.kind !== "document") return { state: "unusable", reason: "no-contract" };
-    return block.kind === "document" && sameContract(approved.document, block.document) ? { state: "stands", by: login } : { state: "unusable", reason: "changed" };
+    const now = readDescriptionContract(history.body);
+    return [block, now].every((read2) => read2.kind === "document" && sameContract(approved.document, read2.document)) ? { state: "stands", by: login } : { state: "unusable", reason: "changed" };
   }
   return present === true ? { state: "not-counted" } : void 0;
 }
