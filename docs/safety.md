@@ -6,7 +6,7 @@ that:
 - **Stateless.** No backend of its own, no telemetry, and no network calls except these, all made by the Action (the
   CLI makes none of its own; on a partial clone its git calls may fetch, as below): the GitHub API; only with `policy` set to `auto` or `required` and an OIDC token granted, one `GET`
   of the pharn.dev policy endpoint that sends the OIDC token and the repository name ([Org policy](policy.md)) and, only with
-  `spec: on` or a policy that sets `spec.signals.SC02` or `spec.signals.SC03`, one `GET` of its task contract endpoint that also sends the task id the pull request description names
+  `spec: on` or a policy that sets `spec.signals.SC02`, `spec.signals.SC03` or rule P16, one `GET` of its task contract endpoint that also sends the task id the pull request description names
   ([Task contract](checks/spec.md)); with
   `upload` not set to `never` and an OIDC token granted, the redacted `report.json` and `meta.json` of the run to
   pharn.dev, which include the paths of the changed files and the positions of their added lines, as numbers, and

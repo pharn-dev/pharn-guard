@@ -25678,6 +25678,10 @@ var SIGNAL_FIXES = {
     kind: "add-test",
     hint: "Add or change a test file that imports the changed source file directly and asserts on what the fix changes, so it fails on the code before the fix."
   },
+  P16: {
+    kind: "request-review",
+    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md)."
+  },
   SI01: {
     kind: "none",
     hint: "Update this agent instruction so the command names a script in the root package.json or a target in the root Makefile, or remove it."
@@ -25886,6 +25890,7 @@ var MESSAGE_FIXES = {
   POLICY_P13: S.P13,
   POLICY_P14: S.P14,
   POLICY_P15: S.P15,
+  POLICY_P16: S.P16,
   TESTS_NOT_EXERCISING_CHANGES: {
     kind: "add-test",
     hint: "Add or change tests that import and assert on the changed source files."
@@ -42844,7 +42849,7 @@ function resolveKeyedSeverity(policy, id, keyed) {
   const { feature, featureSetting, fallback } = keyed;
   const rules = policy.document?.policy?.rules;
   const ruleValue = rules !== void 0 && Object.hasOwn(rules, id) ? rules[id] : void 0;
-  const none = { severity: fallback, ignored: [], lowered: false };
+  const none = { severity: fallback === "off" ? null : fallback, ignored: [], lowered: false };
   if (policy.document === null || policy.document === void 0) return none;
   const featureValue = feature(policy.document);
   const headFeatureValue = feature(policy.copies?.head ?? policy.document);
@@ -42864,7 +42869,11 @@ function resolveKeyedSeverity(policy, id, keyed) {
       if (value !== void 0 && RANK3[value] > RANK3[severity2]) severity2 = value;
     }
     const ignored = headFeatureValue !== void 0 && RANK3[headFeatureValue] < RANK3[fallback] ? [{ setting: featureSetting, reason: "looser" }] : [];
-    return { severity: severity2, ignored, lowered: ruleValue !== void 0 && ruleLowered(policy, id, fallback) };
+    return {
+      severity: severity2 === "off" ? null : severity2,
+      ignored,
+      lowered: ruleValue !== void 0 && ruleLowered(policy, id, fallback)
+    };
   }
   return none;
 }
@@ -42991,7 +43000,8 @@ var POLICY_RULE_IDS = [
   "P12",
   "P13",
   "P14",
-  "P15"
+  "P15",
+  "P16"
 ];
 var POLICY_INJECTION_SIGNAL_IDS = [
   "PI01",
@@ -44991,6 +45001,60 @@ function detectP15(input) {
   return findings;
 }
 
+// ../core/src/policy/rules/p16.ts
+var P16_DETAIL_PREFIX = "agent PR has no usable task contract: ";
+var BASE_UNREADABLE_WORDS = "; the policy file is edited and unreadable at the merge base, so P16 applies at block with no exemption";
+function p16Settings(policy, baseUnknown = false) {
+  if (policy === void 0) return { severity: null, exempt: [], lowered: false };
+  const { severity: severity2, lowered } = resolveKeyedSeverity(policy, "P16", {
+    feature: (document2) => document2.agents?.task_contract,
+    featureSetting: "agents.task_contract",
+    fallback: "off"
+  });
+  if (severity2 !== null && baseUnknown && policy.source === "file") return { severity: "block", exempt: [], lowered };
+  return { severity: severity2, exempt: policy.document?.agents?.task_contract_exempt ?? [], lowered };
+}
+function isExempt(diff, exempt) {
+  if (diff === null || diff.length === 0 || exempt.length === 0) return false;
+  const matchers2 = exempt.map((glob) => compileGlob(glob));
+  const matches = (path) => matchers2.some((matcher) => matcher(path));
+  return diff.every((entry) => matches(entry.path) && matches(entry.oldPath));
+}
+function demandOf(input) {
+  const { severity: severity2, exempt } = p16Settings(input.policy, input.policyFileBaseUnknown === true);
+  if (severity2 === null || input.agentPr?.isAgentPr !== true || isExempt(input.diff, exempt)) return null;
+  return severity2;
+}
+var nobodyCouldSay = (input) => input.taskContract === void 0 && input.agentPr?.evidence.includes("caller-declared") === true;
+function reasonWords(contract) {
+  if (contract === void 0) return "this run read no task contract";
+  switch (contract.reason) {
+    case "no-block":
+      return "its description holds no pharn-task-contract block";
+    case "unusable":
+      return contract.from === "file" ? "the file the caller named cannot be used" : "the block in its description cannot be used";
+    case "reference-only":
+      if (contract.app === void 0) return "the file names only a task id, and the CLI asks nobody";
+      return contract.app === "not-asked" ? "its description names only a task id, and this run could not ask pharn.dev for its contract" : "its description names only a task id, and pharn.dev gave no contract for it";
+    case "description-unreadable":
+      return "its description could not be read";
+    case "no-pull-request":
+      return "this event reads no description; run the check on pull_request";
+  }
+}
+function detectP16(input) {
+  const severity2 = demandOf(input);
+  if (severity2 === null) return [];
+  const contract = input.taskContract;
+  if (contract !== void 0 && contract.source !== "none" || nobodyCouldSay(input)) return [];
+  const suffix = input.policyFileBaseUnknown === true ? BASE_UNREADABLE_WORDS : "";
+  const detail = `${P16_DETAIL_PREFIX}${reasonWords(contract)}${suffix}`;
+  return [{ id: "P16", fallback: severity2, path: null, line: null, detail }];
+}
+function p16Unchecked(input) {
+  return demandOf(input) !== null && nobodyCouldSay(input);
+}
+
 // ../core/src/policy/rules/problems.ts
 function settingsProblemLevel(problem, setup2) {
   const deny = (setup2?.required_permissions_deny?.length ?? 0) > 0;
@@ -45027,6 +45091,7 @@ function reportedProblems(problems, setup2, inForce) {
 var MAX_RULE_VIOLATIONS = 50;
 var SETTINGS_READERS = ["P02", "P03", "P04", "P05", "P06"];
 var SETTINGS_RULES = SETTINGS_READERS;
+var RESOLVED_RULES = ["P07", "P10", "P11", "P15", "P16"];
 var SEVERITY_RANK = { block: 0, warn: 1, info: 2 };
 function isClaudeCodePath(path) {
   if (isPolicySettingsPath(path)) return true;
@@ -45054,10 +45119,11 @@ function evaluatePolicyRules(input) {
   if (consistency?.lowered === true) lowered.add("P07");
   const p15 = p15Severity(policy, input.policyFileBaseUnknown === true);
   if (p15.lowered) lowered.add("P15");
+  if (p16Settings(policy).lowered) lowered.add("P16");
   const resolve2 = (findings) => {
     const out = [];
     for (const finding2 of findings) {
-      if (finding2.id === "P10" || finding2.id === "P07" || finding2.id === "P11" || finding2.id === "P15") {
+      if (RESOLVED_RULES.includes(finding2.id)) {
         out.push({
           id: finding2.id,
           severity: finding2.fallback,
@@ -45132,7 +45198,8 @@ function evaluatePolicyRules(input) {
     ...detectP11(input),
     ...detectP13(input),
     ...detectP14(input),
-    ...detectP15(input)
+    ...detectP15(input),
+    ...detectP16(input)
   ]);
   if (view !== null) {
     for (const violation of first) {
@@ -45164,7 +45231,8 @@ function evaluatePolicyRules(input) {
     lowered: [...lowered].sort(byCodeUnit),
     ignored: [...input.agentPolicy?.ignored ?? [], ...consistency?.ignored ?? []],
     ...settings2 === void 0 ? {} : { settings: settings2 },
-    ...p15.capped && violations.some((violation) => violation.id === "P15") ? { p15Capped: true } : {}
+    ...p15.capped && violations.some((violation) => violation.id === "P15") ? { p15Capped: true } : {},
+    ...p16Unchecked(input) ? { p16Unchecked: true } : {}
   };
   if (input.agentPr !== null && input.agentPr !== void 0) {
     evaluation.agentPr = { evidence: [...input.agentPr.evidence], incomplete: input.agentPr.incomplete };
@@ -45193,6 +45261,12 @@ var EVIDENCE_WORDS = {
   label: "an agent label",
   "caller-declared": "a declaration by the caller"
 };
+function agentEvidence(evaluation) {
+  const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
+  const incomplete = evaluation.agentPr?.incomplete ?? null;
+  if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
+  return words.length === 0 ? [] : [`It counts as an agent PR by: ${words.join("; ")}.`];
+}
 function locsOf(violations, omitted) {
   const seen = /* @__PURE__ */ new Set();
   const locations4 = [];
@@ -45231,10 +45305,7 @@ var RULE_MESSAGES = {
         "This agent pull request edits the policy file, and its version at the merge base could not be read, so the paths that version protects could not be checked."
       );
     }
-    const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
-    const incomplete = evaluation.agentPr?.incomplete ?? null;
-    if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
-    sentences.push(`It counts as an agent PR by: ${words.join("; ")}.`);
+    sentences.push(...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P13: (violations, omitted, evaluation) => {
@@ -45251,10 +45322,7 @@ var RULE_MESSAGES = {
         "This agent pull request could not be checked for changes to agent settings, MCP configs, workflows and CODEOWNERS, because the diff is unavailable."
       );
     }
-    const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
-    const incomplete = evaluation.agentPr?.incomplete ?? null;
-    if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
-    if (words.length > 0) sentences.push(`It counts as an agent PR by: ${words.join("; ")}.`);
+    sentences.push(...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P02: (violations, omitted) => `P02 forbidden permission allowed: ${counted(violations.length + omitted, "finding", "findings")} at ${locsOf(violations, omitted)}. Each is an allow rule equal to, broader than or inside a permission the org policy forbids, a defaultMode of bypassPermissions or auto, or additionalDirectories.`,
@@ -45332,10 +45400,7 @@ var RULE_MESSAGES = {
         "This agent pull request edits the policy file, and its version at the merge base could not be read, so the size caps that version sets could not be checked."
       );
     }
-    const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
-    const incomplete = evaluation.agentPr?.incomplete ?? null;
-    if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
-    sentences.push(`It counts as an agent PR by: ${words.join("; ")}.`);
+    sentences.push(...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P15: (violations, omitted, evaluation) => {
@@ -45382,7 +45447,17 @@ var RULE_MESSAGES = {
       );
     }
     return sentences.join(" ");
+  },
+  P16: (violations, _omitted, evaluation) => {
+    const why = violations.map((violation) => violation.detail.slice(P16_DETAIL_PREFIX.length)).join("; ");
+    const what = `The org policy requires an agent pull request to carry a task contract, and this one has none that can be used: ${why}.`;
+    return [what, ...agentEvidence(evaluation)].join(" ");
   }
+};
+var P16_UNCHECKED = {
+  level: "info",
+  code: "TASK_CONTRACT_UNAVAILABLE",
+  text: "The org policy requires an agent pull request to carry a task contract (P16), and no task contract was given (`--task-contract` in the CLI), so this was not judged."
 };
 var SETTINGS_UNREAD_FIX = "Run the check on a checkout of the pull request head with full history (`actions/checkout` with `fetch-depth: 0`) so they can be read.";
 function settingsInvalidMessage(settings2) {
@@ -45419,6 +45494,7 @@ function policyRuleMessages(evaluation) {
       text: text(own, evaluation.omitted[id] ?? 0, evaluation)
     });
   }
+  if (evaluation.p16Unchecked === true) messages.push({ ...P16_UNCHECKED });
   if (evaluation.settings !== void 0) {
     const invalid = settingsInvalidMessage(evaluation.settings);
     if (invalid !== null) messages.push(invalid);
@@ -57601,7 +57677,7 @@ function policyAsksFor(policy) {
   return POLICY_SPEC_SIGNAL_IDS.filter((id) => signals?.[id] !== void 0 && signals[id] !== "off");
 }
 function policyReadsContract(policy) {
-  return policyAsksFor(policy).length > 0;
+  return policyAsksFor(policy).length > 0 || p16Settings(policy).severity !== null;
 }
 
 // ../core/src/spec/report.ts
@@ -57640,6 +57716,7 @@ var UNUSABLE_APPROVAL_WORDS = {
 };
 var failsClosed = (ids) => ` The org policy sets ${ids.join(" and ")} to block, so this fails the check.`;
 var limitedTo = (id) => ` The org policy sets ${id} to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.`;
+var REQUIRED_WORDS = " The org policy requires a task contract (P16), so this fails the check.";
 var SPEC_SIGNALS_CAP = 200;
 var SCOPE_SIGNALS_SHARE = 100;
 var ANSWER_WORDS = {
@@ -57678,7 +57755,7 @@ function baseSpec(input) {
     signals: []
   };
 }
-function readMessages(input, settings2) {
+function readMessages(input, settings2, required) {
   if (input.source !== "none") return [];
   switch (input.reason) {
     case "no-pull-request":
@@ -57698,9 +57775,9 @@ function readMessages(input, settings2) {
       const what = input.from === "file" ? "file" : "block in the pull request description";
       return [
         {
-          level: "warn",
+          level: required ? "error" : "warn",
           code: "TASK_CONTRACT_UNUSABLE",
-          text: `The task contract ${what} cannot be used (${problemWords(input.problem)}), so no task contract was read.`
+          text: `The task contract ${what} cannot be used (${problemWords(input.problem)}), so no task contract was read.${required ? REQUIRED_WORDS : ""}`
         }
       ];
     }
@@ -57849,12 +57926,15 @@ function scopePart(scope, source, policySeverity, bound) {
     ]
   };
 }
-function specReport(input, found2, settings2) {
+function specReport(input, found2, settings2, contractRequired = false) {
   const base = baseSpec(input);
   const { approval, messages: approvalMessages } = approvalPart(input.approval, settings2);
   const approvalField = approval === void 0 ? {} : { approval };
   if (input.source === "none" || found2 === void 0) {
-    return { spec: { ...base, ...approvalField }, messages: [...readMessages(input, settings2), ...approvalMessages] };
+    return {
+      spec: { ...base, ...approvalField },
+      messages: [...readMessages(input, settings2, contractRequired), ...approvalMessages]
+    };
   }
   const bound = binds(input);
   const tests2 = testsPart(found2.tests, settings2.severity.SC02, bound);
@@ -58388,9 +58468,9 @@ function check(input) {
   });
   const fixes = namedIncidents(input.fixes);
   const configRepo = configRepoPath(input.configPath, input.repoRoot);
-  const p15BaseUnknown = policyFileBaseUnknown(input.policy, parsedDiff, input.policyFileBase);
+  const policyBaseUnknown = policyFileBaseUnknown(input.policy, parsedDiff, input.policyFileBase);
   let fixExercise;
-  if (p15Applies(input.policy, fixes, p15BaseUnknown)) {
+  if (p15Applies(input.policy, fixes, policyBaseUnknown)) {
     const sources = input.testSources;
     const excluded = parsedDiff !== null && input.policy !== void 0 && exclusionsApply(input.policy, parsedDiff, configRepo) ? isExcluded : () => false;
     if (parsedDiff === null) fixExercise = { unavailable: "diff" };
@@ -58422,11 +58502,12 @@ function check(input) {
     ...fixes.length === 0 ? {} : { fixes },
     ...fixExercise === void 0 ? {} : { fixExercise },
     ...swapResult === void 0 ? {} : { swapResult },
-    ...p15BaseUnknown ? { policyFileBaseUnknown: true } : {},
+    ...policyBaseUnknown ? { policyFileBaseUnknown: true } : {},
     ...detection === void 0 || agentPolicy === void 0 ? {} : { agentPr: detection, agentPolicy },
     ...input.policySettingsSources === void 0 ? {} : { settingsSources: input.policySettingsSources },
     ...input.agentInstructionSources === void 0 ? {} : { agentInstructions: input.agentInstructionSources },
-    ...input.selfModificationSources === void 0 ? {} : { selfModification: input.selfModificationSources }
+    ...input.selfModificationSources === void 0 ? {} : { selfModification: input.selfModificationSources },
+    ...input.taskContract === void 0 ? {} : { taskContract: input.taskContract }
   });
   const injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase);
   const specSettings = specSettingsOf(input.policy, input.policyFileBase);
@@ -58510,7 +58591,8 @@ function check(input) {
     ),
     scope: checkContractScope(input.taskContract.contract, parsedDiff)
   };
-  const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractFound, specSettings);
+  const contractRequired = policyEvaluation?.violations.some((violation) => violation.id === "P16" && violation.severity === "block") === true;
+  const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractFound, specSettings, contractRequired);
   const specMessages = spec2?.messages ?? noContractGivenMessages(policyAsksFor(input.policy));
   const junit = input.junit === void 0 ? null : junitReport(input.junit, quarantine, spec2?.spec.testResults?.checked === true);
   const dependencySettings = resolveDependencySettings(input.dependencySettings);
@@ -59783,7 +59865,9 @@ var agents = objectOf(
     ["protected_paths_mode", enumOf(POLICY_PROTECTED_PATHS_MODES)],
     ["require_human_approval", bool],
     ["max_files", integerIn(POLICY_MAX_FILES_MIN, POLICY_MAX_FILES_MAX)],
-    ["max_changed_lines", integerIn(POLICY_MAX_CHANGED_LINES_MIN, POLICY_MAX_CHANGED_LINES_MAX)]
+    ["max_changed_lines", integerIn(POLICY_MAX_CHANGED_LINES_MIN, POLICY_MAX_CHANGED_LINES_MAX)],
+    ["task_contract", severity],
+    ["task_contract_exempt", listOf4(stringOf2(GRAMMARS.glob))]
   ])
 );
 var dependencies = objectOf(
@@ -60209,6 +60293,11 @@ function union(head, base, key = String) {
   if (head === void 0 && base === void 0) return void 0;
   return [...head ?? [], ...missingFromHead(head, base, key)];
 }
+function namedByBoth(head, base) {
+  if (head === void 0 && base === void 0) return void 0;
+  const theirs = new Set(base ?? []);
+  return [...new Set(head ?? [])].filter((entry) => theirs.has(entry));
+}
 function eitherTrue(head, base) {
   return head === true || base === true ? true : head;
 }
@@ -60330,6 +60419,13 @@ function uniteDocuments(head, base, ignored) {
       put(out, key, smaller(h?.[key], b?.[key]));
       const cap = b?.[key];
       if (cap !== void 0 && (h?.[key] ?? Infinity) > cap) looser(`agents.${key}`);
+    }
+    put(out, "task_contract", strictest(SEVERITY_RANK2, h?.task_contract, b?.task_contract));
+    if (belowBase(SEVERITY_RANK2, "off", h?.task_contract, b?.task_contract)) looser("agents.task_contract");
+    put(out, "task_contract_exempt", namedByBoth(h?.task_contract_exempt, b?.task_contract_exempt));
+    const baseExempt = b?.task_contract_exempt ?? [];
+    if (h?.task_contract_exempt?.some((glob) => !baseExempt.includes(glob)) === true) {
+      looser("agents.task_contract_exempt");
     }
     if (h !== void 0 || Object.keys(out).length > 0) united.agents = out;
   }

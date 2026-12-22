@@ -1,6 +1,7 @@
 import type { PolicyFileBase } from "../policy/agents.js";
 import { POLICY_SPEC_SIGNAL_IDS } from "../policy/limits.js";
 import type { IgnoredSetting, ResolvedPolicy } from "../policy/resolved.js";
+import { p16Settings } from "../policy/rules/p16.js";
 import type { PolicySeverity, SpecSignalId } from "../policy/types.js";
 
 /** Each task contract signal warns unless an org policy says otherwise. */
@@ -61,9 +62,9 @@ export function policyAsksFor(policy: ResolvedPolicy | undefined): SpecSignalId[
 }
 
 /**
- * True when the org policy asks for a task contract signal, so the Action reads the contract whatever the workflow's
- * `spec` input says: a pull request can edit the workflow. `off` asks for nothing.
+ * True when the org policy asks for a task contract signal (SC02, SC03) or sets rule P16, so the Action reads the contract
+ * whatever the workflow's `spec` input says: a pull request can edit the workflow. `off` asks for nothing.
  */
 export function policyReadsContract(policy: ResolvedPolicy | undefined): boolean {
-  return policyAsksFor(policy).length > 0;
+  return policyAsksFor(policy).length > 0 || p16Settings(policy).severity !== null;
 }

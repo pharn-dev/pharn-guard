@@ -1,0 +1,1 @@
+{ "version": 1, "agents": { "task_contract": "warn", "task_contract_exempt": ["docs/**"] } }

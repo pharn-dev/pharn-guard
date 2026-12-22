@@ -10,8 +10,9 @@ its paths** ([SC03](#sc03-the-changed-paths)). It is off by default.
 - **Action:** `spec: on` in the workflow. `.pharn/ci.yml` has no key for it, so a pull request cannot turn it on or off
   there.
 - **CLI:** `pharn-guard check --task-contract <path>` names a file that holds the contract's JSON.
-- **Org policy:** `spec.signals.SC02` or `spec.signals.SC03` at any level but `off` makes the Action read the contract whatever `spec` says, because a pull
-  request can edit the workflow.
+- **Org policy:** `spec.signals.SC02`, `spec.signals.SC03` or rule [P16](../policy.md#p16-an-agent-pr-must-carry-a-task-contract)
+  (`agents.task_contract` or `policy.rules.P16`) at any level but `off` makes the Action read the contract whatever `spec` says,
+  because a pull request can edit the workflow. P16 asks every agent pull request to carry one.
 
 ```yaml
 on:
@@ -119,7 +120,7 @@ without usable JUnit results, or with some that were not read, when a criterion 
 when the contract has path lists. A description that cannot be read fails under any policy's `block`.
 
 When pharn.dev gives no usable answer to the request, though, or does not know the id, no contract of the app is
-in use; an outage of pharn.dev does not fail your pull requests. An app policy may also set `info` or `off`. A `file:` policy can
+in use; an outage of pharn.dev does not fail your pull requests, but for an agent's that names only an id under P16 at `block`. An app policy may also set `info` or `off`. A `file:` policy can
 only raise a level. pharn.dev is not asked under one, so there a `block` applies only to a contract a reviewer approved. The
 accept label lifts neither SC02 nor SC03.
 
@@ -217,7 +218,8 @@ The rest of the rules:
   it, also when characters that do not show break it up.
 - At most 32 KiB of UTF-8 between the fences. No `\u` escape, no blank line, no run of more than 40 characters of white space,
   and no invisible character.
-- A block that breaks a rule gives one `TASK_CONTRACT_UNUSABLE` warning and no contract, never a failed step.
+- A block that breaks a rule gives one `TASK_CONTRACT_UNUSABLE` warning and no contract. It fails the step only when the org policy's P16
+  blocks the pull request for having no contract; then it is an error.
 
 ## The fields
 
@@ -268,7 +270,8 @@ names the position of the first bad field, such as `criteria[3].tests[0]`, and n
   is for a reviewer.
 - **The JUnit file is written by the pull request's own test run,** like the coverage file. Pharn Guard trusts both.
 - **A path inside the scope says nothing about the change to it,** and a wide glob (`**`) allows everything.
-- **Leaving the contract out avoids SC02 and SC03,** also a `block`: without a block that names the task there is nothing to check.
+- **Leaving the contract out avoids SC02 and SC03,** also a `block`: without a block that names the task there is nothing to
+  check, unless the org policy sets [P16](../policy.md#p16-an-agent-pr-must-carry-a-task-contract), which asks an agent pull request for one.
 - **The task id is the author's claim.** It can be left out, invented, or be the id of another task of the same repository.
   `app` means the contract is pharn.dev's, not that it is this pull request's.
 - A contract in the description is the author's own statement, and the author can change it at any time. Once a reviewer approved

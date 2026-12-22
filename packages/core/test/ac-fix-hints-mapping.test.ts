@@ -22,6 +22,8 @@ const SIGNAL_KINDS: Record<string, string> = Object.fromEntries([
   ["P14", "split-pr"],
   // CORE-470 (L3.3): P15 asks for a test the fix pull request adds or changes.
   ["P15", "add-test"],
+  // CORE-477: P16 asks a person which task it is, so an agent is not told to invent one.
+  ["P16", "request-review"],
   // CORE-475: SC02 asks for the test a criterion of the task contract names to run and pass.
   ["SC02", "add-test"],
   // CORE-476: SC03 asks for the paths outside the task contract's scope to leave the pull request.

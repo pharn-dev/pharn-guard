@@ -2,6 +2,7 @@ import type { AgentEvidence, AgentPrDetection, AgentPrIncomplete } from "../../a
 import type { DiffFile } from "../../diff/unified.js";
 import type { AgentConfigSources } from "../../secrets/scan.js";
 import type { AgentTool } from "../../setup/summary.js";
+import type { TaskContractInput } from "../../spec/types.js";
 import type { TestSources } from "../../testSources.js";
 import type { AgentPolicy } from "../agents.js";
 import type { IgnoredSetting, ResolvedPolicy } from "../resolved.js";
@@ -80,10 +81,15 @@ export interface PolicyRuleInput {
   swapResult?: P15SwapResult;
   /**
    * True when the pull request edits the `file:` policy it is checked against and that file's merge-base copy was not
-   * read as a document (`policyFileBaseUnknown`), for rule P15, which then fails closed. Absent otherwise. P11 and P14
-   * read the same fact from `agentPolicy` (`listsIncomplete` with `policyFileEdited`).
+   * read as a document (`policyFileBaseUnknown`), for rules P15 and P16, which then fail closed. Absent otherwise. P11
+   * and P14 read the same fact from `agentPolicy` (`listsIncomplete` with `policyFileEdited`).
    */
   policyFileBaseUnknown?: true;
+  /**
+   * The task contract the run read, or why there is none, for rule P16. Absent when nobody asked for one: P16 is then a
+   * finding, except in a run whose caller declared the agent pull request (the CLI), which it does not judge.
+   */
+  taskContract?: TaskContractInput;
 }
 
 export interface PolicyEvaluation {
@@ -101,6 +107,8 @@ export interface PolicyEvaluation {
    * violations carry the lower level and the POLICY_P15 message says so. Absent otherwise.
    */
   p15Capped?: true;
+  /** True when P16 asks for a task contract and the CLI was given none, so the rule was not judged. Absent otherwise. */
+  p16Unchecked?: true;
   /**
    * What the settings reader found. Present only when a policy is in force and the sources were given (files or
    * unavailable); absent otherwise, never written as undefined or null.

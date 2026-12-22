@@ -58,6 +58,8 @@ const failsClosed = (ids: readonly SpecSignalId[]) =>
 const limitedTo = (id: SpecSignalId) =>
   ` The org policy sets ${id} to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.`;
 
+const REQUIRED_WORDS = " The org policy requires a task contract (P16), so this fails the check.";
+
 /** The most findings `spec.signals` holds, and the part of it that is kept for SC03 when both have many. */
 const SPEC_SIGNALS_CAP = 200;
 const SCOPE_SIGNALS_SHARE = 100;
@@ -104,8 +106,11 @@ function baseSpec(input: TaskContractInput): ReportSpec {
   };
 }
 
-/** The one message of a contract that was asked for and could not be read; nothing for a contract in use or for none. */
-function readMessages(input: TaskContractInput, settings: SpecSettings): Message[] {
+/**
+ * The one message of a contract that was asked for and could not be read; nothing for a contract in use or for none.
+ * `required` (rule P16 blocks this pull request) makes an unusable one an error.
+ */
+function readMessages(input: TaskContractInput, settings: SpecSettings, required: boolean): Message[] {
   if (input.source !== "none") return [];
   switch (input.reason) {
     case "no-pull-request":
@@ -125,9 +130,9 @@ function readMessages(input: TaskContractInput, settings: SpecSettings): Message
       const what = input.from === "file" ? "file" : "block in the pull request description";
       return [
         {
-          level: "warn",
+          level: required ? "error" : "warn",
           code: "TASK_CONTRACT_UNUSABLE",
-          text: `The task contract ${what} cannot be used (${problemWords(input.problem)}), so no task contract was read.`,
+          text: `The task contract ${what} cannot be used (${problemWords(input.problem)}), so no task contract was read.${required ? REQUIRED_WORDS : ""}`,
         },
       ];
     }
@@ -330,7 +335,7 @@ function scopePart(
 
 /**
  * The report's `spec` and its messages. `found` is what `checkContractTests` and `checkContractScope` made of a contract
- * in use. Each signal has the policy's severity, and a `block` applies only to a contract that `binds`; any other warns.
+ * in use; `contractRequired` says that rule P16 blocks this pull request for having none. Each signal has the policy's severity, and a `block` applies only to a contract that `binds`; any other warns.
  * Messages hold counts, fixed words and the task id, never a criterion, a test id, a path, a glob or a login: the Action
  * logs the text of an error.
  */
@@ -338,12 +343,16 @@ export function specReport(
   input: TaskContractInput,
   found: { tests: ContractTests; scope: ContractScope } | undefined,
   settings: SpecSettings,
+  contractRequired = false,
 ): SpecReport {
   const base = baseSpec(input);
   const { approval, messages: approvalMessages } = approvalPart(input.approval, settings);
   const approvalField = approval === undefined ? {} : { approval };
   if (input.source === "none" || found === undefined) {
-    return { spec: { ...base, ...approvalField }, messages: [...readMessages(input, settings), ...approvalMessages] };
+    return {
+      spec: { ...base, ...approvalField },
+      messages: [...readMessages(input, settings, contractRequired), ...approvalMessages],
+    };
   }
   const bound = binds(input);
   const tests = testsPart(found.tests, settings.severity.SC02, bound);

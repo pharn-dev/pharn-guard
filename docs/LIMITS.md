@@ -3009,6 +3009,7 @@ that does not do:
   the path. That holds for a workflow called `x.generated.yml` too, so name `.github/**` in `protected_paths`.
 - **A rename is judged by both paths,** as git pairs them. A move that git shows as a deletion and a new file is two paths too.
 - **A contract that is not there is not checked,** as for SC02: leaving the block out, or an id pharn.dev does not know, avoids SC03.
+  Policy rule P16 asks an agent pull request for a contract ([What P16 misses](#what-p16-misses)).
 
 ### What a contract approval misses
 
@@ -3038,7 +3039,8 @@ that does not do:
   When the file breaks off, or a cap leaves it out (committed files are read last), its failures are not seen and the check can
   pass; only the comment's note about committed files says so. Write the results to a path git ignores.
 - **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
-  then nothing blocks, also when the org policy sets SC02 to `block`, unless a reviewer had approved the contract that is gone. The same holds when pharn.dev does not answer the
+  then nothing blocks, also when the org policy sets SC02 to `block`, unless a reviewer had approved the contract that is gone. Policy rule P16 at `block` closes this for an
+  agent pull request ([What P16 misses](#what-p16-misses)). SC02 blocks nothing either when pharn.dev does not answer the
   request, and on an event other than `pull_request` and a `pr-number` run (a workflow changed to `on: push`, say). The report
   says that no contract, or the author's own one, was used.
 - **Tests of another job are `missing`.** Only the JUnit files of this job's workspace are read. Bring the other job's files in as
@@ -3558,10 +3560,10 @@ applied once per run. What it does not do:
   (THREAT-MODEL, items 24 and 26).
 - **Only some keys are applied.** The `setup` lists are applied: `forbidden_files` feeds P08, `forbidden_permissions`,
   `required_permissions_deny`, `allowed_mcp_servers`, `forbidden_mcp_servers` and `required_hooks` feed P02 to P06,
-  and `setup.consistency` feeds P07. `policy.rules` applies to P01 to P09, P11 and P13 to P15 (P10 cannot be overridden; P15 is off until it sets a value).
+  and `setup.consistency` feeds P07. `policy.rules` applies to P01 to P09, P11 and P13 to P16 (P10 cannot be overridden; P15 and P16 are off until a value is set).
   Of `agents`, only `agents.labels`, `agents.extra_logins`, `agents.protected_paths`, `agents.protected_paths_mode`,
-  `agents.max_files` and `agents.max_changed_lines` are applied (the first two add to the detection, the next two feed
-  P11, the last two P14); `flaky.quarantine` decides whether the app's quarantine list applies to the JUnit results;
+  `agents.max_files`, `agents.max_changed_lines`, `agents.task_contract` and `agents.task_contract_exempt` are applied
+  (the first two add to the detection, the next two feed P11, then two P14, the last two P16); `flaky.quarantine` decides whether the app's quarantine list applies to the JUnit results;
   the `dependencies` keys are applied to [dependency safety](checks/dependencies.md) (from a `file:` policy, its
   registries and allowed hosts are not); `policy.required` (app policy only) makes agent settings files that could not
   be read an error. `agents.require_human_approval` and `policy.rules.P12` are validated and carried in the document,
@@ -3756,6 +3758,30 @@ so it misses what that check misses. What it misses:
   findings its repository never asked for. With no diff at all, whether the file was edited is unknown, and P15 runs
   only when the copy the run read sets it (it then fails closed on the diff). P11 and P14 still have the narrower gap:
   they fail closed only while the head copy still sets protected paths or a cap.
+
+### What P16 misses
+
+[P16](policy.md#p16-an-agent-pr-must-carry-a-task-contract) asks an agent pull request to carry a task contract. It checks that one is
+there and keeps the rules of its schema, nothing more. What it misses:
+
+- **Only agent PRs that identify themselves.** As for P11 (§9): an agent that commits through a person's account with no trailer,
+  label or known login is judged as a person's and needs no contract.
+- **A contract is not a good contract.** One with no criteria and no paths passes, and so does one that allows every path. What it
+  says is for SC02, SC03 and a reviewer.
+- **A contract in the description is the author's own.** The author of the change writes it, and the task id in it is a claim: an
+  invented id with a whole block passes, and so does the id of another task of the repository
+  (`docs/THREAT-MODEL.md`, residuals 56 and 61). P16 does not ask for a reviewer's approval.
+- **Exemptions match paths, not content.** `**/*.md` also covers `AGENTS.md` and `CLAUDE.md`, which agents follow, and an exempt
+  `package.json` holds scripts as well as versions.
+- **An edit of the description after the run is not seen until the next one.** A block can be taken out after a green run. List `edited`
+  in the workflow's `types`, so that the edit starts a run.
+- **It can fail an honest pull request.** While pharn.dev does not answer, or before it knows the task, an agent's block with only an id is a
+  violation. Evidence that cannot be read in full also makes a person's pull request count as an agent's (§9).
+- **The CLI cannot see the description.** It judges P16 only with `--agent-pr` and `--task-contract`, and takes the caller's file
+  wherever it lies, inside the repository too. Without a file it says that P16 was not judged, and passes.
+- **An unreadable base copy of an edited `file:` policy.** When that copy cannot be read, a pull request that takes P16 out of the file is
+  not judged by P16, because whether the base copy set it is unknown. That run fails on P09, which a file cannot lower. With no diff at
+  all, whether the file was edited is unknown, and the copy the run read applies; an agent pull request without a diff fails on P13.
 
 ### What P07 misses
 
@@ -4316,7 +4342,7 @@ per side). Every other input is limited by git, Node or GitHub alone.
 - **A human co-author is never recorded.** Only trailers of known agents reach the report, as a hint and an address.
 - **The CLI does not set `meta.isAgentPr`.** A CLI report has no `meta`. Without `--agent-pr` the CLI gathers no pull
   request facts. With `--agent-pr` it treats the change as an agent pull request by a declaration of the caller, and
-  P11, P13 and P14 name that evidence as fixed words. On its own the detection changes no verdict, message, comment or
+  P11, P13, P14 and P16 name that evidence as fixed words. On its own the detection changes no verdict, message, comment or
   exit code; under a policy with protected paths, rule P11 uses it (see Org policy).
 
 ### The incidents a pull request names (`meta.fixes`)

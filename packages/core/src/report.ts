@@ -59,8 +59,8 @@ export interface Report {
   swapCheck?: SwapCheck;
   /**
    * The task contract the pull request was read for (since the release after 0.17.0); present only when the Action's
-   * `spec` input, the org policy's `spec.signals` or the CLI's `--task-contract` asked for one. Of the contract it holds
-   * the task id, counts, and the criterion and test ids of its findings.
+   * `spec` input, the org policy (`spec.signals` or rule P16) or the CLI's `--task-contract` asked for one. Of the
+   * contract it holds the task id, counts, and the criterion and test ids of its findings.
    */
   spec?: ReportSpec;
 }
@@ -437,6 +437,7 @@ export type MessageCode =
   | "POLICY_P07"
   | "POLICY_P13"
   | "POLICY_P14"
+  | "POLICY_P16"
   | "TESTS_NOT_EXERCISING_CHANGES"
   | "SETUP_STALE_SI01"
   | "SETUP_STALE_SI02"

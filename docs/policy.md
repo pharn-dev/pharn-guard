@@ -4,7 +4,8 @@ A policy sets one gate for every repository of an organization, so a pull reques
 document ([`schema/policy.v1.json`](../schema/policy.v1.json)) that the pharn.dev app serves, or that a pull request
 carries in a file. This release applies the coverage, setup (including the lists that P02 to P06 check, and
 `setup.consistency` for P07) and test-integrity keys, and `agents.labels`, `agents.extra_logins`,
-`agents.protected_paths`, `agents.protected_paths_mode`, `agents.max_files` and `agents.max_changed_lines`, and
+`agents.protected_paths`, `agents.protected_paths_mode`, `agents.max_files`, `agents.max_changed_lines`,
+`agents.task_contract` and `agents.task_contract_exempt`, and
 `flaky.quarantine` (whether the app's quarantine list applies to the [JUnit results](checks/flaky-tests.md)),
 and the `dependencies` keys ([Dependency safety](checks/dependencies.md)), and `spec.signals` ([Task contract](checks/spec.md)). The one other `agents` key,
 `agents.require_human_approval`, and rule P12 that it is meant for are validated and not applied: they change nothing.
@@ -121,18 +122,20 @@ stricter of the two copies applies:
   base copy's are kept first, so phrases the pull request adds cannot push them out.
 - `setup.allowed_mcp_servers` is the servers both copies name; when they share none it is the base's list, and when
   only one copy sets it, that copy's.
+- `agents.task_contract_exempt` is the entries both copies name, compared as written, because an exemption loosens
+  [P16](#p16-an-agent-pr-must-carry-a-task-contract): one counts once it is on the base branch, and removing one counts at once.
 - Numbers: `coverage.threshold`, `dependencies.min_age_days` and `dependencies.min_weekly_downloads` take the higher
   value; `agents.max_files` and `agents.max_changed_lines` the smaller.
 - Switches: `setup.require`, `dependencies.lookup` and `agents.require_human_approval` are on when either copy says
   `true`; `flaky.quarantine` is off when either says `false`.
 - Severities take the stricter value: `setup.consistency`, `test_integrity.mode`, `test_integrity.signals.<id>`,
-  `policy.rules.<id>`, `agents.protected_paths_mode`, `injection.signals.<id>` and `spec.signals.<id>`.
+  `policy.rules.<id>`, `agents.protected_paths_mode`, `agents.task_contract`, `injection.signals.<id>` and `spec.signals.<id>`.
 - Head copy only, because a file may not set them: `coverage.exclude`, `coverage.root`, `test_integrity.accept_label`,
   `policy.required`, `dependencies.registries`, `dependencies.allowed_hosts` and `injection.exempt`. The base's value
   of these is neither applied nor named.
 
 A setting the pull request's copy has looser than the base copy's (a lower value, a deleted key or object, a list that
-lost an entry, a wider allowlist) is named in `POLICY_OVERRIDE_IGNORED` and not applied; a lower threshold is named
+lost an entry, a wider allowlist, an added exemption) is named in `POLICY_OVERRIDE_IGNORED` and not applied; a lower threshold is named
 with both numbers. Looser is judged on what applies, the default included: a base value equal to the setting's default
 that the pull request deletes is not named. Two exceptions: a base `agents.protected_paths_mode: block` the pull
 request deletes or lowers is named, though `block` is the default; and a `test_integrity.mode` the pull request sets
@@ -142,7 +145,7 @@ applies, as before.
 
 **Rules.** A policy also runs rules. P01, P08, P09, P10, P11, P14 and P15 read what the check already has (the agent
 setup inventory, the tracked files, the diff, the pull request's metadata, the touched test files the test-integrity
-signals read, and the policy itself). P02 to P06 read the agent
+signals read, and the policy itself). P16 reads the pull request's [task contract](checks/spec.md). P02 to P06 read the agent
 settings and MCP files, P07 reads the inline code and shell blocks of the agent instruction files, and P13 reads the
 agent settings, MCP, workflow and CODEOWNERS files an agent pull request touches, at the merge base and at HEAD, only in
 [policy mode](#policy-mode): the agent setup inventory never reads a setup file. Each finding is in the report's
@@ -168,6 +171,7 @@ at least one finding of that rule; when every finding of the rule was cut, the m
 - **P13**, agent self-modification: an agent pull request widens its own or another agent's powers in an agent settings file, an MCP config, a workflow or CODEOWNERS (`POLICY_P13`, `error`). See [P13](#p13-agent-self-modification).
 - **P14**, agent PR too large: an agent pull request changes more files than `agents.max_files` or more lines than `agents.max_changed_lines` (`POLICY_P14`, `error`). Off until the policy sets a cap; lockfiles, snapshots and generated files do not count.
 - **P15**, a fix must change a test that exercises it: a pull request that names an incident it fixes changes a source file that no test file it adds or modifies imports and asserts on (`POLICY_P15`, `warn` at most in this release). Off until the policy sets `policy.rules.P15`. See [P15](#p15-a-fix-must-change-a-test-that-exercises-it).
+- **P16**, agent PR without a task contract: an agent pull request carries no usable [task contract](checks/spec.md), from pharn.dev or in its description (`POLICY_P16`, at the level the policy sets). Off until the policy sets `agents.task_contract` or `policy.rules.P16`. See [P16](#p16-an-agent-pr-must-carry-a-task-contract).
 
 The CLI takes an org policy as a file (`--policy-file`). It does not fetch one. Agent-only rules run on the CLI only
 when the caller passes `--agent-pr`. The Action has no such input: it detects an agent pull request from the pull
@@ -185,11 +189,12 @@ request itself.
 | P13 agent self-modification | yes, for a detected agent pull request with a local diff | yes, only with `--agent-pr`, a policy file and a local diff |
 | P14 agent pull request too large | yes, when the policy sets a cap and the pull request is an agent pull request | yes, only with `--agent-pr` and a policy file that sets a cap |
 | P15 a fix must change a test that exercises it | yes, when the policy turns it on and the pull request names an incident | no: the CLI has no `meta.fixes` |
+| P16 agent pull request without a task contract | yes, when the policy turns it on, for a detected agent pull request | yes, only with `--agent-pr`, `--task-contract` and a policy file that turns it on; without `--task-contract` one note says it was not judged |
 
 **SC02 and SC03, the task contract.** `spec.signals.SC02` sets the level of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria), the
 tests of its criteria, and `spec.signals.SC03` that of [SC03](checks/spec.md#sc03-the-changed-paths), its paths
 (both default to `warn`). Any value but `off` makes the Action read the pull request's task contract whatever the workflow's `spec`
-input says. With an app policy the Action then asks pharn.dev for the task the description names. `block` binds a
+input says, and so does [P16](#p16-an-agent-pr-must-carry-a-task-contract). With an app policy the Action then asks pharn.dev for the task the description names. `block` binds a
 contract from pharn.dev and one in the description that [a reviewer approved](checks/spec.md#a-reviewers-approval) with the label
 `pharn/contract-approved`; there, missing or partly unread JUnit results (SC02) or a missing diff (SC03) fail the check too. For the
 author's own contract without an approval it warns. A description that cannot be read, and an approval that no longer fits the
@@ -342,6 +347,52 @@ evidence, never a pass by itself: the pull request writes the tests that run on 
 there forges one ([`docs/THREAT-MODEL.md`](THREAT-MODEL.md), residual 53); it removes P15's own violations and nothing
 else. Otherwise the evidence is an import and an assertion count, not a run of the tests; what P15 misses is in
 [`docs/LIMITS.md`](LIMITS.md#what-p15-misses).
+
+## P16, an agent PR must carry a task contract
+
+[SC02 and SC03](checks/spec.md) check a change against its task contract, and an author avoids both by leaving the contract out. P16
+asks an agent pull request to carry one. It is opt-in: a policy that sets neither key changes nothing.
+
+```json
+{
+  "version": 1,
+  "agents": {
+    "task_contract": "block",
+    "task_contract_exempt": ["docs/**", "**/package.json", "pnpm-lock.yaml"]
+  }
+}
+```
+
+`agents.task_contract` is `block`, `warn`, `info` or `off`. `policy.rules.P16` sets the same level, and the stricter of the two
+applies. No workflow input and no `.pharn/ci.yml` key does.
+
+**What passes.** A contract in use: pharn.dev's own for the task the description names, a whole block in the description, or in the
+CLI the file `--task-contract` names. It does not matter who approved it, and P16 does not judge what it says. A contract file in
+the repository is never read, so it does not count.
+
+**What needs none.** A person's pull request, and a change whose every path matches a glob of `agents.task_contract_exempt` (the
+syntax of `coverage.exclude`). A rename needs both of its paths to match. There is no built-in list, and an empty or unavailable
+diff is not exempt. Only paths are read, so an exempt `package.json` may change its scripts.
+
+**What fails.** Everything else is one violation with no path, and it says why: no block, a block that cannot be used, or only a task
+id for which pharn.dev gave no contract. It fails closed too when the description cannot be read (the job needs
+`pull-requests: read`) and on `pull_request_target`, which reads none. While pharn.dev does not answer, a whole block passes
+and a block with only an id does not. Under a `file:` policy, or without an OIDC token, pharn.dev is not asked, so a block with
+only an id never passes. At `block`, the `TASK_CONTRACT_UNUSABLE` message about a broken block is an error as well. A
+`push` or `merge_group` run has no pull request, so P16 does not run there. The accept label does not lift it.
+
+**It turns the read on.** At any level but `off` the Action reads the contract of every pull request, a person's too, whatever the
+workflow's `spec` says. So the comment gets its Spec section, SC02 and SC03 run at their levels (`warn` by default), and with an
+app policy the Action asks pharn.dev for the task a usable block names. List `edited` in the workflow's `pull_request` `types`:
+without it, a block written after the pull request was opened is seen only on the next push or re-run.
+
+**Dependabot and Renovate count as agents** and write no contract. Exempt the manifests and lockfiles they change, or `block` stops
+their updates. Do not exempt `.github/workflows/**` for action updates: those need a contract, or a person.
+
+**In a `file:` policy** that the pull request edits, the stricter level of its base and head copies applies, and only the exemptions
+both name. When the base copy cannot be read, a head copy that sets P16 applies it at `block` with no exemption. A head copy that does
+not set it leaves P16 off for that run, which fails on P09 all the same. What P16 misses is in
+[`docs/LIMITS.md`](LIMITS.md#what-p16-misses).
 
 ## Policy mode
 

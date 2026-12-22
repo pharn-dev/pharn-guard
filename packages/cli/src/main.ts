@@ -125,12 +125,12 @@ Options:
   --dependency-allowed-host <host>  A registry host your team runs (Artifactory, Nexus, a private PyPI index) whose https URLs D05 accepts (repeatable; a host name only, at most 50)
   --config <path>      Config file. Default: <repo>/.pharn/ci.yml if present
   --policy-file <path> Org policy document to apply, relative to the repo root. It can only tighten; the CLI never fetches a policy
-  --agent-pr           Declare this change an agent pull request, so P11, P13 and P14 can run under a policy. It only adds findings; the evidence is a declaration by the caller
+  --agent-pr           Declare this change an agent pull request, so P11, P13, P14 and, with --task-contract, P16 can run under a policy. It only adds findings; the evidence is a declaration by the caller
   --no-policy          Apply no org policy (the default; cannot be combined with --policy-file)
   --junit <file|glob>  JUnit XML to report in the Flaky section, relative to where you run the CLI (repeatable)
   --quarantine-file <path>  A JSON array of test ids to treat as quarantined in the JUnit results
   --swap-report <path>  The swap check result pharn-guard test --swap-check wrote, read into the report's swapCheck
-  --task-contract <path>  A task contract (JSON) the change was built for: checks that the change stays inside its paths and, with --junit, that the tests its criteria name ran and passed
+  --task-contract <path>  A task contract (JSON) the change was built for: checks that the change stays inside its paths and, with --junit, that the tests its criteria name ran and passed. With --agent-pr it is the contract that rule P16 of a policy asks for
   -h, --help           Show this help
   -v, --version        Show the version
 
@@ -486,7 +486,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   const swapCheck =
     swapReport === undefined ? undefined : await readSwapReport(deps, { baseDir: deps.cwd, path: swapReport });
   // The task contract the caller names, never one looked for in the repository: a file that cannot be used is a
-  // TASK_CONTRACT_UNUSABLE warning, never an exit 2. The CLI asks pharn.dev for nothing.
+  // TASK_CONTRACT_UNUSABLE warning (an error where P16 blocks), never an exit 2. The CLI asks pharn.dev for nothing.
   const contractPath = values["task-contract"];
   const taskContract =
     contractPath === undefined
@@ -528,7 +528,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
     policyFileBase,
     policyIgnored: application?.ignored,
     signalOverrides: application?.signalOverrides,
-    // A caller declaration: P11, P13 and P14 can run. The Action never sets this. CLI reports stay without `meta`.
+    // A caller declaration: P11, P13, P14 and, with a contract file, P16 can run. The Action never sets this. CLI reports stay without `meta`.
     ...(values["agent-pr"] === true
       ? {
           agentPrFacts: {

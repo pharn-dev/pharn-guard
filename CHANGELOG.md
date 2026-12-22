@@ -9,6 +9,13 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- Org policy rule P16: an agent pull request must carry a valid task contract, from pharn.dev or in its description (CORE-477). It is
+  off until `agents.task_contract` or `policy.rules.P16` sets a level; the new `agents.task_contract_exempt` lists paths that need
+  none. Without a usable contract there is one `POLICY_P16` violation that says why. The rule turns the read of the contract on for every
+  pull request whatever the workflow's `spec` says, which for an app policy includes the `GET` of the task contract, and makes
+  `TASK_CONTRACT_UNUSABLE` an error where it blocks. In the CLI it needs `--agent-pr` and `--task-contract`. A policy that does not set
+  it gives the same report as before. An older version refuses a `file:` policy with the new keys and skips them in an app policy
+  (`docs/policy.md`, `docs/LIMITS.md`, `docs/THREAT-MODEL.md` A15, D11 and residual 61).
 - SC03: the change has to stay inside the paths of its task contract (CORE-476). With `spec: on` or `--task-contract`, each changed path
   that no `allowed_paths` glob matches, or that a `protected_paths` glob does, is one finding in `spec.signals` and the comment's Spec
   section, and one `TASK_CONTRACT_SC03` warning gives the counts. Lockfiles and generated files outside the

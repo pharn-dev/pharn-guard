@@ -1,8 +1,8 @@
 /**
- * The task contract of a pull request (the `spec` input, or an org policy that sets SC02 or SC03; CORE-473, CORE-475,
- * CORE-476): the one block of the pull request description, pharn.dev's own contract for the task id that block names,
- * which wins over the block, and a reviewer's approval of the block. Read before the check runs. The request to pharn.dev
- * sends the OIDC token, the repository name and the task id, and nothing else of the block.
+ * The task contract of a pull request (the `spec` input, or an org policy that sets SC02, SC03 or P16; CORE-473,
+ * CORE-475, CORE-476, CORE-477): the one block of the pull request description, pharn.dev's own contract for the task id
+ * that block names, which wins over the block, and a reviewer's approval of the block. Read before the check runs. The
+ * request to pharn.dev sends the OIDC token, the repository name and the task id, and nothing else of the block.
  */
 import {
   type ContractApproval,

@@ -1,0 +1,4 @@
+diff --git a/docs/run.ts b/src/run.ts
+similarity index 100%
+rename from docs/run.ts
+rename to src/run.ts

@@ -51,6 +51,9 @@ inclusive threshold (79.995% fails at 80); which known agent setup files are tra
   workflow in another repository is outside it ([`docs/LIMITS.md`](LIMITS.md)).
 - **P14 caps one pull request, not the work.** It counts diff lines, not how hard a change is to review, and an agent
   can split one change across many pull requests; like P11, it sees only agent PRs that identify themselves.
+- **P16 asks for a task contract, not for a good one.** It sees only agent PRs that identify themselves, and an agent can write the
+  contract itself, with no criteria, or name another task. A pull request whose commits cannot be read also counts as an
+  agent's, so a person's pull request can be asked for one.
 - **The prompt-injection scan reads text, not meaning.** It finds hidden characters, known phrases, hidden Markdown,
   blobs and vendored instruction files in the lines a change adds; a reworded instruction, one split across lines, one
   in an image or an encoding it does not decode, or one already in the repository passes it

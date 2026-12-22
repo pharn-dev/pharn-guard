@@ -13,6 +13,7 @@ import {
   P15_SOURCES_UNAVAILABLE_DETAIL,
   P15_SWAP_UNDETECTED_DETAIL,
 } from "./p15.js";
+import { P16_DETAIL_PREFIX } from "./p16.js";
 import { levelOf, strongest } from "./severity.js";
 import type { PolicyEvaluation, PolicyViolation } from "./types.js";
 
@@ -30,7 +31,7 @@ function pathsOf(violations: readonly PolicyViolation[]): string[] {
   return [...new Set(violations.flatMap((violation) => (violation.path === null ? [] : [violation.path])))];
 }
 
-/** The fixed words that name each kind of agent evidence in the P11 message; no label, login or file text is ever quoted. */
+/** The fixed words that name each kind of agent evidence in the messages of the agent rules; no label, login or file text is ever quoted. */
 const EVIDENCE_WORDS: Record<AgentEvidence, string> = {
   "author-bot": "a bot author",
   "author-known-agent": "a known agent as author",
@@ -43,6 +44,14 @@ const EVIDENCE_WORDS: Record<AgentEvidence, string> = {
   label: "an agent label",
   "caller-declared": "a declaration by the caller",
 };
+
+/** The sentence that says why the pull request counts as an agent's; none when the evaluation holds no evidence. */
+function agentEvidence(evaluation: PolicyEvaluation): string[] {
+  const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
+  const incomplete = evaluation.agentPr?.incomplete ?? null;
+  if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
+  return words.length === 0 ? [] : [`It counts as an agent PR by: ${words.join("; ")}.`];
+}
 
 /**
  * The distinct (path, line) locations of the kept violations in violation order, the first 20 as `path` line N (or just
@@ -102,10 +111,7 @@ const RULE_MESSAGES: Partial<
         "This agent pull request edits the policy file, and its version at the merge base could not be read, so the paths that version protects could not be checked.",
       );
     }
-    const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
-    const incomplete = evaluation.agentPr?.incomplete ?? null;
-    if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
-    sentences.push(`It counts as an agent PR by: ${words.join("; ")}.`);
+    sentences.push(...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P13: (violations, omitted, evaluation) => {
@@ -122,10 +128,7 @@ const RULE_MESSAGES: Partial<
         "This agent pull request could not be checked for changes to agent settings, MCP configs, workflows and CODEOWNERS, because the diff is unavailable.",
       );
     }
-    const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
-    const incomplete = evaluation.agentPr?.incomplete ?? null;
-    if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
-    if (words.length > 0) sentences.push(`It counts as an agent PR by: ${words.join("; ")}.`);
+    sentences.push(...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P02: (violations, omitted) =>
@@ -222,10 +225,7 @@ const RULE_MESSAGES: Partial<
         "This agent pull request edits the policy file, and its version at the merge base could not be read, so the size caps that version sets could not be checked.",
       );
     }
-    const words = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]);
-    const incomplete = evaluation.agentPr?.incomplete ?? null;
-    if (incomplete !== null) words.push(`evidence it could not read (${codeSpan(incomplete)})`);
-    sentences.push(`It counts as an agent PR by: ${words.join("; ")}.`);
+    sentences.push(...agentEvidence(evaluation));
     return sentences.join(" ");
   },
   P15: (violations, omitted, evaluation) => {
@@ -274,6 +274,18 @@ const RULE_MESSAGES: Partial<
     }
     return sentences.join(" ");
   },
+  P16: (violations, _omitted, evaluation) => {
+    const why = violations.map((violation) => violation.detail.slice(P16_DETAIL_PREFIX.length)).join("; ");
+    const what = `The org policy requires an agent pull request to carry a task contract, and this one has none that can be used: ${why}.`;
+    return [what, ...agentEvidence(evaluation)].join(" ");
+  },
+};
+
+/** The note of a CLI run under a policy that sets P16 and that was given no contract: it sees no description. */
+const P16_UNCHECKED: Message = {
+  level: "info",
+  code: "TASK_CONTRACT_UNAVAILABLE",
+  text: "The org policy requires an agent pull request to carry a task contract (P16), and no task contract was given (`--task-contract` in the CLI), so this was not judged.",
 };
 
 /** How to make the agent settings files readable: the second sentence of the "not read" message. */
@@ -306,8 +318,8 @@ function settingsInvalidMessage(settings: NonNullable<PolicyEvaluation["settings
 }
 
 /**
- * One message per rule id that has violations and a row in the table, in id order, then the POLICY_SETTINGS_INVALID
- * message when the settings reader has something to say. The level is the strongest severity of that id's violations:
+ * One message per rule id that has violations and a row in the table, in id order, then the note of a P16
+ * that was not judged, then the POLICY_SETTINGS_INVALID message when the settings reader has something to say. The level is the strongest severity of that id's violations:
  * block is an error, warn a warning, info info.
  */
 export function policyRuleMessages(evaluation: PolicyEvaluation): Message[] {
@@ -323,6 +335,7 @@ export function policyRuleMessages(evaluation: PolicyEvaluation): Message[] {
       text: text(own, evaluation.omitted[id] ?? 0, evaluation),
     });
   }
+  if (evaluation.p16Unchecked === true) messages.push({ ...P16_UNCHECKED });
   if (evaluation.settings !== undefined) {
     const invalid = settingsInvalidMessage(evaluation.settings);
     if (invalid !== null) messages.push(invalid);

@@ -26,7 +26,9 @@
     "protected_paths_mode": "block",
     "require_human_approval": true,
     "max_files": 20,
-    "max_changed_lines": 400
+    "max_changed_lines": 400,
+    "task_contract": "block",
+    "task_contract_exempt": ["docs/**", "pnpm-lock.yaml"]
   },
   "dependencies": {
     "lookup": true,

@@ -371,7 +371,7 @@ export interface CheckInput {
    * The org policy of the run (see `ResolvedPolicy`), after `applyPolicy` gave the effective settings the other fields
    * carry; the adapters pass `PolicyApplication.policy`, which for a `file:` policy is united with its merge-base copy.
    * `check()` itself does not unite: a head-only policy with `policyFileBase` gets the base's lists and phrases only.
-   * Its document runs the org-policy rules (P01 to P11 and P13 to P15; P12 is validated and not run), its
+   * Its document runs the org-policy rules (P01 to P11 and P13 to P16; P12 is validated and not run), its
    * `unavailable` reason adds one POLICY_UNAVAILABLE message, the unknown keys of an app policy add one
    * POLICY_KEYS_UNKNOWN message, and the report carries a `policy` object for an app or file policy or an unavailable
    * one. Absent, or a policy of source `none` with no reason, adds nothing and the report is the one it was.
@@ -399,7 +399,7 @@ export interface CheckInput {
    * (`declaredByCaller`). Absent means no facts were gathered: no agent PR detection runs, so there is no P11, no
    * AGENT_PR_DETECTION_INCOMPLETE message and `meta` is left as it was. `{ pr: null }` means a run with no pull
    * request. With facts, one detection (the default lists united with the org policy's `agents.labels` and
-   * `agents.extra_logins`) feeds the agent fields of `meta`, rule P11 and the message.
+   * `agents.extra_logins`) feeds the agent fields of `meta`, the agent rules (P11, P13, P14, P16) and the message.
    */
   agentPrFacts?: AgentPrFacts | undefined;
   /**
@@ -458,7 +458,9 @@ export interface CheckInput {
    * none. It fills the report's `spec`. A contract that could not be read adds `TASK_CONTRACT_UNUSABLE` or
    * `TASK_CONTRACT_UNAVAILABLE`; the tests its criteria name are looked up in `junit` (SC02, `TASK_CONTRACT_SC02`), or
    * `TASK_CONTRACT_TESTS_NOT_CHECKED` says why not; the changed paths are compared with its lists (SC03,
-   * `TASK_CONTRACT_SC03`), or `TASK_CONTRACT_SCOPE_NOT_CHECKED` says why not. Absent (nobody asked) adds nothing and the report is the one it was.
+   * `TASK_CONTRACT_SC03`), or `TASK_CONTRACT_SCOPE_NOT_CHECKED` says why not. Org-policy
+   * rule P16 reads whether a contract is in use. Absent (nobody asked) adds nothing and the report is the one it was,
+   * but for P16.
    */
   taskContract?: TaskContractInput | undefined;
   /**
@@ -814,11 +816,12 @@ export function check(input: CheckInput): Report {
   // again without the Python index, so the JS/TS evidence still counts and only the Python test files give none.
   // A pull request that edits the `file:` policy whose merge-base copy was not read is judged as if that copy set P15 at
   // its strictest (`policyFileBaseUnknown`), so deleting or lowering the key in its own copy changes nothing.
+  // Rule P16 reads the same fact: a copy that sets it applies it at `block` with no exemption (`p16Settings`).
   const fixes = namedIncidents(input.fixes);
   const configRepo = configRepoPath(input.configPath, input.repoRoot);
-  const p15BaseUnknown = policyFileBaseUnknown(input.policy, parsedDiff, input.policyFileBase);
+  const policyBaseUnknown = policyFileBaseUnknown(input.policy, parsedDiff, input.policyFileBase);
   let fixExercise: P15Exercise | undefined;
-  if (p15Applies(input.policy, fixes, p15BaseUnknown)) {
+  if (p15Applies(input.policy, fixes, policyBaseUnknown)) {
     const sources = input.testSources;
     const excluded =
       parsedDiff !== null && input.policy !== undefined && exclusionsApply(input.policy, parsedDiff, configRepo)
@@ -843,7 +846,7 @@ export function check(input: CheckInput): Report {
   const swapResult = p15SwapResult(
     input.swapCheck !== undefined && "check" in input.swapCheck ? input.swapCheck.check : undefined,
   );
-  // The org-policy rules (P01 to P11 and P13 to P15; no P12) run once, only when a policy was asked for.
+  // The org-policy rules (P01 to P11 and P13 to P16; no P12) run once, only when a policy was asked for.
   const policyEvaluation =
     input.policy === undefined
       ? null
@@ -859,11 +862,12 @@ export function check(input: CheckInput): Report {
           ...(fixes.length === 0 ? {} : { fixes }),
           ...(fixExercise === undefined ? {} : { fixExercise }),
           ...(swapResult === undefined ? {} : { swapResult }),
-          ...(p15BaseUnknown ? { policyFileBaseUnknown: true as const } : {}),
+          ...(policyBaseUnknown ? { policyFileBaseUnknown: true as const } : {}),
           ...(detection === undefined || agentPolicy === undefined ? {} : { agentPr: detection, agentPolicy }),
           ...(input.policySettingsSources === undefined ? {} : { settingsSources: input.policySettingsSources }),
           ...(input.agentInstructionSources === undefined ? {} : { agentInstructions: input.agentInstructionSources }),
           ...(input.selfModificationSources === undefined ? {} : { selfModification: input.selfModificationSources }),
+          ...(input.taskContract === undefined ? {} : { taskContract: input.taskContract }),
         });
   // The prompt-injection scan reads the added lines of the diff (any mode, with or without a policy); the org policy can
   // add exemptions and phrases and change severities, a policy file only tighten.
@@ -1004,8 +1008,13 @@ export function check(input: CheckInput): Report {
           ),
           scope: checkContractScope(input.taskContract.contract, parsedDiff),
         };
+  // Read from P16's own violation, so the two can never disagree: a person's pull request and an exempt change have none.
+  const contractRequired =
+    policyEvaluation?.violations.some((violation) => violation.id === "P16" && violation.severity === "block") === true;
   const spec =
-    input.taskContract === undefined ? undefined : specReport(input.taskContract, contractFound, specSettings);
+    input.taskContract === undefined
+      ? undefined
+      : specReport(input.taskContract, contractFound, specSettings, contractRequired);
   const specMessages = spec?.messages ?? noContractGivenMessages(policyAsksFor(input.policy));
   const junit =
     input.junit === undefined ? null : junitReport(input.junit, quarantine, spec?.spec.testResults?.checked === true);

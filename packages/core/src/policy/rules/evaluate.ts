@@ -20,6 +20,7 @@ import { detectP11 } from "./p11.js";
 import { detectP13 } from "./p13.js";
 import { detectP14 } from "./p14.js";
 import { detectP15, p15Severity } from "./p15.js";
+import { detectP16, p16Settings, p16Unchecked } from "./p16.js";
 import { reportedProblems } from "./problems.js";
 import { boundDetail, resolveSeverity, strongest } from "./severity.js";
 import type { PolicyEvaluation, PolicyRuleInput, PolicyViolation, RuleFinding } from "./types.js";
@@ -29,6 +30,8 @@ export const MAX_RULE_VIOLATIONS = 50;
 
 const SETTINGS_READERS = ["P02", "P03", "P04", "P05", "P06"] as const satisfies readonly SettingsReader[];
 const SETTINGS_RULES: readonly string[] = SETTINGS_READERS;
+/** The rules whose findings carry their final severity as `fallback`. */
+const RESOLVED_RULES: readonly PolicyRuleId[] = ["P07", "P10", "P11", "P15", "P16"];
 /** The cap's order of severities: block first, then warn, then info. */
 const SEVERITY_RANK: Record<PolicyViolation["severity"], number> = { block: 0, warn: 1, info: 2 };
 
@@ -57,7 +60,7 @@ function repositoryUsesClaudeCode(input: PolicyRuleInput): boolean {
 }
 
 /**
- * Run the org-policy rules (P01 to P11 and P13 to P15; there is no P12) over what the check already has, apply the policy's
+ * Run the org-policy rules (P01 to P11 and P13 to P16; there is no P12) over what the check already has, apply the policy's
  * rule severities, sort, and cap every rule id at 50. Pure and deterministic; the input is never mutated.
  */
 export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
@@ -77,13 +80,14 @@ export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
   // file whose merge-base copy was not read makes it fail closed (`p15Severity`).
   const p15 = p15Severity(policy, input.policyFileBaseUnknown === true);
   if (p15.lowered) lowered.add("P15");
+  if (p16Settings(policy).lowered) lowered.add("P16");
 
   const resolve = (findings: readonly RuleFinding[]): PolicyViolation[] => {
     const out: PolicyViolation[] = [];
     for (const finding of findings) {
-      // P10 is fixed, and the severities of P07 (`consistencySeverity`), P11 (`agentPolicy.severity`) and P15
-      // (`p15Severity`) are already resolved: the finding carries them.
-      if (finding.id === "P10" || finding.id === "P07" || finding.id === "P11" || finding.id === "P15") {
+      // P10 is fixed, and the severities of P07 (`consistencySeverity`), P11 (`agentPolicy.severity`), P15
+      // (`p15Severity`) and P16 (`p16Settings`) are already resolved: the finding carries them.
+      if (RESOLVED_RULES.includes(finding.id)) {
         out.push({
           id: finding.id,
           severity: finding.fallback,
@@ -171,6 +175,7 @@ export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
     ...detectP13(input),
     ...detectP14(input),
     ...detectP15(input),
+    ...detectP16(input),
   ]);
   if (view !== null) {
     for (const violation of first) {
@@ -214,6 +219,7 @@ export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
     ignored: [...(input.agentPolicy?.ignored ?? []), ...(consistency?.ignored ?? [])],
     ...(settings === undefined ? {} : { settings }),
     ...(p15.capped && violations.some((violation) => violation.id === "P15") ? { p15Capped: true as const } : {}),
+    ...(p16Unchecked(input) ? { p16Unchecked: true as const } : {}),
   };
   if (input.agentPr !== null && input.agentPr !== undefined) {
     evaluation.agentPr = { evidence: [...input.agentPr.evidence], incomplete: input.agentPr.incomplete };
