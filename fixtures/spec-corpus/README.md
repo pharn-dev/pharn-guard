@@ -63,13 +63,18 @@ base commit (the parent of the merge commit). Never the diff, the current tree o
 
 ## Who does what
 
-Three roles that never overlap, each an AI agent:
+Three AI agents, none of which did another's part, and the session that coordinated them:
 
 | Role | Does | Never |
 | --- | --- | --- |
 | Contract writer | Criteria and paths, then test ids | Sees a result of the checks before the contracts are committed |
-| Script builder | The manifest, these rules, the masked descriptions for the writer, the script and its test, the run | Writes a criterion, a path or a test id of a contract, or fills in a verdict |
+| Script builder | The manifest, these rules, the masked descriptions for the writer, the script and its test | Writes a criterion, a path or a test id of a contract, or fills in a verdict |
+| Coordinating session | Adds `pharn/**` to the standing list before any contract, makes the run, corrects one rule of the corpus test that was too strict | Writes a contract or fills in a verdict |
 | Signal reviewer | A verdict and a note for every finding | Wrote a contract, the script, SC02 or SC03 |
+
+No independent person reviewed anything. The writer saw a little more than the rules above allow, mostly today's agent
+instructions, and the contracts of #463 and #465 are not fully blind:
+[what the contract writer saw](../../docs/precision/core-478/SC02-SC03.md#what-the-contract-writer-saw-that-it-should-not-have).
 
 ## Limits
 
@@ -77,7 +82,8 @@ Three roles that never overlap, each an AI agent:
   (95 % bound).
 - The contracts are written by hand after the work, from descriptions that were written after the work too. They do not
   stand for contracts a tool writes before it.
-- Every contract allows tests, fixtures, docs, the changelog and the built bundle, so SC03 says nothing about those.
+- Every contract allows tests, fixtures, docs, the changelog, the built bundle and the build tool's run records, so SC03
+  says nothing about those.
 - All 24 were merged. What the checks catch is pinned by the fixtures in `fixtures/task-contract/`, not here.
 - #463 and #465 built the checks that are measured. They stay in, because the rule chose them.
 - One repository, one author, one test runner, three weeks.
