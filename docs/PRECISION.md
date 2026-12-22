@@ -1365,6 +1365,10 @@ second, from a test run at the commit the pull request was opened with.
 runs that `pharn-guard check` over the diff that landed. 24 ran, 0 errors. A second run with the CLI built on `main` at
 `a4f98c45` (rule P16, #467) gave the same 68 rows.
 
+The command writes the rows with an empty `verdict`. The counts below come from the verdicts a reviewer typed by hand in
+`docs/precision/core-478/review.csv`: a fresh run can be compared with that file row by row, and the counts can be checked
+only once each row has a verdict.
+
 | Check | PRs | PRs with a signal | Signals | True | False | Unclear | PRs with a false signal | Ships at |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | SC02 | 24 | 4 | 10 | 0 | 10 | 0 | 4 (16.7 %) | `warn` |
