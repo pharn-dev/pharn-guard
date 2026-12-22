@@ -839,7 +839,8 @@ and the tests cite them.
     answer to the request (a choice: its outage must not fail every pull request; no way for an author to cause one is known), or
     when the workflow runs on another event. Org policy rule P16, where it is at `block`, narrows this for agent pull requests: one
     without a block fails, and so does one that names only an id pharn.dev gives no contract for, during an outage too (a
-    choice: no contract was found). The report shows the id and the source.
+    choice: no contract was found). A change whose every path is on the policy's `agents.task_contract_exempt` list is not
+    asked for a contract, so P16 does not narrow it there. The report shows the id and the source.
 57. **The scan for a hidden task contract block is not GitHub's renderer.** (A15) It refuses what it does not know, and it was
     compared with GitHub's Markdown API, but a way to fold or hide a block that nobody found, or a change of GitHub's
     renderer, could let one through that a reviewer does not see. SC02 and SC03 only warn on such a contract. A reviewer could
