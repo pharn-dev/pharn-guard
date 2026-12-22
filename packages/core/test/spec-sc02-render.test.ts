@@ -11,7 +11,8 @@ const id = (name: string) => `test/auth.test.ts::${name}`;
 const outcomes = [junitFile("outcomes")];
 const HINT =
   "Hint: Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count.";
-const PATHS = "_The contract's paths are not checked against the diff._";
+/** SC03's line (CORE-476): the contract of these runs allows the one path they change. */
+const PATHS = "✅ The changed path is inside its scope.";
 
 function rendered(report: Report, maxRows?: number) {
   const markdown = renderMarkdown(report, maxRows === undefined ? {} : { maxRows });
@@ -61,7 +62,7 @@ describe("the Spec section", () => {
     expect(run("app")).not.toContain("applies only to");
     expect(run("description")).toContain("- ⚠️ **SC02** `AC1`");
     expect(run("description")).toContain(
-      "The org policy sets SC02 to block, which applies only to a contract from pharn.dev.",
+      "The org policy sets SC02 to block, which applies only to a contract from pharn.dev or one a reviewer approved.",
     );
   });
 
@@ -81,7 +82,8 @@ describe("the Spec section", () => {
     expect(rendered(sc02({ AC1: [id("gone")] }, files)).section).toContain("Some JUnit results were not read");
     const passed = rendered(sc02({ AC1: [id("passes")] }, files)).section;
     expect(passed).toContain("⚠️ The test its criteria name passed in the JUnit results that were read.");
-    expect(passed).not.toContain("✅");
+    // Every line but SC03's, which has a mark of its own.
+    expect(passed.replace(PATHS, "")).not.toContain("✅");
     expect(passed).toContain("Some JUnit results were not read, so another run of these tests may have failed.");
   });
 

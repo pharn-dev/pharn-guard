@@ -12,12 +12,16 @@ import {
   type ReportFlaky,
   type ReportInjectionSignal,
   type ReportPolicyViolation,
-  type ReportSpecSignal,
+  type ReportSpecApproval,
+  type ReportSpecScope,
+  type ReportSpecScopeSignal,
   type ReportSpecTestResults,
+  type ReportSpecTestSignal,
   type ReportStaleInstruction,
 } from "../report.js";
 import { summarizeAgentSetup } from "../setup/summary.js";
 import { testIntegritySignal } from "../signals/registry.js";
+import { CONTRACT_APPROVAL_LABEL } from "../spec/types.js";
 import { replaceUnsafeChars } from "../text.js";
 import type { UploadRefusal } from "../upload/outcome.js";
 import { logoMarkup } from "./logo.js";
@@ -654,32 +658,70 @@ const SPEC_RESULT_WORDS = {
   skipped: "skipped",
 } as const;
 
-/** The report's SC02 findings this code knows; a hand-built report is untrusted, so anything else is left out. */
-function specSignalsOf(report: Report): ReportSpecSignal[] {
+/** Why the changed paths were not compared with the contract. */
+const SPEC_SCOPE_NOT_CHECKED_WORDS = {
+  "policy-off": "the org policy switches this check off",
+  "no-scope": "the contract names no allowed and no protected paths",
+  "no-diff": "the diff is unavailable",
+} as const;
+
+const SPEC_RULE_WORDS = { "outside-allowed": "not in the allowed paths", protected: "protected" } as const;
+
+/** The entries of `spec.signals` with a known severity; a hand-built report is untrusted, so anything else is left out. */
+function specSignalsOf(report: Report): Record<string, unknown>[] {
   const signals: unknown = report.spec?.signals;
   if (!Array.isArray(signals)) return [];
-  return (signals as (ReportSpecSignal | null)[]).filter(
-    (s): s is ReportSpecSignal =>
+  return (signals as unknown[]).filter(
+    (s): s is Record<string, unknown> =>
       typeof s === "object" &&
       s !== null &&
-      s.id === "SC02" &&
-      Object.hasOwn(SEVERITY_ICON, s.severity) &&
-      typeof s.criterion === "string" &&
-      typeof s.test === "string" &&
-      Object.hasOwn(SPEC_RESULT_WORDS, s.result),
+      Object.hasOwn(SEVERITY_ICON, String((s as { severity?: unknown }).severity)),
   );
 }
 
-/** The findings the Spec section lists: blocks first, cut at MAX_FINDINGS or `maxRows` (the Messages filter uses the same list). */
-function listedSpecSignals(report: Report, maxRows: number): ReportSpecSignal[] {
-  return bySeverity(specSignalsOf(report)).slice(0, Math.min(MAX_FINDINGS, maxRows));
+/** The report's SC02 findings this code knows. */
+function specTestSignals(report: Report): ReportSpecTestSignal[] {
+  return specSignalsOf(report).filter(
+    (s) =>
+      s.id === "SC02" &&
+      typeof s.criterion === "string" &&
+      typeof s.test === "string" &&
+      Object.hasOwn(SPEC_RESULT_WORDS, String(s.result)),
+  ) as unknown as ReportSpecTestSignal[];
+}
+
+/** The report's SC03 findings this code knows. */
+function specScopeSignals(report: Report): ReportSpecScopeSignal[] {
+  return specSignalsOf(report).filter(
+    (s) => s.id === "SC03" && typeof s.path === "string" && Object.hasOwn(SPEC_RULE_WORDS, String(s.rule)),
+  ) as unknown as ReportSpecScopeSignal[];
+}
+
+/** The findings of one signal the Spec section lists: blocks first, cut at MAX_FINDINGS or `maxRows` (the Messages filter uses the same list). */
+function listedSpec<S extends ReportSpecTestSignal | ReportSpecScopeSignal>(
+  signals: readonly S[],
+  maxRows: number,
+): S[] {
+  return bySeverity(signals).slice(0, Math.min(MAX_FINDINGS, maxRows));
+}
+
+/** The line that counts findings the section does not list; nothing when it lists them all. */
+function moreFindings(more: number): string[] {
+  return more > 0
+    ? [`- _…and ${countOf(more, "more finding", "more findings")} (report.json lists at most 200)._`]
+    : [];
+}
+
+/** How many SC03 findings there are, listed in the report or not. */
+function scopeFindingCount(report: Report): number {
+  return count(report.spec?.scope?.outside) + count(report.spec?.scope?.protected);
 }
 
 /** The SC02 lines of the Spec section: the outcome in counts and fixed words, then the findings. */
 function specTestLines(report: Report, maxRows: number): string[] {
   const results: unknown = report.spec?.testResults;
   if (typeof results !== "object" || results === null) return [];
-  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles, limitedBySource } =
+  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles } =
     results as ReportSpecTestResults;
   const label = acceptLabelOf(report);
   const failing = count(notPassed);
@@ -694,15 +736,17 @@ function specTestLines(report: Report, maxRows: number): string[] {
     );
   } else if (checked === true) {
     lines.push(`${failing} of ${countOf(total, "test", "tests")} its criteria name did not run or did not pass:`, "");
-    const listed = listedSpecSignals(report, maxRows);
+    const signals = specTestSignals(report);
+    const listed = listedSpec(signals, maxRows);
     for (const { severity, criterion, test, result } of listed) {
       lines.push(
         `- ${SEVERITY_ICON[severity]} **SC02** ${code(criterion)} · ${code(test)}: ${SPEC_RESULT_WORDS[result]}`,
       );
     }
-    const more = specSignalsOf(report).length - listed.length + count(report.spec?.signalsOmitted);
-    if (more > 0)
-      lines.push(`- _…and ${countOf(more, "more finding", "more findings")} (report.json lists at most 200)._`);
+    // `signalsOmitted` counts both signals; the SC03 part is what its own counts say is missing.
+    const omittedPaths = Math.max(0, scopeFindingCount(report) - specScopeSignals(report).length);
+    const omitted = Math.max(0, count(report.spec?.signalsOmitted) - omittedPaths);
+    lines.push(...moreFindings(signals.length - listed.length + omitted));
     if (listed.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC02", label)}`);
   } else if (reason !== undefined && Object.hasOwn(SPEC_NOT_CHECKED_WORDS, reason)) {
     lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason]}.`);
@@ -730,15 +774,82 @@ function specTestLines(report: Report, maxRows: number): string[] {
       `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so a pass in ${committed === 1 ? "it" : "them"} does not count: this run may not have written ${committed === 1 ? "it" : "them"}.`,
     );
   }
-  if (limitedBySource === true && (checked !== true || failing > 0)) {
-    notes.push("The org policy sets SC02 to block, which applies only to a contract from pharn.dev.");
-  }
   return [...lines, "", ...(notes.length === 0 ? [] : [notes.join(" "), ""])];
 }
 
+/** The SC03 lines of the Spec section: the outcome in counts and fixed words, then the paths outside the scope. */
+function specScopeLines(report: Report, maxRows: number): string[] {
+  const scope: unknown = report.spec?.scope;
+  if (typeof scope !== "object" || scope === null) return [];
+  const { checked, reason, paths, generated } = scope as ReportSpecScope;
+  const label = acceptLabelOf(report);
+  if (checked !== true) {
+    if (reason === undefined || !Object.hasOwn(SPEC_SCOPE_NOT_CHECKED_WORDS, reason)) return [];
+    const lines = [`Paths not checked: ${SPEC_SCOPE_NOT_CHECKED_WORDS[reason]}.`, ""];
+    if (reason !== "policy-off") lines.push(`Hint: ${hintFor("TASK_CONTRACT_SCOPE_NOT_CHECKED", label)}`, "");
+    return lines;
+  }
+  const total = count(paths);
+  const skipped = count(generated);
+  const found = scopeFindingCount(report);
+  if (found === 0) {
+    if (skipped > 0) {
+      const what = skipped === 1 ? "1 is a lockfile or generated file" : `${skipped} are lockfiles or generated files`;
+      return [
+        `✅ ${total - skipped} of ${countOf(total, "changed path is", "changed paths are")} inside its scope; ${what}, which ${skipped === 1 ? "is never a finding" : "are never findings"}.`,
+        "",
+      ];
+    }
+    if (total === 0) return ["✅ No path was changed, so none is outside its scope.", ""];
+    return [`✅ ${total === 1 ? "The changed path is" : `All ${total} changed paths are`} inside its scope.`, ""];
+  }
+  const listed = listedSpec(specScopeSignals(report), maxRows);
+  const lines = [`${found} of ${countOf(total, "changed path is", "changed paths are")} outside its scope:`, ""];
+  for (const { severity, path, rule } of listed) {
+    lines.push(`- ${SEVERITY_ICON[severity]} **SC03** ${code(path)}: ${SPEC_RULE_WORDS[rule]}`);
+  }
+  lines.push(...moreFindings(found - listed.length));
+  if (listed.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC03", label)}`);
+  lines.push("");
+  if (skipped > 0) {
+    lines.push(
+      `${skipped} more outside it ${skipped === 1 ? "is a lockfile or generated file, which is never a finding" : "are lockfiles or generated files, which are never findings"}.`,
+      "",
+    );
+  }
+  return lines;
+}
+
+/** Who approved the contract, for an approval that stands; the messages say the rest. */
+function specApprovalLines(report: Report): string[] {
+  const approval: unknown = report.spec?.approval;
+  if (typeof approval !== "object" || approval === null) return [];
+  const { state, by } = approval as ReportSpecApproval;
+  if (state !== "stands" || typeof by !== "string" || !GITHUB_LOGIN.test(by)) return [];
+  // With pharn.dev's contract in use, what the reviewer approved is still the description's.
+  const what = report.spec?.source === "app" ? "the contract in the pull request description" : "this contract";
+  return [`✅ ${code(by)} approved ${what} with ${code(CONTRACT_APPROVAL_LABEL)}.`, ""];
+}
+
+/** The note for each signal whose `block` was applied as a warning, or would have been where nothing was checked. */
+function specLimitedLines(report: Report): string[] {
+  const tests = report.spec?.testResults;
+  const scope = report.spec?.scope;
+  const ids = [
+    ...(tests?.limitedBySource === true && (tests.checked !== true || count(tests.notPassed) > 0) ? ["SC02"] : []),
+    ...(scope?.limitedBySource === true && (scope.checked !== true || scopeFindingCount(report) > 0) ? ["SC03"] : []),
+  ];
+  if (ids.length === 0) return [];
+  return [
+    `The org policy sets ${ids.join(" and ")} to block, which applies only to a contract from pharn.dev or one a reviewer approved.`,
+    "",
+  ];
+}
+
 /**
- * The Spec section: which task contract was read and from where, with counts, or that none was, and what SC02 found.
- * Fixed words, counts, the task id, and the criterion and test ids of the findings, each as one code span. A hand-built
+ * The Spec section: which task contract was read and from where, with counts, or that none was, who approved it, and
+ * what SC02 and SC03 found. Fixed words, counts, the task id, the approver's login, and the criterion and test ids and the
+ * paths of the findings, each as one code span; never a glob of the contract. A hand-built
  * report is untrusted, so a `spec` this code does not know gives no section.
  */
 function specLines(report: Report, maxRows: number): string[] {
@@ -776,9 +887,10 @@ function specLines(report: Report, maxRows: number): string[] {
     ...heading,
     `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed}.${own}`,
     "",
+    ...specApprovalLines(report),
     ...specTestLines(report, maxRows),
-    "_The contract's paths are not checked against the diff._",
-    "",
+    ...specScopeLines(report, maxRows),
+    ...specLimitedLines(report),
   ];
 }
 
@@ -1024,12 +1136,14 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
     ((DEPENDENCY_MESSAGE_CODE.test(code) && listedDependencyCodes.has(code)) ||
       code === "DEPENDENCY_LOOKUP_UNAVAILABLE" ||
       code === "DEPENDENCY_CHECK_INCOMPLETE");
-  // The Spec section lists SC02's findings, or says why the tests were not checked. A not-checked error stays: only its
-  // text says that it fails the check.
+  // The Spec section lists the findings of SC02 and SC03, or says why the tests or the paths were not checked. A
+  // not-checked error stays: only its text says that it fails the check. What it says of an approval always stays.
   const inSpecSection = (m: Message): boolean =>
     spec.length > 0 &&
-    ((m.code === "TASK_CONTRACT_SC02" && listedSpecSignals(report, maxRows).length > 0) ||
-      (m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" && m.level !== "error"));
+    ((m.code === "TASK_CONTRACT_SC02" && listedSpec(specTestSignals(report), maxRows).length > 0) ||
+      (m.code === "TASK_CONTRACT_SC03" && listedSpec(specScopeSignals(report), maxRows).length > 0) ||
+      ((m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" || m.code === "TASK_CONTRACT_SCOPE_NOT_CHECKED") &&
+        m.level !== "error"));
   const messages = report.messages.filter(
     (m) =>
       !(SIGNAL_MESSAGE_CODE.test(m.code) && listedIds.has(m.code)) &&
