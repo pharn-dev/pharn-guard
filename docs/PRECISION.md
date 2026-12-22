@@ -1354,8 +1354,9 @@ are written by hand, so it could not raise that level to `block` whatever it sho
 The 24 newest `feat` pull requests of this repository merged before 2026-12-22T12:30:00Z, without two product renames
 (#399, #372). None carried a contract, so each one in `fixtures/spec-corpus/` was written by hand by an AI agent.
 Criteria and paths came first, from the title and the first version of the public description with its file paths
-masked, and from the code before the change, never from the diff. Test ids came second, from a test run at the commit
-the pull request was opened with.
+masked, and from the code before the change, never from the diff, with one exception: `pharn/**` (the build tool's run
+records) was added to every contract after the merged diffs were counted, before any contract was written. Test ids came
+second, from a test run at the commit the pull request was opened with.
 
 ### The run
 
@@ -1398,8 +1399,9 @@ rate rule, so its Decision column does not decide here. Every signal is in
 - The writer was not fully blind: it saw today's agent instructions, and today's documentation of what #463 and #465 built
   ([what it saw](./precision/core-478/SC02-SC03.md#what-the-contract-writer-saw-that-it-should-not-have)).
 - Every contract allows tests, fixtures, docs, the changelog, the built bundle and the build tool's run records
-  (`pharn/`). A contract without them would be flagged on most changes to core. The contracts of #409 and #463 allow all of
-  core's source too, so SC03 says little there.
+  (`pharn/`). A contract without them would be flagged on most changes to core. Without `pharn/**`, SC03 would have fired
+  on 18 of 24 pull requests (75 %) instead of 9. The contracts of #409 and #463 allow all of core's source too, so SC03
+  says little there.
 - All 24 were merged, so the corpus holds few changes that left their task. What the checks catch is pinned by fixtures.
 - One repository, one author, one test runner, three weeks.
 - One AI agent, not an independent person, reviewed every signal. It wrote neither the checks, the script nor the
