@@ -129,7 +129,7 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   },
   P16: {
     kind: "request-review",
-    hint: "Ask a person which task this is for, then put its `pharn-task-contract` block at the top of the description (docs/checks/spec.md). For a fix of an incident, see docs/unattended-fixes.md.",
+    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md.",
   },
   SI01: {
     kind: "none",
