@@ -237,7 +237,7 @@ export function rowsFromSpecReport(repo, pr, report) {
 
 /**
  * Runs a command to its end. `spawnSync` keeps the children in this process's group, so Ctrl-C reaches them too; the run
- * then stops here, after the worktree is removed.
+ * then stops here, after the worktree is removed. A SIGTERM is never the timeout below, which kills with SIGKILL.
  */
 function run(command, args, { cwd, env, timeout }) {
   const result = spawnSync(command, args, {
@@ -249,7 +249,8 @@ function run(command, args, { cwd, env, timeout }) {
     timeout: timeout * 1000,
     killSignal: "SIGKILL",
   });
-  if (result.signal === "SIGINT" || result.status === 130) throw new StopRun("interrupted", 130);
+  if (["SIGINT", "SIGTERM"].includes(result.signal) || result.status === 130 || result.status === 143)
+    throw new StopRun("interrupted", 130);
   const timedOut = result.error?.code === "ETIMEDOUT";
   return {
     code: result.status,
@@ -375,8 +376,13 @@ export function measurePullRequest(options, pr, description, deps) {
 
 let stopping = false;
 
-/** Runs `selected` one after another and writes the CSV after each. Pull requests in `kept` are skipped, their rows stay. */
+/**
+ * Runs `selected` one after another and writes the CSV after each. Pull requests in `kept` are skipped, their rows stay.
+ * After a stop, the rows of the last one are written only when it was measured whole: an `error` row may be the stop's own
+ * doing. `deps.stopped` says whether a stop is pending (the default: a signal came).
+ */
 export async function runCorpus(options, selected, kept, deps) {
+  const stopped = deps.stopped ?? (() => stopping);
   const rows = [...kept];
   const done = new Set(kept.map((row) => `${row.repo}#${row.pr}`));
   for (const pr of selected) {
@@ -388,6 +394,10 @@ export async function runCorpus(options, selected, kept, deps) {
     const description = readFileSync(join(options.corpus, "descriptions", `${pr.number}.md`), "utf8");
     const started = Date.now();
     const added = measurePullRequest(options, pr, description, deps);
+    // Lets a signal that came during the pull request reach its handler.
+    await new Promise((next) => setImmediate(next));
+    const stop = stopped();
+    if (stop && added.some((row) => row.signal === "error")) throw new StopRun("interrupted", 130);
     rows.push(...added);
     const tmp = `${options.out}.tmp`;
     writeFileSync(tmp, serializeCsv(rows));
@@ -397,9 +407,7 @@ export async function runCorpus(options, selected, kept, deps) {
     process.stderr.write(
       `spec-corpus-run: ${name}: ${count("SC02")} SC02, ${count("SC03")} SC03, ${count("error")} errors (${seconds} s)\n`,
     );
-    // Lets a signal that came during the pull request reach its handler.
-    await new Promise((next) => setImmediate(next));
-    if (stopping) throw new StopRun("interrupted", 130);
+    if (stop) throw new StopRun("interrupted", 130);
   }
 }
 

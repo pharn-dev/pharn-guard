@@ -72,6 +72,7 @@ type Deps = {
   parseResults: typeof parseJunitSources;
   install: (dir: string) => void;
   runTests: (dir: string, files: string[]) => RunResult;
+  stopped?: () => boolean;
 };
 type Script = {
   ANCHOR_TEST: string;
@@ -86,6 +87,7 @@ type Script = {
   measurePullRequest: (options: RunOptions, pr: Pr, description: string, deps: Deps) => Row[];
   runCorpus: (options: RunOptions, selected: Pr[], kept: Row[], deps: Deps) => Promise<void>;
   installOffline: (dir: string, context: { env: NodeJS.ProcessEnv; timeout: number }) => void;
+  runVitest: (dir: string, files: string[], context: { env: NodeJS.ProcessEnv; timeout: number }) => RunResult;
   idsAtOpening: (options: RunOptions, pr: Pr, deps: Deps) => { files: string[]; passed: string[]; others: number };
 };
 type Lib = { parseCsv: (text: string) => Row[] };
@@ -323,6 +325,19 @@ describe("the contract and the tests handed on", () => {
   it("gives the tests the caller's environment without git's location, and without settings for their own git", () => {
     const env = { PATH: "/bin", HOME: "/h", GIT_DIR: "/x", GIT_INDEX_FILE: "/y", PHARN_TEST_RESULTS: "/z" };
     expect(script.testEnv(env)).toEqual({ PATH: "/bin", HOME: "/h" });
+  });
+});
+
+describe("a test run that is stopped", () => {
+  it.each([
+    ["exits 143", "process.exit(143);\n"],
+    ["is killed by SIGTERM", 'process.kill(process.pid, "SIGTERM");\nsetInterval(() => {}, 1000);\n'],
+  ])("ends the whole run when vitest %s", (_, vitest) => {
+    const dir = freshDir();
+    mkdirSync(join(dir, "node_modules/vitest"), { recursive: true });
+    writeFileSync(join(dir, "node_modules/vitest/vitest.mjs"), vitest);
+    const run = () => script.runVitest(dir, [], { env: process.env, timeout: 60 });
+    expect(run).toThrow(expect.objectContaining({ message: "interrupted", code: 130 }));
   });
 });
 
@@ -575,6 +590,38 @@ describe("a run over a local git repository", () => {
       // The merge commit is the one that brought the lockfile.
       await expect(run).rejects.toThrow(`lacks a package of the lockfile of ${fx.faithful.mergeCommitSha} (ERR_PNPM_`);
       expect(existsSync(out)).toBe(false);
+      expect(worktrees()).toHaveLength(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "writes no row for a pull request whose tests a stop cut short",
+    async () => {
+      const out = join(freshDir(), "out.csv");
+      // Vitest exits 1 after Ctrl-C, as it does after a failed test, but leaves no JUnit file.
+      const cutShort = { code: 1, signal: null, stdout: "", stderr: "", timedOut: false, spawnError: null };
+      const run = script.runCorpus(
+        { ...fx.options, out },
+        [fx.faithful],
+        [],
+        deps({ runTests: () => cutShort, stopped: () => true }),
+      );
+      await expect(run).rejects.toMatchObject({ message: "interrupted", code: 130 });
+      expect(existsSync(out)).toBe(false);
+      expect(worktrees()).toHaveLength(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "keeps the rows of a pull request that was measured before the stop, and starts no other",
+    async () => {
+      const out = join(freshDir(), "out.csv");
+      const selected = [fx.strayed, fx.faithful];
+      const run = script.runCorpus({ ...fx.options, out }, selected, [], deps({ stopped: () => true }));
+      await expect(run).rejects.toMatchObject({ message: "interrupted", code: 130 });
+      expect(lib.parseCsv(readFileSync(out, "utf8"))).toEqual(strayedRows());
       expect(worktrees()).toHaveLength(1);
     },
     TIMEOUT,
