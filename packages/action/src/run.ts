@@ -20,6 +20,7 @@ import {
   parseJunitSources,
   parseUnifiedDiff,
   planDependencyLookups,
+  policyReadsContract,
   type RawInputs,
   REGISTRY_LOOKUP_HOSTS,
   type RenderMarkdownOptions,
@@ -531,14 +532,16 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   // Only a pull_request event with its payload, or a pr-number target, is a pull request run (not pull_request_target,
   // push or merge_group): the task contract, the incidents and the accept label are read for no other.
   const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
-  // The task contract (`spec: on`), from the description and pharn.dev; never a file of the repository.
-  const taskContract = readSpec
-    ? await obtainTaskContract(deps, {
-        pullNumber: pullRequestNumber,
-        policy: policyChoice.kind,
-        origin: appOrigin,
-      })
-    : undefined;
+  // The task contract, from the description and pharn.dev; never a file of the repository. Read with `spec: on`, or when
+  // the org policy asks for SC02: a pull request can edit the workflow, so the input cannot switch the policy's check off.
+  const taskContract =
+    readSpec || policyReadsContract(appliedPolicy)
+      ? await obtainTaskContract(deps, {
+          pullNumber: pullRequestNumber,
+          policy: policyChoice.kind,
+          origin: appOrigin,
+        })
+      : undefined;
 
   const checkInput: CheckInput = {
     version: VERSION,

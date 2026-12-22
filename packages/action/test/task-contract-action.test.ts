@@ -96,6 +96,8 @@ async function action(setup: Setup) {
   };
 }
 
+/** These runs set no junit-paths; SC02 with results is spec-sc02-action.test.ts. */
+const NO_JUNIT = { checked: false, reason: "no-junit" };
 const COUNTS = { criteria: 1, tests: 1, allowedPaths: 2, protectedPaths: 1 };
 
 describe("action: spec is off", { timeout: 60_000 }, () => {
@@ -136,9 +138,10 @@ describe("action: the contract of the description", { timeout: 60_000 }, () => {
       taskId: "CORE-1234",
       app: "unknown",
       counts: COUNTS,
+      testResults: NO_JUNIT,
       signals: [],
     });
-    expect(codes).toEqual([]);
+    expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
     expect(contractRequests).toHaveLength(1);
     expect(h.posted[0]).toContain("pharn.dev has no contract for this id in this repository.");
     expect(h.infos).toContain("pharn-guard: read the task contract of the task CORE-1234 (source: description)");
@@ -221,8 +224,15 @@ describe("action: the contract of pharn.dev", { timeout: 60_000 }, () => {
       body: block(reference()),
       app: () => answer(200, served),
     });
-    expect(spec).toEqual({ source: "app", taskId: "tsk_8f2c1a", app: "found", counts: COUNTS, signals: [] });
-    expect(codes).toEqual([]);
+    expect(spec).toEqual({
+      source: "app",
+      taskId: "tsk_8f2c1a",
+      app: "found",
+      counts: COUNTS,
+      testResults: NO_JUNIT,
+      signals: [],
+    });
+    expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
     expect(h.infos).toContain("pharn-guard: read the task contract of the task tsk_8f2c1a (source: app)");
     expect(contractRequests.map((r) => r.url)).toEqual([`${ROUTE}?repo=acme%2Fwidgets&task=tsk_8f2c1a`]);
   });
@@ -236,6 +246,7 @@ describe("action: the contract of pharn.dev", { timeout: 60_000 }, () => {
       taskId: "CORE-1234",
       app: "found",
       counts: { criteria: 0, tests: 0, allowedPaths: 1, protectedPaths: 0 },
+      testResults: { checked: false, reason: "no-tests" },
       signals: [],
     });
     // The request holds the repository and the id, and nothing else of the block.
@@ -266,7 +277,7 @@ describe("action: the contract of pharn.dev", { timeout: 60_000 }, () => {
   it("falls back to a whole block when the app gives no usable answer", async () => {
     const { spec, codes } = await action({ body: block(whole()), app: () => answer(500) });
     expect(spec).toMatchObject({ source: "description", app: "no-answer" });
-    expect(codes).toEqual([]);
+    expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
   });
 });
 

@@ -128,7 +128,7 @@ Options:
   --junit <file|glob>  JUnit XML to report in the Flaky section, relative to where you run the CLI (repeatable)
   --quarantine-file <path>  A JSON array of test ids to treat as quarantined in the JUnit results
   --swap-report <path>  The swap check result pharn-guard test --swap-check wrote, read into the report's swapCheck
-  --task-contract <path>  A task contract (JSON) the change was built for, named in the report's spec; nothing is checked against it yet
+  --task-contract <path>  A task contract (JSON) the change was built for; with --junit, checks that the tests its criteria name ran and passed
   -h, --help           Show this help
   -v, --version        Show the version
 
