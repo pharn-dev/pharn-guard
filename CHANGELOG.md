@@ -69,6 +69,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The prompt-injection scan reads the instruction folders of Factory Droid, JetBrains AI Assistant, Kilo Code, OpenHands
   and Tabnine (`docs/checks/prompt-injection.md` lists them, each with its source in `agentDirs.ts`). A change to one can
   now give a finding it did not give before.
+- Docs: `docs/PRECISION.md` measures SC02 and SC03 (CORE-478) on the 24 newest feature pull requests of this repository, with
+  task contracts written by hand (`fixtures/spec-corpus/`, `scripts/spec-corpus-run.mjs`). Pull requests with a false signal:
+  SC02 4 of 24 (16.7 %), SC03 9 of 24 (37.5 %), each because the contract did not fit the work, none because the check compared
+  wrongly. Both stay at `warn`; a run over pull requests that a tool published with real contracts is still owed before either
+  may ship at `block`. Every finding is reviewed in `docs/precision/core-478/`.
 
 ### Changed
 
