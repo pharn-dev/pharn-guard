@@ -95,7 +95,7 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   missing, over 1 MiB or not a valid policy exits `2`. `--no-policy` applies none and is the same as no flag; giving
   both exits `2`. When the change edits the file, the CLI also reads it at the base commit and applies the stricter of
   the two copies, key by key ([Changing a `file:` policy](policy.md#org-policy)). The CLI never fetches a policy.
-- `--agent-pr` declares the change an agent pull request so rules P11, P13 and P14 can run under a policy. It only
+- `--agent-pr` declares the change an agent pull request so rules P11, P13, P14 and, with `--task-contract`, P16 can run under a policy. It only
   adds findings. The evidence is a declaration by the caller, as fixed words in the report. Without the flag the CLI
   still gathers no pull request facts. The Action has no equivalent input.
 - `--junit <file|glob>` is repeatable and reads JUnit XML relative to the current directory into the report's `flaky`
@@ -129,6 +129,7 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   the CLI. The report's `spec` then says `file` and the task id. With `--junit`, every test a criterion names has to be in the results and
   have passed (SC02), and the changed paths are compared with its path lists (SC03); both warn, also under a policy file that says `block`. An empty path
   exits `2`; a file that cannot be used, or that only names a task on pharn.dev (the CLI makes no network call), is a warning,
-  not an exit `2`. The CLI never looks for a contract by itself.
+  not an exit `2`. With `--agent-pr`, a policy file that sets [P16](policy.md#p16-an-agent-pr-must-carry-a-task-contract) makes such a file a
+  violation, which exits `1` at `block`; with no `--task-contract` one note says that P16 was not judged. The CLI never looks for a contract by itself.
 - `--format json` prints only the report to stdout, for agents and scripts.
 - Exit codes: `0` pass or warn, `1` fail, `2` usage or runtime error.

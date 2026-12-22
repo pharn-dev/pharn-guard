@@ -143,12 +143,12 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
 - `packages/core/src/acceptLabel.ts` and `packages/action/src/accept-label.ts`: who can accept test-integrity blocks
   with the label.
 - `packages/action/src/agent-pr.ts`: which pull requests count as agent PRs for the agent policy rules.
-- `packages/core/src/policy/**`: the org policy, its rules (P01 to P15), their severities, and how a policy is
+- `packages/core/src/policy/**`: the org policy, its rules (P01 to P16), their severities, and how a policy is
   validated and merged over the settings. The generated files in `rules/p14.ts` are also the ones SC03
   leaves out of its `outside-allowed` findings, never out of its `protected` ones.
 - `packages/core/src/spec/tests.ts`, `packages/core/src/spec/scope.ts`, `packages/core/src/spec/policy.ts` and
   `packages/core/src/spec/report.ts`: when a test proves a criterion of the task contract (SC02), which changed paths are outside
-  its scope (SC03), whose contract a `block` binds, and what fails closed.
+  its scope (SC03), whose contract a `block` binds, what fails closed, and when an org policy turns the read of a contract on.
 - `packages/core/src/spec/approval.ts` and `packages/action/src/task-contract.ts`: when a reviewer's approval of a contract stands.
 - `packages/core/src/codeowners.ts`: the CODEOWNERS reader rule P13 compares with; the upload uses it too.
 - Any change elsewhere that lowers a level: a `block` finding or an `error` message that becomes a warning, a note or

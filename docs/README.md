@@ -26,7 +26,7 @@ The [README](../README.md) gets you to a working check. These pages are the refe
 - [Flaky tests and JUnit results](checks/flaky-tests.md).
 - [Dependency safety](checks/dependencies.md): D01 to D05.
 - [Task contract](checks/spec.md): what a pull request was asked to do, read from its description or pharn.dev, whether the tests its criteria name ran and passed (SC02), whether the change stayed inside its paths (SC03), and a reviewer's approval of it.
-- [Org policy](policy.md): P01 to P15 and policy mode.
+- [Org policy](policy.md): P01 to P16 and policy mode.
 - [Upload to pharn.dev](upload.md).
 - [The fix task](fix-task.md): `schema/fix-task.v1.json`, the one task for a fix run, from an incident or a finding.
 
