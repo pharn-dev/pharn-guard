@@ -78,8 +78,9 @@ the cheap, mechanical questions should be answered before a person opens the PR:
 - Does the repo tell agents how to work in it at all, and where?
 - Can a script or another agent read the answer without parsing prose?
 
-Pharn Guard answers those on every PR, with numbers and stable message codes rather than judgment. It
-is a floor, not a verdict on quality: it says what was measured and, just as plainly, what was not
+Pharn Guard answers those on every PR, with numbers and stable message codes rather than judgment, and with
+no model: a model's review can stand beside the check, as [advice](what-it-proves.md#a-models-review-is-advice).
+It is a floor, not a verdict on quality: it says what was measured and, just as plainly, what was not
 ([What it proves](what-it-proves.md)).
 
 ## How it works

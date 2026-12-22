@@ -59,6 +59,25 @@ inclusive threshold (79.995% fails at 80); which known agent setup files are tra
   in an image or an encoding it does not decode, or one already in the repository passes it
   ([`docs/LIMITS.md`](LIMITS.md#prompt-injection-scan)).
 
+## A model's review is advice
+
+Pharn Guard decides with no model. The Action and the CLI call none, and every verdict comes from fixed rules. A model's
+review of a pull request is advice: it is never part of Pharn Guard's report, and it never changes the verdict or the exit
+code. Pharn Guard never makes it a required check, and no input, `.pharn/ci.yml` key or org policy setting does.
+
+- **Your own reviewer runs beside the check.** CodeRabbit or any other reviewer posts its own comments, and a person weighs
+  them. Pharn Guard needs no setting for it and takes nothing from its comments, reviews or checks.
+- **What GitHub requires before a merge is your repository's setting.** You can require another reviewer's check or
+  approval, and a model can then hold back a merge. That is the reviewer's result, not Pharn Guard's.
+- **What a reviewer changes is part of the pull request.** A suggestion you commit is measured like any other change, and a
+  commit by a bot or a known agent can make the pull request an [agent PR](output.md#agent-prs). A
+  [task contract](checks/spec.md) in the description is read as it stands, whoever edited it.
+- **A person's sign-off does change the outcome.** A reviewer who is not the author can lower test-integrity blocks with the
+  [accept label](action.md#accept-label), or [approve a task contract](checks/spec.md#a-reviewers-approval) so that an org
+  policy's `block` applies to it. A bot's label counts for neither. Pharn Guard sees an account, not who is behind it: a
+  model that works through a person's account counts as that person
+  ([`docs/LIMITS.md`](LIMITS.md#what-the-accept-label-misses)).
+
 ## Policy mode: agent instruction files
 
 Under an org policy with P07 in effect (`policy: auto`, `required` or `file:<path>`, and the CLI's `--policy-file`),
