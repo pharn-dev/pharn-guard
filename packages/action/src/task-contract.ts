@@ -1,16 +1,21 @@
 /**
- * The task contract of a pull request (the `spec` input, or an org policy that sets SC02; CORE-473, CORE-475): the one
- * block of the pull request description, and pharn.dev's own contract for the task id that block names, which wins over
- * the block. Read before the check runs. The request sends the OIDC token, the repository name and the task id, and
- * nothing else of the block.
+ * The task contract of a pull request (the `spec` input, or an org policy that sets SC02 or SC03; CORE-473, CORE-475,
+ * CORE-476): the one block of the pull request description, pharn.dev's own contract for the task id that block names,
+ * which wins over the block, and a reviewer's approval of the block. Read before the check runs. The request to pharn.dev
+ * sends the OIDC token, the repository name and the task id, and nothing else of the block.
  */
 import {
+  type ContractApproval,
+  type DescriptionContract,
+  decideContractApproval,
+  needsDescriptionHistory,
   parseTaskContract,
   readDescriptionContract,
   type TaskContract,
   type TaskContractAppAnswer,
   type TaskContractInput,
 } from "@pharn-guard/core";
+import { readEvents } from "./accept-label.js";
 import { type AppClientDeps, appRequest, oidcOffered, requestAppToken } from "./app-client.js";
 import { JSON_CONTENT_TYPE, REPOSITORY } from "./policy-fetch.js";
 import type { PolicyChoice } from "./policy-input.js";
@@ -61,10 +66,42 @@ async function readDescription(deps: Pick<ActionDeps, "api">, pullNumber: number
   }
 }
 
+/** Fixed words for the log, which never names the reviewer. */
+const APPROVAL_LINE: Readonly<Record<ContractApproval["state"], string>> = {
+  stands: "a reviewer's approval of the task contract stands",
+  "not-counted": "the label that approves a task contract does not count: no reviewer's approval stands",
+  unusable: "a reviewer's approval of the task contract cannot be used",
+};
+
+/**
+ * The approval of the description's contract, from the pull request's labeling events and, only when a user ever used the
+ * label, the description's history. Undefined when none was given. A request that fails is `unreadable`, never silence.
+ * Not read from the pull request's labels: the accept label later has to see the labels of its own moment.
+ */
+async function readApproval(
+  deps: Pick<ActionDeps, "api" | "info">,
+  pullNumber: number,
+  block: DescriptionContract,
+): Promise<ContractApproval | undefined> {
+  const events = await readEvents(deps, pullNumber);
+  let history: unknown;
+  if (needsDescriptionHistory(events)) {
+    try {
+      history = await deps.api.getDescriptionHistory?.(pullNumber);
+    } catch {
+      history = undefined;
+    }
+  }
+  const approval = decideContractApproval({ events, history, block });
+  if (approval !== undefined) deps.info(`pharn-guard: ${APPROVAL_LINE[approval.state]}`);
+  return approval;
+}
+
 /**
  * The task contract of the run's pull request, or why there is none. `pullNumber` is undefined for a run that is not for
- * a pull request, which reads nothing. Never rejects for anything the description or pharn.dev holds. The log gets fixed
- * words, the source and the task id.
+ * a pull request, which reads nothing. The approval is read whenever the description was, also when it holds no block or
+ * pharn.dev's contract is used: swapping or deleting an approved contract must not pass in silence. Never rejects for
+ * anything the description, GitHub or pharn.dev holds. The log gets fixed words, the source and the task id.
  */
 export async function obtainTaskContract(
   deps: ActionDeps,
@@ -73,12 +110,23 @@ export async function obtainTaskContract(
   if (options.pullNumber === undefined) return { source: "none", reason: "no-pull-request" };
   const description = await readDescription(deps, options.pullNumber);
   if (description === undefined) return { source: "none", reason: "description-unreadable" };
-  const read = readDescriptionContract(description);
-  if (read.kind === "none") return { source: "none", reason: "no-block" };
-  if (read.kind === "unusable") {
-    return { source: "none", reason: "unusable", from: "description", problem: read.problem };
+  const block = readDescriptionContract(description);
+  const approval = await readApproval(deps, options.pullNumber, block);
+  const contract = await contractOf(deps, options, block);
+  return approval === undefined ? contract : { ...contract, approval };
+}
+
+/** The contract the run uses for what the description holds, asking pharn.dev when the policy input allows it. */
+async function contractOf(
+  deps: ActionDeps,
+  options: { policy: PolicyChoice["kind"]; origin: URL },
+  block: DescriptionContract,
+): Promise<TaskContractInput> {
+  if (block.kind === "none") return { source: "none", reason: "no-block" };
+  if (block.kind === "unusable") {
+    return { source: "none", reason: "unusable", from: "description", problem: block.problem };
   }
-  const { document } = read;
+  const { document } = block;
   const taskId = document.form === "whole" ? document.contract.taskId : document.taskId;
   const repository = deps.context.payload.repository?.full_name;
   const answer: Answer =

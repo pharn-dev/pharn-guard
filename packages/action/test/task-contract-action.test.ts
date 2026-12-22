@@ -25,7 +25,11 @@ const context = (extra: Partial<ActionContext> = {}): ActionContext => ({
 });
 
 type Json = Record<string, unknown>;
-const whole = (): Json => JSON.parse(fixture("task-contract/valid/whole.json"));
+/** The fixture with allowed paths that cover the harness's diff (CORE-476), so SC03 has no finding unless a test wants one. */
+const whole = (): Json => ({
+  ...JSON.parse(fixture("task-contract/valid/whole.json")),
+  allowed_paths: ["src/**", "README.md"],
+});
 const reference = (id = "tsk_8f2c1a"): Json => ({ schema: "task-contract.v1", task: { id } });
 const block = (document: unknown) => `\`\`\`pharn-task-contract\n${JSON.stringify(document, null, 2)}\n\`\`\`\n`;
 const answer = (status: number, body?: unknown, type = "application/json") =>
@@ -60,6 +64,8 @@ async function action(setup: Setup) {
     reads.push(path);
     return readFile(path);
   };
+  // CORE-476: a run that reads the description reads the labeling events too; nobody approved anything here.
+  h.deps.api.listIssueEvents = async () => ({ events: [], hasNext: false });
   if ("body" in setup) {
     h.deps.api.getPullRequestBody = async (n) => {
       bodyReads.push(n);
@@ -98,6 +104,8 @@ async function action(setup: Setup) {
 
 /** These runs set no junit-paths; SC02 with results is spec-sc02-action.test.ts. */
 const NO_JUNIT = { checked: false, reason: "no-junit" };
+/** The harness's diff touches six paths, both paths of its rename counted. */
+const IN_SCOPE = { checked: true, paths: 6, outside: 0, protected: 0 };
 const COUNTS = { criteria: 1, tests: 1, allowedPaths: 2, protectedPaths: 1 };
 
 describe("action: spec is off", { timeout: 60_000 }, () => {
@@ -139,6 +147,7 @@ describe("action: the contract of the description", { timeout: 60_000 }, () => {
       app: "unknown",
       counts: COUNTS,
       testResults: NO_JUNIT,
+      scope: IN_SCOPE,
       signals: [],
     });
     expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
@@ -230,6 +239,7 @@ describe("action: the contract of pharn.dev", { timeout: 60_000 }, () => {
       app: "found",
       counts: COUNTS,
       testResults: NO_JUNIT,
+      scope: IN_SCOPE,
       signals: [],
     });
     expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
@@ -247,8 +257,10 @@ describe("action: the contract of pharn.dev", { timeout: 60_000 }, () => {
       app: "found",
       counts: { criteria: 0, tests: 0, allowedPaths: 1, protectedPaths: 0 },
       testResults: { checked: false, reason: "no-tests" },
-      signals: [],
+      scope: { checked: true, paths: 6, outside: 6, protected: 0 },
+      signals: expect.any(Array),
     });
+    expect(spec?.signals).toHaveLength(6);
     // The request holds the repository and the id, and nothing else of the block.
     const [request] = contractRequests;
     expect(request?.url).toBe(`${ROUTE}?repo=acme%2Fwidgets&task=CORE-1234`);
@@ -312,6 +324,7 @@ describe("action: which runs read a contract, and from where", { timeout: 60_000
     const asked: number[] = [];
     h.deps.api.getPullRequest = async () => ({ baseSha: "a".repeat(40), headSha: "b".repeat(40) });
     h.deps.api.listTree = async () => ({ paths: ["AGENTS.md"], truncated: false });
+    h.deps.api.listIssueEvents = async () => ({ events: [], hasNext: false });
     h.deps.api.getPullRequestBody = async (n) => {
       asked.push(n);
       return block(whole());

@@ -120,10 +120,17 @@ export interface GitHubApi {
   getPullRequestSignoff(pullNumber: number): Promise<{ author: unknown; labels: unknown; commits: unknown }>;
   /**
    * Read-only: a pull request's description as GitHub returned it (null when empty). Untrusted, and written by the pull
-   * request's author: only the task contract reads it, and only with the `spec` input on. Optional in the type only, like
-   * `removeLabel`: without it the description counts as unreadable.
+   * request's author: only the task contract reads it, with the `spec` input on or a policy that asks for it. Optional in
+   * the type only, like `removeLabel`: without it the description counts as unreadable.
    */
   getPullRequestBody?(pullNumber: number): Promise<unknown>;
+  /**
+   * Read-only, GraphQL: the pull request's author, its description and the earlier versions GitHub kept, as GitHub
+   * returned them. Untrusted: `decideContractApproval` checks their shape. Only asked when a user ever applied or removed
+   * the label that approves a task contract. The versions are held in memory only. Optional in the type only: without it
+   * such an approval counts as unreadable.
+   */
+  getDescriptionHistory?(pullNumber: number): Promise<unknown>;
   /**
    * Read-only: one page (100 commits, oldest first) of a pull request's commits, and whether another page follows.
    * Untrusted: the agent PR detection checks their shape and reads only logins and commit messages, in memory.
@@ -131,7 +138,8 @@ export interface GitHubApi {
   listPullRequestCommits(pullNumber: number, page: number): Promise<{ commits: unknown; hasNext: boolean }>;
   /**
    * Read-only: one page (100 events, oldest first) of a pull request's issue events, and whether another page
-   * follows. Untrusted: the accept label code checks their shape. Only called after the pull request carries the label.
+   * follows. Untrusted: the accept label code and `decideContractApproval` check their shape. Called after the pull
+   * request carries the accept label, and for a run that reads a task contract.
    */
   listIssueEvents(issueNumber: number, page: number): Promise<{ events: unknown; hasNext: boolean }>;
   /**
@@ -535,7 +543,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   // push or merge_group): the task contract, the incidents and the accept label are read for no other.
   const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
   // The task contract, from the description and pharn.dev; never a file of the repository. Read with `spec: on`, or when
-  // the org policy asks for SC02: a pull request can edit the workflow, so the input cannot switch the policy's check off.
+  // the org policy asks for SC02 or SC03: a pull request can edit the workflow, so the input cannot switch a policy's check off.
   const taskContract =
     readSpec || policyReadsContract(appliedPolicy)
       ? await obtainTaskContract(deps, {
@@ -614,7 +622,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   if (parserFailure !== undefined) throw new Error(parserFailure);
   // The accept label is the Action's alone: check() and the CLI never see it.
   // An app policy's accept label replaces the input's when it passes the same check; otherwise the input's applies,
-  // with one fixed warning that never names the value.
+  // with one fixed warning that never names the value. The label that approves a task contract never passes it: the rest
+  // of the policy still holds.
   let label = acceptLabel.label;
   if (application?.acceptLabel !== undefined) {
     const fromPolicy = validateAcceptLabel(application.acceptLabel);

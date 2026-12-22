@@ -108,7 +108,7 @@ function loginOf(user: unknown): string | undefined {
  * All issue events of the pull request, oldest first, read in pages of 100. Undefined when a request rejects, a page is
  * not a list, or the list does not end within MAX_EVENT_PAGES pages.
  */
-async function readEvents(deps: Reads, pullNumber: number): Promise<unknown[] | undefined> {
+export async function readEvents(deps: Pick<ActionDeps, "api">, pullNumber: number): Promise<unknown[] | undefined> {
   const events: unknown[] = [];
   try {
     for (let page = 1; page <= MAX_EVENT_PAGES; page++) {
