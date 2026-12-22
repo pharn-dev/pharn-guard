@@ -437,6 +437,7 @@ export type MessageCode =
   | "POLICY_P07"
   | "POLICY_P13"
   | "POLICY_P14"
+  | "POLICY_P16"
   | "TESTS_NOT_EXERCISING_CHANGES"
   | "SETUP_STALE_SI01"
   | "SETUP_STALE_SI02"

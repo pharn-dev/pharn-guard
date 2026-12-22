@@ -60,6 +60,7 @@ export type FixSignalId =
   | "P13"
   | "P14"
   | "P15"
+  | "P16"
   | "SI01"
   | "SI02"
   | "SI03"
@@ -125,6 +126,10 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   P15: {
     kind: "add-test",
     hint: "Add or change a test file that imports the changed source file directly and asserts on what the fix changes, so it fails on the code before the fix.",
+  },
+  P16: {
+    kind: "request-review",
+    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md).",
   },
   SI01: {
     kind: "none",
@@ -338,6 +343,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   POLICY_P13: S.P13,
   POLICY_P14: S.P14,
   POLICY_P15: S.P15,
+  POLICY_P16: S.P16,
   TESTS_NOT_EXERCISING_CHANGES: {
     kind: "add-test",
     hint: "Add or change tests that import and assert on the changed source files.",

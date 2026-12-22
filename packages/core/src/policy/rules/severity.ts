@@ -82,10 +82,11 @@ export function resolveOptInSeverity(
 
 /**
  * The severity of a rule that has a second, feature-specific setting next to `policy.rules.<id>` (P11 and its
- * `agents.protected_paths_mode`). `fallback` is the default of the finding's class. An app policy: with neither value
+ * `agents.protected_paths_mode`). `fallback` is the default of the finding's class, `off` for an opt-in rule (P16), whose
+ * severity is then null until a value raises it. An app policy: with neither value
  * set the fallback applies, with one set that value applies (`off` means no violation), with both set the stricter of
- * the two applies. A policy file can only raise: the result is the strictest of the fallback and every set value and is
- * never null; a feature value below the fallback is recorded in `ignored`, and a `policy.rules` value below it is
+ * the two applies. A policy file can only raise: the result is the strictest of the fallback and every set value, null
+ * only when that is `off`; a feature value below the fallback is recorded in `ignored`, and a `policy.rules` value below it is
  * reported as `lowered`. Without a policy document the fallback applies and nothing is recorded. `feature` reads the
  * setting from a document; with `policy.copies` the severity reads the united document and the records read the head
  * copy (a feature value below the fallback) and both copies (`lowered`, as `resolveSeverity`).
@@ -96,13 +97,13 @@ export function resolveKeyedSeverity(
   keyed: {
     feature: (document: PolicyDocument) => PolicySeverity | undefined;
     featureSetting: string;
-    fallback: PolicyViolationSeverity;
+    fallback: PolicySeverity;
   },
 ): { severity: PolicyViolationSeverity | null; ignored: IgnoredSetting[]; lowered: boolean } {
   const { feature, featureSetting, fallback } = keyed;
   const rules = policy.document?.policy?.rules;
   const ruleValue = rules !== undefined && Object.hasOwn(rules, id) ? rules[id] : undefined;
-  const none = { severity: fallback, ignored: [] as IgnoredSetting[], lowered: false };
+  const none = { severity: fallback === "off" ? null : fallback, ignored: [] as IgnoredSetting[], lowered: false };
   if (policy.document === null || policy.document === undefined) return none;
   // The feature value that applies is the document's (united with the merge-base copy for a `file:` policy that has one);
   // the one a record is made from is the head copy's.
@@ -119,15 +120,15 @@ export function resolveKeyedSeverity(
     return { severity: strict === "off" ? null : (strict as PolicyViolationSeverity), ignored: [], lowered: false };
   }
   if (policy.source === "file") {
-    let severity: PolicyViolationSeverity = fallback;
+    let severity: PolicySeverity = fallback;
     for (const value of [featureValue, ruleValue]) {
-      if (value !== undefined && RANK[value] > RANK[severity]) severity = value as PolicyViolationSeverity;
+      if (value !== undefined && RANK[value] > RANK[severity]) severity = value;
     }
     const ignored: IgnoredSetting[] =
       headFeatureValue !== undefined && RANK[headFeatureValue] < RANK[fallback]
         ? [{ setting: featureSetting, reason: "looser" }]
         : [];
-    return { severity, ignored, lowered: ruleValue !== undefined && ruleLowered(policy, id, fallback) };
+    return { severity: severity === "off" ? null : severity, ignored, lowered: ruleValue !== undefined && ruleLowered(policy, id, fallback) };
   }
   return none;
 }
