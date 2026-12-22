@@ -679,14 +679,19 @@ function listedSpecSignals(report: Report, maxRows: number): ReportSpecSignal[] 
 function specTestLines(report: Report, maxRows: number): string[] {
   const results: unknown = report.spec?.testResults;
   if (typeof results !== "object" || results === null) return [];
-  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, limitedBySource } =
+  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles, limitedBySource } =
     results as ReportSpecTestResults;
   const label = acceptLabelOf(report);
   const failing = count(notPassed);
   const total = count(passed) + failing;
   const lines: string[] = [];
   if (checked === true && failing === 0) {
-    lines.push(`✅ ${total === 1 ? "The test" : `All ${total} tests`} its criteria name ran and passed.`);
+    const tests = total === 1 ? "The test" : `All ${total} tests`;
+    lines.push(
+      incomplete === true
+        ? `${LEVEL_ICON.warn} ${tests} its criteria name passed in the JUnit results that were read.`
+        : `✅ ${tests} its criteria name ran and passed.`,
+    );
   } else if (checked === true) {
     lines.push(`${failing} of ${countOf(total, "test", "tests")} its criteria name did not run or did not pass:`, "");
     const listed = listedSpecSignals(report, maxRows);
@@ -712,8 +717,18 @@ function specTestLines(report: Report, maxRows: number): string[] {
       `${countOf(untested, "criterion names", "criteria name")} no test, so nothing is checked for ${untested === 1 ? "it" : "them"}.`,
     );
   }
-  if (incomplete === true && failing > 0) {
-    notes.push("Some JUnit results were not read, so a test that is not in them may have run.");
+  if (incomplete === true) {
+    notes.push(
+      failing > 0
+        ? "Some JUnit results were not read, so a missing test may have run."
+        : "Some JUnit results were not read, so another run of these tests may have failed.",
+    );
+  }
+  const committed = count(committedFiles);
+  if (committed > 0) {
+    notes.push(
+      `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so ${committed === 1 ? "its" : "their"} results do not count: this run may not have written them.`,
+    );
   }
   if (limitedBySource === true && (checked !== true || failing > 0)) {
     notes.push("The org policy sets SC02 to block, which applies only to a contract from pharn.dev.");

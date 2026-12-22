@@ -57671,12 +57671,26 @@ function specReport(input, tests2, settings2) {
       passed: tests2.passed,
       notPassed,
       ...notes,
-      ...tests2.incomplete ? { incomplete: true } : {}
+      ...tests2.incomplete ? { incomplete: true } : {},
+      ...tests2.committedFiles === 0 ? {} : { committedFiles: tests2.committedFiles }
     },
     signals,
     ...omitted > 0 ? { signalsOmitted: omitted } : {}
   };
-  if (notPassed === 0) return { spec: checkedSpec, messages: [] };
+  if (notPassed === 0) {
+    if (!tests2.incomplete) return { spec: checkedSpec, messages: [] };
+    const fails = severity2 === "block";
+    return {
+      spec: checkedSpec,
+      messages: [
+        {
+          level: fails ? "error" : "info",
+          code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
+          text: `The tests the task contract's criteria name passed in the JUnit results that were read, and some results were not read, so another run of them may have failed.${fails ? FAILS_CLOSED : ""}`
+        }
+      ]
+    };
+  }
   const total = tests2.passed + notPassed;
   const listed2 = RESULTS.filter((result) => tests2.notPassed[result] > 0).map((result) => `${tests2.notPassed[result]} ${result}`).join(", ");
   return {
@@ -57699,7 +57713,7 @@ function noContractGivenMessage() {
 }
 
 // ../core/src/spec/tests.ts
-function checkContractTests(contract, junit, quarantine) {
+function checkContractTests(contract, junit, quarantine, isCommitted = () => false) {
   const criteriaWithoutTests = contract.criteria.filter((criterion) => criterion.tests.length === 0).length;
   const named = new Set(contract.criteria.flatMap((criterion) => criterion.tests));
   if (named.size === 0) return { criteriaWithoutTests, checked: false, reason: "no-tests" };
@@ -57708,11 +57722,22 @@ function checkContractTests(contract, junit, quarantine) {
   const seen = /* @__PURE__ */ new Set();
   const failed2 = /* @__PURE__ */ new Set();
   const skipped = /* @__PURE__ */ new Set();
-  for (const { id, status } of junit.cases) {
-    if (!named.has(id)) continue;
-    seen.add(id);
-    if (status === "failed" || status === "error") failed2.add(id);
-    else if (status === "skipped") skipped.add(id);
+  let committedFiles = 0;
+  let next = 0;
+  for (const file of junit.files) {
+    const end = next + file.cases;
+    if (isCommitted(file.path)) {
+      committedFiles++;
+      next = end;
+      continue;
+    }
+    for (; next < end; next++) {
+      const { id, status } = junit.cases[next];
+      if (!named.has(id)) continue;
+      seen.add(id);
+      if (status === "failed" || status === "error") failed2.add(id);
+      else if (status === "skipped") skipped.add(id);
+    }
   }
   const quarantined = new Set((quarantine ?? []).filter((id) => named.has(id)));
   const resultOf = (id) => {
@@ -57741,6 +57766,7 @@ function checkContractTests(contract, junit, quarantine) {
     passed,
     notPassed,
     findings,
+    committedFiles,
     incomplete: junit.invalid.length > 0 || junit.dropped.length > 0 || junit.droppedCases > 0 || junit.walkLimit === true
   };
 }
@@ -58122,7 +58148,11 @@ function check(input) {
   const staleMessages = stale === null ? [] : staleInstructionMessages(stale.findings, stale.omitted);
   const quarantineOn = input.policy?.document?.flaky?.quarantine !== false;
   const quarantine = quarantineOn ? input.quarantine : void 0;
-  const contractTests = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : checkContractTests(input.taskContract.contract, input.junit, quarantine);
+  const contractTests = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : checkContractTests(input.taskContract.contract, input.junit, quarantine, (path) => {
+    const base2 = input.junitBaseDir ?? input.repoRoot;
+    const file = base2 === void 0 ? path : `${base2}/${path}`;
+    return trackedCoverageFile(file, input.repoRoot, input.repoFiles) !== null;
+  });
   const spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractTests, specSettings);
   const specMessages = spec2?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : void 0);
   const junit = input.junit === void 0 ? null : junitReport(input.junit, quarantine, spec2?.spec.testResults?.checked === true);
@@ -59733,6 +59763,7 @@ var JUNIT_MAX_TOTAL_BYTES = 26214400;
 var JUNIT_MAX_CASES = 2e4;
 function parseJunitSources(sources, options = {}) {
   const cases = [];
+  const files = [];
   const invalid = [];
   const dropped = [];
   let parsed = 0;
@@ -59758,11 +59789,13 @@ function parseJunitSources(sources, options = {}) {
     }
     parsed++;
     cases.push(...result.cases);
+    files.push({ path: file.path, cases: result.cases.length });
     droppedCases += result.dropped;
   });
   return {
     parsed,
     cases,
+    files,
     invalid: invalid.sort((a, b) => byCodeUnit(a.path, b.path)),
     dropped: dropped.sort(byCodeUnit),
     droppedCases,
@@ -60632,13 +60665,16 @@ function listedSpecSignals(report, maxRows) {
 function specTestLines(report, maxRows) {
   const results = report.spec?.testResults;
   if (typeof results !== "object" || results === null) return [];
-  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, limitedBySource } = results;
+  const { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles, limitedBySource } = results;
   const label = acceptLabelOf(report);
   const failing = count(notPassed);
   const total = count(passed) + failing;
   const lines = [];
   if (checked === true && failing === 0) {
-    lines.push(`\u2705 ${total === 1 ? "The test" : `All ${total} tests`} its criteria name ran and passed.`);
+    const tests2 = total === 1 ? "The test" : `All ${total} tests`;
+    lines.push(
+      incomplete === true ? `${LEVEL_ICON.warn} ${tests2} its criteria name passed in the JUnit results that were read.` : `\u2705 ${tests2} its criteria name ran and passed.`
+    );
   } else if (checked === true) {
     lines.push(`${failing} of ${countOf(total, "test", "tests")} its criteria name did not run or did not pass:`, "");
     const listed2 = listedSpecSignals(report, maxRows);
@@ -60664,8 +60700,16 @@ function specTestLines(report, maxRows) {
       `${countOf(untested, "criterion names", "criteria name")} no test, so nothing is checked for ${untested === 1 ? "it" : "them"}.`
     );
   }
-  if (incomplete === true && failing > 0) {
-    notes.push("Some JUnit results were not read, so a test that is not in them may have run.");
+  if (incomplete === true) {
+    notes.push(
+      failing > 0 ? "Some JUnit results were not read, so a missing test may have run." : "Some JUnit results were not read, so another run of these tests may have failed."
+    );
+  }
+  const committed = count(committedFiles);
+  if (committed > 0) {
+    notes.push(
+      `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so ${committed === 1 ? "its" : "their"} results do not count: this run may not have written them.`
+    );
   }
   if (limitedBySource === true && (checked !== true || failing > 0)) {
     notes.push("The org policy sets SC02 to block, which applies only to a contract from pharn.dev.");

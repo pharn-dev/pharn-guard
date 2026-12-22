@@ -165,11 +165,26 @@ export function specReport(
       notPassed,
       ...notes,
       ...(tests.incomplete ? { incomplete: true } : {}),
+      ...(tests.committedFiles === 0 ? {} : { committedFiles: tests.committedFiles }),
     },
     signals,
     ...(omitted > 0 ? { signalsOmitted: omitted } : {}),
   };
-  if (notPassed === 0) return { spec: checkedSpec, messages: [] };
+  if (notPassed === 0) {
+    if (!tests.incomplete) return { spec: checkedSpec, messages: [] };
+    // A test passed only when every case of its id did, and the results that were left out may hold another one.
+    const fails = severity === "block";
+    return {
+      spec: checkedSpec,
+      messages: [
+        {
+          level: fails ? "error" : "info",
+          code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
+          text: `The tests the task contract's criteria name passed in the JUnit results that were read, and some results were not read, so another run of them may have failed.${fails ? FAILS_CLOSED : ""}`,
+        },
+      ],
+    };
+  }
   const total = tests.passed + notPassed;
   const listed = RESULTS.filter((result) => tests.notPassed[result] > 0)
     .map((result) => `${tests.notPassed[result]} ${result}`)

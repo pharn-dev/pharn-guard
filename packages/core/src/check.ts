@@ -431,6 +431,8 @@ export interface CheckInput {
    * nothing and the report is the one it was.
    */
   junit?: JunitResults | undefined;
+  /** The absolute directory the paths of `junit` are relative to; absent means `repoRoot`. */
+  junitBaseDir?: string | undefined;
   /**
    * The test ids the org quarantines (the app's policy response, or the CLI's `--quarantine-file`). Applied to `junit`
    * unless the org policy sets `flaky.quarantine: false`. Absent quarantines nothing.
@@ -981,7 +983,11 @@ export function check(input: CheckInput): Report {
   const contractTests =
     input.taskContract === undefined || input.taskContract.source === "none"
       ? undefined
-      : checkContractTests(input.taskContract.contract, input.junit, quarantine);
+      : checkContractTests(input.taskContract.contract, input.junit, quarantine, (path) => {
+          const base = input.junitBaseDir ?? input.repoRoot;
+          const file = base === undefined ? path : `${base}/${path}`;
+          return trackedCoverageFile(file, input.repoRoot, input.repoFiles) !== null;
+        });
   const spec =
     input.taskContract === undefined ? undefined : specReport(input.taskContract, contractTests, specSettings);
   const specMessages = spec?.messages ?? (policyReadsContract(input.policy) ? [noContractGivenMessage()] : undefined);

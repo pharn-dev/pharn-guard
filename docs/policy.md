@@ -188,7 +188,7 @@ request itself.
 **SC02, the task contract's tests.** `spec.signals.SC02` sets the level of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria)
 (default `warn`), and any value but `off` makes the Action read the pull request's task contract whatever the workflow's `spec`
 input says. With an app policy the Action then asks pharn.dev for the task the description names. `block` binds only a
-contract from pharn.dev; there, missing JUnit results or a description that cannot be read fail the check too. For the
+contract from pharn.dev; there, missing or partly unread JUnit results or a description that cannot be read fail the check too. For the
 author's own contract it warns. A `file:` policy can raise the level and never lower it (`POLICY_OVERRIDE_IGNORED`). A version
 older than the key skips it in an app policy (`POLICY_KEYS_UNKNOWN`) and refuses a policy file that has it. The accept label never touches SC02.
 

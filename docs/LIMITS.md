@@ -3003,10 +3003,12 @@ that does not do:
   as well. The contract names tests by id only, so a named test can be rewritten under the same name; the
   [test-integrity](checks/test-integrity.md) signals look at that, SC02 does not.
 - **The JUnit file is written by the pull request's own test run,** like the coverage file. A pull request that writes the file
-  itself decides what passed.
+  itself decides what passed. Only a file the repository tracks is left out; a test step that copies a committed file to
+  another path, or prints one, is not seen.
 - **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
-  then nothing blocks, also when the org policy sets SC02 to `block`. The report says that no contract, or the author's own one,
-  was used.
+  then nothing blocks, also when the org policy sets SC02 to `block`. The same holds when pharn.dev does not answer the
+  request, and on an event other than `pull_request` and a `pr-number` run (a workflow changed to `on: push`, say). The report
+  says that no contract, or the author's own one, was used.
 - **Tests of another job are `missing`.** Only the JUnit files of this job's workspace are read. Bring the other job's files in as
   artifacts, or name only tests that run here.
 - **An id is compared as written.** A test that was renamed or moved is `missing` until the contract changes, and an id differs

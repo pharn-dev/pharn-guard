@@ -7,6 +7,7 @@ import { validatePolicyResponse } from "../src/policy/response.js";
 import type { PolicyDocument, PolicySeverity } from "../src/policy/types.js";
 import { validatePolicy } from "../src/policy/validate.js";
 import { policyReadsContract } from "../src/spec/policy.js";
+import { buildUploadBundle } from "../src/upload/bundle.js";
 import { input, junitFile, policyOf, type Source, sc02, specCodes, specText } from "./sc02.js";
 import { expectValidReport } from "./schema.js";
 import { check } from "./text-coverage.js";
@@ -77,6 +78,16 @@ describe("block, and a run that cannot tell", () => {
     expect(accepted.verdict).toBe("fail");
   });
 
+  it("a pass in results that were not all read is no proof: a dropped case may be the failed one", () => {
+    const run = (source: Source, criteria = PASSES) =>
+      under(policyOf("block"), source, criteria, [...outcomes, { path: "b.xml", text: "<broken" }]);
+    expect(specCodes(run("app"))).toEqual([["error", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
+    expect(run("app").verdict).toBe("fail");
+    expect(specCodes(run("description"))).toEqual([["info", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
+    // A test that failed in the rest is still the finding.
+    expect(specCodes(run("app", FAILS))).toEqual([["error", "TASK_CONTRACT_SC02"]]);
+  });
+
   it("a contract of pharn.dev without tests stays a note", () => {
     const report = under(policyOf("block"), "app", { AC1: [] });
     expect(specCodes(report)).toEqual([["info", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
@@ -100,6 +111,17 @@ describe("block, and a run that cannot tell", () => {
     expect(run(policyOf("warn", "file"))).not.toHaveProperty("spec");
     expect(specCodes(run(policyOf("off")))).toEqual([]);
     expect(specCodes(run(policyOf(undefined)))).toEqual([]);
+  });
+});
+
+describe("the uploaded copy", () => {
+  it("keeps the schema when an id looks like a secret and is redacted", () => {
+    const key = ["AKIA", "Q7RZ5TNW2VXKJ4LM"].join("");
+    const long = `${"t".repeat(440)} token=${"Zx81".repeat(3)} token=${"Yw92".repeat(3)}`;
+    const report = sc02({ [key]: [long] }, outcomes);
+    const { reportJson } = buildUploadBundle(report, {} as Parameters<typeof buildUploadBundle>[1]);
+    expect(reportJson).not.toContain(key);
+    expectValidReport(JSON.parse(reportJson));
   });
 });
 

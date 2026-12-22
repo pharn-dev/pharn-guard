@@ -10,7 +10,7 @@ diff in this version. It is off by default.
 - **Action:** `spec: on` in the workflow. `.pharn/ci.yml` has no key for it, so a pull request cannot turn it on or off
   there.
 - **CLI:** `pharn-guard check --task-contract <path>` names a file that holds the contract's JSON.
-- **Org policy:** any `spec.signals.SC02` but `off` makes the Action read the contract whatever `spec` says, because a pull
+- **Org policy:** `spec.signals.SC02` at any level but `off` makes the Action read the contract whatever `spec` says, because a pull
   request can edit the workflow.
 
 ```yaml
@@ -66,9 +66,13 @@ your own test run. Each test that does not hold gives one SC02 finding with the 
 | `skipped` | It was skipped |
 | `quarantined` | It is on the org's quarantine list, so its result proves nothing, a pass included |
 
-**Not checked is said, never silent.** Without JUnit paths, without one usable JUnit file, or when no criterion names a test,
+**Not checked is said, never silent.** When results were left out (a refused file, a cap) and no named test failed in the rest,
+the same note says that a pass is not certain. Without JUnit paths, without one usable JUnit file, or when no criterion names a test,
 one `TASK_CONTRACT_TESTS_NOT_CHECKED` note says why. A criterion that names no test beside others that do is counted in the
 comment.
+
+**A committed JUnit file does not count.** The results have to come from this run, so a file the repository tracks is left out
+of SC02 (the Flaky section still shows it) and the comment says so. Write the JUnit file to a path git ignores.
 
 **The level.** SC02 warns by default. The [org policy](../policy.md) sets it, and nothing else does:
 
@@ -78,11 +82,12 @@ comment.
 
 | Contract from | `block` in the policy |
 | ------------- | --------------------- |
-| `app` | Fails the check. So does a run without usable JUnit results, because a pull request can take them out of the workflow |
+| `app` | Fails the check. When a criterion names a test, so does a run without usable JUnit results, or with some that were not read: a pull request can take them out of the workflow |
 | `description`, `file` | Warns: the contract is the author's or the caller's own statement. The report says that the block was not applied |
 
 Under an app policy's `block` a description that cannot be read fails the check too, because a pull request can take that
-permission away. An app policy may also set `info` or `off`. A `file:` policy can only raise the level, and pharn.dev is not
+permission away. When pharn.dev gives no usable answer to the request, though, or does not know the id, no contract of the app is
+in use and the run only warns; an outage of pharn.dev does not fail your pull requests. An app policy may also set `info` or `off`. A `file:` policy can only raise the level, and pharn.dev is not
 asked under one, so there SC02 always warns. The accept label does not lift SC02.
 
 ## The block

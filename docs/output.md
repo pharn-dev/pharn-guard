@@ -116,7 +116,7 @@ one tool and does not refuse a name it knew before.
 | `TASK_CONTRACT_UNUSABLE` | The [task contract](checks/spec.md) block of the pull request description, or the CLI's `--task-contract` file, cannot be used, and the text says why in fixed words: more than one block or a fence that looks like it, text above it that may hide it, a place in a list or a quote, a fence never closed, an escaped or invisible character, over 32 KiB, not JSON, a key given twice, a rule of the schema broken (with the position of the field), or a file that is missing, no regular file or unreadable. No contract is in use (`warn`) |
 | `TASK_CONTRACT_UNAVAILABLE` | A task contract was asked for and could not be had: the pull request description could not be read, or it names only the id of a task and pharn.dev has no contract for it in this repository, was not asked or gave no usable answer, or the CLI's file holds only an id (`warn`; an unreadable description is an `error` when the app's policy sets SC02 to `block`) |
 | `TASK_CONTRACT_SC02` | [SC02](checks/spec.md#sc02-the-tests-of-the-criteria): tests that the criteria of the task contract name did not run or did not pass (`warn`, or the level the org policy sets; `error` only for a contract from pharn.dev). The text gives the counts per result, never an id; the findings are in `spec.signals` |
-| `TASK_CONTRACT_TESTS_NOT_CHECKED` | The tests the task contract's criteria name were not looked up: no JUnit paths, no usable JUnit file, no criterion that names a test, or, in the CLI, an org policy that asks for SC02 and no contract (`info`; `error` without JUnit results when the policy sets SC02 to `block` and the contract is from pharn.dev) |
+| `TASK_CONTRACT_TESTS_NOT_CHECKED` | The tests the task contract's criteria name were not looked up: no JUnit paths, no usable JUnit file, no criterion that names a test, some results that were not read while no named test failed in the rest, or, in the CLI, an org policy that asks for SC02 and no contract (`info`; `error` without JUnit results, or with some unread, when the policy sets SC02 to `block` and the contract is from pharn.dev) |
 
 **`TEST_INTEGRITY_TI09` in detail.** TI09: the change loosens a test-runner setting so that fewer tests run, a weaker run
 passes or the coverage gate drops: a lowered or removed coverage threshold, a narrowed test list or widened exclusion,
@@ -461,7 +461,8 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, or th
 - `testResults`, only with a contract in use, is the outcome of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria).
   `checked` says whether the tests were looked up in the JUnit results. With `false`, `reason` is `no-junit`, `no-results`,
   `no-tests` or `policy-off`. With `true`, `passed` and `notPassed` count distinct test ids. Present only when they apply:
-  `criteriaWithoutTests` (a count), `incomplete` (`true`: a JUnit file or case was refused or left out) and `limitedBySource`
+  `criteriaWithoutTests` (a count), `incomplete` (`true`: a JUnit file or case was refused or left out), `committedFiles` (how many JUnit files did not count because the
+  repository holds them) and `limitedBySource`
   (`true`: the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev).
 - `signals`: the findings, at most 200, each with `id` (`SC02`), `severity`, `criterion`, `test`, `result` (`missing`, `failed`,
   `skipped` or `quarantined`) and `fix`. `signalsOmitted` counts what the cap left out.

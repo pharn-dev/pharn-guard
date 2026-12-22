@@ -28,6 +28,8 @@ export interface JunitResults {
   parsed: number;
   /** The test cases of the parsed files, in file order then document order, at most 20,000. */
   cases: JunitCase[];
+  /** The parsed files in the order of `cases`, each with how many of them it gave. */
+  files: Array<{ path: string; cases: number }>;
   /** The files that were read and refused, with the reason, sorted by path. */
   invalid: Array<{ path: string; reason: JunitInvalidReason }>;
   /** The files left out by the caps, sorted by path. */
@@ -48,6 +50,7 @@ export interface JunitResults {
  */
 export function parseJunitSources(sources: JunitSources, options: JunitParseOptions = {}): JunitResults {
   const cases: JunitCase[] = [];
+  const files: JunitResults["files"] = [];
   const invalid: JunitResults["invalid"] = [];
   const dropped: string[] = [];
   let parsed = 0;
@@ -73,11 +76,13 @@ export function parseJunitSources(sources: JunitSources, options: JunitParseOpti
     }
     parsed++;
     cases.push(...result.cases);
+    files.push({ path: file.path, cases: result.cases.length });
     droppedCases += result.dropped;
   });
   return {
     parsed,
     cases,
+    files,
     invalid: invalid.sort((a, b) => byCodeUnit(a.path, b.path)),
     dropped: dropped.sort(byCodeUnit),
     droppedCases,

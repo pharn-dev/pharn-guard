@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { junitTestId } from "../src/junit/testId.js";
 import { found, junitFile, junitText, policyOf, sc02, specCodes, specText } from "./sc02.js";
+import { validateReport } from "./schema.js";
 import type { check } from "./text-coverage.js";
 
 // CORE-475 (SC02): every test a criterion of the task contract names is in the run's JUnit results and passed. The level
@@ -91,6 +92,40 @@ describe("the result of a named test", () => {
   });
 });
 
+describe("a JUnit file the repository tracks", () => {
+  const run = (repoFiles: string[], extra: object = {}, files = outcomes) =>
+    sc02({ AC1: [id("passes")] }, files, { source: "app", extra: { repoFiles, policy: policyOf("block"), ...extra } });
+
+  it("does not count: a pull request cannot bring its results along", () => {
+    const report = run(["AGENTS.md", "outcomes.xml"]);
+    expect(found(report)).toEqual([`AC1 ${id("passes")} missing`]);
+    expect(report.spec?.testResults).toEqual({ checked: true, passed: 0, notPassed: 1, committedFiles: 1 });
+    expect(report.verdict).toBe("fail");
+    // The Flaky section still shows what the file holds.
+    expect(report.flaky?.testCount).toBe(7);
+    expect(run(["AGENTS.md", "other/outcomes.xml"]).verdict).not.toBe("fail");
+  });
+
+  it("is told apart from the file beside it that this run wrote", () => {
+    const passed = `<testcase classname="test/auth.test.ts" name="passes"/>`;
+    const failed = `<testcase classname="test/auth.test.ts" name="passes"><failure/></testcase>`;
+    const files = (first: string, second: string) => [
+      junitText(suite(first), "a.xml"),
+      junitText(suite(second), "b.xml"),
+    ];
+    expect(found(run(["a.xml"], {}, files(failed, passed)))).toEqual([]);
+    expect(found(run(["b.xml"], {}, files(passed, failed)))).toEqual([]);
+    expect(found(run(["a.xml"], {}, files(passed, failed)))).toEqual([`AC1 ${id("passes")} failed`]);
+  });
+
+  it("is found from the directory the paths are relative to", () => {
+    const where = { repoRoot: "/repo", junitBaseDir: "/repo/sub" };
+    expect(found(run(["sub/outcomes.xml"], where))).toHaveLength(1);
+    expect(found(run(["outcomes.xml"], where))).toEqual([]);
+    expect(found(run(["outcomes.xml"], { repoRoot: "/repo" }))).toHaveLength(1);
+  });
+});
+
 describe("what was not checked", () => {
   it.each([
     ["no-junit", undefined, "no JUnit paths were given (`junit-paths`, or `--junit` in the CLI)"],
@@ -126,6 +161,15 @@ describe("what was not checked", () => {
 });
 
 describe("the rest of the report", () => {
+  it("the schema asks for the ids and the result of a finding", () => {
+    const report = sc02({ AC1: [id("fails")] }, outcomes);
+    const [signal] = report.spec?.signals ?? [];
+    for (const key of ["criterion", "test", "result"]) {
+      const cut = Object.fromEntries(Object.entries(signal ?? {}).filter(([name]) => name !== key));
+      expect(validateReport({ ...report, spec: { ...report.spec, signals: [cut] } })).toBe(false);
+    }
+  });
+
   it("changes nothing without a contract", () => {
     const junit = { extra: { taskContract: undefined } };
     const report = sc02({ AC1: [id("fails")] }, outcomes, junit);

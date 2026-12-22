@@ -749,13 +749,13 @@
       }
     },
     "spec": {
-      "description": "The task contract the pull request was read for (since the release after 0.17.0; schema/task-contract.v1.json). Absent unless the Action's spec input, the org policy's spec.signals or the CLI's --task-contract asked for one. source is where the contract in use came from: app (pharn.dev, by the task id a block names), description (the block in the pull request description) or file (the CLI's file); none when no contract is in use, and reason then says why: no-pull-request (the run is not for a pull request), no-block, description-unreadable, unusable (a TASK_CONTRACT_UNUSABLE message says what is wrong) or reference-only (only a task id, and no contract from pharn.dev). taskId is the task's id, the author's claim in a description; with source none it is the id of a reference, or null. app is what pharn.dev said about the id: found, unknown (no contract for it in this repository), not-asked (the job may not call it) or no-answer (nothing usable came back); absent when no usable block was read. counts holds the number of criteria, of distinct tests they name and of allowed and protected paths. testResults and signals are the outcome of SC02: whether each test the criteria name is in the run's JUnit results and passed. No criterion's text and no path of the contract is in the report; a signal holds the ids of the criterion and the test it is about, which the contract's author wrote. See docs/checks/spec.md.",
+      "description": "The task contract the pull request was read for (since the release after 0.17.0; schema/task-contract.v1.json). Absent unless the Action's spec input, the org policy's spec.signals or the CLI's --task-contract asked for one. source is where the contract in use came from: app (pharn.dev, by the task id a block names), description (the block in the pull request description) or file (the CLI's file); none when no contract is in use, and reason then says why: no-pull-request (the run is not for a pull request), no-block, description-unreadable, unusable (a TASK_CONTRACT_UNUSABLE message says what is wrong) or reference-only (only a task id, and no contract from pharn.dev). taskId is the task's id (1 to 64 letters, digits, _ or -; in an uploaded report a part that looks like a secret is replaced by [redacted:<id>]), the author's claim in a description; with source none it is the id of a reference, or null. app is what pharn.dev said about the id: found, unknown (no contract for it in this repository), not-asked (the job may not call it) or no-answer (nothing usable came back); absent when no usable block was read. counts holds the number of criteria, of distinct tests they name and of allowed and protected paths. testResults and signals are the outcome of SC02: whether each test the criteria name is in the run's JUnit results and passed. No criterion's text and no path of the contract is in the report; a signal holds the ids of the criterion and the test it is about, which the contract's author wrote. See docs/checks/spec.md.",
       "type": "object",
       "additionalProperties": false,
       "required": ["source", "taskId", "signals"],
       "properties": {
         "source": { "enum": ["app", "description", "file", "none"] },
-        "taskId": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "taskId": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_:\\[\\]-]{1,200}$" },
         "reason": { "enum": ["no-pull-request", "no-block", "description-unreadable", "unusable", "reference-only"] },
         "app": { "enum": ["found", "unknown", "not-asked", "no-answer"] },
         "counts": {
@@ -770,7 +770,7 @@
           }
         },
         "testResults": {
-          "description": "SC02's outcome; present only with a contract in use. checked says whether the tests the criteria name were looked up in the JUnit results. With checked false, reason says why: policy-off (the org policy switches SC02 off), no-tests (no criterion names a test), no-junit (no JUnit paths were given) or no-results (no JUnit file could be used). With checked true, passed and notPassed count distinct test ids and add up to counts.tests. criteriaWithoutTests is how many criteria name no test, so nothing is checked for them. incomplete is true when a JUnit file or test case was refused or left out, so a missing test may be in it. limitedBySource is true when the org policy sets SC02 to block and it was applied as warn, because the contract is not from pharn.dev.",
+          "description": "SC02's outcome; present only with a contract in use. checked says whether the tests the criteria name were looked up in the JUnit results. With checked false, reason says why: policy-off (the org policy switches SC02 off), no-tests (no criterion names a test), no-junit (no JUnit paths were given) or no-results (no JUnit file could be used). With checked true, passed and notPassed count distinct test ids and add up to counts.tests. criteriaWithoutTests is how many criteria name no test, so nothing is checked for them. incomplete is true when a JUnit file or test case was refused or left out, so a missing test may be in it. committedFiles is how many JUnit files did not count because the repository holds them, so the run may not have written them. limitedBySource is true when the org policy sets SC02 to block and it was applied as warn, because the contract is not from pharn.dev.",
           "type": "object",
           "additionalProperties": false,
           "required": ["checked"],
@@ -781,22 +781,28 @@
             "notPassed": { "type": "integer", "minimum": 0 },
             "criteriaWithoutTests": { "type": "integer", "minimum": 1 },
             "incomplete": { "const": true },
+            "committedFiles": { "type": "integer", "minimum": 1 },
             "limitedBySource": { "const": true }
           }
         },
         "signals": {
-          "description": "The findings of the checks against the contract, in the contract's order, at most 200. SC02 is a test of a criterion that did not run or did not pass, one per criterion and test: criterion and test are the contract's ids, and result is missing (not in the JUnit results), quarantined (on the org's quarantine list, whatever its result), failed (a failure or an error) or skipped. A test whose id the results hold more than once passed only when every one passed.",
+          "description": "The findings of the checks against the contract, in the contract's order, at most 200. SC02 is a test of a criterion that did not run or did not pass, one per criterion and test: criterion and test are the contract's ids (in an uploaded report, text that looks like a secret is replaced, which can make them longer), and result is missing (not in the JUnit results), quarantined (on the org's quarantine list, whatever its result), failed (a failure or an error) or skipped. A test whose id the results hold more than once passed only when every one passed.",
           "type": "array",
           "maxItems": 200,
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["id", "severity"],
+            "if": { "properties": { "id": { "const": "SC02" } } },
+            "then": {
+              "properties": { "criterion": true, "test": true, "result": true },
+              "required": ["criterion", "test", "result"]
+            },
             "properties": {
               "id": { "enum": ["SC02"] },
               "severity": { "enum": ["block", "warn", "info"] },
-              "criterion": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
-              "test": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "criterion": { "type": "string", "minLength": 1 },
+              "test": { "type": "string", "minLength": 1 },
               "result": { "enum": ["missing", "quarantined", "failed", "skipped"] },
               "fix": {
                 "description": "How to fix this finding: one kind and one fixed sentence for its id, with no target; no kind lowers a gate. See $defs/fix.",

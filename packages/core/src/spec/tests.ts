@@ -1,3 +1,4 @@
+import type { JunitCase } from "../junit/parse.js";
 import type { JunitResults } from "../junit/results.js";
 import type { TaskContract } from "./types.js";
 
@@ -24,18 +25,22 @@ export type ContractTests = { criteriaWithoutTests: number } & (
       findings: ContractTestFinding[];
       /** True when a JUnit file or test case was refused or left out, so a missing test may be in it. */
       incomplete: boolean;
+      /** How many parsed files were left out because the repository holds them, so this run may not have written them. */
+      committedFiles: number;
     }
 );
 
 /**
  * Looks up every test the criteria name in the JUnit results, by exact id (`junitTestId`). A test passed when it has at
  * least one case and every case of its id passed. A test on the quarantine list never counts as passed: the org says its
- * result cannot be trusted. One pass over the cases, whatever the contract holds.
+ * result cannot be trusted. The results of a file for which `isCommitted` is true do not count: a pull request could
+ * bring it along instead of running the tests. One pass over the cases, whatever the contract holds.
  */
 export function checkContractTests(
   contract: TaskContract,
   junit: JunitResults | undefined,
   quarantine: readonly string[] | undefined,
+  isCommitted: (path: string) => boolean = () => false,
 ): ContractTests {
   const criteriaWithoutTests = contract.criteria.filter((criterion) => criterion.tests.length === 0).length;
   const named = new Set(contract.criteria.flatMap((criterion) => criterion.tests));
@@ -46,11 +51,22 @@ export function checkContractTests(
   const seen = new Set<string>();
   const failed = new Set<string>();
   const skipped = new Set<string>();
-  for (const { id, status } of junit.cases) {
-    if (!named.has(id)) continue;
-    seen.add(id);
-    if (status === "failed" || status === "error") failed.add(id);
-    else if (status === "skipped") skipped.add(id);
+  let committedFiles = 0;
+  let next = 0;
+  for (const file of junit.files) {
+    const end = next + file.cases;
+    if (isCommitted(file.path)) {
+      committedFiles++;
+      next = end;
+      continue;
+    }
+    for (; next < end; next++) {
+      const { id, status } = junit.cases[next] as JunitCase;
+      if (!named.has(id)) continue;
+      seen.add(id);
+      if (status === "failed" || status === "error") failed.add(id);
+      else if (status === "skipped") skipped.add(id);
+    }
   }
   const quarantined = new Set((quarantine ?? []).filter((id) => named.has(id)));
   const resultOf = (id: string): ContractTestResult | null => {
@@ -80,6 +96,7 @@ export function checkContractTests(
     passed,
     notPassed,
     findings,
+    committedFiles,
     incomplete:
       junit.invalid.length > 0 || junit.dropped.length > 0 || junit.droppedCases > 0 || junit.walkLimit === true,
   };

@@ -79,7 +79,17 @@ describe("the Spec section", () => {
   it("says that a missing test may be in results that were not read", () => {
     const files = [...outcomes, junitText("<broken", "b.xml")];
     expect(rendered(sc02({ AC1: [id("gone")] }, files)).section).toContain("Some JUnit results were not read");
-    expect(rendered(sc02({ AC1: [id("passes")] }, files)).section).not.toContain("Some JUnit results");
+    const passed = rendered(sc02({ AC1: [id("passes")] }, files)).section;
+    expect(passed).toContain("⚠️ The test its criteria name passed in the JUnit results that were read.");
+    expect(passed).not.toContain("✅");
+    expect(passed).toContain("Some JUnit results were not read, so another run of these tests may have failed.");
+  });
+
+  it("says that a committed JUnit file does not count", () => {
+    const report = sc02({ AC1: [id("passes")] }, outcomes, { extra: { repoFiles: ["AGENTS.md", "outcomes.xml"] } });
+    expect(rendered(report).section).toContain(
+      "1 JUnit file is committed to the repository, so its results do not count: this run may not have written them.",
+    );
   });
 
   it("lists 20 findings, or fewer to fit the comment, and counts the rest", () => {

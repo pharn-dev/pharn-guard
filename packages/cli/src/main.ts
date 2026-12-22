@@ -525,6 +525,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
         }
       : {}),
     junit,
+    junitBaseDir: deps.cwd,
     // A quarantine list applies only to JUnit results.
     quarantine,
     swapCheck,
