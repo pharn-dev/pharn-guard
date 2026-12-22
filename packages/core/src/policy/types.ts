@@ -87,6 +87,14 @@ export interface PolicyInjection {
   signals?: Partial<Record<InjectionSignalId, PolicySeverity>>;
 }
 
+/** A signal id of the task contract checks. */
+export type SpecSignalId = "SC02";
+
+/** The `spec` key: the severities of the task contract checks. Any value but `off` also makes the Action read the contract. */
+export interface PolicySpec {
+  signals?: Partial<Record<SpecSignalId, PolicySeverity>>;
+}
+
 /** A validated policy document, version 1: exactly the keys and values of the input, in fresh objects. */
 export interface PolicyDocument {
   version: 1;
@@ -98,6 +106,7 @@ export interface PolicyDocument {
   agents?: PolicyAgents;
   dependencies?: PolicyDependencies;
   injection?: PolicyInjection;
+  spec?: PolicySpec;
 }
 
 /** One problem: an RFC 6901 JSON Pointer and a fixed message that never repeats a value from the document. */

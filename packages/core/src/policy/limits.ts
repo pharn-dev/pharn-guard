@@ -6,6 +6,7 @@ import type {
   PolicyRuleId,
   PolicySeverity,
   PolicySignalId,
+  SpecSignalId,
 } from "./types.js";
 
 /** The longest policy text `parsePolicyJson` reads, in UTF-16 code units, checked before `JSON.parse`. */
@@ -78,6 +79,9 @@ export const POLICY_INJECTION_SIGNAL_IDS = [
   "PI04",
   "PI05",
 ] as const satisfies readonly InjectionSignalId[];
+
+/** The task contract signal ids a `spec.signals` map may name. */
+export const POLICY_SPEC_SIGNAL_IDS = ["SC02"] as const satisfies readonly SpecSignalId[];
 
 export const POLICY_REGISTRIES = ["npm", "pypi"] as const satisfies readonly PolicyRegistry[];
 
