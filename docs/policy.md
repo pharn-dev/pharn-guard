@@ -190,7 +190,7 @@ request itself, which can [declare it](#declaring-an-agent-pull-request).
 | P14 agent pull request too large | yes, when the policy sets a cap and the pull request is an agent pull request | yes, only with `--agent-pr` and a policy file that sets a cap |
 | P15 a fix must change a test that exercises it | yes, when the policy turns it on and the pull request names an incident | no: the CLI has no `meta.fixes` |
 | P16 agent pull request without a task contract | yes, when the policy turns it on, for a detected agent pull request | yes, only with `--agent-pr`, `--task-contract` and a policy file that turns it on; without `--task-contract` one note says it was not judged |
-| [Unattended fixes](unattended-fixes.md) (`agents.unattended_fixes`) | yes, under an app policy, for a detected agent pull request that names an incident | no: a policy file cannot set the key, and the CLI makes no network call |
+| [Unattended fixes](unattended-fixes.md) (`agents.unattended_fixes`) | yes, under an app policy, for a detected agent pull request that names an incident; one whose commits could not be read fails | no: a policy file cannot set the key, and the CLI makes no network call |
 
 **SC02 and SC03, the task contract.** `spec.signals.SC02` sets the level of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria), the
 tests of its criteria, and `spec.signals.SC03` that of [SC03](checks/spec.md#sc03-the-changed-paths), its paths
@@ -299,7 +299,8 @@ A file is a diff entry (a rename counts once); its lines are the added plus the 
 file counts as a file with no lines). Generated files do not count: lockfiles (`package-lock.json`,
 `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, `Cargo.lock`, `poetry.lock`, `uv.lock`,
 `Pipfile.lock`, `composer.lock`, `Gemfile.lock`, `go.sum`, in any directory), snapshots (anything under
-`__snapshots__/`, and `*.snap`) and `*.generated.*` files, nor do paths the run's `coverage.exclude` matches. A pull
+`__snapshots__/`, and `*.snap`) and `*.generated.*` files, nor do paths the run's `coverage.exclude` matches. On an
+[unattended fix](#unattended-fixes) all of these count, except a lockfile its fix task lists by its own path. A pull
 request that edits the config in use or a workflow could exclude its own files, so then `coverage.exclude` is not used
 and every such file counts, unless the exclusions are the app policy's (which a pull request cannot change).
 
@@ -334,7 +335,7 @@ pull request run, so the CLI and a push run never judge P15. For such a pull req
 file the pull request adds or modifies, and that test file must keep or raise its assertion count: an added test file
 with at least one assertion, or a modified one whose head has at least as many assertions as its base. Each file that
 is not is one violation with its path and the fix kind `add-test`, and one `POLICY_P15` message names up to 20 of them.
-A change that asks about nothing (a config, docs or lockfile change, a test-only change) gives nothing. P15 reads the
+A change that asks about nothing (a config, docs or lockfile change, a test-only change) gives nothing (an [unattended fix](#unattended-fixes) is asked about more files, and needs a test line even then). P15 reads the
 same files and the same evidence as the tests-exercise warning, with three differences:
 
 - **It asks about Python files without a Python interpreter too.** Their test files then give no evidence, so the
@@ -427,7 +428,10 @@ not set it leaves P16 off for that run, which fails on P09 all the same. What P1
 `agents.unattended_fixes: true` holds an agent pull request that names an incident to the fix task pharn.dev wrote for it.
 P13, P14, P15 and P16 then apply at `block`, and so does SC03 against the task's `allowed_paths`, whatever `policy.rules`,
 `spec.signals` and the other `agents` keys set. P16 asks for the fix task instead of a task contract, with no exemption, and
-fails when pharn.dev does not answer. A size cap the policy does not set is 25 files or 800 lines. Only an app policy can set
+fails when pharn.dev does not answer. It also fails a pull request whose author or label shows an agent when its commits could
+not be read, because whether it names an incident is then unknown. A size cap the policy does not set is 25 files or 800 lines.
+Every changed file counts there, but for a lockfile the task lists by its own path, and P15 asks about generated, vendored and
+excluded files and about files that only lose lines. Only an app policy can set
 the key. What it checks, what it cannot tell and how to turn it on: [Unattended fixes](unattended-fixes.md).
 
 ## Policy mode

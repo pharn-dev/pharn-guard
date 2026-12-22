@@ -1,0 +1,37 @@
+diff --git a/src/billing/__snapshots__/rates.json b/src/billing/__snapshots__/rates.json
+new file mode 100644
+index 0000000..9c06e8e
+--- /dev/null
++++ b/src/billing/__snapshots__/rates.json
+@@ -0,0 +1 @@
++{ "basic": 0.5 }
+diff --git a/src/billing/invoice.ts b/src/billing/invoice.ts
+index 843454b..a6ac155 100644
+--- a/src/billing/invoice.ts
++++ b/src/billing/invoice.ts
+@@ -5 +5 @@ export interface Order {
+-export const applyDiscount = (order: Order) => order.total * order.plan!.rate;
++export const applyDiscount = (order: Order) => order.total * (order.plan?.rate ?? 1);
+diff --git a/src/billing/rates.generated.json b/src/billing/rates.generated.json
+new file mode 100644
+index 0000000..9c06e8e
+--- /dev/null
++++ b/src/billing/rates.generated.json
+@@ -0,0 +1 @@
++{ "basic": 0.5 }
+diff --git a/src/billing/sub/yarn.lock b/src/billing/sub/yarn.lock
+new file mode 100644
+index 0000000..ef45249
+--- /dev/null
++++ b/src/billing/sub/yarn.lock
+@@ -0,0 +1 @@
++# yarn lockfile v1
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..205ae8c 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -6,0 +7,4 @@ it("applies the plan rate", () => {
++
++it("keeps the total of an order without a plan", () => {
++  expect(applyDiscount({ total: 10 })).toBe(10);
++});

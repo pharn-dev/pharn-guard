@@ -9,6 +9,9 @@ import type { PolicyRuleInput, PolicyViolationSeverity, RuleFinding } from "./ty
 export const P16_DETAIL_PREFIX = "agent PR has no usable task contract: ";
 /** How the P16 detail of an unattended fix starts. */
 export const P16_FIX_TASK_PREFIX = "agent PR that names an incident has no usable fix task: ";
+/** The P16 detail when an agent's commits could not be read under `agents.unattended_fixes`. */
+export const P16_INCIDENT_UNKNOWN_DETAIL =
+  "agent PR's commits could not be read; whether it names an incident is unknown";
 /** Why an unattended fix has no fix task in use: never an id, a branch or a path. */
 const FIX_TASK_WORDS: Readonly<Record<FixTaskReason, string>> = {
   "not-read": "this run read none",
@@ -103,7 +106,8 @@ function reasonWords(contract: Extract<TaskContractInput, { source: "none" }> | 
  * whoever approved it; what it says is not judged. Otherwise there is one path-less finding that says why there is none,
  * a contract that could not be read included (fail closed). A run that cannot tell is not judged (`p16Unchecked`). The
  * severity is resolved here, so the finding's `fallback` is its severity. An unattended fix is asked for its fix task
- * instead, at `block` and with no exemption; a task contract neither meets that nor counts against it.
+ * instead, at `block` and with no exemption; a task contract neither meets that nor counts against it. With `incidentUnknown` there
+ * is one finding at `block`, whatever contract the pull request carries.
  */
 export function detectP16(input: PolicyRuleInput): RuleFinding[] {
   if (input.unattendedFix !== undefined) {
@@ -111,6 +115,9 @@ export function detectP16(input: PolicyRuleInput): RuleFinding[] {
     if (task.state === "in-use") return [];
     const why = `${P16_FIX_TASK_PREFIX}${FIX_TASK_WORDS[task.reason]}`;
     return [{ id: "P16", fallback: "block", path: null, line: null, detail: why }];
+  }
+  if (input.incidentUnknown === true) {
+    return [{ id: "P16", fallback: "block", path: null, line: null, detail: P16_INCIDENT_UNKNOWN_DETAIL }];
   }
   const severity = demandOf(input);
   if (severity === null) return [];
@@ -123,5 +130,6 @@ export function detectP16(input: PolicyRuleInput): RuleFinding[] {
 
 /** True when P16 asks for a contract and the run has no way to tell whether there is one; it is then not judged. */
 export function p16Unchecked(input: PolicyRuleInput): boolean {
-  return input.unattendedFix === undefined && demandOf(input) !== null && nobodyCouldSay(input);
+  if (input.unattendedFix !== undefined || input.incidentUnknown === true) return false;
+  return demandOf(input) !== null && nobodyCouldSay(input);
 }

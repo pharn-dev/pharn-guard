@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { namedFixTask } from "../src/fixes.js";
-import { UNATTENDED_FIX_CAPS } from "../src/policy/unattended.js";
+import { parseUnifiedDiff } from "../src/diff/unified.js";
+import { incidentIdsOf, namedFixTask } from "../src/fixes.js";
+import { asksForFixTask, UNATTENDED_FIX_CAPS } from "../src/policy/unattended.js";
 import { renderMarkdown } from "../src/render/markdown.js";
 import type { FixTaskReason } from "../src/spec/fixTask.js";
 import { NO_BLOCK, UNUSABLE } from "./p16-run.js";
@@ -16,9 +17,12 @@ import {
   PERSON,
   runFix,
   TASK_ID,
+  TRUNCATED,
   task,
   textOf,
+  type UnattendedRun,
   unattended,
+  unread,
 } from "./unattended-run.js";
 
 // CORE-481: `agents.unattended_fixes` holds an agent pull request that names an incident to the fix task pharn.dev wrote
@@ -62,6 +66,10 @@ describe("one case per rule", { timeout: 60_000 }, () => {
     ["no-test", "P15", "POLICY_P15", []],
     ["go-no-test", "P15", "POLICY_P15", []],
     ["config-only", "P15", "POLICY_P15", []],
+    ["removes-guard", "P15", "POLICY_P15", []],
+    ["comment-only-test", "P15", "POLICY_P15", []],
+    ["deletes-source", "P15", "POLICY_P15", []],
+    ["go-comment-only", "P15", "POLICY_P15", []],
     ["widens-settings", "P13", "POLICY_P13", []],
     ["too-large", "P14", "POLICY_P14", []],
   ])("%s fails on %s alone, also under a policy that switches every rule off", (name, rule, code, paths) => {
@@ -83,7 +91,7 @@ describe("one case per rule", { timeout: 60_000 }, () => {
       "1 of 3 changed paths are outside the allowed paths of the fix task from pharn.dev. The org policy holds this pull request to them (`agents.unattended_fixes`), so this fails the check.",
     );
     expect(textOf(runFix("go-no-test"), "POLICY_P15")).toBe(
-      `This pull request names an incident it fixes and adds no line to any test file. ${HELD}`,
+      `This pull request names an incident it fixes and adds no line of code to any test file. ${HELD}`,
     );
     const [finding] = runFix("outside-path").spec?.fixTask?.signals ?? [];
     expect(finding).toMatchObject({ id: "SC03", severity: "block", rule: "outside-allowed" });
@@ -91,9 +99,93 @@ describe("one case per rule", { timeout: 60_000 }, () => {
   });
 });
 
+/** A diff that adds `lines` lines to each new file, beside one comment line in the allowed test file. */
+const adding = (lines: number, ...paths: string[]) => {
+  const added = paths.map(
+    (path) =>
+      `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines} @@\n${"+export const x = 1;\n".repeat(lines)}`,
+  );
+  const test = "test/billing/invoice.test.ts";
+  added.push(`diff --git a/${test} b/${test}\n--- a/${test}\n+++ b/${test}\n@@ -1,0 +2 @@\n+// x\n`);
+  return { diff: { parsed: parseUnifiedDiff(added.join(""), { keepText: () => true }) } };
+};
+
+describe("no file name takes a file out of the test P15 asks for", { timeout: 60_000 }, () => {
+  const paths = (report: ReturnType<typeof runFix>) =>
+    (report.policy?.violations ?? []).filter((v) => v.id === "P15").map((v) => v.path);
+
+  it("a change that only removes lines is asked for a test, and passes with one", () => {
+    const report = runFix("removes-guard");
+    expect(paths(report)).toEqual(["src/billing/refund.ts"]);
+    expect(textOf(report, "POLICY_P15")).toContain(
+      "keeps or raises its assertion count, and an edited one gains a line that is not blank or a comment.",
+    );
+    expect(broken(runFix("removes-guard-tested"))).toEqual([]);
+    expect(broken(runFix("go-tested"))).toEqual([]);
+  });
+
+  it.each([
+    "src/billing/evil.generated.ts",
+    "src/billing/__snapshots__/evil.ts",
+    "src/billing/dist/evil.js",
+    "src/billing/vendor/evil.py",
+    "src/billing/evil.min.js",
+    "src/billing/evil.config.ts",
+  ])("%s", (path) => {
+    expect(paths(runFix("passes", { extra: adding(1, path) }))).toEqual([path]);
+    // Elsewhere the rule asks about none of them.
+    const p15 = app({ version: 1, policy: { rules: { P15: "warn" } } } as ReturnType<typeof document>);
+    expect(paths(runFix("passes", { policy: p15, extra: adding(1, path) }))).toEqual([]);
+  });
+
+  it("an excluded path is asked about too, and a declaration file, a dotfile and a test config are not", () => {
+    expect(broken(runFix("no-test", { extra: { exclude: ["src/**"] } }))).toEqual(["P15"]);
+    const quiet = ["src/billing/x.d.ts", "src/billing/.x.js", "src/billing/vitest.config.ts"];
+    const [violation] = runFix("passes", { extra: adding(1, ...quiet) }).policy?.violations ?? [];
+    expect(violation).toMatchObject({ id: "P15", path: null, detail: "fix PR adds no line of code to a test file" });
+  });
+});
+
 describe("the size caps", () => {
   const caps = (agents: Record<string, number>) =>
     app({ version: 1, agents: { ...document().agents, ...agents } } as ReturnType<typeof document>);
+
+  it("count every file whatever its name, but a lockfile the task lists by its own path", () => {
+    const text = textOf(runFix("generated-names", { policy: caps({ max_files: 4 }) }), "POLICY_P14");
+    expect(text).toContain("changes 5 files (cap 4)");
+    expect(text).toContain("Every changed file counts, whatever its name, except a lockfile the fix task lists");
+    expect(text).not.toContain("are not counted");
+    expect(broken(runFix("generated-names"))).toEqual([]);
+    expect(broken(runFix("generated-names", { policy: caps({ max_files: 4 }), fixes: [] }))).toEqual([]);
+    const many = Array.from({ length: 60 }, (_, i) => `src/billing/f${i}.generated.ts`);
+    for (const extra of [
+      adding(5000, "src/billing/evil.generated.ts"),
+      adding(5000, "src/billing/__snapshots__/evil.ts"),
+      adding(5000, "src/billing/sub/yarn.lock"),
+      adding(1, ...many),
+    ]) {
+      expect(errors(runFix("passes", { extra }))).toContain("POLICY_P14");
+    }
+    expect(broken(runFix("too-large", { extra: { exclude: ["src/billing/rates/**"] } }))).toEqual(["P14"]);
+    const listed = inUse({ ...task(), allowedPaths: [...(task().allowedPaths ?? []), "pnpm-lock.yaml"] });
+    expect(broken(runFix("lockfile", { policy: caps({ max_files: 2 }), fixTask: listed }))).toEqual([]);
+    expect(broken(runFix("lockfile", { policy: caps({ max_files: 2 }) }))).toEqual(["P14", "SC03"]);
+  });
+
+  it("a .gitattributes edit that may hide the lines of a file fails, and either alone does not", () => {
+    const attributes = "src/billing/.gitattributes";
+    const binary = (path: string) =>
+      `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\nBinary files a/${path} and b/${path} differ\n`;
+    const edited = `diff --git a/${attributes} b/${attributes}\nnew file mode 100644\n--- /dev/null\n+++ b/${attributes}\n@@ -0,0 +1 @@\n+*.ts -diff\n`;
+    const p14 = (text: string, fixes = [INCIDENT]) =>
+      textOf(runFix("passes", { fixes, extra: { diff: { parsed: parseUnifiedDiff(text) } } }), "POLICY_P14");
+    expect(p14(edited + binary("src/billing/evil.ts"))).toContain(
+      "The size of this pull request cannot be told: it edits a .gitattributes file, which can hide the lines of a file, and git shows 1 changed file as binary.",
+    );
+    expect(p14(edited)).toBe("");
+    expect(p14(binary("src/billing/logo.png"))).toBe("");
+    expect(p14(edited + binary("src/billing/evil.ts"), [])).toBe("");
+  });
 
   it("a cap the policy does not set is the built-in one; a cap it sets applies as set, also when higher", () => {
     expect(UNATTENDED_FIX_CAPS).toEqual({ maxFiles: 25, maxChangedLines: 800 });
@@ -194,6 +286,106 @@ describe("who is held", () => {
         expect(off.policy?.violations).toEqual([]);
         expect(off.spec).toBeUndefined();
       }
+    }
+  });
+});
+
+describe("when the commits could not be read and no label names an incident", { timeout: 60_000 }, () => {
+  const DETAIL = "agent PR's commits could not be read; whether it names an incident is unknown";
+  const BOT = unread("pharn-loop[bot]", "Bot");
+  const plain = app({ version: 1, agents: {} });
+  const withAgents = (agents: object) =>
+    app({ version: 1, agents: { unattended_fixes: true, ...agents } } as ReturnType<typeof document>);
+  const run = (name: string, options: UnattendedRun = {}) =>
+    runFix(name, {
+      facts: BOT,
+      fixes: [],
+      fixTask: null,
+      ...options,
+      extra: { incidentsUnread: true, ...options.extra },
+    });
+  const details = (report: ReturnType<typeof runFix>) => (report.policy?.violations ?? []).map((v) => v.detail);
+
+  it.each(["passes", "too-large", "no-test", "go-no-test", "outside-path"])(
+    "%s by a bot fails on P16 alone",
+    (name) => {
+      for (const policy of [app(document()), LOWERED]) {
+        const report = run(name, { policy });
+        expect(errors(report)).toEqual(["POLICY_P16"]);
+        expect(report.policy?.violations).toMatchObject([
+          { id: "P16", severity: "block", path: null, line: null, detail: DETAIL },
+        ]);
+        expect(textOf(report, "POLICY_P16")).toBe(
+          "The org policy holds an agent pull request that names an incident to the fix task pharn.dev wrote for it (`agents.unattended_fixes`). Whether this one names an incident is unknown, because its commits could not be read through the GitHub API, so this fails the check. Give the job `pull-requests: read` if it lacks it, and run the check again. It counts as an agent PR by: a bot author; evidence it could not read (`commits-unreadable`).",
+        );
+        expect(report.verdict).toBe("fail");
+        expect(report.spec).toBeUndefined();
+        expect(asksForFixTask(policy, BOT, [])).toBe(false);
+      }
+    },
+  );
+
+  it("a label, or a login or label the policy lists, is evidence of an agent too", () => {
+    const person = unread("octocat", "User");
+    for (const [facts, agents] of [
+      [unread("octocat", "User", ["ai-generated"]), {}],
+      [person, { extra_logins: ["octocat"] }],
+      [unread("octocat", "User", ["robot"]), { labels: ["robot"] }],
+    ] as const) {
+      expect(details(run("passes", { facts, policy: withAgents(agents) }))).toEqual([DETAIL]);
+    }
+  });
+
+  it("holds no person's pull request, no event that reads no incident and no list cut short", () => {
+    const unknownAuthor = { pr: { author: null, labels: [], commits: null } };
+    for (const [facts, incidentsUnread] of [
+      [unread("octocat", "User"), true],
+      [unknownAuthor, true],
+      [BOT, false],
+      [TRUNCATED, false],
+    ] as const) {
+      const options = { facts, extra: { incidentsUnread } };
+      const report = run("too-large", options);
+      expect(JSON.stringify(report)).toBe(JSON.stringify(run("too-large", { ...options, policy: plain })));
+      expect(details(report)).toEqual([]);
+    }
+  });
+
+  it("nothing changes without the key, or with it in a file: policy", () => {
+    const file = { source: "file", version: null, path: ".pharn/policy.json", document: document() } as const;
+    for (const policy of [plain, withAgents({ unattended_fixes: false }), file]) {
+      expect(details(run("passes", { policy })).filter((detail) => detail === DETAIL)).toEqual([]);
+    }
+  });
+
+  it("the other rules keep the level and the caps the policy sets", () => {
+    expect(errors(run("widens-settings"))).toEqual(["POLICY_P13", "POLICY_P16"]);
+    expect(errors(run("widens-settings", { policy: LOWERED }))).toEqual(["POLICY_P16"]);
+    const capped = run("passes", { policy: withAgents({ max_files: 2 }) });
+    expect(errors(capped)).toEqual(["POLICY_P14", "POLICY_P16"]);
+    expect(textOf(capped, "POLICY_P14")).not.toContain(HELD);
+  });
+
+  it("asks for no task contract, whatever the pull request carries", () => {
+    const policy = withAgents({ task_contract: "block" });
+    for (const taskContract of [NO_BLOCK, UNUSABLE, contractInput(contractOf({ AC1: [] }), "app")]) {
+      const report = run("passes", { policy, extra: { taskContract } });
+      expect(details(report)).toEqual([DETAIL]);
+      expect(report.spec?.fixTask).toBeUndefined();
+    }
+    const unusable = run("passes", { policy, extra: { taskContract: UNUSABLE } });
+    expect(unusable.messages.find((m) => m.code === "TASK_CONTRACT_UNUSABLE")?.level).toBe("warn");
+  });
+
+  it("a label that names the incident holds it as before", () => {
+    for (const facts of [
+      unread("pharn-loop[bot]", "Bot", ["pharn/incident-INC-1"]),
+      unread("octocat", "User", ["pharn/incident-INC-1"]),
+    ]) {
+      const fixTask = { state: "none", taskId: null, reason: "commits-unreadable" } as const;
+      const report = run("passes", { facts, fixes: incidentIdsOf(facts.pr), fixTask });
+      expect(textOf(report, "POLICY_P16")).toContain("its commits could not all be read, so the task they name");
+      expect(report.spec?.fixTask).toEqual({ taskId: null, inUse: false, signals: [] });
     }
   });
 });

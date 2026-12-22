@@ -121,7 +121,7 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   P13: { kind: "revert-config", hint: "Revert the edit that widens what an agent may do." },
   P14: {
     kind: "split-pr",
-    hint: "Split the change into smaller pull requests within the org policy's size caps (`agents.max_files`, `agents.max_changed_lines`); lockfiles, snapshots and `*.generated.*` files do not count.",
+    hint: "Split the change into smaller pull requests within `agents.max_files` and `agents.max_changed_lines`; lockfiles, snapshots and `*.generated.*` files count only in a fix held to its fix task.",
   },
   P15: {
     kind: "add-test",

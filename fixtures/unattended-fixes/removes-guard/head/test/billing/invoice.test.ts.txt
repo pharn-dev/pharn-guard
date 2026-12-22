@@ -1,0 +1,8 @@
+import { expect, it } from "vitest";
+import { applyDiscount } from "../../src/billing/invoice.js";
+
+it("applies the plan rate", () => {
+  expect(applyDiscount({ total: 10, plan: { rate: 0.5 } })).toBe(5);
+});
+
+// Checked by hand.

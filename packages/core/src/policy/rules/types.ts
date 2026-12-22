@@ -93,10 +93,15 @@ export interface PolicyRuleInput {
   taskContract?: TaskContractInput;
   /**
    * Present when the run judges an unattended fix (`isUnattendedFix`): P13 to P16 then apply at `block` whatever the
-   * policy sets for them, P14 has caps, and P16 asks for `task` instead of a task contract. `addsTest`: some file the
-   * change leaves is a test file it adds a line to, in any language.
+   * policy sets for them, P14 has caps, and P16 asks for `task` instead of a task contract. `addsTest`: the
+   * change adds a line that is not blank or a comment to some test file, in any language.
    */
   unattendedFix?: { task: FixTaskInput; addsTest: boolean };
+  /**
+   * True when nobody can tell whether an agent's pull request names an incident, because its commits were not read
+   * (`isIncidentUnknown`). Only P16 reads it: one finding at `block`. Never together with `unattendedFix`. Absent otherwise.
+   */
+  incidentUnknown?: true;
 }
 
 export interface PolicyEvaluation {

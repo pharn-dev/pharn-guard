@@ -159,8 +159,7 @@ check (what it misses is in [`docs/LIMITS.md`](docs/LIMITS.md#what-test-integrit
 - Invisible Unicode, hidden Markdown and known injection phrases in the added lines: [Prompt-injection scan](docs/checks/prompt-injection.md).
 - JUnit results listed from `junit-paths`: [Flaky tests and JUnit results](docs/checks/flaky-tests.md). They change the verdict only when a [task contract](docs/checks/spec.md) (off by default) names a test that did not pass.
 - Added or changed npm and Python dependencies, checked for lockfile drift and sources outside the public registries: [Dependency safety](docs/checks/dependencies.md).
-- One gate for every repository of an organization, which a pull request cannot loosen: [Org policy](docs/policy.md).
-- A pull request an automation opened for a production error, held to the fix task of its incident: [Unattended fixes](docs/unattended-fixes.md).
+- One gate for every repository of an organization, which a pull request cannot loosen: [Org policy](docs/policy.md). It can hold a pull request an automation opened for a production error to its incident's fix task: [Unattended fixes](docs/unattended-fixes.md).
 - Upload of the redacted report to pharn.dev, opt-in with `id-token: write`: [Upload to pharn.dev](docs/upload.md).
 - The `CLAUDE.md`, `AGENTS.md`, `.cursor/rules` and MCP files the repo carries, listed as the agent setup inventory: [How Pharn Guard works](docs/how-it-works.md#what-pharn-guard-is).
 

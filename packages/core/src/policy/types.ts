@@ -83,7 +83,8 @@ export interface PolicyAgents {
   task_contract_exempt?: string[];
   /**
    * Holds an agent pull request that names an incident to the fix task pharn.dev wrote for it, and P13 to P16 and SC03 to
-   * `block` there. Only an app policy sets it (`policy/unattended.ts`).
+   * `block` there. An agent's pull request whose commits could not be read fails P16. Only an app policy sets it
+   * (`policy/unattended.ts`).
    */
   unattended_fixes?: boolean;
 }

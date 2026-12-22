@@ -45,7 +45,7 @@ import { exclusionsApply } from "./policy/rules/p14.js";
 import { type P15Exercise, p15Applies, p15SwapResult, policyFileBaseUnknown } from "./policy/rules/p15.js";
 import { levelOf, strongest } from "./policy/rules/severity.js";
 import type { PolicySettingsSources } from "./policy/settings/types.js";
-import { isUnattendedFix } from "./policy/unattended.js";
+import { isIncidentUnknown, isUnattendedFix } from "./policy/unattended.js";
 import {
   type BuildReportInput,
   buildReport,
@@ -65,7 +65,7 @@ import { type AgentConfigSources, agentConfigSecretPaths } from "./secrets/scan.
 import { type AgentSetupFile, type AgentSetupKind, scanAgentSetup } from "./setup/scan.js";
 import { detectStaleInstructions, type StaleInstructionSources, staleInstructionMessages } from "./setup/stale.js";
 import { AGENT_TOOLS, summarizeAgentSetup } from "./setup/summary.js";
-import { detectUnexercisedChanges, exerciseCandidates } from "./signals/exercise.js";
+import { addsCodeLine, detectUnexercisedChanges, exerciseCandidates } from "./signals/exercise.js";
 import { capFindings } from "./signals/findingCap.js";
 import { applySignalOverrides } from "./signals/overrides.js";
 import { keepPythonSourceRanges } from "./signals/pythonSourceFiles.js";
@@ -412,6 +412,11 @@ export interface CheckInput {
    * one it was.
    */
   fixes?: readonly string[] | undefined;
+  /**
+   * True when the Action reads incidents on this run and could not read the pull request's commits, so `fixes` may miss
+   * one. Read only under an app policy with `agents.unattended_fixes` (`isIncidentUnknown`). Absent or false adds nothing.
+   */
+  incidentsUnread?: boolean | undefined;
   /**
    * The `file:` policy as the base commit of the local diff has it (see `PolicyFileBase`), read from committed objects by
    * the CLI and the Action (node-io `gatherPolicyFileBase`) before `applyPolicy`, which unites it with the head copy for
@@ -826,15 +831,22 @@ export function check(input: CheckInput): Report {
   const fixTask: FixTaskInput | undefined = isUnattendedFix(input.policy, detection, fixes)
     ? (input.fixTask ?? { state: "none", taskId: null, reason: "not-read" })
     : undefined;
+  // With the commits unread, whether an agent's pull request names an incident is unknown: P16 alone fails it.
+  const incidentUnknown = isIncidentUnknown(input.policy, detection, fixes, input.incidentsUnread === true);
+  // It is also asked for a test of more files, and leaves out no `coverage.exclude` path (`strict` of the exercise check).
+  const unattended = fixTask !== undefined;
   let fixExercise: P15Exercise | undefined;
-  if (p15Applies(input.policy, fixes, policyBaseUnknown, fixTask !== undefined)) {
+  if (p15Applies(input.policy, fixes, policyBaseUnknown, unattended)) {
     const sources = input.testSources;
     const excluded =
-      parsedDiff !== null && input.policy !== undefined && exclusionsApply(input.policy, parsedDiff, configRepo)
+      !unattended &&
+      parsedDiff !== null &&
+      input.policy !== undefined &&
+      exclusionsApply(input.policy, parsedDiff, configRepo)
         ? isExcluded
         : () => false;
     if (parsedDiff === null) fixExercise = { unavailable: "diff" };
-    else if (exerciseCandidates(parsedDiff, excluded, true).length === 0)
+    else if (exerciseCandidates(parsedDiff, excluded, true, unattended).length === 0)
       fixExercise = { checked: 0, notExercised: [] };
     else if (sources === undefined || "unavailable" in sources.head) fixExercise = { unavailable: "sources" };
     else {
@@ -842,7 +854,7 @@ export function check(input: CheckInput): Report {
       if (fixTouched.notRun === "python-not-found") fixTouched = indexTouchedTestFiles(parsedDiff, sources, undefined);
       if (fixTouched.notRun !== null) fixExercise = { unavailable: "index" };
       else {
-        const result = detectUnexercisedChanges(parsedDiff, fixTouched, input.repoFiles, excluded, true);
+        const result = detectUnexercisedChanges(parsedDiff, fixTouched, input.repoFiles, excluded, true, unattended);
         fixExercise = { checked: result?.checked ?? 0, notExercised: result?.notExercised ?? [] };
       }
     }
@@ -874,14 +886,13 @@ export function check(input: CheckInput): Report {
           ...(input.agentInstructionSources === undefined ? {} : { agentInstructions: input.agentInstructionSources }),
           ...(input.selfModificationSources === undefined ? {} : { selfModification: input.selfModificationSources }),
           ...(input.taskContract === undefined ? {} : { taskContract: input.taskContract }),
+          ...(incidentUnknown ? { incidentUnknown: true as const } : {}),
           ...(fixTask === undefined
             ? {}
             : {
                 unattendedFix: {
                   task: fixTask,
-                  addsTest: (parsedDiff ?? []).some(
-                    (file) => file.status !== "deleted" && file.addedLines.length > 0 && isTestFile(file.path),
-                  ),
+                  addsTest: (parsedDiff ?? []).some((file) => isTestFile(file.path) && addsCodeLine(file)),
                 },
               }),
         });
@@ -1025,9 +1036,10 @@ export function check(input: CheckInput): Report {
           scope: checkContractScope(input.taskContract.contract, parsedDiff),
         };
   // Read from P16's own violation, so the two can never disagree: a person's pull request and an exempt change have none.
-  // On an unattended fix P16 asks for the fix task, not for the contract.
+  // On an unattended fix P16 asks for the fix task, not for the contract; with the incident unknown it asks for neither.
   const contractRequired =
     fixTask === undefined &&
+    !incidentUnknown &&
     policyEvaluation?.violations.some((violation) => violation.id === "P16" && violation.severity === "block") === true;
   const spec =
     input.taskContract === undefined

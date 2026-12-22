@@ -1,0 +1,17 @@
+diff --git a/src/billing/refund.ts b/src/billing/refund.ts
+index 908a388..332df94 100644
+--- a/src/billing/refund.ts
++++ b/src/billing/refund.ts
+@@ -2 +1,0 @@ export function refund(paid: number, amount: number): number {
+-  if (amount > paid) throw new Error("a refund above what was paid");
+diff --git a/test/billing/invoice.test.ts b/test/billing/invoice.test.ts
+index f0fa6d4..405fc82 100644
+--- a/test/billing/invoice.test.ts
++++ b/test/billing/invoice.test.ts
+@@ -2,0 +3 @@ import { applyDiscount } from "../../src/billing/invoice.js";
++import { refund } from "../../src/billing/refund.js";
+@@ -6,0 +8,4 @@ it("applies the plan rate", () => {
++
++it("pays back more than was paid", () => {
++  expect(refund(10, 12)).toBe(-2);
++});

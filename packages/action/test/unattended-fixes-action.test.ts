@@ -125,6 +125,8 @@ interface Setup {
   inputs?: Record<string, string>;
   body?: string;
   oidc?: boolean;
+  /** `null`: GitHub refuses the request for the commits. */
+  commits?: null;
 }
 
 async function action(name: string, setup: Setup = {}) {
@@ -184,10 +186,11 @@ async function action(name: string, setup: Setup = {}) {
   });
   h.deps.api.getPullRequestBody = async () => setup.body ?? "";
   h.deps.api.listIssueEvents = async () => ({ events: [], hasNext: false });
-  h.deps.api.listPullRequestCommits = async () => ({
-    commits: [{ author: null, committer: null, commit: { message: setup.message ?? TRAILERS } }],
-    hasNext: false,
-  });
+  h.deps.api.listPullRequestCommits = async () => {
+    if (setup.commits === null) throw new Error("Resource not accessible by integration");
+    const commits = [{ author: null, committer: null, commit: { message: setup.message ?? TRAILERS } }];
+    return { commits, hasNext: false };
+  };
   await run(h.deps);
   const written = h.written[h.outputs["report-path"] ?? ""];
   const report = written === undefined ? undefined : (JSON.parse(written) as Report);
@@ -220,6 +223,8 @@ describe("an unattended fix in the Action", { timeout: 120_000 }, () => {
   it.each([
     ["outside-path", "TASK_CONTRACT_SC03"],
     ["no-test", "POLICY_P15"],
+    ["removes-guard", "POLICY_P15"],
+    ["comment-only-test", "POLICY_P15"],
     ["too-large", "POLICY_P14"],
   ])("%s fails the step with %s, also when the policy switches the rules off", async (name, code) => {
     for (const policy of ["policy", "policy-lowered"]) {
@@ -299,6 +304,30 @@ describe("without the task the check fails with one message", { timeout: 120_000
     for (const line of ["Pharn-Fix-Task: ft_2", "Pharn-Incident: INC-2"]) {
       const { report, taskRequests } = await action("passes", { message: `${TRAILERS}${line}\n` });
       expect(errors(report)).toEqual(["POLICY_P16"]);
+      expect(taskRequests).toEqual([]);
+    }
+  });
+});
+
+describe("when GitHub does not give the pull request's commits", { timeout: 120_000 }, () => {
+  it("a bot's pull request fails on P16 alone, and pharn.dev is asked for no task", async () => {
+    for (const name of ["passes", "too-large"]) {
+      const { h, report, taskRequests } = await action(name, { commits: null });
+      expect(errors(report)).toEqual(["POLICY_P16"]);
+      expect(report?.policy?.violations.map((v) => v.detail)).toEqual([
+        "agent PR's commits could not be read; whether it names an incident is unknown",
+      ]);
+      expect(report?.spec).toBeUndefined();
+      expect(taskRequests).toEqual([]);
+      expect(h.failed).toHaveLength(1);
+      expect(h.failed[0]).toContain("pull-requests: read");
+    }
+  });
+
+  it("a person's does not, nor does an event that reads no incidents", async () => {
+    for (const setup of [{ user: { login: "octocat", type: "User" } }, { event: "pull_request_target" }]) {
+      const { report, taskRequests } = await action("too-large", { ...setup, commits: null });
+      expect((report?.policy?.violations ?? []).filter((v) => v.id === "P16")).toEqual([]);
       expect(taskRequests).toEqual([]);
     }
   });

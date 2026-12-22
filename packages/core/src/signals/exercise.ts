@@ -29,10 +29,36 @@ export interface ExerciseResult {
 
 const DECLARATION_SUFFIXES: readonly string[] = [".d.ts", ".d.mts", ".d.cts"];
 
-/** A tool's config file by name: a dotfile, a basename with `.config.` in it, or a test-runner config file. */
-function isConfigFile(path: string): boolean {
+/** A tool's config file by name: a dotfile, a test-runner config or, unless `strict`, a basename with `.config.` in it. */
+function isConfigFile(path: string, strict: boolean): boolean {
   const basename = path.slice(path.lastIndexOf("/") + 1);
-  return basename.startsWith(".") || basename.includes(".config.") || isTestConfigFile(path);
+  return basename.startsWith(".") || (!strict && basename.includes(".config.")) || isTestConfigFile(path);
+}
+
+/** Whether an entry changes something a test could notice. With `strict` an empty new file or a change of mode does not. */
+function changesSource(file: DiffFile, strict: boolean): boolean {
+  if (file.status === "deleted") return false;
+  if (!strict) return file.binary !== true && file.addedLines.length > 0;
+  return (
+    file.binary === true || file.status === "renamed" || file.addedLines.length > 0 || (file.removedCount ?? 0) > 0
+  );
+}
+
+/** How a comment starts in the languages test files are written in; `*` continues a block comment. */
+const COMMENT_STARTS: readonly string[] = ["//", "/*", "*", "#"];
+
+/**
+ * Whether the change adds a line to the file that is neither blank nor starts like a comment. A file whose text the diff
+ * reader did not keep, or cut, counts by its added lines. By line only: a line inside a longer comment counts.
+ */
+export function addsCodeLine(file: DiffFile): boolean {
+  if (file.hunks === undefined || file.textTruncated === true) return file.addedLines.length > 0;
+  return file.hunks.some((hunk) =>
+    hunk.added.some(({ text }) => {
+      const line = text.trim();
+      return line !== "" && !COMMENT_STARTS.some((start) => line.startsWith(start));
+    }),
+  );
 }
 
 /**
@@ -40,21 +66,28 @@ function isConfigFile(path: string): boolean {
  * with at least one added line (not binary) whose path has a JavaScript or TypeScript extension, or ends in `.py` when
  * `python` is true, and is not a test file, a declaration file (`.d.ts`, `.d.mts`, `.d.cts`), a config file (a
  * dotfile, a basename with `.config.` in it, or a test-runner config such as `conftest.py`), a generated or
- * build-output file (`EXERCISE_SKIPPED_FILES`) or a path `excluded` matches.
+ * build-output file (`EXERCISE_SKIPPED_FILES`) or a path `excluded` matches. With `strict` (an unattended fix, rule P15)
+ * only a deleted file, a file with no change of content or name, a test file, a declaration file, a dotfile and a
+ * test-runner config are left out: every other name is the author's choice. The caller then passes no exclusions.
  */
 export function exerciseCandidates(
   diff: readonly DiffFile[],
   excluded: (path: string) => boolean,
   python = true,
+  strict = false,
 ): string[] {
-  const skipped = EXERCISE_SKIPPED_FILES.map((glob) => compileGlob(glob));
+  const skipped = strict ? [] : EXERCISE_SKIPPED_FILES.map((glob) => compileGlob(glob));
   const paths = new Set<string>();
   for (const file of diff) {
-    if (file.status === "deleted" || file.binary === true || file.addedLines.length === 0) continue;
+    if (!changesSource(file, strict)) continue;
     const path = file.path;
     const language = languageOf(path);
     if (language === null || (language === "py" && !python)) continue;
-    if (isTestFile(path) || DECLARATION_SUFFIXES.some((suffix) => path.endsWith(suffix)) || isConfigFile(path)) {
+    if (
+      isTestFile(path) ||
+      DECLARATION_SUFFIXES.some((suffix) => path.endsWith(suffix)) ||
+      isConfigFile(path, strict)
+    ) {
       continue;
     }
     if (skipped.some((matches) => matches(path)) || excluded(path)) continue;
@@ -243,7 +276,8 @@ export function pythonModulePaths(testPath: string, name: string, layout?: Pytho
  * index), each mapped with `pythonModulePaths` under the package layout of the tracked files and the diff's new paths
  * (`pythonPackageLayout`); they count only for a `.py` file (CORE-104, CORE-470). With `python` false (no usable Python
  * interpreter for the touched Python test files) Python source files are not asked. A test file that could not be
- * indexed gives no evidence. Null when there is no candidate.
+ * indexed gives no evidence. Null when there is no candidate. With `strict` more files are candidates
+ * (`exerciseCandidates`), and an edited test file counts only when it gains a line of code (`addsCodeLine`).
  */
 export function detectUnexercisedChanges(
   diff: readonly DiffFile[],
@@ -251,15 +285,16 @@ export function detectUnexercisedChanges(
   repoFiles: readonly string[],
   excluded: (path: string) => boolean,
   python = true,
+  strict = false,
 ): ExerciseResult | null {
-  const candidates = exerciseCandidates(diff, excluded, python);
+  const candidates = exerciseCandidates(diff, excluded, python, strict);
   if (candidates.length === 0) return null;
   const known = new Set(repoFiles);
   const edited = new Set<string>();
   for (const file of diff) {
     if (file.status === "deleted") continue;
     known.add(file.path);
-    if (file.addedLines.length > 0 || (file.removedCount ?? 0) > 0) edited.add(file.path);
+    if (strict ? addsCodeLine(file) : file.addedLines.length > 0 || (file.removedCount ?? 0) > 0) edited.add(file.path);
   }
   const lookup = (candidate: string) => (known.has(candidate) ? candidate : undefined);
 

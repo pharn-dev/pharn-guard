@@ -40,7 +40,7 @@ export type ContractScope = { checked: false; reason: "no-scope" | "no-diff" } |
  * Judges every changed path against the scope: the path of each entry and, for a rename, its old path, each path once.
  * Only paths are read, so an edit, a deletion, a mode change, a link and a submodule are all alike. A path a protected
  * test matches is `protected`, also when it is outside the allowed ones and whatever its name: GitHub runs
- * `.github/workflows/x.generated.yml` like any other workflow. The files rule P14 never counts are no finding only where
+ * `.github/workflows/x.generated.yml` like any other workflow. The files of `P14_GENERATED_FILES` are no finding only where
  * they would be `outside-allowed`, and by their own name only: a file renamed to a generated name is still judged by its
  * old path. Pure; one pass.
  */

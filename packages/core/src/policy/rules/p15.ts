@@ -26,8 +26,12 @@ export const P15_SWAP_UNDETECTED_DETAIL = "swap check: the fix PR's changed test
 export const P15_BASE_UNREADABLE_DETAIL =
   "policy file edited and unreadable at the merge base; P15 applied at its strictest level";
 
-/** The detail of the one violation for an unattended fix that asks about no source file and adds no line to a test file. */
-export const P15_NO_TEST_DETAIL = "fix PR adds no line to a test file";
+/** `P15_PATH_DETAIL` on an unattended fix, where a test file that gains only blank or comment lines is no evidence. */
+export const P15_UNATTENDED_PATH_DETAIL =
+  "fix PR changes this source file and no test file it adds, or adds a line of code to, imports it and keeps or raises its assertions";
+
+/** The detail of the one violation for an unattended fix that asks about no source file and adds no code to a test file. */
+export const P15_NO_TEST_DETAIL = "fix PR adds no line of code to a test file";
 
 /**
  * Whether the pull request edits the `file:` policy it is checked against (the diff names its path, as new or old path)
@@ -154,8 +158,8 @@ const UNAVAILABLE_DETAIL = {
  * pull request adds or modifies imports directly while keeping or raising its assertion count (`fixExercise`). When the
  * check could not run (no diff, test files not read or not compared), or `check()` gave no result, one path-less finding
  * says so: a demand that cannot be checked is not met (fail closed). A config-only change asks about nothing and gives
- * nothing, whatever the swap check says; on an unattended fix it is a finding unless the change adds a line to a test
- * file, so a fix in a language the check does not read needs a test too. Otherwise the swap check's result (`swapResult`) overrides that evidence:
+ * nothing, whatever the swap check says; on an unattended fix it is a finding unless the change adds a line of code to a
+ * test file, so a fix in a language the check does not read needs a test too. Otherwise the swap check's result (`swapResult`) overrides that evidence:
  * `proof` gives nothing, and `tests-do-not-detect-change` adds one path-less finding. The severity is resolved here, so each finding's `fallback` is its severity.
  * When the pull request edits the `file:` policy and its merge-base copy was not read (`policyFileBaseUnknown`), P15
  * judges the run at `P15_STRICTEST` whatever the head copy sets, and any finding it gives is followed by one path-less
@@ -181,7 +185,9 @@ export function detectP15(input: PolicyRuleInput): RuleFinding[] {
   if (input.swapResult === "proof") return [];
   const findings: RuleFinding[] = [];
   if ("unavailable" in exercise) findings.push(finding(null, UNAVAILABLE_DETAIL[exercise.unavailable]));
-  else for (const path of exercise.notExercised) findings.push(finding(path, P15_PATH_DETAIL));
+  else
+    for (const path of exercise.notExercised)
+      findings.push(finding(path, unattended ? P15_UNATTENDED_PATH_DETAIL : P15_PATH_DETAIL));
   if (input.swapResult === "tests-do-not-detect-change") findings.push(finding(null, P15_SWAP_UNDETECTED_DETAIL));
   if (baseUnknown && findings.length > 0) findings.push(finding(null, P15_BASE_UNREADABLE_DETAIL));
   return findings;

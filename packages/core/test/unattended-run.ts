@@ -43,6 +43,15 @@ export const AGENT: AgentPrFacts = {
 };
 export const PERSON: AgentPrFacts = { pr: { author: { login: "octocat", type: "User" }, labels: [], commits } };
 
+/** A pull request whose commits could not be read: only its author and labels are known. */
+export const unread = (login: string, type: "User" | "Bot", labels: string[] = []): AgentPrFacts => ({
+  pr: { author: { login, type }, labels, commits: null },
+});
+/** An agent's pull request of which GitHub listed only a part of the commits. */
+export const TRUNCATED: AgentPrFacts = {
+  pr: { author: { login: "claude[bot]", type: "Bot" }, labels: [], commits, commitsIncomplete: true },
+};
+
 const TEXT: InputErrorText = {
   coverageFormat: () => "unsupported coverage format",
   threshold: "threshold",

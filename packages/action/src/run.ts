@@ -566,6 +566,9 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   // the comment and summary never render them. The same ids are check()'s `fixes`: rule P15 judges the pull request as a
   // fix only when the report names an incident.
   const fixes = pullRequestNumber === undefined ? [] : incidentIdsOf(agentPrFacts.pr);
+  // With the commits unread the trailers are unknown, so `fixes` may miss an incident. There is no task id to ask with
+  // then; check() fails an agent's pull request for it under `agents.unattended_fixes`.
+  const incidentsUnread = pullRequestNumber !== undefined && agentPrFacts.pr?.commits === null;
   // The fix task of an unattended fix (CORE-481), only from pharn.dev and only under an app policy that asks for it.
   // check() decides again whether it applies, so a task missing here fails the check.
   const fixTask = asksForFixTask(appliedPolicy, agentPrFacts, fixes)
@@ -619,6 +622,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     swapCheck,
     taskContract,
     fixTask,
+    incidentsUnread,
     specTestSources,
     dependencySettings,
     dependencyLookups,
