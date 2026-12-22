@@ -28,7 +28,7 @@ import type { TaskContract } from "../src/spec/types.js";
  * Whether every pull request of the corpus has its description. False while they are being written: until then only the
  * descriptions that are there are checked. Set to true in the commit that adds the last ones, and never back.
  */
-const ALL_DESCRIPTIONS_WRITTEN = false;
+const ALL_DESCRIPTIONS_WRITTEN = true;
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CORPUS = join(ROOT, "fixtures/spec-corpus");
