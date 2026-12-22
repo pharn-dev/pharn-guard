@@ -4,6 +4,7 @@ import type { TaskContract, TaskContractAppAnswer, TaskContractInput, TaskContra
 const PROBLEM_WORDS: Readonly<Record<Exclude<TaskContractProblem["reason"], "invalid">, string>> = {
   "several-blocks": "there is more than one, or another fence that looks like it, so none is used",
   "not-visible": "the text above it may hide it from a reviewer",
+  nested: "it stands in a list or a quote",
   "not-closed": "its code fence is never closed",
   "hidden-text": "it holds an escaped or invisible character, a blank line or a long gap",
   "too-large": "it is larger than 32 KiB",

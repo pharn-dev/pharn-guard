@@ -24,6 +24,7 @@ describe("the task contract block", () => {
         "used",
         "none",
         "not-visible",
+        "nested",
         "several-blocks",
         "not-closed",
         "hidden-text",
@@ -157,6 +158,41 @@ describe("the task contract block", () => {
     expect(outcomeOf(`<div></div>\n \t\n${REFERENCE}`)).toBe("used");
   });
 
+  it("sees a decoy contract whose type or fence is broken up by characters that do not show", () => {
+    for (const code of [0x01, 0xad, 0x200b, 0x2060, 0xfe0f, 0xe0041]) {
+      const char = String.fromCodePoint(code);
+      const decoy = REFERENCE.replace("```pharn-task-contract", "```json");
+      const type = decoy.replace("contract.v1", `contract.${char}v1`);
+      const fence = `~~~pharn-${char}task-contract\n{}\n~~~\n`;
+      for (const text of [type, fence]) {
+        expect(outcomeOf(`${text}\n${REFERENCE}`)).toBe("several-blocks");
+        expect(outcomeOf(`${REFERENCE}\n${text}`)).toBe("several-blocks");
+      }
+    }
+  });
+
+  it("refuses a block in any list or quote, and takes an indented one outside of them for none", () => {
+    const behind = (first: string, rest: string) => first + REFERENCE.trimEnd().split("\n").join(`\n${rest}`);
+    for (const nested of [
+      behind("> ", "> "),
+      behind(">", ">"),
+      behind("- ", "  "),
+      behind("12) ", "    "),
+      behind("> - ", ">   "),
+      `1. a\n${behind("   ", "   ")}`,
+      `- a\nlazy\n\n${behind("  ", "  ")}`,
+    ]) {
+      expect(outcomeOf(nested)).toBe("nested");
+    }
+    for (const plain of [behind(" ", " "), `- a\n\nText.\n\n${behind("  ", "  ")}`]) {
+      expect(outcomeOf(plain)).toBe("none");
+    }
+  });
+
+  it("takes a list's example of a block inside another fence for none", () => {
+    expect(outcomeOf(`- a\n\n  ~~~md\n  ${REFERENCE.trimEnd().replaceAll("\n", "\n  ")}\n  ~~~\n`)).toBe("none");
+  });
+
   it("refuses a description far longer than GitHub allows", () => {
     expect(outcomeOf(`${"x".repeat(262_144)}\n${REFERENCE}`)).toBe("too-large");
   });
@@ -176,6 +212,12 @@ describe("the task contract block", () => {
       "<!-- ".repeat(40_000),
       "` ".repeat(90_000),
       "<b>".repeat(60_000),
+      "://".repeat(60_000),
+      "www.".repeat(50_000),
+      "mailto:".repeat(30_000),
+      `${"[^".repeat(100_000)}]`,
+      "](".repeat(100_000),
+      "][".repeat(100_000),
     ];
     for (const text of hostile) {
       const started = performance.now();

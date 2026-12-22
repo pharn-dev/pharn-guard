@@ -142,13 +142,26 @@ describe("createGitHubApi", () => {
     expect(octokit.rest.pulls.get).toHaveBeenCalledWith({ ...REPO, pull_number: 42 });
   });
 
-  it("reads a pull request's description for the task contract from the one GET the other readers share", async () => {
+  it("reads the description for the task contract without keeping it, so the accept label sees the labels of its own time", async () => {
     const { opts, octokit } = options("tok");
     const author = { login: "Author-1", type: "User" };
-    octokit.rest.pulls.get.mockResolvedValueOnce({ data: { user: author, labels: [], body: "text" } } as never);
+    const before = { user: author, labels: [{ name: "pharn/accepted" }], body: "text" };
+    octokit.rest.pulls.get.mockResolvedValueOnce({ data: before } as never);
+    // A reviewer took the label off while the contract was asked for.
+    octokit.rest.pulls.get.mockResolvedValueOnce({ data: { ...before, labels: [] } } as never);
     const api = createGitHubApi(opts);
     await expect(api.getPullRequestBody?.(42)).resolves.toBe("text");
     await expect(api.getPullRequestSignoff(42)).resolves.toEqual({ author, labels: [] });
+    expect(octokit.rest.pulls.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the description from the GET a pr-number run has already made", async () => {
+    const { opts, octokit } = options("tok");
+    const data = { base: { sha: "b" }, head: { sha: "h" }, user: null, labels: [], body: "text" };
+    octokit.rest.pulls.get.mockResolvedValueOnce({ data } as never);
+    const api = createGitHubApi(opts);
+    await api.getPullRequest(42);
+    await expect(api.getPullRequestBody?.(42)).resolves.toBe("text");
     expect(octokit.rest.pulls.get).toHaveBeenCalledTimes(1);
   });
 

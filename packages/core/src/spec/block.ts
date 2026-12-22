@@ -93,10 +93,13 @@ const RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>)[^\n])*-->/y;
 
 /**
  * Text that can make a backtick mean something else than a code span's edge: an escape, a formula, a table cell, or a link
- * target, link label or bare URL that holds the backtick itself.
+ * target or link label that holds the backtick itself. `breaksSpan` also looks for the two kinds below.
  */
-const SPAN_BREAKER =
-  /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])|\[\^(?![^\]`]*\])|(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*`/i;
+const SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])/;
+/** A footnote label up to its `]`, which is missing where a backtick or the line's end comes first. */
+const FOOTNOTE_LABEL = /\[\^[^\]`]*(\]?)/g;
+/** A bare URL, and the backtick it runs into, if any. */
+const BARE_URL = /(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*(`?)/gi;
 /** An emphasis mark; a `_` inside a word is none. */
 const EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
 
@@ -110,6 +113,12 @@ const WHOLE_EMPHASIS_WITH_SPANS =
   /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~\\[\]<>|]*[^\s*_~\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
 /** A line that begins with a tag, in a list, a quote or a footnote too: GitHub may read the run it is in as raw HTML. */
 const RAW_START = /^[ \t>*+\-0-9.)]*(?:\[\^[^\]]*\]:[ \t]*)?<[/A-Za-z!?]/;
+/** The block's opening line behind an indent, list markers or quote marks. */
+const NESTED_OPENING = /^([ \t>*+\-0-9.)]+)```pharn-task-contract *$/;
+/** A list marker in what stands before a fence. */
+const LIST_MARKER = /(?:^|[ \t>])(?:[-+*]|[0-9]{1,9}[.)])[ \t]/;
+/** A line that begins a list item at the top level. */
+const LIST_ITEM = /^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)/;
 /** The name of the document type as a contract spells it. */
 const CONTRACT_TYPE = /["']task-contract\.v1["']/;
 
@@ -117,6 +126,20 @@ const matchAt = (pattern: RegExp, text: string, at: number): RegExpExecArray | n
   pattern.lastIndex = at;
   return pattern.exec(text);
 };
+
+/** Whether the text can change what a backtick means. Each pattern takes the text it looked at along, so this is linear. */
+function breaksSpan(text: string): boolean {
+  if (SPAN_BREAKER.test(text)) return true;
+  for (const label of text.matchAll(FOOTNOTE_LABEL)) if (label[1] === "") return true;
+  for (const url of text.matchAll(BARE_URL)) if (url[1] !== "") return true;
+  return false;
+}
+
+/** The line as a reviewer sees it: without the characters that do not show. */
+function visibleText(line: string): string {
+  if (!hasHiddenChar(line)) return line;
+  return Array.from(line, (char) => (char === "\t" || !hasHiddenChar(char) ? char : "")).join("");
+}
 
 /**
  * The line with each code span blanked to backticks of the same length, or null when a backtick run has no partner on
@@ -180,8 +203,8 @@ function textLines(lines: readonly string[]): TextLine[] {
       const line = lines[end] as string;
       const mask = maskCodeSpans(line);
       // What stands inside a span breaks none, but a `|` there still ends a table's cell.
-      if (mask === null || line.includes("|") || SPAN_BREAKER.test(mask) || /<[A-Za-z/!?]/.test(mask)) certain = false;
-      if (line.includes("`") || SPAN_BREAKER.test(line)) plain = false;
+      if (mask === null || line.includes("|") || breaksSpan(mask) || /<[A-Za-z/!?]/.test(mask)) certain = false;
+      if (line.includes("`") || breaksSpan(line)) plain = false;
       if (RAW_START.test(line) && matchAt(AUTOLINK, line, line.indexOf("<")) === null) mayBeRaw = true;
       if (line.includes(">")) lastEnd = end;
       masked.push(mask ?? line);
@@ -222,7 +245,7 @@ function simplePairEnd(line: string, from: number, name: string): number | null 
     }
     const closing = matchAt(CLOSING_TAG, line, at);
     if (closing === null || (closing[1] as string).toLowerCase() !== name) return null;
-    return /[>`]/.test(between) || SPAN_BREAKER.test(between) ? null : at + closing[0].length;
+    return /[>`]/.test(between) || breaksSpan(between) ? null : at + closing[0].length;
   }
 }
 
@@ -414,6 +437,11 @@ function findBlock(description: string): FoundBlock {
   let indented: { char: string; length: number; indent: number } | undefined;
   let blocks = 0;
   let lookalikes = 0;
+  /** A block in a list or a quote: refused where no other is found, so that its author hears of it. */
+  let nested = false;
+  /** The line may be in a list item that began above. */
+  let inList = false;
+  let afterBlank = true;
   let unclosed = false;
   let first: FoundBlock = { kind: "none" };
   // GitHub reads past a byte order mark, so the first line could be a fence or a tag at the first column.
@@ -423,7 +451,10 @@ function findBlock(description: string): FoundBlock {
     const line = lines[i] as string;
     const blank = BLANK.test(line);
 
-    if (!OPENING.test(line) && (LOOKALIKE.test(line) || CONTRACT_TYPE.test(line))) lookalikes++;
+    if (!OPENING.test(line)) {
+      const seen = visibleText(line);
+      if (LOOKALIKE.test(seen) || CONTRACT_TYPE.test(seen)) lookalikes++;
+    }
     if (state.kind === "fence") {
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
       if (closing?.[0] === state.char && closing.length >= state.length) state = text;
@@ -431,6 +462,13 @@ function findBlock(description: string): FoundBlock {
     }
     // A line further left ends a list with the fence in it, and does not end a fence at the top level.
     const indent = (/^ */.exec(line) as RegExpExecArray)[0].length;
+    if (LIST_ITEM.test(line)) inList = true;
+    // Only after a blank line: without one, text at the first column can still belong to the item's paragraph.
+    else if (afterBlank && /^[^ \t]/.test(line)) inList = false;
+    afterBlank = blank;
+    // In a fence that may be open the line is that fence's text.
+    const before = indented === undefined ? NESTED_OPENING.exec(line)?.[1] : undefined;
+    if (before !== undefined) nested ||= before.includes(">") || LIST_MARKER.test(before) || inList;
     if (indented !== undefined && !blank && indent < indented.indent) above.unclear = true;
     if (OPENING.test(line)) {
       blocks++;
@@ -501,6 +539,7 @@ function findBlock(description: string): FoundBlock {
     if (/^[-+*][ \t]+[^ \t]/.test(line)) above.endInline();
     above.readText(readable[i] as TextLine, i);
   }
+  if (blocks === 0 && nested) return refused("nested");
   // One that looks the same to a reviewer may say something else.
   return blocks > 1 || (first.kind === "block" && lookalikes > 0) ? refused("several-blocks") : first;
 }

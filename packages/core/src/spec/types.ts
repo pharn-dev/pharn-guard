@@ -33,6 +33,7 @@ export type TaskContractProblem =
       reason:
         | "several-blocks"
         | "not-visible"
+        | "nested"
         | "not-closed"
         | "hidden-text"
         | "too-large"

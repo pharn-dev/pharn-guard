@@ -152,6 +152,7 @@ describe("no contract", () => {
     const reasons = [
       "several-blocks",
       "not-visible",
+      "nested",
       "not-closed",
       "hidden-text",
       "too-large",

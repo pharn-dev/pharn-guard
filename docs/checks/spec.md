@@ -102,9 +102,10 @@ The rest of the rules:
 - The opening line starts at the first column, in this letter case, with nothing after it but spaces. The next line that is
   only three backticks closes the block. Tildes, more backticks, an indent, another info string, or a block shown inside
   another code fence are not a block.
+- Not in a list or a quote. A block that stands in one is refused, with the warning below.
 - One block. With two or more, none is used, and also when something that looks like one stands beside it, because a reviewer
   could not tell which one counts: one of the forms above (an indented one, say), or other text with `"task-contract.v1"` in
-  it.
+  it, also when characters that do not show break it up.
 - At most 32 KiB of UTF-8 between the fences. No `\u` escape, no blank line, no run of more than 40 characters of white space,
   and no invisible character.
 - A block that breaks a rule gives one `TASK_CONTRACT_UNUSABLE` warning and no contract, never a failed step.

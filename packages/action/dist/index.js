@@ -57507,6 +57507,7 @@ function splitVendoredFiles(diff, baseGitattributes, configPath, repoRoot) {
 var PROBLEM_WORDS = {
   "several-blocks": "there is more than one, or another fence that looks like it, so none is used",
   "not-visible": "the text above it may hide it from a reviewer",
+  nested: "it stands in a list or a quote",
   "not-closed": "its code fence is never closed",
   "hidden-text": "it holds an escaped or invisible character, a blank line or a long gap",
   "too-large": "it is larger than 32 KiB",
@@ -61026,16 +61027,31 @@ var HIDING_ATTRIBUTE = /[ \t](?:hidden|style|popover|inert|class)\b/i;
 var AUTOLINK = /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>`"']*|[\w.+-]+@[\w.-]+)>/y;
 var PLAIN_COMMENT = /<!--(?!-?>)(?:(?!--)[^<>])*-->/y;
 var RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>)[^\n])*-->/y;
-var SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])|\[\^(?![^\]`]*\])|(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*`/i;
+var SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])/;
+var FOOTNOTE_LABEL = /\[\^[^\]`]*(\]?)/g;
+var BARE_URL = /(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*(`?)/gi;
 var EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
 var WHOLE_EMPHASIS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~`\\[\]<>|]*[^\s*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
 var WHOLE_EMPHASIS_WITH_SPANS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~\\[\]<>|]*[^\s*_~\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g;
 var RAW_START = /^[ \t>*+\-0-9.)]*(?:\[\^[^\]]*\]:[ \t]*)?<[/A-Za-z!?]/;
+var NESTED_OPENING = /^([ \t>*+\-0-9.)]+)```pharn-task-contract *$/;
+var LIST_MARKER = /(?:^|[ \t>])(?:[-+*]|[0-9]{1,9}[.)])[ \t]/;
+var LIST_ITEM = /^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)/;
 var CONTRACT_TYPE = /["']task-contract\.v1["']/;
 var matchAt = (pattern, text, at) => {
   pattern.lastIndex = at;
   return pattern.exec(text);
 };
+function breaksSpan(text) {
+  if (SPAN_BREAKER.test(text)) return true;
+  for (const label of text.matchAll(FOOTNOTE_LABEL)) if (label[1] === "") return true;
+  for (const url of text.matchAll(BARE_URL)) if (url[1] !== "") return true;
+  return false;
+}
+function visibleText(line) {
+  if (!hasHiddenChar(line)) return line;
+  return Array.from(line, (char) => char === "	" || !hasHiddenChar(char) ? char : "").join("");
+}
 function maskCodeSpans(line) {
   const runs = Array.from(line.matchAll(/`+/g), (m) => ({ at: m.index, length: m[0].length }));
   if (runs.length === 0) return line;
@@ -61072,8 +61088,8 @@ function textLines(lines) {
     while (end < lines.length && !BLANK.test(lines[end])) {
       const line = lines[end];
       const mask2 = maskCodeSpans(line);
-      if (mask2 === null || line.includes("|") || SPAN_BREAKER.test(mask2) || /<[A-Za-z/!?]/.test(mask2)) certain = false;
-      if (line.includes("`") || SPAN_BREAKER.test(line)) plain2 = false;
+      if (mask2 === null || line.includes("|") || breaksSpan(mask2) || /<[A-Za-z/!?]/.test(mask2)) certain = false;
+      if (line.includes("`") || breaksSpan(line)) plain2 = false;
       if (RAW_START.test(line) && matchAt(AUTOLINK, line, line.indexOf("<")) === null) mayBeRaw = true;
       if (line.includes(">")) lastEnd = end;
       masked.push(mask2 ?? line);
@@ -61108,7 +61124,7 @@ function simplePairEnd(line, from, name) {
     }
     const closing = matchAt(CLOSING_TAG, line, at);
     if (closing === null || closing[1].toLowerCase() !== name) return null;
-    return /[>`]/.test(between) || SPAN_BREAKER.test(between) ? null : at + closing[0].length;
+    return /[>`]/.test(between) || breaksSpan(between) ? null : at + closing[0].length;
   }
 }
 function containersOf(line) {
@@ -61263,19 +61279,30 @@ function findBlock(description) {
   let indented;
   let blocks = 0;
   let lookalikes = 0;
+  let nested2 = false;
+  let inList = false;
+  let afterBlank = true;
   let unclosed = false;
   let first = { kind: "none" };
   if (/^\uFEFF|\0/.test(description)) above.unclear = true;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const blank = BLANK.test(line);
-    if (!OPENING.test(line) && (LOOKALIKE.test(line) || CONTRACT_TYPE.test(line))) lookalikes++;
+    if (!OPENING.test(line)) {
+      const seen = visibleText(line);
+      if (LOOKALIKE.test(seen) || CONTRACT_TYPE.test(seen)) lookalikes++;
+    }
     if (state.kind === "fence") {
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
       if (closing?.[0] === state.char && closing.length >= state.length) state = text;
       continue;
     }
     const indent = /^ */.exec(line)[0].length;
+    if (LIST_ITEM.test(line)) inList = true;
+    else if (afterBlank && /^[^ \t]/.test(line)) inList = false;
+    afterBlank = blank;
+    const before = indented === void 0 ? NESTED_OPENING.exec(line)?.[1] : void 0;
+    if (before !== void 0) nested2 ||= before.includes(">") || LIST_MARKER.test(before) || inList;
     if (indented !== void 0 && !blank && indent < indented.indent) above.unclear = true;
     if (OPENING.test(line)) {
       blocks++;
@@ -61342,6 +61369,7 @@ function findBlock(description) {
     if (/^[-+*][ \t]+[^ \t]/.test(line)) above.endInline();
     above.readText(readable[i], i);
   }
+  if (blocks === 0 && nested2) return refused("nested");
   return blocks > 1 || first.kind === "block" && lookalikes > 0 ? refused("several-blocks") : first;
 }
 function hidesText(text) {
@@ -62455,14 +62483,15 @@ function createGitHubApi(opts) {
     }
     return client;
   };
+  const fetchPull = async (pullNumber) => {
+    const { octokit, owner, repo } = connect();
+    return (await octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber })).data;
+  };
   const pulls = /* @__PURE__ */ new Map();
   const getPull = (pullNumber) => {
     let pending = pulls.get(pullNumber);
     if (pending === void 0) {
-      pending = (async () => {
-        const { octokit, owner, repo } = connect();
-        return (await octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber })).data;
-      })();
+      pending = fetchPull(pullNumber);
       pulls.set(pullNumber, pending);
       pending.catch(() => pulls.delete(pullNumber));
     }
@@ -62488,7 +62517,7 @@ function createGitHubApi(opts) {
       return { author: data.user, labels: data.labels, commits: data.commits };
     },
     async getPullRequestBody(pullNumber) {
-      return (await getPull(pullNumber)).body;
+      return (await (pulls.get(pullNumber) ?? fetchPull(pullNumber))).body;
     },
     async listPullRequestCommits(pullNumber, page) {
       const { octokit, owner, repo } = connect();
