@@ -523,25 +523,33 @@ whether a test is still good.
 - **A test renamed with new expected values (JavaScript and TypeScript).** Last of all, a removed test and an unused new
   test of its file and group are a pair, whatever else the group gained, when the new body starts with the whole old
   body, token for token (line breaks are not tokens), and only the expected values of its assertions differ. Those may
-  differ only where both sides write them as literals, as many of them as before. `undefined`, a blank string, a regular
-  expression, `{}`, `expect.anything()`, a name and a call are not literals here, and the arguments of `toHaveProperty`,
+  differ only where both sides write them as literals, as many of them as before. `undefined`, a blank string (one
+  written with escapes, as in `"\x20"`, included), a regular expression, `{}`, `expect.anything()`, a name and a call are not literals here, and the arguments of `toHaveProperty`,
   `toHaveBeenNthCalledWith`, `toHaveNthReturnedWith` and chai's `equal`, `equals` and `eql` are read as written. All of
   these must hold too: both names are plain strings; the removed test has an assertion; the two tests, and the
   `describe` blocks around them, carry the same modifiers, and none of them has a `skipIf` or `runIf`, an empty table,
   or an `if`, `while`, uncalled function or filtered loop around it; neither body reaches the 4000-character cut; code
   that follows the old body is a statement of its own; the bodies pass the 1/2 and 3/4 of the rename in place; no
-  second new test fits the removed one and no second removed test fits the new one; the new test does not already stand
+  second new test has a body that looks like the removed one's, even one that another condition rules out, and no second
+  removed test looks like the new one; the new test does not already stand
   for a test of a deleted file; and the group has at most 256 unused new tests. So a look-alike with another call,
-  argument, asserted value or matcher still blocks, and so does an early return put before the old code. The pair is
+  argument, asserted value or matcher still blocks, and so does an early return put before the old code. A
+  renamed subtest (`t.test(…)` inside a test) blocks too, and so does a test on a line where one `describe` ends and
+  another starts, since the lines do not tell which of the two holds it. The pair is
   judged by TI03, TI05, TI06 and TI07 like a test that kept its name.
   **What passes,** with no signal: a rename that also edits an expected literal and appends an assertion, or drops a
   property or an element of an expected object or array, or changes no source file, because TI07 reads none of these.
-  Also: an expected literal that checks little (`toContain("s")`, `toBeGreaterThan(-1)`), or a string a negated matcher
+  Also: an expected literal that checks little (`toContain("s")`, `toBeGreaterThan(-1)`,
+  `toBeCloseTo` with a negative precision), or a string a negated matcher
   could never meet (`not.toContain("zzzz")`); appended code that changes what the old code does, such as a function
-  that hides an imported one; and a condition around the `describe` or the test that the index does not record
-  (`cond && describe(…)`, a ternary, a `switch`, a `return` before it, a function called only under `if (false)`, a
-  `beforeEach` that skips). None of it is new: under the old name the same edit passes too, so a rename gains nothing.
-  With TI07 off by an org policy, a rename that only edits an expected literal gives no finding either. In the other
+  that hides an imported one; and a condition around the `describe` or the test that the index does not record, such as
+  `cond && describe(…)`, a ternary, a `switch`, a `return` before it, a function called only under `if (false)`, a
+  `beforeEach` that skips, a wrapper (`const maybe = cond ? describe : describe.skip`), a loop over a call's result, a
+  `try` or a `beforeAll` that throws, options in a variable, a spread or a computed key, or a `describe.each` table cut
+  to fewer rows (see also "What TI03 misses"). None of it is new: under the old name the same edit passes too, so a rename gains nothing.
+  With TI07 off by an org policy, a rename that only edits an expected literal gives no finding either. Under a policy
+  with TI02 at `warn` or `off`, an edit the rule does not pair (a skip put on the `describe`, an expected value changed
+  to `undefined`) is judged at TI02's level, and not by TI03 or TI07 as it would be under the old name. In the other
   direction, a test that was already skipped gets a TI03 warning under its new name that it would not get under the old
   one. The new test is listed under renamed in `testIntegrity.changes`. A Python test renamed this way is still
   reported, and so is a JavaScript one whose replaced literals held most of its words.
