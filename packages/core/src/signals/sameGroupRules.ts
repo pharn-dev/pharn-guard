@@ -197,27 +197,26 @@ function ownDeclaration(block: TestBlock): string | null {
 /**
  * The `DeclaredAs` of one side of a file, from its `describe` blocks: the modifiers of each block around the test,
  * outermost first, then its own. It is null when the index records an `if`, a `while`, a function nothing calls, an
- * empty or filtered table or loop, or a `skipIf` or `runIf` on the test or on any of those blocks, and when fewer
- * blocks are given than the test's path names. A form the index does not record (`cond && describe(…)`, a `switch`)
- * is not seen (docs/LIMITS.md, "What TI02 misses").
+ * empty or filtered table or loop, or a `skipIf` or `runIf` on the test or on any of those blocks. It is null too when
+ * the blocks whose lines hold the test are not as many as its path names: one is missing, or one that ends on the
+ * test's line shares it with the next, and the lines do not tell which of the two holds the test. A form the index
+ * does not record (`cond && describe(…)`, a `switch`) is not seen (docs/LIMITS.md, "What TI02 misses").
  */
 export function declarationsIn(groups: readonly TestBlock[]): DeclaredAs {
   const nesting = nestGroups(groups);
-  const around: Array<{ depth: number; declared: string | null }> = [];
+  /** What the blocks down to each one declare, or null. */
+  const around: Array<string | null> = [];
+  const outerOf = (parent: number) => (parent === -1 ? "" : (around[parent] as string | null));
   nesting.groups.forEach((group, index) => {
-    const up = around[nesting.parent[index] as number];
     const own = ownDeclaration(group);
-    const outer = up === undefined ? "" : up.declared;
-    around[index] = {
-      depth: (up?.depth ?? 0) + 1,
-      declared: own === null || outer === null ? null : `${outer}${own}/`,
-    };
+    const outer = outerOf(nesting.parent[index] as number);
+    around[index] = own === null || outer === null ? null : `${outer}${own}/`;
   });
   return (block) => {
-    const held = around[innermostGroup(nesting, block)];
     const own = ownDeclaration(block);
-    const outer = held === undefined ? "" : held.declared;
-    if (own === null || outer === null || (held?.depth ?? 0) < block.path.length - 1) return null;
+    const outer = outerOf(innermostGroup(nesting, block));
+    const holding = groups.filter((group) => group.line <= block.line && block.endLine <= group.endLine).length;
+    if (own === null || outer === null || holding !== block.path.length - 1) return null;
     return `${outer}${own}`;
   };
 }
@@ -225,10 +224,12 @@ export function declarationsIn(groups: readonly TestBlock[]): DeclaredAs {
 /**
  * R5, renamed with new expected values (JavaScript and TypeScript only; the caller leaves Python files out). Per group:
  * a candidate and an unused new-at-head test answer each other when both names are static, the candidate has an
- * assertion, the two are declared alike, the `describe` blocks around them included (`declared`), neither body reaches the cap, the new body starts with the
- * whole old body token for token, the literals of its expected values aside (`jsBodyWithoutExpected`,
- * `startsWithWhole`), and the two pass the body evidence of R1. It is one to one: a candidate that two new tests fit, or
- * a new test that two candidates fit, has no answer. A group with more than 256 unused new tests is skipped.
+ * assertion, the two are declared alike, the `describe` blocks around them included (`declared`), neither body reaches
+ * the cap, the new body starts with the whole old body token for token, the literals of its expected values aside
+ * (`jsBodyWithoutExpected`, `startsWithWhole`), and the two pass the body evidence of R1. It is one to one: a candidate
+ * that two new tests look like, or a new test that two candidates look like, has no answer. Look-alikes are counted
+ * first, however they are declared and whatever literals they expect (`looksAlike`), so one that could not be the
+ * answer still makes it ambiguous. A group with more than 256 unused new tests is skipped.
  *
  * What a pull request gains by it: nothing it does not get by keeping the name. The old setup, calls, asserted values
  * and matchers are all still there, in order, and what may differ (an expected literal, code after the old body) is what
@@ -252,17 +253,24 @@ export function renamesWithNewExpected<F extends FreshTest>(
   const keysOf = (block: TestBlock): string[] => {
     let found = keys.get(block);
     if (found === undefined) {
-      found = jsBodyWithoutExpected(block.body);
+      found = jsBodyWithoutExpected(block.body, true);
       keys.set(block, found);
     }
     return found;
   };
-  const fits = (before: TestBlock, after: TestBlock, beforeDeclared: string): boolean =>
+  const looksAlike = (before: TestBlock, after: TestBlock): boolean =>
     readable(after) &&
-    declared.head(after) === beforeDeclared &&
     startsWithWhole(keysOf(before), keysOf(after)) &&
     jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) &&
     containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const fits = (before: TestBlock, after: TestBlock): boolean => {
+    const how = declared.base(before);
+    return (
+      how !== null &&
+      declared.head(after) === how &&
+      startsWithWhole(jsBodyWithoutExpected(before.body), jsBodyWithoutExpected(after.body))
+    );
+  };
 
   const answers: Array<Answer<F>> = [];
   for (const [key, group] of groupItems(candidates, groupKey)) {
@@ -272,13 +280,13 @@ export function renamesWithNewExpected<F extends FreshTest>(
     const claims = new Map<F, number>();
     for (const candidate of group) {
       if (candidate.assertionCount < 1 || !readable(candidate)) continue;
-      const how = declared.base(candidate);
-      if (how === null) continue;
-      const fitting = unused.filter((entry) => fits(candidate, entry.block, how));
-      for (const entry of fitting) claims.set(entry, (claims.get(entry) ?? 0) + 1);
-      if (fitting.length === 1) found.push({ candidate, fresh: fitting[0] as F });
+      const alike = unused.filter((entry) => looksAlike(candidate, entry.block));
+      for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+      if (alike.length === 1) found.push({ candidate, fresh: alike[0] as F });
     }
-    answers.push(...found.filter((answer) => claims.get(answer.fresh) === 1));
+    for (const answer of found) {
+      if (claims.get(answer.fresh) === 1 && fits(answer.candidate, answer.fresh.block)) answers.push(answer);
+    }
   }
   return answers;
 }

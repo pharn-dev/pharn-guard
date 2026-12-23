@@ -498,6 +498,32 @@ describe("TI02 precision: a test renamed with new expected values beside other n
     expect(removedNames(matchTests({ pairs: [{ ...pair, ...sides }], added: [] }))).toEqual([OLD_NAME]);
   });
 
+  it.each([
+    ["an if that is always false", "if (false) { describe", " }"],
+    ["a function nothing calls", "function later() { describe", " }"],
+    ["an empty table", "describe.each([])", ""],
+  ])("stays a TI02 block: %s on a describe that ends on the line where another starts", async (_what, open, close) => {
+    const line = `${NEW_BODY}\n${MORE}`.replaceAll("\n", " ");
+    const after = `  ${open}("live", () => {\n    it("${NEW_NAME}", () => { ${line} }); });${close} describe("live", () => {\n${REFUSES}  });\n`;
+    expect(ti02Of(await runCase(inGroup(after))).map((s) => s.severity)).toEqual(["block"]);
+  });
+
+  it("a second look-alike makes the match ambiguous even when another condition rules it out", () => {
+    const answer = testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`);
+    const old = testOf(OLD_NAME, OLD_BODY);
+    expect(renames(matchOf(old, `${answer}${REFUSES}`)), "control").toEqual([`${OLD_NAME} -> ${NEW_NAME}`]);
+    const third = OLD_BODY.replace('"It is busy."', "undefined");
+    for (const other of [testOf("third", `${third}\n${MORE}`), testOf("third", `${NEW_BODY}\n${MORE}`, "it.skip")]) {
+      expect(removedNames(matchOf(old, `${answer}${other}`)), other).toEqual([OLD_NAME]);
+    }
+    // The same for a second removed test: a skipped one that the new test looks like as well.
+    const skipped = testOf("also removed", OLD_BODY.replace("It is busy", "It waits"), "it.skip");
+    expect(removedNames(matchOf(`${old}${skipped}`, `${answer}${REFUSES}${testOf("x", 'run("x");')}`))).toEqual([
+      OLD_NAME,
+      "also removed",
+    ]);
+  });
+
   it("a condition the index does not record around the describe is not seen, under the new name or the old one", async () => {
     const forms = [
       `  run.live && ${groupOfTests(renamedTest).trimStart()}`,
@@ -624,6 +650,13 @@ describe("TI02 precision: a test renamed with new expected values beside other n
         ["toThrow", '"not ours"', '" "'],
         ["toThrow", '"not ours"', '"\\\n"'],
         ["toThrow", '"not ours"', "``"],
+        ["toThrow", '"not ours"', '"\\x20"'],
+        ["toThrow", '"not ours"', '"\\t"'],
+        ["toThrow", '"not ours"', '"\\u00a0"'],
+        ["toThrow", '"not ours"', '"\\u{20}\\n"'],
+        ["toThrow", '"not ours"', '"\\x41"', true],
+        ["toThrow", '"not ours"', '"\\tn"', true],
+        ["toThrow", '"not ours"', '"\\\\t"', true],
         ["toThrow", '"not ours"', "/(?:)/"],
         ["toMatch", "/busy/", "/(?:)/"],
         ["toMatch", "/busy/", "/./"],

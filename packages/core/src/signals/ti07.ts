@@ -436,31 +436,35 @@ function regionsOf(tokens: readonly Token[], language: "js" | "py"): Region[] {
   return regions;
 }
 
+/** The chai matchers whose names production code uses for its own methods (`a.equals("b")`). */
+const CHAI_EQUAL: ReadonlySet<string> = new Set(["equal", "equals", "eql"]);
+
 /**
- * The matchers whose arguments the test match reads as written: chai's `equal`, `equals` and `eql`, whose names
- * production code uses for its own methods (`a.equals("b")`), and the ones whose first argument says which property or
- * which call is asserted on.
+ * The matchers whose arguments the test match reads as written: chai's, and the ones whose first argument says which
+ * property or which call is asserted on.
  */
 const READ_AS_WRITTEN: ReadonlySet<string> = new Set([
-  "equal",
-  "equals",
-  "eql",
+  ...CHAI_EQUAL,
   "toHaveProperty",
   "toHaveBeenNthCalledWith",
   "toHaveNthReturnedWith",
 ]);
 
+/** An escape in a string literal: a code point (hex, unicode or octal), a white-space one, or a line continuation. */
+const ESCAPE = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([0-7]{1,3})|[tnrvf\s])/g;
+
 /** Whether a literal can state an expected value: not `undefined`, a blank string or a regular expression. */
 function statesValue(literal: Token): boolean {
   if (literal.value === "k:undefined" || literal.value.startsWith("r:")) return false;
-  // A backslash before a line break is no character of the string.
-  return (
-    !literal.value.startsWith("s:") ||
-    literal.value
-      .slice(2)
-      .replace(/\\[\r\n\u2028\u2029]+/g, "")
-      .trim() !== ""
-  );
+  if (!literal.value.startsWith("s:")) return true;
+  const text = literal.value
+    .slice(2)
+    .replace(ESCAPE, (_all, x?: string, u?: string, braced?: string, octal?: string) => {
+      const hex = x ?? u ?? braced;
+      const code = hex !== undefined ? Number.parseInt(hex, 16) : octal !== undefined ? Number.parseInt(octal, 8) : 32;
+      return String.fromCodePoint(Math.min(code, 0x10ffff));
+    });
+  return text.trim() !== "";
 }
 
 /**
@@ -469,8 +473,9 @@ function statesValue(literal: Token): boolean {
  * signs of array and object literals and the names before a colon. A literal that checks next to nothing makes the
  * whole stretch not one (`statesValue`): `undefined`, a blank string, and any regular expression, since what one
  * matches is not read. Neither is a stretch with a call, a name, a spread or an operator between two values (`9 - 4`).
+ * With `anyLiteral` every literal counts.
  */
-function literalArguments(tokens: readonly Token[], start: number, end: number): number {
+function literalArguments(tokens: readonly Token[], start: number, end: number, anyLiteral: boolean): number {
   let literals = 0;
   let afterValue = false;
   let depth = 0;
@@ -487,7 +492,7 @@ function literalArguments(tokens: readonly Token[], start: number, end: number):
       afterValue = true;
     } else if (afterValue) return 0;
     else if (kind === "lit") {
-      if (!statesValue(token)) return 0;
+      if (!anyLiteral && !statesValue(token)) return 0;
       literals++;
       afterValue = true;
     } else if (kind === "word") {
@@ -507,8 +512,11 @@ function literalArguments(tokens: readonly Token[], start: number, end: number):
  * and so do the arguments of the matchers in `READ_AS_WRITTEN`. The test match reads this too
  * (`renamesWithNewExpected`), so an edit to the matcher lists above also changes what TI02 clears. Compare the arrays
  * key by key, never joined: a string literal can hold any separator.
+ *
+ * `loosely` is for telling look-alikes, not for pairing: every literal counts, the number of arguments does not, and
+ * only chai's matchers are read as written. Two bodies that agree without it agree with it too.
  */
-export function jsBodyWithoutExpected(body: string): string[] {
+export function jsBodyWithoutExpected(body: string, loosely = false): string[] {
   const tokens = lexJs(body);
   const keys: string[] = [];
   let at = 0;
@@ -520,11 +528,11 @@ export function jsBodyWithoutExpected(body: string): string[] {
   };
   for (const { start, end, matcher } of regionsOf(tokens, "js")) {
     // A region inside one already taken, or one that is not literals, keeps its tokens as they are read.
-    if (start < at || READ_AS_WRITTEN.has(matcher)) continue;
-    const count = literalArguments(tokens, start, end);
+    if (start < at || (loosely ? CHAI_EQUAL : READ_AS_WRITTEN).has(matcher)) continue;
+    const count = literalArguments(tokens, start, end, loosely);
     if (count === 0) continue;
     keepUntil(start);
-    keys.push(`${EXPECTED_VALUE}:${count}`);
+    keys.push(loosely ? EXPECTED_VALUE : `${EXPECTED_VALUE}:${count}`);
     at = end;
   }
   keepUntil(tokens.length);
