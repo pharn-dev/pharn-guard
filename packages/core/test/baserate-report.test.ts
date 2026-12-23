@@ -117,7 +117,12 @@ describe("baserate-report on data that does not agree", () => {
     ["a summary with other counts", SUMMARY, (t) => t.replace('"TI03": 6', '"TI03": 5'), "in the summary"],
     ["a summary of another date", SUMMARY, (t) => t.replace("2026-10-23", "2026-10-22"), "another list"],
     ["a summary that does not add up", SUMMARY, (t) => t.replace('"skipped": 34', '"skipped": 33'), "do not add up"],
-    ["a list of the other state", LIST, (t) => t.replace("{", '{"state":"unmerged",'), "not a merged one"],
+    [
+      "a list of the other state",
+      LIST,
+      (t) => JSON.stringify({ ...JSON.parse(t), state: "unmerged" }),
+      "not a merged one",
+    ],
     ["a list that is not there", LIST, () => null, "no such file"],
     ["a list that is not JSON", LIST, (t) => t.slice(1), "2026-10 merged"],
   ];
