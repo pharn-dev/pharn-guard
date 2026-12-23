@@ -33,11 +33,17 @@ uncommitted() {
   git status --porcelain --untracked-files=normal --ignore-submodules=none
 }
 
+# The file is the committed text, byte for byte, with LF or CRLF line ends. No git filter runs: the agent could set one.
+config_is_committed() {
+  git cat-file blob HEAD:.pharn/ci.yml 2>/dev/null | cmp -s - .pharn/ci.yml 2>/dev/null ||
+    git cat-file blob HEAD:.pharn/ci.yml 2>/dev/null | sed "s/\$/$(printf '\r')/" | cmp -s - .pharn/ci.yml 2>/dev/null
+}
+
 main() {
   [ -n "${AGENT_CMD:-}" ] || stop 2 "set AGENT_CMD to the command that runs your agent"
   [ "$MAX_TURNS" -gt 0 ] 2>/dev/null || stop 2 "MAX_TURNS must be a whole number, 1 or more"
   case $COVERAGE_FILE in
-    *[*?[]*) stop 2 "COVERAGE_FILE must be one path, not a glob" ;;
+    *[]*?[{}]*) stop 2 "COVERAGE_FILE must be one path, not a glob" ;;
   esac
   # Git can be told to read another object in place of a commit (git replace). Not here, and not in pharn-guard.
   export GIT_NO_REPLACE_OBJECTS=1
@@ -49,7 +55,11 @@ main() {
   # This fails for a tracked file too. Deleting a tracked one below would be a change by itself.
   git check-ignore -q -- "$COVERAGE_FILE" || stop 2 "git must ignore $COVERAGE_FILE and not track it"
   # Outside the repository, so that no commit picks it up.
-  FEEDBACK_FILE=$(mktemp "${TMPDIR:-/tmp}/pharn-guard-loop.XXXXXX") || stop 2 "could not create a temporary file"
+  tmp=$(cd "${TMPDIR:-/tmp}" && pwd -P) || stop 2 "could not open the temporary directory"
+  case $tmp/ in
+    "$root"/*) stop 2 "TMPDIR must be outside the repository" ;;
+  esac
+  FEEDBACK_FILE=$(mktemp "$tmp/pharn-guard-loop.XXXXXX") || stop 2 "could not create a temporary file"
   export FEEDBACK_FILE
   # Without this, a shell can go on after Ctrl-C when the agent handles the signal and exits by itself.
   trap 'stop 2 "interrupted"' INT TERM
@@ -65,6 +75,7 @@ main() {
     rm -f -- "$COVERAGE_FILE" || stop 2 "could not delete $COVERAGE_FILE"
     git add -A || stop 2 "git add failed"
     git diff --cached --quiet || git commit -q -m "agent turn $turn" || stop 2 "git commit failed"
+    git merge-base --is-ancestor "$base" HEAD || stop 2 "HEAD no longer contains the start commit $base"
     # The files, not the commit ids: an empty commit or a revert leaves nothing to check, and the check would pass it.
     if [ "$(git rev-parse "HEAD^{tree}")" = "$(git rev-parse "$base^{tree}")" ]; then
       echo "The committed files are the same as when the loop started: there is nothing to check." >"$FEEDBACK_FILE"
@@ -75,15 +86,16 @@ main() {
     echo "The tests failed. Their output:" >"$FEEDBACK_FILE"
     sh -c "$TEST_CMD" >>"$FEEDBACK_FILE" 2>&1 || continue
 
-    # What the check compares with must still be there: the start commit in the history of HEAD, and the committed
-    # .pharn/ci.yml. pharn-guard reads that file from the working tree when the commits do not change it.
+    # The tests are the agent's code too, so what the check compares with must still be there after them: the start
+    # commit in the history of HEAD, and the committed .pharn/ci.yml. pharn-guard reads that file from the working tree
+    # when the commits do not change it.
     git merge-base --is-ancestor "$base" HEAD || stop 2 "HEAD no longer contains the start commit $base"
     if [ -e .pharn/ci.yml ] || git cat-file -e HEAD:.pharn/ci.yml 2>/dev/null; then
-      git cat-file --filters HEAD:.pharn/ci.yml 2>/dev/null | cmp -s - .pharn/ci.yml 2>/dev/null ||
-        stop 2 ".pharn/ci.yml in the working tree is not the committed one"
+      config_is_committed || stop 2 ".pharn/ci.yml in the working tree is not the committed one"
     fi
     # A git repository inside this one is committed as a link (mode 160000): its code is not in the diff.
-    if git diff-tree -r --ignore-submodules=none "$base" HEAD | grep -q '^:[0-7]* 160000 '; then
+    changes=$(git diff-tree -r --ignore-submodules=none "$base" HEAD) || stop 2 "git diff-tree failed"
+    if printf '%s\n' "$changes" | grep -q '^:[0-7]* 160000 '; then
       stop 2 "the commits add or change a nested git repository, and the check does not see its code"
     fi
 

@@ -475,9 +475,32 @@ ${COMMIT}`;
   );
 
   it(
-    "stops when the agent rewrites the history below the start commit",
+    "stops when a git filter the agent sets makes its own config look committed",
     () => {
-      const ran = runLoop(`git reset -q --hard HEAD~1\n${ADD_SUB}${TEST_SUB}`);
+      const agent = `${ADD_SUB}${EXCLUDE_ALL}cp .pharn/ci.yml "$STATE/loose.yml"
+git config filter.hide.clean 'git cat-file blob HEAD:.pharn/ci.yml'
+git config filter.hide.smudge "cat '$STATE/loose.yml'"
+mkdir -p .git/info && echo '.pharn/ci.yml filter=hide' >.git/info/attributes
+`;
+      const ran = runLoop(agent, { MAX_TURNS: "1" }, (repo, git) => {
+        mkdirSync(join(repo, ".pharn"));
+        writeFileSync(join(repo, ".pharn/ci.yml"), "coverage:\n  threshold: 80\n");
+        git("add", ".");
+        git("commit", "-q", "-m", "config");
+      });
+      expect(ran.status, ran.stderr).toBe(2);
+      expect(ran.stderr).toContain(".pharn/ci.yml in the working tree is not the committed one");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it.each([
+    ["resets below it", `git reset -q --hard HEAD~1\n${ADD_SUB}${TEST_SUB}`],
+    ["rewrites it with the same files", "git commit -q --amend -m other\n"],
+  ])(
+    "stops when the start commit is gone because the agent %s",
+    (_name, agent) => {
+      const ran = runLoop(agent);
       expect(ran.status, ran.stderr).toBe(2);
       expect(ran.stderr).toContain("no longer contains the start commit");
     },
@@ -499,6 +522,10 @@ ${COMMIT}`;
     ["MAX_TURNS is not a number", { MAX_TURNS: "abc" }, undefined],
     ["MAX_TURNS is 0", { MAX_TURNS: "0" }, undefined],
     ["COVERAGE_FILE is a glob", { COVERAGE_FILE: "coverage/*.info" }, undefined],
+    ["COVERAGE_FILE has a brace", { COVERAGE_FILE: "coverage/{a,b}.info" }, undefined],
+    ["COVERAGE_FILE has a bracket", { COVERAGE_FILE: "coverage/a].info" }, undefined],
+    // Relative to the root of the repository, where the loop runs.
+    ["TMPDIR is in the repository", { TMPDIR: "src" }, undefined],
     ["git does not ignore the coverage file", { COVERAGE_FILE: "lcov.info" }, undefined],
     ["the tree has an uncommitted file", {}, (repo: string) => writeFileSync(join(repo, "draft.txt"), "draft\n")],
     [
