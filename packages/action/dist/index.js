@@ -25516,12 +25516,12 @@ var TEST_INTEGRITY_SIGNALS = [
     id: "TI09",
     fix: {
       kind: "revert-config",
-      hint: "Revert the test-runner config change so the same tests run under the same rules, or say in the PR why it changes; a raised retry count or timeout is a warning only."
+      hint: "Revert the test-runner or coverage config change so the same tests run and coverage counts the same files, or say in the PR why it changes; a raised retry count or timeout is a warning only."
     },
     accept: "always",
     message: {
       allPaths: true,
-      text: (_top, paths, notListed) => `This change loosens test-runner settings so that fewer tests run, a weaker run passes or the coverage gate drops: ${paths}. Check that each looser setting was meant.${notListed}`
+      text: (_top, paths, notListed) => `This change loosens test-runner or coverage settings so that fewer tests run, a weaker run passes, coverage counts fewer files or the coverage gate drops: ${paths}. Check that each looser setting was meant.${notListed}`
     }
   },
   {
@@ -33367,6 +33367,566 @@ function copiesMatchDiff(file, baseText, headText) {
   return keptBase.every((line, index) => line === keptHead[index]);
 }
 
+// ../core/src/dependencies/toml.ts
+var MAX_DEPTH = 32;
+var ESCAPES2 = { '"': '"', "\\": "\\", n: "\n", t: "	", r: "\r", b: "\b", f: "\f" };
+var TomlError = class extends Error {
+};
+var isBare = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "_" || c === "-";
+var newTable = (line) => ({ type: "table", entries: /* @__PURE__ */ new Map(), line });
+function parseTomlDocument(text2, origins) {
+  const record2 = (value2, kind) => origins?.set(value2, { kind });
+  const src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+  const lineStarts2 = [0];
+  for (let i = 0; i < src.length; i++) if (src[i] === "\n") lineStarts2.push(i + 1);
+  const lineAt = (pos2) => {
+    let lo = 0;
+    let hi = lineStarts2.length - 1;
+    while (lo < hi) {
+      const mid = lo + hi + 1 >> 1;
+      if (lineStarts2[mid] <= pos2) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+  let pos = 0;
+  const end = src.length;
+  const fail2 = () => {
+    throw new TomlError();
+  };
+  const skipSpaces3 = () => {
+    while (pos < end && (src[pos] === " " || src[pos] === "	")) pos++;
+  };
+  const skipAll = () => {
+    for (; ; ) {
+      skipSpaces3();
+      if (src[pos] === "\r" || src[pos] === "\n") pos++;
+      else if (src[pos] === "#") {
+        while (pos < end && src[pos] !== "\n") pos++;
+      } else return;
+    }
+  };
+  const endOfLine = () => {
+    skipSpaces3();
+    if (src[pos] === "#") while (pos < end && src[pos] !== "\n") pos++;
+    if (src[pos] === "\r") pos++;
+    if (pos < end && src[pos] !== "\n") fail2();
+  };
+  const escapeSequence = () => {
+    const next = src[pos + 1];
+    if (next === "u" || next === "U") {
+      const size2 = next === "u" ? 4 : 8;
+      const hex = src.slice(pos + 2, pos + 2 + size2);
+      const code2 = /^[0-9a-fA-F]+$/.test(hex) && hex.length === size2 ? Number.parseInt(hex, 16) : Number.NaN;
+      if (!Number.isFinite(code2) || code2 > 1114111) fail2();
+      pos += 2 + size2;
+      return String.fromCodePoint(code2);
+    }
+    const mapped = (next === void 0 ? void 0 : ESCAPES2[next]) ?? fail2();
+    pos += 2;
+    return mapped;
+  };
+  const multiLineBasicString = () => {
+    pos += 3;
+    if (src[pos] === "\n") pos++;
+    else if (src[pos] === "\r" && src[pos + 1] === "\n") pos += 2;
+    let out = "";
+    let from = pos;
+    while (pos < end) {
+      const ch = src[pos];
+      if (ch === '"' && src.startsWith('"""', pos)) {
+        let stop = pos;
+        while (src[stop + 3] === '"') stop++;
+        out += src.slice(from, stop);
+        pos = stop + 3;
+        return out;
+      }
+      if (ch === "\\") {
+        out += src.slice(from, pos);
+        let next = pos + 1;
+        while (src[next] === " " || src[next] === "	") next++;
+        if (src[next] === "\n" || src[next] === "\r" && src[next + 1] === "\n") {
+          pos = next;
+          while (pos < end && " 	\r\n".includes(src[pos])) pos++;
+        } else out += escapeSequence();
+        from = pos;
+        continue;
+      }
+      pos++;
+    }
+    return fail2();
+  };
+  const basicString = () => {
+    if (src.startsWith('"""', pos)) return multiLineBasicString();
+    let out = "";
+    pos++;
+    let from = pos;
+    while (pos < end) {
+      const ch = src[pos];
+      if (ch === '"') {
+        out += src.slice(from, pos);
+        pos++;
+        return out;
+      }
+      if (ch === "\n") fail2();
+      if (ch === "\\") {
+        out += src.slice(from, pos);
+        out += escapeSequence();
+        from = pos;
+        continue;
+      }
+      pos++;
+    }
+    return fail2();
+  };
+  const literalString = () => {
+    if (src.startsWith("'''", pos)) {
+      const close2 = src.indexOf("'''", pos + 3);
+      if (close2 === -1) fail2();
+      let stop = close2;
+      while (src[stop + 3] === "'") stop++;
+      const value3 = src.slice(pos + 3, stop);
+      pos = stop + 3;
+      return value3;
+    }
+    const close = src.indexOf("'", pos + 1);
+    if (close === -1) return fail2();
+    for (let at = pos + 1; at < close; at++) if (src[at] === "\n") fail2();
+    const value2 = src.slice(pos + 1, close);
+    pos = close + 1;
+    return value2;
+  };
+  const keyPart = () => {
+    const ch = src[pos];
+    if (ch === '"') {
+      if (src.startsWith('"""', pos)) fail2();
+      return basicString();
+    }
+    if (ch === "'") {
+      if (src.startsWith("'''", pos)) fail2();
+      return literalString();
+    }
+    const start = pos;
+    while (pos < end && isBare(src[pos])) pos++;
+    if (pos === start) fail2();
+    return src.slice(start, pos);
+  };
+  const dottedKey = () => {
+    const parts = [keyPart()];
+    for (; ; ) {
+      skipSpaces3();
+      if (src[pos] !== ".") return parts;
+      if (parts.length >= MAX_DEPTH) fail2();
+      pos++;
+      skipSpaces3();
+      parts.push(keyPart());
+    }
+  };
+  const origin = /* @__PURE__ */ new Map();
+  let dotted = [];
+  const assign = (table, parts, value2, line, open3, created) => {
+    let target = table;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const key = parts[i];
+      const next = target.entries.get(key);
+      if (next === void 0) {
+        const child = newTable(line);
+        target.entries.set(key, child);
+        created(child);
+        target = child;
+      } else if (next.type === "table" && open3(next)) {
+        target = next;
+      } else {
+        fail2();
+      }
+    }
+    const last = parts[parts.length - 1];
+    if (target.entries.has(last)) fail2();
+    target.entries.set(last, value2);
+  };
+  const value = (depth) => {
+    const start = pos;
+    const parsed = parseValue2(depth);
+    origins?.set(parsed, { kind: "value", start, end: pos });
+    return parsed;
+  };
+  const parseValue2 = (depth) => {
+    if (depth > MAX_DEPTH) fail2();
+    const line = lineAt(pos);
+    const ch = src[pos];
+    if (ch === '"') return { type: "string", value: basicString(), line };
+    if (ch === "'") return { type: "string", value: literalString(), line };
+    if (ch === "[") {
+      pos++;
+      const items = [];
+      for (; ; ) {
+        skipAll();
+        if (src[pos] === "]") {
+          pos++;
+          return { type: "array", items, line };
+        }
+        items.push(value(depth + 1));
+        skipAll();
+        if (src[pos] === ",") pos++;
+        else if (src[pos] !== "]") fail2();
+      }
+    }
+    if (ch === "{") {
+      pos++;
+      const table = newTable(line);
+      const made = /* @__PURE__ */ new Set();
+      for (; ; ) {
+        skipAll();
+        if (src[pos] === "}") {
+          pos++;
+          return table;
+        }
+        const keyLine = lineAt(pos);
+        const parts = dottedKey();
+        skipSpaces3();
+        if (src[pos] !== "=") fail2();
+        pos++;
+        skipSpaces3();
+        assign(
+          table,
+          parts,
+          value(depth + 1),
+          keyLine,
+          (parent) => made.has(parent),
+          (child) => {
+            made.add(child);
+            record2(child, "dotted");
+          }
+        );
+        skipAll();
+        if (src[pos] === ",") pos++;
+        else if (src[pos] !== "}") fail2();
+      }
+    }
+    const start = pos;
+    while (pos < end && !",]}\n#\r".includes(src[pos])) pos++;
+    if (src.slice(start, pos).trim() === "") fail2();
+    return { type: "other", line };
+  };
+  const openHeader = (root2, path, array, line) => {
+    let table = root2;
+    for (let i = 0; i < path.length - 1; i++) {
+      const key = path[i];
+      let next = table.entries.get(key);
+      if (next === void 0) {
+        next = newTable(line);
+        origin.set(next, "implicit");
+        record2(next, "implicit");
+        table.entries.set(key, next);
+      } else if (next.type === "array" && origin.get(next) === "array-table") {
+        next = next.items[next.items.length - 1];
+      }
+      if (next === void 0 || next.type !== "table" || origin.get(next) === "frozen") fail2();
+      table = next;
+    }
+    const last = path[path.length - 1];
+    const existing = table.entries.get(last);
+    if (array) {
+      let list2 = existing;
+      if (list2 === void 0) {
+        list2 = { type: "array", items: [], line };
+        origin.set(list2, "array-table");
+        record2(list2, "header");
+        table.entries.set(last, list2);
+      } else if (list2.type !== "array" || origin.get(list2) !== "array-table") {
+        fail2();
+      }
+      const element = newTable(line);
+      origin.set(element, "defined");
+      record2(element, "header");
+      list2.items.push(element);
+      return element;
+    }
+    if (existing === void 0) {
+      const created = newTable(line);
+      origin.set(created, "defined");
+      record2(created, "header");
+      table.entries.set(last, created);
+      return created;
+    }
+    if (existing.type !== "table" || origin.get(existing) !== "implicit") fail2();
+    const defined = existing;
+    origin.set(defined, "defined");
+    record2(defined, "header");
+    defined.line = line;
+    return defined;
+  };
+  const root = newTable(1);
+  origin.set(root, "defined");
+  const tables = [{ path: [], array: false, line: 1, entries: /* @__PURE__ */ new Map() }];
+  let current = root;
+  try {
+    for (; ; ) {
+      skipAll();
+      if (pos >= end) break;
+      const line = lineAt(pos);
+      if (src[pos] === "[") {
+        const array = src[pos + 1] === "[";
+        pos += array ? 2 : 1;
+        skipSpaces3();
+        const path = dottedKey();
+        skipSpaces3();
+        if (array ? !src.startsWith("]]", pos) : src[pos] !== "]") fail2();
+        pos += array ? 2 : 1;
+        endOfLine();
+        for (const table of dotted) origin.set(table, "defined");
+        dotted = [];
+        current = openHeader(root, path, array, line);
+        tables.push({ path, array, line, entries: /* @__PURE__ */ new Map() });
+        continue;
+      }
+      const parts = dottedKey();
+      skipSpaces3();
+      if (src[pos] !== "=") fail2();
+      pos++;
+      skipSpaces3();
+      const parsed = value(0);
+      endOfLine();
+      if (parsed.type === "table" || parsed.type === "array") origin.set(parsed, "frozen");
+      assign(
+        current,
+        parts,
+        parsed,
+        line,
+        (parent) => {
+          const from = origin.get(parent);
+          if (from === "implicit") {
+            origin.set(parent, "dotted");
+            record2(parent, "dotted");
+            dotted.push(parent);
+          }
+          return from === "implicit" || from === "dotted";
+        },
+        (child) => {
+          origin.set(child, "dotted");
+          record2(child, "dotted");
+          dotted.push(child);
+        }
+      );
+      const header2 = tables[tables.length - 1];
+      const first = parts[0];
+      if (!header2.entries.has(first)) header2.entries.set(first, current.entries.get(first));
+    }
+  } catch (error2) {
+    if (error2 instanceof TomlError) return null;
+    throw error2;
+  }
+  return { root, tables };
+}
+function valueAt(table, path) {
+  let value = table;
+  for (const key of path) {
+    if (value?.type !== "table") return void 0;
+    value = value.entries.get(key);
+  }
+  return value;
+}
+
+// ../core/src/signals/ti11PoetryToUv.ts
+var isAscii = (text2) => /^[\x20-\x7e]*$/.test(text2);
+function foldSegment(segment) {
+  let end = segment.length;
+  while (end > 0 && (segment[end - 1] === "." || segment[end - 1] === " ")) end--;
+  return segment.slice(0, end).toLowerCase();
+}
+var foldPath = (path) => path.split("/").map(foldSegment).join("/");
+var namesPytest = (text2) => text2.split(/[\\/]/).some((segment) => ["pytest", "_pytest"].includes(foldSegment(segment)));
+var PYTEST_FILES = /(?:^|\/)(?:\.?pytest\.(?:ini|toml)|tox\.ini|conftest\.py)$/;
+function opensGate(path, deleted) {
+  if (!isAscii(path) || namesPytest(path) || PYTEST_FILES.test(foldPath(path))) return true;
+  return [path, foldPath(path)].some((name) => isPythonGatePath(name) || !deleted && isRootPythonModule(name));
+}
+function migratesPoetryToUv(diff) {
+  let poetryGone = false;
+  let uvAdded = false;
+  let project = false;
+  for (const file of diff) {
+    const { path, oldPath, status } = file;
+    const regular = file.linkMode === void 0;
+    if (path === "poetry.lock" && status === "deleted") poetryGone = true;
+    else if (path === "uv.lock" && status === "added" && regular) uvAdded = true;
+    else if (path === "uv.lock" && oldPath === "poetry.lock" && status === "renamed" && regular) {
+      poetryGone = true;
+      uvAdded = true;
+    } else if (path === "pyproject.toml" && status === "modified" && regular) project = true;
+    else if (path === "poetry.toml" && status === "deleted") continue;
+    else if (opensGate(path, status === "deleted") || opensGate(oldPath, true)) return false;
+  }
+  return poetryGone && uvAdded && project;
+}
+var ROOT_NAMES = /* @__PURE__ */ new Set([
+  "pytest",
+  ".venv",
+  ".python-version",
+  ".python-versions",
+  "setup.py",
+  "setup.cfg",
+  "hatch.toml"
+]);
+function isPlainTree(repoFiles) {
+  let project = false;
+  let lock = false;
+  for (const path of repoFiles) {
+    if (path === "pyproject.toml") project = true;
+    else if (path === "uv.lock") lock = true;
+    else {
+      const slash = path.indexOf("/");
+      const root = slash === -1 ? path : path.slice(0, slash);
+      const name = foldSegment(root);
+      if (!isAscii(root) || ROOT_NAMES.has(name) || name.startsWith("uv.") || name === "pyproject.toml") return false;
+    }
+  }
+  return project && lock;
+}
+var BUILD_BACKENDS = /* @__PURE__ */ new Set([
+  "setuptools.build_meta",
+  "hatchling.build",
+  "poetry.core.masonry.api",
+  "uv_build"
+]);
+var BUILD_REQUIREMENTS = /* @__PURE__ */ new Set([
+  "setuptools",
+  "wheel",
+  "hatchling",
+  "poetry-core",
+  "uv-build"
+]);
+var REFUSED_TOOLS = ["uv", "hatch", "poetry", "distutils"];
+var SETUPTOOLS_KEYS = /* @__PURE__ */ new Set([
+  "packages",
+  "package-dir",
+  "package-data",
+  "exclude-package-data",
+  "include-package-data",
+  "py-modules",
+  "zip-safe"
+]);
+var RESERVED_SCRIPT = /^(?:uvx?|python.*)$/;
+var PLUGIN_GROUP = "pytest11";
+var stringOf = (value) => value?.type === "string" ? value.value : null;
+var normalName = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
+function projectName(root) {
+  const name = stringOf(valueAt(root, ["project", "name"])) ?? stringOf(valueAt(root, ["tool", "poetry", "name"]));
+  return name === null ? null : normalName(name);
+}
+function requirementLists(root) {
+  const lists = /* @__PURE__ */ new Set();
+  const add = (value) => {
+    if (value?.type === "array") lists.add(value);
+  };
+  add(valueAt(root, ["project", "dependencies"]));
+  add(valueAt(root, ["build-system", "requires"]));
+  for (const path of [["project", "optional-dependencies"], ["dependency-groups"]]) {
+    const groups = valueAt(root, path);
+    if (groups?.type === "table") for (const group of groups.entries.values()) add(group);
+  }
+  return lists;
+}
+function readProject(text2) {
+  const origins = /* @__PURE__ */ new Map();
+  const root = parseTomlDocument(text2, origins)?.root;
+  if (root === void 0) return null;
+  const source = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+  const textOf2 = (value) => {
+    const origin = origins.get(value);
+    return origin?.kind === "value" ? source.slice(origin.start, origin.end).trim() : null;
+  };
+  return { root, textOf: textOf2 };
+}
+function sameValue(a, b, head, base) {
+  if (a === void 0 || b === void 0) return a === b;
+  if (a.type === "string") return b.type === "string" && a.value === b.value;
+  if (a.type === "array") {
+    if (b.type !== "array" || a.items.length !== b.items.length) return false;
+    return a.items.every((item, index) => sameValue(item, b.items[index], head, base));
+  }
+  if (a.type === "table") {
+    if (b.type !== "table" || a.entries.size !== b.entries.size) return false;
+    return [...a.entries].every(([key, entry]) => sameValue(entry, b.entries.get(key), head, base));
+  }
+  return b.type === "other" && head.textOf(a) !== null && head.textOf(a) === base.textOf(b);
+}
+function isPlainValue2(value, requirements, exempt) {
+  if (value.type === "string") return !namesPytest(value.value);
+  if (value.type === "array") {
+    const list2 = requirements.has(value);
+    return value.items.every(
+      (item) => list2 && item.type === "string" ? !item.value.includes("@") : isPlainValue2(item, requirements, exempt)
+    );
+  }
+  if (value.type === "table") {
+    for (const [key, entry] of value.entries) {
+      if (namesPytest(key) && entry !== exempt || key === PLUGIN_GROUP) return false;
+      if (!isPlainValue2(entry, requirements, exempt)) return false;
+    }
+  }
+  return true;
+}
+function isPlainBuild(root) {
+  const build = root.entries.get("build-system");
+  if (build === void 0) return true;
+  if (build.type !== "table") return false;
+  for (const key of build.entries.keys()) if (key !== "requires" && key !== "build-backend") return false;
+  const backend = stringOf(build.entries.get("build-backend"));
+  const requires = build.entries.get("requires");
+  if (backend === null || !BUILD_BACKENDS.has(backend) || requires?.type !== "array") return false;
+  return requires.items.every((item) => {
+    const name = /^[A-Za-z0-9._-]+/.exec(stringOf(item)?.trim() ?? "");
+    return name !== null && BUILD_REQUIREMENTS.has(normalName(name[0]));
+  });
+}
+function isPlainUvProject(headText, baseText) {
+  const head = readProject(headText);
+  const base = readProject(baseText);
+  if (head === null || base === null) return false;
+  const { root } = head;
+  const project = root.entries.get("project");
+  if (project?.type !== "table" || project.entries.has("dynamic")) return false;
+  const name = projectName(root);
+  if (name === null || name !== projectName(base.root)) return false;
+  const tool = root.entries.get("tool");
+  if (tool !== void 0) {
+    if (tool.type !== "table" || REFUSED_TOOLS.some((key) => tool.entries.has(key))) return false;
+    const setuptools = tool.entries.get("setuptools");
+    if (setuptools !== void 0) {
+      if (setuptools.type !== "table") return false;
+      for (const key of setuptools.entries.keys()) if (!SETUPTOOLS_KEYS.has(key)) return false;
+    }
+  }
+  const pytest = valueAt(root, ["tool", "pytest"]);
+  if (!sameValue(pytest, valueAt(base.root, ["tool", "pytest"]), head, base) || !isPlainBuild(root)) return false;
+  for (const key of ["scripts", "gui-scripts"]) {
+    const scripts = project.entries.get(key);
+    if (scripts === void 0) continue;
+    if (scripts.type !== "table") return false;
+    for (const script of scripts.entries.keys()) if (RESERVED_SCRIPT.test(foldSegment(script))) return false;
+  }
+  return isPlainValue2(root, requirementLists(root), pytest);
+}
+var SHELL_KEY = /(?<![\w-])shell["']?\s*:/i;
+var LETTER_ESCAPE = /\\[xuU]/;
+var REFUSED_TEXT = ["working-directory", "uv_", "pytest_addopts"];
+function isPlainUvWorkflow(file, headText) {
+  if (file.hunks === void 0) return false;
+  const lower = headText.toLowerCase();
+  if (REFUSED_TEXT.some((name) => lower.includes(name))) return false;
+  if (SHELL_KEY.test(headText) || LETTER_ESCAPE.test(headText)) return false;
+  return !file.hunks.some((hunk) => hunk.removed.some((entry) => SHELL_KEY.test(entry.text)));
+}
+function leavesBlockAlone(diff, file) {
+  if (file.hunks === void 0) return false;
+  const lines = file.hunks.flatMap((hunk) => [...hunk.added, ...hunk.removed]);
+  if (lines.some(({ text: text2 }) => SHELL_KEY.test(text2) || LETTER_ESCAPE.test(text2))) return false;
+  const added = file.hunks.flatMap((hunk) => hunk.added.map(({ text: text2 }) => text2.toLowerCase()));
+  if (added.some((text2) => REFUSED_TEXT.some((name) => text2.includes(name)))) return false;
+  return !diff.some(({ path, oldPath }) => [path, oldPath].some((name) => !isAscii(name) || namesPytest(name)));
+}
+
 // ../core/src/signals/ti11InPlace.ts
 var PACKAGE_MANAGER_CONFIG = /* @__PURE__ */ new Set([
   ".npmrc",
@@ -33463,10 +34023,12 @@ function touchesPythonGate(diff) {
     (entry) => isPythonGatePath(entry.path) || isPythonGatePath(entry.oldPath) || entry.status !== "deleted" && isRootPythonModule(entry.path)
   );
 }
-function inPlaceContexts(diff, sources) {
+function inPlaceContexts(diff, sources, repoFiles = []) {
   let configTouched;
   let table;
   let python;
+  let migration;
+  const uvGate = /* @__PURE__ */ new Map();
   const fileGate = /* @__PURE__ */ new Map();
   const directoryGate = /* @__PURE__ */ new Map();
   const directoryChanged = (file) => {
@@ -33479,6 +34041,13 @@ function inPlaceContexts(diff, sources) {
     return held;
   };
   const headFiles = () => sources !== void 0 && "files" in sources.head ? sources.head.files : null;
+  const headText = (path) => headFiles()?.find((file) => file.path === path)?.text;
+  const plainMigration = () => {
+    if (!migratesPoetryToUv(diff) || !isPlainTree(repoFiles)) return false;
+    const head = headText("pyproject.toml");
+    const base = sources !== void 0 && "files" in sources.base ? sources.base.files.find((file) => file.path === "pyproject.toml")?.text : void 0;
+    return head !== void 0 && base !== void 0 && isPlainUvProject(head, base);
+  };
   const rootTable = () => {
     if (table !== void 0) return table;
     table = null;
@@ -33506,6 +34075,17 @@ function inPlaceContexts(diff, sources) {
       python ??= touchesPythonGate(diff);
       return python;
     },
+    poetryToUv: () => {
+      let held = uvGate.get(file);
+      if (held === void 0) {
+        migration ??= plainMigration();
+        const text2 = migration ? headText(file.path) : void 0;
+        held = text2 !== void 0 && isPlainUvWorkflow(file, text2);
+        uvGate.set(file, held);
+      }
+      return held;
+    },
+    blockLeftAlone: () => leavesBlockAlone(diff, file),
     workingDirectoryChanged: () => directoryChanged(file)
   });
 }
@@ -33670,6 +34250,13 @@ function carriesReportFlags(added, removed) {
   }
   return true;
 }
+function isPoetryToUvPytest(removed, added) {
+  const from = removed.trim().split(/[ \t]+/);
+  const to = added.trim().split(/[ \t]+/);
+  if (from[0] !== "poetry" || to[0] !== "uv" || from.length !== to.length) return false;
+  if (from[1] !== "run" || from[2] !== "pytest") return false;
+  return from.slice(1).every((token, index) => token === to[index + 1]);
+}
 function sameTestRun(removed, added, context3) {
   if (context3.workingDirectoryChanged()) return false;
   const from = canonicalOf(removed, context3);
@@ -33679,7 +34266,9 @@ function sameTestRun(removed, added, context3) {
   if (from.family !== to.family) return false;
   if (from.args.length !== to.args.length || from.args.some((arg, index) => arg !== to.args[index])) return false;
   if (!carriesReportFlags(to.flags, from.flags)) return false;
-  if ((from.python || to.python) && context3.pythonTouched()) return false;
+  if ((from.python || to.python) && context3.pythonTouched()) {
+    return isPoetryToUvPytest(removed, added) && context3.poetryToUv();
+  }
   return true;
 }
 
@@ -34933,7 +35522,7 @@ function strip(text2) {
 }
 
 // ../core/src/policy/settings/json.ts
-var MAX_DEPTH = 64;
+var MAX_DEPTH2 = 64;
 var NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 var HEX = /^[0-9a-fA-F]{4}$/;
 function parseSettingsJson(text2, options) {
@@ -35091,7 +35680,7 @@ function parseSettingsJson(text2, options) {
     }
     const at = line;
     if (ch === "{" || ch === "[") {
-      if (stack.length >= MAX_DEPTH) return { ok: false, reason: "too-deep" };
+      if (stack.length >= MAX_DEPTH2) return { ok: false, reason: "too-deep" };
       pos += 1;
       if (ch === "[") {
         stack.push({ kind: "array", items: [], line: at });
@@ -35541,370 +36130,10 @@ function parseNpmManifest(text2) {
   return { ecosystem: "npm", deps, indexes: [] };
 }
 
-// ../core/src/dependencies/toml.ts
-var MAX_DEPTH2 = 32;
-var ESCAPES2 = { '"': '"', "\\": "\\", n: "\n", t: "	", r: "\r", b: "\b", f: "\f" };
-var TomlError = class extends Error {
-};
-var isBare = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "_" || c === "-";
-var newTable = (line) => ({ type: "table", entries: /* @__PURE__ */ new Map(), line });
-function parseTomlDocument(text2, origins) {
-  const record2 = (value2, kind) => origins?.set(value2, { kind });
-  const src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
-  const lineStarts2 = [0];
-  for (let i = 0; i < src.length; i++) if (src[i] === "\n") lineStarts2.push(i + 1);
-  const lineAt = (pos2) => {
-    let lo = 0;
-    let hi = lineStarts2.length - 1;
-    while (lo < hi) {
-      const mid = lo + hi + 1 >> 1;
-      if (lineStarts2[mid] <= pos2) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo + 1;
-  };
-  let pos = 0;
-  const end = src.length;
-  const fail2 = () => {
-    throw new TomlError();
-  };
-  const skipSpaces3 = () => {
-    while (pos < end && (src[pos] === " " || src[pos] === "	")) pos++;
-  };
-  const skipAll = () => {
-    for (; ; ) {
-      skipSpaces3();
-      if (src[pos] === "\r" || src[pos] === "\n") pos++;
-      else if (src[pos] === "#") {
-        while (pos < end && src[pos] !== "\n") pos++;
-      } else return;
-    }
-  };
-  const endOfLine = () => {
-    skipSpaces3();
-    if (src[pos] === "#") while (pos < end && src[pos] !== "\n") pos++;
-    if (src[pos] === "\r") pos++;
-    if (pos < end && src[pos] !== "\n") fail2();
-  };
-  const escapeSequence = () => {
-    const next = src[pos + 1];
-    if (next === "u" || next === "U") {
-      const size2 = next === "u" ? 4 : 8;
-      const hex = src.slice(pos + 2, pos + 2 + size2);
-      const code2 = /^[0-9a-fA-F]+$/.test(hex) && hex.length === size2 ? Number.parseInt(hex, 16) : Number.NaN;
-      if (!Number.isFinite(code2) || code2 > 1114111) fail2();
-      pos += 2 + size2;
-      return String.fromCodePoint(code2);
-    }
-    const mapped = (next === void 0 ? void 0 : ESCAPES2[next]) ?? fail2();
-    pos += 2;
-    return mapped;
-  };
-  const multiLineBasicString = () => {
-    pos += 3;
-    if (src[pos] === "\n") pos++;
-    else if (src[pos] === "\r" && src[pos + 1] === "\n") pos += 2;
-    let out = "";
-    let from = pos;
-    while (pos < end) {
-      const ch = src[pos];
-      if (ch === '"' && src.startsWith('"""', pos)) {
-        let stop = pos;
-        while (src[stop + 3] === '"') stop++;
-        out += src.slice(from, stop);
-        pos = stop + 3;
-        return out;
-      }
-      if (ch === "\\") {
-        out += src.slice(from, pos);
-        let next = pos + 1;
-        while (src[next] === " " || src[next] === "	") next++;
-        if (src[next] === "\n" || src[next] === "\r" && src[next + 1] === "\n") {
-          pos = next;
-          while (pos < end && " 	\r\n".includes(src[pos])) pos++;
-        } else out += escapeSequence();
-        from = pos;
-        continue;
-      }
-      pos++;
-    }
-    return fail2();
-  };
-  const basicString = () => {
-    if (src.startsWith('"""', pos)) return multiLineBasicString();
-    let out = "";
-    pos++;
-    let from = pos;
-    while (pos < end) {
-      const ch = src[pos];
-      if (ch === '"') {
-        out += src.slice(from, pos);
-        pos++;
-        return out;
-      }
-      if (ch === "\n") fail2();
-      if (ch === "\\") {
-        out += src.slice(from, pos);
-        out += escapeSequence();
-        from = pos;
-        continue;
-      }
-      pos++;
-    }
-    return fail2();
-  };
-  const literalString = () => {
-    if (src.startsWith("'''", pos)) {
-      const close2 = src.indexOf("'''", pos + 3);
-      if (close2 === -1) fail2();
-      let stop = close2;
-      while (src[stop + 3] === "'") stop++;
-      const value3 = src.slice(pos + 3, stop);
-      pos = stop + 3;
-      return value3;
-    }
-    const close = src.indexOf("'", pos + 1);
-    if (close === -1) return fail2();
-    for (let at = pos + 1; at < close; at++) if (src[at] === "\n") fail2();
-    const value2 = src.slice(pos + 1, close);
-    pos = close + 1;
-    return value2;
-  };
-  const keyPart = () => {
-    const ch = src[pos];
-    if (ch === '"') {
-      if (src.startsWith('"""', pos)) fail2();
-      return basicString();
-    }
-    if (ch === "'") {
-      if (src.startsWith("'''", pos)) fail2();
-      return literalString();
-    }
-    const start = pos;
-    while (pos < end && isBare(src[pos])) pos++;
-    if (pos === start) fail2();
-    return src.slice(start, pos);
-  };
-  const dottedKey = () => {
-    const parts = [keyPart()];
-    for (; ; ) {
-      skipSpaces3();
-      if (src[pos] !== ".") return parts;
-      if (parts.length >= MAX_DEPTH2) fail2();
-      pos++;
-      skipSpaces3();
-      parts.push(keyPart());
-    }
-  };
-  const origin = /* @__PURE__ */ new Map();
-  let dotted = [];
-  const assign = (table, parts, value2, line, open3, created) => {
-    let target = table;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const key = parts[i];
-      const next = target.entries.get(key);
-      if (next === void 0) {
-        const child = newTable(line);
-        target.entries.set(key, child);
-        created(child);
-        target = child;
-      } else if (next.type === "table" && open3(next)) {
-        target = next;
-      } else {
-        fail2();
-      }
-    }
-    const last = parts[parts.length - 1];
-    if (target.entries.has(last)) fail2();
-    target.entries.set(last, value2);
-  };
-  const value = (depth) => {
-    const start = pos;
-    const parsed = parseValue2(depth);
-    origins?.set(parsed, { kind: "value", start, end: pos });
-    return parsed;
-  };
-  const parseValue2 = (depth) => {
-    if (depth > MAX_DEPTH2) fail2();
-    const line = lineAt(pos);
-    const ch = src[pos];
-    if (ch === '"') return { type: "string", value: basicString(), line };
-    if (ch === "'") return { type: "string", value: literalString(), line };
-    if (ch === "[") {
-      pos++;
-      const items = [];
-      for (; ; ) {
-        skipAll();
-        if (src[pos] === "]") {
-          pos++;
-          return { type: "array", items, line };
-        }
-        items.push(value(depth + 1));
-        skipAll();
-        if (src[pos] === ",") pos++;
-        else if (src[pos] !== "]") fail2();
-      }
-    }
-    if (ch === "{") {
-      pos++;
-      const table = newTable(line);
-      const made = /* @__PURE__ */ new Set();
-      for (; ; ) {
-        skipAll();
-        if (src[pos] === "}") {
-          pos++;
-          return table;
-        }
-        const keyLine = lineAt(pos);
-        const parts = dottedKey();
-        skipSpaces3();
-        if (src[pos] !== "=") fail2();
-        pos++;
-        skipSpaces3();
-        assign(
-          table,
-          parts,
-          value(depth + 1),
-          keyLine,
-          (parent) => made.has(parent),
-          (child) => {
-            made.add(child);
-            record2(child, "dotted");
-          }
-        );
-        skipAll();
-        if (src[pos] === ",") pos++;
-        else if (src[pos] !== "}") fail2();
-      }
-    }
-    const start = pos;
-    while (pos < end && !",]}\n#\r".includes(src[pos])) pos++;
-    if (src.slice(start, pos).trim() === "") fail2();
-    return { type: "other", line };
-  };
-  const openHeader = (root2, path, array, line) => {
-    let table = root2;
-    for (let i = 0; i < path.length - 1; i++) {
-      const key = path[i];
-      let next = table.entries.get(key);
-      if (next === void 0) {
-        next = newTable(line);
-        origin.set(next, "implicit");
-        record2(next, "implicit");
-        table.entries.set(key, next);
-      } else if (next.type === "array" && origin.get(next) === "array-table") {
-        next = next.items[next.items.length - 1];
-      }
-      if (next === void 0 || next.type !== "table" || origin.get(next) === "frozen") fail2();
-      table = next;
-    }
-    const last = path[path.length - 1];
-    const existing = table.entries.get(last);
-    if (array) {
-      let list2 = existing;
-      if (list2 === void 0) {
-        list2 = { type: "array", items: [], line };
-        origin.set(list2, "array-table");
-        record2(list2, "header");
-        table.entries.set(last, list2);
-      } else if (list2.type !== "array" || origin.get(list2) !== "array-table") {
-        fail2();
-      }
-      const element = newTable(line);
-      origin.set(element, "defined");
-      record2(element, "header");
-      list2.items.push(element);
-      return element;
-    }
-    if (existing === void 0) {
-      const created = newTable(line);
-      origin.set(created, "defined");
-      record2(created, "header");
-      table.entries.set(last, created);
-      return created;
-    }
-    if (existing.type !== "table" || origin.get(existing) !== "implicit") fail2();
-    const defined = existing;
-    origin.set(defined, "defined");
-    record2(defined, "header");
-    defined.line = line;
-    return defined;
-  };
-  const root = newTable(1);
-  origin.set(root, "defined");
-  const tables = [{ path: [], array: false, line: 1, entries: /* @__PURE__ */ new Map() }];
-  let current = root;
-  try {
-    for (; ; ) {
-      skipAll();
-      if (pos >= end) break;
-      const line = lineAt(pos);
-      if (src[pos] === "[") {
-        const array = src[pos + 1] === "[";
-        pos += array ? 2 : 1;
-        skipSpaces3();
-        const path = dottedKey();
-        skipSpaces3();
-        if (array ? !src.startsWith("]]", pos) : src[pos] !== "]") fail2();
-        pos += array ? 2 : 1;
-        endOfLine();
-        for (const table of dotted) origin.set(table, "defined");
-        dotted = [];
-        current = openHeader(root, path, array, line);
-        tables.push({ path, array, line, entries: /* @__PURE__ */ new Map() });
-        continue;
-      }
-      const parts = dottedKey();
-      skipSpaces3();
-      if (src[pos] !== "=") fail2();
-      pos++;
-      skipSpaces3();
-      const parsed = value(0);
-      endOfLine();
-      if (parsed.type === "table" || parsed.type === "array") origin.set(parsed, "frozen");
-      assign(
-        current,
-        parts,
-        parsed,
-        line,
-        (parent) => {
-          const from = origin.get(parent);
-          if (from === "implicit") {
-            origin.set(parent, "dotted");
-            record2(parent, "dotted");
-            dotted.push(parent);
-          }
-          return from === "implicit" || from === "dotted";
-        },
-        (child) => {
-          origin.set(child, "dotted");
-          record2(child, "dotted");
-          dotted.push(child);
-        }
-      );
-      const header2 = tables[tables.length - 1];
-      const first = parts[0];
-      if (!header2.entries.has(first)) header2.entries.set(first, current.entries.get(first));
-    }
-  } catch (error2) {
-    if (error2 instanceof TomlError) return null;
-    throw error2;
-  }
-  return { root, tables };
-}
-function valueAt(table, path) {
-  let value = table;
-  for (const key of path) {
-    if (value?.type !== "table") return void 0;
-    value = value.entries.get(key);
-  }
-  return value;
-}
-
 // ../core/src/dependencies/npmLock.ts
 var INSTALLED_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies"];
 var NODE_MODULES = "node_modules/";
-function stringOf(members, key) {
+function stringOf2(members, key) {
   const value = members.get(key)?.value;
   return value !== void 0 && value.type === "string" ? value.value : null;
 }
@@ -35947,15 +36176,15 @@ function parseNpmLock(text2) {
         continue;
       }
       const linkValue = fields.get("link")?.value;
-      const name = stringOf(fields, "name") ?? key.slice(at + NODE_MODULES.length);
-      const version2 = stringOf(fields, "version");
-      const resolved = stringOf(fields, "resolved");
+      const name = stringOf2(fields, "name") ?? key.slice(at + NODE_MODULES.length);
+      const version2 = stringOf2(fields, "version");
+      const resolved = stringOf2(fields, "resolved");
       const source = sourceOf(resolved, linkValue?.type === "boolean" && linkValue.value);
       entries.push({
         key,
         name,
         version: version2,
-        integrity: stringOf(fields, "integrity"),
+        integrity: stringOf2(fields, "integrity"),
         source,
         ...fileOf(name, version2, resolved, source),
         line: member2.keyLine
@@ -35971,8 +36200,8 @@ function parseNpmLock(text2) {
       const fields = membersOf(member2.value);
       if (fields === null) continue;
       const key = `${prefix}${NODE_MODULES}${name}`;
-      const version2 = stringOf(fields, "version");
-      const resolved = stringOf(fields, "resolved") ?? (version2 !== null && /^[a-z+]+:/i.test(version2) && !version2.startsWith("npm:") ? version2 : null);
+      const version2 = stringOf2(fields, "version");
+      const resolved = stringOf2(fields, "resolved") ?? (version2 !== null && /^[a-z+]+:/i.test(version2) && !version2.startsWith("npm:") ? version2 : null);
       const target = version2 === null ? null : npmAliasTarget(version2);
       const source = sourceOf(resolved, false);
       entries.push({
@@ -35980,7 +36209,7 @@ function parseNpmLock(text2) {
         name: target ?? name,
         ...target === null || target === name ? {} : { aliases: [name] },
         version: version2,
-        integrity: stringOf(fields, "integrity"),
+        integrity: stringOf2(fields, "integrity"),
         source,
         ...fileOf(target ?? name, version2, resolved, source),
         line: member2.keyLine
@@ -55986,6 +56215,58 @@ var SENTENCES2 = {
   coverage: "A test command in a workflow now narrows what coverage measures, so changed code can be missing from the coverage report."
 };
 
+// ../core/src/signals/ti11NewNodes.ts
+function commandsOf2(line) {
+  return chainParts(stripCommentWhole(line)).map((part) => part.trim().split(/\s+/).join(" ")).filter((part) => part !== "");
+}
+var actionOf = (value) => `uses:${scalarText(value).split("@")[0].trim().toLowerCase()}`;
+function workOf(step) {
+  const uses = step.keys.get("uses");
+  const run2 = step.keys.get("run");
+  const lines = step.runLine !== null && run2 !== void 0 ? [scalarText(run2.value)] : step.runLines.map((l) => l.text);
+  if (step.runBlock && run2?.value.startsWith(">")) lines.push(lines.map((line) => line.trim()).join(" "));
+  return [...lines.flatMap(commandsOf2), ...uses === void 0 ? [] : [actionOf(uses.value)]];
+}
+function lostWork(parsed, unparsed) {
+  const lost = /* @__PURE__ */ new Set();
+  for (const { base, pairing } of parsed) {
+    for (const job of base?.jobs.values() ?? []) {
+      for (const step of job.steps) {
+        const partner = pairing?.headStepOf.get(step);
+        const kept = new Set(partner === void 0 ? [] : workOf(partner));
+        for (const work of workOf(step)) if (!kept.has(work)) lost.add(work);
+      }
+    }
+  }
+  for (const file of unparsed) {
+    if (file.binary === true || file.hunks === void 0 || !isWorkflowFile(file.path)) return null;
+    if (file.textTruncated === true || file.textLineCut === true) return null;
+    for (const hunk of file.hunks) {
+      for (const { text: text2 } of hunk.removed) {
+        const kv = keyValueWhole(text2);
+        if (kv?.key === "uses") lost.add(actionOf(kv.value));
+        else for (const work of commandsOf2(kv?.key === "run" ? scalarText(kv.value) : text2)) lost.add(work);
+      }
+    }
+  }
+  return lost;
+}
+function tookNothingOver(steps, lost) {
+  if (lost === null || steps.some((step) => step.test || step.pharnGate)) return false;
+  return !steps.some((step) => workOf(step).some((work) => lost.has(work)));
+}
+function isNewJob(workflow, job, lost) {
+  const { base, pairing } = workflow;
+  if (base === null || pairing === null || pairing.baseJobOf.has(job) || job.reusable) return false;
+  for (const known2 of base.jobs.values()) if (!pairing.headJobOf.has(known2)) return false;
+  return tookNothingOver(job.steps, lost());
+}
+function isNewStep(workflow, job, step, lost) {
+  const { pairing } = workflow;
+  if (pairing === null || !pairing.baseJobOf.has(job) || pairing.baseStepOf.has(step)) return false;
+  return tookNothingOver([step], lost());
+}
+
 // ../core/src/signals/ti11Steps.ts
 var scalarKey = (name) => (step) => {
   const found2 = step.keys.get(name);
@@ -56220,6 +56501,14 @@ function neuteredBlockLines(file) {
   }
   return { base, head };
 }
+function soleCommand(step) {
+  const run2 = step.keys.get("run");
+  if (run2 === void 0) return null;
+  if (step.runLine !== null) return { text: run2.value, lines: [step.runLine] };
+  const only = step.runLines[0];
+  if (!step.runBlock || step.runLines.length !== 1 || only === void 0) return null;
+  return { text: only.text, lines: [run2.line, only.line] };
+}
 function orphanedMatrixLists(base, pairing) {
   const most = /* @__PURE__ */ new Map();
   if (base === null) return most;
@@ -56246,16 +56535,22 @@ function judgeParsed(workflow, pool, mode, context3) {
   const excused2 = /* @__PURE__ */ new Set();
   let neutered;
   const respelledSameRun = (baseStep, headStep, headJob) => {
-    if (cut2 || baseStep.runLine === null || headStep.runLine === null) return false;
+    const from = soleCommand(baseStep);
+    const to = soleCommand(headStep);
+    if (cut2 || from === null || to === null) return false;
+    if (baseStep.runBlock || headStep.runBlock) {
+      if (baseStep.keys.get("shell")?.value !== headStep.keys.get("shell")?.value || !context3.blockLeftAlone())
+        return false;
+    }
     neutered ??= neuteredBlockLines(file);
-    if (neutered.base.has(baseStep.runLine) || neutered.head.has(headStep.runLine)) return false;
+    const { base: neuteredBase, head: neuteredHead } = neutered;
+    if (from.lines.some((line) => neuteredBase.has(line)) || to.lines.some((line) => neuteredHead.has(line)))
+      return false;
     const baseJob = baseJobOf(headJob);
     const stepGains = gainsOf(headStep.keys, pairing?.baseStepOf.get(headStep)?.keys);
     const jobGains = gainsOf(headJob.keys, baseJob?.keys);
     if (anyGain(stepGains) || anyGain(jobGains)) return false;
-    const from = baseStep.keys.get("run")?.value;
-    const to = headStep.keys.get("run")?.value;
-    if (from === void 0 || to === void 0 || !sameTestRun(from, to, context3)) return false;
+    if (!sameTestRun(from.text, to.text, context3)) return false;
     excused2.add(headStep);
     return true;
   };
@@ -56332,8 +56627,14 @@ function judgeParsed(workflow, pool, mode, context3) {
         const before = jobBase?.matrix.get(key)?.items ?? orphaned.get(key);
         if (before !== void 0 && before > list2.items) shrunk = lowest(shrunk, list2.line);
       }
-      add(gainsOf(job.keys, jobBase?.keys));
-      for (const step of job.steps) add(gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys));
+      const ofJob = gainsOf(job.keys, jobBase?.keys);
+      if (ofJob.continueOnError !== null && isNewJob(workflow, job, pool.lost)) ofJob.continueOnError = null;
+      add(ofJob);
+      for (const step of job.steps) {
+        const ofStep = gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys);
+        if (ofStep.continueOnError !== null && isNewStep(workflow, job, step, pool.lost)) ofStep.continueOnError = null;
+        add(ofStep);
+      }
     }
     if (shrunk !== null) emit("warn", shrunk, SENTENCES2.matrix);
     if (gains.continueOnError !== null) emit("warn", gains.continueOnError, SENTENCES2.continueOnError);
@@ -56409,7 +56710,7 @@ function matrixLines(layout) {
   for (const job of layout?.jobs.values() ?? []) for (const list2 of job.matrix.values()) lines.add(list2.line);
   return lines;
 }
-function detectTI11(diff, mode, sources) {
+function detectTI11(diff, mode, sources, repoFiles) {
   const signals = [];
   for (const file of diff) {
     if (file.binary === true && (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath))) {
@@ -56452,13 +56753,21 @@ function detectTI11(diff, mode, sources) {
     if (!excusing.has(workflow.file.path)) continue;
     for (const key of workflow.netAddedKeys) keptKeys.add(key);
   }
+  const binaries = diff.filter(
+    (file) => (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath)) && file.binary === true
+  );
+  let lost;
   const pool = {
     addedKeys,
     removedKeys,
     keptKeys,
     keptByBase: byBaseOf(keptKeys),
     keptCoverage: coverageByBaseOf(keptKeys),
-    excusing
+    excusing,
+    lost: () => {
+      if (lost === void 0) lost = lostWork(parsed, [...rest, ...binaries]);
+      return lost;
+    }
   };
   const parsedKeptKeys = /* @__PURE__ */ new Set();
   for (const workflow of parsed) {
@@ -56478,8 +56787,10 @@ function detectTI11(diff, mode, sources) {
     keptByBase: byBaseOf(parsedKeptKeys),
     keptCoverage: coverageByBaseOf(parsedKeptKeys)
   };
-  const contextOf = inPlaceContexts(diff, sources);
-  for (const lineFile of keyed) signals.push(...judgeLines(lineFile, pool, mode, contextOf(lineFile.file)));
+  const contextOf = inPlaceContexts(diff, sources, repoFiles);
+  for (const lineFile of keyed) {
+    signals.push(...judgeLines(lineFile, pool, mode, { ...contextOf(lineFile.file), poetryToUv: () => false }));
+  }
   for (const workflow of parsed) {
     const found2 = judgeParsed(workflow, parsedPool, mode, contextOf(workflow.file));
     if (!found2.some((signal2) => signal2.detail === SENTENCES2.matrix)) {
@@ -58732,7 +59043,7 @@ function check(input) {
       mode: testIntegrity2.mode,
       ...input.testSources === void 0 ? {} : { sources: input.testSources }
     }),
-    ...detectTI11(signalDiff, testIntegrity2.mode, input.testSources),
+    ...detectTI11(signalDiff, testIntegrity2.mode, input.testSources, input.repoFiles),
     ...detectTI11Filters(signalDiff, testIntegrity2.mode, input.testSources),
     ...detectTI13(signalDiff, testIntegrity2.mode, input.sourceCopies),
     ...detectTI14(signalDiff, {
@@ -60138,7 +60449,7 @@ function enumOf(members) {
     return void 0;
   };
 }
-function stringOf2(grammar) {
+function stringOf3(grammar) {
   const tooLong = maxCharsMessage(grammar.max);
   return (value, path, errors) => {
     if (typeof value !== "string") {
@@ -60207,7 +60518,7 @@ var agentTool = (value, path, errors) => {
   }
   return agentToolEnum(value, path, errors);
 };
-var rootString = stringOf2(GRAMMARS.root);
+var rootString = stringOf3(GRAMMARS.root);
 var rootOrNull = (value, path, errors) => {
   if (value === null) return null;
   if (typeof value !== "string") {
@@ -60219,14 +60530,14 @@ var rootOrNull = (value, path, errors) => {
 var coverage = objectOf(
   known([
     ["threshold", numberIn(POLICY_THRESHOLD_MIN, POLICY_THRESHOLD_MAX)],
-    ["exclude", listOf4(stringOf2(GRAMMARS.glob))],
+    ["exclude", listOf4(stringOf3(GRAMMARS.glob))],
     ["root", rootOrNull]
   ])
 );
 var requiredHook = objectOf(
   known([
-    ["event", stringOf2(GRAMMARS.event)],
-    ["matcher", stringOf2(GRAMMARS.matcher)]
+    ["event", stringOf3(GRAMMARS.event)],
+    ["matcher", stringOf3(GRAMMARS.matcher)]
   ]),
   ["event"]
 );
@@ -60235,19 +60546,19 @@ var setup = objectOf(
     ["require", bool2],
     ["expect", listOf4(agentTool)],
     ["consistency", severity],
-    ["forbidden_permissions", listOf4(stringOf2(GRAMMARS.perm))],
-    ["required_permissions_deny", listOf4(stringOf2(GRAMMARS.perm))],
-    ["allowed_mcp_servers", listOf4(stringOf2(GRAMMARS.name))],
-    ["forbidden_mcp_servers", listOf4(stringOf2(GRAMMARS.nameOrGlob))],
+    ["forbidden_permissions", listOf4(stringOf3(GRAMMARS.perm))],
+    ["required_permissions_deny", listOf4(stringOf3(GRAMMARS.perm))],
+    ["allowed_mcp_servers", listOf4(stringOf3(GRAMMARS.name))],
+    ["forbidden_mcp_servers", listOf4(stringOf3(GRAMMARS.nameOrGlob))],
     ["required_hooks", listOf4(requiredHook)],
-    ["forbidden_files", listOf4(stringOf2(GRAMMARS.glob))]
+    ["forbidden_files", listOf4(stringOf3(GRAMMARS.glob))]
   ])
 );
 var testIntegrity = objectOf(
   known([
     ["mode", enumOf(TEST_INTEGRITY_MODES)],
     ["signals", objectOf(known(POLICY_SIGNAL_IDS.map((id2) => [id2, severity])))],
-    ["accept_label", stringOf2(GRAMMARS.label)]
+    ["accept_label", stringOf3(GRAMMARS.label)]
   ])
 );
 var flaky = objectOf(known([["quarantine", bool2]]));
@@ -60259,15 +60570,15 @@ var policySettings = objectOf(
 );
 var agents = objectOf(
   known([
-    ["labels", listOf4(stringOf2(GRAMMARS.label))],
-    ["extra_logins", listOf4(stringOf2(GRAMMARS.login))],
-    ["protected_paths", listOf4(stringOf2(GRAMMARS.glob))],
+    ["labels", listOf4(stringOf3(GRAMMARS.label))],
+    ["extra_logins", listOf4(stringOf3(GRAMMARS.login))],
+    ["protected_paths", listOf4(stringOf3(GRAMMARS.glob))],
     ["protected_paths_mode", enumOf(POLICY_PROTECTED_PATHS_MODES)],
     ["require_human_approval", bool2],
     ["max_files", integerIn(POLICY_MAX_FILES_MIN, POLICY_MAX_FILES_MAX)],
     ["max_changed_lines", integerIn(POLICY_MAX_CHANGED_LINES_MIN, POLICY_MAX_CHANGED_LINES_MAX)],
     ["task_contract", severity],
-    ["task_contract_exempt", listOf4(stringOf2(GRAMMARS.glob))],
+    ["task_contract_exempt", listOf4(stringOf3(GRAMMARS.glob))],
     ["unattended_fixes", bool2]
   ])
 );
@@ -60277,13 +60588,13 @@ var dependencies = objectOf(
     ["registries", listOf4(enumOf(POLICY_REGISTRIES))],
     ["min_age_days", integerIn(POLICY_MIN_AGE_DAYS_MIN, POLICY_MIN_AGE_DAYS_MAX)],
     ["min_weekly_downloads", integerIn(POLICY_MIN_WEEKLY_DOWNLOADS_MIN, POLICY_MIN_WEEKLY_DOWNLOADS_MAX)],
-    ["allowed_hosts", listOf4(stringOf2(GRAMMARS.host), POLICY_MAX_ALLOWED_HOSTS)]
+    ["allowed_hosts", listOf4(stringOf3(GRAMMARS.host), POLICY_MAX_ALLOWED_HOSTS)]
   ])
 );
 var injection = objectOf(
   known([
-    ["exempt", listOf4(stringOf2(GRAMMARS.glob))],
-    ["phrases", listOf4(stringOf2(GRAMMARS.name))],
+    ["exempt", listOf4(stringOf3(GRAMMARS.glob))],
+    ["phrases", listOf4(stringOf3(GRAMMARS.name))],
     ["signals", objectOf(known(POLICY_INJECTION_SIGNAL_IDS.map((id2) => [id2, severity])))]
   ])
 );
