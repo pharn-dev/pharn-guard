@@ -219,6 +219,7 @@ contract.
    | `CHANGELOG.md` | the new `## [X.Y.Z] - YYYY-MM-DD` heading (below). |
    | `README.md` | the `uses: pharn-dev/pharn-guard@vX.Y.Z` line of the workflow under Quick start, and the **Status** line under the quick start. |
    | `docs/action.md` | the two `uses: pharn-dev/pharn-guard@vX.Y.Z` lines (the workflows under "Fork PRs: comment from workflow_run"). |
+   | `examples/loop/pharn-guard-loop.sh` and `docs/loops.md` | the default `npx --yes pharn-guard@X.Y.Z` of the script, in the file and in the page's copy (`packages/cli/test/ac-loop-example.test.ts`). |
    | `packages/action/dist/index.js` | derived: rebuilt by `pnpm build`. |
 
    The docs-contract test (`packages/core/test/docs-contract.test.ts`) fails when a release pin under `README.md`,
@@ -234,8 +235,9 @@ contract.
      not carry it, before running the release workflow. `Release verify` refuses the release unless
      the heading is exactly `## [X.Y.Z] - <date>` with a real date and its notes contain neither
      `YYYY-MM-DD` nor the date note (`scripts/check-release-notes.mjs`).
-   - **Update the pins and the Status note** in `README.md` and `docs/action.md` as the
-     table says, and rewrite the README's **Status** note so it names the new release.
+   - **Update the pins and the Status note** in `README.md`, `docs/action.md`,
+     `examples/loop/pharn-guard-loop.sh` and `docs/loops.md` as the table says, and rewrite the README's **Status**
+     note so it names the new release.
    - **Append the new message codes.** Add every Report v2 message code this release adds to
      `fixtures/release/codes.txt`, under a `# vX.Y.Z` line, and never remove or reorder an earlier line.
      `packages/core/test/report-v2-compat.test.ts` fails when a listed code is no longer a `MessageCode`, no longer

@@ -14,6 +14,7 @@ The [README](../README.md) gets you to a working check. These pages are the refe
 
 - [Action reference](action.md): every input and output, the accept label, and fork PRs through `workflow_run`.
 - [CLI](cli.md): `pharn-guard check` and `pharn-guard test`.
+- [Agent loops](loops.md): `pharn-guard check` as the stop condition of your own agent loop, with a script CI runs.
 - [Config](config.md): `.pharn/ci.yml`, coverage files and globs, excluding files.
 - [Report v2](output.md): the JSON report, every message code, fix hints and agent-PR detection.
 
