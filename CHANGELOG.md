@@ -17,8 +17,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 This release adds, all optional: the task contract of a pull request (the `spec` input, `--task-contract`, the report's `spec`,
 `schema/task-contract.v1.json`) with SC02, SC03 and org policy rule P16; the app policy key `agents.unattended_fixes`; the commit trailer
-`Pharn-Agent`; `--agent-pr` for the CLI; the `upload-codeowners` input; and five Codex setup kinds. It adds nine message codes:
-`POLICY_P16` and eight that start with `TASK_CONTRACT_`. Without the new inputs, flags, trailer and policy keys the report has no `spec`.
+`Pharn-Agent`; `--agent-pr` for the CLI; and the `upload-codeowners` input. Not optional: five Codex setup kinds, whose tracked files are
+now listed and checked in every run (a committed secret in `.codex/hooks.json` fails the check), and the instruction folders of five more
+agents in the prompt-injection scan. It adds nine message codes: `POLICY_P16` and eight that start with `TASK_CONTRACT_`. Without the new
+inputs, flags and policy keys the report has no `spec`.
 The changes and fixes below change what a check finds: several make a change that passed before fail, and each says so.
 
 ### Added
