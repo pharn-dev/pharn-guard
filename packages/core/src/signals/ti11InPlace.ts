@@ -1,6 +1,7 @@
 import type { DiffFile, DiffHunk, DiffLineText } from "../diff/unified.js";
 import type { TestSources } from "../testSources.js";
 import { readPackageScripts } from "./packageScripts.js";
+import { type ChangedPaths, changedPaths, pytestNamesChangedPath } from "./ti11Arguments.js";
 import {
   isPlainTree,
   isPlainUvProject,
@@ -202,16 +203,23 @@ function touchesPythonGate(diff: readonly DiffFile[]): boolean {
  * `poetryToUv()` is the one exception to the Python gate (`ti11PoetryToUv.ts`): the diff is a move from Poetry to uv, the
  * tree and the root `pyproject.toml` at HEAD are plain, and so is the file's own head copy. The first three are read once
  * per call, the last once per file. Without the sources or `repoFiles` it is false.
+ *
+ * `wholeDiff` is the change with the files the merge base marks `linguist-vendored`, which `diff` leaves out. Only what a
+ * `run:` block and a move from Poetry to uv are held to reads it, so a marked `conftest.py` hides nothing there.
  */
 export function inPlaceContexts(
   diff: readonly DiffFile[],
   sources: TestSources | undefined,
   repoFiles: readonly string[] = [],
+  wholeDiff: readonly DiffFile[] = diff,
 ): (file: DiffFile) => InPlaceContext {
   let configTouched: boolean | undefined;
   let table: ScriptTable | null | undefined;
   let python: boolean | undefined;
+  let pythonAnywhere: boolean | undefined;
   let migration: boolean | undefined;
+  let changed: ChangedPaths | undefined;
+  const blockGate = new Map<DiffFile, boolean>();
   const uvGate = new Map<DiffFile, boolean>();
   const fileGate = new Map<string, boolean>();
   const directoryGate = new Map<DiffFile, boolean>();
@@ -228,7 +236,7 @@ export function inPlaceContexts(
   const headFiles = () => (sources !== undefined && "files" in sources.head ? sources.head.files : null);
   const headText = (path: string) => headFiles()?.find((file) => file.path === path)?.text;
   const plainMigration = (): boolean => {
-    if (!migratesPoetryToUv(diff) || !isPlainTree(repoFiles)) return false;
+    if (!migratesPoetryToUv(wholeDiff) || !isPlainTree(repoFiles)) return false;
     const head = headText("pyproject.toml");
     const base =
       sources !== undefined && "files" in sources.base
@@ -279,7 +287,22 @@ export function inPlaceContexts(
       }
       return held;
     },
-    blockLeftAlone: () => leavesBlockAlone(diff, file),
+    blockLeftAlone: () => {
+      let held = blockGate.get(file);
+      if (held === undefined) {
+        held = leavesBlockAlone(wholeDiff, file);
+        blockGate.set(file, held);
+      }
+      return held;
+    },
+    pythonTouchedAnywhere: () => {
+      pythonAnywhere ??= touchesPythonGate(wholeDiff);
+      return pythonAnywhere;
+    },
+    namesChangedPath: (command) => {
+      changed ??= changedPaths(wholeDiff);
+      return pytestNamesChangedPath(command, changed);
+    },
     workingDirectoryChanged: () => directoryChanged(file),
   });
 }

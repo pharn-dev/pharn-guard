@@ -87,6 +87,10 @@ export interface InPlaceContext {
   poetryToUv(): boolean;
   /** Whether a respelling inside a `run:` block may be read at all (`leavesBlockAlone` in `ti11PoetryToUv.ts`). */
   blockLeftAlone(): boolean;
+  /** `pythonTouched()` over the whole change, vendored files included: what a `run:` block is held to. */
+  pythonTouchedAnywhere(): boolean;
+  /** Whether an argument of a pytest command names a path of the whole change (`ti11Arguments.ts`). */
+  namesChangedPath(command: string): boolean;
   /**
    * Whether this file's diff adds or removes a line whose key is `working-directory` (a step's, a job's or a workflow's
    * `defaults.run`): a respelled command may then run in another directory, so no pair of the file is the same run.

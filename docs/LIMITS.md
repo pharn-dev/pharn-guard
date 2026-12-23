@@ -372,9 +372,8 @@ close). The rest of this list says what each reading misses, and says which read
   (the changed lines at its position in the hunk) also adds `continue-on-error: true` or a disabling `if:` on any line,
   a neighbouring step's included.
   - **What passes.** Both lines are one-line `run:` steps with plain tokens (in a parsed copy a `run: |` or `run: >`
-    block with exactly one line that is not blank is read as that line, unless the step's `shell:` differs, the diff
-    adds or removes a `shell:` line or adds a `UV_` setting or `PYTEST_ADDOPTS` in the workflow, or a changed path has a
-    segment `pytest`), and both read as the same run: the same
+    block with exactly one line that is not blank is read as that line, when what stands beside it is unchanged: "What
+    stands beside the command" below), and both read as the same run: the same
     runner with the same arguments in the same order, and every report flag of the removed command (exactly
     `--coverage`, `--cov`, and `--coverage.reporter=`, `--cov=`, `--cov-report=`, `--junitxml=` and `--reporter=` with a
     value) among the replacement's. A launcher is read (`npx`, `bunx`, `pnpm exec`, `pnpm dlx`, `bun x`, `npm exec`,
@@ -413,6 +412,19 @@ close). The rest of this list says what each reading misses, and says which read
     `python -m` puts the working directory first on `sys.path`, so such a file can shadow any module pytest or a plugin
     imports (`json.py`, `conftest.py`). Each is a known false block on an honest respelling, which the accept label
     clears.
+  - **What stands beside the command.** For a respelling in a `run:` block and for a move from Poetry to uv (the next
+    bullet), and not for any other one-line `run:`, the finding stays when one of these differs between the merge base
+    and HEAD: the step's text outside its `run:` (its `name:`, `if:`, `env:`, `shell:`, `timeout-minutes:` and every other
+    key), its job's text outside `steps:` (`runs-on:`, `container:`, `env:`, `defaults:`, `if:`, the matrix and every other
+    key), and the workflow's top-level keys other than `name`, `run-name`, `on`, `permissions` and `concurrency` (`env:`,
+    `defaults:`). The text is compared as written, so a changed comment there blocks too, and so does a setting that was
+    in the workflow before and stands beside the test command now (two step names or two job ids swapped). It also stays
+    when an argument after `pytest` names a file the change touches or a directory that holds one (`-c ci/p.cfg`,
+    `@ci/args`, `--rootdir=ci`, `--confcutdir=ci`, `-p ci.plugin`, `tests`), an absolute path or one outside the
+    repository. For a block it stays, too, when the change adds or removes a `shell:` line or adds a `UV_` setting, a
+    `PYTEST_ADDOPTS` or a `working-directory` anywhere in the workflow, or touches a path with a segment `pytest`. These
+    are known false blocks on an honest change, such as a renamed step or a changed test beside `uv run pytest tests`.
+    Not compared: the other steps of the job, added, removed or changed, and the actions they use.
   - **The one exception: a move from Poetry to uv.** `poetry run pytest` to `uv run pytest` passes although the project
     files changed, only when all of this holds and the workflow's copies are read:
     - The change deletes the root `poetry.lock`, adds the root `uv.lock` and modifies the root `pyproject.toml`. It may
@@ -424,9 +436,10 @@ close). The rest of this list says what each reading misses, and says which read
       same `[tool.pytest]` table as before, no `[tool.uv]`, `[tool.poetry]`, `[tool.hatch]` or `[tool.distutils]`, only
       package lists under `[tool.setuptools]`, setuptools, hatchling, poetry-core or uv_build as its build backend with no
       plugin and no `backend-path`, no requirement with an `@`, no pytest plugin of its own, no console script named like
-      uv or Python, and nothing else named `pytest`.
+      uv, Python, `bash`, `sh` or `pwsh` or in letters other than ASCII, and nothing else named `pytest`.
     - The workflow at HEAD names no `working-directory`, no `UV_` setting, no `PYTEST_ADDOPTS` and no `shell:`, and the
       change removes no `shell:` line.
+    - What stands beside the command is unchanged (the bullet above).
 
     So these honest migrations still block, and the accept label clears them: `uv run` with an option
     (`uv run --no-sync pytest`), a `UV_*` setting in the workflow, a `working-directory` or a nested project, a
@@ -445,8 +458,11 @@ close). The rest of this list says what each reading misses, and says which read
     unchanged `pytest` step after an install step is open to the same today). `npm test -- --coverage` is not resolved (an argument after a script
     name), so its respelling to `npx vitest run --coverage` is a false block. For a move from Poetry to uv, TI11 does not
     read what `uv.lock` holds, so a lock file that names another source for a package is not seen here. Nor is a package from
-    the index that ships a `pytest` program, or a step or an action that puts one on the path or sets a `UV_` variable for
-    the steps after it. An unchanged `poetry run pytest` is open to a twin of each today.
+    the index that ships a `pytest` program, a `pytest` the project no longer asks for or pins to another version, a module
+    below the root such as `src/sitecustomize.py`, or another step or an action that puts a program on the path, sets a
+    variable for the steps after it (`$GITHUB_ENV`, `$GITHUB_PATH`) or picks the Python. Nor is a helper the change edits
+    that an unchanged `conftest.py` loads through `pytest_plugins`, or a file that an unchanged config or argument file
+    names. An unchanged `poetry run pytest` is open to a twin of each today.
 - **Coverage scope flags.** A narrowed coverage flag on a command that switched coverage on is reported as a narrowed
   scope (`vitest run --coverage` to `vitest run --coverage --coverage.include=src/other.ts`, `pytest --cov` to
   `pytest --cov=pkg`): one finding with its own fixed sentence, at the mode's level, at the removed command's line. The

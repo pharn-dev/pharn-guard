@@ -11,14 +11,21 @@ import { isPythonGatePath, isRootPythonModule } from "./ti11InPlace.js";
 /**
  * The one exception to TI11's Python gate (`touchesPythonGate`): a change that moves the project from Poetry to uv and
  * turns a step's `poetry run pytest <args>` into `uv run pytest <args>`. Such a change always touches the project files,
- * so the gate alone blocks every one of them. The exception holds only when nothing the change or the tree at HEAD shows
- * can make `uv run pytest` start something other than the installed pytest. Every reader here answers "is it plain?":
- * what it does not know is not plain, and then the finding stays.
+ * so the gate alone blocks every one of them. Every reader here answers "is it plain?": what it does not know is not
+ * plain, and then the finding stays. What is compared or refused:
+ *
+ * - the command, token for token (`ti11SameRun.ts`), and any argument that names a changed path (`ti11Arguments.ts`);
+ * - the text beside the command at the merge base and at HEAD: the step outside its `run:`, its job outside the steps,
+ *   and the workflow's `env:` and `defaults:` (`ti11Settings.ts`);
+ * - the changed paths, the names at the root of the tree, the root `pyproject.toml` and the workflow's whole text (here).
+ *
+ * What is not read: the other steps and the actions of the job, which can plant a program or set a variable for the
+ * steps after them; the content of `uv.lock`; the packages the project installs; a file that an unchanged `conftest.py`
+ * or an unchanged config loads.
  *
  * `uv run <name>` looks for a directory or an archive of that name in the working directory before the environment's
- * programs, and reads its own settings (`[tool.uv]`, `uv.toml`, `UV_*`), so those are refused wherever they show. What an
- * unchanged `poetry run pytest` is open to today stays open: the content of the lock file, a package from the index that
- * ships a `pytest` program, and an earlier step that plants one (docs/LIMITS.md, What TI11 misses).
+ * programs, and reads its own settings (`[tool.uv]`, `uv.toml`, `UV_*`), so those are refused wherever they show. An
+ * unchanged `poetry run pytest` is open to a twin of each thing that is not read (docs/LIMITS.md, What TI11 misses).
  */
 
 /** Whether every character is a printable ASCII one, so that no file system reads the path as another name. */
@@ -136,8 +143,8 @@ const SETUPTOOLS_KEYS: ReadonlySet<string> = new Set([
   "py-modules",
   "zip-safe",
 ]);
-/** A console script that would take the place of a program the step starts. */
-const RESERVED_SCRIPT = /^(?:uvx?|python.*)$/;
+/** A console script that would take the place of a program the step starts, its shell included. */
+const RESERVED_SCRIPT = /^(?:uvx?|python.*|bash|sh|pwsh)$/;
 
 /** The entry-point group through which a project loads a pytest plugin of its own. */
 const PLUGIN_GROUP = "pytest11";
@@ -241,7 +248,7 @@ function isPlainBuild(root: TomlTableValue): boolean {
  * Whether the root `pyproject.toml` at HEAD describes a plain project under the name and with the `[tool.pytest]` table
  * it has at the merge base: a `[project]` table with nothing `dynamic`, no table of `REFUSED_TOOLS`, a
  * `[tool.setuptools]` that only lists packages, a build backend of `BUILD_BACKENDS` with no plugin and no
- * `backend-path`, no requirement with an `@`, no console script named like uv or Python, no pytest plugin of its own, and
+ * `backend-path`, no requirement with an `@`, no console script named like uv, Python or a shell, no pytest plugin of its own, and
  * no other key or string with a path segment `pytest` (the table `[tool.pytest]` excepted). The reader caps nesting at 32
  * levels, so the walk is bounded.
  */
@@ -270,7 +277,9 @@ export function isPlainUvProject(headText: string, baseText: string): boolean {
     const scripts = project.entries.get(key);
     if (scripts === undefined) continue;
     if (scripts.type !== "table") return false;
-    for (const script of scripts.entries.keys()) if (RESERVED_SCRIPT.test(foldSegment(script))) return false;
+    for (const script of scripts.entries.keys()) {
+      if (!isAscii(script) || RESERVED_SCRIPT.test(foldSegment(script))) return false;
+    }
   }
   return isPlainValue(root, requirementLists(root), pytest);
 }
@@ -298,8 +307,8 @@ export function isPlainUvWorkflow(file: DiffFile, headText: string): boolean {
 /**
  * Whether the change leaves alone what decides how a respelled `run:` block starts: no line of the workflow's diff adds
  * or removes a `shell:` (or an escape that could spell one), none adds a `UV_` setting or `PYTEST_ADDOPTS`, and no
- * changed path has a segment `pytest`. A one-line
- * `run:` is not held to this; a block is, because every respelling of one was a finding before it was read as its line.
+ * changed path has a segment `pytest`. The settings beside the command itself are compared apart (`ti11Settings.ts`). A
+ * one-line `run:` is not held to this; a block is, because every respelling of one was a finding before it was read as its line.
  */
 export function leavesBlockAlone(diff: readonly DiffFile[], file: DiffFile): boolean {
   if (file.hunks === undefined) return false;

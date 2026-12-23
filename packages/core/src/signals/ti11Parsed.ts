@@ -26,6 +26,7 @@ import { testKeysOfWhole } from "./ti11Keys.js";
 import { isNewJob, isNewStep } from "./ti11NewNodes.js";
 import type { InPlaceContext } from "./ti11SameRun.js";
 import { sameTestRun } from "./ti11SameRun.js";
+import { settingsComparer, type WorkflowCopy } from "./ti11Settings.js";
 import { type Pairing, pairLayouts } from "./ti11Steps.js";
 import { keyValue } from "./yamlLines.js";
 
@@ -54,6 +55,8 @@ export interface ParsedWorkflow {
   base: WorkflowLayout | null;
   head: WorkflowLayout | null;
   pairing: Pairing | null;
+  /** Whether everything beside the `run:` of two paired steps is the same text; null without both copies. */
+  sameSettings: ReturnType<typeof settingsComparer> | null;
   /** The keys on `run` lines of head steps that their counterpart lacks (all of them when there is none). */
   addedKeys: Set<string>;
   /** The keys on `run` lines of base steps that their counterpart lacks. */
@@ -100,16 +103,17 @@ function indexSide(side: TestSourceSide | undefined): SideIndex | null {
   };
 }
 
-/** The layout of a copy, or "unknown" when the copy cannot be used. */
-function copyOf(index: SideIndex | null, path: string): WorkflowLayout | "unknown" {
+/** The layout of a copy and its text, or "unknown" when the copy cannot be used. */
+function copyOf(index: SideIndex | null, path: string): WorkflowCopy | "unknown" {
   if (index === null || index.dropped.has(path)) return "unknown";
+  const text = index.texts.get(path);
+  if (text === undefined) return "unknown";
   let layout = index.layouts.get(path);
   if (layout === undefined) {
-    const text = index.texts.get(path);
-    layout = text === undefined ? null : readWorkflowLayout(text, { wholeLines: true });
+    layout = readWorkflowLayout(text, { wholeLines: true });
     index.layouts.set(path, layout);
   }
-  return layout === null ? "unknown" : layout;
+  return layout === null ? "unknown" : { layout, text };
 }
 
 /**
@@ -135,7 +139,10 @@ export function parseWorkflowFiles(
   return { parsed, rest };
 }
 
-function describe(file: DiffFile, base: WorkflowLayout | null, head: WorkflowLayout | null): ParsedWorkflow {
+function describe(file: DiffFile, baseCopy: WorkflowCopy | null, headCopy: WorkflowCopy | null): ParsedWorkflow {
+  const base = baseCopy === null ? null : baseCopy.layout;
+  const head = headCopy === null ? null : headCopy.layout;
+  const sameSettings = baseCopy === null || headCopy === null ? null : settingsComparer(baseCopy, headCopy);
   const memo = new Map<WorkflowStep, { lines: KeyedLine[]; all: Set<string> }>();
   const keyed = (step: WorkflowStep) => {
     let held = memo.get(step);
@@ -224,7 +231,7 @@ function describe(file: DiffFile, base: WorkflowLayout | null, head: WorkflowLay
     }
     if (spare > 0) netAddedKeys.add(key);
   }
-  return { file, base, head, pairing, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
+  return { file, base, head, pairing, sameSettings, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
 }
 
 const TRIGGERS: readonly string[] = ["pull_request", "pull_request_target"];
@@ -364,10 +371,6 @@ export function judgeParsed(
     const from = soleCommand(baseStep);
     const to = soleCommand(headStep);
     if (cut || from === null || to === null) return false;
-    if (baseStep.runBlock || headStep.runBlock) {
-      if (baseStep.keys.get("shell")?.value !== headStep.keys.get("shell")?.value || !context.blockLeftAlone())
-        return false;
-    }
     neutered ??= neuteredBlockLines(file);
     const { base: neuteredBase, head: neuteredHead } = neutered;
     if (from.lines.some((line) => neuteredBase.has(line)) || to.lines.some((line) => neuteredHead.has(line)))
@@ -376,7 +379,18 @@ export function judgeParsed(
     const stepGains = gainsOf(headStep.keys, pairing?.baseStepOf.get(headStep)?.keys);
     const jobGains = gainsOf(headJob.keys, baseJob?.keys);
     if (anyGain(stepGains) || anyGain(jobGains)) return false;
-    if (!sameTestRun(from.text, to.text, context)) return false;
+    // A respelled block and a move from Poetry to uv were findings whatever stood beside them, so both are excused only
+    // when nothing but the command changed: the settings around it and the files its arguments name.
+    const alone = () =>
+      workflow.sameSettings?.(baseStep, headStep, headJob) === true && !context.namesChangedPath(from.text);
+    const isBlock = baseStep.runBlock || headStep.runBlock;
+    if (isBlock && !(context.blockLeftAlone() && alone())) return false;
+    const held: InPlaceContext = {
+      ...context,
+      pythonTouched: isBlock ? context.pythonTouchedAnywhere : context.pythonTouched,
+      poetryToUv: () => alone() && context.poetryToUv(),
+    };
+    if (!sameTestRun(from.text, to.text, held)) return false;
     excused.add(headStep);
     return true;
   };

@@ -37,7 +37,9 @@ unknown, by its position in the hunk (a removed command and an added line at its
 When it can read both commands as the same test run, as when `npm test` becomes
 `npx vitest run --coverage` or `pytest` becomes `python -m pytest`, it gives nothing. The same goes for
 `poetry run pytest` that becomes `uv run pytest` with the same arguments in a pull request that moves the project from
-Poetry to uv and changes nothing else that decides what `uv run` starts. When it cannot, it gives one
+Poetry to uv. For that move, and for a respelling inside a `run:` block, TI11 also compares the rest of the step, the job
+outside its steps and the workflow's `env:` and `defaults:` with the merge base, and any difference keeps the finding.
+It does not read the other steps or the actions of the job, `uv.lock`, or the packages the project installs. When it cannot, it gives one
 finding at the mode's level, at the removed command's line, with this sentence in place of the removed-step one:
 A step's test command was changed to one Pharn Guard cannot read as the same test run.
 A command removed with no counterpart keeps the removed-step sentence. What passes, what still blocks and the

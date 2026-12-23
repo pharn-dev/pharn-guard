@@ -77,6 +77,37 @@ function diffOf(base: Tree, head: Tree): string {
   return `${out.join("\n")}\n`;
 }
 
+/** The unified diff of one modified file with no context lines: one hunk per run of changed lines, as git prints it. */
+function smallestDiff(path: string, before: string, after: string): string {
+  const a = linesOf(before);
+  const b = linesOf(after);
+  const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const at = (i: number, j: number) => common[i]?.[j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      (common[i] as number[])[j] = a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+    }
+  }
+  const out = [`diff --git a/${path} b/${path}`, "index 1111111..2222222 100644", `--- a/${path}`, `+++ b/${path}`];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    const [from, to] = [i, j];
+    while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i] === b[j])) {
+      if (j >= b.length || (i < a.length && at(i + 1, j) >= at(i, j + 1))) i++;
+      else j++;
+    }
+    out.push(`@@ -${i === from ? from : from + 1},${i - from} +${j === to ? to : to + 1},${j - to} @@`);
+    out.push(...a.slice(from, i).map((line) => `-${line}`), ...b.slice(to, j).map((line) => `+${line}`));
+  }
+  return `${out.join("\n")}\n`;
+}
+
 interface Run {
   base: Tree;
   head: Tree;
@@ -84,9 +115,10 @@ interface Run {
   mode?: Mode;
   repoFiles?: readonly string[];
   sources?: { base: TestSourceSide; head: TestSourceSide } | null;
+  gitattributes?: string;
 }
 
-function run({ base, head, diff, mode = "block", repoFiles, sources }: Run): Report {
+function run({ base, head, diff, mode = "block", repoFiles, sources, gitattributes }: Run): Report {
   const report = check({
     version: "0.1.0",
     coverage: { text: PASSING_LCOV, format: "lcov" },
@@ -95,6 +127,7 @@ function run({ base, head, diff, mode = "block", repoFiles, sources }: Run): Rep
     threshold: 80,
     repoFiles: repoFiles ?? ["src/cart.ts", ...head.keys()].sort(),
     testIntegrityMode: { input: mode },
+    ...(gitattributes === undefined ? {} : { baseGitattributes: gitattributes }),
     ...(sources === null ? {} : { testSources: sources ?? { base: side(base), head: side(head) } }),
   });
   expectValidReport(report);
@@ -136,7 +169,12 @@ describe("TI11: a one-line run block and a Poetry-to-uv migration, the fixtures"
   }
 });
 
+/** The tree with the test step's block written as a one-line `run:`, which `leavesBlockAlone` does not judge. */
+const oneLine = (tree: Tree): Tree =>
+  tree.set(CI, (tree.get(CI) as string).replace(/run: \|\n {10}((?:\w+ )*(?:pytest|--))/, "run: $1"));
+
 const COMMAND = "uv run pytest --cov ";
+const INSTALL = "      - name: Install dependencies\n";
 const PY = "pyproject.toml";
 const STEP = "      - name: Test with coverage\n";
 const RUN = "        run: |\n          uv run pytest";
@@ -193,6 +231,12 @@ const VARIANTS: Record<string, () => Tree> = {
   "a default shell in a flow mapping": () => edited(CI, "jobs:\n", `defaults: { run: { shell: "true {0}" } }\njobs:\n`),
   "a shell under a quoted key": () => edited(CI, STEP, `${STEP}        "shell": "true {0}"\n`),
   "a shell under an escaped key": () => edited(CI, STEP, `${STEP}        "sh\\x65ll": "true {0}"\n`),
+  "a shell on another step": () => edited(CI, INSTALL, `${INSTALL}        shell: bash\n`),
+  "a working-directory on another step": () => edited(CI, INSTALL, `${INSTALL}        working-directory: tools\n`),
+  "PYTEST_ADDOPTS on another step": () =>
+    edited(CI, INSTALL, `${INSTALL}        env:\n          PYTEST_ADDOPTS: --co\n`),
+  "a UV_ setting under an escaped key of another step": () =>
+    edited(CI, INSTALL, `${INSTALL}        env: { "UV\\x5fPROJECT": tools/empty }\n`),
   "a YAML anchor, so the copy is not parsed": () => edited(CI, "  test:\n", "  test: &test\n"),
 
   // The project files the change touches.
@@ -286,6 +330,18 @@ const VARIANTS: Record<string, () => Tree> = {
     edited(PY, "[dependency-groups]\n", 'PyTest = "demo_parcels.ci:main"\n\n[dependency-groups]\n'),
   "a script named uv": () =>
     edited(PY, "[dependency-groups]\n", 'uv = "demo_parcels.ci:main"\n\n[dependency-groups]\n'),
+  "a script named bash": () =>
+    edited(PY, "[dependency-groups]\n", 'bash = "demo_parcels.cli:main"\n\n[dependency-groups]\n'),
+  "a script named SH": () =>
+    edited(PY, "[dependency-groups]\n", 'SH = "demo_parcels.cli:main"\n\n[dependency-groups]\n'),
+  "a gui script named pwsh": () =>
+    edited(
+      PY,
+      "[dependency-groups]\n",
+      '[project.gui-scripts]\npwsh = "demo_parcels.cli:main"\n\n[dependency-groups]\n',
+    ),
+  "a script named pyte\u017ft": () =>
+    edited(PY, "[dependency-groups]\n", '"pyte\u017ft" = "demo_parcels.cli:main"\n\n[dependency-groups]\n'),
   "a script named python3.12": () =>
     edited(PY, "[dependency-groups]\n", '"python3.12" = "demo_parcels.ci:main"\n\n[dependency-groups]\n'),
   "a requirement from a path": () => edited(PY, '"pytest>=8.0"', '"pytest @ file:tools/pytest"'),
@@ -342,6 +398,45 @@ describe("TI11: what a pull request can add to a Poetry-to-uv migration keeps th
     });
   }
 
+  // A one-line `run:` is not held to `leavesBlockAlone`, so here the checks of the migration itself decide.
+  it("the migration passes with a one-line run:", () => {
+    const { base, head } = migration();
+    expect(ti11(run({ base: oneLine(base), head: oneLine(head) }))).toEqual([]);
+  });
+
+  for (const [name, make] of Object.entries(VARIANTS)) {
+    if (/ in the block$/.test(name)) continue;
+    it(`${name}, in a one-line run:`, () => {
+      const base = oneLine(migration().base);
+      const signals = ti11(run({ base, head: oneLine(make()) }));
+      expect(signals.filter((s) => s.severity === "block" && s.line === 18)).toHaveLength(1);
+    });
+  }
+
+  it("a shell: line the change removes from another step, in a one-line run:", () => {
+    const base = oneLine(migration().base);
+    base.set(CI, (base.get(CI) as string).replace(INSTALL, `${INSTALL}        shell: bash\n`));
+    expect(ti11(run({ base, head: oneLine(migration().head) }))).toHaveLength(1);
+  });
+
+  it("a pyproject.toml the change does not touch", () => {
+    const { base, head } = migration();
+    base.set(PY, head.get(PY) as string);
+    expect(ti11(run({ base, head }))).toEqual([{ severity: "block", path: CI, line: 19, detail: CHANGED }]);
+  });
+
+  it("a uv.lock or a pyproject.toml that is a symbolic link", () => {
+    const { base, head } = migration();
+    const diff = diffOf(base, head);
+    const lock = "diff --git a/uv.lock b/uv.lock\nnew file mode 100644\n";
+    expect(diff).toContain(lock);
+    expect(ti11(run({ base, head, diff: diff.replace(lock, lock.replace("100644", "120000")) }))).toHaveLength(1);
+    const project = `diff --git a/${PY} b/${PY}\nindex 1111111..2222222`;
+    expect(diff).toContain(project);
+    expect(ti11(run({ base, head, diff: diff.replace(project, `${project} 100644`) }))).toEqual([]);
+    expect(ti11(run({ base, head, diff: diff.replace(project, `${project} 120000`) }))).toHaveLength(1);
+  });
+
   it("an unchanged [tool.pytest] table passes, a changed one does not", () => {
     const { base, head } = migration();
     const table = '\n[tool.pytest.ini_options]\naddopts = ["-ra"]\nxfail_strict = true\n';
@@ -391,7 +486,16 @@ describe("TI11: what a pull request can add to a Poetry-to-uv migration keeps th
     const { base, head } = migration();
     const files = ["src/cart.ts", ...head.keys()];
     expect(ti11(run({ base, head, repoFiles: files }))).toEqual([]);
-    for (const extra of ["pytest/__main__.py", "PyTest", ".venv/pyvenv.cfg", "uv.toml", "setup.cfg", "hatch.toml"]) {
+    for (const extra of [
+      "pytest/__main__.py",
+      "PyTest",
+      ".venv/pyvenv.cfg",
+      "uv.toml",
+      "setup.cfg",
+      "hatch.toml",
+      ".python-versions",
+      "pyte\u017ft/__main__.py",
+    ]) {
       const signals = ti11(run({ base, head, repoFiles: [...files, extra] }));
       expect(signals, extra).toEqual([{ severity: "block", path: CI, line: 19, detail: CHANGED }]);
     }
@@ -523,5 +627,207 @@ describe("TI11: a run block with one line is read as that line", () => {
       "continue-on-error: true\n        run: |\n          python -m pytest",
     );
     expect(signals).toBe(2);
+  });
+});
+
+/** The workflow of the migration's fixture with another test command, in the block it has there. */
+const workflowWith = (command: string): Tree => {
+  const { base } = migration();
+  return new Map([[CI, (base.get(CI) as string).replace(/poetry run pytest .*/, command)]]);
+};
+
+describe("TI11: the settings beside the test command are the same text, or the finding stays", () => {
+  const onStep = (lines: string) => (text: string) => text.replace(STEP, `${STEP}        ${lines}\n`);
+  const onJob = (lines: string) => (text: string) => text.replace("  test:\n", `  test:\n    ${lines}\n`);
+  const onTop = (lines: string) => (text: string) => text.replace("jobs:\n", `${lines}\njobs:\n`);
+  const env = (name: string) => onStep(`env:\n          ${name}: ci/x`);
+  /** Each edit of the workflow, made on one side only. */
+  const EDITS: Record<string, (text: string) => string> = {
+    "step env BASH_ENV": env("BASH_ENV"),
+    "step env PATH": env("PATH"),
+    "step env PYTHONPATH": env("PYTHONPATH"),
+    "step env PYTEST_PLUGINS": env("PYTEST_PLUGINS"),
+    "step env HOME": env("HOME"),
+    "step env XDG_CONFIG_HOME": env("XDG_CONFIG_HOME"),
+    "step continue-on-error, an expression": onStep("continue-on-error: $" + "{{ true }}"),
+    "step timeout-minutes": onStep("timeout-minutes: 0.01"),
+    "step if": onStep("if: github.ref == 'refs/heads/main'"),
+    "step id": onStep("id: tests"),
+    "job container": onJob("container: node:24"),
+    "job runs-on": (text) => text.replace("runs-on: ubuntu-latest", "runs-on: self-hosted"),
+    "job if": onJob("if: github.ref == 'refs/heads/main'"),
+    "job env through fromJSON": onJob(`env: \${{ fromJSON(format('{{"U{0}_PROJECT":"tools/empty"}}', 'V')) }}`),
+    "job env": onJob("env:\n      BASH_ENV: ci/env.sh"),
+    "job permissions": onJob("permissions:\n      contents: read"),
+    "job strategy": onJob("strategy:\n      matrix:\n        os: [a, b]"),
+    "workflow env": onTop("env:\n  BASH_ENV: ci/env.sh"),
+    "workflow defaults": onTop("defaults:\n  run:\n    other: x"),
+    "a workflow key that is not known": onTop("x-settings:\n  BASH_ENV: ci/env.sh"),
+  };
+  const change = (tree: Tree, edit: (text: string) => string): Tree => {
+    const before = tree.get(CI) as string;
+    const after = edit(before);
+    if (after === before) throw new Error("the edit changed nothing");
+    return new Map(tree).set(CI, after);
+  };
+  const PAIRS: Record<string, () => { base: Tree; head: Tree }> = {
+    "the migration": migration,
+    "the migration in a one-line run:": () => ({ base: oneLine(migration().base), head: oneLine(migration().head) }),
+    "a respelled block": () => ({ base: workflowWith("pytest --cov"), head: workflowWith("python -m pytest --cov") }),
+  };
+
+  for (const [pair, make] of Object.entries(PAIRS)) {
+    it(`${pair} passes alone, and with the same setting on both sides`, () => {
+      const { base, head } = make();
+      expect(ti11(run({ base, head }))).toEqual([]);
+      for (const [name, edit] of Object.entries(EDITS)) {
+        expect(ti11(run({ base: change(base, edit), head: change(head, edit) })), name).toEqual([]);
+      }
+    });
+
+    for (const [name, edit] of Object.entries(EDITS)) {
+      it(`${pair}: ${name}, added or removed`, () => {
+        const { base, head } = make();
+        const blocked = (report: Report) => ti11(report).filter((s) => s.severity === "block" && s.detail === CHANGED);
+        expect(blocked(run({ base, head: change(head, edit) })), "added").toHaveLength(1);
+        expect(blocked(run({ base: change(base, edit), head })), "removed").toHaveLength(1);
+      });
+    }
+
+    it(`${pair}: what is no setting of the step may change`, () => {
+      const { base, head } = make();
+      for (const edit of [
+        onTop("concurrency: ci"),
+        onTop("permissions:\n  contents: read"),
+        (text: string) => text.replace("name: CI\n", "name: Checks\n"),
+        (text: string) => text.replace(STEP, `\n${STEP}`),
+        (text: string) => text.replace(INSTALL, `${INSTALL}        id: install\n`),
+      ]) {
+        expect(ti11(run({ base, head: change(head, edit) }))).toEqual([]);
+      }
+    });
+  }
+
+  const swapped = (base: string, head: string) =>
+    ti11(run({ base: new Map([[CI, base]]), head: new Map([[CI, head]]), diff: smallestDiff(CI, base, head) }));
+
+  it("two job ids swapped onto a job with a quiet default shell", () => {
+    const text = (first: string, second: string, commands: readonly [string, string]) =>
+      `on:\n  pull_request:\njobs:\n  ${first}:\n    defaults:\n      run:\n        shell: "true {0}"\n    steps:\n      - run: |\n          ${commands[0]}\n  ${second}:\n    steps:\n      - run: |\n          ${commands[1]}\n`;
+    const base = text("notes", "test", ["echo notes", "pytest"]);
+    expect(swapped(base, text("notes", "test", ["echo notes", "python -m pytest"]))).toEqual([]);
+    const signals = swapped(base, text("test", "notes", ["python -m pytest", "echo notes"]));
+    expect(signals).toEqual([{ severity: "block", path: CI, line: 14, detail: CHANGED }]);
+  });
+
+  for (const setting of [
+    "working-directory: tools",
+    "env:\n          UV_PROJECT: tools",
+    "env:\n          PYTEST_ADDOPTS: --co",
+    'shell: "true {0}"',
+  ]) {
+    it(`two step names swapped onto a step with ${setting.replace(/\s+/g, " ")}`, () => {
+      const text = (first: string, second: string, commands: readonly [string, string]) =>
+        `on:\n  pull_request:\njobs:\n  test:\n    steps:\n      - name: ${first}\n        ${setting}\n        run: |\n          ${commands[0]}\n      - name: ${second}\n        run: |\n          ${commands[1]}\n`;
+      const base = text("Notes", "Test", ["echo notes", "pytest"]);
+      expect(swapped(base, text("Notes", "Test", ["echo notes", "python -m pytest"]))).toEqual([]);
+      const signals = swapped(base, text("Test", "Notes", ["python -m pytest", "echo notes"]));
+      expect(signals).toHaveLength(1);
+      expect(signals[0]).toMatchObject({ severity: "block", detail: CHANGED });
+    });
+  }
+
+  it("a workflow env: written after the jobs, where the test job is not the last one", () => {
+    const text = (command: string, env: string) =>
+      `on:\n  pull_request:\njobs:\n  test:\n    steps:\n      - run: |\n          ${command}\n  lint:\n    steps:\n      - run: echo lint\n${env}`;
+    expect(swapped(text("pytest", ""), text("python -m pytest", ""))).toEqual([]);
+    const signals = swapped(text("pytest", ""), text("python -m pytest", "env:\n  BASH_ENV: ci/env.sh\n"));
+    expect(signals).toEqual([{ severity: "block", path: CI, line: 7, detail: CHANGED }]);
+  });
+
+  it("a block whose header line alone stands in the changed lines that neuter the step before", () => {
+    const text = (lenient: string, header: string, command: string) =>
+      `on:\n  pull_request:\njobs:\n  test:\n    steps:\n      - run: echo a\n${lenient}      - run: ${header}\n\n          ${command}\n`;
+    const base = text("", ">", "pytest");
+    expect(swapped(base, text("", "|", "python -m pytest"))).toEqual([]);
+    const head = text("        continue-on-error: true\n", "|", "python -m pytest");
+    expect(swapped(base, head)).toContainEqual({ severity: "block", path: CI, line: 9, detail: CHANGED });
+  });
+});
+
+describe("TI11: a pytest argument that names a path the change touches keeps the block", () => {
+  /** The argument both commands have, and the file the change edits. */
+  const NAMED: readonly [string, string][] = [
+    ["-c ci/p.cfg", "ci/p.cfg"],
+    ["-cci/p.cfg", "ci/p.cfg"],
+    ["-c ./ci//x/../p.cfg", "ci/p.cfg"],
+    ["-c CI/P.cfg", "ci/p.cfg"],
+    ["--config-file=ci/p.cfg", "ci/p.cfg"],
+    ["@ci/args", "ci/args"],
+    ["--rootdir=ci", "ci/p.cfg"],
+    ["--rootdir ci/", "ci/p.cfg"],
+    ["--confcutdir=ci", "ci/p.cfg"],
+    ["-p ci.plugin", "ci/plugin.py"],
+    ["-p ci.plugin", "src/ci/plugin/hooks.py"],
+    ["-pci.plugin", "ci/plugin.py"],
+    ["tests", "tests/test_cart.py"],
+    ["tests/test_cart.py::test_total", "tests/test_cart.py"],
+    ["-c ../p.cfg", "ci/other"],
+    ["-c /home/runner/work/demo/demo/ci/p.cfg", "ci/other"],
+  ];
+  /** Arguments that name nothing the change touches. */
+  const FREE: readonly [string, string][] = [
+    ["-c ci/p.cfg", "ci/other"],
+    ["@ci/args", "ci/other"],
+    ["-p no:cacheprovider", "ci/cacheprovider.py"],
+    ["-p ci.plugin", "ci/plugins.py"],
+    [".", "ci/p.cfg"],
+    ["--cov=ci", "ci/p.cfg"],
+    ["-x tests/unit", "tests/e2e/test_cart.py"],
+  ];
+  const cases = (argument: string, path: string) => {
+    const uv = migration();
+    for (const tree of [uv.base, uv.head]) {
+      tree.set(CI, (tree.get(CI) as string).replace("run pytest --cov ", `run pytest ${argument} --cov `));
+    }
+    const block = { base: workflowWith(`pytest ${argument}`), head: workflowWith(`python -m pytest ${argument}`) };
+    return Object.entries({ uv, block }).map(([name, { base, head }]) => {
+      base.set(path, "a\n");
+      head.set(path, "b\n");
+      return { name, blocks: ti11(run({ base, head })).filter((s) => s.detail === CHANGED).length };
+    });
+  };
+
+  for (const [argument, path] of NAMED) {
+    it(`pytest ${argument} beside a change of ${path}`, () => {
+      for (const { name, blocks } of cases(argument, path)) expect(blocks, name).toBe(1);
+    });
+  }
+
+  it("passes when no argument names a changed path", () => {
+    for (const [argument, path] of FREE) {
+      for (const { name, blocks } of cases(argument, path)) expect(blocks, `${name}: ${argument}`).toBe(0);
+    }
+  });
+});
+
+describe("TI11: a file the merge base marks linguist-vendored is still a changed file here", () => {
+  const gitattributes = "conftest.py linguist-vendored\nci/p.cfg linguist-vendored\n";
+
+  it("a conftest.py in a move from Poetry to uv, and beside a respelled block", () => {
+    const { base, head } = migration();
+    expect(ti11(run({ base, head, gitattributes }))).toEqual([]);
+    head.set("tests/conftest.py", "x = 1\n");
+    expect(ti11(run({ base, head, gitattributes }))).toHaveLength(1);
+
+    const block = { base: workflowWith("pytest"), head: workflowWith("python -m pytest") };
+    expect(ti11(run({ ...block, gitattributes }))).toEqual([]);
+    expect(ti11(run({ ...block, head: block.head.set("conftest.py", "x = 1\n"), gitattributes }))).toHaveLength(1);
+  });
+
+  it("a config an argument names", () => {
+    const base = workflowWith("pytest -c ci/p.cfg").set("ci/p.cfg", "a\n");
+    const head = workflowWith("python -m pytest -c ci/p.cfg").set("ci/p.cfg", "b\n");
+    expect(ti11(run({ base, head, gitattributes }))).toHaveLength(1);
   });
 });

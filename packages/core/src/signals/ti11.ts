@@ -206,6 +206,7 @@ export function detectTI11(
   mode: "block" | "warn",
   sources?: TestSources,
   repoFiles?: readonly string[],
+  wholeDiff?: readonly DiffFile[],
 ): TestIntegritySignal[] {
   const signals: TestIntegritySignal[] = [];
   for (const file of diff) {
@@ -288,7 +289,7 @@ export function detectTI11(
     keptByBase: byBaseOf(parsedKeptKeys),
     keptCoverage: coverageByBaseOf(parsedKeptKeys),
   };
-  const contextOf = inPlaceContexts(diff, sources, repoFiles);
+  const contextOf = inPlaceContexts(diff, sources, repoFiles, wholeDiff);
 
   // The line reading cannot see the step a line sits in (its `shell:`, say), so it never gets the Poetry-to-uv excuse.
   for (const lineFile of keyed) {
