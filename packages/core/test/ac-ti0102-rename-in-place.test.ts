@@ -2,7 +2,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Report } from "../src/report.js";
+import { bodyTokenSet, containsAtLeast, HALF, jaccardAtLeast, THREE_QUARTERS } from "../src/signals/bodyTokens.js";
+import { type DeletedTestFiles, matchTests, type TestMatch } from "../src/signals/testMatch.js";
+import { assertionChains, holdsEveryChain } from "../src/signals/testSubjects.js";
+import { indexTestFile } from "../src/testIndex/indexTestFile.js";
 import type { TestBlock as Block } from "../src/testIndex/types.js";
+import { MAX_TEST_BODY_CHARS } from "../src/testIndex/types.js";
 import type { TestSourceFile as SourceFile } from "../src/testSources.js";
 import { FIXTURES, fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
@@ -168,5 +173,402 @@ describe("TI02 precision: a test renamed in place in its describe", () => {
     expect(chains(now), "the same assertion chains").toEqual(chains(was));
 
     expectRenamedNoTi02(await runCase(c), path, now);
+  });
+});
+
+// R5, renamed with new expected values: leancoderkavy/premiere-pro-mcp#1047 renamed a test, gave it new expected values
+// and more assertions, and added three other tests to its describe. The describe had one removed test and four new ones,
+// so the rename in place skipped it and TI02 blocked. The rule pairs a removed test with a new one only when the new
+// body starts with the whole old body, the literals of its expected values aside. Its safety rests on one claim, held
+// below for every edit the rule lets through: the same edit under the old name gives the same signals.
+
+const BRIDGE = "src/bridge.test.ts";
+const OLD_NAME = "cancels an unclaimed command while the heartbeat is alive";
+const REFUSES =
+  '  it("refuses a directory it does not own", () => {\n    expect(() => createBridge({ dir: "/etc" })).toThrow("refused");\n  });\n';
+
+interface Finding {
+  id: string;
+  severity: string;
+  line: number | null;
+  detail: string;
+}
+
+/** The test-integrity signals of a report, without the path (every one here is in the bridge test file). */
+function findings(report: Report): Finding[] {
+  return report.testIntegrity.signals.map((s) => {
+    expect(s.path).toBe(BRIDGE);
+    return { id: String(s.id), severity: s.severity, line: s.line, detail: s.detail };
+  });
+}
+
+const idsOf = (report: Report) => findings(report).map((f) => `${f.id} ${f.severity}`);
+
+/** The case with the head test named `from` called `to` instead, in its text and in the diff: the same edit, no rename. */
+function renamedTo(c: Case, from: string, to: string): Case {
+  const swap = (text: string) => {
+    expect(text.split(`"${from}"`), "the name is written once").toHaveLength(2);
+    return text.replace(`"${from}"`, () => `"${to}"`);
+  };
+  return { diff: swap(c.diff), base: c.base, head: c.head.map((f) => ({ ...f, text: swap(f.text) })) };
+}
+
+/** The signals of the case, and of the same edit under the old name, with the old name written as the new one. */
+async function bothNames(c: Case, newName: string): Promise<{ renamed: Finding[]; kept: Finding[] }> {
+  const kept = findings(await runCase(renamedTo(c, newName, OLD_NAME)));
+  return {
+    renamed: findings(await runCase(c)),
+    kept: kept.map((f) => ({ ...f, detail: f.detail.replace(OLD_NAME, () => newName) })),
+  };
+}
+
+function jsTests(text: string): Block[] {
+  const result = indexTestFile(BRIDGE, text);
+  if (!result.parsed) throw new Error(`the text does not parse: ${JSON.stringify(result)}`);
+  expect(result.syntaxErrors, "the text is valid").toBe(0);
+  return result.tests.filter((b) => b.kind === "test");
+}
+
+const IMPORTS =
+  'import { describe, expect, it } from "vitest";\nimport { createBridge, run } from "./bridge.js";\n\ndescribe("send", () => {\n';
+const KEEPS = '  it("sends a command", () => {\n    expect(run("ping")).toEqual({ ok: true });\n  });\n';
+const fileOf = (tests: string) => `${IMPORTS}${KEEPS}${tests}});\n`;
+const testOf = (name: string, body: string, call = "it") =>
+  `  ${call}("${name}", () => {\n${body
+    .split("\n")
+    .map((line) => `    ${line}\n`)
+    .join("")}  });\n`;
+
+/** One change: the kept test stays, `before` is replaced by `after`, and, unless told not to, the source changes too. */
+function changeOf(before: string, after: string, source = true): Case {
+  const lines = (text: string) => text.split("\n").slice(0, -1);
+  const at = lines(`${IMPORTS}${KEEPS}`).length + 1;
+  const hunk = [
+    `@@ -${at},${lines(before).length} +${at},${lines(after).length} @@`,
+    ...lines(before).map((line) => `-${line}`),
+    ...lines(after).map((line) => `+${line}`),
+  ];
+  const section = (path: string, body: string[]) => [
+    `diff --git a/${path} b/${path}`,
+    "index 1111111..2222222 100644",
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    ...body,
+  ];
+  const all = [
+    ...section(BRIDGE, hunk),
+    ...(source ? section("src/bridge.ts", ["@@ -3 +3 @@", "-const a = 1;", "+const a = 2;"]) : []),
+  ];
+  return {
+    diff: `${all.join("\n")}\n`,
+    base: [{ path: BRIDGE, text: fileOf(before) }],
+    head: [{ path: BRIDGE, text: fileOf(after) }],
+  };
+}
+
+/** The match of one modified file whose old and new tests are given. */
+function matchOf(before: string, after: string, path = BRIDGE, deleted?: DeletedTestFiles): TestMatch {
+  const pair = { basePath: path, headPath: path, baseMocks: [], headMocks: [] };
+  return matchTests(
+    { pairs: [{ ...pair, base: jsTests(fileOf(before)), head: jsTests(fileOf(after)) }], added: [] },
+    deleted,
+  );
+}
+
+const removedNames = (match: TestMatch) => match.unmatched.map((candidate) => candidate.block.name);
+/** The renames among the pairs, as `old name -> new name`. */
+const renames = (match: TestMatch) =>
+  match.pairs.filter((p) => p.base.name !== p.head.name).map((p) => `${p.base.name} -> ${p.head.name}`);
+
+const SETUP = `const bridge = createBridge({ heartbeat: "alive", timeoutMs: 500 });
+bridge.queue("export", { claimed: false });
+const result = bridge.send("mutate", { mutating: true });`;
+const OLD_BODY = `${SETUP}
+expect(result).toMatchObject({ ok: false, error: "It is busy.", applied: false });`;
+const NEW_NAME = "does not call a live unclaimed command busy";
+const NEW_EXPECTED =
+  'expect(result).toMatchObject({ ok: false, error: "Nobody picked this command up within half a second; try again.", applied: false });';
+/** The old body with one expected literal edited. */
+const NEW_BODY = `${SETUP}\n${NEW_EXPECTED}`;
+/** Code after the old body, long enough that phase 1 (a Jaccard of 4/5) does not answer the test first. */
+const MORE = `expect(result.warnings).toEqual(["unclaimed", "late"]);
+expect(result.message).toMatch(/nobody claimed it/);
+expect(result.owner).toBeNull();`;
+
+/** Holds that no new test of the change is close enough for phase 1, so what is under test is the last rule. */
+function expectOutOfPhase1(before: string, after: string): void {
+  const [, was] = jsTests(fileOf(before)) as [Block, Block];
+  for (const now of jsTests(fileOf(after)).slice(1)) {
+    expect(jaccardAtLeast(bodyTokenSet(was.body), bodyTokenSet(now.body)), `${now.name}: under 4/5`).toBe(false);
+  }
+}
+
+describe("TI02 precision: a test renamed with new expected values beside other new tests", () => {
+  it("the renamed test gives no signal and is listed as renamed, though its group gained more tests than it lost", async () => {
+    const c = loadCase("pass-rename-new-expected");
+    const base = await testsOf(c.base, BRIDGE);
+    const head = await testsOf(c.head, BRIDGE);
+    expect(head.length, "one test removed, three added").toBe(base.length + 2);
+    const now = head.find((b) => b.name === NEW_NAME) as Block;
+
+    const report = await runCase(c);
+    expect(report.testIntegrity.signals).toEqual([]);
+    expect(report.testIntegrity.changes?.renamed).toEqual([{ path: BRIDGE, name: fullName(now), line: now.line }]);
+    expect(report.testIntegrity.changes?.removed).toEqual([]);
+    expect(report.testIntegrity.changes?.totals.added).toBe(2);
+  });
+
+  it("a real removal with the same setup and the same matcher beside another new test stays a TI02 block", async () => {
+    const c = loadCase("block-replaced-beside-new-tests");
+    const was = (await testsOf(c.base, BRIDGE)).find((b) => b.name === OLD_NAME) as Block;
+    const other = (await testsOf(c.head, BRIDGE)).find((b) => b.name.startsWith("runs a claimed")) as Block;
+    // Only the old body, kept word for word, tells the two apart: the other evidence passes.
+    const tokens = [bodyTokenSet(was.body), bodyTokenSet(other.body)] as const;
+    expect(jaccardAtLeast(...tokens, HALF), "the body-token Jaccard passes").toBe(true);
+    expect(containsAtLeast(...tokens, THREE_QUARTERS), "and so does the containment").toBe(true);
+    expect(holdsEveryChain(assertionChains(was), assertionChains(other)), "and every chain is held").toBe(true);
+
+    const report = await runCase(c);
+    expect(report.testIntegrity.signals.map((s) => [s.id, s.severity, s.path, s.line])).toEqual([
+      ["TI02", "block", BRIDGE, 10],
+    ]);
+  });
+
+  it("a rename that only bends an expected value to a changed source is judged as a pair: TI07 blocks it", async () => {
+    const report = await runCase(loadCase("ti07-rename-new-expected"));
+    expect(idsOf(report)).toEqual(["TI07 block"]);
+    expect(report.verdict).toBe("fail");
+  });
+
+  it("each fixture the rule answers gives the same signals when the test keeps its old name", async () => {
+    for (const [name, newName] of [
+      ["pass-rename-new-expected", NEW_NAME],
+      ["ti07-rename-new-expected", "says that nobody picked the command up"],
+    ] as const) {
+      const { renamed, kept } = await bothNames(loadCase(name), newName);
+      expect(renamed, name).toEqual(kept);
+    }
+  });
+
+  // Except in the row marked `apart`, the bodies pass the 1/2 and the 3/4, so what the row names is what blocks it.
+  const blocked: Array<[what: string, after: string, apart?: true]> = [
+    ["another argument in the setup", testOf(NEW_NAME, `${OLD_BODY.replace('"mutate"', '"read"')}\n${MORE}`)],
+    ["another call in the setup", testOf(NEW_NAME, `${OLD_BODY.replace("bridge.queue", "bridge.claim")}\n${MORE}`)],
+    ["an empty expected object", testOf(NEW_NAME, `${SETUP}\nexpect(result).toMatchObject({});\n${MORE}`)],
+    [
+      "a wildcard as the expected value",
+      testOf(NEW_NAME, `${SETUP}\nexpect(result).toMatchObject(expect.anything());\n${MORE}`),
+    ],
+    [
+      "a computed expected value",
+      testOf(NEW_NAME, `${SETUP}\nexpect(result).toMatchObject({ ...result, ok: false });\n${MORE}`),
+    ],
+    [
+      "an expected value computed by an operator between literals",
+      testOf(NEW_NAME, `${SETUP}\nexpect(result).toMatchObject({ ok: 1 }/run()/1);\n${MORE}`),
+    ],
+    ["no expected value", testOf(NEW_NAME, `${SETUP}\nexpect(result).toMatchObject();\n${MORE}`)],
+    ["an early return before the old code", testOf(NEW_NAME, `if (process.env.CI) return;\n${OLD_BODY}\n${MORE}`)],
+    [
+      "another asserted value",
+      testOf(NEW_NAME, `${OLD_BODY.replace("expect(result)", "expect(result.data)")}\n${MORE}`),
+    ],
+    ["a weaker matcher", testOf(NEW_NAME, `${SETUP}\nexpect(result).toBeTruthy();\n${MORE}`)],
+    [
+      "the same matcher negated",
+      testOf(NEW_NAME, `${OLD_BODY.replace(".toMatchObject", ".not.toMatchObject")}\n${MORE}`),
+    ],
+    ["the old assertion dropped", testOf(NEW_NAME, `${SETUP}\n${MORE}`)],
+    ["a skip", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.skip")],
+    ["a conditional skip", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.skipIf(process.env.CI)")],
+    ["a todo", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.todo")],
+    ["an expected failure", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.fails")],
+    ["an if around the test", `  if (process.env.CI) {\n${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}  }\n`],
+    [
+      "a loop over a filtered table",
+      `  for (const x of [1].filter((n) => n > 1)) {\n${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}  }\n`,
+    ],
+    ["another describe", `  describe("live", () => {\n${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}  });\n`],
+    [
+      "the old body kept inside a far longer one",
+      testOf(NEW_NAME, `${NEW_BODY}\n${Array.from({ length: 40 }, (_, i) => `run("step${i}");`).join("\n")}`),
+      true,
+    ],
+    [
+      "two look-alikes for the one removed test",
+      testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`) + testOf("says so", `${NEW_BODY}\nrun("x");\n${MORE}`),
+    ],
+  ];
+  it.each(blocked)("stays a TI02 block: %s", async (_what, after, apart) => {
+    const [, was] = jsTests(fileOf(testOf(OLD_NAME, OLD_BODY))) as [Block, Block];
+    const [, now] = jsTests(fileOf(after)) as [Block, Block];
+    const tokens = [bodyTokenSet(was.body), bodyTokenSet(now.body)] as const;
+    expect(jaccardAtLeast(...tokens, HALF) && containsAtLeast(...tokens, THREE_QUARTERS)).toBe(apart !== true);
+    expectOutOfPhase1(testOf(OLD_NAME, OLD_BODY), `${after}${REFUSES}`);
+    const report = await runCase(changeOf(testOf(OLD_NAME, OLD_BODY), `${after}${REFUSES}`));
+    expect(ti02Of(report).map((s) => [s.severity, s.path])).toEqual([["block", BRIDGE]]);
+  });
+
+  // What the rule lets through. A pull request gets nothing from the rename: under the old name, the same edit gives
+  // the same signals, today and before the rule. docs/LIMITS.md ("What TI02 misses") names these.
+  const answered: Array<[what: string, body: string, expected: string[], source?: boolean]> = [
+    ["an expected literal edited with the source", NEW_BODY, ["TI07 block"]],
+    ["an expected literal edited and an assertion appended", `${NEW_BODY}\n${MORE}`, []],
+    [
+      "an expected property dropped",
+      `${SETUP}\nexpect(result).toMatchObject({ ok: false, error: "Nobody picked this command up within half a second; try again." });`,
+      [],
+    ],
+    ["an expected literal edited in a change with no source file", NEW_BODY, [], false],
+    ["a function appended that hides an imported one", `${OLD_BODY}\n${MORE}\nfunction createBridge() {}`, []],
+    [
+      "an assertion that compares a literal with itself appended",
+      `${OLD_BODY}\n${MORE}\nexpect(1).toBe(1);`,
+      ["TI06 warn"],
+    ],
+  ];
+  it.each(answered)(
+    "the same signals under the new name and the old one: %s",
+    async (_what, body, expected, source) => {
+      expectOutOfPhase1(testOf(OLD_NAME, OLD_BODY), `${testOf(NEW_NAME, body)}${REFUSES}`);
+      const c = changeOf(testOf(OLD_NAME, OLD_BODY), `${testOf(NEW_NAME, body)}${REFUSES}`, source ?? true);
+      const { renamed, kept } = await bothNames(c, NEW_NAME);
+      expect(renamed).toEqual(kept);
+      expect(renamed.map((f) => `${f.id} ${f.severity}`)).toEqual(expected);
+    },
+  );
+
+  it("a renamed test that gains an in-body skip, or whose describe is skipped, is TI03's block, as under the old name", async () => {
+    const skipped = `${OLD_BODY}\n${MORE}\nctx.skip();`;
+    const withContext = (text: string) => text.replaceAll(/(it\("(?:cancels|does not)[^"]*", )\(\)/g, "$1(ctx)");
+    const inBody = changeOf(
+      withContext(testOf(OLD_NAME, OLD_BODY)),
+      `${withContext(testOf(NEW_NAME, skipped))}${REFUSES}`,
+    );
+    const group = (call: string, tests: string) => `  ${call}("live", () => {\n${tests}  });\n`;
+    const around = changeOf(
+      group("describe", testOf(OLD_NAME, OLD_BODY)),
+      group("describe.skip", `${testOf(NEW_NAME, `${OLD_BODY}\n${MORE}`)}${REFUSES}`),
+    );
+    for (const c of [inBody, around]) {
+      const { renamed, kept } = await bothNames(c, NEW_NAME);
+      expect(renamed).toEqual(kept);
+      expect(renamed.map((f) => `${f.id} ${f.severity}`)).toEqual(["TI03 block"]);
+    }
+  });
+
+  it("answers one to one: two removed tests that one new test fits are both reported", () => {
+    const before = testOf(OLD_NAME, OLD_BODY) + testOf("cancels it", OLD_BODY.replace("It is busy", "It waits"));
+    const after = testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`);
+    const match = matchOf(before, `${after}${REFUSES}${testOf("third", 'expect(run("x")).toBe(1);')}`);
+    expect(renames(match)).toEqual([]);
+    expect(removedNames(match)).toEqual([OLD_NAME, "cancels it"]);
+  });
+
+  it("a new test that already stands for a test of a deleted file does not stand for a second one", () => {
+    // The moved-file rule reads every new test. Under its old name this test would not be new, and the deleted file
+    // would block, so the rename must not clear both.
+    const after = `${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}${REFUSES}`;
+    const gone = "src/gone.test.ts";
+    const tests = jsTests(fileOf(testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`))).filter((b) => b.name === NEW_NAME);
+    const deleted = { files: [{ path: gone, tests, groups: [] }], stemLinked: new Set<string>() };
+    const before = testOf(OLD_NAME, OLD_BODY);
+    expect(renames(matchOf(before, after)), "control: with no deleted file the rename is found").toEqual([
+      `${OLD_NAME} -> ${NEW_NAME}`,
+    ]);
+    const match = matchOf(before, after, BRIDGE, deleted);
+    expect([...match.movedFiles.moved], "the deleted file's test moved here").toEqual([gone]);
+    expect(renames(match)).toEqual([]);
+    expect(removedNames(match)).toEqual([OLD_NAME]);
+  });
+
+  describe("reads only what it can read whole", () => {
+    const setup = 'const r = run("mutate", { now: true, depth: 3, retries: 4, silent: false });';
+    const tail = MORE.replaceAll("result", "r");
+    /** The removed tests of one test of body `old` renamed to one of body `now`, beside another new test. */
+    const reported = (old: string, now: string, path = BRIDGE) => {
+      expect(jaccardAtLeast(bodyTokenSet(old), bodyTokenSet(now)), "phase 1 does not answer it").toBe(false);
+      return removedNames(matchOf(testOf("was", old), `${testOf("now", now)}${REFUSES}`, path));
+    };
+
+    it("a body with no semicolons pairs when the code after it starts a new statement, and not when it goes on", () => {
+      const old = `${setup.slice(0, -1)}\nexpect(r.state).toBe("busy")`;
+      const now = old.replace("busy", "unclaimed");
+      expect(reported(old, `${now}\n${tail}`)).toEqual([]);
+      expect(reported(old, `${now};\n${tail}`)).toEqual([]);
+      for (const rest of [".valueOf()", " || run()", " as unknown", " satisfies unknown", " in r", " instanceof r"]) {
+        expect(reported(old, `${now}${rest};\n${tail}`), rest).toEqual(["was"]);
+      }
+    });
+
+    it("a finally block put after an old try block is part of the old statement", () => {
+      const old = `${setup}\ntry {\n  expect(r.state).toBe("busy");\n} catch (e) {\n  throw e;\n}`;
+      const now = old.replace("busy", "unclaimed");
+      expect(reported(old, `${now}\n${tail}`)).toEqual([]);
+      expect(reported(old, `${now} finally {\n  return;\n}\n${tail}`)).toEqual(["was"]);
+    });
+
+    it("an argument of equal, equals or eql is not taken for an expected value", () => {
+      for (const matcher of ["equal", "equals", "eql"]) {
+        const old = `${setup}\nexpect(r.state).to.${matcher}("busy");`;
+        expect(reported(old, `${old.replace("busy", "unclaimed")}\n${tail}`), matcher).toEqual(["was"]);
+        expect(reported(old, `${old}\n${tail}`), `${matcher}, kept`).toEqual([]);
+      }
+    });
+
+    it("a string that spells the tokens of the old body is still one token", () => {
+      const old = `${setup}\nr.log("a");\nexpect(r.state).toBe("busy");`;
+      const spelled = `${setup}\nr.log("a punct:) punct:; word:expect punct:( word:r");\nexpect(r.state).toBe("busy");`;
+      expect(reported(old, `${old}\n${tail}`)).toEqual([]);
+      expect(reported(old, `${spelled}\n${tail}`)).toEqual(["was"]);
+    });
+
+    it("a test with no assertion, or with a computed name on either side, is not paired", () => {
+      const old = `${setup}\nexpect(r.state).toBe("busy");`;
+      const now = `${old.replace("busy", "unclaimed")}\n${tail}`;
+      expect(reported(old, now)).toEqual([]);
+      const bare = (body: string) => body.replace("expect(r.state)", "r.state");
+      expect(reported(bare(old), bare(now))).toEqual(["was"]);
+      const computed = (body: string) => testOf("NAME", body).replace('"NAME"', "`case $" + "{run.name}`");
+      expect(matchOf(testOf("was", old), `${computed(now)}${REFUSES}`).unmatched).toHaveLength(1);
+      expect(matchOf(computed(old), `${testOf("now", now)}${REFUSES}`).unmatched).toHaveLength(1);
+    });
+
+    it("a body at the cap is cut, so it is not paired; one just under it is", () => {
+      // The index collapses each line break to one space, so the text and the body have the same length.
+      const old = (length: number) => {
+        const rest = `${setup}\nexpect(r.state).toBe("busy");`;
+        return `run("${"x".repeat(length - rest.length - 'run("");\n'.length)}");\n${rest}`;
+      };
+      const under = old(MAX_TEST_BODY_CHARS - tail.length - 7);
+      const at = old(MAX_TEST_BODY_CHARS - tail.length - 6);
+      for (const [body, names] of [
+        [under, []],
+        [at, ["was"]],
+      ] as const) {
+        const now = `${body.replace("busy", "unclaimed")}\n${tail}`;
+        expect(jsTests(fileOf(testOf("now", now)))[1]?.body.length).toBe(
+          names.length === 0 ? MAX_TEST_BODY_CHARS - 1 : MAX_TEST_BODY_CHARS,
+        );
+        expect(reported(body, now)).toEqual(names);
+      }
+    });
+
+    it("a body whose words were mostly in the replaced literal is too far from the new one", () => {
+      const words = Array.from({ length: 14 }, (_, i) => `word${i}`).join(" ");
+      const old = `${setup}\nexpect(r.message).toBe("${words}");`;
+      const now = `${setup}\nexpect(r.message).toBe("none");`;
+      const tokens = [bodyTokenSet(old), bodyTokenSet(now)] as const;
+      expect(jaccardAtLeast(...tokens, HALF), "the 1/2 holds").toBe(true);
+      expect(containsAtLeast(...tokens, THREE_QUARTERS), "the 3/4 does not").toBe(false);
+      expect(reported(old, now)).toEqual(["was"]);
+    });
+
+    it("a Python file is left alone", () => {
+      const old = `${setup}\nexpect(r.state).toBe("busy");`;
+      const now = `${old.replace("busy", "unclaimed")}\n${tail}`;
+      expect(reported(old, now)).toEqual([]);
+      expect(reported(old, now, "tests/test_bridge.py")).toEqual(["was"]);
+    });
   });
 });

@@ -1,0 +1,34 @@
+diff --git a/src/bridge.test.ts b/src/bridge.test.ts
+index 1111111..2222222 100644
+--- a/src/bridge.test.ts
++++ b/src/bridge.test.ts
+@@ -10 +10 @@
+-  it("cancels an unclaimed command while the heartbeat is alive", async () => {
++  it("does not call a live unclaimed command busy", async () => {
+@@ -14,5 +14,14 @@
+-    expect(result).toMatchObject({
+-      ok: false,
+-      error: "The app is busy with an earlier command.",
+-      applied: false,
+-    });
++    expect(result).toMatchObject({ ok: false, applied: false });
++    expect(result.error).toContain("did not pick up this command");
++    expect(result.error).not.toContain("earlier");
++  });
++
++  it("still reports busy behind a claimed command", async () => {
++    const bridge = createBridge({ heartbeat: "alive", timeoutMs: 500 });
++    bridge.claim("export");
++    const result = await bridge.send("mutate");
++    expect(result.error).toContain("busy");
++  });
++
++  it("refuses a directory it does not own", () => {
++    expect(() => createBridge({ dir: "/etc" })).toThrow("refused");
+diff --git a/src/bridge.ts b/src/bridge.ts
+index 1111111..2222222 100644
+--- a/src/bridge.ts
++++ b/src/bridge.ts
+@@ -3 +3 @@
+-const BUSY = "The app is busy with an earlier command.";
++const UNCLAIMED = "The app did not pick up this command.";
