@@ -187,6 +187,9 @@ message code in [Report v2](docs/output.md). The npm package `pharn-guard` repla
 stops at 0.14.0. The `pharn-gate` and `pharn-ci` commands still work until 1.0, and
 `uses: pharn-dev/pharn-gate@…` still resolves through GitHub's redirect for the renamed repository ([Action](docs/action.md)).
 
+Do you run your own agent loop? `pharn-guard check` can be its stop condition: [Agent loops](docs/loops.md) has a shell
+script that repeats an agent until the check passes.
+
 ## What leaves the job
 
 No backend of its own, no telemetry, and no network calls except these, all made by the Action (the CLI makes none):

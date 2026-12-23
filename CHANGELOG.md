@@ -9,6 +9,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- A docs page shows `pharn-guard check` as the stop condition of your own agent loop (CORE-695), with a shell script that CI
+  runs: commit every turn, pass `--base`, read the exit codes and the `fix` objects, and what the loop does not see. Nothing a
+  run does changes (`docs/loops.md`, `examples/loop/pharn-guard-loop.sh`).
+
 ### Changed
 
 - The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).

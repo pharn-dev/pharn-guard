@@ -136,3 +136,4 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
 - Exit codes of `pharn-guard check`: `0` pass or warn, `1` fail, `2` usage or runtime error. `pharn-guard test` exits
   with the command's own code, as described above, and `2` for a usage error, when the command cannot be started, or
   when the base-only swap check wrote no report.
+  [Agent loops](loops.md) has a shell loop that stops on the codes of `check`.
