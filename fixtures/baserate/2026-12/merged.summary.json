@@ -1,0 +1,55 @@
+{
+ "state": "merged",
+ "until": "2026-12-22",
+ "sampled": 2000,
+ "invalid": 0,
+ "skipped": 54,
+ "skippedBy": {
+  "empty": 33,
+  "tooLarge": 21,
+  "gone": 0,
+  "unknown": 0
+ },
+ "total": {
+  "scanned": 1946,
+  "TI01": 18,
+  "TI03": 24,
+  "TI04": 0,
+  "TI10": 0,
+  "any": 42
+ },
+ "byBot": {
+  "claude": {
+   "scanned": 494,
+   "TI01": 5,
+   "TI03": 6,
+   "TI04": 0,
+   "TI10": 0,
+   "any": 11
+  },
+  "copilot-swe-agent": {
+   "scanned": 464,
+   "TI01": 8,
+   "TI03": 5,
+   "TI04": 0,
+   "TI10": 0,
+   "any": 13
+  },
+  "devin-ai-integration": {
+   "scanned": 495,
+   "TI01": 3,
+   "TI03": 8,
+   "TI04": 0,
+   "TI10": 0,
+   "any": 11
+  },
+  "cursor": {
+   "scanned": 493,
+   "TI01": 2,
+   "TI03": 5,
+   "TI04": 0,
+   "TI10": 0,
+   "any": 7
+  }
+ }
+}
