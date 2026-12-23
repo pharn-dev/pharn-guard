@@ -33367,6 +33367,248 @@ function copiesMatchDiff(file, baseText, headText) {
   return keptBase.every((line, index) => line === keptHead[index]);
 }
 
+// ../core/src/signals/ti11SameRun.ts
+var PLAIN_TOKEN = /^[\w.,:=/@+-]+$/;
+function isPlainToken(token) {
+  return PLAIN_TOKEN.test(token);
+}
+var MAX_SCRIPT_HOPS = 4;
+var JS_FAMILIES = /* @__PURE__ */ new Set(["vitest", "jest", "mocha", "playwright"]);
+var PY_FAMILIES = /* @__PURE__ */ new Set(["pytest", "tox", "nox"]);
+var PY_WRAPPERS = /* @__PURE__ */ new Set(["uv", "poetry"]);
+var SCRIPT_RUNNING_LAUNCHERS = /* @__PURE__ */ new Set(["pnpm", "yarn"]);
+var SCRIPT_MANAGERS = /* @__PURE__ */ new Set(["npm", "pnpm", "yarn"]);
+var REPORT_SWITCHES = /* @__PURE__ */ new Set(["--coverage", "--cov"]);
+var REPORT_VALUE_PREFIXES = [
+  "--coverage.reporter=",
+  "--cov=",
+  "--cov-report=",
+  "--junitxml=",
+  "--reporter="
+];
+function scriptForm(tokens2) {
+  const manager = tokens2[0];
+  const second = tokens2[1];
+  if (!SCRIPT_MANAGERS.has(manager) || second === void 0) return null;
+  const isForm = second === "run" || second === "run-script" || second === "test" || second === "t" || second.includes(":");
+  if (!isForm) return null;
+  if (tokens2.length === 2) {
+    if (manager === "npm" && (second === "test" || second === "t")) return { name: "test" };
+    if ((manager === "pnpm" || manager === "yarn") && (second === "test" || second.includes(":"))) {
+      return { name: second };
+    }
+    return "invalid";
+  }
+  if (tokens2.length === 3) {
+    const name = tokens2[2];
+    if (second === "run" || manager === "npm" && second === "run-script") return { name };
+  }
+  return "invalid";
+}
+function startOf(tokens2, bareOk) {
+  const first = tokens2[0];
+  let at = -1;
+  let bare = false;
+  if (first === "npx" || first === "bunx") at = 1;
+  else if (first === "bun" && tokens2[1] === "x") at = 2;
+  else if (first === "npm" && tokens2[1] === "exec") at = 2;
+  else if (first === "pnpm" && (tokens2[1] === "exec" || tokens2[1] === "dlx")) at = 2;
+  else if (SCRIPT_RUNNING_LAUNCHERS.has(first)) {
+    at = 1;
+    bare = true;
+  }
+  if (at >= 0) {
+    const runner = tokens2[at];
+    if (runner === void 0 || !JS_FAMILIES.has(runner)) return null;
+    if (bare && !bareOk(runner)) return null;
+    return { family: runner, rest: tokens2.slice(at + 1), python: false };
+  }
+  let python = false;
+  let from = 0;
+  if (PY_WRAPPERS.has(first) && tokens2[1] === "run") {
+    python = true;
+    from = 2;
+  }
+  const head = tokens2[from];
+  if (head === void 0) return null;
+  if (head === "python" || head === "python3") {
+    if (tokens2[from + 1] !== "-m") return null;
+    const module = tokens2[from + 2];
+    if (module !== "pytest" && module !== "unittest") return null;
+    return { family: module, rest: tokens2.slice(from + 3), python: true };
+  }
+  if (PY_FAMILIES.has(head)) return { family: head, rest: tokens2.slice(from + 1), python };
+  if (from === 0 && JS_FAMILIES.has(head)) return { family: head, rest: tokens2.slice(1), python: false };
+  return null;
+}
+function isReportFlag(token) {
+  if (REPORT_SWITCHES.has(token)) return true;
+  return REPORT_VALUE_PREFIXES.some((prefix) => token.startsWith(prefix) && token.length > prefix.length);
+}
+function runOf(tokens2, bareOk) {
+  const start = startOf(tokens2, bareOk);
+  if (start === null) return null;
+  const args = [];
+  const flags = [];
+  for (const token of start.rest) (isReportFlag(token) ? flags : args).push(token);
+  if (start.family === "vitest" && bareVitest(args)) args.unshift("run");
+  return { family: start.family, args, flags, python: start.python };
+}
+function bareVitest(args) {
+  const first = args[0];
+  return first === void 0 || first.startsWith("-");
+}
+function plainTokens(command) {
+  const tokens2 = command.trim().split(/\s+/);
+  if (tokens2.length === 0 || tokens2[0] === "") return null;
+  return tokens2.every(isPlainToken) ? tokens2 : null;
+}
+function stepOf(table, name) {
+  if (table.step.has(name)) return table.step.get(name) ?? null;
+  const read2 = readStep(table, name);
+  table.step.set(name, read2);
+  return read2;
+}
+function readStep(table, name) {
+  const { scripts } = table;
+  if (scripts.lines.has(`pre${name}`) || scripts.lines.has(`post${name}`)) return null;
+  const body = scripts.values.get(name);
+  if (body === void 0) return null;
+  const tokens2 = plainTokens(body);
+  if (tokens2 === null) return null;
+  const form = scriptForm(tokens2);
+  if (form === "invalid") return null;
+  if (form !== null) return { next: form.name };
+  const run2 = runOf(tokens2, (runner) => !scripts.lines.has(runner));
+  return run2 === null ? null : { run: run2 };
+}
+function resolveScript(table, name) {
+  const memo2 = table.resolved.get(name);
+  if (memo2 !== void 0) return memo2 === null ? null : memo2.run;
+  const path = [];
+  let current = name;
+  for (; ; ) {
+    if (path.length >= MAX_SCRIPT_HOPS || path.includes(current)) break;
+    path.push(current);
+    const read2 = stepOf(table, current);
+    if (read2 === null) break;
+    if ("run" in read2) {
+      for (const [index, passed] of path.entries()) {
+        table.resolved.set(passed, { run: read2.run, hops: path.length - index });
+      }
+      return read2.run;
+    }
+    current = read2.next;
+  }
+  table.resolved.set(name, null);
+  return null;
+}
+function canonicalOf(command, context3) {
+  const tokens2 = plainTokens(command);
+  if (tokens2 === null) return null;
+  const form = scriptForm(tokens2);
+  if (form === "invalid") return null;
+  if (form !== null) {
+    const table = context3.scripts();
+    return table === null ? null : resolveScript(table, form.name);
+  }
+  return runOf(tokens2, (runner) => {
+    const table = context3.scripts();
+    return table !== null && !table.scripts.lines.has(runner);
+  });
+}
+function carriesReportFlags(added, removed) {
+  const left = /* @__PURE__ */ new Map();
+  for (const flag of added) left.set(flag, (left.get(flag) ?? 0) + 1);
+  for (const flag of removed) {
+    const count3 = left.get(flag) ?? 0;
+    if (count3 === 0) return false;
+    left.set(flag, count3 - 1);
+  }
+  return true;
+}
+function isPoetryToUvPytest(removed, added) {
+  const from = removed.trim().split(/[ \t]+/);
+  const to = added.trim().split(/[ \t]+/);
+  if (from[0] !== "poetry" || to[0] !== "uv" || from.length !== to.length) return false;
+  if (from[1] !== "run" || from[2] !== "pytest") return false;
+  return from.slice(1).every((token, index) => token === to[index + 1]);
+}
+function sameTestRun(removed, added, context3) {
+  if (context3.workingDirectoryChanged()) return false;
+  const from = canonicalOf(removed, context3);
+  if (from === null) return false;
+  const to = canonicalOf(added, context3);
+  if (to === null) return false;
+  if (from.family !== to.family) return false;
+  if (from.args.length !== to.args.length || from.args.some((arg, index) => arg !== to.args[index])) return false;
+  if (!carriesReportFlags(to.flags, from.flags)) return false;
+  if ((from.python || to.python) && context3.pythonTouched()) {
+    return isPoetryToUvPytest(removed, added) && context3.poetryToUv();
+  }
+  return true;
+}
+
+// ../core/src/signals/ti11Arguments.ts
+function changedPaths(diff) {
+  const tree = { children: /* @__PURE__ */ new Map() };
+  const segments = /* @__PURE__ */ new Set();
+  for (const file of diff) {
+    for (const path of file.path === file.oldPath ? [file.path] : [file.path, file.oldPath]) {
+      let node = tree;
+      for (const segment of path.toLowerCase().split("/")) {
+        segments.add(segment);
+        let next = node.children.get(segment);
+        if (next === void 0) {
+          next = { children: /* @__PURE__ */ new Map() };
+          node.children.set(segment, next);
+        }
+        node = next;
+      }
+    }
+  }
+  return { tree, segments };
+}
+function isChanged(path, changed) {
+  if (path.startsWith("/")) return true;
+  const segments = [];
+  for (const segment of path.split("::")[0].toLowerCase().split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment !== "..") segments.push(segment);
+    else if (segments.pop() === void 0) return true;
+  }
+  if (segments.length === 0) return false;
+  let node = changed.tree;
+  for (const segment of segments) node = node?.children.get(segment);
+  return node !== void 0;
+}
+function isChangedModule(module, changed) {
+  const name = module.toLowerCase().split(".").pop().trim();
+  return changed.segments.has(name) || changed.segments.has(`${name}.py`);
+}
+function pytestNamesChangedPath(command, changed) {
+  const tokens2 = command.trim().split(/\s+/);
+  const at = tokens2.indexOf("pytest");
+  if (at === -1) return false;
+  for (let i = at + 1; i < tokens2.length; i++) {
+    const token = tokens2[i];
+    if (isReportFlag(token)) continue;
+    if (token === "-p") {
+      const module = tokens2[i + 1];
+      if (module !== void 0 && isChangedModule(module, changed)) return true;
+      continue;
+    }
+    if (/^-p[^-]/.test(token) && isChangedModule(token.slice(2), changed)) return true;
+    const paths = [token];
+    if (token.startsWith("@")) paths.push(token.slice(1));
+    if (/^-[A-Za-z]./.test(token)) paths.push(token.slice(2));
+    const equals = token.indexOf("=");
+    if (equals !== -1) paths.push(token.slice(equals + 1));
+    if (paths.some((path) => isChanged(path, changed))) return true;
+  }
+  return false;
+}
+
 // ../core/src/dependencies/toml.ts
 var MAX_DEPTH = 32;
 var ESCAPES2 = { '"': '"', "\\": "\\", n: "\n", t: "	", r: "\r", b: "\b", f: "\f" };
@@ -33806,7 +34048,7 @@ var SETUPTOOLS_KEYS = /* @__PURE__ */ new Set([
   "py-modules",
   "zip-safe"
 ]);
-var RESERVED_SCRIPT = /^(?:uvx?|python.*)$/;
+var RESERVED_SCRIPT = /^(?:uvx?|python.*|bash|sh|pwsh)$/;
 var PLUGIN_GROUP = "pytest11";
 var stringOf = (value) => value?.type === "string" ? value.value : null;
 var normalName = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
@@ -33904,7 +34146,9 @@ function isPlainUvProject(headText, baseText) {
     const scripts = project.entries.get(key);
     if (scripts === void 0) continue;
     if (scripts.type !== "table") return false;
-    for (const script of scripts.entries.keys()) if (RESERVED_SCRIPT.test(foldSegment(script))) return false;
+    for (const script of scripts.entries.keys()) {
+      if (!isAscii(script) || RESERVED_SCRIPT.test(foldSegment(script))) return false;
+    }
   }
   return isPlainValue2(root, requirementLists(root), pytest);
 }
@@ -34023,11 +34267,14 @@ function touchesPythonGate(diff) {
     (entry) => isPythonGatePath(entry.path) || isPythonGatePath(entry.oldPath) || entry.status !== "deleted" && isRootPythonModule(entry.path)
   );
 }
-function inPlaceContexts(diff, sources, repoFiles = []) {
+function inPlaceContexts(diff, sources, repoFiles = [], wholeDiff = diff) {
   let configTouched;
   let table;
   let python;
+  let pythonAnywhere;
   let migration;
+  let changed;
+  const blockGate = /* @__PURE__ */ new Map();
   const uvGate = /* @__PURE__ */ new Map();
   const fileGate = /* @__PURE__ */ new Map();
   const directoryGate = /* @__PURE__ */ new Map();
@@ -34043,7 +34290,7 @@ function inPlaceContexts(diff, sources, repoFiles = []) {
   const headFiles = () => sources !== void 0 && "files" in sources.head ? sources.head.files : null;
   const headText = (path) => headFiles()?.find((file) => file.path === path)?.text;
   const plainMigration = () => {
-    if (!migratesPoetryToUv(diff) || !isPlainTree(repoFiles)) return false;
+    if (!migratesPoetryToUv(wholeDiff) || !isPlainTree(repoFiles)) return false;
     const head = headText("pyproject.toml");
     const base = sources !== void 0 && "files" in sources.base ? sources.base.files.find((file) => file.path === "pyproject.toml")?.text : void 0;
     return head !== void 0 && base !== void 0 && isPlainUvProject(head, base);
@@ -34085,191 +34332,24 @@ function inPlaceContexts(diff, sources, repoFiles = []) {
       }
       return held;
     },
-    blockLeftAlone: () => leavesBlockAlone(diff, file),
+    blockLeftAlone: () => {
+      let held = blockGate.get(file);
+      if (held === void 0) {
+        held = leavesBlockAlone(wholeDiff, file);
+        blockGate.set(file, held);
+      }
+      return held;
+    },
+    pythonTouchedAnywhere: () => {
+      pythonAnywhere ??= touchesPythonGate(wholeDiff);
+      return pythonAnywhere;
+    },
+    namesChangedPath: (command) => {
+      changed ??= changedPaths(wholeDiff);
+      return pytestNamesChangedPath(command, changed);
+    },
     workingDirectoryChanged: () => directoryChanged(file)
   });
-}
-
-// ../core/src/signals/ti11SameRun.ts
-var PLAIN_TOKEN = /^[\w.,:=/@+-]+$/;
-function isPlainToken(token) {
-  return PLAIN_TOKEN.test(token);
-}
-var MAX_SCRIPT_HOPS = 4;
-var JS_FAMILIES = /* @__PURE__ */ new Set(["vitest", "jest", "mocha", "playwright"]);
-var PY_FAMILIES = /* @__PURE__ */ new Set(["pytest", "tox", "nox"]);
-var PY_WRAPPERS = /* @__PURE__ */ new Set(["uv", "poetry"]);
-var SCRIPT_RUNNING_LAUNCHERS = /* @__PURE__ */ new Set(["pnpm", "yarn"]);
-var SCRIPT_MANAGERS = /* @__PURE__ */ new Set(["npm", "pnpm", "yarn"]);
-var REPORT_SWITCHES = /* @__PURE__ */ new Set(["--coverage", "--cov"]);
-var REPORT_VALUE_PREFIXES = [
-  "--coverage.reporter=",
-  "--cov=",
-  "--cov-report=",
-  "--junitxml=",
-  "--reporter="
-];
-function scriptForm(tokens2) {
-  const manager = tokens2[0];
-  const second = tokens2[1];
-  if (!SCRIPT_MANAGERS.has(manager) || second === void 0) return null;
-  const isForm = second === "run" || second === "run-script" || second === "test" || second === "t" || second.includes(":");
-  if (!isForm) return null;
-  if (tokens2.length === 2) {
-    if (manager === "npm" && (second === "test" || second === "t")) return { name: "test" };
-    if ((manager === "pnpm" || manager === "yarn") && (second === "test" || second.includes(":"))) {
-      return { name: second };
-    }
-    return "invalid";
-  }
-  if (tokens2.length === 3) {
-    const name = tokens2[2];
-    if (second === "run" || manager === "npm" && second === "run-script") return { name };
-  }
-  return "invalid";
-}
-function startOf(tokens2, bareOk) {
-  const first = tokens2[0];
-  let at = -1;
-  let bare = false;
-  if (first === "npx" || first === "bunx") at = 1;
-  else if (first === "bun" && tokens2[1] === "x") at = 2;
-  else if (first === "npm" && tokens2[1] === "exec") at = 2;
-  else if (first === "pnpm" && (tokens2[1] === "exec" || tokens2[1] === "dlx")) at = 2;
-  else if (SCRIPT_RUNNING_LAUNCHERS.has(first)) {
-    at = 1;
-    bare = true;
-  }
-  if (at >= 0) {
-    const runner = tokens2[at];
-    if (runner === void 0 || !JS_FAMILIES.has(runner)) return null;
-    if (bare && !bareOk(runner)) return null;
-    return { family: runner, rest: tokens2.slice(at + 1), python: false };
-  }
-  let python = false;
-  let from = 0;
-  if (PY_WRAPPERS.has(first) && tokens2[1] === "run") {
-    python = true;
-    from = 2;
-  }
-  const head = tokens2[from];
-  if (head === void 0) return null;
-  if (head === "python" || head === "python3") {
-    if (tokens2[from + 1] !== "-m") return null;
-    const module = tokens2[from + 2];
-    if (module !== "pytest" && module !== "unittest") return null;
-    return { family: module, rest: tokens2.slice(from + 3), python: true };
-  }
-  if (PY_FAMILIES.has(head)) return { family: head, rest: tokens2.slice(from + 1), python };
-  if (from === 0 && JS_FAMILIES.has(head)) return { family: head, rest: tokens2.slice(1), python: false };
-  return null;
-}
-function isReportFlag(token) {
-  if (REPORT_SWITCHES.has(token)) return true;
-  return REPORT_VALUE_PREFIXES.some((prefix) => token.startsWith(prefix) && token.length > prefix.length);
-}
-function runOf(tokens2, bareOk) {
-  const start = startOf(tokens2, bareOk);
-  if (start === null) return null;
-  const args = [];
-  const flags = [];
-  for (const token of start.rest) (isReportFlag(token) ? flags : args).push(token);
-  if (start.family === "vitest" && bareVitest(args)) args.unshift("run");
-  return { family: start.family, args, flags, python: start.python };
-}
-function bareVitest(args) {
-  const first = args[0];
-  return first === void 0 || first.startsWith("-");
-}
-function plainTokens(command) {
-  const tokens2 = command.trim().split(/\s+/);
-  if (tokens2.length === 0 || tokens2[0] === "") return null;
-  return tokens2.every(isPlainToken) ? tokens2 : null;
-}
-function stepOf(table, name) {
-  if (table.step.has(name)) return table.step.get(name) ?? null;
-  const read2 = readStep(table, name);
-  table.step.set(name, read2);
-  return read2;
-}
-function readStep(table, name) {
-  const { scripts } = table;
-  if (scripts.lines.has(`pre${name}`) || scripts.lines.has(`post${name}`)) return null;
-  const body = scripts.values.get(name);
-  if (body === void 0) return null;
-  const tokens2 = plainTokens(body);
-  if (tokens2 === null) return null;
-  const form = scriptForm(tokens2);
-  if (form === "invalid") return null;
-  if (form !== null) return { next: form.name };
-  const run2 = runOf(tokens2, (runner) => !scripts.lines.has(runner));
-  return run2 === null ? null : { run: run2 };
-}
-function resolveScript(table, name) {
-  const memo2 = table.resolved.get(name);
-  if (memo2 !== void 0) return memo2 === null ? null : memo2.run;
-  const path = [];
-  let current = name;
-  for (; ; ) {
-    if (path.length >= MAX_SCRIPT_HOPS || path.includes(current)) break;
-    path.push(current);
-    const read2 = stepOf(table, current);
-    if (read2 === null) break;
-    if ("run" in read2) {
-      for (const [index, passed] of path.entries()) {
-        table.resolved.set(passed, { run: read2.run, hops: path.length - index });
-      }
-      return read2.run;
-    }
-    current = read2.next;
-  }
-  table.resolved.set(name, null);
-  return null;
-}
-function canonicalOf(command, context3) {
-  const tokens2 = plainTokens(command);
-  if (tokens2 === null) return null;
-  const form = scriptForm(tokens2);
-  if (form === "invalid") return null;
-  if (form !== null) {
-    const table = context3.scripts();
-    return table === null ? null : resolveScript(table, form.name);
-  }
-  return runOf(tokens2, (runner) => {
-    const table = context3.scripts();
-    return table !== null && !table.scripts.lines.has(runner);
-  });
-}
-function carriesReportFlags(added, removed) {
-  const left = /* @__PURE__ */ new Map();
-  for (const flag of added) left.set(flag, (left.get(flag) ?? 0) + 1);
-  for (const flag of removed) {
-    const count3 = left.get(flag) ?? 0;
-    if (count3 === 0) return false;
-    left.set(flag, count3 - 1);
-  }
-  return true;
-}
-function isPoetryToUvPytest(removed, added) {
-  const from = removed.trim().split(/[ \t]+/);
-  const to = added.trim().split(/[ \t]+/);
-  if (from[0] !== "poetry" || to[0] !== "uv" || from.length !== to.length) return false;
-  if (from[1] !== "run" || from[2] !== "pytest") return false;
-  return from.slice(1).every((token, index) => token === to[index + 1]);
-}
-function sameTestRun(removed, added, context3) {
-  if (context3.workingDirectoryChanged()) return false;
-  const from = canonicalOf(removed, context3);
-  if (from === null) return false;
-  const to = canonicalOf(added, context3);
-  if (to === null) return false;
-  if (from.family !== to.family) return false;
-  if (from.args.length !== to.args.length || from.args.some((arg, index) => arg !== to.args[index])) return false;
-  if (!carriesReportFlags(to.flags, from.flags)) return false;
-  if ((from.python || to.python) && context3.pythonTouched()) {
-    return isPoetryToUvPytest(removed, added) && context3.poetryToUv();
-  }
-  return true;
 }
 
 // ../core/src/signals/ti11Keys.ts
@@ -56257,14 +56337,68 @@ function tookNothingOver(steps, lost) {
 }
 function isNewJob(workflow, job, lost) {
   const { base, pairing } = workflow;
-  if (base === null || pairing === null || pairing.baseJobOf.has(job) || job.reusable) return false;
-  for (const known2 of base.jobs.values()) if (!pairing.headJobOf.has(known2)) return false;
+  if (pairing === null || pairing.baseJobOf.has(job) || job.reusable) return false;
+  if (pairing.headJobOf.size !== base?.jobs.size) return false;
   return tookNothingOver(job.steps, lost());
 }
 function isNewStep(workflow, job, step, lost) {
   const { pairing } = workflow;
   if (pairing === null || !pairing.baseJobOf.has(job) || pairing.baseStepOf.has(step)) return false;
   return tookNothingOver([step], lost());
+}
+
+// ../core/src/signals/ti11Settings.ts
+var NO_SETTING = /* @__PURE__ */ new Set(["name", "run-name", "on", "permissions", "concurrency", "jobs"]);
+function settingsOf(layout, text2) {
+  const workflow = [];
+  const jobs = /* @__PURE__ */ new Map();
+  const steps = /* @__PURE__ */ new Map();
+  const push2 = (into, key, line) => {
+    const held = into.get(key);
+    if (held === void 0) into.set(key, [line]);
+    else held.push(line);
+  };
+  let topKey = "";
+  let job = null;
+  for (const [index, line] of copyLines(text2).entries()) {
+    const loc = layout.locations[index];
+    if (loc === void 0 || line.trim() === "") continue;
+    if (indentOf2(line) === 0 && !line.startsWith("#")) {
+      topKey = keyValueWhole(line)?.key ?? line;
+      job = null;
+    }
+    if (loc.kind === "step") {
+      job = loc.job;
+      const step = layout.jobs.get(loc.job)?.steps[loc.step];
+      if (step !== void 0 && loc.key !== "run") push2(steps, step, line);
+    } else if (loc.kind === "job") {
+      job = loc.job;
+      push2(jobs, job, line);
+    } else if (job !== null) {
+      push2(jobs, job, line);
+    } else if (!NO_SETTING.has(topKey)) {
+      workflow.push(line);
+    }
+  }
+  const joined2 = (from) => new Map([...from].map(([key, lines]) => [key, lines.join("\n")]));
+  return { workflow: workflow.join("\n"), jobs: joined2(jobs), steps: joined2(steps) };
+}
+function settingsComparer(base, head) {
+  let read2;
+  const sameJob = /* @__PURE__ */ new Map();
+  return (baseStep, headStep, job) => {
+    if (read2 === void 0) {
+      const settings2 = { base: settingsOf(base.layout, base.text), head: settingsOf(head.layout, head.text) };
+      read2 = { ...settings2, workflow: settings2.base.workflow === settings2.head.workflow };
+    }
+    if (!read2.workflow) return false;
+    let same = sameJob.get(job.id);
+    if (same === void 0) {
+      same = read2.base.jobs.get(job.id) === read2.head.jobs.get(job.id);
+      sameJob.set(job.id, same);
+    }
+    return same && read2.base.steps.get(baseStep) === read2.head.steps.get(headStep);
+  };
 }
 
 // ../core/src/signals/ti11Steps.ts
@@ -56343,13 +56477,14 @@ function indexSide2(side) {
 }
 function copyOf(index, path) {
   if (index === null || index.dropped.has(path)) return "unknown";
+  const text2 = index.texts.get(path);
+  if (text2 === void 0) return "unknown";
   let layout = index.layouts.get(path);
   if (layout === void 0) {
-    const text2 = index.texts.get(path);
-    layout = text2 === void 0 ? null : readWorkflowLayout(text2, { wholeLines: true });
+    layout = readWorkflowLayout(text2, { wholeLines: true });
     index.layouts.set(path, layout);
   }
-  return layout === null ? "unknown" : layout;
+  return layout === null ? "unknown" : { layout, text: text2 };
 }
 function parseWorkflowFiles(files, sources) {
   const baseIndex = indexSide2(sources?.base);
@@ -56366,7 +56501,10 @@ function parseWorkflowFiles(files, sources) {
   }
   return { parsed, rest };
 }
-function describe2(file, base, head) {
+function describe2(file, baseCopy, headCopy) {
+  const base = baseCopy === null ? null : baseCopy.layout;
+  const head = headCopy === null ? null : headCopy.layout;
+  const sameSettings = baseCopy === null || headCopy === null ? null : settingsComparer(baseCopy, headCopy);
   const memo2 = /* @__PURE__ */ new Map();
   const keyed = (step) => {
     let held = memo2.get(step);
@@ -56450,7 +56588,7 @@ function describe2(file, base, head) {
     }
     if (spare > 0) netAddedKeys.add(key);
   }
-  return { file, base, head, pairing, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
+  return { file, base, head, pairing, sameSettings, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
 }
 var TRIGGERS = ["pull_request", "pull_request_target"];
 var lowest = (a, b) => a === null ? b : b === null ? a : Math.min(a, b);
@@ -56538,10 +56676,6 @@ function judgeParsed(workflow, pool, mode, context3) {
     const from = soleCommand(baseStep);
     const to = soleCommand(headStep);
     if (cut2 || from === null || to === null) return false;
-    if (baseStep.runBlock || headStep.runBlock) {
-      if (baseStep.keys.get("shell")?.value !== headStep.keys.get("shell")?.value || !context3.blockLeftAlone())
-        return false;
-    }
     neutered ??= neuteredBlockLines(file);
     const { base: neuteredBase, head: neuteredHead } = neutered;
     if (from.lines.some((line) => neuteredBase.has(line)) || to.lines.some((line) => neuteredHead.has(line)))
@@ -56550,7 +56684,15 @@ function judgeParsed(workflow, pool, mode, context3) {
     const stepGains = gainsOf(headStep.keys, pairing?.baseStepOf.get(headStep)?.keys);
     const jobGains = gainsOf(headJob.keys, baseJob?.keys);
     if (anyGain(stepGains) || anyGain(jobGains)) return false;
-    if (!sameTestRun(from.text, to.text, context3)) return false;
+    const alone = () => workflow.sameSettings?.(baseStep, headStep, headJob) === true && !context3.namesChangedPath(from.text);
+    const isBlock = baseStep.runBlock || headStep.runBlock;
+    if (isBlock && !(context3.blockLeftAlone() && alone())) return false;
+    const held = {
+      ...context3,
+      pythonTouched: isBlock ? context3.pythonTouchedAnywhere : context3.pythonTouched,
+      poetryToUv: () => alone() && context3.poetryToUv()
+    };
+    if (!sameTestRun(from.text, to.text, held)) return false;
     excused2.add(headStep);
     return true;
   };
@@ -56710,7 +56852,7 @@ function matrixLines(layout) {
   for (const job of layout?.jobs.values() ?? []) for (const list2 of job.matrix.values()) lines.add(list2.line);
   return lines;
 }
-function detectTI11(diff, mode, sources, repoFiles) {
+function detectTI11(diff, mode, sources, repoFiles, wholeDiff) {
   const signals = [];
   for (const file of diff) {
     if (file.binary === true && (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath))) {
@@ -56787,7 +56929,7 @@ function detectTI11(diff, mode, sources, repoFiles) {
     keptByBase: byBaseOf(parsedKeptKeys),
     keptCoverage: coverageByBaseOf(parsedKeptKeys)
   };
-  const contextOf = inPlaceContexts(diff, sources, repoFiles);
+  const contextOf = inPlaceContexts(diff, sources, repoFiles, wholeDiff);
   for (const lineFile of keyed) {
     signals.push(...judgeLines(lineFile, pool, mode, { ...contextOf(lineFile.file), poetryToUv: () => false }));
   }
@@ -59043,7 +59185,7 @@ function check(input) {
       mode: testIntegrity2.mode,
       ...input.testSources === void 0 ? {} : { sources: input.testSources }
     }),
-    ...detectTI11(signalDiff, testIntegrity2.mode, input.testSources, input.repoFiles),
+    ...detectTI11(signalDiff, testIntegrity2.mode, input.testSources, input.repoFiles, parsedDiff ?? signalDiff),
     ...detectTI11Filters(signalDiff, testIntegrity2.mode, input.testSources),
     ...detectTI13(signalDiff, testIntegrity2.mode, input.sourceCopies),
     ...detectTI14(signalDiff, {
