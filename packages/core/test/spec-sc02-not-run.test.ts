@@ -4,7 +4,7 @@ import { parseJunitXml } from "../src/junit/parse.js";
 import { parseJunitSources } from "../src/junit/results.js";
 import { todoTestIds } from "../src/spec/todo.js";
 import type { TestSources } from "../src/testSources.js";
-import { measureGrowth } from "./growth.js";
+import { measureGrowth, threadCpuMs } from "./growth.js";
 import { fixture } from "./helpers.js";
 import { found, junitFile, junitText, policyOf, sc02, specCodes } from "./sc02.js";
 
@@ -224,7 +224,11 @@ describe("a `todo` test that its reporter writes like a pass", () => {
       return () => todoTestIds(ids, sources);
     };
     const long = Array.from({ length: 2499 }, (_, i) => `${"a.ts::".repeat(80)}${i}`);
-    read(headOf([deep(200, 10_000), ...nested(7, 1500)]), `${outer}6-1499`, long);
+    const full = headOf([deep(200, 10_000), ...nested(7, 1500)]);
+    const started = threadCpuMs();
+    read(full, `${outer}6-1499`, long);
+    // A ceiling far over the slowest correct run seen (17 s, on CI with coverage), for what only this size would show.
+    expect(threadCpuMs() - started, "the full-size read, in ms of CPU time").toBeLessThan(60_000);
     // Four times the todos and four times the ids: near 4 is linear, near 16 is every id looked at for every todo. The ids
     // are many and short: with a few hundred long ones, what each costs once hid a fast look at every id (6.6, under 8).
     const short = (count: number) => Array.from({ length: count }, (_, i) => `a.ts::t${i}`);
