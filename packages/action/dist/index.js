@@ -51352,19 +51352,25 @@ function regionsOf(tokens2, language) {
   }
   return regions;
 }
+var CHAI_EQUAL = /* @__PURE__ */ new Set(["equal", "equals", "eql"]);
 var READ_AS_WRITTEN = /* @__PURE__ */ new Set([
-  "equal",
-  "equals",
-  "eql",
+  ...CHAI_EQUAL,
   "toHaveProperty",
   "toHaveBeenNthCalledWith",
   "toHaveNthReturnedWith"
 ]);
+var ESCAPE = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([0-7]{1,3})|[tnrvf\s])/g;
 function statesValue(literal2) {
   if (literal2.value === "k:undefined" || literal2.value.startsWith("r:")) return false;
-  return !literal2.value.startsWith("s:") || literal2.value.slice(2).replace(/\\[\r\n\u2028\u2029]+/g, "").trim() !== "";
+  if (!literal2.value.startsWith("s:")) return true;
+  const text2 = literal2.value.slice(2).replace(ESCAPE, (_all, x, u, braced, octal2) => {
+    const hex = x ?? u ?? braced;
+    const code2 = hex !== void 0 ? Number.parseInt(hex, 16) : octal2 !== void 0 ? Number.parseInt(octal2, 8) : 32;
+    return String.fromCodePoint(Math.min(code2, 1114111));
+  });
+  return text2.trim() !== "";
 }
-function literalArguments(tokens2, start, end) {
+function literalArguments(tokens2, start, end, anyLiteral) {
   let literals = 0;
   let afterValue = false;
   let depth = 0;
@@ -51380,7 +51386,7 @@ function literalArguments(tokens2, start, end) {
       afterValue = true;
     } else if (afterValue) return 0;
     else if (kind === "lit") {
-      if (!statesValue(token)) return 0;
+      if (!anyLiteral && !statesValue(token)) return 0;
       literals++;
       afterValue = true;
     } else if (kind === "word") {
@@ -51392,7 +51398,7 @@ function literalArguments(tokens2, start, end) {
   }
   return literals > 0 ? commas + 1 : 0;
 }
-function jsBodyWithoutExpected(body) {
+function jsBodyWithoutExpected(body, loosely = false) {
   const tokens2 = lexJs(body);
   const keys = [];
   let at = 0;
@@ -51403,11 +51409,11 @@ function jsBodyWithoutExpected(body) {
     }
   };
   for (const { start, end, matcher } of regionsOf(tokens2, "js")) {
-    if (start < at || READ_AS_WRITTEN.has(matcher)) continue;
-    const count3 = literalArguments(tokens2, start, end);
+    if (start < at || (loosely ? CHAI_EQUAL : READ_AS_WRITTEN).has(matcher)) continue;
+    const count3 = literalArguments(tokens2, start, end, loosely);
     if (count3 === 0) continue;
     keepUntil(start);
-    keys.push(`${EXPECTED_VALUE}:${count3}`);
+    keys.push(loosely ? EXPECTED_VALUE : `${EXPECTED_VALUE}:${count3}`);
     at = end;
   }
   keepUntil(tokens2.length);
@@ -51600,20 +51606,17 @@ function ownDeclaration(block) {
 function declarationsIn(groups) {
   const nesting = nestGroups(groups);
   const around = [];
+  const outerOf = (parent) => parent === -1 ? "" : around[parent];
   nesting.groups.forEach((group, index) => {
-    const up = around[nesting.parent[index]];
     const own = ownDeclaration(group);
-    const outer = up === void 0 ? "" : up.declared;
-    around[index] = {
-      depth: (up?.depth ?? 0) + 1,
-      declared: own === null || outer === null ? null : `${outer}${own}/`
-    };
+    const outer = outerOf(nesting.parent[index]);
+    around[index] = own === null || outer === null ? null : `${outer}${own}/`;
   });
   return (block) => {
-    const held = around[innermostGroup(nesting, block)];
     const own = ownDeclaration(block);
-    const outer = held === void 0 ? "" : held.declared;
-    if (own === null || outer === null || (held?.depth ?? 0) < block.path.length - 1) return null;
+    const outer = outerOf(innermostGroup(nesting, block));
+    const holding = groups.filter((group) => group.line <= block.line && block.endLine <= group.endLine).length;
+    if (own === null || outer === null || holding !== block.path.length - 1) return null;
     return `${outer}${own}`;
   };
 }
@@ -51627,12 +51630,16 @@ function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
   const keysOf = (block) => {
     let found2 = keys.get(block);
     if (found2 === void 0) {
-      found2 = jsBodyWithoutExpected(block.body);
+      found2 = jsBodyWithoutExpected(block.body, true);
       keys.set(block, found2);
     }
     return found2;
   };
-  const fits2 = (before, after, beforeDeclared) => readable(after) && declared.head(after) === beforeDeclared && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const looksAlike = (before, after) => readable(after) && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const fits2 = (before, after) => {
+    const how = declared.base(before);
+    return how !== null && declared.head(after) === how && startsWithWhole(jsBodyWithoutExpected(before.body), jsBodyWithoutExpected(after.body));
+  };
   const answers = [];
   for (const [key, group] of groupItems(candidates, groupKey)) {
     const unused = unusedByGroup.get(key);
@@ -51641,13 +51648,13 @@ function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
     const claims = /* @__PURE__ */ new Map();
     for (const candidate of group) {
       if (candidate.assertionCount < 1 || !readable(candidate)) continue;
-      const how = declared.base(candidate);
-      if (how === null) continue;
-      const fitting = unused.filter((entry) => fits2(candidate, entry.block, how));
-      for (const entry of fitting) claims.set(entry, (claims.get(entry) ?? 0) + 1);
-      if (fitting.length === 1) found2.push({ candidate, fresh: fitting[0] });
+      const alike = unused.filter((entry) => looksAlike(candidate, entry.block));
+      for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+      if (alike.length === 1) found2.push({ candidate, fresh: alike[0] });
     }
-    answers.push(...found2.filter((answer) => claims.get(answer.fresh) === 1));
+    for (const answer of found2) {
+      if (claims.get(answer.fresh) === 1 && fits2(answer.candidate, answer.fresh.block)) answers.push(answer);
+    }
   }
   return answers;
 }
