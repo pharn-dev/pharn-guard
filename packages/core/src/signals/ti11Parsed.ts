@@ -23,6 +23,7 @@ import {
 } from "./ti11Compare.js";
 import { blockNumbers } from "./ti11InPlace.js";
 import { testKeysOfWhole } from "./ti11Keys.js";
+import { isNewJob, isNewStep } from "./ti11NewNodes.js";
 import type { InPlaceContext } from "./ti11SameRun.js";
 import { sameTestRun } from "./ti11SameRun.js";
 import { type Pairing, pairLayouts } from "./ti11Steps.js";
@@ -80,6 +81,8 @@ export interface TI11Pool {
   keptByBase: ReadonlyMap<string, string[][]>;
   keptCoverage: ReadonlyMap<string, CoverageCandidate[]>;
   excusing: ReadonlySet<string>;
+  /** What the steps of every changed workflow lost (`lostWork`), read on first need; the line reading never asks. */
+  lost: () => ReadonlySet<string> | null;
 }
 
 interface SideIndex {
@@ -456,8 +459,15 @@ export function judgeParsed(
         const before = jobBase?.matrix.get(key)?.items ?? orphaned.get(key);
         if (before !== undefined && before > list.items) shrunk = lowest(shrunk, list.line);
       }
-      add(gainsOf(job.keys, jobBase?.keys));
-      for (const step of job.steps) add(gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys));
+      // `continue-on-error: true` on a new job or step that took no work over is dropped, that key alone.
+      const ofJob = gainsOf(job.keys, jobBase?.keys);
+      if (ofJob.continueOnError !== null && isNewJob(workflow, job, pool.lost)) ofJob.continueOnError = null;
+      add(ofJob);
+      for (const step of job.steps) {
+        const ofStep = gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys);
+        if (ofStep.continueOnError !== null && isNewStep(workflow, job, step, pool.lost)) ofStep.continueOnError = null;
+        add(ofStep);
+      }
     }
     if (shrunk !== null) emit("warn", shrunk, SENTENCES.matrix);
     if (gains.continueOnError !== null) emit("warn", gains.continueOnError, SENTENCES.continueOnError);

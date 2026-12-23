@@ -20,6 +20,7 @@ import {
 } from "./ti11Compare.js";
 import { inPlaceContexts, inPlacePairs, oneLineRunCommand } from "./ti11InPlace.js";
 import { testKeysOf } from "./ti11Keys.js";
+import { lostWork } from "./ti11NewNodes.js";
 import { judgeParsed, parseWorkflowFiles, type TI11Pool } from "./ti11Parsed.js";
 import type { InPlaceContext } from "./ti11SameRun.js";
 import { sameTestRun } from "./ti11SameRun.js";
@@ -158,7 +159,8 @@ interface LineFile {
  * workflow runs them, and nothing the pull request carries may loosen this block. The warn rules (a flow-list matrix that shrinks, an added `continue-on-error: true`, an added `if:` that is a literal false or
  * an event-name test leaving pull requests out, an added `timeout-minutes` of 0 or 1) stay `warn` in every mode, because
  * without context lines the line cannot be tied to a test step. One signal per rule per file, on its first matching
- * line; the detail is a fixed sentence.
+ * line; the detail is a fixed sentence. In the parsed reading a `continue-on-error: true` on a job or a step that is new
+ * and took over no command and no action a changed workflow lost gives nothing (`ti11NewNodes.ts`).
  *
  * A further warn rule (`warn` in every mode, CORE-621) covers an added step that runs only named test files
  * (`npx vitest run src/one.test.ts`). It applies in a file that gives no removed-step signal and no narrowed-scope
@@ -250,6 +252,10 @@ export function detectTI11(
     if (!excusing.has(workflow.file.path)) continue;
     for (const key of workflow.netAddedKeys) keptKeys.add(key);
   }
+  const binaries = diff.filter(
+    (file) => (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath)) && file.binary === true,
+  );
+  let lost: ReadonlySet<string> | null | undefined;
   const pool: TI11Pool = {
     addedKeys,
     removedKeys,
@@ -257,6 +263,10 @@ export function detectTI11(
     keptByBase: byBaseOf(keptKeys),
     keptCoverage: coverageByBaseOf(keptKeys),
     excusing,
+    lost: () => {
+      if (lost === undefined) lost = lostWork(parsed, [...rest, ...binaries]);
+      return lost;
+    },
   };
   // A parsed workflow's removed step is kept only by the net additions of parsed files and by the `run:` lines of the
   // files read by their diff lines, never by their other added lines (fail closed: the PR picks which files are unknown).

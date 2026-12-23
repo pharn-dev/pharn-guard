@@ -262,7 +262,13 @@ close). The rest of this list says what each reading misses, and says which read
 - **Gains are a job's or a step's own key.** `continue-on-error`, `if` and `timeout-minutes` are read only as a job's or
   a step's own key, and a gain is a key the node has that its counterpart lacks with the same value. A job whose id
   changes has no counterpart, so such a key it already had is reported as added; so is the key of a step moved into
-  another job. An `if:` other than a literal false or an event-name test, a job-level condition written another way and
+  another job. One key is not reported: `continue-on-error: true` on a new job (in a workflow that has a merge-base copy
+  and lost no job, and not a call of a reusable workflow) or on a new step of a job that was there, when it took no work
+  over. It took work over, and warns, when a step in it runs a test command, a local action or Pharn Guard, or
+  holds a command (a part of a `&&`/`;` chain) or an action (at any version) that a step of a changed workflow lost. So a
+  test command TI11 does not know by name (`make test`) that a change both moves into such a step and rewords
+  (`make tests`) gives no warning; `continue-on-error: ${{ true }}` and `make test || true` give none either.
+  An `if:` other than a literal false or an event-name test, a job-level condition written another way and
   a timeout of 2 minutes are not seen. These rules are `warn` in every mode but `off`. In the line reading of an
   unknown copy an added line cannot be tied to a test step or to the job it sits in.
 - **A binary workflow.** A workflow file that git shows as binary (a `-diff` or `binary` attribute in

@@ -1,0 +1,13 @@
+name: CI
+on:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test
+        run: npm test
+      - name: Post a note
+        continue-on-error: true
+        run: node scripts/post-note.mjs

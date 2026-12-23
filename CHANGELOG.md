@@ -25,6 +25,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   like one in a one-line `run:`. The excuse needs the same arguments and a migration that shows nothing else `uv run` could
   start; with an option after `uv run`, a `UV_` setting, a `working-directory`, a `[tool.uv]` table or a second line in the
   block the finding stays (`docs/LIMITS.md`, What TI11 misses; `docs/THREAT-MODEL.md` residual 14).
+- TI11 no longer warns about `continue-on-error: true` on a new job or a new step that runs no test command and took over no
+  command and no action a changed workflow lost, such as a dependency audit added beside the tests. A workflow edit that only adds such
+  a job or step can now show `CONFIG_CHANGED_IN_DIFF` as a note, as it does without the key (`docs/LIMITS.md`, What TI11
+  misses).
 
 ### Security
 
