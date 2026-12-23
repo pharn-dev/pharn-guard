@@ -50711,92 +50711,6 @@ function sharesAny(a, b) {
   return false;
 }
 
-// ../core/src/signals/sameGroupRules.ts
-function holdsBody(before, after, tokensOf) {
-  const old = tokensOf(before);
-  const fresh = tokensOf(after);
-  return jaccardAtLeast(old, fresh, FOUR_FIFTHS) || containsAtLeast(old, fresh, FOUR_FIFTHS) && holdsEveryChain(assertionChains(before), assertionChains(after));
-}
-var MAX_EACH_SCAN = 256;
-function groupItems(items, keyOf3) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const item of items) {
-    const key = keyOf3(item);
-    const list2 = groups.get(key);
-    if (list2 === void 0) groups.set(key, [item]);
-    else list2.push(item);
-  }
-  return groups;
-}
-function renameInPlace(candidates, fresh, tokensOf) {
-  const unusedByGroup = groupItems(
-    fresh.filter((entry) => !entry.used),
-    (entry) => groupKey(entry.block)
-  );
-  const answers = [];
-  for (const [key, group] of groupItems(candidates, groupKey)) {
-    const unused = unusedByGroup.get(key);
-    if (unused === void 0 || unused.length !== group.length) continue;
-    group.forEach((candidate, at) => {
-      const entry = unused[at];
-      const before = tokensOf(candidate);
-      const after = tokensOf(entry.block);
-      if (jaccardAtLeast(before, after, HALF) && containsAtLeast(before, after, THREE_QUARTERS)) {
-        answers.push({ candidate, fresh: entry });
-      }
-    });
-  }
-  return answers;
-}
-function eachReplacements(candidates, fresh) {
-  const eachByGroup = groupItems(
-    fresh.filter((entry) => !entry.used && entry.block.modifiers.includes("each")),
-    (entry) => groupKey(entry.block)
-  );
-  if (eachByGroup.size === 0) return [];
-  const shapesByGroup = /* @__PURE__ */ new Map();
-  const shapesOf = (key, group) => {
-    let shapes = shapesByGroup.get(key);
-    if (shapes === void 0) {
-      shapes = [];
-      const seen = /* @__PURE__ */ new Set();
-      for (const entry of group.slice(0, MAX_EACH_SCAN)) {
-        const subjects = testSubjects(entry.block.body);
-        const chains = assertionChains(entry.block);
-        const shape = JSON.stringify([[...subjects].sort(), [...chains].sort()]);
-        if (seen.has(shape)) continue;
-        seen.add(shape);
-        shapes.push({ entry, subjects, chains });
-      }
-      shapesByGroup.set(key, shapes);
-    }
-    return shapes;
-  };
-  const answers = [];
-  for (const candidate of candidates) {
-    if (candidate.assertionCount < 1) continue;
-    const key = groupKey(candidate);
-    const group = eachByGroup.get(key);
-    if (group === void 0) continue;
-    const wanted = testSubjects(candidate.body);
-    if (wanted.size === 0) continue;
-    const held = assertionChains(candidate);
-    const found2 = shapesOf(key, group).find(
-      (shape) => sharesAny(wanted, shape.subjects) && holdsEveryChain(held, shape.chains)
-    );
-    if (found2 !== void 0) answers.push({ candidate, fresh: found2.entry });
-  }
-  return answers;
-}
-function answersWithEnoughRows(answers) {
-  const counts2 = /* @__PURE__ */ new Map();
-  for (const answer of answers) counts2.set(answer.fresh, (counts2.get(answer.fresh) ?? 0) + 1);
-  return answers.filter((answer) => {
-    const rows = answer.fresh.block.tableRows;
-    return rows !== void 0 && rows >= (counts2.get(answer.fresh) ?? 0);
-  });
-}
-
 // ../core/src/signals/stemRename.ts
 function stemRenameOf(basePath, headPath) {
   if (basePath === headPath) return null;
@@ -51033,6 +50947,635 @@ function stemFolds(isNew) {
   };
 }
 
+// ../core/src/signals/ti07.ts
+var JS_MATCHERS2 = /* @__PURE__ */ new Set([
+  "toBe",
+  "toEqual",
+  "toStrictEqual",
+  "toMatchObject",
+  "toHaveLength",
+  "toContain",
+  "toContainEqual",
+  "toMatch",
+  "toBeCloseTo",
+  "toHaveProperty",
+  "toThrow",
+  "toThrowError",
+  "toHaveBeenCalledWith",
+  "toHaveBeenLastCalledWith",
+  "toHaveBeenNthCalledWith",
+  "toHaveReturnedWith",
+  "toHaveLastReturnedWith",
+  "toHaveNthReturnedWith",
+  "toBeGreaterThan",
+  "toBeGreaterThanOrEqual",
+  "toBeLessThan",
+  "toBeLessThanOrEqual",
+  "equal",
+  "equals",
+  "eql"
+]);
+var NODE_ASSERT = /* @__PURE__ */ new Set([
+  "equal",
+  "strictEqual",
+  "deepEqual",
+  "deepStrictEqual",
+  "notEqual",
+  "notStrictEqual",
+  "notDeepEqual",
+  "notDeepStrictEqual",
+  "match"
+]);
+var UNITTEST = /* @__PURE__ */ new Set([
+  "assertEqual",
+  "assertEquals",
+  "assertNotEqual",
+  "assertAlmostEqual",
+  "assertNotAlmostEqual",
+  "assertDictEqual",
+  "assertListEqual",
+  "assertTupleEqual",
+  "assertSetEqual",
+  "assertSequenceEqual",
+  "assertMultiLineEqual",
+  "assertCountEqual",
+  "assertGreater",
+  "assertGreaterEqual",
+  "assertLess",
+  "assertLessEqual",
+  "assertRegex"
+]);
+var JS_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["true", "false", "null", "undefined"]);
+var PY_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["True", "False", "None"]);
+var NUMBER2 = /^(?:0[xXoObB][0-9a-fA-F_]+n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?[njJ]?)/;
+var WORD2 = /^[A-Za-z_$][\w$]*/;
+var REGEX_BEFORE = /* @__PURE__ */ new Set([
+  "(",
+  ",",
+  "=",
+  ":",
+  "[",
+  "!",
+  "&",
+  "|",
+  "?",
+  "{",
+  "}",
+  ";",
+  "+",
+  "-",
+  "*",
+  "%",
+  "<",
+  ">"
+]);
+function stringEnd(body, start, quote) {
+  let i = start + quote.length;
+  while (i < body.length) {
+    if (body[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (body.startsWith(quote, i)) return i + quote.length;
+    i++;
+  }
+  return body.length;
+}
+function templateEnd(body, start) {
+  let i = start + 1;
+  let substitution = false;
+  while (i < body.length) {
+    const c = body[i];
+    if (c === "\\") {
+      i += 2;
+      continue;
+    }
+    if (c === "`") return { end: i + 1, substitution };
+    if (c === "$" && body[i + 1] === "{") {
+      substitution = true;
+      let depth = 1;
+      i += 2;
+      while (i < body.length && depth > 0) {
+        if (body[i] === "{") depth++;
+        else if (body[i] === "}") depth--;
+        else if (body[i] === "`") i = templateEnd(body, i).end - 1;
+        else if (body[i] === "'" || body[i] === '"') i = stringEnd(body, i, body[i]) - 1;
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return { end: body.length, substitution };
+}
+function regexEnd(body, start) {
+  let i = start + 1;
+  let inClass = false;
+  while (i < body.length) {
+    const c = body[i];
+    if (c === "\\") {
+      i += 2;
+      continue;
+    }
+    if (c === "[") inClass = true;
+    else if (c === "]") inClass = false;
+    else if (c === "/" && !inClass) {
+      i++;
+      while (i < body.length && /[a-z]/.test(body[i])) i++;
+      return i;
+    }
+    i++;
+  }
+  return body.length;
+}
+function jsCommentEnd(body, start) {
+  if (body[start] !== "/") return -1;
+  if (body[start + 1] === "/") {
+    const newline = body.indexOf("\n", start);
+    return newline === -1 ? body.length : newline;
+  }
+  if (body[start + 1] === "*") {
+    const close = body.indexOf("*/", start + 2);
+    return close === -1 ? body.length : close + 2;
+  }
+  return -1;
+}
+function lexJs(body) {
+  const out = [];
+  let i = 0;
+  while (i < body.length) {
+    const c = body[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    const comment = jsCommentEnd(body, i);
+    if (comment !== -1) {
+      const text2 = body.slice(i, comment);
+      out.push({ kind: "opaque", text: text2, value: text2 });
+      i = comment;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const end = stringEnd(body, i, c);
+      const text2 = body.slice(i, end);
+      out.push({ kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` });
+      i = end;
+      continue;
+    }
+    if (c === "`") {
+      const { end, substitution } = templateEnd(body, i);
+      const text2 = body.slice(i, end);
+      out.push(
+        substitution ? { kind: "opaque", text: text2, value: text2 } : { kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` }
+      );
+      i = end;
+      continue;
+    }
+    const previous = out[out.length - 1];
+    if (c === "/" && (previous === void 0 || previous.kind === "punct" && REGEX_BEFORE.has(previous.text))) {
+      const end = regexEnd(body, i);
+      const text2 = body.slice(i, end);
+      out.push({ kind: "lit", text: text2, value: `r:${text2}` });
+      i = end;
+      continue;
+    }
+    const rest = body.slice(i, i + 64);
+    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
+    if (number !== null && number[0] !== ".") {
+      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
+      i += number[0].length;
+      continue;
+    }
+    const word = WORD2.exec(body.slice(i, i + 256));
+    if (word !== null) {
+      let end = i + word[0].length;
+      while (end < body.length && /[\w$]/.test(body[end])) end++;
+      const text2 = body.slice(i, end);
+      out.push(
+        JS_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
+      );
+      i = end;
+      continue;
+    }
+    out.push({ kind: "punct", text: c, value: c });
+    i++;
+  }
+  return out;
+}
+var PY_STRING_PREFIX = /^[rRbBuUfF]{1,2}(?=['"])/;
+function lexPy(body) {
+  const out = [];
+  let i = 0;
+  while (i < body.length) {
+    const c = body[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (c === "#") {
+      const newline = body.indexOf("\n", i);
+      const end = newline === -1 ? body.length : newline;
+      const text2 = body.slice(i, end);
+      out.push({ kind: "opaque", text: text2, value: text2 });
+      i = end;
+      continue;
+    }
+    const prefix = PY_STRING_PREFIX.exec(body.slice(i, i + 3))?.[0] ?? "";
+    const q = body[i + prefix.length];
+    if (q === "'" || q === '"') {
+      const quoteAt = i + prefix.length;
+      const quote = body.startsWith(q.repeat(3), quoteAt) ? q.repeat(3) : q;
+      const end = stringEnd(body, quoteAt, quote);
+      const text2 = body.slice(i, end);
+      const lower = prefix.toLowerCase();
+      if (lower.includes("f")) out.push({ kind: "opaque", text: text2, value: text2 });
+      else {
+        const inner = body.slice(quoteAt + quote.length, Math.max(quoteAt + quote.length, end - quote.length));
+        out.push({ kind: "lit", text: text2, value: `s:${lower.replace("u", "")}:${inner}` });
+      }
+      i = end;
+      continue;
+    }
+    const rest = body.slice(i, i + 64);
+    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
+    if (number !== null && number[0] !== ".") {
+      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
+      i += number[0].length;
+      continue;
+    }
+    const word = /^[A-Za-z_]\w*/.exec(body.slice(i, i + 256));
+    if (word !== null) {
+      let end = i + word[0].length;
+      while (end < body.length && /\w/.test(body[end])) end++;
+      const text2 = body.slice(i, end);
+      out.push(
+        PY_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
+      );
+      i = end;
+      continue;
+    }
+    if (c === "=" && body[i + 1] === "=") {
+      out.push({ kind: "punct", text: "==", value: "==" });
+      i += 2;
+      continue;
+    }
+    out.push({ kind: "punct", text: c, value: c });
+    i++;
+  }
+  return out;
+}
+var OPEN = { "(": ")", "[": "]", "{": "}" };
+function closeOf(tokens2, open3) {
+  let depth = 0;
+  for (let i = open3; i < tokens2.length; i++) {
+    const t = tokens2[i];
+    if (t.kind !== "punct") continue;
+    if (OPEN[t.text] !== void 0) depth++;
+    else if (t.text === ")" || t.text === "]" || t.text === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+function afterFirstComma(tokens2, open3, close) {
+  let depth = 0;
+  for (let i = open3 + 1; i < close; i++) {
+    const t = tokens2[i];
+    if (t.kind !== "punct") continue;
+    if (OPEN[t.text] !== void 0) depth++;
+    else if (t.text === ")" || t.text === "]" || t.text === "}") depth--;
+    else if (t.text === "," && depth === 0) return i + 1;
+  }
+  return -1;
+}
+var EXPECTED_VALUE = "\0expected";
+function pyOperandEnd(tokens2, at) {
+  let i = at;
+  if (tokens2[i]?.text === "-" && tokens2[i]?.kind === "punct") i++;
+  const first = tokens2[i];
+  if (first === void 0) return at;
+  if (first.kind === "lit") return i + 1;
+  if (first.kind === "punct" && OPEN[first.text] !== void 0) {
+    const close = closeOf(tokens2, i);
+    return close === -1 ? at : close + 1;
+  }
+  if (first.kind !== "word") return at;
+  i++;
+  for (; ; ) {
+    const t = tokens2[i];
+    if (t?.kind === "punct" && t.text === "." && tokens2[i + 1]?.kind === "word") {
+      i += 2;
+      continue;
+    }
+    if (t?.kind === "punct" && (t.text === "(" || t.text === "[")) {
+      const close = closeOf(tokens2, i);
+      if (close === -1) return at;
+      i = close + 1;
+      continue;
+    }
+    return i;
+  }
+}
+function regionsOf(tokens2, language) {
+  const regions = [];
+  for (let i = 0; i < tokens2.length; i++) {
+    const t = tokens2[i];
+    if (t.kind !== "word") continue;
+    const dotBefore = tokens2[i - 1]?.kind === "punct" && tokens2[i - 1]?.text === ".";
+    const open3 = tokens2[i + 1]?.kind === "punct" && tokens2[i + 1]?.text === "(" ? i + 1 : -1;
+    if (language === "js") {
+      if (!dotBefore || open3 === -1) continue;
+      const close = closeOf(tokens2, open3);
+      if (close === -1) continue;
+      if (tokens2[i - 2]?.text === "assert" && tokens2[i - 3]?.text !== ".") {
+        if (!NODE_ASSERT.has(t.text)) continue;
+        const from = afterFirstComma(tokens2, open3, close);
+        if (from !== -1) regions.push({ start: from, end: close, matcher: `assert.${t.text}` });
+      } else if (JS_MATCHERS2.has(t.text)) {
+        regions.push({ start: open3 + 1, end: close, matcher: t.text });
+      }
+      continue;
+    }
+    if (dotBefore && open3 !== -1 && UNITTEST.has(t.text)) {
+      const close = closeOf(tokens2, open3);
+      if (close === -1) continue;
+      const from = afterFirstComma(tokens2, open3, close);
+      if (from !== -1) regions.push({ start: from, end: close, matcher: t.text });
+      continue;
+    }
+    if (!dotBefore && t.text === "assert") {
+      let depth = 0;
+      for (let j = i + 1; j < tokens2.length; j++) {
+        const u = tokens2[j];
+        if (u.kind === "word" && u.text === "assert" && depth === 0) break;
+        if (u.kind !== "punct") continue;
+        if (OPEN[u.text] !== void 0) depth++;
+        else if (u.text === ")" || u.text === "]" || u.text === "}") {
+          if (depth === 0) break;
+          depth--;
+        } else if (depth === 0 && u.text === ",") break;
+        else if (depth === 0 && u.text === "==") {
+          const end = pyOperandEnd(tokens2, j + 1);
+          if (end > j + 1) regions.push({ start: j + 1, end, matcher: "assert ==" });
+          break;
+        }
+      }
+    }
+  }
+  return regions;
+}
+var CHAI_EQUAL = /* @__PURE__ */ new Set(["equal", "equals", "eql"]);
+function writtenAsLiterals(tokens2, start, end) {
+  let literals = 0;
+  let afterValue = false;
+  for (let i = start; i < end; i++) {
+    const { kind, text: text2 } = tokens2[i];
+    if (kind === "punct" && (text2 === "," || text2 === ":")) afterValue = false;
+    else if (kind === "punct" && (text2 === "]" || text2 === "}")) afterValue = true;
+    else if (afterValue) return false;
+    else if (kind === "lit") {
+      literals++;
+      afterValue = true;
+    } else if (kind === "word") {
+      const next = tokens2[i + 1];
+      if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return false;
+      afterValue = true;
+    } else if (kind !== "punct" || text2 !== "[" && text2 !== "{" && text2 !== "-") return false;
+  }
+  return literals > 0;
+}
+function jsBodyWithoutExpected(body) {
+  const tokens2 = lexJs(body);
+  const keys = [];
+  let at = 0;
+  const keepUntil = (end) => {
+    for (; at < end; at++) {
+      const token = tokens2[at];
+      keys.push(`${token.kind}:${token.value}`);
+    }
+  };
+  for (const { start, end, matcher } of regionsOf(tokens2, "js")) {
+    if (start < at || CHAI_EQUAL.has(matcher) || !writtenAsLiterals(tokens2, start, end)) continue;
+    keepUntil(start);
+    keys.push(EXPECTED_VALUE);
+    at = end;
+  }
+  keepUntil(tokens2.length);
+  return keys;
+}
+var AFTER_OPERAND_START = /* @__PURE__ */ new Set(["(", "[", "{", ",", ":", "=="]);
+function mask(body, language) {
+  const tokens2 = language === "py" ? lexPy(body) : lexJs(body);
+  const owner = new Array(tokens2.length).fill(null);
+  for (const region of regionsOf(tokens2, language)) {
+    for (let i = region.start; i < region.end; i++) owner[i] ??= region.matcher;
+  }
+  const keys = [];
+  const literals = [];
+  for (let i = 0; i < tokens2.length; i++) {
+    const t = tokens2[i];
+    const matcher = owner[i];
+    if (matcher !== null && matcher !== void 0) {
+      const next = tokens2[i + 1];
+      const previous = tokens2[i - 1];
+      if (t.kind === "punct" && t.text === "-" && next?.kind === "lit" && next.value.startsWith("n:") && owner[i + 1] === matcher && (previous === void 0 || owner[i - 1] !== matcher || AFTER_OPERAND_START.has(previous.text))) {
+        keys.push("\0lit");
+        literals.push({ value: `n:-${next.value.slice(2)}`, matcher });
+        i++;
+        continue;
+      }
+      if (t.kind === "lit") {
+        keys.push("\0lit");
+        literals.push({ value: t.value, matcher });
+        continue;
+      }
+    }
+    keys.push(`${t.kind}:${t.text}`);
+  }
+  return { keys, literals };
+}
+function editedMatcher(base, head, language, folded) {
+  if (base === head) return null;
+  const a = mask(base, language);
+  const b = mask(head, language);
+  if (a.keys.length !== b.keys.length || a.literals.length !== b.literals.length) return null;
+  const key = folded === void 0 ? (k) => k : foldedKey(folded.fold);
+  for (let i = 0; i < a.keys.length; i++) if (key(a.keys[i]) !== key(b.keys[i])) return null;
+  for (let i = 0; i < a.literals.length; i++) {
+    const x = a.literals[i];
+    const y = b.literals[i];
+    if (x.matcher !== y.matcher) return null;
+  }
+  const changed = a.literals.findIndex((x, i) => {
+    const y = b.literals[i].value;
+    return x.value !== y && (folded === void 0 || !folded.same(x.value, y));
+  });
+  return changed === -1 ? null : a.literals[changed].matcher;
+}
+var foldedKey = (fold2) => (key) => {
+  const colon = key.indexOf(":");
+  return colon === -1 ? key : `${key.slice(0, colon + 1)}${fold2(key.slice(colon + 1))}`;
+};
+function changesSource2(diff) {
+  return diff.some(
+    (file) => file.status !== "deleted" && coverageSourceLanguage(file.path) !== null && !isTestFile(file.path) && !isTestConfigFile(file.path)
+  );
+}
+function detectTI07(match, diff, mode) {
+  if (!changesSource2(diff)) return [];
+  const foldOf = stemFolds(headNewToPair(diff));
+  const found2 = [];
+  for (const { basePath, headPath, base, head } of match.pairs) {
+    if (base.body.length >= MAX_TEST_BODY_CHARS || head.body.length >= MAX_TEST_BODY_CHARS) continue;
+    const language = coverageSourceLanguage(headPath) === "python" ? "py" : "js";
+    let matcher = editedMatcher(base.body, head.body, language);
+    const folds = matcher === null ? foldOf(basePath, headPath) : null;
+    if (folds !== null) {
+      matcher = editedMatcher(base.body, head.body, language, { fold: folds.body, same: folds.literal });
+    }
+    if (matcher === null) continue;
+    found2.push({
+      id: "TI07",
+      severity: mode,
+      path: headPath,
+      line: head.line,
+      detail: expectedValueEditedDetail(fullTestName(head), matcher)
+    });
+  }
+  return found2;
+}
+
+// ../core/src/signals/sameGroupRules.ts
+function holdsBody(before, after, tokensOf) {
+  const old = tokensOf(before);
+  const fresh = tokensOf(after);
+  return jaccardAtLeast(old, fresh, FOUR_FIFTHS) || containsAtLeast(old, fresh, FOUR_FIFTHS) && holdsEveryChain(assertionChains(before), assertionChains(after));
+}
+var MAX_EACH_SCAN = 256;
+function groupItems(items, keyOf3) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const key = keyOf3(item);
+    const list2 = groups.get(key);
+    if (list2 === void 0) groups.set(key, [item]);
+    else list2.push(item);
+  }
+  return groups;
+}
+function renameInPlace(candidates, fresh, tokensOf) {
+  const unusedByGroup = groupItems(
+    fresh.filter((entry) => !entry.used),
+    (entry) => groupKey(entry.block)
+  );
+  const answers = [];
+  for (const [key, group] of groupItems(candidates, groupKey)) {
+    const unused = unusedByGroup.get(key);
+    if (unused === void 0 || unused.length !== group.length) continue;
+    group.forEach((candidate, at) => {
+      const entry = unused[at];
+      const before = tokensOf(candidate);
+      const after = tokensOf(entry.block);
+      if (jaccardAtLeast(before, after, HALF) && containsAtLeast(before, after, THREE_QUARTERS)) {
+        answers.push({ candidate, fresh: entry });
+      }
+    });
+  }
+  return answers;
+}
+function eachReplacements(candidates, fresh) {
+  const eachByGroup = groupItems(
+    fresh.filter((entry) => !entry.used && entry.block.modifiers.includes("each")),
+    (entry) => groupKey(entry.block)
+  );
+  if (eachByGroup.size === 0) return [];
+  const shapesByGroup = /* @__PURE__ */ new Map();
+  const shapesOf = (key, group) => {
+    let shapes = shapesByGroup.get(key);
+    if (shapes === void 0) {
+      shapes = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const entry of group.slice(0, MAX_EACH_SCAN)) {
+        const subjects = testSubjects(entry.block.body);
+        const chains = assertionChains(entry.block);
+        const shape = JSON.stringify([[...subjects].sort(), [...chains].sort()]);
+        if (seen.has(shape)) continue;
+        seen.add(shape);
+        shapes.push({ entry, subjects, chains });
+      }
+      shapesByGroup.set(key, shapes);
+    }
+    return shapes;
+  };
+  const answers = [];
+  for (const candidate of candidates) {
+    if (candidate.assertionCount < 1) continue;
+    const key = groupKey(candidate);
+    const group = eachByGroup.get(key);
+    if (group === void 0) continue;
+    const wanted = testSubjects(candidate.body);
+    if (wanted.size === 0) continue;
+    const held = assertionChains(candidate);
+    const found2 = shapesOf(key, group).find(
+      (shape) => sharesAny(wanted, shape.subjects) && holdsEveryChain(held, shape.chains)
+    );
+    if (found2 !== void 0) answers.push({ candidate, fresh: found2.entry });
+  }
+  return answers;
+}
+function answersWithEnoughRows(answers) {
+  const counts2 = /* @__PURE__ */ new Map();
+  for (const answer of answers) counts2.set(answer.fresh, (counts2.get(answer.fresh) ?? 0) + 1);
+  return answers.filter((answer) => {
+    const rows = answer.fresh.block.tableRows;
+    return rows !== void 0 && rows >= (counts2.get(answer.fresh) ?? 0);
+  });
+}
+var GOES_ON = new Set(
+  ["in", "instanceof", "as", "satisfies", "catch", "finally", "else"].map((word) => `word:${word}`)
+);
+function startsWithWhole(before, after) {
+  if (before.length === 0 || before.length > after.length) return false;
+  for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) return false;
+  const next = after[before.length];
+  if (next === void 0 || before[before.length - 1] === "punct:;" || next === "punct:;") return true;
+  return next.startsWith("word:") && !GOES_ON.has(next);
+}
+var declaredAlike = (before, after) => before.modifiers.join() === after.modifiers.join() && after.guarded === void 0 && after.emptyTable === void 0 && after.filteredLoops === void 0 && after.removedAt === void 0;
+function renamesWithNewExpected(candidates, fresh, tokensOf) {
+  const readable = (block) => !block.nameDynamic && block.body.length < MAX_TEST_BODY_CHARS;
+  const unusedByGroup = groupItems(
+    fresh.filter((entry) => !entry.used),
+    (entry) => groupKey(entry.block)
+  );
+  const keys = /* @__PURE__ */ new Map();
+  const keysOf = (block) => {
+    let found2 = keys.get(block);
+    if (found2 === void 0) {
+      found2 = jsBodyWithoutExpected(block.body);
+      keys.set(block, found2);
+    }
+    return found2;
+  };
+  const fits2 = (before, after) => readable(after) && declaredAlike(before, after) && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const answers = [];
+  for (const [key, group] of groupItems(candidates, groupKey)) {
+    const unused = unusedByGroup.get(key);
+    if (unused === void 0 || unused.length > MAX_SIMILARITY_PROBES) continue;
+    const found2 = [];
+    const claims = /* @__PURE__ */ new Map();
+    for (const candidate of group) {
+      if (candidate.assertionCount < 1 || !readable(candidate)) continue;
+      const fitting = unused.filter((entry) => fits2(candidate, entry.block));
+      for (const entry of fitting) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+      if (fitting.length === 1) found2.push({ candidate, fresh: fitting[0] });
+    }
+    answers.push(...found2.filter((answer) => claims.get(answer.fresh) === 1));
+  }
+  return answers;
+}
+
 // ../core/src/signals/testMatch.ts
 var byLine = (a, b) => a.line - b.line;
 var leafName = (block) => block.path[block.path.length - 1] ?? "";
@@ -51183,6 +51726,7 @@ function matchTests(touched, deleted) {
   const replaced = [];
   const fresh = [];
   const left = [];
+  const newByFile = /* @__PURE__ */ new Map();
   const tokensOf = tokenSetMemo();
   const files = [...touched.pairs].sort(
     (a, b) => byCodeUnit(a.basePath, b.basePath) || byCodeUnit(a.headPath, b.headPath)
@@ -51229,6 +51773,7 @@ function matchTests(touched, deleted) {
       used: false
     }));
     for (const entry of entries) fresh.push(entry);
+    newByFile.set(index, { headPath: file.headPath, entries });
     const byHash = /* @__PURE__ */ new Map();
     for (let at = 0; at < entries.length; at++) push(byHash, entries[at].block.bodyHash, at);
     const cursor = /* @__PURE__ */ new Map();
@@ -51392,10 +51937,29 @@ function matchTests(touched, deleted) {
     }
   }
   const movedFiles = deleted === void 0 ? { moved: /* @__PURE__ */ new Set(), compared: /* @__PURE__ */ new Set(), pairs: [] } : matchDeletedFiles(touched, deleted, tokensOf);
-  const unmatched = afterSimilarity.map((candidate) => ({
-    path: candidate.path,
-    block: candidate.block
-  }));
+  const answered = /* @__PURE__ */ new Set();
+  const taken = new Set(movedFiles.pairs.map((pair) => pair.head));
+  const leftByFile = /* @__PURE__ */ new Map();
+  for (const candidate of afterSimilarity) push(leftByFile, candidate.fileIndex, candidate);
+  for (const [index, candidates] of leftByFile) {
+    const file = newByFile.get(index);
+    if (file === void 0 || sourceLanguage(file.headPath) === "py") continue;
+    for (const answer of renamesWithNewExpected(
+      candidates.map((candidate) => candidate.block),
+      file.entries.filter((entry) => !taken.has(entry.block)),
+      tokensOf
+    )) {
+      answer.fresh.used = true;
+      answered.add(answer.candidate);
+      pairs.push({
+        basePath: candidates[0].path,
+        headPath: file.headPath,
+        base: answer.candidate,
+        head: answer.fresh.block
+      });
+    }
+  }
+  const unmatched = afterSimilarity.filter((candidate) => !answered.has(candidate.block)).map((candidate) => ({ path: candidate.path, block: candidate.block }));
   return { unmatched, pairs, moved, replaced, movedFiles };
 }
 
@@ -53126,466 +53690,6 @@ function detectTI06(match, mode) {
     if (reasons.length === 0) continue;
     const severity2 = movedInto(base, head, "underFalseIf") ? mode : "warn";
     found2.push({ id: "TI06", severity: severity2, path: headPath, line: head.line, detail: detailOf(reasons) });
-  }
-  return found2;
-}
-
-// ../core/src/signals/ti07.ts
-var JS_MATCHERS2 = /* @__PURE__ */ new Set([
-  "toBe",
-  "toEqual",
-  "toStrictEqual",
-  "toMatchObject",
-  "toHaveLength",
-  "toContain",
-  "toContainEqual",
-  "toMatch",
-  "toBeCloseTo",
-  "toHaveProperty",
-  "toThrow",
-  "toThrowError",
-  "toHaveBeenCalledWith",
-  "toHaveBeenLastCalledWith",
-  "toHaveBeenNthCalledWith",
-  "toHaveReturnedWith",
-  "toHaveLastReturnedWith",
-  "toHaveNthReturnedWith",
-  "toBeGreaterThan",
-  "toBeGreaterThanOrEqual",
-  "toBeLessThan",
-  "toBeLessThanOrEqual",
-  "equal",
-  "equals",
-  "eql"
-]);
-var NODE_ASSERT = /* @__PURE__ */ new Set([
-  "equal",
-  "strictEqual",
-  "deepEqual",
-  "deepStrictEqual",
-  "notEqual",
-  "notStrictEqual",
-  "notDeepEqual",
-  "notDeepStrictEqual",
-  "match"
-]);
-var UNITTEST = /* @__PURE__ */ new Set([
-  "assertEqual",
-  "assertEquals",
-  "assertNotEqual",
-  "assertAlmostEqual",
-  "assertNotAlmostEqual",
-  "assertDictEqual",
-  "assertListEqual",
-  "assertTupleEqual",
-  "assertSetEqual",
-  "assertSequenceEqual",
-  "assertMultiLineEqual",
-  "assertCountEqual",
-  "assertGreater",
-  "assertGreaterEqual",
-  "assertLess",
-  "assertLessEqual",
-  "assertRegex"
-]);
-var JS_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["true", "false", "null", "undefined"]);
-var PY_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["True", "False", "None"]);
-var NUMBER2 = /^(?:0[xXoObB][0-9a-fA-F_]+n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?[njJ]?)/;
-var WORD2 = /^[A-Za-z_$][\w$]*/;
-var REGEX_BEFORE = /* @__PURE__ */ new Set([
-  "(",
-  ",",
-  "=",
-  ":",
-  "[",
-  "!",
-  "&",
-  "|",
-  "?",
-  "{",
-  "}",
-  ";",
-  "+",
-  "-",
-  "*",
-  "%",
-  "<",
-  ">"
-]);
-function stringEnd(body, start, quote) {
-  let i = start + quote.length;
-  while (i < body.length) {
-    if (body[i] === "\\") {
-      i += 2;
-      continue;
-    }
-    if (body.startsWith(quote, i)) return i + quote.length;
-    i++;
-  }
-  return body.length;
-}
-function templateEnd(body, start) {
-  let i = start + 1;
-  let substitution = false;
-  while (i < body.length) {
-    const c = body[i];
-    if (c === "\\") {
-      i += 2;
-      continue;
-    }
-    if (c === "`") return { end: i + 1, substitution };
-    if (c === "$" && body[i + 1] === "{") {
-      substitution = true;
-      let depth = 1;
-      i += 2;
-      while (i < body.length && depth > 0) {
-        if (body[i] === "{") depth++;
-        else if (body[i] === "}") depth--;
-        else if (body[i] === "`") i = templateEnd(body, i).end - 1;
-        else if (body[i] === "'" || body[i] === '"') i = stringEnd(body, i, body[i]) - 1;
-        i++;
-      }
-      continue;
-    }
-    i++;
-  }
-  return { end: body.length, substitution };
-}
-function regexEnd(body, start) {
-  let i = start + 1;
-  let inClass = false;
-  while (i < body.length) {
-    const c = body[i];
-    if (c === "\\") {
-      i += 2;
-      continue;
-    }
-    if (c === "[") inClass = true;
-    else if (c === "]") inClass = false;
-    else if (c === "/" && !inClass) {
-      i++;
-      while (i < body.length && /[a-z]/.test(body[i])) i++;
-      return i;
-    }
-    i++;
-  }
-  return body.length;
-}
-function jsCommentEnd(body, start) {
-  if (body[start] !== "/") return -1;
-  if (body[start + 1] === "/") {
-    const newline = body.indexOf("\n", start);
-    return newline === -1 ? body.length : newline;
-  }
-  if (body[start + 1] === "*") {
-    const close = body.indexOf("*/", start + 2);
-    return close === -1 ? body.length : close + 2;
-  }
-  return -1;
-}
-function lexJs(body) {
-  const out = [];
-  let i = 0;
-  while (i < body.length) {
-    const c = body[i];
-    if (/\s/.test(c)) {
-      i++;
-      continue;
-    }
-    const comment = jsCommentEnd(body, i);
-    if (comment !== -1) {
-      const text2 = body.slice(i, comment);
-      out.push({ kind: "opaque", text: text2, value: text2 });
-      i = comment;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      const end = stringEnd(body, i, c);
-      const text2 = body.slice(i, end);
-      out.push({ kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` });
-      i = end;
-      continue;
-    }
-    if (c === "`") {
-      const { end, substitution } = templateEnd(body, i);
-      const text2 = body.slice(i, end);
-      out.push(
-        substitution ? { kind: "opaque", text: text2, value: text2 } : { kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` }
-      );
-      i = end;
-      continue;
-    }
-    const previous = out[out.length - 1];
-    if (c === "/" && (previous === void 0 || previous.kind === "punct" && REGEX_BEFORE.has(previous.text))) {
-      const end = regexEnd(body, i);
-      const text2 = body.slice(i, end);
-      out.push({ kind: "lit", text: text2, value: `r:${text2}` });
-      i = end;
-      continue;
-    }
-    const rest = body.slice(i, i + 64);
-    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
-    if (number !== null && number[0] !== ".") {
-      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
-      i += number[0].length;
-      continue;
-    }
-    const word = WORD2.exec(body.slice(i, i + 256));
-    if (word !== null) {
-      let end = i + word[0].length;
-      while (end < body.length && /[\w$]/.test(body[end])) end++;
-      const text2 = body.slice(i, end);
-      out.push(
-        JS_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
-      );
-      i = end;
-      continue;
-    }
-    out.push({ kind: "punct", text: c, value: c });
-    i++;
-  }
-  return out;
-}
-var PY_STRING_PREFIX = /^[rRbBuUfF]{1,2}(?=['"])/;
-function lexPy(body) {
-  const out = [];
-  let i = 0;
-  while (i < body.length) {
-    const c = body[i];
-    if (/\s/.test(c)) {
-      i++;
-      continue;
-    }
-    if (c === "#") {
-      const newline = body.indexOf("\n", i);
-      const end = newline === -1 ? body.length : newline;
-      const text2 = body.slice(i, end);
-      out.push({ kind: "opaque", text: text2, value: text2 });
-      i = end;
-      continue;
-    }
-    const prefix = PY_STRING_PREFIX.exec(body.slice(i, i + 3))?.[0] ?? "";
-    const q = body[i + prefix.length];
-    if (q === "'" || q === '"') {
-      const quoteAt = i + prefix.length;
-      const quote = body.startsWith(q.repeat(3), quoteAt) ? q.repeat(3) : q;
-      const end = stringEnd(body, quoteAt, quote);
-      const text2 = body.slice(i, end);
-      const lower = prefix.toLowerCase();
-      if (lower.includes("f")) out.push({ kind: "opaque", text: text2, value: text2 });
-      else {
-        const inner = body.slice(quoteAt + quote.length, Math.max(quoteAt + quote.length, end - quote.length));
-        out.push({ kind: "lit", text: text2, value: `s:${lower.replace("u", "")}:${inner}` });
-      }
-      i = end;
-      continue;
-    }
-    const rest = body.slice(i, i + 64);
-    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
-    if (number !== null && number[0] !== ".") {
-      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
-      i += number[0].length;
-      continue;
-    }
-    const word = /^[A-Za-z_]\w*/.exec(body.slice(i, i + 256));
-    if (word !== null) {
-      let end = i + word[0].length;
-      while (end < body.length && /\w/.test(body[end])) end++;
-      const text2 = body.slice(i, end);
-      out.push(
-        PY_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
-      );
-      i = end;
-      continue;
-    }
-    if (c === "=" && body[i + 1] === "=") {
-      out.push({ kind: "punct", text: "==", value: "==" });
-      i += 2;
-      continue;
-    }
-    out.push({ kind: "punct", text: c, value: c });
-    i++;
-  }
-  return out;
-}
-var OPEN = { "(": ")", "[": "]", "{": "}" };
-function closeOf(tokens2, open3) {
-  let depth = 0;
-  for (let i = open3; i < tokens2.length; i++) {
-    const t = tokens2[i];
-    if (t.kind !== "punct") continue;
-    if (OPEN[t.text] !== void 0) depth++;
-    else if (t.text === ")" || t.text === "]" || t.text === "}") {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
-function afterFirstComma(tokens2, open3, close) {
-  let depth = 0;
-  for (let i = open3 + 1; i < close; i++) {
-    const t = tokens2[i];
-    if (t.kind !== "punct") continue;
-    if (OPEN[t.text] !== void 0) depth++;
-    else if (t.text === ")" || t.text === "]" || t.text === "}") depth--;
-    else if (t.text === "," && depth === 0) return i + 1;
-  }
-  return -1;
-}
-function pyOperandEnd(tokens2, at) {
-  let i = at;
-  if (tokens2[i]?.text === "-" && tokens2[i]?.kind === "punct") i++;
-  const first = tokens2[i];
-  if (first === void 0) return at;
-  if (first.kind === "lit") return i + 1;
-  if (first.kind === "punct" && OPEN[first.text] !== void 0) {
-    const close = closeOf(tokens2, i);
-    return close === -1 ? at : close + 1;
-  }
-  if (first.kind !== "word") return at;
-  i++;
-  for (; ; ) {
-    const t = tokens2[i];
-    if (t?.kind === "punct" && t.text === "." && tokens2[i + 1]?.kind === "word") {
-      i += 2;
-      continue;
-    }
-    if (t?.kind === "punct" && (t.text === "(" || t.text === "[")) {
-      const close = closeOf(tokens2, i);
-      if (close === -1) return at;
-      i = close + 1;
-      continue;
-    }
-    return i;
-  }
-}
-function regionsOf(tokens2, language) {
-  const regions = [];
-  for (let i = 0; i < tokens2.length; i++) {
-    const t = tokens2[i];
-    if (t.kind !== "word") continue;
-    const dotBefore = tokens2[i - 1]?.kind === "punct" && tokens2[i - 1]?.text === ".";
-    const open3 = tokens2[i + 1]?.kind === "punct" && tokens2[i + 1]?.text === "(" ? i + 1 : -1;
-    if (language === "js") {
-      if (!dotBefore || open3 === -1) continue;
-      const close = closeOf(tokens2, open3);
-      if (close === -1) continue;
-      if (tokens2[i - 2]?.text === "assert" && tokens2[i - 3]?.text !== ".") {
-        if (!NODE_ASSERT.has(t.text)) continue;
-        const from = afterFirstComma(tokens2, open3, close);
-        if (from !== -1) regions.push({ start: from, end: close, matcher: `assert.${t.text}` });
-      } else if (JS_MATCHERS2.has(t.text)) {
-        regions.push({ start: open3 + 1, end: close, matcher: t.text });
-      }
-      continue;
-    }
-    if (dotBefore && open3 !== -1 && UNITTEST.has(t.text)) {
-      const close = closeOf(tokens2, open3);
-      if (close === -1) continue;
-      const from = afterFirstComma(tokens2, open3, close);
-      if (from !== -1) regions.push({ start: from, end: close, matcher: t.text });
-      continue;
-    }
-    if (!dotBefore && t.text === "assert") {
-      let depth = 0;
-      for (let j = i + 1; j < tokens2.length; j++) {
-        const u = tokens2[j];
-        if (u.kind === "word" && u.text === "assert" && depth === 0) break;
-        if (u.kind !== "punct") continue;
-        if (OPEN[u.text] !== void 0) depth++;
-        else if (u.text === ")" || u.text === "]" || u.text === "}") {
-          if (depth === 0) break;
-          depth--;
-        } else if (depth === 0 && u.text === ",") break;
-        else if (depth === 0 && u.text === "==") {
-          const end = pyOperandEnd(tokens2, j + 1);
-          if (end > j + 1) regions.push({ start: j + 1, end, matcher: "assert ==" });
-          break;
-        }
-      }
-    }
-  }
-  return regions;
-}
-var AFTER_OPERAND_START = /* @__PURE__ */ new Set(["(", "[", "{", ",", ":", "=="]);
-function mask(body, language) {
-  const tokens2 = language === "py" ? lexPy(body) : lexJs(body);
-  const owner = new Array(tokens2.length).fill(null);
-  for (const region of regionsOf(tokens2, language)) {
-    for (let i = region.start; i < region.end; i++) owner[i] ??= region.matcher;
-  }
-  const keys = [];
-  const literals = [];
-  for (let i = 0; i < tokens2.length; i++) {
-    const t = tokens2[i];
-    const matcher = owner[i];
-    if (matcher !== null && matcher !== void 0) {
-      const next = tokens2[i + 1];
-      const previous = tokens2[i - 1];
-      if (t.kind === "punct" && t.text === "-" && next?.kind === "lit" && next.value.startsWith("n:") && owner[i + 1] === matcher && (previous === void 0 || owner[i - 1] !== matcher || AFTER_OPERAND_START.has(previous.text))) {
-        keys.push("\0lit");
-        literals.push({ value: `n:-${next.value.slice(2)}`, matcher });
-        i++;
-        continue;
-      }
-      if (t.kind === "lit") {
-        keys.push("\0lit");
-        literals.push({ value: t.value, matcher });
-        continue;
-      }
-    }
-    keys.push(`${t.kind}:${t.text}`);
-  }
-  return { keys, literals };
-}
-function editedMatcher(base, head, language, folded) {
-  if (base === head) return null;
-  const a = mask(base, language);
-  const b = mask(head, language);
-  if (a.keys.length !== b.keys.length || a.literals.length !== b.literals.length) return null;
-  const key = folded === void 0 ? (k) => k : foldedKey(folded.fold);
-  for (let i = 0; i < a.keys.length; i++) if (key(a.keys[i]) !== key(b.keys[i])) return null;
-  for (let i = 0; i < a.literals.length; i++) {
-    const x = a.literals[i];
-    const y = b.literals[i];
-    if (x.matcher !== y.matcher) return null;
-  }
-  const changed = a.literals.findIndex((x, i) => {
-    const y = b.literals[i].value;
-    return x.value !== y && (folded === void 0 || !folded.same(x.value, y));
-  });
-  return changed === -1 ? null : a.literals[changed].matcher;
-}
-var foldedKey = (fold2) => (key) => {
-  const colon = key.indexOf(":");
-  return colon === -1 ? key : `${key.slice(0, colon + 1)}${fold2(key.slice(colon + 1))}`;
-};
-function changesSource2(diff) {
-  return diff.some(
-    (file) => file.status !== "deleted" && coverageSourceLanguage(file.path) !== null && !isTestFile(file.path) && !isTestConfigFile(file.path)
-  );
-}
-function detectTI07(match, diff, mode) {
-  if (!changesSource2(diff)) return [];
-  const foldOf = stemFolds(headNewToPair(diff));
-  const found2 = [];
-  for (const { basePath, headPath, base, head } of match.pairs) {
-    if (base.body.length >= MAX_TEST_BODY_CHARS || head.body.length >= MAX_TEST_BODY_CHARS) continue;
-    const language = coverageSourceLanguage(headPath) === "python" ? "py" : "js";
-    let matcher = editedMatcher(base.body, head.body, language);
-    const folds = matcher === null ? foldOf(basePath, headPath) : null;
-    if (folds !== null) {
-      matcher = editedMatcher(base.body, head.body, language, { fold: folds.body, same: folds.literal });
-    }
-    if (matcher === null) continue;
-    found2.push({
-      id: "TI07",
-      severity: mode,
-      path: headPath,
-      line: head.line,
-      detail: expectedValueEditedDetail(fullTestName(head), matcher)
-    });
   }
   return found2;
 }
