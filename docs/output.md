@@ -435,7 +435,7 @@ pass by itself; the verdict of this report does not change with it.
 ## Task contract
 
 With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, `spec.signals.SC03` or rule P16, or the CLI's `--task-contract`, the report's optional `spec` says which
-[task contract](checks/spec.md) was read (since the release after 0.17.0):
+[task contract](checks/spec.md) was read (since 0.18.0):
 
 ```json
 "spec": {

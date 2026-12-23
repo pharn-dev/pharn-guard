@@ -9,6 +9,22 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+### Changed
+
+### Security
+
+## [0.18.0] - 2026-12-23
+
+This release adds, all optional: the task contract of a pull request (the `spec` input, `--task-contract`, the report's `spec`,
+`schema/task-contract.v1.json`) with SC02, SC03 and org policy rule P16; the app policy key `agents.unattended_fixes`; the commit trailer
+`Pharn-Agent`; `--agent-pr` for the CLI; and the `upload-codeowners` input. Not optional: five Codex setup kinds, whose tracked files are
+now listed and checked in every run (a committed secret in `.codex/hooks.json` fails the check), and the instruction folders of five more
+agents in the prompt-injection scan. It adds nine message codes: `POLICY_P16` and eight that start with `TASK_CONTRACT_`. Without the new
+inputs, flags and policy keys the report has no `spec`.
+The changes and fixes below change what a check finds: several make a change that passed before fail, and each says so.
+
+### Added
+
 - The contract that v1.0.0 will freeze is written down (CORE-482): which inputs, outputs, flags, exit codes, message codes, default
   levels and schemas cannot change within a major version, how something is added, what is not frozen, and what happens to the
   names `pharn-gate` and `pharn-ci`. It is not in force before 1.0. CI now fails when a frozen name or schema field is removed,
@@ -186,9 +202,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   assertion on the same line after a string, or inside a `${...}` or `{...}` replacement field, is still reported. A file
   read from the diff alone (compare-API diff, `pr-number` mode, shallow checkout) is read whole, as before: a reader of
   diff lines cannot tell a regular expression, JSX text or a hunk that starts inside a string from code, and guessing
-  would let a pull request hide a real assertion, so such a string is still reported. This also replaces the unreleased
-  quote guessing of the self-comparison fallback (CORE-1245), keeping only CORE-623's quoted subscript key when its
-  quote is the first on the line. TI17's
+  would let a pull request hide a real assertion, so such a string is still reported. The self-comparison
+  fallback reads CORE-623's quoted subscript key only when its quote is the first on the line. TI17's
   wildcard form now reads every `.toBe(`, `.toEqual(`, `.toStrictEqual(` and `assertEqual(` on a line, not only the
   first, so `expect(b).toBe(5); expect(a).toEqual(expect.anything())` replacing `expect(a).toEqual(6)` is reported, and
   a removed line counts as replaced when any of its openers has an expected value that is not the wildcard.
