@@ -75,8 +75,9 @@ function tookNothingOver(steps: readonly WorkflowStep[], lost: ReadonlySet<strin
  */
 export function isNewJob(workflow: ParsedWorkflow, job: WorkflowJob, lost: () => ReadonlySet<string> | null): boolean {
   const { base, pairing } = workflow;
-  if (base === null || pairing === null || pairing.baseJobOf.has(job) || job.reusable) return false;
-  for (const known of base.jobs.values()) if (!pairing.headJobOf.has(known)) return false;
+  if (pairing === null || pairing.baseJobOf.has(job) || job.reusable) return false;
+  // `headJobOf` holds the base jobs that have a counterpart, so the sizes differ exactly when one lost it.
+  if (pairing.headJobOf.size !== base?.jobs.size) return false;
   return tookNothingOver(job.steps, lost());
 }
 

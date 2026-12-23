@@ -267,7 +267,9 @@ close). The rest of this list says what each reading misses, and says which read
   over. It took work over, and warns, when a step in it runs a test command, a local action or Pharn Guard, or
   holds a command (a part of a `&&`/`;` chain) or an action (at any version) that a step of a changed workflow lost. So a
   test command TI11 does not know by name (`make test`) that a change both moves into such a step and rewords
-  (`make tests`) gives no warning; `continue-on-error: ${{ true }}` and `make test || true` give none either.
+  (`make tests`) gives no warning; `continue-on-error: ${{ true }}` and `make test || true` give none either. Nor does one
+  that is moved word for word while its words stay behind in a line that never runs (a heredoc, a line after `exit 0`), or
+  one moved out of a local composite action, whose file is not read.
   An `if:` other than a literal false or an event-name test, a job-level condition written another way and
   a timeout of 2 minutes are not seen. These rules are `warn` in every mode but `off`. In the line reading of an
   unknown copy an added line cannot be tied to a test step or to the job it sits in.
