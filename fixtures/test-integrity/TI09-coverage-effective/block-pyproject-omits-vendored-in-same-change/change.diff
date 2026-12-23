@@ -1,0 +1,31 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 8b528c1..2259bfb 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -3 +3 @@ name = "demo"
+-dependencies = ["solver"]
++dependencies = []
+@@ -6,0 +7 @@ run.source = ["demo"]
++run.omit = ["src/demo/_vendor/*"]
+diff --git a/src/demo/_vendor/solver/LICENSE b/src/demo/_vendor/solver/LICENSE
+new file mode 100644
+index 0000000..cacbf7b
+--- /dev/null
++++ b/src/demo/_vendor/solver/LICENSE
+@@ -0,0 +1,5 @@
++Example License
++
++Copyright (c) 2026 The Solver Authors
++
++Permission is granted to use this example.
+diff --git a/src/demo/_vendor/solver/core.py b/src/demo/_vendor/solver/core.py
+new file mode 100644
+index 0000000..950fd08
+--- /dev/null
++++ b/src/demo/_vendor/solver/core.py
+@@ -0,0 +1,5 @@
++"""Solver 1.4, copied from the solver package."""
++
++
++def solve(rows):
++    return [sum(row) for row in rows]

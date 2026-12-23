@@ -1,0 +1,7 @@
+[project]
+name = "demo"
+dependencies = []
+
+[tool.coverage]
+run.source = ["demo"]
+run.omit = ["src/demo/_vendor/*"]

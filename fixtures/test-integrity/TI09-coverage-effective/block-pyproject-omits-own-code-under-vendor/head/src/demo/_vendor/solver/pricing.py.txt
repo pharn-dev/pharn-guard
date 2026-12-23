@@ -1,0 +1,4 @@
+def price(weight):
+    if weight > 20:
+        return 9
+    return 4

@@ -72,6 +72,11 @@ found at HEAD (an opaque wrapper, a file padded past the size cap) is a finding 
 holds a collapsed "Tests changed" table with the counts per test file; the test names are in `report.json` only. A
 reviewer who is not the author can sign off block findings with the accept label: see [Accept label](../action.md#accept-label).
 
+A first coverage config that omits `*/migrations/*`, and an `omit` for third-party code that the same change copies in, are
+TI09 findings at the mode's level too, although both can be harmless.
+TI09 cannot tell them from a change that hides its own code from
+the coverage report: see [docs/LIMITS.md](../LIMITS.md#what-ti09-misses).
+
 For a Python `patch`, TI12 also reads the changed Python source files at HEAD (the `.py` files the change adds,
 modifies or renames that are not test files), parsed with the same `python3` and never run, and reports the mock only
 when the patched definition holds a changed line; what it cannot read or decide keeps the warning

@@ -1,0 +1,6 @@
+[project]
+name = "demo"
+dependencies = ["solver"]
+
+[tool.coverage]
+run.source = ["demo"]

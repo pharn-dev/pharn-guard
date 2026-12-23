@@ -1500,6 +1500,13 @@ the text and never runs or imports it.
   `fail_under`. A root file new at head is judged against those defaults, so a `fail_under` it removes needs a base that
   set one. A head the readers refuse after a base built from the defaults gives the `(config)` finding at the mode's
   level, a false block when the file is merely unreadable to TI09 (a duplicated section, a text over the cap).
+- **Two harmless `omit` changes still block.** A new `omit` entry other than a test, build or dependency pattern is a
+  finding at the mode's level, also in a project's first coverage config (`omit = ["*/migrations/*"]`) and for
+  third-party code the same change copies in (`omit = ["src/pkg/_vendor/*"]`). TI09 cannot tell these from a change that
+  hides its own code: the config, the directory name, a licence file and the removed dependency are all written by the
+  pull request, and it does not read whether coverage ran before. A file left out of the coverage report is not counted by
+  diff coverage, so this block can be the only sign. Migrations are shipped code, so they are not excused. A reviewer who
+  is not the author can sign the change off with the [accept label](action.md#accept-label).
 - **"Used" is coverage.py's option list.** A `setup.cfg`, `tox.ini` or `pyproject.toml` is used when it sets an option
   coverage.py reads (its `CONFIG_FILE_OPTIONS`, plus any entry of `[paths]`), not when it holds a coverage section with a
   misspelt option. The list was read as coverage.py `7.18.1a0.dev1` from coveragepy `main`, and no commit was pinned, so a

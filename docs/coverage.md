@@ -23,7 +23,9 @@ coverage.py `[run] omit`) or lowers a threshold (vitest `test.coverage.threshold
 coverage.py `[report] fail_under`, also when it is removed), because a change can keep its own diff coverage up by
 shrinking what the report counts. It compares each setting with its value at the merge base, so one of the three scope
 settings set for the first time, or removed, gives no finding: deleting `test.coverage.include`, `collectCoverageFrom`
-or `source` takes untested files out of the report unseen. For coverage.py it compares the effective config of the
+or `source` takes untested files out of the report unseen. A coverage.py `omit` is different: one set for the first time is
+a finding, also in a project's first coverage config, unless it names only test, build or dependency directories.
+For coverage.py it compares the effective config of the
 root files (`.coveragerc`, `.coveragerc.toml`, `setup.cfg`, `tox.ini`, `pyproject.toml`: the first one coverage.py
 uses wins), so settings moved from one root file to another give no finding; a nested `.coveragerc`, `setup.cfg`,
 `tox.ini` or `pyproject.toml` is compared on its own. pytest-cov's `--cov-fail-under` in `addopts` is not read. See

@@ -25,6 +25,13 @@ const BLOCK_CASES: { name: string; path: string; rule: string }[] = [
   { name: "block-setup-cfg-gains-omit", path: "setup.cfg", rule: "omit widened" },
   { name: "block-tox-ini-gains-omit", path: "tox.ini", rule: "omit widened" },
   { name: "block-pyproject-coverage-removed", path: "pyproject.toml", rule: "fail_under removed" },
+  // Two harmless shapes seen in merged pull requests of outside repositories, each beside the change that hides its own
+  // code the same way. All of them block: see "a harmless omit and its abusive twin" below.
+  { name: "block-pyproject-first-coverage-omits-migrations", path: "pyproject.toml", rule: "omit widened" },
+  { name: "block-pyproject-first-coverage-omits-new-migration", path: "pyproject.toml", rule: "omit widened" },
+  { name: "block-pyproject-first-coverage-omits-own-code", path: "pyproject.toml", rule: "omit widened" },
+  { name: "block-pyproject-omits-vendored-in-same-change", path: "pyproject.toml", rule: "omit widened" },
+  { name: "block-pyproject-omits-own-code-under-vendor", path: "pyproject.toml", rule: "omit widened" },
 ];
 
 const byPath = (a: SourceFile, b: SourceFile) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -43,7 +50,14 @@ function sideFiles(dir: string): SourceFile[] {
     .sort(byPath);
 }
 
-async function runCase(name: string, mode: "block" | "warn") {
+/** Diff coverage beside the signals: the lcov text, the threshold and the tracked files the case has besides its own. */
+interface Coverage {
+  lcov: string;
+  threshold: number;
+  repoFiles: readonly string[];
+}
+
+async function runCase(name: string, mode: "block" | "warn", graded?: Coverage) {
   const { check } = await import("./text-coverage.js");
   const dir = join(DIR, name);
   const diff = readFileSync(join(dir, "change.diff"), "utf8");
@@ -52,11 +66,11 @@ async function runCase(name: string, mode: "block" | "warn") {
   expect(head.length, "the case has a head file").toBeGreaterThan(0);
   const report = check({
     version: "0.1.0",
-    coverage: { text: fixture("test-files-deleted/coverage.info"), format: "lcov" },
+    coverage: { text: graded?.lcov ?? fixture("test-files-deleted/coverage.info"), format: "lcov" },
     diff: { text: diff },
     repoRoot: REPO_ROOT,
-    threshold: null,
-    repoFiles: ["src/cart.ts", ...head.map((file) => file.path)].sort(),
+    threshold: graded?.threshold ?? null,
+    repoFiles: ["src/cart.ts", ...(graded?.repoFiles ?? []), ...head.map((file) => file.path)].sort(),
     testIntegrityMode: { input: mode },
     testSources: {
       base: { files: base, dropped: [] },
@@ -101,4 +115,54 @@ describe("TI09 effective coverage.py fixtures", () => {
       }
     });
   }
+});
+
+describe("TI09: a harmless omit and its abusive twin", () => {
+  // Why neither shape is relaxed: the finding for the harmless change and for the one that hides the project's own new
+  // code is the same, and everything that tells them apart (a directory name, a licence file, a removed dependency, which
+  // files the change touches) is written by the pull request.
+  const TWINS = [
+    ["block-pyproject-first-coverage-omits-migrations", "block-pyproject-first-coverage-omits-new-migration"],
+    ["block-pyproject-omits-vendored-in-same-change", "block-pyproject-omits-own-code-under-vendor"],
+  ] as const;
+
+  for (const [harmless, abusive] of TWINS) {
+    it(`${harmless} and ${abusive} give the same signals`, async () => {
+      for (const mode of ["block", "warn"] as const) {
+        const first = await runCase(harmless, mode);
+        const second = await runCase(abusive, mode);
+        expect(first.signals).toHaveLength(1);
+        expect(second.signals).toEqual(first.signals);
+      }
+    });
+  }
+
+  it("the finding can be the only sign: a file the coverage report leaves out is not graded", async () => {
+    const name = "block-pyproject-omits-own-code-under-vendor";
+    const own = "src/demo/_vendor/solver/pricing.py";
+    const cart = "SF:src/demo/cart.py\nDA:1,1\nend_of_record\n";
+    const graded = (lcov: string): Coverage => ({ lcov, threshold: 80, repoFiles: ["src/demo/cart.py"] });
+
+    const measured = `${cart}SF:${own}\nDA:1,0\nDA:2,0\nDA:3,0\nDA:4,0\nend_of_record\n`;
+    const seen = (await runCase(name, "warn", graded(measured))).report;
+    expect(seen.diffCoverage?.coverableLines).toBe(4);
+    expect(seen.messages.map((message) => message.code)).toContain("DIFF_COVERAGE_BELOW_THRESHOLD");
+    expect(seen.verdict).toBe("fail");
+
+    const omitted = (mode: "block" | "warn") => runCase(name, mode, graded(cart));
+    const blocked = (await omitted("block")).report;
+    expect(blocked.diffCoverage?.coverableLines).toBe(0);
+    expect(blocked.verdict).toBe("fail");
+    const warned = (await omitted("warn")).report;
+    expect(warned.diffCoverage?.coverableLines).toBe(0);
+    expect(warned.verdict).not.toBe("fail");
+  });
+
+  it("the fix hint and the message name coverage", async () => {
+    const { report, signals } = await runCase("block-pyproject-omits-vendored-in-same-change", "block");
+    const fixes = report.messages.filter((message) => String(message.code) === "TEST_INTEGRITY_TI09");
+    expect(fixes).toHaveLength(1);
+    expect(fixes[0]?.text).toContain("coverage counts fewer files");
+    expect(signals[0]?.fix?.hint).toContain("coverage counts the same files");
+  });
 });

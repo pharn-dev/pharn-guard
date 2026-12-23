@@ -1,0 +1,23 @@
+diff --git a/inventory/migrations/0002_backfill.py b/inventory/migrations/0002_backfill.py
+new file mode 100644
+index 0000000..2d9d092
+--- /dev/null
++++ b/inventory/migrations/0002_backfill.py
+@@ -0,0 +1,8 @@
++"""Fills the shelf of every item that has none."""
++
++
++def backfill(items):
++    for item in items:
++        if item.get("shelf") is None:
++            item["shelf"] = "A1"
++    return items
+diff --git a/pyproject.toml b/pyproject.toml
+index bcd6783..d0dfec6 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -5,0 +6,4 @@ testpaths = ["tests"]
++
++[tool.coverage.run]
++source = ["accounts", "inventory"]
++omit = ["*/migrations/*"]
