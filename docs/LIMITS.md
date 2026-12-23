@@ -417,16 +417,21 @@ close). The rest of this list says what each reading misses, and says which read
   - **What stands beside the command.** For a respelling in a `run:` block and for a move from Poetry to uv (the next
     bullet), and not for any other one-line `run:`, the finding stays when one of these differs between the merge base
     and HEAD: the step's text outside its `run:` (its `name:`, `if:`, `env:`, `shell:`, `timeout-minutes:` and every other
-    key), its job's text outside `steps:` (`runs-on:`, `container:`, `env:`, `defaults:`, `if:`, the matrix and every other
+    key, and a line that goes on with a one-line `run:`), its job's text outside `steps:` (`runs-on:`, `container:`, `env:`, `defaults:`, `if:`, the matrix and every other
     key), and the workflow's top-level keys other than `name`, `run-name`, `on`, `permissions` and `concurrency` (`env:`,
     `defaults:`). The text is compared as written, so a changed comment there blocks too, and so does a setting that was
     in the workflow before and stands beside the test command now (two step names or two job ids swapped). It also stays
     when an argument after `pytest` names a file the change touches, a directory that holds one or a path behind a changed symbolic link (`-c ci/p.cfg`,
     `@ci/args`, `--rootdir=ci`, `--confcutdir=ci`, `-p ci.plugin`, `tests`), an absolute path or one outside the
-    repository. For a block it stays, too, when the change adds or removes a `shell:` line or adds a `UV_` setting, a
+    repository, and when a pytest command stands beside a changed `conftest.py`. For a block it stays, too, when the change adds or removes a `shell:` line or adds a `UV_` setting, a
     `PYTEST_ADDOPTS` or a `working-directory` anywhere in the workflow, or touches a path with a segment `pytest`. These
     are known false blocks on an honest change, such as a renamed step or a changed test beside `uv run pytest tests`.
-    Not compared: the other steps of the job, added, removed or changed, and the actions they use.
+    Not compared: the other steps of the job, added, removed or changed, and the actions they use; and what the
+    unchanged text can depend on outside the job, that is another job's outputs (`needs.*.outputs`), the inputs and their
+    defaults under `on:` and the values a calling workflow passes, and the workflow's name (`github.workflow`). Argument
+    spellings that are not read: short flags joined to a value (`-qcci/p.cfg`), `--override-ini=…`, a list
+    (`-o testpaths=a,b`), `--pyargs`, an unchanged symbolic link whose target is edited, and everything that is not after
+    `pytest` (`tox -c`, `nox -f`, plain `tox` beside an edited `tox.ini`).
   - **The one exception: a move from Poetry to uv.** `poetry run pytest` to `uv run pytest` passes although the project
     files changed, only when all of this holds and the workflow's copies are read:
     - The change deletes the root `poetry.lock`, adds the root `uv.lock` and modifies the root `pyproject.toml`. It may
@@ -442,6 +447,10 @@ close). The rest of this list says what each reading misses, and says which read
     - The workflow at HEAD names no `working-directory`, no `UV_` setting, no `PYTEST_ADDOPTS` and no `shell:`, and the
       change removes no `shell:` line.
     - What stands beside the command is unchanged (the bullet above).
+
+    All of this reads the whole change, so project files that the merge base marks `linguist-vendored` neither prevent the
+    excuse nor hide a refusal. A new `[tool.coverage.run] omit` in a marked `pyproject.toml` can ride along, since TI09
+    skips marked files, as it can beside an unchanged `poetry run pytest`.
 
     So these honest migrations still block, and the accept label clears them: `uv run` with an option
     (`uv run --no-sync pytest`), a `UV_*` setting in the workflow, a `working-directory` or a nested project, a

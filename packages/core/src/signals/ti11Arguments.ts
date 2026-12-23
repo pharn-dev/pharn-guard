@@ -72,11 +72,16 @@ function isChangedModule(module: string, changed: ChangedPaths): boolean {
   return changed.segments.has(name) || changed.segments.has(`${name}.py`);
 }
 
-/** Whether an argument after `pytest` in the command names a changed path. A command without `pytest` names none. */
+/**
+ * Whether an argument after `pytest` in the command names a changed path, or the change touches a `conftest.py`. A command
+ * without `pytest` names none.
+ */
 export function pytestNamesChangedPath(command: string, changed: ChangedPaths): boolean {
   const tokens = command.trim().split(/\s+/);
   const at = tokens.indexOf("pytest");
   if (at === -1) return false;
+  // pytest loads a `conftest.py` whatever its arguments name.
+  if (changed.segments.has("conftest.py")) return true;
   for (let i = at + 1; i < tokens.length; i++) {
     const token = tokens[i] as string;
     if (isReportFlag(token)) continue;

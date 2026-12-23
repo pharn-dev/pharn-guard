@@ -244,12 +244,13 @@ and the tests cite them.
     block (`packages/core/src/signals/ti11PoetryToUv.ts`; `docs/LIMITS.md` names the conditions). It
     holds only for a workflow whose two copies are read, so a diff from the compare API never gets it.
     For that exception and for a respelling inside a `run:` block, TI11 compares the text of the two workflow copies beside
-    the command: the step outside its `run:`, its job outside the steps, and the top-level keys other than `name`,
+    the command: the step outside its `run:` (and any line that goes on with a one-line `run:`), its job outside the steps, and the top-level keys other than `name`,
     `run-name`, `on`, `permissions` and `concurrency`. Any difference keeps the block, and so does a pytest argument that
-    names a path the change touches. Both read the whole change, the files the merge base marks `linguist-vendored`
+    names a path the change touches or a changed `conftest.py`. Both read the whole change, the files the merge base marks `linguist-vendored`
     included. A respelling in any other one-line `run:` is not held to this.
     **Residual:** for those two, the other steps of the job and the actions they use, which can plant a program or set a
-    variable for the steps after them; a helper that an unchanged `conftest.py` loads through `pytest_plugins`, or a file
+    variable for the steps after them; other jobs' outputs, `on:` inputs, callers and the workflow name, which the
+    unchanged text can expand; a helper that an unchanged `conftest.py` loads through `pytest_plugins`, or a file
     that an unchanged config names; and for the move to uv the content of `uv.lock` and the packages the project
     installs, one that ships a `pytest` program included. Each has a twin an unchanged test command is open to. Also a
     package-manager setting from outside those lists (a config file elsewhere,

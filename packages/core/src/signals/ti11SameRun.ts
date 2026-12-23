@@ -296,7 +296,7 @@ function carriesReportFlags(added: readonly string[], removed: readonly string[]
  * Whether the pair is `poetry run pytest <args>` that became `uv run pytest <args>`, token for token. Only a space and a
  * tab separate tokens here, as in a shell, so a command with any other white space is not that pair.
  */
-function isPoetryToUvPytest(removed: string, added: string): boolean {
+export function isPoetryToUvPytest(removed: string, added: string): boolean {
   const from = removed.trim().split(/[ \t]+/);
   const to = added.trim().split(/[ \t]+/);
   if (from[0] !== "poetry" || to[0] !== "uv" || from.length !== to.length) return false;

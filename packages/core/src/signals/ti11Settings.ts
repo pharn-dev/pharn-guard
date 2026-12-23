@@ -7,7 +7,7 @@ import { indentOf, keyValueWhole } from "./yamlLines.js";
  * job's lines outside the steps, and the workflow's own `env:` and `defaults:`. TI11 compares it between the merge base
  * and HEAD for a respelling that would otherwise be excused in a `run:` block or in a move from Poetry to uv. The texts
  * are compared, not the diff's lines, so a setting that was there and now stands beside the test command (two job ids or
- * two step names swapped) counts as changed. Read as written: a changed comment or a reordered key counts too.
+ * two step names swapped) counts as changed. A line that goes on with a one-line `run:` is compared too. Read as written: a changed comment or a reordered key counts too.
  *
  * What is not here: the other steps of the job, which run before the test and can write an environment file or a path.
  */
@@ -42,7 +42,11 @@ function settingsOf(layout: WorkflowLayout, text: string): Settings {
     if (loc.kind === "step") {
       job = loc.job;
       const step = layout.jobs.get(loc.job)?.steps[loc.step];
-      if (step !== undefined && loc.key !== "run") push(steps, step, line);
+      if (step === undefined) continue;
+      // Under a one-line `run:` a deeper line is more of the command (YAML joins it), which the pair of commands does not
+      // hold; the lines of a block are the command itself, read there.
+      const goesOn = step.runLine !== null && step.runLine !== index + 1 && !line.trimStart().startsWith("#");
+      if (loc.key !== "run" || goesOn) push(steps, step, line);
     } else if (loc.kind === "job") {
       job = loc.job;
       push(jobs, job, line);

@@ -711,6 +711,25 @@ describe("TI11: the settings beside the test command are the same text, or the f
   const swapped = (base: string, head: string) =>
     ti11(run({ base: new Map([[CI, base]]), head: new Map([[CI, head]]), diff: smallestDiff(CI, base, head) }));
 
+  it("a command that goes on under a one-line run:", () => {
+    for (const more of ["- || true", "- ; true"]) {
+      const goesOn = (tree: Tree): Tree => {
+        const text = oneLine(tree).get(CI) as string;
+        return tree.set(CI, `${text.trimEnd()}\n          ${more}\n`);
+      };
+      for (const [name, make] of Object.entries(PAIRS)) {
+        const { base, head } = make();
+        const signals = ti11(run({ base, head: goesOn(head) }));
+        expect(signals, `${name}: ${more}`).toMatchObject([{ severity: "block", detail: CHANGED }]);
+      }
+      const { base, head } = PAIRS["the migration in a one-line run:"]?.() ?? migration();
+      expect(ti11(run({ base: goesOn(base), head: goesOn(head) })), "on both sides").toEqual([]);
+    }
+    const { base, head } = migration();
+    const noted = oneLine(head).get(CI) as string;
+    expect(ti11(run({ base, head: head.set(CI, `${noted}          # the suite\n`) })), "a comment").toEqual([]);
+  });
+
   it("two job ids swapped onto a job with a quiet default shell", () => {
     const text = (first: string, second: string, commands: readonly [string, string]) =>
       `on:\n  pull_request:\njobs:\n  ${first}:\n    defaults:\n      run:\n        shell: "true {0}"\n    steps:\n      - run: |\n          ${commands[0]}\n  ${second}:\n    steps:\n      - run: |\n          ${commands[1]}\n`;
@@ -818,13 +837,45 @@ describe("TI11: a file the merge base marks linguist-vendored is still a changed
   it("a conftest.py in a move from Poetry to uv, and beside a respelled block", () => {
     const { base, head } = migration();
     expect(ti11(run({ base, head, gitattributes }))).toEqual([]);
-    head.set("tests/conftest.py", "x = 1\n");
-    expect(ti11(run({ base, head, gitattributes }))).toHaveLength(1);
-
     const block = { base: workflowWith("pytest"), head: workflowWith("python -m pytest") };
     expect(ti11(run({ ...block, gitattributes }))).toEqual([]);
-    expect(ti11(run({ ...block, head: block.head.set("conftest.py", "x = 1\n"), gitattributes }))).toHaveLength(1);
+    for (const path of ["conftest.py", "tests/conftest.py"]) {
+      for (const marks of [gitattributes, ""]) {
+        const moved = new Map(head).set(path, "x = 1\n");
+        expect(ti11(run({ base, head: moved, gitattributes: marks })), `move, ${path}`).toHaveLength(1);
+        const respelled = new Map(block.head).set(path, "x = 1\n");
+        expect(ti11(run({ base: block.base, head: respelled, gitattributes: marks })), `block, ${path}`).toHaveLength(
+          1,
+        );
+      }
+    }
   });
+
+  const TOML_TOOL = "[build-system]\n";
+  /** Edits of the migration that must block whatever the merge base marks. */
+  const REFUSED: Record<string, () => Tree> = {
+    "[tool.uv]": () => edited(PY, TOML_TOOL, `[tool.uv]\nmanaged = false\n\n${TOML_TOOL}`),
+    "a script named pytest": () =>
+      edited(PY, "[dependency-groups]\n", 'pytest = "demo_parcels.ci:main"\n\n[dependency-groups]\n'),
+    "a shell": () => edited(CI, STEP, `${STEP}        shell: "true {0}"\n`),
+    BASH_ENV: () => edited(CI, STEP, `${STEP}        env:\n          BASH_ENV: ci/env.sh\n`),
+    "a uv.toml": () => migration().head.set("uv.toml", "offline = true\n"),
+  };
+  const MARKS = {
+    "every project file": "*.toml linguist-vendored\n*.lock linguist-vendored\n",
+    "the lock files": "*.lock linguist-vendored\n",
+  };
+  for (const [files, marks] of Object.entries(MARKS)) {
+    it(`a move from Poetry to uv with ${files} marked: excused when plain, refused as ever`, () => {
+      for (const form of [(tree: Tree) => tree, oneLine]) {
+        const base = form(migration().base);
+        expect(ti11(run({ base, head: form(migration().head), gitattributes: marks }))).toEqual([]);
+        for (const [name, make] of Object.entries(REFUSED)) {
+          expect(ti11(run({ base, head: form(make()), gitattributes: marks })), name).toHaveLength(1);
+        }
+      }
+    });
+  }
 
   it("a package-manager config beside a respelled block that runs a script", () => {
     const manifest = '{ "scripts": { "test": "vitest run" } }\n';

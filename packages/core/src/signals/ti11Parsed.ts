@@ -25,7 +25,7 @@ import { blockNumbers } from "./ti11InPlace.js";
 import { testKeysOfWhole } from "./ti11Keys.js";
 import { isNewJob, isNewStep } from "./ti11NewNodes.js";
 import type { InPlaceContext } from "./ti11SameRun.js";
-import { sameTestRun } from "./ti11SameRun.js";
+import { isPoetryToUvPytest, sameTestRun } from "./ti11SameRun.js";
 import { settingsComparer, type WorkflowCopy } from "./ti11Settings.js";
 import { type Pairing, pairLayouts } from "./ti11Steps.js";
 import { keyValue } from "./yamlLines.js";
@@ -387,7 +387,9 @@ export function judgeParsed(
     if (isBlock && !(context.blockLeftAlone() && alone())) return false;
     const held: InPlaceContext = {
       ...context,
-      ...(isBlock ? { scripts: context.blockScripts, pythonTouched: context.pythonTouchedAnywhere } : {}),
+      ...(isBlock ? { scripts: context.blockScripts } : {}),
+      // The move to uv is asked about over the whole change too, so marking its project files vendored skips no check.
+      ...(isBlock || isPoetryToUvPytest(from.text, to.text) ? { pythonTouched: context.pythonTouchedAnywhere } : {}),
       poetryToUv: () => alone() && context.poetryToUv(),
     };
     if (!sameTestRun(from.text, to.text, held)) return false;
