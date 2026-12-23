@@ -11,6 +11,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Changed
 
+- The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).
+
 ### Security
 
 ## [0.18.0] - 2026-12-23

@@ -2,7 +2,7 @@
 
 <img alt="Pharn Guard" src="./docs/assets/pharn-guard-logo.svg" width="110" />
 
-# Pharn Gate
+# Pharn Guard
 
 **A merge gate for agent-written pull requests.**
 
