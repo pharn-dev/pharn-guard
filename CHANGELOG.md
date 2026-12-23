@@ -16,6 +16,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 ### Changed
 
 - The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).
+- The example prompts for the agent skills name the tool pharn-guard, not pharn-gate (`docs/agent-skills.md`).
 
 ### Security
 
