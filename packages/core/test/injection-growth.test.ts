@@ -82,6 +82,29 @@ describe("the prompt-injection scan reads a line in linear time", { timeout: 300
     });
   }
 
+  // One letter over and over, in a code file: a single long word, as a minified file or a data blob has. The shapes above
+  // are parsed before the clock starts; here the parse of the diff is timed with the scan.
+  it("one letter repeated, parsed and scanned: 400,000 characters take under 8 times as long as 100,000", async () => {
+    let slowest = 0;
+    const timed = (size: number) => {
+      const text = addedFileDiff("a.js", [repeat("x", size)]);
+      const read = () => {
+        const start = threadCpuMs();
+        const diff = parseForInjection(text);
+        const { signals } = detectInjection(diff, settings);
+        slowest = Math.max(slowest, threadCpuMs() - start);
+        return [diff[0]?.addedText?.[0]?.text.length, signals.length];
+      };
+      expect(read()).toEqual([size, 0]);
+      return () => {
+        read();
+      };
+    };
+    const growth = await measureGrowth(timed(SMALL), timed(LARGE));
+    expect(slowest, "the slowest call finishes within 15 s of CPU time").toBeLessThan(15_000);
+    expect(growth.ratio, growth.detail).toBeLessThan(8);
+  });
+
   // Text an agent reads that the diff does not show: the link and the encoding judge compare hostile lines and many
   // entries with the tracked files. Each shape grows the lines or the entries, never both, to four times as many.
   const FILES = Array.from({ length: 5_000 }, (_, i) => `docs/${i}.md`);

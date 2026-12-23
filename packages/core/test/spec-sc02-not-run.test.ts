@@ -4,6 +4,7 @@ import { parseJunitXml } from "../src/junit/parse.js";
 import { parseJunitSources } from "../src/junit/results.js";
 import { todoTestIds } from "../src/spec/todo.js";
 import type { TestSources } from "../src/testSources.js";
+import { measureGrowth, threadCpuMs } from "./growth.js";
 import { fixture } from "./helpers.js";
 import { found, junitFile, junitText, policyOf, sc02, specCodes } from "./sc02.js";
 
@@ -193,25 +194,65 @@ describe("a `todo` test that its reporter writes like a pass", () => {
     expect((process.cpuUsage().user - started) / 1e6).toBeLessThan(15);
   });
 
-  it("reads nested todos with long names in bounded time", { timeout: 30_000 }, () => {
-    const outer = "x".repeat(80);
-    const files = Array.from({ length: 7 }, (_, n) => ({
+  const outer = "x".repeat(80);
+  const nested = (files: number, todos: number) =>
+    Array.from({ length: files }, (_, n) => ({
       path: `test/${n}.test.ts`,
       text: Array.from(
-        { length: 1500 },
+        { length: todos },
         (_, i) => `describe("${outer}${n}-${i}", () => { describe("${outer}", () => { test.todo("${outer}"); }); });`,
       ).join("\n"),
     }));
-    // A describe chain whose names are longer than an id together is not put together for every test under it.
-    const deep = { path: "test/deep.test.ts", text: "" };
-    deep.text = `${`describe("${"y".repeat(450)}", () => { `.repeat(200)}${'test.todo("t"); test("u", run);\n'.repeat(10_000)}${"});".repeat(200)}`;
-    const wanted = twice(`${outer}6-1499 ${outer} ${outer}`);
-    const [classname, name] = wanted.split("::");
-    const ids = Array.from({ length: 2499 }, (_, i) => `${"a.ts::".repeat(80)}${i}`);
-    const started = process.cpuUsage().user;
-    const found = todoTestIds([...ids, wanted], headOf([deep, ...files]));
-    expect([classname, [...found]]).toEqual([name, [wanted]]);
-    expect((process.cpuUsage().user - started) / 1e6).toBeLessThan(15);
+  /**
+   * `levels` nested describes whose names are longer than an id together, around `lines` todos and as many tests, and one
+   * todo, `kept`, outside them: it is found only when the file was read.
+   */
+  const deep = (levels: number, lines: number) => ({
+    path: "test/deep.test.ts",
+    text: `${`describe("${"y".repeat(450)}", () => { `.repeat(levels)}${'test.todo("t"); test("u", run);\n'.repeat(lines)}${"});".repeat(levels)}\ntest.todo("kept");`,
+  });
+
+  // The bound of these two is how this thread's CPU time grows. The timeouts measure nothing: they fail a run that ends
+  // far too late, and cannot stop one that never ends.
+  it("reads nested todos with long names in bounded time", { timeout: 300_000 }, async () => {
+    const read = (sources: TestSources, last: string, others: string[]) => {
+      const wanted = twice(`${last} ${outer} ${outer}`);
+      const [classname, name] = wanted.split("::");
+      const ids = [...others, wanted];
+      const found = todoTestIds(ids, sources);
+      expect([classname, [...found]]).toEqual([name, [wanted]]);
+      return () => todoTestIds(ids, sources);
+    };
+    const long = Array.from({ length: 2499 }, (_, i) => `${"a.ts::".repeat(80)}${i}`);
+    const full = headOf([deep(200, 10_000), ...nested(7, 1500)]);
+    const started = threadCpuMs();
+    read(full, `${outer}6-1499`, long);
+    // A ceiling far over the slowest correct run seen (17 s, on CI with coverage), for what only this size would show.
+    expect(threadCpuMs() - started, "the full-size read, in ms of CPU time").toBeLessThan(60_000);
+    // Four times the todos and four times the ids: near 4 is linear, near 16 is every id looked at for every todo. The ids
+    // are many and short: with a few hundred long ones, what each costs once hid a fast look at every id (6.6, under 8).
+    const short = (count: number) => Array.from({ length: count }, (_, i) => `a.ts::t${i}`);
+    const small = read(headOf(nested(1, 150)), `${outer}0-149`, short(10_000));
+    const large = read(headOf(nested(1, 600)), `${outer}0-599`, short(40_000));
+    const growth = await measureGrowth(small, large);
+    expect(growth.ratio, growth.detail).toBeLessThan(8);
+  });
+
+  it("does not put a describe chain longer than an id together for every test under it", {
+    timeout: 300_000,
+  }, async () => {
+    // `namesOf` drops a test whose names pass the length of an id, before anything joins them. Only the depth grows, so the
+    // time hardly does; with the chain put together for every test it takes three to four times as long, which a limit of
+    // 8 would let through. The small chain is 50 names of 450 characters because V8 hashes a string over 16,383 characters
+    // by its length alone: up to 36 names the slow code hashes every joined string in full, and takes longer than at 200.
+    const read = (levels: number) => {
+      const sources = headOf([deep(levels, 2500)]);
+      const ids = [twice("t"), twice("kept")];
+      expect([...todoTestIds(ids, sources)]).toEqual([twice("kept")]);
+      return () => todoTestIds(ids, sources);
+    };
+    const growth = await measureGrowth(read(50), read(200));
+    expect(growth.ratio, growth.detail).toBeLessThan(2.5);
   });
 
   it("needs the text at HEAD: a file that was not read, or a name it cannot know, gives nothing", () => {
