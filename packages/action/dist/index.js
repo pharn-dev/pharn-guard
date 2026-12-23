@@ -33551,7 +33551,7 @@ function sameTestRun(removed, added, context3) {
 
 // ../core/src/signals/ti11Arguments.ts
 function changedPaths(diff) {
-  const tree = { children: /* @__PURE__ */ new Map() };
+  const tree = { children: /* @__PURE__ */ new Map(), entry: false };
   const segments = /* @__PURE__ */ new Set();
   for (const file of diff) {
     for (const path of file.path === file.oldPath ? [file.path] : [file.path, file.oldPath]) {
@@ -33560,11 +33560,12 @@ function changedPaths(diff) {
         segments.add(segment);
         let next = node.children.get(segment);
         if (next === void 0) {
-          next = { children: /* @__PURE__ */ new Map() };
+          next = { children: /* @__PURE__ */ new Map(), entry: false };
           node.children.set(segment, next);
         }
         node = next;
       }
+      node.entry = true;
     }
   }
   return { tree, segments };
@@ -33579,8 +33580,13 @@ function isChanged(path, changed) {
   }
   if (segments.length === 0) return false;
   let node = changed.tree;
-  for (const segment of segments) node = node?.children.get(segment);
-  return node !== void 0;
+  for (const segment of segments) {
+    const next = node.children.get(segment);
+    if (next === void 0) return false;
+    if (next.entry) return true;
+    node = next;
+  }
+  return true;
 }
 function isChangedModule(module, changed) {
   const name = module.toLowerCase().split(".").pop().trim();
@@ -34271,6 +34277,7 @@ function inPlaceContexts(diff, sources, repoFiles = [], wholeDiff = diff) {
   let configTouched;
   let table;
   let python;
+  let configAnywhere;
   let pythonAnywhere;
   let migration;
   let changed;
@@ -34312,11 +34319,16 @@ function inPlaceContexts(diff, sources, repoFiles = [], wholeDiff = diff) {
     fileGate.set(path, allowed);
     return allowed;
   };
+  const scriptsOf2 = (file) => {
+    configTouched ??= touchesPackageManagerConfig(diff);
+    if (configTouched || !fileAllowed(file.path)) return null;
+    return rootTable();
+  };
   return (file) => ({
-    scripts: () => {
-      configTouched ??= touchesPackageManagerConfig(diff);
-      if (configTouched || !fileAllowed(file.path)) return null;
-      return rootTable();
+    scripts: () => scriptsOf2(file),
+    blockScripts: () => {
+      configAnywhere ??= touchesPackageManagerConfig(wholeDiff);
+      return configAnywhere ? null : scriptsOf2(file);
     },
     pythonTouched: () => {
       python ??= touchesPythonGate(diff);
@@ -56296,8 +56308,8 @@ var SENTENCES2 = {
 };
 
 // ../core/src/signals/ti11NewNodes.ts
-function commandsOf2(line) {
-  return chainParts(stripCommentWhole(line)).map((part) => part.trim().split(/\s+/).join(" ")).filter((part) => part !== "");
+function commandsOf2(text2) {
+  return text2.split("\n").flatMap((line) => chainParts(stripCommentWhole(line))).map((part) => part.trim().split(/\s+/).join(" ")).filter((part) => part !== "");
 }
 var actionOf = (value) => `uses:${scalarText(value).split("@")[0].trim().toLowerCase()}`;
 function workOf(step) {
@@ -56313,8 +56325,13 @@ function lostWork(parsed, unparsed) {
     for (const job of base?.jobs.values() ?? []) {
       for (const step of job.steps) {
         const partner = pairing?.headStepOf.get(step);
-        const kept = new Set(partner === void 0 ? [] : workOf(partner));
-        for (const work of workOf(step)) if (!kept.has(work)) lost.add(work);
+        const kept = /* @__PURE__ */ new Map();
+        for (const work of partner === void 0 ? [] : workOf(partner)) kept.set(work, (kept.get(work) ?? 0) + 1);
+        for (const work of workOf(step)) {
+          const left = kept.get(work) ?? 0;
+          if (left === 0) lost.add(work);
+          else kept.set(work, left - 1);
+        }
       }
     }
   }
@@ -56689,7 +56706,7 @@ function judgeParsed(workflow, pool, mode, context3) {
     if (isBlock && !(context3.blockLeftAlone() && alone())) return false;
     const held = {
       ...context3,
-      pythonTouched: isBlock ? context3.pythonTouchedAnywhere : context3.pythonTouched,
+      ...isBlock ? { scripts: context3.blockScripts, pythonTouched: context3.pythonTouchedAnywhere } : {},
       poetryToUv: () => alone() && context3.poetryToUv()
     };
     if (!sameTestRun(from.text, to.text, held)) return false;
