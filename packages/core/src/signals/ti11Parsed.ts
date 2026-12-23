@@ -387,7 +387,7 @@ export function judgeParsed(
     if (isBlock && !(context.blockLeftAlone() && alone())) return false;
     const held: InPlaceContext = {
       ...context,
-      pythonTouched: isBlock ? context.pythonTouchedAnywhere : context.pythonTouched,
+      ...(isBlock ? { scripts: context.blockScripts, pythonTouched: context.pythonTouchedAnywhere } : {}),
       poetryToUv: () => alone() && context.poetryToUv(),
     };
     if (!sameTestRun(from.text, to.text, held)) return false;

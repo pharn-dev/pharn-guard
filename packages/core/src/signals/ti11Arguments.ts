@@ -11,6 +11,8 @@ import { isReportFlag } from "./ti11SameRun.js";
 /** The changed paths as a tree of folded segments, so a lookup costs the length of what is looked up. */
 interface PathTree {
   children: Map<string, PathTree>;
+  /** A changed path ends here. */
+  entry: boolean;
 }
 
 export interface ChangedPaths {
@@ -20,7 +22,7 @@ export interface ChangedPaths {
 }
 
 export function changedPaths(diff: readonly DiffFile[]): ChangedPaths {
-  const tree: PathTree = { children: new Map() };
+  const tree: PathTree = { children: new Map(), entry: false };
   const segments = new Set<string>();
   for (const file of diff) {
     for (const path of file.path === file.oldPath ? [file.path] : [file.path, file.oldPath]) {
@@ -29,18 +31,19 @@ export function changedPaths(diff: readonly DiffFile[]): ChangedPaths {
         segments.add(segment);
         let next = node.children.get(segment);
         if (next === undefined) {
-          next = { children: new Map() };
+          next = { children: new Map(), entry: false };
           node.children.set(segment, next);
         }
         node = next;
       }
+      node.entry = true;
     }
   }
   return { tree, segments };
 }
 
 /**
- * Whether a path of the command is a changed file or holds one. The root itself (`.`) is what pytest reads with no path,
+ * Whether a path of the command is a changed file, holds one or leads through one. The root itself (`.`) is what pytest reads with no path,
  * so it names nothing; a path outside the repository or an absolute one cannot be compared and counts as changed.
  */
 function isChanged(path: string, changed: ChangedPaths): boolean {
@@ -52,9 +55,15 @@ function isChanged(path: string, changed: ChangedPaths): boolean {
     else if (segments.pop() === undefined) return true;
   }
   if (segments.length === 0) return false;
-  let node: PathTree | undefined = changed.tree;
-  for (const segment of segments) node = node?.children.get(segment);
-  return node !== undefined;
+  let node = changed.tree;
+  for (const segment of segments) {
+    const next = node.children.get(segment);
+    if (next === undefined) return false;
+    // A changed entry on the way is a symbolic link or a submodule, so what lies behind it changed.
+    if (next.entry) return true;
+    node = next;
+  }
+  return true;
 }
 
 /** Whether a plugin's module may be a changed file: its last name is a changed module or a directory of a changed path. */

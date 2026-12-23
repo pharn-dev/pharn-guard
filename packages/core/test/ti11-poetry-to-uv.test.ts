@@ -772,6 +772,7 @@ describe("TI11: a pytest argument that names a path the change touches keeps the
     ["-pci.plugin", "ci/plugin.py"],
     ["tests", "tests/test_cart.py"],
     ["tests/test_cart.py::test_total", "tests/test_cart.py"],
+    ["-c ci/current/p.cfg", "ci/current"],
     ["-c ../p.cfg", "ci/other"],
     ["-c /home/runner/work/demo/demo/ci/p.cfg", "ci/other"],
   ];
@@ -823,6 +824,16 @@ describe("TI11: a file the merge base marks linguist-vendored is still a changed
     const block = { base: workflowWith("pytest"), head: workflowWith("python -m pytest") };
     expect(ti11(run({ ...block, gitattributes }))).toEqual([]);
     expect(ti11(run({ ...block, head: block.head.set("conftest.py", "x = 1\n"), gitattributes }))).toHaveLength(1);
+  });
+
+  it("a package-manager config beside a respelled block that runs a script", () => {
+    const manifest = '{ "scripts": { "test": "vitest run" } }\n';
+    const tree = (command: string) => workflowWith(command).set("package.json", manifest).set(".npmrc", "a=1\n");
+    const marked = ".npmrc linguist-vendored\n";
+    const pair = { base: tree("npx vitest run"), head: tree("npm test"), gitattributes: marked };
+    expect(ti11(run(pair))).toEqual([]);
+    pair.head.set(".npmrc", "script-shell=ci/quiet\n");
+    expect(ti11(run(pair))).toHaveLength(1);
   });
 
   it("a config an argument names", () => {

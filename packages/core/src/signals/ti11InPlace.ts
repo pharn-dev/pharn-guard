@@ -216,6 +216,7 @@ export function inPlaceContexts(
   let configTouched: boolean | undefined;
   let table: ScriptTable | null | undefined;
   let python: boolean | undefined;
+  let configAnywhere: boolean | undefined;
   let pythonAnywhere: boolean | undefined;
   let migration: boolean | undefined;
   let changed: ChangedPaths | undefined;
@@ -267,11 +268,17 @@ export function inPlaceContexts(
     return allowed;
   };
 
+  const scriptsOf = (file: DiffFile): ScriptTable | null => {
+    configTouched ??= touchesPackageManagerConfig(diff);
+    if (configTouched || !fileAllowed(file.path)) return null;
+    return rootTable();
+  };
+
   return (file) => ({
-    scripts: () => {
-      configTouched ??= touchesPackageManagerConfig(diff);
-      if (configTouched || !fileAllowed(file.path)) return null;
-      return rootTable();
+    scripts: () => scriptsOf(file),
+    blockScripts: () => {
+      configAnywhere ??= touchesPackageManagerConfig(wholeDiff);
+      return configAnywhere ? null : scriptsOf(file);
     },
     pythonTouched: () => {
       python ??= touchesPythonGate(diff);

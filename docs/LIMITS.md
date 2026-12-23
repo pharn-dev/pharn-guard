@@ -421,7 +421,7 @@ close). The rest of this list says what each reading misses, and says which read
     key), and the workflow's top-level keys other than `name`, `run-name`, `on`, `permissions` and `concurrency` (`env:`,
     `defaults:`). The text is compared as written, so a changed comment there blocks too, and so does a setting that was
     in the workflow before and stands beside the test command now (two step names or two job ids swapped). It also stays
-    when an argument after `pytest` names a file the change touches or a directory that holds one (`-c ci/p.cfg`,
+    when an argument after `pytest` names a file the change touches, a directory that holds one or a path behind a changed symbolic link (`-c ci/p.cfg`,
     `@ci/args`, `--rootdir=ci`, `--confcutdir=ci`, `-p ci.plugin`, `tests`), an absolute path or one outside the
     repository. For a block it stays, too, when the change adds or removes a `shell:` line or adds a `UV_` setting, a
     `PYTEST_ADDOPTS` or a `working-directory` anywhere in the workflow, or touches a path with a segment `pytest`. These

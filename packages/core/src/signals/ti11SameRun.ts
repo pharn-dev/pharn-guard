@@ -89,6 +89,8 @@ export interface InPlaceContext {
   blockLeftAlone(): boolean;
   /** `pythonTouched()` over the whole change, vendored files included: what a `run:` block is held to. */
   pythonTouchedAnywhere(): boolean;
+  /** `scripts()` with the package-manager config read over the whole change too: what a `run:` block is held to. */
+  blockScripts(): ScriptTable | null;
   /** Whether an argument of a pytest command names a path of the whole change (`ti11Arguments.ts`). */
   namesChangedPath(command: string): boolean;
   /**
