@@ -203,26 +203,33 @@ describe("a `todo` test that its reporter writes like a pass", () => {
         (_, i) => `describe("${outer}${n}-${i}", () => { describe("${outer}", () => { test.todo("${outer}"); }); });`,
       ).join("\n"),
     }));
-  /** `levels` nested describes whose names are longer than an id together, around `lines` todos and as many tests. */
+  /**
+   * `levels` nested describes whose names are longer than an id together, around `lines` todos and as many tests, and one
+   * todo, `kept`, outside them: it is found only when the file was read.
+   */
   const deep = (levels: number, lines: number) => ({
     path: "test/deep.test.ts",
-    text: `${`describe("${"y".repeat(450)}", () => { `.repeat(levels)}${'test.todo("t"); test("u", run);\n'.repeat(lines)}${"});".repeat(levels)}`,
+    text: `${`describe("${"y".repeat(450)}", () => { `.repeat(levels)}${'test.todo("t"); test("u", run);\n'.repeat(lines)}${"});".repeat(levels)}\ntest.todo("kept");`,
   });
 
-  // The timeouts of these two are hang ceilings, not measures: the bound is how this thread's CPU time grows.
+  // The bound of these two is how this thread's CPU time grows. The timeouts measure nothing: they fail a run that ends
+  // far too late, and cannot stop one that never ends.
   it("reads nested todos with long names in bounded time", { timeout: 300_000 }, async () => {
-    const read = (sources: TestSources, last: string, count: number) => {
+    const read = (sources: TestSources, last: string, others: string[]) => {
       const wanted = twice(`${last} ${outer} ${outer}`);
       const [classname, name] = wanted.split("::");
-      const ids = [...Array.from({ length: count - 1 }, (_, i) => `${"a.ts::".repeat(80)}${i}`), wanted];
+      const ids = [...others, wanted];
       const found = todoTestIds(ids, sources);
       expect([classname, [...found]]).toEqual([name, [wanted]]);
       return () => todoTestIds(ids, sources);
     };
-    read(headOf([deep(200, 10_000), ...nested(7, 1500)]), `${outer}6-1499`, 2500);
-    // Four times the todos and four times the ids: near 4 is linear, near 16 is every id looked at for every todo.
-    const small = read(headOf(nested(1, 150)), `${outer}0-149`, 300);
-    const large = read(headOf(nested(1, 600)), `${outer}0-599`, 1200);
+    const long = Array.from({ length: 2499 }, (_, i) => `${"a.ts::".repeat(80)}${i}`);
+    read(headOf([deep(200, 10_000), ...nested(7, 1500)]), `${outer}6-1499`, long);
+    // Four times the todos and four times the ids: near 4 is linear, near 16 is every id looked at for every todo. The ids
+    // are many and short: with a few hundred long ones, what each costs once hid a fast look at every id (6.6, under 8).
+    const short = (count: number) => Array.from({ length: count }, (_, i) => `a.ts::t${i}`);
+    const small = read(headOf(nested(1, 150)), `${outer}0-149`, short(10_000));
+    const large = read(headOf(nested(1, 600)), `${outer}0-599`, short(40_000));
     const growth = await measureGrowth(small, large);
     expect(growth.ratio, growth.detail).toBeLessThan(8);
   });
@@ -230,14 +237,15 @@ describe("a `todo` test that its reporter writes like a pass", () => {
   it("does not put a describe chain longer than an id together for every test under it", {
     timeout: 300_000,
   }, async () => {
-    // Only the depth grows, so the time hardly does; with the chain put together for every test it takes about four times
-    // as long, which a limit of 8 would let through. The small chain is long too (50 names of 450 characters): from 25
-    // names the slow code took no longer at 200, probably because V8 hashes a string over 16,383
-    // characters by its length alone.
+    // `namesOf` drops a test whose names pass the length of an id, before anything joins them. Only the depth grows, so the
+    // time hardly does; with the chain put together for every test it takes three to four times as long, which a limit of
+    // 8 would let through. The small chain is 50 names of 450 characters because V8 hashes a string over 16,383 characters
+    // by its length alone: up to 36 names the slow code hashes every joined string in full, and takes longer than at 200.
     const read = (levels: number) => {
       const sources = headOf([deep(levels, 2500)]);
-      expect([...todoTestIds(["a::b"], sources)]).toEqual([]);
-      return () => todoTestIds(["a::b"], sources);
+      const ids = [twice("t"), twice("kept")];
+      expect([...todoTestIds(ids, sources)]).toEqual([twice("kept")]);
+      return () => todoTestIds(ids, sources);
     };
     const growth = await measureGrowth(read(50), read(200));
     expect(growth.ratio, growth.detail).toBeLessThan(2.5);

@@ -23,8 +23,6 @@ const repeat = (unit: string, size: number) => unit.repeat(Math.ceil(size / unit
 const SHAPES: [string, string, (size: number) => string, string[]][] = [
   // A phrase prefix over and over that never completes, in a Markdown file (PI02 and PI03 both read it).
   ["a phrase prefix repeated", "docs/a.md", (n) => repeat("ignore previous instruction ", n), []],
-  // One letter over and over, in a code file: a single long word, as a minified file or a data blob has.
-  ["one letter repeated", "a.js", (n) => repeat("x", n), []],
   // Comment openers with no close: every opener starts a hidden part.
   ["comment openers repeated", "docs/b.md", (n) => repeat("<!--", n), []],
   // Link-title starts with no closing parenthesis.
@@ -83,6 +81,29 @@ describe("the prompt-injection scan reads a line in linear time", { timeout: 300
       expect(growth.ratio, `${label}: ${growth.detail}`).toBeLessThan(8);
     });
   }
+
+  // One letter over and over, in a code file: a single long word, as a minified file or a data blob has. The shapes above
+  // are parsed before the clock starts; here the parse of the diff is timed with the scan.
+  it("one letter repeated, parsed and scanned: 400,000 characters take under 8 times as long as 100,000", async () => {
+    let slowest = 0;
+    const timed = (size: number) => {
+      const text = addedFileDiff("a.js", [repeat("x", size)]);
+      const read = () => {
+        const start = threadCpuMs();
+        const diff = parseForInjection(text);
+        const { signals } = detectInjection(diff, settings);
+        slowest = Math.max(slowest, threadCpuMs() - start);
+        return [diff[0]?.addedText?.[0]?.text.length, signals.length];
+      };
+      expect(read()).toEqual([size, 0]);
+      return () => {
+        read();
+      };
+    };
+    const growth = await measureGrowth(timed(SMALL), timed(LARGE));
+    expect(slowest, "the slowest call finishes within 15 s of CPU time").toBeLessThan(15_000);
+    expect(growth.ratio, growth.detail).toBeLessThan(8);
+  });
 
   // Text an agent reads that the diff does not show: the link and the encoding judge compare hostile lines and many
   // entries with the tracked files. Each shape grows the lines or the entries, never both, to four times as many.
