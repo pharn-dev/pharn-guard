@@ -10,7 +10,13 @@ import {
   tokenSetMemo,
 } from "./bodyTokens.js";
 import { fullNameWords } from "./nameWords.js";
-import { answersWithEnoughRows, eachReplacements, holdsBody, renameInPlace } from "./sameGroupRules.js";
+import {
+  answersWithEnoughRows,
+  eachReplacements,
+  holdsBody,
+  renameInPlace,
+  renamesWithNewExpected,
+} from "./sameGroupRules.js";
 import { stemRenameOf, stemRenames } from "./stemRename.js";
 import { fullTestName } from "./testName.js";
 import type { TouchedTests } from "./testPairs.js";
@@ -59,7 +65,10 @@ export interface MovedFiles {
 export interface TestMatch {
   /** Candidates no rule cleared, in base-path then base-line order. */
   unmatched: MatchCandidate[];
-  /** The name pairs, the same-file body pairs and the renames in place. A cross-file match is listed in `moved`, not here. */
+  /**
+   * The name pairs, the same-file body pairs, the renames in place, the renamed stems and the renames with new expected
+   * values. A cross-file match is listed in `moved`, not here.
+   */
   pairs: MatchedPair[];
   /** The cross-file matches: a base test and the new-at-head test of another file that cleared it. */
   moved: MatchedPair[];
@@ -337,7 +346,11 @@ function matchDeletedFiles(
  *    body holds at least 4/5 of the candidate's distinct body tokens and every assertion chain the candidate held.
  *    That also only clears the candidate (`moved`).
  * 6. The moved-file rule, with the indexed tests of the deleted files, on its own pool of new tests with an assertion:
- *    see `matchDeletedFiles`. Its result is `movedFiles`; it never changes the other lists.
+ *    see `matchDeletedFiles`. Its result is `movedFiles`; of the other rules only R5 reads it.
+ * 7. R5, renamed with new expected values, over what is left of each JS/TS file, per group: a candidate and an unused
+ *    new-at-head test are a pair when the new body starts with the whole old body, the literals of its expected values
+ *    aside, and nothing else fits either of them (`renamesWithNewExpected`). A new test the moved-file rule took is not
+ *    offered. It runs last, so it changes no answer an earlier rule gave: `unmatched` can only shrink.
  *
  * Every rule needs the test's code to survive: a name alone (the part a change controls most easily) never clears or
  * softens a candidate here.
@@ -349,6 +362,8 @@ export function matchTests(touched: Pick<TouchedTests, "pairs" | "added">, delet
   const replaced: MatchedPair[] = [];
   const fresh: NewHead[] = [];
   const left: Candidate[] = [];
+  /** The new-at-head tests of each compared file, by its index: what R5 looks through. */
+  const newByFile = new Map<number, { headPath: string; entries: NewHead[] }>();
   const tokensOf = tokenSetMemo();
 
   const files = [...touched.pairs].sort(
@@ -397,6 +412,7 @@ export function matchTests(touched: Pick<TouchedTests, "pairs" | "added">, delet
       used: false,
     }));
     for (const entry of entries) fresh.push(entry);
+    newByFile.set(index, { headPath: file.headPath, entries });
 
     // Phase 1: the first unused new test of the same file, in head order, with the same body or a similar one.
     const byHash = new Map<string, number[]>();
@@ -589,10 +605,34 @@ export function matchTests(touched: Pick<TouchedTests, "pairs" | "added">, delet
       ? { moved: new Set(), compared: new Set(), pairs: [] }
       : matchDeletedFiles(touched, deleted, tokensOf);
 
+  // R5: a JS/TS test renamed with new expected values, over what is left. A new test that stands for a test of a deleted
+  // file is not offered: under its old name it would not be in that pool, so the rename would clear two tests with one.
+  const answered = new Set<TestBlock>();
+  const taken = new Set(movedFiles.pairs.map((pair) => pair.head));
+  const leftByFile = new Map<number, Candidate[]>();
+  for (const candidate of afterSimilarity) push(leftByFile, candidate.fileIndex, candidate);
+  for (const [index, candidates] of leftByFile) {
+    const file = newByFile.get(index);
+    if (file === undefined || sourceLanguage(file.headPath) === "py") continue;
+    for (const answer of renamesWithNewExpected(
+      candidates.map((candidate) => candidate.block),
+      file.entries.filter((entry) => !taken.has(entry.block)),
+      tokensOf,
+    )) {
+      answer.fresh.used = true;
+      answered.add(answer.candidate);
+      pairs.push({
+        basePath: (candidates[0] as Candidate).path,
+        headPath: file.headPath,
+        base: answer.candidate,
+        head: answer.fresh.block,
+      });
+    }
+  }
+
   // No rule clears a test by its name alone: what is left is reported, whatever new tests its group gained.
-  const unmatched: MatchCandidate[] = afterSimilarity.map((candidate) => ({
-    path: candidate.path,
-    block: candidate.block,
-  }));
+  const unmatched: MatchCandidate[] = afterSimilarity
+    .filter((candidate) => !answered.has(candidate.block))
+    .map((candidate) => ({ path: candidate.path, block: candidate.block }));
   return { unmatched, pairs, moved, replaced, movedFiles };
 }

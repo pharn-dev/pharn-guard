@@ -346,6 +346,9 @@ function afterFirstComma(tokens: readonly Token[], open: number, close: number):
   return -1;
 }
 
+/** The key that stands for expected values written as literals; no token has it, since each key starts with a kind. */
+const EXPECTED_VALUE = "\u0000expected";
+
 /** One stretch of tokens that holds expected values, and the assertion it belongs to. */
 interface Region {
   start: number;
@@ -431,6 +434,63 @@ function regionsOf(tokens: readonly Token[], language: "js" | "py"): Region[] {
     }
   }
   return regions;
+}
+
+/** The chai matchers whose names production code uses for its own methods (`a.equals("b")`). */
+const CHAI_EQUAL: ReadonlySet<string> = new Set(["equal", "equals", "eql"]);
+
+/**
+ * Whether the tokens from `start` to `end` are expected values written out as literals: at least one string, number,
+ * regular expression or keyword literal, and besides those only the brackets, commas, colons and signs of array and
+ * object literals and the names before a colon. Two values with nothing between them are not one (`{ a: 1 } / f() / 2`,
+ * whose middle reads as a regular expression), and neither is anything with a call, a name or a spread.
+ */
+function writtenAsLiterals(tokens: readonly Token[], start: number, end: number): boolean {
+  let literals = 0;
+  let afterValue = false;
+  for (let i = start; i < end; i++) {
+    const { kind, text } = tokens[i] as Token;
+    if (kind === "punct" && (text === "," || text === ":")) afterValue = false;
+    else if (kind === "punct" && (text === "]" || text === "}")) afterValue = true;
+    else if (afterValue) return false;
+    else if (kind === "lit") {
+      literals++;
+      afterValue = true;
+    } else if (kind === "word") {
+      const next = tokens[i + 1];
+      if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return false;
+      afterValue = true;
+    } else if (kind !== "punct" || (text !== "[" && text !== "{" && text !== "-")) return false;
+  }
+  return literals > 0;
+}
+
+/**
+ * The tokens of a JavaScript or TypeScript body as `kind:value` keys, each stretch of expected values written as
+ * literals (`writtenAsLiterals`) as the one key `EXPECTED_VALUE`. A stretch that is anything else (`{}`, a name, a
+ * call, no argument at all) keeps its tokens, and so do the arguments of chai's `equal`, `equals` and `eql`. The test
+ * match reads this too (`renamesWithNewExpected`), so an edit to the matcher lists above also changes what TI02 clears.
+ * Compare the arrays key by key, never joined: a string literal can hold any separator.
+ */
+export function jsBodyWithoutExpected(body: string): string[] {
+  const tokens = lexJs(body);
+  const keys: string[] = [];
+  let at = 0;
+  const keepUntil = (end: number) => {
+    for (; at < end; at++) {
+      const token = tokens[at] as Token;
+      keys.push(`${token.kind}:${token.value}`);
+    }
+  };
+  for (const { start, end, matcher } of regionsOf(tokens, "js")) {
+    // A region inside one already taken, or one that is not literals, keeps its tokens as they are read.
+    if (start < at || CHAI_EQUAL.has(matcher) || !writtenAsLiterals(tokens, start, end)) continue;
+    keepUntil(start);
+    keys.push(EXPECTED_VALUE);
+    at = end;
+  }
+  keepUntil(tokens.length);
+  return keys;
 }
 
 /** A body with the literals of its expected values taken out: the rest as keys, and the literals with their matcher. */

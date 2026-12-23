@@ -1,7 +1,15 @@
-import type { TestBlock } from "../testIndex/types.js";
-import { containsAtLeast, FOUR_FIFTHS, HALF, jaccardAtLeast, THREE_QUARTERS } from "./bodyTokens.js";
+import { MAX_TEST_BODY_CHARS, type TestBlock } from "../testIndex/types.js";
+import {
+  containsAtLeast,
+  FOUR_FIFTHS,
+  HALF,
+  jaccardAtLeast,
+  MAX_SIMILARITY_PROBES,
+  THREE_QUARTERS,
+} from "./bodyTokens.js";
 import { groupKey } from "./nameWords.js";
 import { assertionChains, holdsEveryChain, sharesAny, testSubjects } from "./testSubjects.js";
+import { jsBodyWithoutExpected } from "./ti07.js";
 
 /** A test that is new at head, as the same-group rules see it. */
 export interface FreshTest {
@@ -150,4 +158,86 @@ interface Shape<F> {
   entry: F;
   subjects: ReadonlySet<string>;
   chains: ReadonlySet<string>;
+}
+
+/** The words that go on with the statement before them, so code that starts with one is not a statement of its own. */
+const GOES_ON: ReadonlySet<string> = new Set(
+  ["in", "instanceof", "as", "satisfies", "catch", "finally", "else"].map((word) => `word:${word}`),
+);
+
+/**
+ * Whether the keys `after` start with every key of `before`, and what follows is code of its own: `before` ends with
+ * `;`, or the next key is `;` or a word that does not go on with the statement before it.
+ */
+function startsWithWhole(before: readonly string[], after: readonly string[]): boolean {
+  if (before.length === 0 || before.length > after.length) return false;
+  for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) return false;
+  const next = after[before.length];
+  if (next === undefined || before[before.length - 1] === "punct:;" || next === "punct:;") return true;
+  return next.startsWith("word:") && !GOES_ON.has(next);
+}
+
+/** Whether nothing the test index reads can keep a head test from running where its base test ran. */
+const declaredAlike = (before: TestBlock, after: TestBlock): boolean =>
+  before.modifiers.join() === after.modifiers.join() &&
+  after.guarded === undefined &&
+  after.emptyTable === undefined &&
+  after.filteredLoops === undefined &&
+  after.removedAt === undefined;
+
+/**
+ * R5, renamed with new expected values (JavaScript and TypeScript only; the caller leaves Python files out). Per group:
+ * a candidate and an unused new-at-head test answer each other when both names are static, the candidate has an
+ * assertion, the two are declared alike (`declaredAlike`), neither body reaches the cap, the new body starts with the
+ * whole old body token for token, the literals of its expected values aside (`jsBodyWithoutExpected`,
+ * `startsWithWhole`), and the two pass the body evidence of R1. It is one to one: a candidate that two new tests fit, or
+ * a new test that two candidates fit, has no answer. A group with more than 256 unused new tests is skipped.
+ *
+ * What a pull request gains by it: nothing. The old setup, calls, asserted values and matchers are all still there, in
+ * order, and what may differ (an expected literal, code after the old body) is what a test that keeps its name may
+ * change too. The answers become pairs, so TI03, TI05, TI06 and TI07 judge them as they judge that test.
+ *
+ * Every comparison stops at the first key that differs, so a candidate costs at most 256 times its own length.
+ */
+export function renamesWithNewExpected<F extends FreshTest>(
+  candidates: readonly TestBlock[],
+  fresh: readonly F[],
+  tokensOf: TokensOf,
+): Array<Answer<F>> {
+  const readable = (block: TestBlock) => !block.nameDynamic && block.body.length < MAX_TEST_BODY_CHARS;
+  const unusedByGroup = groupItems(
+    fresh.filter((entry) => !entry.used),
+    (entry) => groupKey(entry.block),
+  );
+  const keys = new Map<TestBlock, string[]>();
+  const keysOf = (block: TestBlock): string[] => {
+    let found = keys.get(block);
+    if (found === undefined) {
+      found = jsBodyWithoutExpected(block.body);
+      keys.set(block, found);
+    }
+    return found;
+  };
+  const fits = (before: TestBlock, after: TestBlock): boolean =>
+    readable(after) &&
+    declaredAlike(before, after) &&
+    startsWithWhole(keysOf(before), keysOf(after)) &&
+    jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) &&
+    containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+
+  const answers: Array<Answer<F>> = [];
+  for (const [key, group] of groupItems(candidates, groupKey)) {
+    const unused = unusedByGroup.get(key);
+    if (unused === undefined || unused.length > MAX_SIMILARITY_PROBES) continue;
+    const found: Array<Answer<F>> = [];
+    const claims = new Map<F, number>();
+    for (const candidate of group) {
+      if (candidate.assertionCount < 1 || !readable(candidate)) continue;
+      const fitting = unused.filter((entry) => fits(candidate, entry.block));
+      for (const entry of fitting) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+      if (fitting.length === 1) found.push({ candidate, fresh: fitting[0] as F });
+    }
+    answers.push(...found.filter((answer) => claims.get(answer.fresh) === 1));
+  }
+  return answers;
 }
