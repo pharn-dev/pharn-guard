@@ -58,7 +58,7 @@ export interface Report {
    */
   swapCheck?: SwapCheck;
   /**
-   * The task contract the pull request was read for (since the release after 0.17.0); present only when the Action's
+   * The task contract the pull request was read for (since 0.18.0); present only when the Action's
    * `spec` input, the org policy (`spec.signals` or rule P16) or the CLI's `--task-contract` asked for one. Of the
    * contract it holds the task id, counts, and the criterion and test ids of its findings.
    */
