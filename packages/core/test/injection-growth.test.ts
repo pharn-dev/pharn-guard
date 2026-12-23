@@ -23,6 +23,8 @@ const repeat = (unit: string, size: number) => unit.repeat(Math.ceil(size / unit
 const SHAPES: [string, string, (size: number) => string, string[]][] = [
   // A phrase prefix over and over that never completes, in a Markdown file (PI02 and PI03 both read it).
   ["a phrase prefix repeated", "docs/a.md", (n) => repeat("ignore previous instruction ", n), []],
+  // One letter over and over, in a code file: a single long word, as a minified file or a data blob has.
+  ["one letter repeated", "a.js", (n) => repeat("x", n), []],
   // Comment openers with no close: every opener starts a hidden part.
   ["comment openers repeated", "docs/b.md", (n) => repeat("<!--", n), []],
   // Link-title starts with no closing parenthesis.

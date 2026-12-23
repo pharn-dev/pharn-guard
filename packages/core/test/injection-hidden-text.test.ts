@@ -556,7 +556,9 @@ describe("a .gitattributes encoding", () => {
     expect(unscanned(run({ text }, app({ exempt: [".gitattributes"] })))).toHaveLength(1);
   });
 
-  it("is read whatever the size of the other files before it", () => {
+  // Over 8,000,000 characters to scan: 2 to 5 s with coverage on a CI runner, which went past the default 5 s. The timeout
+  // is a hang ceiling, not a measure; injection-growth.test.ts holds how the time of the scan grows.
+  it("is read whatever the size of the other files before it", { timeout: 60_000 }, () => {
     const big = addedFileDiff("a.js", ["x".repeat(MAX_ADDED_TEXT_CHARS + 1)]);
     const report = run({ text: big + addedFileDiff("z/.gitattributes", ["*.sh text"]) });
     expect(injectionCodes(report)).toEqual(["INJECTION_TEXT_TRUNCATED"]);
