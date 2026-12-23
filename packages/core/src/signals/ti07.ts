@@ -436,41 +436,77 @@ function regionsOf(tokens: readonly Token[], language: "js" | "py"): Region[] {
   return regions;
 }
 
-/** The chai matchers whose names production code uses for its own methods (`a.equals("b")`). */
-const CHAI_EQUAL: ReadonlySet<string> = new Set(["equal", "equals", "eql"]);
+/**
+ * The matchers whose arguments the test match reads as written: chai's `equal`, `equals` and `eql`, whose names
+ * production code uses for its own methods (`a.equals("b")`), and the ones whose first argument says which property or
+ * which call is asserted on.
+ */
+const READ_AS_WRITTEN: ReadonlySet<string> = new Set([
+  "equal",
+  "equals",
+  "eql",
+  "toHaveProperty",
+  "toHaveBeenNthCalledWith",
+  "toHaveNthReturnedWith",
+]);
+
+/** Whether a literal can state an expected value: not `undefined`, a blank string or a regular expression. */
+function statesValue(literal: Token): boolean {
+  if (literal.value === "k:undefined" || literal.value.startsWith("r:")) return false;
+  // A backslash before a line break is no character of the string.
+  return (
+    !literal.value.startsWith("s:") ||
+    literal.value
+      .slice(2)
+      .replace(/\\[\r\n\u2028\u2029]+/g, "")
+      .trim() !== ""
+  );
+}
 
 /**
- * Whether the tokens from `start` to `end` are expected values written out as literals: at least one string, number,
- * regular expression or keyword literal, and besides those only the brackets, commas, colons and signs of array and
- * object literals and the names before a colon. Two values with nothing between them are not one (`{ a: 1 } / f() / 2`,
- * whose middle reads as a regular expression), and neither is anything with a call, a name or a spread.
+ * How many arguments the tokens from `start` to `end` are, when they are expected values written out as literals, else
+ * 0. They hold at least one string, number or keyword literal, and besides those only the brackets, commas, colons and
+ * signs of array and object literals and the names before a colon. A literal that checks next to nothing makes the
+ * whole stretch not one (`statesValue`): `undefined`, a blank string, and any regular expression, since what one
+ * matches is not read. Neither is a stretch with a call, a name, a spread or an operator between two values (`9 - 4`).
  */
-function writtenAsLiterals(tokens: readonly Token[], start: number, end: number): boolean {
+function literalArguments(tokens: readonly Token[], start: number, end: number): number {
   let literals = 0;
   let afterValue = false;
+  let depth = 0;
+  let commas = 0;
   for (let i = start; i < end; i++) {
-    const { kind, text } = tokens[i] as Token;
-    if (kind === "punct" && (text === "," || text === ":")) afterValue = false;
-    else if (kind === "punct" && (text === "]" || text === "}")) afterValue = true;
-    else if (afterValue) return false;
+    const token = tokens[i] as Token;
+    const { kind, text } = token;
+    if (kind === "punct" && (text === "," || text === ":")) {
+      afterValue = false;
+      // A trailing comma adds no argument.
+      if (text === "," && depth === 0 && i + 1 < end) commas++;
+    } else if (kind === "punct" && (text === "]" || text === "}")) {
+      depth--;
+      afterValue = true;
+    } else if (afterValue) return 0;
     else if (kind === "lit") {
+      if (!statesValue(token)) return 0;
       literals++;
       afterValue = true;
     } else if (kind === "word") {
       const next = tokens[i + 1];
-      if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return false;
+      if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return 0;
       afterValue = true;
-    } else if (kind !== "punct" || (text !== "[" && text !== "{" && text !== "-")) return false;
+    } else if (kind === "punct" && (text === "[" || text === "{")) depth++;
+    else if (kind !== "punct" || text !== "-") return 0;
   }
-  return literals > 0;
+  return literals > 0 ? commas + 1 : 0;
 }
 
 /**
  * The tokens of a JavaScript or TypeScript body as `kind:value` keys, each stretch of expected values written as
- * literals (`writtenAsLiterals`) as the one key `EXPECTED_VALUE`. A stretch that is anything else (`{}`, a name, a
- * call, no argument at all) keeps its tokens, and so do the arguments of chai's `equal`, `equals` and `eql`. The test
- * match reads this too (`renamesWithNewExpected`), so an edit to the matcher lists above also changes what TI02 clears.
- * Compare the arrays key by key, never joined: a string literal can hold any separator.
+ * literals (`literalArguments`) as one key, `EXPECTED_VALUE` and its number of arguments, so an assertion that lost one
+ * differs. A stretch that is anything else (`{}`, `undefined`, a name, a call, no argument at all) keeps its tokens,
+ * and so do the arguments of the matchers in `READ_AS_WRITTEN`. The test match reads this too
+ * (`renamesWithNewExpected`), so an edit to the matcher lists above also changes what TI02 clears. Compare the arrays
+ * key by key, never joined: a string literal can hold any separator.
  */
 export function jsBodyWithoutExpected(body: string): string[] {
   const tokens = lexJs(body);
@@ -484,9 +520,11 @@ export function jsBodyWithoutExpected(body: string): string[] {
   };
   for (const { start, end, matcher } of regionsOf(tokens, "js")) {
     // A region inside one already taken, or one that is not literals, keeps its tokens as they are read.
-    if (start < at || CHAI_EQUAL.has(matcher) || !writtenAsLiterals(tokens, start, end)) continue;
+    if (start < at || READ_AS_WRITTEN.has(matcher)) continue;
+    const count = literalArguments(tokens, start, end);
+    if (count === 0) continue;
     keepUntil(start);
-    keys.push(EXPECTED_VALUE);
+    keys.push(`${EXPECTED_VALUE}:${count}`);
     at = end;
   }
   keepUntil(tokens.length);

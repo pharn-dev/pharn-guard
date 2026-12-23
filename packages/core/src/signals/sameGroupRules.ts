@@ -7,6 +7,7 @@ import {
   MAX_SIMILARITY_PROBES,
   THREE_QUARTERS,
 } from "./bodyTokens.js";
+import { innermostGroup, nestGroups } from "./groupNesting.js";
 import { groupKey } from "./nameWords.js";
 import { assertionChains, holdsEveryChain, sharesAny, testSubjects } from "./testSubjects.js";
 import { jsBodyWithoutExpected } from "./ti07.js";
@@ -177,25 +178,62 @@ function startsWithWhole(before: readonly string[], after: readonly string[]): b
   return next.startsWith("word:") && !GOES_ON.has(next);
 }
 
-/** Whether nothing the test index reads can keep a head test from running where its base test ran. */
-const declaredAlike = (before: TestBlock, after: TestBlock): boolean =>
-  before.modifiers.join() === after.modifiers.join() &&
-  after.guarded === undefined &&
-  after.emptyTable === undefined &&
-  after.filteredLoops === undefined &&
-  after.removedAt === undefined;
+/**
+ * How a test is declared, itself and by every `describe` around it, or null when it may not run or that cannot be told.
+ * Two tests are declared alike when neither is null and the two are equal.
+ */
+export type DeclaredAs = (block: TestBlock) => string | null;
+
+/** What a block's own declaration adds: its modifiers, or null when something may keep the block from running. */
+function ownDeclaration(block: TestBlock): string | null {
+  const { modifiers } = block;
+  // The index records that a block is skipped on a condition, not which condition, so two of them cannot be compared.
+  if (modifiers.includes("skipIf") || modifiers.includes("runIf")) return null;
+  if (block.guarded !== undefined || block.emptyTable !== undefined) return null;
+  if (block.filteredLoops !== undefined || block.removedAt !== undefined) return null;
+  return modifiers.join();
+}
+
+/**
+ * The `DeclaredAs` of one side of a file, from its `describe` blocks: the modifiers of each block around the test,
+ * outermost first, then its own. It is null when the index records an `if`, a `while`, a function nothing calls, an
+ * empty or filtered table or loop, or a `skipIf` or `runIf` on the test or on any of those blocks, and when fewer
+ * blocks are given than the test's path names. A form the index does not record (`cond && describe(…)`, a `switch`)
+ * is not seen (docs/LIMITS.md, "What TI02 misses").
+ */
+export function declarationsIn(groups: readonly TestBlock[]): DeclaredAs {
+  const nesting = nestGroups(groups);
+  const around: Array<{ depth: number; declared: string | null }> = [];
+  nesting.groups.forEach((group, index) => {
+    const up = around[nesting.parent[index] as number];
+    const own = ownDeclaration(group);
+    const outer = up === undefined ? "" : up.declared;
+    around[index] = {
+      depth: (up?.depth ?? 0) + 1,
+      declared: own === null || outer === null ? null : `${outer}${own}/`,
+    };
+  });
+  return (block) => {
+    const held = around[innermostGroup(nesting, block)];
+    const own = ownDeclaration(block);
+    const outer = held === undefined ? "" : held.declared;
+    if (own === null || outer === null || (held?.depth ?? 0) < block.path.length - 1) return null;
+    return `${outer}${own}`;
+  };
+}
 
 /**
  * R5, renamed with new expected values (JavaScript and TypeScript only; the caller leaves Python files out). Per group:
  * a candidate and an unused new-at-head test answer each other when both names are static, the candidate has an
- * assertion, the two are declared alike (`declaredAlike`), neither body reaches the cap, the new body starts with the
+ * assertion, the two are declared alike, the `describe` blocks around them included (`declared`), neither body reaches the cap, the new body starts with the
  * whole old body token for token, the literals of its expected values aside (`jsBodyWithoutExpected`,
  * `startsWithWhole`), and the two pass the body evidence of R1. It is one to one: a candidate that two new tests fit, or
  * a new test that two candidates fit, has no answer. A group with more than 256 unused new tests is skipped.
  *
- * What a pull request gains by it: nothing. The old setup, calls, asserted values and matchers are all still there, in
- * order, and what may differ (an expected literal, code after the old body) is what a test that keeps its name may
- * change too. The answers become pairs, so TI03, TI05, TI06 and TI07 judge them as they judge that test.
+ * What a pull request gains by it: nothing it does not get by keeping the name. The old setup, calls, asserted values
+ * and matchers are all still there, in order, and what may differ (an expected literal, code after the old body) is what
+ * a test that keeps its name may change too. The answers become pairs, so TI03, TI05, TI06 and TI07 judge them as they
+ * judge that test; TI03 reads added lines as well, so a test that was already skipped may get one warning more.
  *
  * Every comparison stops at the first key that differs, so a candidate costs at most 256 times its own length.
  */
@@ -203,6 +241,7 @@ export function renamesWithNewExpected<F extends FreshTest>(
   candidates: readonly TestBlock[],
   fresh: readonly F[],
   tokensOf: TokensOf,
+  declared: { base: DeclaredAs; head: DeclaredAs },
 ): Array<Answer<F>> {
   const readable = (block: TestBlock) => !block.nameDynamic && block.body.length < MAX_TEST_BODY_CHARS;
   const unusedByGroup = groupItems(
@@ -218,9 +257,9 @@ export function renamesWithNewExpected<F extends FreshTest>(
     }
     return found;
   };
-  const fits = (before: TestBlock, after: TestBlock): boolean =>
+  const fits = (before: TestBlock, after: TestBlock, beforeDeclared: string): boolean =>
     readable(after) &&
-    declaredAlike(before, after) &&
+    declared.head(after) === beforeDeclared &&
     startsWithWhole(keysOf(before), keysOf(after)) &&
     jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) &&
     containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
@@ -233,7 +272,9 @@ export function renamesWithNewExpected<F extends FreshTest>(
     const claims = new Map<F, number>();
     for (const candidate of group) {
       if (candidate.assertionCount < 1 || !readable(candidate)) continue;
-      const fitting = unused.filter((entry) => fits(candidate, entry.block));
+      const how = declared.base(candidate);
+      if (how === null) continue;
+      const fitting = unused.filter((entry) => fits(candidate, entry.block, how));
       for (const entry of fitting) claims.set(entry, (claims.get(entry) ?? 0) + 1);
       if (fitting.length === 1) found.push({ candidate, fresh: fitting[0] as F });
     }

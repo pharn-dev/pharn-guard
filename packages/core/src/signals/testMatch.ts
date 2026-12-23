@@ -12,6 +12,7 @@ import {
 import { fullNameWords } from "./nameWords.js";
 import {
   answersWithEnoughRows,
+  declarationsIn,
   eachReplacements,
   holdsBody,
   renameInPlace,
@@ -363,7 +364,7 @@ export function matchTests(touched: Pick<TouchedTests, "pairs" | "added">, delet
   const fresh: NewHead[] = [];
   const left: Candidate[] = [];
   /** The new-at-head tests of each compared file, by its index: what R5 looks through. */
-  const newByFile = new Map<number, { headPath: string; entries: NewHead[] }>();
+  const newByFile = new Map<number, { file: (typeof files)[number]; entries: NewHead[] }>();
   const tokensOf = tokenSetMemo();
 
   const files = [...touched.pairs].sort(
@@ -412,7 +413,7 @@ export function matchTests(touched: Pick<TouchedTests, "pairs" | "added">, delet
       used: false,
     }));
     for (const entry of entries) fresh.push(entry);
-    newByFile.set(index, { headPath: file.headPath, entries });
+    newByFile.set(index, { file, entries });
 
     // Phase 1: the first unused new test of the same file, in head order, with the same body or a similar one.
     const byHash = new Map<string, number[]>();
@@ -612,12 +613,14 @@ export function matchTests(touched: Pick<TouchedTests, "pairs" | "added">, delet
   const leftByFile = new Map<number, Candidate[]>();
   for (const candidate of afterSimilarity) push(leftByFile, candidate.fileIndex, candidate);
   for (const [index, candidates] of leftByFile) {
-    const file = newByFile.get(index);
-    if (file === undefined || sourceLanguage(file.headPath) === "py") continue;
+    const compared = newByFile.get(index);
+    if (compared === undefined || sourceLanguage(compared.file.headPath) === "py") continue;
+    const { file, entries } = compared;
     for (const answer of renamesWithNewExpected(
       candidates.map((candidate) => candidate.block),
-      file.entries.filter((entry) => !taken.has(entry.block)),
+      entries.filter((entry) => !taken.has(entry.block)),
       tokensOf,
+      { base: declarationsIn(file.baseGroups ?? []), head: declarationsIn(file.headGroups ?? []) },
     )) {
       answer.fresh.used = true;
       answered.add(answer.candidate);

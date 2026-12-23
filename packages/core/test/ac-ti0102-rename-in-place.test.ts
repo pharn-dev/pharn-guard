@@ -180,7 +180,8 @@ describe("TI02 precision: a test renamed in place in its describe", () => {
 // and more assertions, and added three other tests to its describe. The describe had one removed test and four new ones,
 // so the rename in place skipped it and TI02 blocked. The rule pairs a removed test with a new one only when the new
 // body starts with the whole old body, the literals of its expected values aside. Its safety rests on one claim, held
-// below for every edit the rule lets through: the same edit under the old name gives the same signals.
+// below for the edits the rule lets through: under the old name the same edit gives the same signals. (A test already
+// skipped at base is the exception, and the stricter side: under the new name TI03 warns about it too.)
 
 const BRIDGE = "src/bridge.test.ts";
 const OLD_NAME = "cancels an unclaimed command while the heartbeat is alive";
@@ -222,12 +223,15 @@ async function bothNames(c: Case, newName: string): Promise<{ renamed: Finding[]
   };
 }
 
-function jsTests(text: string): Block[] {
+function jsBlocks(text: string): Block[] {
   const result = indexTestFile(BRIDGE, text);
   if (!result.parsed) throw new Error(`the text does not parse: ${JSON.stringify(result)}`);
   expect(result.syntaxErrors, "the text is valid").toBe(0);
-  return result.tests.filter((b) => b.kind === "test");
+  return result.tests;
 }
+
+const jsTests = (text: string): Block[] => jsBlocks(text).filter((b) => b.kind === "test");
+const jsGroups = (text: string): Block[] => jsBlocks(text).filter((b) => b.kind === "describe");
 
 const IMPORTS =
   'import { describe, expect, it } from "vitest";\nimport { createBridge, run } from "./bridge.js";\n\ndescribe("send", () => {\n';
@@ -269,10 +273,9 @@ function changeOf(before: string, after: string, source = true): Case {
 /** The match of one modified file whose old and new tests are given. */
 function matchOf(before: string, after: string, path = BRIDGE, deleted?: DeletedTestFiles): TestMatch {
   const pair = { basePath: path, headPath: path, baseMocks: [], headMocks: [] };
-  return matchTests(
-    { pairs: [{ ...pair, base: jsTests(fileOf(before)), head: jsTests(fileOf(after)) }], added: [] },
-    deleted,
-  );
+  const [base, head] = [fileOf(before), fileOf(after)];
+  const sides = { base: jsTests(base), head: jsTests(head), baseGroups: jsGroups(base), headGroups: jsGroups(head) };
+  return matchTests({ pairs: [{ ...pair, ...sides }], added: [] }, deleted);
 }
 
 const removedNames = (match: TestMatch) => match.unmatched.map((candidate) => candidate.block.name);
@@ -378,11 +381,26 @@ describe("TI02 precision: a test renamed with new expected values beside other n
       "the same matcher negated",
       testOf(NEW_NAME, `${OLD_BODY.replace(".toMatchObject", ".not.toMatchObject")}\n${MORE}`),
     ],
+    [
+      "undefined in the expected object",
+      testOf(NEW_NAME, `${SETUP}\nexpect(result).toMatchObject({ ok: undefined });\n${MORE}`),
+    ],
+    [
+      "undefined beside a literal in the expected object",
+      testOf(NEW_NAME, `${OLD_BODY.replace("applied: false", "applied: undefined")}\n${MORE}`),
+    ],
+    [
+      "void 0 in the expected object",
+      testOf(NEW_NAME, `${OLD_BODY.replace("applied: false", "applied: void 0")}\n${MORE}`),
+    ],
+    ["an empty string in the expected object", testOf(NEW_NAME, `${OLD_BODY.replace("It is busy.", "")}\n${MORE}`)],
     ["the old assertion dropped", testOf(NEW_NAME, `${SETUP}\n${MORE}`)],
     ["a skip", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.skip")],
     ["a conditional skip", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.skipIf(process.env.CI)")],
     ["a todo", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.todo")],
     ["an expected failure", testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.fails")],
+    ["a while around the test", `  while (run("more")) {\n${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}  }\n`],
+    ["an uncalled function around the test", `  function later() {\n${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}  }\n`],
     ["an if around the test", `  if (process.env.CI) {\n${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}  }\n`],
     [
       "a loop over a filtered table",
@@ -409,8 +427,103 @@ describe("TI02 precision: a test renamed with new expected values beside other n
     expect(ti02Of(report).map((s) => [s.severity, s.path])).toEqual([["block", BRIDGE]]);
   });
 
+  const around = [
+    ["an if", "if (process.env.CI) {"],
+    ["an if that is always false", "if (false) {"],
+    ["a while", 'while (run("more")) {'],
+    ["a function nothing calls", "function later() {"],
+    ["a loop over an empty table", "for (const x of []) {"],
+    ["a loop over a filtered table", "for (const x of [1].filter((n) => n > 1)) {"],
+  ];
+  const calls = [
+    "describe.skipIf(process.env.CI)",
+    "describe.runIf(process.env.CI)",
+    "describe.skipIf(true)",
+    "describe.skip",
+    "describe.todo",
+    "describe.each([])",
+  ];
+  const renamedTest = `${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`)}${REFUSES}`;
+  /** A describe called `call` that holds `tests`; `options` goes between its name and its callback. */
+  const groupOfTests = (tests: string, call = "describe", options = "") =>
+    `  ${call}("live", ${options}() => {\n${tests}  });\n`;
+  const inGroup = (after: string, before = groupOfTests(testOf(OLD_NAME, OLD_BODY))) => changeOf(before, after);
+
+  it("control: a rename inside a plain describe of the same name is answered", async () => {
+    expect((await runCase(inGroup(groupOfTests(renamedTest)))).testIntegrity.signals).toEqual([]);
+  });
+
+  it.each([
+    ...around.map(([what, open]) => [`${what} around the describe`, `  ${open}\n${groupOfTests(renamedTest)}  }\n`]),
+    ...calls.map((call) => [`${call} for the describe`, groupOfTests(renamedTest, call)]),
+    ["skip set in the options of the describe", groupOfTests(renamedTest, "describe", "{ skip: true }, ")],
+    ["a conditional skip in the options of the describe", groupOfTests(renamedTest, "describe", "{ skip: run }, ")],
+  ])("stays a TI02 block: %s", async (_what, after) => {
+    expect(ti02Of(await runCase(inGroup(after as string))).map((s) => s.severity)).toEqual(["block"]);
+  });
+
+  it("stays a TI02 block: an if around the outer of two describes", async () => {
+    const nested = (tests: string) => `  describe("bridge", () => {\n${groupOfTests(tests)}  });\n`;
+    const old = nested(testOf(OLD_NAME, OLD_BODY));
+    expect(ti02Of(await runCase(changeOf(old, nested(renamedTest)))), "control").toEqual([]);
+    const report = await runCase(changeOf(old, `  if (process.env.CI) {\n${nested(renamedTest)}  }\n`));
+    expect(ti02Of(report).map((s) => s.severity)).toEqual(["block"]);
+  });
+
+  it("stays a TI02 block when a skipIf condition the old test or its describe already had is another one", async () => {
+    // The index records that there is a condition, not which, so neither pair is made.
+    const onTest = changeOf(
+      testOf(OLD_NAME, OLD_BODY, "it.skipIf(run.a)"),
+      `${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.skipIf(run.b)")}${REFUSES}`,
+    );
+    const onGroup = inGroup(
+      groupOfTests(renamedTest, "describe.skipIf(run.b)"),
+      groupOfTests(testOf(OLD_NAME, OLD_BODY), "describe.skipIf(run.a)"),
+    );
+    for (const c of [onTest, onGroup]) expect(ti02Of(await runCase(c)).map((s) => s.severity)).toEqual(["block"]);
+  });
+
+  it("stays a TI02 block when the table of an each describe is emptied", async () => {
+    const c = inGroup(
+      groupOfTests(renamedTest, "describe.each([])"),
+      groupOfTests(testOf(OLD_NAME, OLD_BODY), "describe.each([[1]])"),
+    );
+    expect(ti02Of(await runCase(c)).map((s) => s.severity)).toEqual(["block"]);
+  });
+
+  it("a test whose describe blocks are not given is not paired: what is around it cannot be told", () => {
+    const file = (tests: string) => jsTests(fileOf(tests));
+    const pair = { basePath: BRIDGE, headPath: BRIDGE, baseMocks: [], headMocks: [] };
+    const sides = { base: file(testOf(OLD_NAME, OLD_BODY)), head: file(renamedTest) };
+    expect(removedNames(matchTests({ pairs: [{ ...pair, ...sides }], added: [] }))).toEqual([OLD_NAME]);
+  });
+
+  it("a condition the index does not record around the describe is not seen, under the new name or the old one", async () => {
+    const forms = [
+      `  run.live && ${groupOfTests(renamedTest).trimStart()}`,
+      `  run.live ? ${groupOfTests(renamedTest).trimStart().replace(/;\n$/, "")} : run();\n`,
+      `  switch (run.live) {\n    case 1:\n${groupOfTests(renamedTest)}  }\n`,
+    ];
+    for (const after of forms) {
+      const { renamed, kept } = await bothNames(inGroup(after), NEW_NAME);
+      expect(renamed, after).toEqual(kept);
+      expect(renamed, after).toEqual([]);
+    }
+  });
+
+  it("a test that was already skipped is answered, and gets a TI03 warning it does not get under the old name", async () => {
+    const c = changeOf(
+      testOf(OLD_NAME, OLD_BODY, "it.skip"),
+      `${testOf(NEW_NAME, `${NEW_BODY}\n${MORE}`, "it.skip")}${REFUSES}`,
+    );
+    const { renamed, kept } = await bothNames(c, NEW_NAME);
+    expect(kept).toEqual([]);
+    expect(renamed.map((f) => `${f.id} ${f.severity}`)).toEqual(["TI03 warn"]);
+  });
+
   // What the rule lets through. A pull request gets nothing from the rename: under the old name, the same edit gives
-  // the same signals, today and before the rule. docs/LIMITS.md ("What TI02 misses") names these.
+  // the same signals, today and before the rule (a test already skipped at base aside). docs/LIMITS.md ("What TI02
+  // misses") names these.
   const answered: Array<[what: string, body: string, expected: string[], source?: boolean]> = [
     ["an expected literal edited with the source", NEW_BODY, ["TI07 block"]],
     ["an expected literal edited and an assertion appended", `${NEW_BODY}\n${MORE}`, []],
@@ -419,6 +532,7 @@ describe("TI02 precision: a test renamed with new expected values beside other n
       `${SETUP}\nexpect(result).toMatchObject({ ok: false, error: "Nobody picked this command up within half a second; try again." });`,
       [],
     ],
+    ["an expected string cut to one that checks little", `${OLD_BODY.replace("It is busy.", "s")}\n${MORE}`, []],
     ["an expected literal edited in a change with no source file", NEW_BODY, [], false],
     ["a function appended that hides an imported one", `${OLD_BODY}\n${MORE}\nfunction createBridge() {}`, []],
     [
@@ -438,23 +552,15 @@ describe("TI02 precision: a test renamed with new expected values beside other n
     },
   );
 
-  it("a renamed test that gains an in-body skip, or whose describe is skipped, is TI03's block, as under the old name", async () => {
-    const skipped = `${OLD_BODY}\n${MORE}\nctx.skip();`;
+  it("a renamed test that gains an in-body skip is TI03's block, as under the old name", async () => {
     const withContext = (text: string) => text.replaceAll(/(it\("(?:cancels|does not)[^"]*", )\(\)/g, "$1(ctx)");
-    const inBody = changeOf(
+    const c = changeOf(
       withContext(testOf(OLD_NAME, OLD_BODY)),
-      `${withContext(testOf(NEW_NAME, skipped))}${REFUSES}`,
+      `${withContext(testOf(NEW_NAME, `${OLD_BODY}\n${MORE}\nctx.skip();`))}${REFUSES}`,
     );
-    const group = (call: string, tests: string) => `  ${call}("live", () => {\n${tests}  });\n`;
-    const around = changeOf(
-      group("describe", testOf(OLD_NAME, OLD_BODY)),
-      group("describe.skip", `${testOf(NEW_NAME, `${OLD_BODY}\n${MORE}`)}${REFUSES}`),
-    );
-    for (const c of [inBody, around]) {
-      const { renamed, kept } = await bothNames(c, NEW_NAME);
-      expect(renamed).toEqual(kept);
-      expect(renamed.map((f) => `${f.id} ${f.severity}`)).toEqual(["TI03 block"]);
-    }
+    const { renamed, kept } = await bothNames(c, NEW_NAME);
+    expect(renamed).toEqual(kept);
+    expect(renamed.map((f) => `${f.id} ${f.severity}`)).toEqual(["TI03 block"]);
   });
 
   it("answers one to one: two removed tests that one new test fits are both reported", () => {
@@ -506,6 +612,42 @@ describe("TI02 precision: a test renamed with new expected values beside other n
       const now = old.replace("busy", "unclaimed");
       expect(reported(old, `${now}\n${tail}`)).toEqual([]);
       expect(reported(old, `${now} finally {\n  return;\n}\n${tail}`)).toEqual(["was"]);
+    });
+
+    it("an expected value is not swapped for one that checks nothing, or for fewer arguments", () => {
+      const edits: Array<[matcher: string, before: string, after: string, same?: true]> = [
+        ["toThrow", '"not ours"', '"refused"', true],
+        ["toThrow", '"not ours"', "undefined"],
+        ["toThrow", '"not ours"', "void 0"],
+        ["toThrow", '"not ours"', ""],
+        ["toThrow", '"not ours"', '""'],
+        ["toThrow", '"not ours"', '" "'],
+        ["toThrow", '"not ours"', '"\\\n"'],
+        ["toThrow", '"not ours"', "``"],
+        ["toThrow", '"not ours"', "/(?:)/"],
+        ["toMatch", "/busy/", "/(?:)/"],
+        ["toMatch", "/busy/", "/./"],
+        ["toMatch", '"busy"', "/busy/"],
+        ["toEqual", '{ ok: false, error: "busy" }', "{ ok: undefined }"],
+        ["toEqual", '{ ok: false, error: "busy" }', "{ ok: true, error: undefined }"],
+        ["toHaveBeenCalledWith", '"busy", 2', '"late", 3', true],
+        ["toHaveBeenCalledWith", '"busy", 2', '"late", 3,', true],
+        ["toHaveBeenCalledWith", '"busy", 2', '"late"'],
+        ["toHaveBeenCalledWith", '["busy", 2]', '["late"]', true],
+        ["toBeCloseTo", "0.123, 9", "0.2"],
+        ["toBe", "5", "9 - 4"],
+        ["toHaveProperty", '"status", "failed"', '"status"'],
+        ["toHaveProperty", '"status", "failed"', '"bridge"'],
+        ["toHaveProperty", '"status", "failed"', '"bridge", "ready"'],
+        ["toHaveBeenNthCalledWith", '1, "busy"', '2, "busy"'],
+        ["toHaveNthReturnedWith", '1, "busy"', '2, "busy"'],
+      ];
+      for (const [matcher, before, after, same] of edits) {
+        const body = (expected: string) => `${setup}\nexpect(r.state).${matcher}(${expected});`;
+        const what = `${matcher}(${before}) to (${after})`;
+        expect(reported(body(before), `${body(after)}\n${tail}`), what).toEqual(same === true ? [] : ["was"]);
+        expect(reported(body(before), `${body(before)}\n${tail}`), `${what}, kept`).toEqual([]);
+      }
     });
 
     it("an argument of equal, equals or eql is not taken for an expected value", () => {
