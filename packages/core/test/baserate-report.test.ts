@@ -20,6 +20,11 @@ beforeAll(async () => {
 
 const LIST = "fixtures/baserate/2026-10/merged.json";
 const SUMMARY = "fixtures/baserate/2026-10/merged.summary.json";
+const UNREAD = "fixtures/baserate/2026-10/merged.unread.csv";
+const OPENED = "fixtures/baserate/2026-10/merged.opened.csv";
+const RECHECK = "fixtures/baserate/2026-10/merged.recheck.json";
+const RECHECK_UNREAD = "fixtures/baserate/2026-10/merged.recheck.unread.csv";
+const FIRST = "docs/precision/baserate/2026-10/merged.first.csv";
 const REVIEW = "docs/precision/baserate/2026-10/merged.csv";
 
 const committed: Read = (path) => {
@@ -60,6 +65,16 @@ const editRow = (pick: (cells: string[]) => boolean, edit: (cells: string[]) => 
 const set = (index: number, value: string) => (cells: string[]) => cells.map((cell, i) => (i === index ? value : cell));
 const isWeakens = (cells: string[]) => cells[7] === "weakens";
 const isGuard = (cells: string[]) => cells[7] === "guard";
+
+/** Without the last line. */
+const dropLast = (text: string) => text.replace(/[^\n]*\n$/, "");
+/** The last count of this name in a summary, which is the last app's, one higher. */
+const bumpLast = (name: string) => (text: string) => {
+  const summary = JSON.parse(text) as { byBot: Record<string, Record<string, number>> };
+  const last = Object.values(summary.byBot).at(-1) as Record<string, number>;
+  last[name] = (last[name] ?? 0) + 1;
+  return JSON.stringify(summary);
+};
 
 describe("baserate-report on the committed data", () => {
   it.each(["2026-10", "2026-12"])("%s: exits 0, and every matched PR has a verdict", (period) => {
@@ -114,9 +129,49 @@ describe("baserate-report on data that does not agree", () => {
     ["a PR not in the list", REVIEW, editRow(isGuard, set(2, "999999")), "not in the list"],
     ["a PR under another app", REVIEW, editRow((c) => c[0] === "claude", set(0, "cursor")), "not in the list"],
     ["a matched PR without a row", REVIEW, (t) => t.replace(/\n[^\n]+\n$/, "\n"), "in the summary"],
-    ["a summary with other counts", SUMMARY, (t) => t.replace('"TI03": 6', '"TI03": 5'), "in the summary"],
+    [
+      "a summary with other counts",
+      SUMMARY,
+      // One PR moved from an app to the next, so the summary's own sums still add up.
+      (t) => t.replace('"TI03": 6', '"TI03": 5').replace('"TI03": 7', '"TI03": 8'),
+      "in the summary",
+    ],
+    ["a signal whose apps are off", SUMMARY, (t) => t.replace('"TI03": 6', '"TI03": 5'), "the apps' TI03"],
     ["a summary of another date", SUMMARY, (t) => t.replace("2026-10-23", "2026-10-22"), "another list"],
     ["a summary that does not add up", SUMMARY, (t) => t.replace('"skipped": 34', '"skipped": 33'), "do not add up"],
+    [
+      "an app's scanned count that is off",
+      SUMMARY,
+      (t) => t.replace('"scanned": 497', '"scanned": 496'),
+      "the apps' scanned",
+    ],
+    ["an app's language count that is off", SUMMARY, bumpLast("noTestLanguage"), "the apps' noTestLanguage"],
+    ["reasons that are off", SUMMARY, (t) => t.replace('"unknown": 34', '"unknown": 33'), "skippedBy does not add up"],
+    ["entries that were dropped", SUMMARY, (t) => t.replace('"invalid": 0', '"invalid": 1'), "the whole list"],
+    ["an unread PR without a row", UNREAD, dropLast, "the unknown rows"],
+    ["an unread PR of another list", UNREAD, (t) => `${dropLast(t)}octo/widgets,7,unknown\n`, "not in the list"],
+    ["an unknown reason", UNREAD, (t) => t.replace(/,unknown\n$/, ",lost\n"), "the unknown rows"],
+    ["an unread PR given twice", UNREAD, (t) => `${t}${t.split("\n")[1]}\n`, "given twice"],
+    ["a PR without its opening time", OPENED, dropLast, "the PRs of the list"],
+    ["an opening time that is none", OPENED, (t) => t.replace(/,[^,\n]*\n$/, ",soon\n"), "no opening time"],
+    ["a PR without its first verdict", FIRST, dropLast, "the PRs of the review"],
+    ["a first verdict that is none", FIRST, (t) => t.replace(/,[^,\n]*\n$/, ",fine\n"), "unknown verdict"],
+    [
+      "a second scan whose reasons are off",
+      RECHECK,
+      (t) => t.replace('"gone": 151', '"gone": 150'),
+      "recheck: skippedBy",
+    ],
+    [
+      "a second scan whose total is off",
+      RECHECK,
+      (t) => t.replace('"scanned": 1818', '"scanned": 1817'),
+      "recheck: scanned",
+    ],
+    ["a second scan whose apps are off", RECHECK, bumpLast("any"), "recheck: the apps' any"],
+    ["a second scan of another list", RECHECK, (t) => t.replace("2026-10-23", "2026-10-22"), "recheck: it is of"],
+    ["a second scan without its unread rows", RECHECK_UNREAD, () => null, "no such file"],
+    ["a second scan with an unread row missing", RECHECK_UNREAD, dropLast, "recheck: the"],
     [
       "a list of the other state",
       LIST,

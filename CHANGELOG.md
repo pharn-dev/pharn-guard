@@ -13,8 +13,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   runs: commit every turn, pass `--base`, read the exit codes and the `fix` objects, and what the loop does not see. Nothing a
   run does changes (`docs/loops.md`, `examples/loop/pharn-guard-loop.sh`).
 - [`docs/agent-pr-data.md`](./docs/agent-pr-data.md) (CORE-434): how often pull requests by coding agents weaken tests, in October and
-  December 2026, how often a block of Pharn Guard is wrong on v0.18.0, and the nine-case benchmark. The pull request lists and the hand
-  review are committed, and `node scripts/baserate-report.mjs <YYYY-MM>` recounts the numbers. Nothing in the check changes.
+  December 2026, how often v0.18.0 blocks a pull request wrongly, and the nine-case benchmark. The pull request lists and the hand
+  review are committed, and `scripts/baserate-report.mjs` and `scripts/corpus-blocks.mjs` recount the tables. Nothing in the check
+  changes.
 
 ### Changed
 

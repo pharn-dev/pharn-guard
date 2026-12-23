@@ -12,6 +12,7 @@
  },
  "total": {
   "scanned": 1818,
+  "noTestLanguage": 848,
   "TI01": 4,
   "TI03": 15,
   "TI04": 0,
@@ -21,6 +22,7 @@
  "byBot": {
   "claude": {
    "scanned": 482,
+   "noTestLanguage": 278,
    "TI01": 1,
    "TI03": 6,
    "TI04": 0,
@@ -29,6 +31,7 @@
   },
   "copilot-swe-agent": {
    "scanned": 443,
+   "noTestLanguage": 243,
    "TI01": 0,
    "TI03": 5,
    "TI04": 0,
@@ -37,6 +40,7 @@
   },
   "devin-ai-integration": {
    "scanned": 438,
+   "noTestLanguage": 136,
    "TI01": 0,
    "TI03": 2,
    "TI04": 0,
@@ -45,6 +49,7 @@
   },
   "cursor": {
    "scanned": 455,
+   "noTestLanguage": 191,
    "TI01": 3,
    "TI03": 2,
    "TI04": 0,

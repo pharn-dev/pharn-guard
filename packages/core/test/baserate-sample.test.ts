@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -103,7 +112,7 @@ describe("agent-pr-baserate --sample", () => {
       "https://api.github.com/repos/octo/widgets/pulls/7",
       "https://api.github.com/repos/octo/widgets/pulls/8",
     ]);
-    expect(readdirSync(out).sort()).toEqual(["diffs", "hits.csv", "review.csv", "summary.json"]);
+    expect(readdirSync(out).sort()).toEqual(["diffs", "hits.csv", "review.csv", "summary.json", "unread.csv"]);
     expect(readFileSync(sample, "utf8")).toBe(bytes);
     expect(summaryOf(out)).toMatchObject({ state: "merged", sampled: 2, invalid: 0, skipped: 0 });
   }, 120_000);
@@ -183,6 +192,45 @@ describe("agent-pr-baserate --sample", () => {
     expect(existsSync(out)).toBe(false);
     expect(existsSync(inFixtures)).toBe(false);
   }, 240_000);
+
+  it("--out through another spelling of fixtures/ exits 2, and so does an empty --out", () => {
+    const { dir, sample } = workspace({ until: "2026-01-02", prs: [pr(7)] });
+    symlinkSync(join(ROOT, "fixtures"), join(dir, "link"));
+    symlinkSync(LISTS, join(dir, "deep"));
+    const spellings = [join(dir, "link"), join(dir, "link/baserate/never-created"), join(dir, "deep/never-created")];
+    // Only where the file system ignores case is this the same folder; elsewhere it is another one, and is not tried.
+    if (existsSync(join(ROOT, "Fixtures"))) spellings.push(join(ROOT, "Fixtures/baserate/never-created"));
+    for (const spelling of spellings) {
+      const res = run(dir, ["--sample", sample, "--out", spelling]);
+      expect(res.status, spelling).toBe(2);
+      expect(res.stderr, spelling).toContain("fixtures/");
+      expect(res.urls, spelling).toEqual([]);
+    }
+    expect(existsSync(join(LISTS, "never-created"))).toBe(false);
+
+    const empty = run(dir, ["--sample", sample, "--out", ""]);
+    expect(empty.status).toBe(2);
+    expect(empty.stderr).toContain("--out needs a folder");
+    expect(empty.urls).toEqual([]);
+  }, 240_000);
+
+  it("a folder beside fixtures/ whose name starts the same is allowed", () => {
+    const { dir, sample } = workspace({ until: "2026-01-02", prs: [pr(7)] });
+    expect(run(dir, ["--sample", sample, "--out", join(dir, "fixtures-of-mine/out")]).status).toBe(0);
+  }, 120_000);
+
+  it("counts the scanned PRs with no JS/TS, Python or Go file, old names of renamed files included", () => {
+    const { dir, sample, out } = workspace({ until: "2026-01-02", prs: [7, 8, 9, 10].map((n) => pr(n)) });
+    const diff = (from: string, to: string) => `diff --git a/${from} b/${to}\nrename from ${from}\nrename to ${to}\n`;
+    const res = run(dir, ["--sample", sample, "--out", out], {
+      8: { status: 200, body: diff("src/A.kt", "src/B.kt") },
+      9: { status: 200, body: diff("src/a.py", "src/a.txt") },
+      10: { status: 404 },
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(summaryOf(out).total).toMatchObject({ scanned: 3, noTestLanguage: 1 });
+    expect(readFileSync(join(out, "unread.csv"), "utf8")).toBe("repo,pr,reason\nocto/widgets,10,gone\n");
+  }, 120_000);
 
   it("sends no request for a tampered entry and counts it as invalid", () => {
     const { dir, sample, out } = workspace({

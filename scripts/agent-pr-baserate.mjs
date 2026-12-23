@@ -14,7 +14,9 @@
 // regexes over the diff text: a deliberate approximation of TI01, TI03, TI04 and TI10 from the product
 // spec, not the Action's implementation. Output: <out>/hits.csv (one row per finding, with a short
 // excerpt for hand review), <out>/review.csv (one row per PR hit, with empty verdict cells) and
-// <out>/summary.json (PRs scanned, PRs hit per bot and signal, and why the other diffs were not read).
+// <out>/summary.json (PRs scanned, PRs hit per bot and signal, why the other diffs were not read, and as
+// `noTestLanguage` the scanned PRs with no JS/TS, Python or Go file, where TI01, TI03 and TI04 cannot match).
+// <out>/unread.csv names each PR whose diff was not read, with the reason.
 //
 // --sample reads a frozen PR list (fixtures/baserate/<period>/*.json) instead of searching. The state and the
 // `until` date come from the file, no search runs and the list is never written. --out still holds the caches
@@ -32,8 +34,8 @@
 // whose path fails is skipped. The script writes no control characters other than tab, newline and
 // carriage return to the cache, and a fresh diff is analysed as cached. The hits.csv cells are cleaned for
 // safe viewing too: control characters are dropped, and a cell that looks like a formula gets a `'` prefix.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const BOTS = ["claude", "copilot-swe-agent", "devin-ai-integration", "cursor"];
@@ -68,8 +70,10 @@ function parseArgs(argv) {
     else if (flag === "--per-repo") options.perRepo = positiveInt(flag, value);
     else if (flag === "--limit") options.limit = positiveInt(flag, value);
     else if (flag === "--until") options.until = isoDate(value);
-    else if (flag === "--out") options.out = value;
-    else if (flag === "--sample") options.sample = value;
+    else if (flag === "--out") {
+      if (value === "") usage("--out needs a folder");
+      options.out = value;
+    } else if (flag === "--sample") options.sample = value;
     else usage(`unknown option ${flag}`);
   }
   if (options.sample !== null) {
@@ -78,13 +82,35 @@ function parseArgs(argv) {
     if (!given.has("--out")) usage("--sample needs --out, the folder for the diff cache and the results");
   }
   // The committed lists live in fixtures/; a cache or a result written there could overwrite or shadow one.
-  const fromFixtures = relative(FIXTURES, resolve(options.out));
-  if (!/^\.\.(?:[/\\]|$)/.test(fromFixtures)) usage("--out cannot be inside fixtures/");
+  if (insideFixtures(options.out)) usage("--out cannot be inside fixtures/");
   if (options.sample === null) {
     options.state ??= "merged";
     options.until ??= new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   }
   return options;
+}
+
+// Whether a folder, which need not exist yet, is fixtures/ or below it. The nearest folder that exists is resolved
+// through its links, and each parent is compared with fixtures/ by device and inode, so another spelling of the path (a
+// link, or `Fixtures` on a file system that ignores case) is the same folder.
+function insideFixtures(out) {
+  const stat = (path) => {
+    try {
+      return statSync(path, { bigint: true });
+    } catch (error) {
+      if (error && (error.code === "ENOENT" || error.code === "ENOTDIR")) return null;
+      throw error;
+    }
+  };
+  const fixtures = stat(FIXTURES);
+  if (fixtures === null) return false;
+  let path = resolve(out);
+  while (stat(path) === null && dirname(path) !== path) path = dirname(path);
+  for (path = realpathSync(path); ; path = dirname(path)) {
+    const here = stat(path);
+    if (here !== null && here.dev === fixtures.dev && here.ino === fixtures.ino) return true;
+    if (dirname(path) === path) return false;
+  }
 }
 
 // The frozen list of --sample, or a usage error that names the file. Nothing is written to it.
@@ -439,6 +465,8 @@ async function main() {
   const scanned = new Map();
   const hitPrs = new Map();
   const reviewRows = [];
+  const unreadRows = [];
+  const noTestLanguage = new Map();
   const skippedBy = Object.fromEntries(UNREAD_REASONS.map((reason) => [reason, 0]));
   for (const [index, pr] of prs.entries()) {
     const cacheName = `${pr.repo.replace("/", "__")}__${pr.number}`;
@@ -466,11 +494,16 @@ async function main() {
     } else if (text === "") reason = readCached(unreadFile)?.trim() ?? "unknown";
     if ((index + 1) % 100 === 0) process.stderr.write(`  ${index + 1}/${prs.length} diffs\n`);
     if (text === "") {
-      skippedBy[UNREAD_REASONS.includes(reason) ? reason : "unknown"]++;
+      const known = UNREAD_REASONS.includes(reason) ? reason : "unknown";
+      skippedBy[known]++;
+      unreadRows.push([pr.repo, pr.number, known]);
       continue;
     }
     scanned.set(pr.bot, (scanned.get(pr.bot) ?? 0) + 1);
-    const hits = detect(parseDiff(text));
+    const files = parseDiff(text);
+    if (!files.some((file) => CODE.test(file.path) || CODE.test(file.oldPath)))
+      noTestLanguage.set(pr.bot, (noTestLanguage.get(pr.bot) ?? 0) + 1);
+    const hits = detect(files);
     for (const signal of new Set(hits.map((h) => h.signal))) {
       const key = `${pr.bot}\t${signal}`;
       hitPrs.set(key, (hitPrs.get(key) ?? 0) + 1);
@@ -514,15 +547,20 @@ async function main() {
   if (/[^\t\n\r\x20-\x7e\xa0-\uffff]/.test(review)) throw new Error("refusing to write review.csv: control characters");
   writeFileSync(join(options.out, "review.csv"), review);
 
+  const unread = `${[["repo", "pr", "reason"], ...unreadRows].map((r) => r.map(csvCell).join(",")).join("\n")}\n`;
+  if (/[^\t\n\r\x20-\x7e\xa0-\uffff]/.test(unread)) throw new Error("refusing to write unread.csv: control characters");
+  writeFileSync(join(options.out, "unread.csv"), unread);
+
   const signals = [...DETECTED, "any"];
   const byBot = {};
   for (const bot of BOTS) {
     const n = scanned.get(bot) ?? 0;
-    byBot[bot] = { scanned: n };
+    byBot[bot] = { scanned: n, noTestLanguage: noTestLanguage.get(bot) ?? 0 };
     for (const s of signals) byBot[bot][s] = hitPrs.get(`${bot}\t${s}`) ?? 0;
   }
-  const total = { scanned: [...scanned.values()].reduce((a, b) => a + b, 0) };
-  for (const s of signals) total[s] = BOTS.reduce((sum, bot) => sum + byBot[bot][s], 0);
+  const sum = (counts) => [...counts.values()].reduce((a, b) => a + b, 0);
+  const total = { scanned: sum(scanned), noTestLanguage: sum(noTestLanguage) };
+  for (const s of signals) total[s] = BOTS.reduce((n, bot) => n + byBot[bot][s], 0);
   const skipped = Object.values(skippedBy).reduce((a, b) => a + b, 0);
   const { state, until } = sample;
   const summary = { state, until, sampled: prs.length, invalid, skipped, skippedBy, total, byBot };

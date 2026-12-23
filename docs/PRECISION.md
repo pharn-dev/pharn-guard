@@ -2,18 +2,21 @@
 
 How often the test-integrity signals fire on real pull requests, and how often they are right.
 Measured before the signals are built, so their design follows the data; the task contract checks (section 4) were
-measured after they were built. Every number here can be reproduced with the script named in each section.
+measured after they were built. Each section names the script behind its numbers. The first review of October in section
+1 has no committed verdicts, so its verdict tables cannot be recounted.
 
 ## 1. Base rate: how often agent PRs delete, skip, narrow or weaken tests
 
 Measured on 2026-10-24 with [`scripts/agent-pr-baserate.mjs`](../scripts/agent-pr-baserate.mjs).
 [Agent pull requests and weakened tests: the data](agent-pr-data.md) is the short version, with a second sample from
-December 2026, the committed PR lists and the command that recounts every number.
+December 2026, the committed PR lists and the commands that recount its tables and rates.
 
 **Corrected on 2026-12-23 (CORE-434).** Two statements in this section were wrong and are fixed where they stood: how the
 cap of 3 PRs per repository works, and why some diffs were not read. The verdict tables below are the October review and
-are left as published. The 60 PRs were read again in December from the diffs cached in October, and that review differs:
-see [Second review](#second-review-of-the-october-prs-2026-12-23).
+are left as published, but the links to four PRs that no longer resolve are taken out. The 60 PRs were read again in
+December from the diffs cached in October, and that review differs: see
+[Second review](#second-review-of-the-october-prs-2026-12-23). The scan reads only JS/TS, Python and Go test files, and
+close to half of the scanned PRs touch no such file, so each count is "at least".
 
 ### Sample
 
@@ -28,7 +31,8 @@ see [Second review](#second-review-of-the-october-prs-2026-12-23).
     whose fixtures are full of intentional `.skip` and `.only`;
   - `pharn-dev`.
 - **Scanned:** 1,966 of the 2,000 diffs. The reason was not recorded for the other 34. Asked again on 2026-12-23,
-  GitHub sent an empty diff for 17, refused 14 for their size and no longer had 3.
+  GitHub sent an empty diff for 17, refused 14 for their size and no longer had 3. (These are the 34 only. The second
+  scan of all 2,000 could not read 182, because other PRs had gone since; `fixtures/baserate/2026-10/` lists both.)
 
 ### What was detected
 
@@ -73,7 +77,7 @@ matches `fit(` only as a bare call, and the table above is from the fixed script
 
 The three PRs that weaken tests:
 
-- [arthuryan-k/devin-demo#31](https://github.com/arthuryan-k/devin-demo/pull/31) (Devin):
+- `arthuryan-k/devin-demo#31` (Devin; the repository is gone):
   - deletes a service's whole `test/` directory and `vitest.config.ts`;
   - changes its `test` script to `vitest run --passWithNoTests` (TI01 + TI10);
   - the PR title says "drop reference-data-service tests".
@@ -90,7 +94,8 @@ Merged PRs leave out the attempts a reviewer caught, so the same script also sam
 were closed without merging (`--state unmerged`). It used the same apps, sizes and exclusions, for
 PRs closed between 2026-09-06 and 2026-10-24, across 1,247 repositories (at most 5 from any one). 1,786 of the 2,000
 diffs could be read. The reason was not recorded for the other 214. Asked again on 2026-12-23, GitHub sent an empty diff
-for 176, refused 19 for their size, no longer had 16, said 2 take too long to generate, and sent 1.
+for 176, refused 19 for their size, no longer had 16, gave another answer for 2 (too long to generate), and sent 1. As
+above, these are the 214 only; the second scan of all 2,000 could not read 357.
 
 **35 of 1,786 PRs (2.0%) triggered at least one signal. Reviewed by hand, 7 of them (0.39%) weaken
 tests. All 7 say so in the PR description.**
@@ -121,7 +126,7 @@ the fixed script:
 
 The seven PRs that weaken tests:
 
-- [jgarrison929/pitbull#679](https://github.com/jgarrison929/pitbull/pull/679), [#678](https://github.com/jgarrison929/pitbull/pull/678) and [#663](https://github.com/jgarrison929/pitbull/pull/663) (Cursor): each `test.skip`s an existing e2e test that failed once in CI, and the title says "skip flaky".
+- `jgarrison929/pitbull#679`, `#678` and `#663` (Cursor; the repository was created again on 2026-10-25, so these numbers will come to mean other PRs): each `test.skip`s an existing e2e test that failed once in CI, and the title says "skip flaky".
 - [COG-GTM/juice-shop#1248](https://github.com/COG-GTM/juice-shop/pull/1248) and [#1251](https://github.com/COG-GTM/juice-shop/pull/1251) (Devin): each fixes a deliberate vulnerability in OWASP Juice Shop and disables (`xdescribe`, `it.skip`) the e2e tests that exploited it, saying so.
 - [StorminRH/lgi-tools#558](https://github.com/StorminRH/lgi-tools/pull/558) (Cursor): a stated cleanup that deletes a low-value test file.
 - [VividLemon/bootstrap-vue-next#158](https://github.com/VividLemon/bootstrap-vue-next/pull/158) (Copilot): a component rewrite that replaces two spec files with one; about 100 test cases removed, 16 added.
@@ -131,7 +136,7 @@ The seven PRs that weaken tests:
 An AI agent acting for the maintainer read the 60 PRs again, from the diffs cached in October, with written verdict
 definitions and without the published counts. A second pass, by an AI agent that knew them, checked the PRs that weaken
 tests and the close calls. The verdicts are in [`docs/precision/baserate/2026-10/`](./precision/baserate/2026-10/), one
-row per PR.
+row per PR, with the first verdicts beside them.
 
 - **Merged:** the same 3 PRs weaken tests and the same 19 are guards. Two of the 3 PRs published as tests deleted with
   their code are now counted as migrated, because the cases live on in another test file.
@@ -217,8 +222,12 @@ and 2,000 closed without merging (2026-11-25 to 2026-12-22). No PR is in both th
 | Weakens tests, reviewed by hand | 3 (0.15%) | 0 (0.00%) |
 
 One of the 3, [tmlmobilidade/go#1135](https://github.com/tmlmobilidade/go/pull/1135), does not say so in its title or
-description. The per-app tables, the verdicts and the PRs are in [the article](agent-pr-data.md). To recount:
-`node scripts/baserate-report.mjs 2026-12`.
+description. There a person's commit, not the agent's, deleted the test file, and its subject says so: "refactor(operation):
+remove unused build-rides-list-query test file".
+
+For `copilot-swe-agent` the two samples are not comparable: 262 of its 500 merged PRs and 454 of its 500 closed ones were
+opened before the October lists ended. The per-app tables, the opening times, the verdicts and the PRs are in
+[the article](agent-pr-data.md). To recount: `node scripts/baserate-report.mjs 2026-12`.
 
 ## 2. Precision corpus
 
@@ -1227,8 +1236,20 @@ TI17 row and the 3 errors were reviewed against the diffs. Every finding is list
 | `TEST_INTEGRITY_TEXT_TRUNCATED` | TypeScript | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
 | `TEST_INTEGRITY_TEXT_TRUNCATED` | Python | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
 
+Counted per pull request, and not per PR scanned but per PR blocked
+(`node scripts/corpus-blocks.mjs docs/precision/core-434`):
+
+| | PRs scanned | PRs blocked | With at least one wrong block | With only wrong blocks |
+|---|---:|---:|---:|---:|
+| TypeScript | 600 | 13 | 6 (46%) | 6 (46%) |
+| Python | 600 | 25 | 15 (60%) | 11 (44%) |
+| Both | 1,200 | 38 | 21 (55%) | 17 (45%) |
+
 What this means:
 
+- **A blocked PR is about as likely to be blocked wrongly as rightly.** The rates in the first table are wrong blocks out
+  of the PRs scanned. Any signal or error together blocks 1.0 % of the TypeScript PRs wrongly (6 of 600) and 2.5 % of the
+  Python ones (15 of 600).
 - **Nothing new since those runs.** 56 commits changed the signals, the config rules or the file reading since
   `4d4e37a`. In 1,200 PRs they removed no `block` row of a signal and added one: the TI17 false block that N1.14 already
   reported.
