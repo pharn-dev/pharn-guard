@@ -33596,6 +33596,7 @@ function pytestNamesChangedPath(command, changed) {
   const tokens2 = command.trim().split(/\s+/);
   const at = tokens2.indexOf("pytest");
   if (at === -1) return false;
+  if (changed.segments.has("conftest.py")) return true;
   for (let i = at + 1; i < tokens2.length; i++) {
     const token = tokens2[i];
     if (isReportFlag(token)) continue;
@@ -56387,7 +56388,9 @@ function settingsOf(layout, text2) {
     if (loc.kind === "step") {
       job = loc.job;
       const step = layout.jobs.get(loc.job)?.steps[loc.step];
-      if (step !== void 0 && loc.key !== "run") push2(steps, step, line);
+      if (step === void 0) continue;
+      const goesOn = step.runLine !== null && step.runLine !== index + 1 && !line.trimStart().startsWith("#");
+      if (loc.key !== "run" || goesOn) push2(steps, step, line);
     } else if (loc.kind === "job") {
       job = loc.job;
       push2(jobs, job, line);
@@ -56706,7 +56709,9 @@ function judgeParsed(workflow, pool, mode, context3) {
     if (isBlock && !(context3.blockLeftAlone() && alone())) return false;
     const held = {
       ...context3,
-      ...isBlock ? { scripts: context3.blockScripts, pythonTouched: context3.pythonTouchedAnywhere } : {},
+      ...isBlock ? { scripts: context3.blockScripts } : {},
+      // The move to uv is asked about over the whole change too, so marking its project files vendored skips no check.
+      ...isBlock || isPoetryToUvPytest(from.text, to.text) ? { pythonTouched: context3.pythonTouchedAnywhere } : {},
       poetryToUv: () => alone() && context3.poetryToUv()
     };
     if (!sameTestRun(from.text, to.text, held)) return false;
