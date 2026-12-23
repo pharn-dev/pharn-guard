@@ -492,7 +492,7 @@ describe("docs/PRECISION.md", () => {
       `${v.guard} guards (${published("Conditional skip")[1]} published), ${v["deleted-with-code"]} tests deleted with their code (${published("Tests? deleted")[1]}), ${v.migrated} migrated (2), ${v["no-tests"]} project with no tests yet (1), and ${v.other} that fit none of them (0).`,
     ])
       expect(text).toContain(sentence);
-    expect(m.unknown + m.read).toBe(0);
+    expect([m.unknown, m.read]).toEqual([0, 0]);
   });
 
   it("section 1: the December table and what it says of go#1135 and Copilot", () => {
@@ -544,10 +544,12 @@ describe("docs/PRECISION.md", () => {
     );
     const prs = (list: Row[] | undefined) => new Set(list?.map((row) => `${row.repo}#${row.pr}`)).size;
     const errors = languages.flatMap((l) => blockRows[l].filter((r) => r.severity === "block" && !isSignal(r.signal)));
-    const { TypeScript, Python } = blocks;
+    const wrongly = (language: (typeof languages)[number]) => blocks[language].withWrongBlock;
+    // PRECISION.md writes a rate as "1.0 %".
+    const rate = (language: (typeof languages)[number]) => `${((wrongly(language) * 100) / 600).toFixed(1)} %`;
     for (const sentence of [
       `every \`block\` row (${ts?.length} on ${prs(ts)} TypeScript PRs, ${py?.length} on ${prs(py)} Python PRs) and the ${errors.length} test-integrity errors`,
-      `blocks ${pct(TypeScript.withWrongBlock, 600, 1).replace("%", " %")} of the TypeScript PRs wrongly (${TypeScript.withWrongBlock} of 600) and ${pct(Python.withWrongBlock, 600, 1).replace("%", " %")} of the Python ones (${Python.withWrongBlock} of 600).`,
+      `blocks ${rate("TypeScript")} of the TypeScript PRs wrongly (${wrongly("TypeScript")} of 600) and ${rate("Python")} of the Python ones (${wrongly("Python")} of 600).`,
     ])
       expect(fold(text)).toContain(sentence);
   });
