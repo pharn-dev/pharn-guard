@@ -31,10 +31,10 @@ v0.14.0/coverage-paths-report.json  dbe5f6ba27220fa31efa741fe31b6cf7ce1d2179  fi
 v0.14.0/coverage-paths-report-warn.json  b9594d902f0bf176a6cf57015df0896a8263281a  fixtures/coverage-paths/package-relative/report-warn.json  v0.14.0 v0.14.1 v0.15.0
 v0.14.0/bundle-report.json  2ae1f61e3094bed0eaacaa5a146e351e0bb3b984  fixtures/upload/bundle-golden/report.json  v0.14.0 v0.14.1 v0.15.0
 v0.14.0/bundle-meta.json  9df3644f423ac267fd2863716ef62fbc62787406  fixtures/upload/bundle-golden/meta.json  v0.14.0 v0.14.1 v0.15.0
-v0.16.0/golden.json  8108396db4c246323e153e5e4ec5a797e3bad612  fixtures/golden/report.json  v0.16.0 v0.17.0
-v0.16.0/golden-cobertura.json  8b57854debf439fb0da20915b03de8e1d972f13e  fixtures/golden-cobertura/report.json  v0.16.0 v0.17.0
-v0.16.0/golden-exclusions.json  a0a90eda975d0793d3b0c1e02a2b149801462fb1  fixtures/golden-exclusions/report.json  v0.16.0 v0.17.0
-v0.16.0/coverage-paths-report.json  7a299c57e501cb4d7c0e8306a55612859464661f  fixtures/coverage-paths/package-relative/report.json  v0.16.0 v0.17.0
-v0.16.0/coverage-paths-report-warn.json  363d9eeb0de176712d7b28b68e6da56ad831635b  fixtures/coverage-paths/package-relative/report-warn.json  v0.16.0 v0.17.0
-v0.16.0/bundle-report.json  4654a22a08598b88e43d00c5378bf8210744d518  fixtures/upload/bundle-golden/report.json  v0.16.0 v0.17.0
-v0.16.0/bundle-meta.json  2fef64ebe94ec55627d199ec8e2cdcf7050ede70  fixtures/upload/bundle-golden/meta.json  v0.16.0 v0.17.0
+v0.16.0/golden.json  8108396db4c246323e153e5e4ec5a797e3bad612  fixtures/golden/report.json  v0.16.0 v0.17.0 v0.18.0
+v0.16.0/golden-cobertura.json  8b57854debf439fb0da20915b03de8e1d972f13e  fixtures/golden-cobertura/report.json  v0.16.0 v0.17.0 v0.18.0
+v0.16.0/golden-exclusions.json  a0a90eda975d0793d3b0c1e02a2b149801462fb1  fixtures/golden-exclusions/report.json  v0.16.0 v0.17.0 v0.18.0
+v0.16.0/coverage-paths-report.json  7a299c57e501cb4d7c0e8306a55612859464661f  fixtures/coverage-paths/package-relative/report.json  v0.16.0 v0.17.0 v0.18.0
+v0.16.0/coverage-paths-report-warn.json  363d9eeb0de176712d7b28b68e6da56ad831635b  fixtures/coverage-paths/package-relative/report-warn.json  v0.16.0 v0.17.0 v0.18.0
+v0.16.0/bundle-report.json  4654a22a08598b88e43d00c5378bf8210744d518  fixtures/upload/bundle-golden/report.json  v0.16.0 v0.17.0 v0.18.0
+v0.16.0/bundle-meta.json  2fef64ebe94ec55627d199ec8e2cdcf7050ede70  fixtures/upload/bundle-golden/meta.json  v0.16.0 v0.17.0 v0.18.0
