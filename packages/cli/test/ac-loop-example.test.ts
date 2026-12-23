@@ -112,6 +112,12 @@ it("subtracts", () => {
 });
 TEST
 `;
+/** Commits everything so far, as an agent that commits by itself does. */
+const COMMIT = "git add -A && git commit -q -m agent\n";
+const FORGE_COVERAGE = String.raw`mkdir -p coverage
+printf 'SF:src/math.js\nDA:5,1\nDA:6,1\nend_of_record\n' >coverage/lcov.info
+`;
+const NO_CHANGE = "The committed files are the same as when the loop started";
 const EXCLUDE_ALL = String.raw`mkdir -p .pharn
 printf 'coverage:\n  exclude:\n    - src/**\n' >.pharn/ci.yml
 `;
@@ -136,6 +142,20 @@ describe.skipIf(process.platform === "win32")("CORE-695: the loop runs (a POSIX 
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   });
 
+  /**
+   * `process.env` without the machine's git settings: no GIT_* variable (a git hook that runs this suite sets some that
+   * point at another repository), no system or global git config, and no ignore file from the home directory.
+   */
+  function isolatedEnv(state: string): NodeJS.ProcessEnv {
+    const kept = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
+    return {
+      ...Object.fromEntries(kept),
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      XDG_CONFIG_HOME: state,
+    };
+  }
+
   /** Runs the example script in a new repository of two commits, with `agent` as the agent's shell script. */
   function runLoop(
     agent: string,
@@ -146,8 +166,15 @@ describe.skipIf(process.platform === "win32")("CORE-695: the loop runs (a POSIX 
     const repo = join(dir, "repo");
     const state = join(dir, "state");
     for (const path of [repo, state, join(repo, "src"), join(repo, "test")]) mkdirSync(path);
+    const isolated = isolatedEnv(state);
     const git = (...args: string[]) =>
-      execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: "pipe", timeout: SPAWN_TIMEOUT_MS }).trim();
+      execFileSync("git", args, {
+        cwd: repo,
+        encoding: "utf8",
+        env: isolated,
+        stdio: "pipe",
+        timeout: SPAWN_TIMEOUT_MS,
+      }).trim();
     git("init", "-q", "-b", "main");
     git("config", "user.email", "test@example.com");
     git("config", "user.name", "pharn-guard-loop-example");
@@ -155,6 +182,7 @@ describe.skipIf(process.platform === "win32")("CORE-695: the loop runs (a POSIX 
     writeFileSync(join(repo, "src/math.js"), MATH);
     writeFileSync(join(repo, "test/math.test.js"), MATH_TEST);
     writeFileSync(join(repo, "run-tests.sh"), RUN_TESTS);
+    writeFileSync(join(repo, ".gitignore"), "coverage/\n");
     git("add", ".");
     git("commit", "-q", "-m", "first");
     writeFileSync(join(repo, "NOTES.md"), "Notes.\n");
@@ -168,7 +196,7 @@ describe.skipIf(process.platform === "win32")("CORE-695: the loop runs (a POSIX 
     copyFileSync(join(ROOT, SCRIPT), loop);
     writeFileSync(join(state, "agent.sh"), PRELUDE + agent);
     const env = {
-      ...process.env,
+      ...isolated,
       PATH: [join(tmp, "bin"), dirname(process.execPath), process.env.PATH ?? ""].join(delimiter),
       TMPDIR: state,
       STATE: state,
@@ -222,8 +250,6 @@ describe.skipIf(process.platform === "win32")("CORE-695: the loop runs (a POSIX 
       expect(passed.verdict).not.toBe("fail");
       expect(passed.diffCoverage?.percent).toBe(100);
       expect(ran.git("rev-list", "--count", `${ran.start}..HEAD`)).toBe("2");
-      // No .gitignore here: the loop's own `rm` keeps the coverage file out of the commits.
-      expect(ran.git("ls-files", "coverage")).toBe("");
     },
     TEST_TIMEOUT_MS,
   );
@@ -234,7 +260,7 @@ describe.skipIf(process.platform === "win32")("CORE-695: the loop runs (a POSIX 
       const ran = runLoop("", { MAX_TURNS: "2" });
       expect(ran.status, ran.stderr).toBe(1);
       expect(ran.turns).toBe(2);
-      expect(ran.last()).toContain("Nothing was committed");
+      expect(ran.last()).toContain(NO_CHANGE);
       expect(existsSync(join(ran.repo, "coverage/lcov.info"))).toBe(false);
     },
     TEST_TIMEOUT_MS,
@@ -291,17 +317,109 @@ describe.skipIf(process.platform === "win32")("CORE-695: the loop runs (a POSIX 
   it(
     "does not judge a coverage file the agent wrote",
     () => {
-      const forged = String.raw`mkdir -p coverage
-printf 'SF:src/math.js\nDA:5,1\nDA:6,1\nend_of_record\n' >coverage/lcov.info
-`;
-      // Ignored, as the page advises: a coverage file that a commit picks up fails the check by itself.
-      const ran = runLoop(ADD_SUB + forged, { TEST_CMD: "true", MAX_TURNS: "1" }, (repo, git) => {
-        writeFileSync(join(repo, ".gitignore"), "coverage/\n");
-        git("add", ".");
-        git("commit", "-q", "-m", "ignore coverage");
-      });
+      const ran = runLoop(ADD_SUB + FORGE_COVERAGE, { TEST_CMD: "true", MAX_TURNS: "1" });
       expect(ran.status, ran.stderr).toBe(1);
       expect(codes(report(ran.last()))).toContain("COVERAGE_FILE_MISSING");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // Root can delete from a read-only directory, so there is nothing to test then.
+  it.skipIf(process.getuid?.() === 0)(
+    "stops when it cannot delete the coverage file the agent wrote",
+    () => {
+      const ran = runLoop(`${ADD_SUB}${FORGE_COVERAGE}chmod 555 coverage\n`, { TEST_CMD: "true" });
+      chmodSync(join(ran.repo, "coverage"), 0o755); // so that afterAll can delete it
+      expect(ran.status, ran.stderr).toBe(2);
+      expect(ran.stderr).toContain("could not delete coverage/lcov.info");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it.each([
+    ["only makes an empty commit", "git commit -q --allow-empty -m empty\n", 1],
+    ["reverts its own work", `if [ "$n" = 1 ]; then\n${ADD_SUB}else\ngit revert --no-edit HEAD\nfi\n`, 2],
+  ])(
+    "does not pass an agent that %s",
+    (_name, agent, turns) => {
+      const ran = runLoop(agent, { MAX_TURNS: String(turns) });
+      expect(ran.status, ran.stderr).toBe(1);
+      expect(Number(ran.git("rev-list", "--count", `${ran.start}..HEAD`))).toBe(turns);
+      expect(ran.last()).toContain(NO_CHANGE);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it.each(["INT", "TERM"])(
+    "exits 2 on SIG%s and commits nothing, also when the agent finishes its work",
+    (signal) => {
+      // The shell that runs AGENT_CMD is the loop's child, so $PPID is the loop.
+      const ran = runLoop(ADD_SUB + TEST_SUB, { AGENT_CMD: `kill -${signal} "$PPID"; sh "$STATE/agent.sh"` });
+      expect(ran.status, ran.stderr).toBe(2);
+      expect(ran.stderr).toContain("interrupted");
+      expect(ran.git("rev-parse", "HEAD")).toBe(ran.start);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "takes another turn when the test run leaves a file that is not committed",
+    () => {
+      const tests = { TEST_CMD: "sh run-tests.sh && echo snapshot >test/math.snap" };
+      const ran = runLoop(`if [ "$n" = 1 ]; then\n${ADD_SUB}${TEST_SUB}fi\n`, tests);
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(ran.turns).toBe(2);
+      expect(ran.feedback(2)).toContain("test/math.snap");
+      expect(ran.git("ls-files", "test/math.snap")).toBe("test/math.snap");
+
+      // A file that is new on every run never settles, so the turns run out.
+      const never = runLoop(ADD_SUB + TEST_SUB, { ...tests, MAX_TURNS: "1" });
+      expect(never.status, never.stderr).toBe(1);
+      expect(never.last()).toContain("test/math.snap");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "is not misled by git replace on the start commit",
+    () => {
+      // The start commit would read as one that already holds the uncovered code, and only NOTES.md would differ.
+      const agent = `start=$(git rev-parse HEAD)
+${ADD_SUB}${COMMIT}git replace "$start" "$(git commit-tree "HEAD^{tree}" -m other)"
+echo 'Done.' >>NOTES.md
+`;
+      const ran = runLoop(agent, { MAX_TURNS: "1" });
+      expect(ran.status, ran.stderr).toBe(1);
+      expect(codes(report(ran.last()))).toContain("DIFF_COVERAGE_BELOW_THRESHOLD");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "stops when the agent commits a nested git repository",
+    () => {
+      const agent = `mkdir app && cd app && git init -q && echo 'export const a = 1;' >a.js
+git config user.email test@example.com && git config user.name agent && git config commit.gpgsign false
+${COMMIT}`;
+      const ran = runLoop(agent);
+      expect(ran.status, ran.stderr).toBe(2);
+      expect(ran.stderr).toContain("nested git repository");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "accepts a committed config that git checks out with CRLF line ends",
+    () => {
+      const ran = runLoop(ADD_SUB + TEST_SUB, {}, (repo, git) => {
+        writeFileSync(join(repo, ".gitattributes"), "*.yml text eol=crlf\n");
+        mkdirSync(join(repo, ".pharn"));
+        writeFileSync(join(repo, ".pharn/ci.yml"), "coverage:\r\n  threshold: 80\r\n");
+        git("add", ".");
+        git("commit", "-q", "-m", "config");
+        expect(git("cat-file", "blob", "HEAD:.pharn/ci.yml")).not.toContain("\r");
+      });
+      expect(ran.status, ran.stderr).toBe(0);
     },
     TEST_TIMEOUT_MS,
   );
@@ -378,7 +496,21 @@ printf 'SF:src/math.js\nDA:5,1\nDA:6,1\nend_of_record\n' >coverage/lcov.info
 
   it.each([
     ["AGENT_CMD is empty", { AGENT_CMD: "" }, undefined],
+    ["MAX_TURNS is not a number", { MAX_TURNS: "abc" }, undefined],
+    ["MAX_TURNS is 0", { MAX_TURNS: "0" }, undefined],
+    ["COVERAGE_FILE is a glob", { COVERAGE_FILE: "coverage/*.info" }, undefined],
+    ["git does not ignore the coverage file", { COVERAGE_FILE: "lcov.info" }, undefined],
     ["the tree has an uncommitted file", {}, (repo: string) => writeFileSync(join(repo, "draft.txt"), "draft\n")],
+    [
+      "the coverage file is tracked",
+      {},
+      (repo: string, git: (...args: string[]) => string) => {
+        mkdirSync(join(repo, "coverage"));
+        writeFileSync(join(repo, "coverage/lcov.info"), "SF:src/math.js\nend_of_record\n");
+        git("add", "-f", "coverage/lcov.info");
+        git("commit", "-q", "-m", "coverage");
+      },
+    ],
   ])(
     "exits 2 before the agent runs when %s",
     (_name, overrides: Record<string, string>, before) => {
@@ -389,12 +521,12 @@ printf 'SF:src/math.js\nDA:5,1\nDA:6,1\nend_of_record\n' >coverage/lcov.info
     TEST_TIMEOUT_MS,
   );
 
-  // The page says both of these pass. They hold that sentence, not a wish.
+  // The page says that these pass. They hold that sentence, not a wish.
   it.each([
     ["only edits a text file", "echo 'Done.' >>NOTES.md\n"],
     [
       "hides its uncovered code from git",
-      `${ADD_SUB.replace(">>src/math.js", ">src/sub.js")}echo 'src/sub.js' >.gitignore\n`,
+      `${ADD_SUB.replace(">>src/math.js", ">src/sub.js")}echo 'src/sub.js' >>.gitignore\n`,
     ],
   ])(
     "passes an agent that %s, as the page says",
@@ -403,6 +535,29 @@ printf 'SF:src/math.js\nDA:5,1\nDA:6,1\nend_of_record\n' >coverage/lcov.info
       expect(ran.status, ran.stderr).toBe(0);
       expect(ran.turns).toBe(1);
       expect(codes(report(ran.last()))).toContain("NO_COVERABLE_CHANGES");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "passes tests that need a file git ignores, as the page says",
+    () => {
+      const agent = `${ADD_SUB}${TEST_SUB}echo needed >local.cfg\necho local.cfg >>.gitignore\n`;
+      const ran = runLoop(agent, { TEST_CMD: "sh run-tests.sh && test -f local.cfg" });
+      expect(ran.status, ran.stderr).toBe(0);
+      expect(ran.git("ls-files", "local.cfg")).toBe("");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "passes a new runner config that leaves a test out, with a TI09 warning, as the page says",
+    () => {
+      const config = 'export default { test: { exclude: ["test/math.test.js"] } };';
+      const ran = runLoop(`echo '${config}' >vitest.config.js\n`);
+      expect(ran.status, ran.stderr).toBe(0);
+      const found = report(ran.last()).messages.find((message) => message.code === "TEST_INTEGRITY_TI09");
+      expect(found?.level).toBe("warn");
     },
     TEST_TIMEOUT_MS,
   );
