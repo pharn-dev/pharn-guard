@@ -298,6 +298,21 @@ function neuteredBlockLines(file: DiffFile): { base: Set<number>; head: Set<numb
 }
 
 /**
+ * The one command line of a step's `run:` and the lines it stands on: a one-line `run:`, or a block (`run: |`, `run: >`)
+ * with exactly one line that is not blank, whose header line is a line of it too. Null for a block of two or more lines,
+ * a comment line included. The reader refuses a copy with another line break in it (a lone CR, U+2028), so one line of
+ * the layout is one line to YAML.
+ */
+function soleCommand(step: WorkflowStep): { text: string; lines: number[] } | null {
+  const run = step.keys.get("run");
+  if (run === undefined) return null;
+  if (step.runLine !== null) return { text: run.value, lines: [step.runLine] };
+  const only = step.runLines[0];
+  if (!step.runBlock || step.runLines.length !== 1 || only === undefined) return null;
+  return { text: only.text, lines: [run.line, only.line] };
+}
+
+/**
  * The most items of each key's matrix list among the base lists that lost their job: a list whose job has no counterpart
  * (its id changed, or it was deleted), or whose counterpart has no list under that key (job ids swapped, a matrix moved
  * to another job). A head list with no counterpart list is compared with these, so renaming jobs, adding or deleting
@@ -343,16 +358,22 @@ export function judgeParsed(
   /** The lines of the changed blocks that withdraw the excuse, as in the diff-line reading (computed on first need). */
   let neutered: { base: Set<number>; head: Set<number> } | undefined;
   const respelledSameRun = (baseStep: WorkflowStep, headStep: WorkflowStep, headJob: WorkflowJob): boolean => {
-    if (cut || baseStep.runLine === null || headStep.runLine === null) return false;
+    const from = soleCommand(baseStep);
+    const to = soleCommand(headStep);
+    if (cut || from === null || to === null) return false;
+    if (baseStep.runBlock || headStep.runBlock) {
+      if (baseStep.keys.get("shell")?.value !== headStep.keys.get("shell")?.value || !context.blockLeftAlone())
+        return false;
+    }
     neutered ??= neuteredBlockLines(file);
-    if (neutered.base.has(baseStep.runLine) || neutered.head.has(headStep.runLine)) return false;
+    const { base: neuteredBase, head: neuteredHead } = neutered;
+    if (from.lines.some((line) => neuteredBase.has(line)) || to.lines.some((line) => neuteredHead.has(line)))
+      return false;
     const baseJob = baseJobOf(headJob);
     const stepGains = gainsOf(headStep.keys, pairing?.baseStepOf.get(headStep)?.keys);
     const jobGains = gainsOf(headJob.keys, baseJob?.keys);
     if (anyGain(stepGains) || anyGain(jobGains)) return false;
-    const from = baseStep.keys.get("run")?.value;
-    const to = headStep.keys.get("run")?.value;
-    if (from === undefined || to === undefined || !sameTestRun(from, to, context)) return false;
+    if (!sameTestRun(from.text, to.text, context)) return false;
     excused.add(headStep);
     return true;
   };

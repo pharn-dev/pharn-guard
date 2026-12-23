@@ -1,12 +1,20 @@
 import type { DiffFile, DiffHunk, DiffLineText } from "../diff/unified.js";
 import type { TestSources } from "../testSources.js";
 import { readPackageScripts } from "./packageScripts.js";
+import {
+  isPlainTree,
+  isPlainUvProject,
+  isPlainUvWorkflow,
+  leavesBlockAlone,
+  migratesPoetryToUv,
+} from "./ti11PoetryToUv.js";
 import type { InPlaceContext, ScriptTable } from "./ti11SameRun.js";
 import { keyValue, stripComment } from "./yamlLines.js";
 
 /**
  * What TI11's in-place rule reads besides the pair of lines: the pairing of removed and added lines, the one-line `run:`
- * reader, and the gates that withdraw an excuse (package-manager config, the workflow's own text, Python project files).
+ * reader, and the gates that withdraw an excuse (package-manager config, the workflow's own text, Python project files and
+ * their one exception, `ti11PoetryToUv.ts`).
  */
 
 /**
@@ -148,7 +156,7 @@ function touchesPackageManagerConfig(diff: readonly DiffFile[]): boolean {
 }
 
 /** Whether a path is a Python project file or can shadow the module `python -m` imports. */
-function isPythonGatePath(path: string): boolean {
+export function isPythonGatePath(path: string): boolean {
   const segments = path.split("/");
   const last = segments[segments.length - 1] as string;
   if (PYTHON_PROJECT_FILES.has(last)) return true;
@@ -160,7 +168,7 @@ function isPythonGatePath(path: string): boolean {
  * Whether a path the diff leaves in the tree is a module the working directory supplies to any import: a root-level
  * file with a suffix of `ROOT_PYTHON_MODULE_SUFFIXES`, or the `__init__.py` of a root-level package (`<dir>/__init__.py`).
  */
-function isRootPythonModule(path: string): boolean {
+export function isRootPythonModule(path: string): boolean {
   if (!path.includes("/")) return ROOT_PYTHON_MODULE_SUFFIXES.some((suffix) => path.endsWith(suffix));
   const segments = path.split("/");
   return segments.length === 2 && segments[1] === "__init__.py";
@@ -190,14 +198,21 @@ function touchesPythonGate(diff: readonly DiffFile[]): boolean {
  * script table, with its memos, is shared by every file of the call. `workingDirectoryChanged()` is true for a file whose
  * diff adds or removes a `working-directory:` line, and then no pair of it is the same run, a direct command included.
  * All these gates only withdraw an excuse.
+ *
+ * `poetryToUv()` is the one exception to the Python gate (`ti11PoetryToUv.ts`): the diff is a move from Poetry to uv, the
+ * tree and the root `pyproject.toml` at HEAD are plain, and so is the file's own head copy. The first three are read once
+ * per call, the last once per file. Without the sources or `repoFiles` it is false.
  */
 export function inPlaceContexts(
   diff: readonly DiffFile[],
   sources: TestSources | undefined,
+  repoFiles: readonly string[] = [],
 ): (file: DiffFile) => InPlaceContext {
   let configTouched: boolean | undefined;
   let table: ScriptTable | null | undefined;
   let python: boolean | undefined;
+  let migration: boolean | undefined;
+  const uvGate = new Map<DiffFile, boolean>();
   const fileGate = new Map<string, boolean>();
   const directoryGate = new Map<DiffFile, boolean>();
   const directoryChanged = (file: DiffFile): boolean => {
@@ -211,6 +226,16 @@ export function inPlaceContexts(
   };
 
   const headFiles = () => (sources !== undefined && "files" in sources.head ? sources.head.files : null);
+  const headText = (path: string) => headFiles()?.find((file) => file.path === path)?.text;
+  const plainMigration = (): boolean => {
+    if (!migratesPoetryToUv(diff) || !isPlainTree(repoFiles)) return false;
+    const head = headText("pyproject.toml");
+    const base =
+      sources !== undefined && "files" in sources.base
+        ? sources.base.files.find((file) => file.path === "pyproject.toml")?.text
+        : undefined;
+    return head !== undefined && base !== undefined && isPlainUvProject(head, base);
+  };
   const rootTable = (): ScriptTable | null => {
     if (table !== undefined) return table;
     table = null;
@@ -244,6 +269,17 @@ export function inPlaceContexts(
       python ??= touchesPythonGate(diff);
       return python;
     },
+    poetryToUv: () => {
+      let held = uvGate.get(file);
+      if (held === undefined) {
+        migration ??= plainMigration();
+        const text = migration ? headText(file.path) : undefined;
+        held = text !== undefined && isPlainUvWorkflow(file, text);
+        uvGate.set(file, held);
+      }
+      return held;
+    },
+    blockLeftAlone: () => leavesBlockAlone(diff, file),
     workingDirectoryChanged: () => directoryChanged(file),
   });
 }

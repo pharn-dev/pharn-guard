@@ -35,7 +35,9 @@ TI11 judges a test command that a pull request changes in place as a pair. When 
 base and at HEAD are known, a step is paired with its counterpart by id, name, `run` text and place; when a copy is
 unknown, by its position in the hunk (a removed command and an added line at its position in the same changed block).
 When it can read both commands as the same test run, as when `npm test` becomes
-`npx vitest run --coverage` or `pytest` becomes `python -m pytest`, it gives nothing. When it cannot, it gives one
+`npx vitest run --coverage` or `pytest` becomes `python -m pytest`, it gives nothing. The same goes for
+`poetry run pytest` that becomes `uv run pytest` with the same arguments in a pull request that moves the project from
+Poetry to uv and changes nothing else that decides what `uv run` starts. When it cannot, it gives one
 finding at the mode's level, at the removed command's line, with this sentence in place of the removed-step one:
 A step's test command was changed to one Pharn Guard cannot read as the same test run.
 A command removed with no counterpart keeps the removed-step sentence. What passes, what still blocks and the

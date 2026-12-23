@@ -18,6 +18,14 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).
 - The example prompts for the agent skills name the tool pharn-guard, not pharn-gate (`docs/agent-skills.md`).
 
+### Fixed
+
+- TI11 no longer blocks a pull request that moves a project from Poetry to uv for `poetry run pytest <args>` that became
+  `uv run pytest <args>`, and it reads a `run: |` or `run: >` block that holds one line as that line, so a respelling there is judged
+  like one in a one-line `run:`. The excuse needs the same arguments and a migration that shows nothing else `uv run` could
+  start; with an option after `uv run`, a `UV_` setting, a `working-directory`, a `[tool.uv]` table or a second line in the
+  block the finding stays (`docs/LIMITS.md`, What TI11 misses; `docs/THREAT-MODEL.md` residual 14).
+
 ### Security
 
 ## [0.18.0] - 2026-12-23

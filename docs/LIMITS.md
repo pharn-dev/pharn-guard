@@ -365,7 +365,10 @@ close). The rest of this list says what each reading misses, and says which read
   below is withdrawn there. It is one too, for a parsed copy as for an unknown one, where its changed block in the diff
   (the changed lines at its position in the hunk) also adds `continue-on-error: true` or a disabling `if:` on any line,
   a neighbouring step's included.
-  - **What passes.** Both lines are one-line `run:` steps with plain tokens, and both read as the same run: the same
+  - **What passes.** Both lines are one-line `run:` steps with plain tokens (in a parsed copy a `run: |` or `run: >`
+    block with exactly one line that is not blank is read as that line, unless the step's `shell:` differs, the diff
+    adds or removes a `shell:` line or adds a `UV_` setting or `PYTEST_ADDOPTS` in the workflow, or a changed path has a
+    segment `pytest`), and both read as the same run: the same
     runner with the same arguments in the same order, and every report flag of the removed command (exactly
     `--coverage`, `--cov`, and `--coverage.reporter=`, `--cov=`, `--cov-report=`, `--junitxml=` and `--reporter=` with a
     value) among the replacement's. A launcher is read (`npx`, `bunx`, `pnpm exec`, `pnpm dlx`, `bun x`, `npm exec`,
@@ -375,11 +378,14 @@ close). The rest of this list says what each reading misses, and says which read
     `vitest run --coverage`. A `vitest` with no subcommand (nothing after it, or a flag first) reads as `vitest run`,
     because vitest runs once and does not watch when `CI` is set, so `npm test` with the script `vitest` to
     `npx vitest run --coverage` passes; `vitest watch`, `vitest dev` and a filter do not. A pair that passes gives no
-    finding, and its added line is not judged as a new step that runs named test files.
+    finding, and its added line is not judged as a new step that runs named test files. `poetry run pytest <args>` that
+    became `uv run pytest <args>`, with every argument the same, also passes in a pull request that moves the project from
+    Poetry to uv, under the conditions the gates below name.
   - **What still blocks.** `make test`, `tox` or `nox` in place of another runner, a task runner or a script file
     (`./scripts/test.sh`), a command that gains an argument (`-t`, `-k`, a path, `--grep`, `--passWithNoTests`), a
     shell operator (`&&`, `;`, `|`, `||`), a dropped report flag or a changed report flag value, a command that
-    narrows coverage (`--coverage.exclude=src`), `vitest watch` against `vitest run`, a multi-line `run:` block, a step with
+    narrows coverage (`--coverage.exclude=src`), `vitest watch` against `vitest run`, a `run:` block
+    of two or more lines (a comment line counts, so a second line such as `true` is never read past), a step with
     a `working-directory` (the step's own key or a `defaults.run` of the job or workflow), a line inserted before the
     new command (the pair shifts; in the line reading of an unknown copy only, because a parsed copy pairs the steps by
     id, name, `run` text and place), a file cut at the diff reader's line bounds, and a step or a job that gains
@@ -401,6 +407,25 @@ close). The rest of this list says what each reading misses, and says which read
     `python -m` puts the working directory first on `sys.path`, so such a file can shadow any module pytest or a plugin
     imports (`json.py`, `conftest.py`). Each is a known false block on an honest respelling, which the accept label
     clears.
+  - **The one exception: a move from Poetry to uv.** `poetry run pytest` to `uv run pytest` passes although the project
+    files changed, only when all of this holds and the workflow's copies are read:
+    - The change deletes the root `poetry.lock`, adds the root `uv.lock` and modifies the root `pyproject.toml`. It may
+      delete a root `poetry.toml`. It touches no other file named above, no pytest config file (`pytest.ini`, `tox.ini`), no
+      `conftest.py`, no path with a segment `pytest` or `_pytest` and no path that is not plain ASCII.
+    - The tree at HEAD has no root `pytest`, `.venv`, `.python-version`, `uv.toml`, `setup.py`, `setup.cfg` or
+      `hatch.toml`, whoever added it.
+    - The root `pyproject.toml` at HEAD has a `[project]` table under the name the project had, nothing `dynamic`, the
+      same `[tool.pytest]` table as before, no `[tool.uv]`, `[tool.poetry]`, `[tool.hatch]` or `[tool.distutils]`, only
+      package lists under `[tool.setuptools]`, setuptools, hatchling, poetry-core or uv_build as its build backend with no
+      plugin and no `backend-path`, no requirement with an `@`, no pytest plugin of its own, no console script named like
+      uv or Python, and nothing else named `pytest`.
+    - The workflow at HEAD names no `working-directory`, no `UV_` setting, no `PYTEST_ADDOPTS` and no `shell:`, and the
+      change removes no `shell:` line.
+
+    So these honest migrations still block, and the accept label clears them: `uv run` with an option
+    (`uv run --no-sync pytest`), a `UV_*` setting in the workflow, a `working-directory` or a nested project, a
+    `[tool.uv]` or `[tool.hatch]` table, a `.python-version` file, a command that became plain `pytest`, and a move to or
+    from `hatch`, `pdm`, `pipenv` or `rye`, whose `run` starts scripts the project names itself.
   - **Residuals.** The scripts read are the pull request's own, at HEAD: a respelling to a script whose name does not
     start with `test` is no longer watched by TI10 when a later pull request edits that script, and an edit of the
     `test` script in the same change is not compared with the old body. The value of a report flag is not read, so a
@@ -412,7 +437,10 @@ close). The rest of this list says what each reading misses, and says which read
     earlier install step, a module the pull request adds below the root (`src/json.py`, `pkg/sub/__init__.py`) that
     reaches `sys.path` through a `.pth` file, `PYTHONPATH` or the project's own install, and a file outside the diff (an
     unchanged `pytest` step after an install step is open to the same today). `npm test -- --coverage` is not resolved (an argument after a script
-    name), so its respelling to `npx vitest run --coverage` is a false block.
+    name), so its respelling to `npx vitest run --coverage` is a false block. For a move from Poetry to uv, TI11 does not
+    read what `uv.lock` holds, so a lock file that names another source for a package is not seen here. Nor is a package from
+    the index that ships a `pytest` program, or a step or an action that puts one on the path or sets a `UV_` variable for
+    the steps after it. An unchanged `poetry run pytest` is open to a twin of each today.
 - **Coverage scope flags.** A narrowed coverage flag on a command that switched coverage on is reported as a narrowed
   scope (`vitest run --coverage` to `vitest run --coverage --coverage.include=src/other.ts`, `pytest --cov` to
   `pytest --cov=pkg`): one finding with its own fixed sentence, at the mode's level, at the removed command's line. The

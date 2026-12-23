@@ -237,7 +237,16 @@ and the tests cite them.
     name, and gives no Python excuse when the diff touches a Python project, lock or tool config file (`pyproject.toml`,
     `setup.py`, `setup.cfg`, `uv.lock`, `uv.toml`, `poetry.lock`, `poetry.toml`), a file named like the module, or any
     root-level `.py`, `.pyc`, `.so`, `.pyd` or `<dir>/__init__.py` it adds, modifies or renames into.
-    **Residual:** a package-manager setting from outside those lists (a config file elsewhere, an environment set by an
+    There is one exception, `poetry run pytest <args>` to `uv run pytest <args>` in a change that moves the project from
+    Poetry to uv. For it TI11 also reads the root `pyproject.toml` at the merge base and at HEAD (text the sources already
+    hold, with the TOML reader the config checks use, nesting capped at 32) and the names of the tracked files, as untrusted
+    data. It fails closed: another project file in the change, a build backend, a build plugin or a uv setting it does not
+    expect keeps the block (`packages/core/src/signals/ti11PoetryToUv.ts`; `docs/LIMITS.md` names the conditions). It
+    holds only for a workflow whose two copies are read, so a diff from the compare API never gets it.
+    **Residual:** for that exception, the content of `uv.lock`, a package from the index that ships a `pytest` program,
+    and an earlier step or action that plants one or sets a `UV_` variable, each with a twin an unchanged
+    `poetry run pytest` is open to; a package-manager setting from outside those lists (a config file elsewhere,
+    an environment set by an
     action or a repository variable); the Python environment `uv run`, `poetry run` and `python -m` use beyond those
     paths, a whole class (an installed console script, a module below the root that reaches `sys.path` through a `.pth`
     file, `PYTHONPATH` or the project's own install, a file outside the diff); a
