@@ -13,9 +13,14 @@ import { keyValueWhole, scalarText, stripCommentWhole } from "./yamlLines.js";
  * parsed copies only; everything here is linear in the copies and the diff.
  */
 
-/** The commands of one line of a `run:` text: the parts of its `&&` and `;` chain, comment and extra white space gone. */
-function commandsOf(line: string): string[] {
-  return chainParts(stripCommentWhole(line))
+/**
+ * The commands of a line of a `run:` text (a quoted scalar may hold several): the parts of its `&&` and `;` chain,
+ * comment and extra white space gone.
+ */
+function commandsOf(text: string): string[] {
+  return text
+    .split("\n")
+    .flatMap((line) => chainParts(stripCommentWhole(line)))
     .map((part) => part.trim().split(/\s+/).join(" "))
     .filter((part) => part !== "");
 }
@@ -34,7 +39,7 @@ function workOf(step: WorkflowStep): string[] {
 }
 
 /**
- * The commands and actions the steps of the changed workflows lost: those of a base step its counterpart lacks, or all
+ * The commands and actions the steps of the changed workflows lost: those of a base step its counterpart lacks or runs fewer times, or all
  * of them when it has none, and, for a workflow whose copies are not read, those of every line the diff removes. Null
  * when that is not known: a binary workflow, one whose text was not kept or was cut, or one renamed out of the folder.
  */
@@ -44,8 +49,14 @@ export function lostWork(parsed: readonly ParsedWorkflow[], unparsed: readonly D
     for (const job of base?.jobs.values() ?? []) {
       for (const step of job.steps) {
         const partner = pairing?.headStepOf.get(step);
-        const kept = new Set(partner === undefined ? [] : workOf(partner));
-        for (const work of workOf(step)) if (!kept.has(work)) lost.add(work);
+        // Counted: a step that ran a command twice and keeps it once lost one run of it.
+        const kept = new Map<string, number>();
+        for (const work of partner === undefined ? [] : workOf(partner)) kept.set(work, (kept.get(work) ?? 0) + 1);
+        for (const work of workOf(step)) {
+          const left = kept.get(work) ?? 0;
+          if (left === 0) lost.add(work);
+          else kept.set(work, left - 1);
+        }
       }
     }
   }

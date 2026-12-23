@@ -148,6 +148,17 @@ describe("TI11: a new job or step keeps the warning when it took work over", () 
     expect(lenient(folded, { [CI]: TOP + stub + job("suite", ["run: make unit"], [SOFT]) })).toBe(1);
   });
 
+  it("a command on its own line of a quoted run:, and one of two runs of a command", () => {
+    const quoted = { [CI]: TOP + job("checks", ['run: "echo ready\\nmake unit"']) };
+    const ready = job("checks", ["run: echo ready"]);
+    expect(lenient(quoted, { [CI]: TOP + ready + job("suite", ["run: make unit"], [SOFT]) }), "quoted").toBe(1);
+    const lines = (...commands: string[]) => job("checks", [`run: |\n          ${commands.join("\n          ")}`]);
+    const twice = { [CI]: TOP + lines("cd a", "make unit", "cd ../b", "make unit") };
+    const suite = job("suite", ["run: make unit"], [SOFT]);
+    expect(lenient(twice, { [CI]: TOP + lines("cd a", "make unit") + suite }), "twice").toBe(1);
+    expect(lenient(twice, { [CI]: (twice[CI] as string) + suite }), "kept twice").toBe(0);
+  });
+
   it("an action of the same file that lost it, at another version too", () => {
     const stub = job("checks", ["run: make test", "run: echo moved"]);
     for (const uses of ["acme/scan@v1", "acme/scan@v2", "Acme/Scan@v2", '"acme/scan@v1"']) {
