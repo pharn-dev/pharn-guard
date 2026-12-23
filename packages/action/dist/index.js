@@ -50686,6 +50686,32 @@ function groupKey(block) {
   return JSON.stringify(block.path.slice(0, -1));
 }
 
+// ../core/src/signals/groupNesting.ts
+var contains = (outer, inner) => outer.line <= inner.line && inner.endLine <= outer.endLine;
+function nestGroups(groups) {
+  const sorted = [...groups].sort((a, b) => a.line - b.line || b.endLine - a.endLine);
+  const parent = new Int32Array(sorted.length).fill(-1);
+  const open3 = [];
+  sorted.forEach((group, index) => {
+    while (open3.length > 0 && !contains(sorted[open3[open3.length - 1]], group)) open3.pop();
+    parent[index] = open3.length > 0 ? open3[open3.length - 1] : -1;
+    open3.push(index);
+  });
+  return { groups: sorted, parent };
+}
+function innermostGroup(nesting, block) {
+  let lo = 0;
+  let hi = nesting.groups.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (nesting.groups[mid].line <= block.line) lo = mid + 1;
+    else hi = mid;
+  }
+  let at = lo - 1;
+  while (at !== -1 && !contains(nesting.groups[at], block)) at = nesting.parent[at];
+  return at;
+}
+
 // ../core/src/signals/testSubjects.ts
 var DOTTED = "[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*";
 var EXPECT_SUBJECT = new RegExp(`expect\\(\\s*(?:await\\s+)?(${DOTTED})\\s*\\(`, "g");
@@ -51326,25 +51352,45 @@ function regionsOf(tokens2, language) {
   }
   return regions;
 }
-var CHAI_EQUAL = /* @__PURE__ */ new Set(["equal", "equals", "eql"]);
-function writtenAsLiterals(tokens2, start, end) {
+var READ_AS_WRITTEN = /* @__PURE__ */ new Set([
+  "equal",
+  "equals",
+  "eql",
+  "toHaveProperty",
+  "toHaveBeenNthCalledWith",
+  "toHaveNthReturnedWith"
+]);
+function statesValue(literal2) {
+  if (literal2.value === "k:undefined" || literal2.value.startsWith("r:")) return false;
+  return !literal2.value.startsWith("s:") || literal2.value.slice(2).replace(/\\[\r\n\u2028\u2029]+/g, "").trim() !== "";
+}
+function literalArguments(tokens2, start, end) {
   let literals = 0;
   let afterValue = false;
+  let depth = 0;
+  let commas = 0;
   for (let i = start; i < end; i++) {
-    const { kind, text: text2 } = tokens2[i];
-    if (kind === "punct" && (text2 === "," || text2 === ":")) afterValue = false;
-    else if (kind === "punct" && (text2 === "]" || text2 === "}")) afterValue = true;
-    else if (afterValue) return false;
+    const token = tokens2[i];
+    const { kind, text: text2 } = token;
+    if (kind === "punct" && (text2 === "," || text2 === ":")) {
+      afterValue = false;
+      if (text2 === "," && depth === 0 && i + 1 < end) commas++;
+    } else if (kind === "punct" && (text2 === "]" || text2 === "}")) {
+      depth--;
+      afterValue = true;
+    } else if (afterValue) return 0;
     else if (kind === "lit") {
+      if (!statesValue(token)) return 0;
       literals++;
       afterValue = true;
     } else if (kind === "word") {
       const next = tokens2[i + 1];
-      if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return false;
+      if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return 0;
       afterValue = true;
-    } else if (kind !== "punct" || text2 !== "[" && text2 !== "{" && text2 !== "-") return false;
+    } else if (kind === "punct" && (text2 === "[" || text2 === "{")) depth++;
+    else if (kind !== "punct" || text2 !== "-") return 0;
   }
-  return literals > 0;
+  return literals > 0 ? commas + 1 : 0;
 }
 function jsBodyWithoutExpected(body) {
   const tokens2 = lexJs(body);
@@ -51357,9 +51403,11 @@ function jsBodyWithoutExpected(body) {
     }
   };
   for (const { start, end, matcher } of regionsOf(tokens2, "js")) {
-    if (start < at || CHAI_EQUAL.has(matcher) || !writtenAsLiterals(tokens2, start, end)) continue;
+    if (start < at || READ_AS_WRITTEN.has(matcher)) continue;
+    const count3 = literalArguments(tokens2, start, end);
+    if (count3 === 0) continue;
     keepUntil(start);
-    keys.push(EXPECTED_VALUE);
+    keys.push(`${EXPECTED_VALUE}:${count3}`);
     at = end;
   }
   keepUntil(tokens2.length);
@@ -51542,8 +51590,34 @@ function startsWithWhole(before, after) {
   if (next === void 0 || before[before.length - 1] === "punct:;" || next === "punct:;") return true;
   return next.startsWith("word:") && !GOES_ON.has(next);
 }
-var declaredAlike = (before, after) => before.modifiers.join() === after.modifiers.join() && after.guarded === void 0 && after.emptyTable === void 0 && after.filteredLoops === void 0 && after.removedAt === void 0;
-function renamesWithNewExpected(candidates, fresh, tokensOf) {
+function ownDeclaration(block) {
+  const { modifiers } = block;
+  if (modifiers.includes("skipIf") || modifiers.includes("runIf")) return null;
+  if (block.guarded !== void 0 || block.emptyTable !== void 0) return null;
+  if (block.filteredLoops !== void 0 || block.removedAt !== void 0) return null;
+  return modifiers.join();
+}
+function declarationsIn(groups) {
+  const nesting = nestGroups(groups);
+  const around = [];
+  nesting.groups.forEach((group, index) => {
+    const up = around[nesting.parent[index]];
+    const own = ownDeclaration(group);
+    const outer = up === void 0 ? "" : up.declared;
+    around[index] = {
+      depth: (up?.depth ?? 0) + 1,
+      declared: own === null || outer === null ? null : `${outer}${own}/`
+    };
+  });
+  return (block) => {
+    const held = around[innermostGroup(nesting, block)];
+    const own = ownDeclaration(block);
+    const outer = held === void 0 ? "" : held.declared;
+    if (own === null || outer === null || (held?.depth ?? 0) < block.path.length - 1) return null;
+    return `${outer}${own}`;
+  };
+}
+function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
   const readable = (block) => !block.nameDynamic && block.body.length < MAX_TEST_BODY_CHARS;
   const unusedByGroup = groupItems(
     fresh.filter((entry) => !entry.used),
@@ -51558,7 +51632,7 @@ function renamesWithNewExpected(candidates, fresh, tokensOf) {
     }
     return found2;
   };
-  const fits2 = (before, after) => readable(after) && declaredAlike(before, after) && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const fits2 = (before, after, beforeDeclared) => readable(after) && declared.head(after) === beforeDeclared && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
   const answers = [];
   for (const [key, group] of groupItems(candidates, groupKey)) {
     const unused = unusedByGroup.get(key);
@@ -51567,7 +51641,9 @@ function renamesWithNewExpected(candidates, fresh, tokensOf) {
     const claims = /* @__PURE__ */ new Map();
     for (const candidate of group) {
       if (candidate.assertionCount < 1 || !readable(candidate)) continue;
-      const fitting = unused.filter((entry) => fits2(candidate, entry.block));
+      const how = declared.base(candidate);
+      if (how === null) continue;
+      const fitting = unused.filter((entry) => fits2(candidate, entry.block, how));
       for (const entry of fitting) claims.set(entry, (claims.get(entry) ?? 0) + 1);
       if (fitting.length === 1) found2.push({ candidate, fresh: fitting[0] });
     }
@@ -51773,7 +51849,7 @@ function matchTests(touched, deleted) {
       used: false
     }));
     for (const entry of entries) fresh.push(entry);
-    newByFile.set(index, { headPath: file.headPath, entries });
+    newByFile.set(index, { file, entries });
     const byHash = /* @__PURE__ */ new Map();
     for (let at = 0; at < entries.length; at++) push(byHash, entries[at].block.bodyHash, at);
     const cursor = /* @__PURE__ */ new Map();
@@ -51942,12 +52018,14 @@ function matchTests(touched, deleted) {
   const leftByFile = /* @__PURE__ */ new Map();
   for (const candidate of afterSimilarity) push(leftByFile, candidate.fileIndex, candidate);
   for (const [index, candidates] of leftByFile) {
-    const file = newByFile.get(index);
-    if (file === void 0 || sourceLanguage(file.headPath) === "py") continue;
+    const compared2 = newByFile.get(index);
+    if (compared2 === void 0 || sourceLanguage(compared2.file.headPath) === "py") continue;
+    const { file, entries } = compared2;
     for (const answer of renamesWithNewExpected(
       candidates.map((candidate) => candidate.block),
-      file.entries.filter((entry) => !taken.has(entry.block)),
-      tokensOf
+      entries.filter((entry) => !taken.has(entry.block)),
+      tokensOf,
+      { base: declarationsIn(file.baseGroups ?? []), head: declarationsIn(file.headGroups ?? []) }
     )) {
       answer.fresh.used = true;
       answered.add(answer.candidate);
@@ -52391,7 +52469,6 @@ var NONE = 0;
 var CONDITIONAL = 1;
 var UNCONDITIONAL = 2;
 var stronger = (a, b) => a > b ? a : b;
-var contains = (outer, inner) => outer.line <= inner.line && inner.endLine <= outer.endLine;
 function jsConstant(text2, aliases) {
   if (text2 === void 0) return null;
   const parsed = parseJsTestCall(text2, aliases);
@@ -52423,36 +52500,19 @@ function viewOf(path, groups, text2, jsAliases) {
   const python = languageOf(path) === "py";
   const aliases = python ? void 0 : jsAliases;
   const lines = text2 === void 0 ? null : text2.split(/\r\n|\r|\n/);
-  const sorted = [...groups].sort((a, b) => a.line - b.line || b.endLine - a.endLine);
-  const parent = new Int32Array(sorted.length).fill(-1);
+  const nesting = nestGroups(groups);
   const groupState = [];
-  const open3 = [];
-  sorted.forEach((group, index) => {
-    while (open3.length > 0 && !contains(sorted[open3[open3.length - 1]], group)) open3.pop();
-    const up = open3.length > 0 ? open3[open3.length - 1] : -1;
-    parent[index] = up;
+  nesting.groups.forEach((group, index) => {
+    const up = nesting.parent[index];
     groupState[index] = stronger(
       ownState(group, { python, lines, aliases }),
       up === -1 ? NONE : groupState[up]
     );
-    open3.push(index);
   });
-  return { python, lines, groups: sorted, parent, groupState, aliases };
-}
-function innermost(view, block) {
-  let lo = 0;
-  let hi = view.groups.length;
-  while (lo < hi) {
-    const mid = lo + hi >>> 1;
-    if (view.groups[mid].line <= block.line) lo = mid + 1;
-    else hi = mid;
-  }
-  let at = lo - 1;
-  while (at !== -1 && !contains(view.groups[at], block)) at = view.parent[at];
-  return at;
+  return { python, lines, ...nesting, groupState, aliases };
 }
 function effective(view, block) {
-  const at = innermost(view, block);
+  const at = innermostGroup(view, block);
   return stronger(ownState(block, view), at === -1 ? NONE : view.groupState[at]);
 }
 function textsOf4(side) {
@@ -52556,7 +52616,7 @@ function detectTI03Pairs(input) {
   };
   const siteOf = (headView, path, test2, target) => {
     const chain = [test2];
-    for (let at = innermost(headView, test2); at !== -1; at = headView.parent[at]) {
+    for (let at = innermostGroup(headView, test2); at !== -1; at = headView.parent[at]) {
       chain.push(headView.groups[at]);
     }
     for (const carrier of chain) {
@@ -52585,7 +52645,7 @@ function detectTI03Pairs(input) {
   }
   const chainOf = (fileView, test2) => {
     const chain = [test2];
-    for (let at = innermost(fileView, test2); at !== -1; at = fileView.parent[at]) {
+    for (let at = innermostGroup(fileView, test2); at !== -1; at = fileView.parent[at]) {
       chain.push(fileView.groups[at]);
     }
     return chain;
