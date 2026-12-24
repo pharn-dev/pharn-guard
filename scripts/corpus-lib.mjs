@@ -57,7 +57,7 @@ export function serializeCsv(rows) {
 }
 
 // Splits CSV text into records of fields. Inside quotes everything is literal; spaces are never trimmed.
-function parseRecords(text) {
+export function parseRecords(text) {
   const records = [];
   let record = [];
   let value = "";

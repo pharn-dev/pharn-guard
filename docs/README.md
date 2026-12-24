@@ -38,6 +38,8 @@ The [README](../README.md) gets you to a working check. These pages are the refe
 - [Safety model](safety.md).
 - [LIMITS.md](LIMITS.md): what each check misses.
 - [THREAT-MODEL.md](THREAT-MODEL.md): trust boundaries and the test behind each claim.
+- [Agent pull requests and weakened tests: the data](agent-pr-data.md): how often agent pull requests weaken tests, how
+  often a pull request is blocked wrongly, and the commands that recount every table and rate.
 - [PRECISION.md](PRECISION.md): how the test-integrity signals and the task contract checks were measured.
 
 ## Project

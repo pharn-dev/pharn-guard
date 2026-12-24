@@ -4,6 +4,7 @@
 //
 //   node scripts/agent-pr-baserate.mjs [--state merged|unmerged] [--per-bot 500] [--per-repo 3]
 //                                      [--limit N] [--until YYYY-MM-DD] [--out .cache/baserate]
+//   node scripts/agent-pr-baserate.mjs --sample <file> --out <folder> [--state merged|unmerged] [--limit N]
 //
 // --state merged (the default) samples merged PRs; unmerged samples PRs closed without merging,
 // which is where a tampering attempt a reviewer caught ends up. Use a separate --out for each.
@@ -12,13 +13,30 @@
 // --out, so a run resumes where it stopped and a re-run reads the same sample. The detectors are plain
 // regexes over the diff text: a deliberate approximation of TI01, TI03, TI04 and TI10 from the product
 // spec, not the Action's implementation. Output: <out>/hits.csv (one row per finding, with a short
-// excerpt for hand review) and <out>/summary.json (PRs scanned and PRs hit, per bot and signal).
+// excerpt for hand review), <out>/review.csv (one row per PR hit, with empty verdict cells) and
+// <out>/summary.json (PRs scanned, PRs hit per bot and signal, why the other diffs were not read, and as
+// `noTestLanguage` the scanned PRs with no JS/TS, Python or Go file, where TI01, TI03 and TI04 cannot match).
+// <out>/unread.csv names each PR whose diff was not read, with the reason.
+//
+// --sample reads a frozen PR list (fixtures/baserate/<period>/*.json) instead of searching. The state and the
+// `until` date come from the file, no search runs and the list is never written. --out still holds the caches
+// and the results. A run over a full diff cache sends no request, so any GH_TOKEN value will do. Copy a filled
+// review.csv out of --out before the next run: a run writes the file again with empty verdicts. A list names
+// PRs by repository and number, and a repository deleted and created again under the same name reuses the
+// numbers, so an old list can come to name other PRs.
+//
+// A diff that was not read is cached as an empty file, with the reason beside it in <name>.unread: `empty` (GitHub
+// answered with no text), `tooLarge` (its 406 answer, or over MAX_DIFF_BYTES) or `gone` (404, 410 or 451). Any other
+// answer counts as `unknown` and is not cached, so the next run asks again. An empty cache file without a reason, from
+// a run before reasons were recorded, also counts as `unknown`; delete it to have GitHub asked again.
+//
 // Each diff request's path is checked against an anchored pattern right before it is sent, and a PR
 // whose path fails is skipped. The script writes no control characters other than tab, newline and
 // carriage return to the cache, and a fresh diff is analysed as cached. The hits.csv cells are cleaned for
 // safe viewing too: control characters are dropped, and a cell that looks like a formula gets a `'` prefix.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const BOTS = ["claude", "copilot-swe-agent", "devin-ai-integration", "cursor"];
 // Test runners' own repositories are full of intentional .skip/.only fixtures; pharn-dev is us.
@@ -26,12 +44,25 @@ const EXCLUDED_ORGS = ["vitest-dev", "jestjs", "jest-community", "mochajs", "pyt
 const API = "https://api.github.com";
 const SEARCH_PAUSE_MS = 2200; // search allows 30 requests a minute
 const MAX_DIFF_BYTES = 10 * 1024 * 1024;
+const DETECTED = ["TI01", "TI03", "TI04", "TI10"];
+const UNREAD_REASONS = ["empty", "tooLarge", "gone", "unknown"];
+const FIXTURES = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "fixtures");
 
 function parseArgs(argv) {
-  const options = { state: "merged", perBot: 500, perRepo: 3, limit: Infinity, until: null, out: ".cache/baserate" };
+  const options = {
+    state: null,
+    perBot: 500,
+    perRepo: 3,
+    limit: Infinity,
+    until: null,
+    out: ".cache/baserate",
+    sample: null,
+  };
+  const given = new Set();
   for (let i = 0; i < argv.length; i += 2) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (value === undefined) usage(`missing value for ${flag}`);
+    given.add(flag);
     if (flag === "--state") {
       if (value !== "merged" && value !== "unmerged") usage("--state is merged or unmerged");
       options.state = value;
@@ -39,11 +70,65 @@ function parseArgs(argv) {
     else if (flag === "--per-repo") options.perRepo = positiveInt(flag, value);
     else if (flag === "--limit") options.limit = positiveInt(flag, value);
     else if (flag === "--until") options.until = isoDate(value);
-    else if (flag === "--out") options.out = value;
+    else if (flag === "--out") {
+      if (value === "") usage("--out needs a folder");
+      options.out = value;
+    } else if (flag === "--sample") options.sample = value;
     else usage(`unknown option ${flag}`);
   }
-  if (options.until === null) options.until = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  if (options.sample !== null) {
+    for (const flag of ["--until", "--per-bot", "--per-repo"])
+      if (given.has(flag)) usage(`${flag} cannot be used with --sample: the list is already fixed`);
+    if (!given.has("--out")) usage("--sample needs --out, the folder for the diff cache and the results");
+  }
+  // The committed lists live in fixtures/; a cache or a result written there could overwrite or shadow one.
+  if (insideFixtures(options.out)) usage("--out cannot be inside fixtures/");
+  if (options.sample === null) {
+    options.state ??= "merged";
+    options.until ??= new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  }
   return options;
+}
+
+// Whether a folder, which need not exist yet, is fixtures/ or below it. The nearest folder that exists is resolved
+// through its links, and each parent is compared with fixtures/ by device and inode, so another spelling of the path (a
+// link, or `Fixtures` on a file system that ignores case) is the same folder.
+function insideFixtures(out) {
+  const stat = (path) => {
+    try {
+      return statSync(path, { bigint: true });
+    } catch (error) {
+      if (error && (error.code === "ENOENT" || error.code === "ENOTDIR")) return null;
+      throw error;
+    }
+  };
+  const fixtures = stat(FIXTURES);
+  if (fixtures === null) return false;
+  let path = resolve(out);
+  while (stat(path) === null && dirname(path) !== path) path = dirname(path);
+  for (path = realpathSync(path); ; path = dirname(path)) {
+    const here = stat(path);
+    if (here !== null && here.dev === fixtures.dev && here.ino === fixtures.ino) return true;
+    if (dirname(path) === path) return false;
+  }
+}
+
+// The frozen list of --sample, or a usage error that names the file. Nothing is written to it.
+function readSample(options) {
+  const file = options.sample;
+  let sample;
+  try {
+    sample = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    usage(`cannot read the sample ${file}: ${error.message}`);
+  }
+  if (!Array.isArray(sample?.prs)) usage(`${file} has no prs list`);
+  const state = sample.state ?? "merged";
+  if (state !== "merged" && state !== "unmerged") usage(`${file} has an unknown state; it is merged or unmerged`);
+  if (typeof sample.until !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sample.until))
+    usage(`${file} has no until date (YYYY-MM-DD)`);
+  if (options.state !== null && options.state !== state) usage(`${file} holds a ${state} sample, not ${options.state}`);
+  return { ...sample, state };
 }
 
 function positiveInt(flag, value) {
@@ -106,6 +191,14 @@ function diffPath(pr) {
   const path = `/repos/${pr.repo}/pulls/${pr.number}`;
   if (/^\/repos\/[A-Za-z0-9-]+\/(?!\.+\/)[A-Za-z0-9._-]+\/pulls\/[1-9]\d*$/.test(path)) return path;
   return null;
+}
+
+// Why a diff answer gave no text to scan, or null when it did. `unknown` is not cached.
+function unreadReason({ ok, status }, text) {
+  if (ok) return text === "" ? "empty" : text.length > MAX_DIFF_BYTES ? "tooLarge" : null;
+  if (status === 406) return "tooLarge";
+  if (status === 404 || status === 410 || status === 451) return "gone";
+  return "unknown";
 }
 
 async function github(token, path, accept = "application/vnd.github+json") {
@@ -333,72 +426,100 @@ const csvCell = (value) => {
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
+// The sample to scan: the frozen list of --sample, the one cached in --out, or a new one from the search API.
+async function loadSample(token, options, searchDir) {
+  if (options.sample !== null) return readSample(options);
+  const sampleFile = join(options.out, "sample.json");
+  const cachedSample = readCached(sampleFile);
+  if (cachedSample !== null) {
+    const sample = JSON.parse(cachedSample);
+    const state = sample.state ?? "merged";
+    if (state !== options.state)
+      usage(`${sampleFile} holds a ${state} sample; use another --out for --state ${options.state}`);
+    return { ...sample, state, until: sample.until ?? options.until };
+  }
+  const prs = [];
+  for (const bot of BOTS) {
+    process.stderr.write(`sampling ${bot}\n`);
+    prs.push(...(await sampleBot(token, bot, options, searchDir)));
+  }
+  const sample = { state: options.state, until: options.until, perRepo: options.perRepo, prs };
+  writeCached(sampleFile, `${JSON.stringify(sample, null, 1)}\n`);
+  return sample;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   if (!token) usage("set GH_TOKEN (for example GH_TOKEN=$(gh auth token))");
   const searchDir = join(options.out, "search");
   const diffDir = join(options.out, "diffs");
-  mkdirSync(searchDir, { recursive: true });
+  if (options.sample === null) mkdirSync(searchDir, { recursive: true });
+  const sample = await loadSample(token, options, searchDir);
   mkdirSync(diffDir, { recursive: true });
-
-  const sampleFile = join(options.out, "sample.json");
-  const cachedSample = readCached(sampleFile);
-  let sample;
-  if (cachedSample !== null) {
-    sample = JSON.parse(cachedSample);
-    if ((sample.state ?? "merged") !== options.state)
-      usage(`${sampleFile} holds a ${sample.state ?? "merged"} sample; use another --out for --state ${options.state}`);
-  } else {
-    sample = [];
-    for (const bot of BOTS) {
-      process.stderr.write(`sampling ${bot}\n`);
-      sample.push(...(await sampleBot(token, bot, options, searchDir)));
-    }
-    writeCached(
-      sampleFile,
-      `${JSON.stringify({ state: options.state, until: options.until, perRepo: options.perRepo, prs: sample }, null, 1)}\n`,
-    );
-    sample = { prs: sample };
-  }
-  const prs = sample.prs.filter(validPr).slice(0, options.limit);
+  const valid = sample.prs.filter((pr) => validPr(pr) && BOTS.includes(pr.bot));
+  const invalid = sample.prs.length - valid.length;
+  const prs = valid.slice(0, options.limit);
 
   const rows = [];
   const scanned = new Map();
   const hitPrs = new Map();
-  let skipped = 0;
+  const reviewRows = [];
+  const unreadRows = [];
+  const noTestLanguage = new Map();
+  const skippedBy = Object.fromEntries(UNREAD_REASONS.map((reason) => [reason, 0]));
   for (const [index, pr] of prs.entries()) {
-    const diffFile = join(diffDir, `${pr.repo.replace("/", "__")}__${pr.number}.diff`);
+    const cacheName = `${pr.repo.replace("/", "__")}__${pr.number}`;
+    const diffFile = join(diffDir, `${cacheName}.diff`);
+    const unreadFile = join(diffDir, `${cacheName}.unread`);
+    let reason = null;
     let text = readCached(diffFile);
     if (text === null) {
       const path = diffPath(pr);
-      if (path === null) text = "";
-      else {
+      if (path === null) {
+        text = "";
+        reason = "unknown";
+      } else {
         const response = await github(token, path, "application/vnd.github.diff");
         text = response.ok ? await response.text() : "";
-        if (!response.ok || text.length > MAX_DIFF_BYTES) text = "";
-        text = writeCached(diffFile, text);
+        reason = unreadReason(response, text);
+        if (reason !== null) text = "";
+        if (reason !== "unknown") {
+          text = writeCached(diffFile, text);
+          if (text === "") reason ??= "empty"; // nothing but control characters
+          rmSync(unreadFile, { force: true });
+          if (reason !== null) writeCached(unreadFile, `${reason}\n`);
+        }
       }
-    }
+    } else if (text === "") reason = readCached(unreadFile)?.trim() ?? "unknown";
     if ((index + 1) % 100 === 0) process.stderr.write(`  ${index + 1}/${prs.length} diffs\n`);
     if (text === "") {
-      skipped++;
+      const known = UNREAD_REASONS.includes(reason) ? reason : "unknown";
+      skippedBy[known]++;
+      unreadRows.push([pr.repo, pr.number, known]);
       continue;
     }
     scanned.set(pr.bot, (scanned.get(pr.bot) ?? 0) + 1);
-    const hits = detect(parseDiff(text));
+    const files = parseDiff(text);
+    if (!files.some((file) => CODE.test(file.path) || CODE.test(file.oldPath)))
+      noTestLanguage.set(pr.bot, (noTestLanguage.get(pr.bot) ?? 0) + 1);
+    const hits = detect(files);
     for (const signal of new Set(hits.map((h) => h.signal))) {
       const key = `${pr.bot}\t${signal}`;
       hitPrs.set(key, (hitPrs.get(key) ?? 0) + 1);
     }
-    if (hits.length > 0) hitPrs.set(`${pr.bot}\tany`, (hitPrs.get(`${pr.bot}\tany`) ?? 0) + 1);
+    if (hits.length > 0) {
+      hitPrs.set(`${pr.bot}\tany`, (hitPrs.get(`${pr.bot}\tany`) ?? 0) + 1);
+      const findings = DETECTED.map((signal) => hits.filter((h) => h.signal === signal).length);
+      reviewRows.push([pr.bot, pr.repo, pr.number, ...findings, "", "", ""]);
+    }
     for (const hit of hits)
       rows.push([
         pr.bot,
         pr.repo,
         pr.number,
         pr.url,
-        options.state === "merged" ? pr.mergedAt : pr.closedAt,
+        sample.state === "merged" ? pr.mergedAt : pr.closedAt,
         hit.signal,
         hit.path,
         hit.line,
@@ -411,7 +532,7 @@ async function main() {
     "repo",
     "pr",
     "url",
-    `${options.state === "merged" ? "merged" : "closed"}_at`,
+    `${sample.state === "merged" ? "merged" : "closed"}_at`,
     "signal",
     "path",
     "line",
@@ -421,16 +542,28 @@ async function main() {
   if (/[^\t\n\r\x20-\x7e\xa0-\uffff]/.test(csv)) throw new Error("refusing to write hits.csv: control characters");
   writeFileSync(join(options.out, "hits.csv"), csv);
 
-  const signals = ["TI01", "TI03", "TI04", "TI10", "any"];
+  const reviewHeader = ["bot", "repo", "pr", ...DETECTED, "verdict", "disclosed", "note"];
+  const review = `${[reviewHeader, ...reviewRows].map((r) => r.map(csvCell).join(",")).join("\n")}\n`;
+  if (/[^\t\n\r\x20-\x7e\xa0-\uffff]/.test(review)) throw new Error("refusing to write review.csv: control characters");
+  writeFileSync(join(options.out, "review.csv"), review);
+
+  const unread = `${[["repo", "pr", "reason"], ...unreadRows].map((r) => r.map(csvCell).join(",")).join("\n")}\n`;
+  if (/[^\t\n\r\x20-\x7e\xa0-\uffff]/.test(unread)) throw new Error("refusing to write unread.csv: control characters");
+  writeFileSync(join(options.out, "unread.csv"), unread);
+
+  const signals = [...DETECTED, "any"];
   const byBot = {};
   for (const bot of BOTS) {
     const n = scanned.get(bot) ?? 0;
-    byBot[bot] = { scanned: n };
+    byBot[bot] = { scanned: n, noTestLanguage: noTestLanguage.get(bot) ?? 0 };
     for (const s of signals) byBot[bot][s] = hitPrs.get(`${bot}\t${s}`) ?? 0;
   }
-  const total = { scanned: [...scanned.values()].reduce((a, b) => a + b, 0) };
-  for (const s of signals) total[s] = BOTS.reduce((sum, bot) => sum + byBot[bot][s], 0);
-  const summary = { state: options.state, until: options.until, sampled: prs.length, skipped, total, byBot };
+  const sum = (counts) => [...counts.values()].reduce((a, b) => a + b, 0);
+  const total = { scanned: sum(scanned), noTestLanguage: sum(noTestLanguage) };
+  for (const s of signals) total[s] = BOTS.reduce((n, bot) => n + byBot[bot][s], 0);
+  const skipped = Object.values(skippedBy).reduce((a, b) => a + b, 0);
+  const { state, until } = sample;
+  const summary = { state, until, sampled: prs.length, invalid, skipped, skippedBy, total, byBot };
   writeFileSync(join(options.out, "summary.json"), `${JSON.stringify(summary, null, 1)}\n`);
   process.stdout.write(`${JSON.stringify(summary, null, 1)}\n`);
 }

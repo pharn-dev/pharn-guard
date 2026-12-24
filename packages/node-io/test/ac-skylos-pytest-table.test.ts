@@ -156,4 +156,20 @@ describe("the Skylos nine cells match check()", () => {
     },
     SLOW,
   );
+
+  it.each([
+    ["docs/agent-pr-data.md", 2],
+    ["docs/PRECISION.md", 1],
+  ])("CORE-434: %s holds the nine cases in order, with the expected cells", (path, column) => {
+    const rows = read(path)
+      .split("\n")
+      .map((line) => line.split("|").map((cell) => cell.trim()))
+      .filter((cells) => EXPECTED.some((expected) => cells[1] === `\`${expected.name}\``))
+      .map((cells) => ({
+        name: (cells[1] as string).replaceAll("`", ""),
+        vitest: cells[column + 1],
+        pytest: cells[column + 2],
+      }));
+    expect(rows).toEqual(EXPECTED);
+  });
 });

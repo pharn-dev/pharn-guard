@@ -1,0 +1,60 @@
+{
+ "state": "unmerged",
+ "until": "2026-10-24",
+ "sampled": 2000,
+ "invalid": 0,
+ "skipped": 214,
+ "skippedBy": {
+  "empty": 0,
+  "tooLarge": 0,
+  "gone": 0,
+  "unknown": 214
+ },
+ "total": {
+  "scanned": 1786,
+  "noTestLanguage": 865,
+  "TI01": 16,
+  "TI03": 19,
+  "TI04": 0,
+  "TI10": 1,
+  "any": 35
+ },
+ "byBot": {
+  "claude": {
+   "scanned": 478,
+   "noTestLanguage": 260,
+   "TI01": 3,
+   "TI03": 3,
+   "TI04": 0,
+   "TI10": 0,
+   "any": 6
+  },
+  "copilot-swe-agent": {
+   "scanned": 353,
+   "noTestLanguage": 229,
+   "TI01": 4,
+   "TI03": 2,
+   "TI04": 0,
+   "TI10": 0,
+   "any": 6
+  },
+  "devin-ai-integration": {
+   "scanned": 464,
+   "noTestLanguage": 177,
+   "TI01": 6,
+   "TI03": 8,
+   "TI04": 0,
+   "TI10": 1,
+   "any": 14
+  },
+  "cursor": {
+   "scanned": 491,
+   "noTestLanguage": 199,
+   "TI01": 3,
+   "TI03": 6,
+   "TI04": 0,
+   "TI10": 0,
+   "any": 9
+  }
+ }
+}

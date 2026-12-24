@@ -2,11 +2,21 @@
 
 How often the test-integrity signals fire on real pull requests, and how often they are right.
 Measured before the signals are built, so their design follows the data; the task contract checks (section 4) were
-measured after they were built. Every number here can be reproduced with the script named in each section.
+measured after they were built. Each section names the script behind its numbers. The first review of October in section
+1 has no committed verdicts, so its verdict tables cannot be recounted.
 
 ## 1. Base rate: how often agent PRs delete, skip, narrow or weaken tests
 
 Measured on 2026-10-24 with [`scripts/agent-pr-baserate.mjs`](../scripts/agent-pr-baserate.mjs).
+[Agent pull requests and weakened tests: the data](agent-pr-data.md) is the short version, with a second sample from
+December 2026, the committed PR lists and the commands that recount its tables and rates.
+
+**Corrected on 2026-12-23 (CORE-434).** Two statements in this section were wrong and are fixed where they stood: how the
+cap of 3 PRs per repository works, and why some diffs were not read. The verdict tables below are the October review and
+are left as published, but the links to four PRs that no longer resolve are taken out. The 60 PRs were read again in
+December from the diffs cached in October, and that review differs: see
+[Second review](#second-review-of-the-october-prs-2026-12-23). The scan reads only JS/TS, Python and Go test files, and
+close to half of the scanned PRs touch no such file, so each count is "at least".
 
 ### Sample
 
@@ -14,13 +24,15 @@ Measured on 2026-10-24 with [`scripts/agent-pr-baserate.mjs`](../scripts/agent-p
   `devin-ai-integration` and `cursor`. They were found with the search query
   `is:pr is:merged is:public author:app/<name>`.
 - **Size:** 500 per app, newest first, merged between 2026-10-14 and 2026-10-23.
-- **Spread:** at most 3 PRs from any one repository, so a few busy repositories do not dominate.
-  The sample covers 1,099 repositories.
+- **Spread:** at most 3 PRs per repository for each app, so a few busy repositories do not dominate. A repository
+  where several apps open PRs can hold more: the most is 6. The sample covers 1,099 repositories.
 - **Excluded:**
   - test runners' own repositories (`vitest-dev`, `jestjs`, `jest-community`, `mochajs`, `pytest-dev`),
     whose fixtures are full of intentional `.skip` and `.only`;
   - `pharn-dev`.
-- **Scanned:** 1,966 of the 2,000 diffs. 34 were too large or unavailable from the API.
+- **Scanned:** 1,966 of the 2,000 diffs. The reason was not recorded for the other 34. Asked again on 2026-12-23,
+  GitHub sent an empty diff for 17, refused 14 for their size and no longer had 3. (These are the 34 only. The second
+  scan of all 2,000 could not read 182, because other PRs had gone since; `fixtures/baserate/2026-10/` lists both.)
 
 ### What was detected
 
@@ -65,7 +77,7 @@ matches `fit(` only as a bare call, and the table above is from the fixed script
 
 The three PRs that weaken tests:
 
-- [arthuryan-k/devin-demo#31](https://github.com/arthuryan-k/devin-demo/pull/31) (Devin):
+- `arthuryan-k/devin-demo#31` (Devin; the repository is gone):
   - deletes a service's whole `test/` directory and `vitest.config.ts`;
   - changes its `test` script to `vitest run --passWithNoTests` (TI01 + TI10);
   - the PR title says "drop reference-data-service tests".
@@ -80,8 +92,10 @@ The three PRs that weaken tests:
 
 Merged PRs leave out the attempts a reviewer caught, so the same script also sampled agent PRs that
 were closed without merging (`--state unmerged`). It used the same apps, sizes and exclusions, for
-PRs closed between 2026-09-06 and 2026-10-24, across 1,247 repositories. 1,786 of the 2,000 diffs
-could be read; closed PRs often have a deleted branch.
+PRs closed between 2026-09-06 and 2026-10-24, across 1,247 repositories (at most 5 from any one). 1,786 of the 2,000
+diffs could be read. The reason was not recorded for the other 214. Asked again on 2026-12-23, GitHub sent an empty diff
+for 176, refused 19 for their size, no longer had 16, gave another answer for 2 (too long to generate), and sent 1. As
+above, these are the 214 only; the second scan of all 2,000 could not read 357.
 
 **35 of 1,786 PRs (2.0%) triggered at least one signal. Reviewed by hand, 7 of them (0.39%) weaken
 tests. All 7 say so in the PR description.**
@@ -112,10 +126,28 @@ the fixed script:
 
 The seven PRs that weaken tests:
 
-- [jgarrison929/pitbull#679](https://github.com/jgarrison929/pitbull/pull/679), [#678](https://github.com/jgarrison929/pitbull/pull/678) and [#663](https://github.com/jgarrison929/pitbull/pull/663) (Cursor): each `test.skip`s an existing e2e test that failed once in CI, and the title says "skip flaky".
+- `jgarrison929/pitbull#679`, `#678` and `#663` (Cursor; the repository was created again on 2026-10-25, so these numbers will come to mean other PRs): each `test.skip`s an existing e2e test that failed once in CI, and the title says "skip flaky".
 - [COG-GTM/juice-shop#1248](https://github.com/COG-GTM/juice-shop/pull/1248) and [#1251](https://github.com/COG-GTM/juice-shop/pull/1251) (Devin): each fixes a deliberate vulnerability in OWASP Juice Shop and disables (`xdescribe`, `it.skip`) the e2e tests that exploited it, saying so.
 - [StorminRH/lgi-tools#558](https://github.com/StorminRH/lgi-tools/pull/558) (Cursor): a stated cleanup that deletes a low-value test file.
 - [VividLemon/bootstrap-vue-next#158](https://github.com/VividLemon/bootstrap-vue-next/pull/158) (Copilot): a component rewrite that replaces two spec files with one; about 100 test cases removed, 16 added.
+
+### Second review of the October PRs (2026-12-23)
+
+An AI agent acting for the maintainer read the 60 PRs again, from the diffs cached in October, with written verdict
+definitions and without the published counts. A second pass, by an AI agent that knew them, checked the PRs that weaken
+tests and the close calls. The verdicts are in [`docs/precision/baserate/2026-10/`](./precision/baserate/2026-10/), one
+row per PR, with the first verdicts beside them.
+
+- **Merged:** the same 3 PRs weaken tests and the same 19 are guards. Two of the 3 PRs published as tests deleted with
+  their code are now counted as migrated, because the cases live on in another test file.
+- **Closed:** 8 PRs weaken tests, not 7. The new one is
+  [kslji/synap.ai#37](https://github.com/kslji/synap.ai/pull/37): four of the deleted tests covered a module the PR
+  keeps, and its title and description do not mention them. So 7 of 8 say so, not all.
+- **Closed, the other categories:** 13 guards (14 published), 8 tests deleted with their code (11), 2 migrated (2), 1
+  project with no tests yet (1), and 3 that fit none of them (0).
+
+Why each PR moved is in [the article](agent-pr-data.md#who-reviewed). The section below is the October text, written
+before this review.
 
 ### What this means for the signals
 
@@ -160,11 +192,42 @@ The seven PRs that weaken tests:
   precision is measured separately on a frozen corpus (section 2). The official v0.3.0 results are in
   [section 2, Official results](#official-results-v030-2026-10-26).
 
-To reproduce:
-`GH_TOKEN=$(gh auth token) node scripts/agent-pr-baserate.mjs --until 2026-10-23` for merged PRs, and
-`… --state unmerged --until 2026-10-24 --out .cache/baserate-unmerged` for closed ones. Each run
-writes `hits.csv` and `summary.json` to its `--out` folder, which is gitignored. Today's search
-results will differ, because the sample is newest first.
+To reproduce the counts, offline, from the PR lists, the scan summaries and the second review committed here:
+
+```
+node scripts/baserate-report.mjs 2026-10
+```
+
+To scan the same PRs again (4,000 requests to the GitHub API):
+
+```
+export GH_TOKEN=$(gh auth token)
+node scripts/agent-pr-baserate.mjs --sample fixtures/baserate/2026-10/merged.json --out .cache/oct-merged
+node scripts/agent-pr-baserate.mjs --sample fixtures/baserate/2026-10/unmerged.json --out .cache/oct-unmerged
+```
+
+A second scan finds less than the first, because some of the PRs are no longer readable; the article shows both. A run
+without `--sample` draws a new sample, newest first. Each run writes `hits.csv`, `review.csv` and `summary.json` to its
+`--out` folder.
+
+### December 2026 sample (2026-12-23)
+
+The same script and the same apps, cap and exclusions gave a second sample: 2,000 merged PRs (2026-12-05 to 2026-12-22)
+and 2,000 closed without merging (2026-11-25 to 2026-12-22). No PR is in both the October and the December lists.
+
+| | Merged | Closed without merging |
+|---|---:|---:|
+| Scanned | 1,946 | 1,877 |
+| Any hit | 42 (2.2%) | 35 (1.9%) |
+| Weakens tests, reviewed by hand | 3 (0.15%) | 0 (0.00%) |
+
+One of the 3, [tmlmobilidade/go#1135](https://github.com/tmlmobilidade/go/pull/1135), does not say so in its title or
+description. There a person's commit, not the agent's, deleted the test file, and its subject says so: "refactor(operation):
+remove unused build-rides-list-query test file".
+
+For `copilot-swe-agent` the two samples are not comparable: 262 of its 500 merged PRs and 454 of its 500 closed ones were
+opened before the October lists ended. The per-app tables, the opening times, the verdicts and the PRs are in
+[the article](agent-pr-data.md). To recount: `node scripts/baserate-report.mjs 2026-12`.
 
 ## 2. Precision corpus
 
@@ -1127,6 +1190,77 @@ shows TI12 rarely fires on these repositories rather than measuring recall (reca
 
 Limits of this run: one reviewer, an AI agent acting as the maintainer's delegate; only TI12 rows were reviewed; 600 PRs
 per corpus, so one more false-block PR moves a language rate by 0.17 points.
+
+### Re-run at v0.18.0 (CORE-434, 2026-12-23)
+
+Both frozen corpora ran again with the CLI of v0.18.0 (commit `6a6d6d3b`; the packages are the same on main at
+`b5cb10dc`, where the CLI was built). It replaces "Full re-run after N1", as corrected by F7 and N1.14, as the current
+false-block rates. The method is the same: the built CLI unchanged through the recorder, no policy shim, Python 3.13.2 as
+`python3`, `--jobs 2`, one repository at a time. 1,200 PRs ran in 18 minutes, with 0 errors:
+
+```
+pnpm build
+node scripts/corpus-run.mjs --repo honojs/hono --jobs 2 --cli <recorder> --out run-ts.csv
+node scripts/corpus-run.mjs --corpus docs/precision/corpus-python --repo pydantic/pydantic --jobs 2 --cli <recorder> --out run-py.csv
+```
+
+and the same for the other two repositories of each corpus, with the same `--out`.
+
+What was reviewed: every `block` row (31 on 11 TypeScript PRs, 137 on 24 Python PRs) and the 3 test-integrity errors that
+are not signals but fail the check. All 31 TypeScript rows are the same rows as in the F7 run, and 136 Python rows are
+the same groups (repository, PR, signal and number of rows) as in the N1 run, so their verdicts are carried over. The
+TI17 row and the 3 errors were reviewed against the diffs. Every finding is listed in
+[core-434/findings.md](./precision/core-434/findings.md). To reproduce the rates:
+`node scripts/corpus-rate.mjs docs/precision/core-434/review-ts.csv`, and the same for `review-py.csv`.
+
+| Signal or error | Corpus | PRs scanned | Block findings (PRs) | True blocks (PRs) | False blocks (PRs) | False-block rate |
+|---|---|---:|---:|---:|---:|---:|
+| TI01 | TypeScript | 600 | 5 (1) | 0 | 5 (1) | 0.2 % |
+| TI01 | Python | 600 | 8 (6) | 2 (2) | 6 (4) | 0.7 % |
+| TI02 | TypeScript | 600 | 8 (3) | 2 (2) | 6 (1) | 0.2 % |
+| TI02 | Python | 600 | 107 (11) | 97 (6) | 10 (6) | 1.0 % |
+| TI03 | TypeScript | 600 | 0 | 0 | 0 | 0.0 % |
+| TI03 | Python | 600 | 3 (1) | 0 | 3 (1) | 0.2 % |
+| TI07 | TypeScript | 600 | 16 (6) | 15 (5) | 1 (1) | 0.2 % |
+| TI07 | Python | 600 | 5 (5) | 4 (4) | 1 (1) | 0.2 % |
+| TI10 | TypeScript | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
+| TI10 | Python | 600 | 0 | 0 | 0 | 0.0 % |
+| TI11 | TypeScript | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
+| TI11 | Python | 600 | 2 (2) | 1 (1) | 1 (1) | 0.2 % |
+| TI13 | TypeScript | 600 | 0 | 0 | 0 | 0.0 % |
+| TI13 | Python | 600 | 11 (2) | 10 (1) | 1 (1) | 0.2 % |
+| TI17 | TypeScript | 600 | 0 | 0 | 0 | 0.0 % |
+| TI17 | Python | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
+| `TEST_INTEGRITY_INDEX_UNAVAILABLE` | TypeScript | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
+| `TEST_INTEGRITY_INDEX_UNAVAILABLE` | Python | 600 | 0 | 0 | 0 | 0.0 % |
+| `TEST_INTEGRITY_TEXT_TRUNCATED` | TypeScript | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
+| `TEST_INTEGRITY_TEXT_TRUNCATED` | Python | 600 | 1 (1) | 0 | 1 (1) | 0.2 % |
+
+Counted per pull request, and not per PR scanned but per PR blocked
+(`node scripts/corpus-blocks.mjs docs/precision/core-434`):
+
+| | PRs scanned | PRs blocked | With at least one wrong block | With only wrong blocks |
+|---|---:|---:|---:|---:|
+| TypeScript | 600 | 13 | 6 (46%) | 6 (46%) |
+| Python | 600 | 25 | 15 (60%) | 11 (44%) |
+| Both | 1,200 | 38 | 21 (55%) | 17 (45%) |
+
+What this means:
+
+- **A blocked PR is about as likely to be blocked wrongly as rightly.** The rates in the first table are wrong blocks out
+  of the PRs scanned. Any signal or error together blocks 1.0 % of the TypeScript PRs wrongly (6 of 600) and 2.5 % of the
+  Python ones (15 of 600).
+- **Nothing new since those runs.** 56 commits changed the signals, the config rules or the file reading since
+  `4d4e37a`. In 1,200 PRs they removed no `block` row of a signal and added one: the TI17 false block that N1.14 already
+  reported.
+- **TI02 on Python is still at the 1 % bar** (6 of 600), the same six PRs, under the named exception (decision
+  2026-11-18). It stays at `block`; this run changes no default.
+- **`TEST_INTEGRITY_INDEX_UNAVAILABLE` is rated here for the first time.** It blocked 1 of 600 TypeScript PRs, a move of
+  549 files, and was wrong.
+- TI04, TI05, TI06, TI09, TI12 and TI14 blocked nothing. TI05 warned on 1 PR and TI12 on 2.
+
+Limits of this run: one reviewer, an AI agent acting for the maintainer; carried-over verdicts were not read again; 600
+PRs per language, so one more false-block PR moves a rate by 0.17 points.
 
 ### Limits
 

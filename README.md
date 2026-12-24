@@ -11,6 +11,9 @@ deleted, skipped or loosened a test to go green. A reviewer who is not the autho
 with the accept label; a run below its coverage threshold still fails. No LLM, no account, and nothing leaves your CI
 by default. It reads the lcov or Cobertura file your tests already write.
 
+Of 1,966 merged pull requests by coding agents that we scanned in October 2026, at least 3 weaken tests. Of nine known
+ways to hide a failing test, Pharn Guard reports 8: [the data, and what was not measured](docs/agent-pr-data.md).
+
 [![CI](https://github.com/pharn-dev/pharn-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/pharn-dev/pharn-guard/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/pharn-dev/pharn-guard/actions/workflows/codeql.yml/badge.svg)](https://github.com/pharn-dev/pharn-guard/actions/workflows/codeql.yml)
 [![Secrets](https://github.com/pharn-dev/pharn-guard/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/pharn-dev/pharn-guard/actions/workflows/gitleaks.yml)
