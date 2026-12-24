@@ -1423,7 +1423,8 @@ to a later line or appear where none was given before. Everything the lookup can
   reports it as a mock of `Cart.tsx`. It stays that way because the file that is loaded is the runner's choice: for `./Cart`
   Vite 8 takes `Cart.js` before `Cart.ts`. A mock at the merge base counts for a changed file only when that is the first file
   of its name that existed there, in TypeScript's order, so a base `vi.mock("./Cart.js")` of an unchanged or deleted `Cart.ts` does not
-  excuse a new `vi.mock("./Cart.tsx")`. TI12 gives nothing in these cases, by design: a mock with the same path as at base,
+  excuse a new `vi.mock("./Cart.tsx")`. So with `Cart.js` and `Cart.ts` side by side and `Cart.js` changed, a mock respelled from
+  `./Cart` to `./Cart.js` is reported, though Vite loads `Cart.js` for both. TI12 gives nothing in these cases, by design: a mock with the same path as at base,
   or as one another compared test file drops, though the change put another file under that name (`Cart.ts` deleted, `Cart.tsx`
   added); a base `./Cart.js` of `Cart.tsx`
   that the change respells, moves from another compared test file or points at the module that took an export of `Cart.tsx`;
