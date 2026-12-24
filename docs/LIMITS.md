@@ -519,7 +519,40 @@ whether a test is still good.
   TI07 judge it) when the body tokens have a Jaccard of at least 1/2 and the new body holds at least 3/4 of the old
   body's distinct tokens. A test replaced in the same slot by a different test with mostly shared setup is a pair too, and
   its changed assertion is TI06's, not TI02's. Groups with more or fewer new tests than removed ones are not paired by
-  slot.
+  slot; only the next rule reads them.
+- **A test renamed with new expected values (JavaScript and TypeScript).** Last of all, a removed test and an unused new
+  test of its file and group are a pair, whatever else the group gained, when the new body starts with the whole old
+  body, token for token (line breaks are not tokens), and only the expected values of its assertions differ. Those may
+  differ only where both sides write them as literals, as many of them as before. `undefined`, a blank string (one
+  written with escapes, as in `"\x20"`, included), a regular expression, `{}`, `expect.anything()`, a name and a call
+  are not literals here, and the arguments of `toHaveProperty`, `toHaveBeenNthCalledWith`, `toHaveNthReturnedWith` and
+  chai's `equal`, `equals` and `eql` are read as written. All of these must hold too: both names are plain strings; the
+  removed test has an assertion; the two tests, and the `describe` blocks around them, carry the same modifiers, and
+  none of them has a `skipIf` or `runIf`, an empty table, or an `if`, `while`, uncalled function or filtered loop around
+  it; neither body reaches the 4000-character cut; code that follows the old body is a statement of its own; the bodies
+  pass the 1/2 and 3/4 of the rename in place; no second new test has a body that looks like the removed one's, even one
+  that another condition rules out, and no second removed test looks like the new one; the new test does not already
+  stand for a test of a deleted file; and the group has at most 256 unused new tests. So a look-alike with another call,
+  argument, asserted value or matcher still blocks, and so does an early return put before the old code. A renamed
+  subtest (`t.test(…)` inside a test) blocks too, and so does a test on a line where one `describe` ends and another
+  starts, since the lines do not tell which of the two holds it. The pair is judged by TI03, TI05, TI06 and TI07 like a
+  test that kept its name.
+  **What passes,** with no signal: a rename that also edits an expected literal and appends an assertion, or drops a
+  property or an element of an expected object or array, or changes no source file, because TI07 reads none of these.
+  Also: an expected literal that checks little (`toContain("s")`, `toBeGreaterThan(-1)`, `toBeCloseTo` with a negative
+  precision), or a string a negated matcher could never meet (`not.toContain("zzzz")`); appended code that changes what
+  the old code does, such as a function that hides an imported one; and a condition around the `describe` or the test
+  that the index does not record, such as `cond && describe(…)`, a ternary, a `switch`, a `return` before it, a function
+  called only under `if (false)`, a `beforeEach` that skips, a wrapper (`const maybe = cond ? describe :
+  describe.skip`), a loop over a call's result, a `try` or a `beforeAll` that throws, options in a variable, a spread or
+  a computed key, or a `describe.each` table that lost some rows (see also "What TI03 misses"). None of it is new: under
+  the old name the same edit passes too, so a rename gains nothing. With TI07 off by an org policy, a rename that only
+  edits an expected literal gives no finding either. Under a policy with TI02 at `warn` or `off`, an edit the rule does
+  not pair (a skip put on the `describe`, an expected value changed to `undefined`) is judged at TI02's level, and not
+  by TI03 or TI07 as it would be under the old name. In the other direction, a test that was already skipped gets a TI03
+  warning under its new name that it would not get under the old one. The new test is listed under renamed in
+  `testIntegrity.changes`. A Python test renamed this way is still reported, and so is a JavaScript one whose replaced
+  literals held most of its words.
 - **A test file renamed with its stem.** When the diff renames a test file and its stem changes with it
   (`pharn-ci.test.ts` to `pharn-gate.test.ts`, `test_cart.py` to `test_basket.py`), a removed test whose names hold the
   old stem as a whole word (exact case, not inside a longer word) can pair with an unused new test of the file whose
@@ -568,10 +601,13 @@ whether a test is still good.
   both bodies' assertions, leaves one of the two base tests without a counterpart: the merged test answers at most one
   of them (by name or by body; only an `.each` test answers several), no other new test of the file holds the other
   one's body, and the rename in place needs as many new tests as removed ones. That test is reported as removed (`block`, `warn`
-  in mode `warn`) although its assertions still run, in the merged test. The accept label clears it.
+  in mode `warn`) although its assertions still run, in the merged test. The accept label clears it. When the change
+  also renames the function the tests call, only literals link the old tests to the new one, and a rule on those would
+  clear a real removal beside them, so none reads them.
 - **A superset replacement: a known false block.** A test replaced by a larger test under another name that still
   checks what the old one checked (the old assertion among several more, in a body that shares too little of the old
-  text for the rename rules) is reported as removed (`block`, `warn` in mode `warn`). Comparing assertion sets would let
+  text for the rename rules) is reported as removed (`block`, `warn` in mode `warn`), except a JavaScript or TypeScript
+  one that starts with the whole old test, which the rule for new expected values above pairs. Comparing assertion sets would let
   a renamed test with a weaker matcher that looks equal pass, so no rule clears it. A person who confirms the
   replacement clears it with the accept label.
 - **A test removed with the export it called: reported at `info`, its subject is gone.** When the change removes a test
@@ -604,8 +640,8 @@ whether a test is still good.
 - **Caps.** At most 20 findings per file; the matching compares each removed test with at most 256 not-yet-paired new
   tests per rule (section 8).
 - **Order of the rules.** Name pairs and phase 1 (4/5), then the rename in place, the `.each` replacement, the renamed
-  stem (renamed files only), the exact cross-file body hash or leaf name with a body that holds the old one (body evidence) and, last, the cross-file
-  similarity. Every threshold is an integer comparison.
+  stem (renamed files only), the exact cross-file body hash or leaf name with a body that holds the old one (body evidence), the cross-file
+  similarity and, last, the rename with new expected values. Every threshold is an integer comparison.
 
 ### What TI03 misses
 

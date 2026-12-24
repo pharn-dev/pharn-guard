@@ -46,7 +46,8 @@ finding in both `block` and `warn`, so those three never fail the check; TI06 fa
 moved under a condition that is always false. Each reads the diff, and TI02, TI03, TI05, TI06, TI07,
 TI12 and TI17 (its self-comparison form for JS/TS and Python, and its shadow form for JS/TS) also read the text of the JS/TS and Python test files the change modifies at the merge base and at HEAD, parsed without
 running them: a test counts as removed only when no test of the same name or a similar body is left in the touched test
-files (a test of the same name in another touched file counts only when it holds the removed test's body), and
+files (a test of the same name in another touched file counts only when it holds the removed test's body, and a JS/TS
+test kept under a new name with new expected values counts as kept when its body starts with the whole old one), and
 `TEST_INTEGRITY_INDEX_UNAVAILABLE` names a file that could not be compared, and an added test file whose tests
 could not be read (so nothing checked them). TI09 reads the text of the touched
 test-runner config files the same way (`vitest.config.*`, `vite.config.*`, `vitest.workspace.*`, `jest.config.*`,

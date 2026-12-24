@@ -18,6 +18,15 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).
 - The example prompts for the agent skills name the tool pharn-guard, not pharn-gate (`docs/agent-skills.md`).
 
+### Fixed
+
+- TI02 no longer reports a JavaScript or TypeScript test as removed when the change renames it and gives it new expected
+  values beside other new tests of its `describe`. The new test must start with the whole old one, with only the literals of its
+  expected values changed, and nothing else may fit either test; TI03, TI05, TI06 and TI07 judge the two as a pair, as they judge a test
+  that keeps its name. So a rename that only edits an expected literal is now TI07's: it can fail a run that TI02 did not fail, under an
+  org policy that sets TI02 to `warn` or `off`, and it gives no finding under one that sets TI07 to `off`. Seen on a pull request outside this repository, which `test-integrity: block` failed. Python is
+  unchanged. `docs/LIMITS.md` says what still blocks and what passes.
+
 ### Security
 
 ## [0.18.0] - 2026-12-23

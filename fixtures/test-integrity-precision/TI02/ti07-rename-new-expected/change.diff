@@ -1,0 +1,22 @@
+diff --git a/src/bridge.test.ts b/src/bridge.test.ts
+index 1111111..2222222 100644
+--- a/src/bridge.test.ts
++++ b/src/bridge.test.ts
+@@ -10 +10 @@
+-  it("cancels an unclaimed command while the heartbeat is alive", async () => {
++  it("says that nobody picked the command up", async () => {
+@@ -16 +16 @@
+-      error: "The app is busy with an earlier command.",
++      error: "No connector claimed it within half a second; check that both sides share one folder.",
+@@ -18,0 +19,4 @@
++  });
++
++  it("refuses a directory it does not own", () => {
++    expect(() => createBridge({ dir: "/etc" })).toThrow("refused");
+diff --git a/src/bridge.ts b/src/bridge.ts
+index 1111111..2222222 100644
+--- a/src/bridge.ts
++++ b/src/bridge.ts
+@@ -3 +3 @@
+-const BUSY = "The app is busy with an earlier command.";
++const BUSY = "No connector claimed it within half a second; check that both sides share one folder.";
