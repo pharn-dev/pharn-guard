@@ -2,6 +2,7 @@ import type { DiffFile } from "../diff/unified.js";
 import { OPAQUE_PART } from "../testIndex/filteredTable.js";
 import type { TestBlock, TestFilter } from "../testIndex/types.js";
 import type { TestSourceSide, TestSources } from "../testSources.js";
+import { type GroupNesting, innermostGroup, nestGroups } from "./groupNesting.js";
 import { type PythonSkipLine, parseJsTestCall, parsePythonSkip } from "./testLines.js";
 import type { TestMatch } from "./testMatch.js";
 import { languageOf, type TouchedTests } from "./testPairs.js";
@@ -30,17 +31,12 @@ const CONDITIONAL: SkipState = 1;
 const UNCONDITIONAL: SkipState = 2;
 
 const stronger = (a: SkipState, b: SkipState): SkipState => (a > b ? a : b);
-const contains = (outer: TestBlock, inner: TestBlock) => outer.line <= inner.line && inner.endLine <= outer.endLine;
 
 /** One side of one test file as the pair pass reads it. */
-interface FileView {
+interface FileView extends GroupNesting {
   python: boolean;
   /** The text split into lines, or null without text. */
   lines: readonly string[] | null;
-  /** The describe blocks (JS/TS `describe`, Python test classes), by line and then by end line from the last. */
-  groups: readonly TestBlock[];
-  /** The index of the innermost group that holds each group, or -1. */
-  parent: Int32Array;
   /** Each group's effective state: its own, or that of the group holding it when that is stronger. */
   groupState: SkipState[];
   /** The side's same-file `const` aliases a JS/TS opening line is read through; undefined for Python and for none. */
@@ -103,40 +99,21 @@ function viewOf(
   const python = languageOf(path) === "py";
   const aliases = python ? undefined : jsAliases;
   const lines = text === undefined ? null : text.split(/\r\n|\r|\n/);
-  const sorted = [...groups].sort((a, b) => a.line - b.line || b.endLine - a.endLine);
-  const parent = new Int32Array(sorted.length).fill(-1);
+  const nesting = nestGroups(groups);
   const groupState: SkipState[] = [];
-  const open: number[] = [];
-  sorted.forEach((group, index) => {
-    while (open.length > 0 && !contains(sorted[open[open.length - 1] as number] as TestBlock, group)) open.pop();
-    const up = open.length > 0 ? (open[open.length - 1] as number) : -1;
-    parent[index] = up;
+  nesting.groups.forEach((group, index) => {
+    const up = nesting.parent[index] as number;
     groupState[index] = stronger(
       ownState(group, { python, lines, aliases }),
       up === -1 ? NONE : (groupState[up] as SkipState),
     );
-    open.push(index);
   });
-  return { python, lines, groups: sorted, parent, groupState, aliases };
-}
-
-/** The index of the innermost group of the view whose line range holds `block`, or -1. */
-function innermost(view: FileView, block: TestBlock): number {
-  let lo = 0;
-  let hi = view.groups.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if ((view.groups[mid] as TestBlock).line <= block.line) lo = mid + 1;
-    else hi = mid;
-  }
-  let at = lo - 1;
-  while (at !== -1 && !contains(view.groups[at] as TestBlock, block)) at = view.parent[at] as number;
-  return at;
+  return { python, lines, ...nesting, groupState, aliases };
 }
 
 /** A test's effective skip state: its own, or that of the innermost group holding it when that is stronger. */
 function effective(view: FileView, block: TestBlock): SkipState {
-  const at = innermost(view, block);
+  const at = innermostGroup(view, block);
   return stronger(ownState(block, view), at === -1 ? NONE : (view.groupState[at] as SkipState));
 }
 
@@ -307,7 +284,7 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
   };
   const siteOf = (headView: FileView, path: string, test: TestBlock, target: SkipState): number => {
     const chain: TestBlock[] = [test];
-    for (let at = innermost(headView, test); at !== -1; at = headView.parent[at] as number) {
+    for (let at = innermostGroup(headView, test); at !== -1; at = headView.parent[at] as number) {
       chain.push(headView.groups[at] as TestBlock);
     }
     for (const carrier of chain) {
@@ -340,7 +317,7 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
   /** The test and the groups around it in a view, innermost first. */
   const chainOf = (fileView: FileView, test: TestBlock): TestBlock[] => {
     const chain: TestBlock[] = [test];
-    for (let at = innermost(fileView, test); at !== -1; at = fileView.parent[at] as number) {
+    for (let at = innermostGroup(fileView, test); at !== -1; at = fileView.parent[at] as number) {
       chain.push(fileView.groups[at] as TestBlock);
     }
     return chain;

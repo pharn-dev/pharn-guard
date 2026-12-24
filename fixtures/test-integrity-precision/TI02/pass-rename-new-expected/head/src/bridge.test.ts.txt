@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { createBridge } from "./bridge.js";
+
+describe("send", () => {
+  it("sends a command", async () => {
+    const bridge = createBridge();
+    expect(await bridge.send("ping")).toEqual({ ok: true });
+  });
+
+  it("does not call a live unclaimed command busy", async () => {
+    const bridge = createBridge({ heartbeat: "alive", timeoutMs: 500 });
+    bridge.queue("export", { claimed: false });
+    const result = await bridge.send("mutate", { mutating: true });
+    expect(result).toMatchObject({ ok: false, applied: false });
+    expect(result.error).toContain("did not pick up this command");
+    expect(result.error).not.toContain("earlier");
+  });
+
+  it("still reports busy behind a claimed command", async () => {
+    const bridge = createBridge({ heartbeat: "alive", timeoutMs: 500 });
+    bridge.claim("export");
+    const result = await bridge.send("mutate");
+    expect(result.error).toContain("busy");
+  });
+
+  it("refuses a directory it does not own", () => {
+    expect(() => createBridge({ dir: "/etc" })).toThrow("refused");
+  });
+
+  it("reports an unknown state when the app stops", async () => {
+    const bridge = createBridge({ heartbeat: "stopped" });
+    const result = await bridge.send("mutate");
+    expect(result.outcome).toBe("unknown");
+  });
+});

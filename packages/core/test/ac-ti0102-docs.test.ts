@@ -25,6 +25,9 @@ const TI02_CASES = [
   "block-slot-dissimilar",
   "block-each-dissimilar",
   "block-similar-name-elsewhere",
+  "pass-rename-new-expected",
+  "block-replaced-beside-new-tests",
+  "ti07-rename-new-expected",
 ];
 const TI01_CASES = [
   "info-moved-names",
