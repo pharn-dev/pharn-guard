@@ -21,7 +21,9 @@ export interface SubjectGoneInput {
   pairs: readonly ComparedTestFile[];
   /** The diff the test-integrity signals read. */
   diff: readonly DiffFile[];
-  /** The tracked files at HEAD; relative specifiers resolve against these and the paths `diff` deletes or renames away. */
+  /** The whole diff, with the entries `diff` leaves out as vendored: every path the change deletes or renames away. */
+  wholeDiff: readonly DiffFile[];
+  /** The tracked files at HEAD; relative specifiers resolve against these and the paths `wholeDiff` removes. */
   repoFiles: readonly string[];
   /** The test files' text at the merge base and at HEAD. */
   testSources: TestSources;
@@ -109,7 +111,9 @@ export function subjectGoneTests(input: SubjectGoneInput): ReadonlySet<TestBlock
   // The imports are the base test file's, so a file the change deletes or renames away still answers for its name: it is
   // not modified in place, so it softens nothing, and the import never falls through to another file of that name.
   const known = new Set(input.repoFiles);
-  for (const file of input.diff) if (file.status === "deleted" || file.status === "renamed") known.add(file.oldPath);
+  for (const file of input.wholeDiff) {
+    if (file.status === "deleted" || file.status === "renamed") known.add(file.oldPath);
+  }
   const lookup = (candidate: string): string | undefined => (known.has(candidate) ? candidate : undefined);
 
   const parseTestBase = parserOf(testBase);

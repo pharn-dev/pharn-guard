@@ -1,0 +1,24 @@
+diff --git a/src/cart.ts b/src/cart.ts
+deleted file mode 100644
+index 274a077..0000000
+--- a/src/cart.ts
++++ /dev/null
+@@ -1,2 +0,0 @@
+-export const add = (a: number, b: number) => a + b;
+-export const sum = (xs: number[]) => xs.reduce(add, 0);
+diff --git a/src/cart.tsx b/src/cart.tsx
+new file mode 100644
+index 0000000..6d41e66
+--- /dev/null
++++ b/src/cart.tsx
+@@ -0,0 +1,3 @@
++export function CartView({ total }: { total: number }) {
++  return <p className="cart">Total: {total}</p>;
++}
+diff --git a/src/page.test.ts b/src/page.test.ts
+index 2718f31..15345ef 100644
+--- a/src/page.test.ts
++++ b/src/page.test.ts
+@@ -8 +8 @@ describe("page", () => {
+-    expect(Page.title).toBe("Shop");
++    expect(Page.title).toBe("Store");

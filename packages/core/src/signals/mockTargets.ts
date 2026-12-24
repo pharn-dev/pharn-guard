@@ -118,12 +118,38 @@ export function resolveRelativeModule(
   specifier: string,
   lookup: (candidate: string) => string | undefined,
 ): string | null {
+  const request = relativeRequest(fromPath, specifier);
+  return request === null ? null : resolveRepoPath(request.path, request.directory, lookup);
+}
+
+/** What a specifier asks for before any file is tried: a normalized repository-relative path, and whether it is a directory. */
+export interface ModuleRequest {
+  path: string;
+  directory: boolean;
+}
+
+function relativeRequest(fromPath: string, specifier: string): ModuleRequest | null {
   if (!isRelativeSpecifier(specifier)) return null;
   const dir = fromPath.slice(0, Math.max(0, fromPath.lastIndexOf("/")));
   const path = joinRelative(dir, specifier);
   if (path === null) return null;
   const last = specifier.slice(specifier.lastIndexOf("/") + 1);
-  return resolveRepoPath(path, last === "" || last === "." || last === "..", lookup);
+  return { path, directory: last === "" || last === "." || last === ".." };
+}
+
+/**
+ * What a JavaScript or TypeScript mock asks for: a relative specifier joined to the directory of `testPath`, or a
+ * non-relative one through `aliases` (`aliasPath`). Null for another callee, no specifier and one neither rule maps.
+ */
+export function mockRequest(
+  testPath: string,
+  mock: Pick<TestModuleMock, "callee" | "specifier">,
+  aliases?: TsPathAliases | null,
+): ModuleRequest | null {
+  if (mock.specifier === null || !JS_CALLEES.has(mock.callee)) return null;
+  const relative = relativeRequest(testPath, mock.specifier);
+  if (relative !== null || aliases === undefined || aliases === null) return relative;
+  return aliasPath(mock.specifier, aliases);
 }
 
 function isIdentifier(part: string): boolean {
@@ -261,7 +287,7 @@ export function resolvePythonModule(
  * The changed source file a mock replaces, or null. JavaScript and TypeScript: `vi.mock`, `vi.doMock`, `jest.mock`,
  * `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule` and `mock.module` with a relative specifier (`.`, `..`, or
  * one starting `./` or `../`), joined to the directory of `testPath`, resolved to the first candidate in the changed
- * set (`resolveRelativeModule`); or, when `aliases` is set, a non-relative specifier matched against the merge-base
+ * set (`resolveRepoPath`); or, when `aliases` is set, a non-relative specifier matched against the merge-base
  * root `tsconfig.json` `paths` (`aliasPath`) and resolved the same way (`resolveRepoPath`). Python: `patch`,
  * `mock.patch`, `unittest.mock.patch`, `mocker.patch` and `monkeypatch.setattr` with a dotted name, tried from the
  * longest module prefix down, as `P.py`, `P/__init__.py`, `src/P.py` and `src/P/__init__.py` (`resolvePythonModule`, in
@@ -274,15 +300,12 @@ export function resolveMock(
   changed: ReadonlyMap<string, string>,
   aliases?: TsPathAliases | null,
 ): string | null {
-  const specifier = mock.specifier;
-  if (specifier === null) return null;
+  if (mock.specifier === null) return null;
   if (JS_CALLEES.has(mock.callee)) {
-    const relative = resolveRelativeModule(testPath, specifier, (candidate) => changed.get(candidate));
-    if (relative !== null || aliases === undefined || aliases === null) return relative;
-    const mapped = aliasPath(specifier, aliases);
-    return mapped === null
+    const request = mockRequest(testPath, mock, aliases);
+    return request === null
       ? null
-      : resolveRepoPath(mapped.path, mapped.directory, (candidate) => changed.get(candidate));
+      : resolveRepoPath(request.path, request.directory, (candidate) => changed.get(candidate));
   }
   const parts = pythonPatchParts(mock);
   if (parts === null) return null;

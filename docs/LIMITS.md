@@ -677,14 +677,15 @@ whether a test is still good.
   reports the test at `info`, not at the mode's level: the subject is gone and the test could not run. The rule reads
   JavaScript and TypeScript only: a Python test removed with the function it called is still reported at the mode's
   level. It needs all of these: the test file imports the name with a static named import from a relative specifier
-  (`import { N } from "./m"`, or `{ N as L }`); the removed test calls that name; the module exports it at the merge
+  (`import { N } from "./m"`, or `{ N as L }`; `./m.js` can be `m.tsx` since CORE-1615); the removed test calls that name; the module exports it at the merge
   base; at `HEAD` the module neither declares nor exports it in any form (no re-export, `export *`, `export default` of
   it or CommonJS export); and the test file no longer imports it. Only the test file's own imports and that one module
   are read, so a subject moved to another module is not looked for and its removed test is reported at `info`; an
   export renamed inside its module is not looked for either, and its removed test is reported at `info` too. Because
   the pull request controls both texts, it can lower its own TI02 this way (`docs/THREAT-MODEL.md`, residual 48). The
   module's text is read only from a diff read from local git; with the compare API nothing is softened. A deleted or
-  renamed module (also when another file of its name stays, as `math.tsx` beside a deleted `math.ts`), a renamed test file, a second binding of the name anywhere in the test file, an
+  renamed module (also when another file of its name stays, as `math.tsx` beside a deleted `math.ts`, and when the merge
+  base marks it `linguist-vendored`), a renamed test file, a second binding of the name anywhere in the test file, an
   `export default function` of the name, a default or namespace import, `require(…)`, `new N(…)`, and a module past a
   read cap (section 8) or refused by the parser each soften nothing.
 - **Names read from the text.** A test whose name is computed (a template literal with a substitution, `.each`, `.for`
@@ -1417,8 +1418,16 @@ to a later line or appear where none was given before. Everything the lookup can
   `.vue`) is not resolved. A `.js`, `.jsx`, `.mjs` or `.cjs` specifier names the TypeScript files listed under
   [What the tests-exercise check misses](#what-the-tests-exercise-check-misses), so `vi.mock("./Cart.js")` is a mock of a changed
   `Cart.tsx` (CORE-1615).
-- **Two files of one name.** TI12 tries the changed files only. With `Cart.ts` and `Cart.tsx` side by side and only `Cart.tsx`
-  changed, `vi.mock("./Cart")` or `vi.mock("./Cart.js")` runs `Cart.ts`, but TI12 reports it as a mock of `Cart.tsx`.
+- **Two files of one name (CORE-1615).** For a mock at head, TI12 tries the changed files only. With `Cart.ts` and `Cart.tsx`
+  side by side and only `Cart.tsx` changed, a new `vi.mock("./Cart")` or `vi.mock("./Cart.js")` replaces `Cart.ts`, but TI12
+  reports it as a mock of `Cart.tsx`. It stays that way because the file that is loaded is the runner's choice: for `./Cart`
+  Vite 8 takes `Cart.js` before `Cart.ts`. A mock at the merge base counts for a changed file only when that is the first file
+  of its name that existed there, in TypeScript's order, so a base `vi.mock("./Cart.js")` of an unchanged or deleted `Cart.ts` does not
+  excuse a new `vi.mock("./Cart.tsx")`. TI12 gives nothing in these cases, by design: a mock with the same path as at base,
+  or as one another compared test file drops, though the change put another file under that name (`Cart.ts` deleted, `Cart.tsx`
+  added); a base `./Cart.js` of `Cart.tsx`
+  that the change respells, moves from another compared test file or points at the module that took an export of `Cart.tsx`;
+  and a base mock of `Cart.ts` respelled when `Cart.ts` lost an export that `Cart.tsx` gained (one shared name is enough).
 - **Caps.** At most 20 findings per file.
 - **Measured samples.** Forced to `block` on the precision corpora (CORE-618), TI12 gave 1 finding in 600 TypeScript
   PRs and 3 in 600 Python PRs, all false. Since CORE-644 the TypeScript false block (`shadcn-ui/ui#12146`) is gone (0

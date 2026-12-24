@@ -8,9 +8,11 @@ import {
   type ChangedFileIndex,
   changedFileIndex,
   changedSources,
+  mockRequest,
   pythonPatchParts,
   resolveMock,
   resolvePythonModule,
+  resolveRepoPath,
 } from "./mockTargets.js";
 import { exportsMoved } from "./movedExports.js";
 import { type MockTarget, pythonSourceLookup, resolveMockTarget } from "./pythonDefinitions.js";
@@ -39,22 +41,88 @@ function detailOf(mock: TestModuleMock, target: string): string {
   );
 }
 
-/** The target files (by id) a file's mocks resolve to, each with the line of its first mock. */
-type Targets = Map<number, { mock: TestModuleMock }>;
+/** One mock of a target; `request` is the path a JS/TS mock asks for (`mockRequest`), null for a Python mock. */
+interface Mocked {
+  mock: TestModuleMock;
+  request: string | null;
+  /** For a base mock: the file it named at the merge base, when `atBase` was given and it named one. */
+  named: string | null;
+}
+
+/** The target files (by id) a file's mocks resolve to, each with its mocks in the order they are read. */
+type Targets = Map<number, Mocked[]>;
 
 /** The id of the file a mock resolves to, null, or `"exhausted"` (the lookup budget ran out). */
 type Resolve = (path: string, mock: TestModuleMock) => MockTarget;
 
-/** The targets a file's mocks resolve to against `path`, each with the line of its first mock. */
-function targetsOf(path: string, mocks: readonly TestModuleMock[], resolve: Resolve): Targets {
+/** The repository as TI12 needs it to tell which file a base mock named. */
+export interface MockTree {
+  /** The tracked files at HEAD. */
+  repoFiles: readonly string[];
+  /** The whole diff, vendored entries included. */
+  wholeDiff: readonly DiffFile[];
+}
+
+/** The files at the merge base: the tracked files at HEAD without those the change brings, with those it takes away. */
+function filesAtBase(tree: MockTree): ReadonlySet<string> {
+  const files = new Set(tree.repoFiles);
+  for (const file of tree.wholeDiff) {
+    if (file.status === "added" || file.path !== file.oldPath) files.delete(file.path);
+  }
+  for (const file of tree.wholeDiff) if (file.status !== "added") files.add(file.oldPath);
+  return files;
+}
+
+/** The targets a file's mocks resolve to against `path`; with `atBase`, each JS/TS mock with the base file it named. */
+function targetsOf(
+  path: string,
+  mocks: readonly TestModuleMock[],
+  resolve: Resolve,
+  aliases: TsPathAliases | null | undefined,
+  atBase?: ReadonlySet<string>,
+): Targets {
   const targets: Targets = new Map();
   for (const mock of mocks) {
     const target = resolve(path, mock);
     if (target === null || target === "exhausted") continue;
+    const asked = mockRequest(path, mock, aliases);
+    const mocked: Mocked = {
+      mock,
+      request: asked === null ? null : `${asked.directory ? "directory" : "file"}:${asked.path}`,
+      named:
+        asked === null || atBase === undefined
+          ? null
+          : resolveRepoPath(asked.path, asked.directory, (file) => (atBase.has(file) ? file : undefined)),
+    };
     const seen = targets.get(target);
-    if (seen === undefined || mock.line < seen.mock.line) targets.set(target, { mock });
+    if (seen === undefined) targets.set(target, [mocked]);
+    else seen.push(mocked);
   }
   return targets;
+}
+
+/**
+ * The base targets that were real: those with a mock that named the target's own file at the merge base. The search
+ * reads changed files only, so `./cart.js` beside an unchanged or deleted `cart.ts` falls through to a changed
+ * `cart.tsx`, which that mock never replaced (CORE-1615). A Python mock keeps the target the search gave.
+ */
+function namedTargets(base: Targets, sources: ReadonlyMap<string, string>, files: ChangedFileIndex): Set<number> {
+  const named = new Set<number>();
+  for (const [target, mocks] of base) {
+    const path = files.paths[target];
+    if (mocks.some((m) => m.request === null || (m.named !== null && sources.get(m.named) === path))) named.add(target);
+  }
+  return named;
+}
+
+/** What the JS/TS mocks of `targets` ask for. */
+function requestsOf(targets: Targets, keep: (target: number) => boolean): string[] {
+  const requests: string[] = [];
+  for (const [target, mocks] of targets) {
+    if (!keep(target)) continue;
+    for (const { request } of mocks) if (request !== null) requests.push(request);
+  }
+  return requests;
 }
 
 /** The module search alone, as ids of `index`: a JS mock by relative path or tsconfig alias, a Python mock by longest prefix. */
@@ -96,6 +164,12 @@ function changedOrDeletedSources(diff: readonly DiffFile[], changed: ReadonlyMap
  * one export from that file to the target (`exportsMoved`). The detail is fixed text around the callee, the sanitized
  * specifier (cut to 120 code units) and the target path; no test name or body text reaches it.
  *
+ * With `tree`, a base JS/TS mock is a mock of the changed file only when that is the file it named at the merge base
+ * (`namedTargets`), or when the diff moves an export from the file it named to the changed one (`exportsMoved`). A mock
+ * that asks for the same path as a base mock of the file, or as one another compared file dropped, is that mock and not
+ * new, whatever file now has the name. Head mocks resolve against the changed files alone, on purpose: a bundler may
+ * load `cart.js` for `./cart` beside an unchanged `cart.ts`, so an unchanged file never hides a changed one.
+ *
  * A Python mock counts only when the patched definition is changed (`resolveMockTarget`, over the changed Python
  * sources the index gives, `sources`): the finding names the changed file the patch target's module prefix names, which
  * is also the target base and head are compared by, and a mock the rule cannot decide keeps today's warning (a source
@@ -110,6 +184,7 @@ export function detectTI12(
   diff: readonly DiffFile[],
   sources?: readonly PythonSourceIndexFile[] | undefined,
   aliases?: TsPathAliases | null,
+  tree: MockTree = { repoFiles: [], wholeDiff: diff },
 ): TestIntegritySignal[] {
   const changed = changedSources(diff);
   if (changed.size === 0) return [];
@@ -118,14 +193,15 @@ export function detectTI12(
   const withDeleted = changedOrDeletedSources(diff, changed);
   const withDeletedFiles = changedFileIndex(withDeleted);
   const entries = new Map(diff.map((file) => [file.path, file]));
+  const atBase = filesAtBase(tree);
 
   const plan = (resolve: Resolve) => ({
     compared: touched.pairs.map((file) => ({
       file,
-      base: targetsOf(file.basePath, file.baseMocks, resolve),
-      head: targetsOf(file.headPath, file.headMocks, resolve),
+      base: targetsOf(file.basePath, file.baseMocks, resolve, aliases, atBase),
+      head: targetsOf(file.headPath, file.headMocks, resolve, aliases),
     })),
-    added: touched.added.map((file) => ({ file, head: targetsOf(file.headPath, file.headMocks, resolve) })),
+    added: touched.added.map((file) => ({ file, head: targetsOf(file.headPath, file.headMocks, resolve, aliases) })),
   });
   let resolved = plan((path, mock) => resolveMockTarget(path, mock, changed, files, lookup, aliases));
   if (lookup.exhausted) {
@@ -137,23 +213,44 @@ export function detectTI12(
   // search alone (CORE-644): a head mock that followed a module moved in this change is not new.
   const byModule = moduleSearch(withDeleted, withDeletedFiles, aliases);
   const dropped = touched.pairs.map((file) => {
-    const head = targetsOf(file.headPath, file.headMocks, byModule);
-    const base = targetsOf(file.basePath, file.baseMocks, byModule);
-    return [...base.keys()].filter((t) => !head.has(t)).map((t) => withDeletedFiles.paths[t] as string);
+    const head = targetsOf(file.headPath, file.headMocks, byModule, aliases);
+    const base = targetsOf(file.basePath, file.baseMocks, byModule, aliases, atBase);
+    return [...namedTargets(base, withDeleted, withDeletedFiles)]
+      .filter((t) => !head.has(t))
+      .map((t) => withDeletedFiles.paths[t] as string);
   });
   // A target a compared file mocked at base and no longer mocks at head moved: a mock of it elsewhere is not new.
   const moved = new Set<number>();
+  const movedRequests = new Set<string>();
   for (const { base, head } of compared) {
-    for (const target of base.keys()) {
-      if (!head.has(target)) moved.add(target);
-    }
+    for (const target of namedTargets(base, changed, files)) if (!head.has(target)) moved.add(target);
+    for (const request of requestsOf(base, (target) => !head.has(target))) movedRequests.add(request);
   }
+  // Each file and target is read once: the names a target's files share bound the pairs, not the number of mocks.
+  const movedInto = new Map<string, boolean>();
+  const tookExport = (from: string | null, to: string): boolean => {
+    if (from === null || from === to) return false;
+    const key = `${from}\n${to}`;
+    const known = movedInto.get(key) ?? exportsMoved(entries.get(from), entries.get(to));
+    movedInto.set(key, known);
+    return known;
+  };
 
   const found: TestIntegritySignal[] = [];
-  const report = (headPath: string, head: Targets, base: Map<number, unknown>, gone: readonly string[]) => {
-    for (const [target, { mock }] of head) {
-      if (base.has(target) || moved.has(target)) continue;
+  const report = (headPath: string, head: Targets, base: Targets, gone: readonly string[]) => {
+    const named = namedTargets(base, changed, files);
+    const requests = new Set(requestsOf(base, () => true));
+    for (const [target, mocks] of head) {
+      if (named.has(target) || moved.has(target)) continue;
       const path = files.paths[target] as string;
+      // The file the base mock named became the target: `cart.ts` rewritten as `cart.tsx`.
+      if ((base.get(target) ?? []).some((m) => tookExport(m.named, path))) continue;
+      let mock: TestModuleMock | undefined;
+      for (const m of mocks) {
+        if (m.request !== null && (requests.has(m.request) || movedRequests.has(m.request))) continue;
+        if (mock === undefined || m.mock.line < mock.line) mock = m.mock;
+      }
+      if (mock === undefined) continue;
       // The file's mock followed a module moved in this change: the same mock as at base, at the module's new path.
       if (gone.some((old) => exportsMoved(entries.get(old), entries.get(path)))) continue;
       found.push({ id: "TI12", severity: "warn", path: headPath, line: mock.line, detail: detailOf(mock, path) });
