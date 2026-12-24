@@ -1,0 +1,16 @@
+version = 1
+revision = 3
+requires-python = ">=3.11"
+
+[[package]]
+name = "demo-parcels"
+version = "0.4.0"
+source = { editable = "." }
+dependencies = [
+    { name = "numpy" },
+]
+
+[[package]]
+name = "numpy"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }

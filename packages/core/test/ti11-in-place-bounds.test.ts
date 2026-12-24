@@ -9,7 +9,37 @@ import { detectTI11 } from "../src/signals/ti11.js";
 // the growth and read counts. The counts go through the module boundaries (`vi.mock`), so they are exact and need no
 // clock, as in ac-n1f3-ti11-keys-once.test.ts.
 
-const calls = vi.hoisted(() => ({ sameRun: 0, keyValue: 0, readScripts: 0 }));
+const calls = vi.hoisted(() => ({ sameRun: 0, keyValue: 0, readScripts: 0, blockGate: 0, paths: 0, copies: 0 }));
+vi.mock("../src/signals/ti11PoetryToUv.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/signals/ti11PoetryToUv.ts")>();
+  return {
+    ...real,
+    leavesBlockAlone: (...args: Parameters<typeof real.leavesBlockAlone>) => {
+      calls.blockGate += 1;
+      return real.leavesBlockAlone(...args);
+    },
+  };
+});
+vi.mock("../src/signals/ti11Arguments.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/signals/ti11Arguments.ts")>();
+  return {
+    ...real,
+    changedPaths: (...args: Parameters<typeof real.changedPaths>) => {
+      calls.paths += 1;
+      return real.changedPaths(...args);
+    },
+  };
+});
+vi.mock("../src/configChange/diffCopies.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/configChange/diffCopies.ts")>();
+  return {
+    ...real,
+    copyLines: (...args: Parameters<typeof real.copyLines>) => {
+      calls.copies += 1;
+      return real.copyLines(...args);
+    },
+  };
+});
 vi.mock("../src/signals/ti11SameRun.ts", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/signals/ti11SameRun.ts")>();
   return {
@@ -366,5 +396,45 @@ describe("TI11 in place: growth and reads (G1-1, G1-2)", () => {
     calls.readScripts = 0;
     expect(respell("pytest", "python -m pytest")).toEqual([]);
     expect(calls.readScripts).toBe(0);
+  });
+});
+
+describe("TI11: a file with many respelled blocks reads its changed lines, its copies and the changed paths once", () => {
+  const copy = (blocks: number, command: string) =>
+    `${workflowText()}${Array.from({ length: blocks }, (_, i) => `      - name: Test ${i}\n        run: |\n          ${command} tests/t${i}\n`).join("")}`;
+  const diffOf = (path: string, blocks: number) => {
+    const first = workflowText().split("\n").length + 2;
+    const hunks = Array.from(
+      { length: blocks },
+      (_, i) =>
+        `@@ -${first + 3 * i} +${first + 3 * i} @@\n-          pytest tests/t${i}\n+          python -m pytest tests/t${i}\n`,
+    );
+    return `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n${hunks.join("")}`;
+  };
+  const measure = (files: number, blocks: number) => {
+    const paths = Array.from({ length: files }, (_, i) => `.github/workflows/w${i}.yml`);
+    const side = (command: string) => ({
+      files: paths.map((path) => ({ path, text: copy(blocks, command) })),
+      dropped: [],
+    });
+    const diff = parse(paths.map((path) => diffOf(path, blocks)).join(""));
+    Object.assign(calls, { sameRun: 0, blockGate: 0, paths: 0, copies: 0 });
+    expect(detectTI11(diff, "block", { base: side("pytest"), head: side("python -m pytest") })).toEqual([]);
+    return { ...calls };
+  };
+
+  it("the counts follow the files, not the blocks", () => {
+    for (const files of [1, 3]) {
+      const few = measure(files, 10);
+      const many = measure(files, 200);
+      expect(few.sameRun).toBe(10 * files);
+      expect(many.sameRun).toBe(200 * files);
+      for (const { blockGate, paths, copies } of [few, many]) {
+        expect(blockGate).toBe(files);
+        expect(paths).toBe(1);
+        // Each of the two copies of a file: once for the layout, once for the settings.
+        expect(copies).toBe(4 * files);
+      }
+    }
   });
 });

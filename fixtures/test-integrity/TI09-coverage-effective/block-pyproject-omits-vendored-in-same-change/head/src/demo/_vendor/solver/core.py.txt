@@ -1,0 +1,5 @@
+"""Solver 1.4, copied from the solver package."""
+
+
+def solve(rows):
+    return [sum(row) for row in rows]

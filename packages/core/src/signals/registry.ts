@@ -143,13 +143,13 @@ export const TEST_INTEGRITY_SIGNALS = [
     id: "TI09",
     fix: {
       kind: "revert-config",
-      hint: "Revert the test-runner config change so the same tests run under the same rules, or say in the PR why it changes; a raised retry count or timeout is a warning only.",
+      hint: "Revert the test-runner or coverage config change so the same tests run and coverage counts the same files, or say in the PR why it changes; a raised retry count or timeout is a warning only.",
     },
     accept: "always",
     message: {
       allPaths: true,
       text: (_top, paths, notListed) =>
-        `This change loosens test-runner settings so that fewer tests run, a weaker run passes or the coverage gate drops: ${paths}. Check that each looser setting was meant.${notListed}`,
+        `This change loosens test-runner or coverage settings so that fewer tests run, a weaker run passes, coverage counts fewer files or the coverage gate drops: ${paths}. Check that each looser setting was meant.${notListed}`,
     },
   },
   {

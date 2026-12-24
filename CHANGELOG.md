@@ -17,9 +17,22 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 - The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).
 - The example prompts for the agent skills name the tool pharn-guard, not pharn-gate (`docs/agent-skills.md`).
+- The fix hint and the message of TI09 name the coverage config: "coverage counts the same files" and "coverage counts fewer files".
+  What TI09 finds does not change. `docs/LIMITS.md` now names two harmless `omit` changes that still block, a first coverage
+  config that omits `*/migrations/*` and an `omit` for third-party code the same change copies in, and says why.
 
 ### Fixed
 
+- TI11 no longer blocks a pull request that moves a project from Poetry to uv for `poetry run pytest <args>` that became
+  `uv run pytest <args>`, and it reads a `run: |` or `run: >` block that holds one line as that line, so a respelling there is judged
+  like one in a one-line `run:`. The excuse needs the same arguments and a migration that shows nothing else `uv run` could
+  start; with an option after `uv run`, a `UV_` setting, a `working-directory`, a `[tool.uv]` table or a second line in the
+  block the finding stays. In both cases it also stays when the rest of the step, its job outside the steps or the workflow's `env:` or
+  `defaults:` changes, or when a pytest argument names a path the change touches (`docs/LIMITS.md`, What TI11 misses; `docs/THREAT-MODEL.md` residual 14).
+- TI11 no longer warns about `continue-on-error: true` on a new job or a new step that runs no test command and took over no
+  command and no action a changed workflow lost, such as a dependency audit added beside the tests. A workflow edit that only adds such
+  a job or step can now show `CONFIG_CHANGED_IN_DIFF` as a note, as it does without the key (`docs/LIMITS.md`, What TI11
+  misses).
 - TI02 no longer reports a JavaScript or TypeScript test as removed when the change renames it and gives it new expected
   values beside other new tests of its `describe`. The new test must start with the whole old one, with only the literals of its
   expected values changed, and nothing else may fit either test; TI03, TI05, TI06 and TI07 judge the two as a pair, as they judge a test

@@ -35,7 +35,11 @@ TI11 judges a test command that a pull request changes in place as a pair. When 
 base and at HEAD are known, a step is paired with its counterpart by id, name, `run` text and place; when a copy is
 unknown, by its position in the hunk (a removed command and an added line at its position in the same changed block).
 When it can read both commands as the same test run, as when `npm test` becomes
-`npx vitest run --coverage` or `pytest` becomes `python -m pytest`, it gives nothing. When it cannot, it gives one
+`npx vitest run --coverage` or `pytest` becomes `python -m pytest`, it gives nothing. The same goes for
+`poetry run pytest` that becomes `uv run pytest` with the same arguments in a pull request that moves the project from
+Poetry to uv. For that move, and for a respelling inside a `run:` block, TI11 also compares the rest of the step, the job
+outside its steps and the workflow's `env:` and `defaults:` with the merge base, and any difference keeps the finding.
+It does not read the other steps or the actions of the job, `uv.lock`, or the packages the project installs. When it cannot, it gives one
 finding at the mode's level, at the removed command's line, with this sentence in place of the removed-step one:
 A step's test command was changed to one Pharn Guard cannot read as the same test run.
 A command removed with no counterpart keeps the removed-step sentence. What passes, what still blocks and the
@@ -70,6 +74,11 @@ that is not a literal and cannot be compared; a modified config that was read at
 found at HEAD (an opaque wrapper, a file padded past the size cap) is a finding at the mode's level. When a change adds, removes, modifies or renames tests, the comment also
 holds a collapsed "Tests changed" table with the counts per test file; the test names are in `report.json` only. A
 reviewer who is not the author can sign off block findings with the accept label: see [Accept label](../action.md#accept-label).
+
+A first coverage config that omits `*/migrations/*`, and an `omit` for third-party code that the same change copies in, are
+TI09 findings at the mode's level too, although both can be harmless.
+TI09 cannot tell them from a change that hides its own code from
+the coverage report: see [docs/LIMITS.md](../LIMITS.md#what-ti09-misses).
 
 For a Python `patch`, TI12 also reads the changed Python source files at HEAD (the `.py` files the change adds,
 modifies or renames that are not test files), parsed with the same `python3` and never run, and reports the mock only

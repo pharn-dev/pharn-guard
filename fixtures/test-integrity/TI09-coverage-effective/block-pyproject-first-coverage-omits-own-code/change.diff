@@ -1,0 +1,20 @@
+diff --git a/inventory/billing/invoice.py b/inventory/billing/invoice.py
+new file mode 100644
+index 0000000..abfe1ea
+--- /dev/null
++++ b/inventory/billing/invoice.py
+@@ -0,0 +1,5 @@
++def total(lines):
++    amount = 0
++    for line in lines:
++        amount += line["price"] * line["count"]
++    return amount
+diff --git a/pyproject.toml b/pyproject.toml
+index bcd6783..71dcea7 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -5,0 +6,4 @@ testpaths = ["tests"]
++
++[tool.coverage.run]
++source = ["accounts", "inventory"]
++omit = ["inventory/billing/*"]

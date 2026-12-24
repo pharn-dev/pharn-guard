@@ -262,7 +262,16 @@ close). The rest of this list says what each reading misses, and says which read
 - **Gains are a job's or a step's own key.** `continue-on-error`, `if` and `timeout-minutes` are read only as a job's or
   a step's own key, and a gain is a key the node has that its counterpart lacks with the same value. A job whose id
   changes has no counterpart, so such a key it already had is reported as added; so is the key of a step moved into
-  another job. An `if:` other than a literal false or an event-name test, a job-level condition written another way and
+  another job. One key is not reported: `continue-on-error: true` on a new job (in a workflow that has a merge-base copy
+  and lost no job, and not a call of a reusable workflow) or on a new step of a job that was there, when it took no work
+  over. It took work over, and warns, when a step in it runs a test command, a local action or Pharn Guard, or
+  holds a command (a part of a `&&`/`;` chain) or an action (at any version) that a step of a changed workflow lost.
+  It warns, too, when the change removes a line of a script from a workflow whose copies are not read. So a
+  test command TI11 does not know by name (`make test`) that a change both moves into such a step and rewords
+  (`make tests`) gives no warning; `continue-on-error: ${{ true }}` and `make test || true` give none either. Nor does one
+  that is moved word for word while its words stay behind in a line that never runs (a heredoc, a line after `exit 0`), or
+  one moved out of a local composite action, whose file is not read.
+  An `if:` other than a literal false or an event-name test, a job-level condition written another way and
   a timeout of 2 minutes are not seen. These rules are `warn` in every mode but `off`. In the line reading of an
   unknown copy an added line cannot be tied to a test step or to the job it sits in.
 - **A binary workflow.** A workflow file that git shows as binary (a `-diff` or `binary` attribute in
@@ -365,7 +374,9 @@ close). The rest of this list says what each reading misses, and says which read
   below is withdrawn there. It is one too, for a parsed copy as for an unknown one, where its changed block in the diff
   (the changed lines at its position in the hunk) also adds `continue-on-error: true` or a disabling `if:` on any line,
   a neighbouring step's included.
-  - **What passes.** Both lines are one-line `run:` steps with plain tokens, and both read as the same run: the same
+  - **What passes.** Both lines are one-line `run:` steps with plain tokens (in a parsed copy a `run: |` or `run: >`
+    block with exactly one line that is not blank is read as that line, when what stands beside it is unchanged: "What
+    stands beside the command" below), and both read as the same run: the same
     runner with the same arguments in the same order, and every report flag of the removed command (exactly
     `--coverage`, `--cov`, and `--coverage.reporter=`, `--cov=`, `--cov-report=`, `--junitxml=` and `--reporter=` with a
     value) among the replacement's. A launcher is read (`npx`, `bunx`, `pnpm exec`, `pnpm dlx`, `bun x`, `npm exec`,
@@ -375,11 +386,14 @@ close). The rest of this list says what each reading misses, and says which read
     `vitest run --coverage`. A `vitest` with no subcommand (nothing after it, or a flag first) reads as `vitest run`,
     because vitest runs once and does not watch when `CI` is set, so `npm test` with the script `vitest` to
     `npx vitest run --coverage` passes; `vitest watch`, `vitest dev` and a filter do not. A pair that passes gives no
-    finding, and its added line is not judged as a new step that runs named test files.
+    finding, and its added line is not judged as a new step that runs named test files. `poetry run pytest <args>` that
+    became `uv run pytest <args>`, with every argument the same, also passes in a pull request that moves the project from
+    Poetry to uv, under the conditions the gates below name.
   - **What still blocks.** `make test`, `tox` or `nox` in place of another runner, a task runner or a script file
     (`./scripts/test.sh`), a command that gains an argument (`-t`, `-k`, a path, `--grep`, `--passWithNoTests`), a
     shell operator (`&&`, `;`, `|`, `||`), a dropped report flag or a changed report flag value, a command that
-    narrows coverage (`--coverage.exclude=src`), `vitest watch` against `vitest run`, a multi-line `run:` block, a step with
+    narrows coverage (`--coverage.exclude=src`), `vitest watch` against `vitest run`, a `run:` block
+    of two or more lines (a comment line counts, so a second line such as `true` is never read past), a step with
     a `working-directory` (the step's own key or a `defaults.run` of the job or workflow), a line inserted before the
     new command (the pair shifts; in the line reading of an unknown copy only, because a parsed copy pairs the steps by
     id, name, `run` text and place), a file cut at the diff reader's line bounds, and a step or a job that gains
@@ -401,6 +415,48 @@ close). The rest of this list says what each reading misses, and says which read
     `python -m` puts the working directory first on `sys.path`, so such a file can shadow any module pytest or a plugin
     imports (`json.py`, `conftest.py`). Each is a known false block on an honest respelling, which the accept label
     clears.
+  - **What stands beside the command.** For a respelling in a `run:` block and for a move from Poetry to uv (the next
+    bullet), and not for any other one-line `run:`, the finding stays when one of these differs between the merge base
+    and HEAD: the step's text outside its `run:` (its `name:`, `if:`, `env:`, `shell:`, `timeout-minutes:` and every other
+    key, and a line that goes on with a one-line `run:`), its job's text outside `steps:` (`runs-on:`, `container:`, `env:`, `defaults:`, `if:`, the matrix and every other
+    key), and the workflow's top-level keys other than `name`, `run-name`, `on`, `permissions` and `concurrency` (`env:`,
+    `defaults:`). The text is compared as written, so a changed comment there blocks too, and so does a setting that was
+    in the workflow before and stands beside the test command now (two step names or two job ids swapped). It also stays
+    when an argument after `pytest` names a file the change touches, a directory that holds one or a path behind a changed symbolic link (`-c ci/p.cfg`,
+    `@ci/args`, `--rootdir=ci`, `--confcutdir=ci`, `-p ci.plugin`, `tests`), an absolute path (a Windows drive path too) or one outside the
+    repository, and when a pytest command stands beside a changed `conftest.py`. For a block it stays, too, when the change adds or removes a `shell:` line or adds a `UV_` setting, a
+    `PYTEST_ADDOPTS` or a `working-directory` anywhere in the workflow, or touches a path with a segment `pytest`. These
+    are known false blocks on an honest change, such as a renamed step or a changed test beside `uv run pytest tests`.
+    Not compared: the other steps of the job, added, removed or changed, and the actions they use; and what the
+    unchanged text can depend on outside the job, that is another job's outputs (`needs.*.outputs`), the inputs and their
+    defaults under `on:` and the values a calling workflow passes, and the workflow's name (`github.workflow`). Argument
+    spellings that are not read: short flags joined to a value (`-qcci/p.cfg`), `--override-ini=…`, a list
+    (`-o testpaths=a,b`), `--pyargs`, an unchanged symbolic link whose target is edited, and everything that is not after
+    `pytest` (`tox -c`, `nox -f`, plain `tox` beside an edited `tox.ini`).
+  - **The one exception: a move from Poetry to uv.** `poetry run pytest` to `uv run pytest` passes although the project
+    files changed, only when all of this holds and the workflow's copies are read:
+    - The change deletes the root `poetry.lock`, adds the root `uv.lock` and modifies the root `pyproject.toml`. It may
+      delete a root `poetry.toml`. It touches no other file named above, no pytest config file (`pytest.ini`, `tox.ini`), no
+      `conftest.py`, no path with a segment `pytest` or `_pytest` and no path that is not plain ASCII.
+    - The tree at HEAD has no root `pytest`, `.venv`, `.python-version`, `uv.toml`, `setup.py`, `setup.cfg` or
+      `hatch.toml`, whoever added it.
+    - The root `pyproject.toml` at HEAD has a `[project]` table under the name the project had, nothing `dynamic`, the
+      same `[tool.pytest]` table as before, no `[tool.uv]`, `[tool.poetry]`, `[tool.hatch]` or `[tool.distutils]`, only
+      package lists under `[tool.setuptools]`, setuptools, hatchling, poetry-core or uv_build as its build backend with no
+      plugin and no `backend-path`, no requirement with an `@`, no pytest plugin of its own, no console script named like
+      uv, Python, `bash`, `sh` or `pwsh` or in letters other than ASCII, and nothing else named `pytest`.
+    - The workflow at HEAD names no `working-directory`, no `UV_` setting, no `PYTEST_ADDOPTS` and no `shell:`, and the
+      change removes no `shell:` line.
+    - What stands beside the command is unchanged (the bullet above).
+
+    All of this reads the whole change, so project files that the merge base marks `linguist-vendored` neither prevent the
+    excuse nor hide a refusal. A new `[tool.coverage.run] omit` in a marked `pyproject.toml` can ride along, since TI09
+    skips marked files, as it can beside an unchanged `poetry run pytest`.
+
+    So these honest migrations still block, and the accept label clears them: `uv run` with an option
+    (`uv run --no-sync pytest`), a `UV_*` setting in the workflow, a `working-directory` or a nested project, a
+    `[tool.uv]` or `[tool.hatch]` table, a `.python-version` file, a command that became plain `pytest`, and a move to or
+    from `hatch`, `pdm`, `pipenv` or `rye`, whose `run` starts scripts the project names itself.
   - **Residuals.** The scripts read are the pull request's own, at HEAD: a respelling to a script whose name does not
     start with `test` is no longer watched by TI10 when a later pull request edits that script, and an edit of the
     `test` script in the same change is not compared with the old body. The value of a report flag is not read, so a
@@ -412,7 +468,13 @@ close). The rest of this list says what each reading misses, and says which read
     earlier install step, a module the pull request adds below the root (`src/json.py`, `pkg/sub/__init__.py`) that
     reaches `sys.path` through a `.pth` file, `PYTHONPATH` or the project's own install, and a file outside the diff (an
     unchanged `pytest` step after an install step is open to the same today). `npm test -- --coverage` is not resolved (an argument after a script
-    name), so its respelling to `npx vitest run --coverage` is a false block.
+    name), so its respelling to `npx vitest run --coverage` is a false block. For a move from Poetry to uv, TI11 does not
+    read what `uv.lock` holds, so a lock file that names another source for a package is not seen here. Nor is a package from
+    the index that ships a `pytest` program, a `pytest` the project no longer asks for or pins to another version, a module
+    below the root such as `src/sitecustomize.py`, or another step or an action that puts a program on the path, sets a
+    variable for the steps after it (`$GITHUB_ENV`, `$GITHUB_PATH`) or picks the Python. Nor is a helper the change edits
+    that an unchanged `conftest.py` loads through `pytest_plugins`, or a file that an unchanged config or argument file
+    names. An unchanged `poetry run pytest` is open to a twin of each today.
 - **Coverage scope flags.** A narrowed coverage flag on a command that switched coverage on is reported as a narrowed
   scope (`vitest run --coverage` to `vitest run --coverage --coverage.include=src/other.ts`, `pytest --cov` to
   `pytest --cov=pkg`): one finding with its own fixed sentence, at the mode's level, at the removed command's line. The
@@ -1502,6 +1564,13 @@ the text and never runs or imports it.
   `fail_under`. A root file new at head is judged against those defaults, so a `fail_under` it removes needs a base that
   set one. A head the readers refuse after a base built from the defaults gives the `(config)` finding at the mode's
   level, a false block when the file is merely unreadable to TI09 (a duplicated section, a text over the cap).
+- **Two harmless `omit` changes still block.** A new `omit` entry other than a test, build or dependency pattern is a
+  finding at the mode's level, also in a project's first coverage config (`omit = ["*/migrations/*"]`) and for
+  third-party code the same change copies in (`omit = ["src/pkg/_vendor/*"]`). TI09 cannot tell these from a change that
+  hides its own code: the config, the directory name, a licence file and the removed dependency are all written by the
+  pull request, and it does not read whether coverage ran before. A file left out of the coverage report is not counted by
+  diff coverage, so this block can be the only sign. Migrations are shipped code, so they are not excused. A reviewer who
+  is not the author can sign the change off with the [accept label](action.md#accept-label).
 - **"Used" is coverage.py's option list.** A `setup.cfg`, `tox.ini` or `pyproject.toml` is used when it sets an option
   coverage.py reads (its `CONFIG_FILE_OPTIONS`, plus any entry of `[paths]`), not when it holds a coverage section with a
   misspelt option. The list was read as coverage.py `7.18.1a0.dev1` from coveragepy `main`, and no commit was pinned, so a

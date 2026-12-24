@@ -1,0 +1,8 @@
+"""Fills the shelf of every item that has none."""
+
+
+def backfill(items):
+    for item in items:
+        if item.get("shelf") is None:
+            item["shelf"] = "A1"
+    return items
