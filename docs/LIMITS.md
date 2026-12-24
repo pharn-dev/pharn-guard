@@ -681,7 +681,9 @@ whether a test is still good.
   base; at `HEAD` the module neither declares nor exports it in any form (no re-export, `export *`, `export default` of
   it or CommonJS export); and the test file no longer imports it. Only the test file's own imports and that one module
   are read, so a subject moved to another module is not looked for and its removed test is reported at `info`; an
-  export renamed inside its module is not looked for either, and its removed test is reported at `info` too. Because
+  export renamed inside its module is not looked for either, and its removed test is reported at `info` too. The
+  removed test only has to call the removed export, not be about it, so dropping a small helper can lower the finding of a
+  test that mostly covers something else. Because
   the pull request controls both texts, it can lower its own TI02 this way (`docs/THREAT-MODEL.md`, residual 48). The
   module's text is read only from a diff read from local git; with the compare API nothing is softened. A deleted or
   renamed module (also when another file of its name stays, as `math.tsx` beside a deleted `math.ts`, and when the merge
@@ -1398,6 +1400,8 @@ to a later line or appear where none was given before. Everything the lookup can
 - **`monkeypatch.setattr` object forms.** `monkeypatch.setattr(module, "name", value)` is an object form, and TI12
   cannot tell it from the string form with the index it has, so it resolves only when the dotted name happens to match
   a changed path.
+- **One dropped mock excuses every new mock of its file.** A mock that one compared test file held at base and drops counts
+  as moved, however many other test files the change adds a mock of that same file to.
 - **Mocks moved from a deleted test file.** The mocks of deleted test files are not read. TI12 excuses a mock only when
   the same compared file held it at base or another compared test file lost it, so a mock that moves from a deleted
   test file into a test file reads as new and is reported. Deleted test files are TI01's.
@@ -1424,7 +1428,8 @@ to a later line or appear where none was given before. Everything the lookup can
   Vite 8 takes `Cart.js` before `Cart.ts`. A mock at the merge base counts for a changed file only when that is the first file
   of its name that existed there, in TypeScript's order, so a base `vi.mock("./Cart.js")` of an unchanged or deleted `Cart.ts` does not
   excuse a new `vi.mock("./Cart.tsx")`. So with `Cart.js` and `Cart.ts` side by side and `Cart.js` changed, a mock respelled from
-  `./Cart` to `./Cart.js` is reported, though Vite loads `Cart.js` for both. TI12 gives nothing in these cases, by design: a mock with the same path as at base,
+  `./Cart` to `./Cart.js` is reported, though Vite loads `Cart.js` for both. The same respelling beside an unchanged `Cart.ts` and
+  a changed `Cart.tsx` is a rare false warning too: both spellings are `Cart.ts`, and TI12 names `Cart.tsx`. TI12 gives nothing in these cases, by design: a mock with the same path as at base,
   or as one another compared test file drops, though the change put another file under that name (`Cart.ts` deleted, `Cart.tsx`
   added); a base `./Cart.js` of `Cart.tsx`
   that the change respells, moves from another compared test file or points at the module that took an export of `Cart.tsx`;

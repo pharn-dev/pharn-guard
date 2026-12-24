@@ -1,0 +1,21 @@
+diff --git a/src/a.test.ts b/src/a.test.ts
+index 2718f31..426fd0e 100644
+--- a/src/a.test.ts
++++ b/src/a.test.ts
+@@ -4,2 +3,0 @@ import { Page } from "./Page.js";
+-vi.mock("./cart.js");
+-
+diff --git a/src/b.test.ts b/src/b.test.ts
+index 426fd0e..2718f31 100644
+--- a/src/b.test.ts
++++ b/src/b.test.ts
+@@ -3,0 +4,2 @@ import { Page } from "./Page.js";
++vi.mock("./cart.js");
++
+diff --git a/src/cart.tsx b/src/cart.tsx
+index 15a2ffe..6d41e66 100644
+--- a/src/cart.tsx
++++ b/src/cart.tsx
+@@ -2 +2 @@ export function CartView({ total }: { total: number }) {
+-  return <p>{total}</p>;
++  return <p className="cart">Total: {total}</p>;

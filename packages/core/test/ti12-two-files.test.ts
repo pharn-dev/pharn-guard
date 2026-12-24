@@ -93,6 +93,10 @@ const WARNS: ReadonlyArray<[name: string, why: string, mock: string, target: str
 const PASSES: ReadonlyArray<[name: string, why: string]> = [
   ["pass-js-base-mock-ts-unchanged", "the untouched ./cart.js is still the unchanged cart.ts"],
   ["pass-js-base-mock-ts-deleted", "the untouched ./cart.js is the same mock, though cart.tsx replaced cart.ts"],
+  [
+    "pass-js-mock-moved-ts-unchanged",
+    "src/a.test.ts drops ./cart.js, the unchanged cart.ts, and src/b.test.ts adds it",
+  ],
   ["pass-js-base-mock-ts-converted", "./cart.js became ./cart as cart.ts became cart.tsx, with the export add"],
 ];
 

@@ -1,0 +1,8 @@
+import { describe, expect, it, vi } from "vitest";
+import { Page } from "./Page.js";
+
+describe("page", () => {
+  it("has a title", () => {
+    expect(Page.title).toBe("Shop");
+  });
+});
