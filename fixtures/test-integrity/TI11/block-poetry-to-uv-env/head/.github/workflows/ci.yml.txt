@@ -1,0 +1,19 @@
+name: CI
+on:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+      - name: Test with coverage
+        env:
+          UV_PROJECT: tools/empty
+        run: |
+          uv run pytest --cov --cov-report term --cov-report xml --junitxml=xunit-result.xml

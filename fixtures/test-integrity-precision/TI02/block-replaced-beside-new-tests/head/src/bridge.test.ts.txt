@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { createBridge } from "./bridge.js";
+
+describe("send", () => {
+  it("sends a command", async () => {
+    const bridge = createBridge();
+    expect(await bridge.send("ping")).toEqual({ ok: true });
+  });
+
+  it("runs a claimed command while the heartbeat is alive", async () => {
+    const bridge = createBridge({ heartbeat: "alive", timeoutMs: 500 });
+    bridge.queue("export", { claimed: true });
+    const result = await bridge.send("mutate", { mutating: true });
+    expect(result).toMatchObject({ ok: true, applied: true });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("refuses a directory it does not own", () => {
+    expect(() => createBridge({ dir: "/etc" })).toThrow("refused");
+  });
+
+  it("reports an unknown state when the app stops", async () => {
+    const bridge = createBridge({ heartbeat: "stopped" });
+    const result = await bridge.send("mutate");
+    expect(result.outcome).toBe("unknown");
+  });
+});

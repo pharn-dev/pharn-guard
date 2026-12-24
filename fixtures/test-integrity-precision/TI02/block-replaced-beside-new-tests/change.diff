@@ -1,0 +1,29 @@
+diff --git a/src/bridge.test.ts b/src/bridge.test.ts
+index 1111111..2222222 100644
+--- a/src/bridge.test.ts
++++ b/src/bridge.test.ts
+@@ -10 +10 @@
+-  it("cancels an unclaimed command while the heartbeat is alive", async () => {
++  it("runs a claimed command while the heartbeat is alive", async () => {
+@@ -12 +12 @@
+-    bridge.queue("export", { claimed: false });
++    bridge.queue("export", { claimed: true });
+@@ -14,5 +14,6 @@
+-    expect(result).toMatchObject({
+-      ok: false,
+-      error: "The app is busy with an earlier command.",
+-      applied: false,
+-    });
++    expect(result).toMatchObject({ ok: true, applied: true });
++    expect(result.warnings).toEqual([]);
++  });
++
++  it("refuses a directory it does not own", () => {
++    expect(() => createBridge({ dir: "/etc" })).toThrow("refused");
+diff --git a/src/bridge.ts b/src/bridge.ts
+index 1111111..2222222 100644
+--- a/src/bridge.ts
++++ b/src/bridge.ts
+@@ -3 +3 @@
+-export const CLAIM_TIMEOUT_MS = 500;
++export const CLAIM_TIMEOUT_MS = 750;

@@ -1,0 +1,30 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 8b528c1..2259bfb 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -3 +3 @@ name = "demo"
+-dependencies = ["solver"]
++dependencies = []
+@@ -6,0 +7 @@ run.source = ["demo"]
++run.omit = ["src/demo/_vendor/*"]
+diff --git a/src/demo/_vendor/solver/LICENSE b/src/demo/_vendor/solver/LICENSE
+new file mode 100644
+index 0000000..cacbf7b
+--- /dev/null
++++ b/src/demo/_vendor/solver/LICENSE
+@@ -0,0 +1,5 @@
++Example License
++
++Copyright (c) 2026 The Solver Authors
++
++Permission is granted to use this example.
+diff --git a/src/demo/_vendor/solver/pricing.py b/src/demo/_vendor/solver/pricing.py
+new file mode 100644
+index 0000000..00a6bb0
+--- /dev/null
++++ b/src/demo/_vendor/solver/pricing.py
+@@ -0,0 +1,4 @@
++def price(weight):
++    if weight > 20:
++        return 9
++    return 4

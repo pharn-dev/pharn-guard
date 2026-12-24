@@ -1,0 +1,20 @@
+[project]
+name = "demo-parcels"
+version = "0.4.0"
+description = "Parcel weights."
+authors = [{ name = "Demo Team", email = "demo@example.com" }]
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0"]
+
+[project.scripts]
+demo-parcels = "demo_parcels.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0", "pytest-cov>=6.0"]
+
+[build-system]
+requires = ["setuptools>=78"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["demo_parcels*"]

@@ -20,6 +20,7 @@ import {
 } from "./ti11Compare.js";
 import { inPlaceContexts, inPlacePairs, oneLineRunCommand } from "./ti11InPlace.js";
 import { testKeysOf } from "./ti11Keys.js";
+import { lostWork } from "./ti11NewNodes.js";
 import { judgeParsed, parseWorkflowFiles, type TI11Pool } from "./ti11Parsed.js";
 import type { InPlaceContext } from "./ti11SameRun.js";
 import { sameTestRun } from "./ti11SameRun.js";
@@ -158,7 +159,8 @@ interface LineFile {
  * workflow runs them, and nothing the pull request carries may loosen this block. The warn rules (a flow-list matrix that shrinks, an added `continue-on-error: true`, an added `if:` that is a literal false or
  * an event-name test leaving pull requests out, an added `timeout-minutes` of 0 or 1) stay `warn` in every mode, because
  * without context lines the line cannot be tied to a test step. One signal per rule per file, on its first matching
- * line; the detail is a fixed sentence.
+ * line; the detail is a fixed sentence. In the parsed reading a `continue-on-error: true` on a job or a step that is new
+ * and took over no command and no action a changed workflow lost gives nothing (`ti11NewNodes.ts`).
  *
  * A further warn rule (`warn` in every mode, CORE-621) covers an added step that runs only named test files
  * (`npx vitest run src/one.test.ts`). It applies in a file that gives no removed-step signal and no narrowed-scope
@@ -179,18 +181,21 @@ interface LineFile {
  * A removed test command that those rules call lost and that has an added line at its position in the same changed block
  * (CORE-412; `inPlacePairs`: the same number of unchanged lines before it in the hunk, the n-th removed line with the
  * n-th added line) goes through the in-place rule, and the removed-step sentence is kept for the unpaired ones. A pair
- * is excused (no signal from that line) only when both lines are one-line `run:` steps, `sameTestRun` reads both
- * commands as the same test run (the same family and arguments, every report flag of the removed command among the
- * replacement's; a launcher, `python -m pytest` and a root `package.json` script at HEAD are read), the file is not cut
- * and the changed block holds no added `continue-on-error: true` or disabling `if:` (those lines keep their own
- * `warn`). Any other pair is one signal at the mode's severity with the changed-command sentence, on the first such
- * line. Reading a script needs the root `package.json` and the file's own head copy in `sources.head`, and is withdrawn
- * when the diff touches a root package-manager config file, the head copy names a `working-directory` or an
- * `npm_config_`, `yarn_` or `pnpm_config_` setting, or (for bare `pnpm` and `yarn` before a runner) the scripts hold a
- * script named after the runner. A `uv run`, `poetry run` or `python -m` respelling gets no excuse when the diff touches
- * a Python project file or a file named like the module. The added partner of an excused command is not judged by the
- * named-test-files rule. Each paired line is judged once, each block's flag once and the root scripts are read once per
- * call; a script name's hop count (at most four) does not depend on the path that reached it.
+ * is excused (no signal from that line) only when both lines are one-line `run:` steps (a parsed copy also reads a
+ * `run:` block that holds one line as that line), `sameTestRun` reads both commands as the same test run (the same
+ * family and arguments, every report flag of the removed command among the replacement's; a launcher, `python -m pytest`
+ * and a root `package.json` script at HEAD are read), the file is not cut and the changed block holds no added
+ * `continue-on-error: true` or disabling `if:` (those lines keep their own `warn`). Any other pair is one signal at the
+ * mode's severity with the changed-command sentence, on the first such line. Reading a script needs the root
+ * `package.json` and the file's own head copy in `sources.head`, and is withdrawn when the diff touches a root
+ * package-manager config file, the head copy names a `working-directory` or an `npm_config_`, `yarn_` or `pnpm_config_`
+ * setting, or (for bare `pnpm` and `yarn` before a runner) the scripts hold a script named after the runner. A `uv run`,
+ * `poetry run` or `python -m` respelling gets no excuse when the diff touches a Python project file or a file named like
+ * the module, with one exception in the parsed reading: `poetry run pytest` that became `uv run pytest` with the same
+ * arguments, in a change that moves the project from Poetry to uv and shows nothing else `uv run` could start
+ * (`ti11PoetryToUv.ts`, which reads the root `pyproject.toml` and `repoFiles`). The added partner of an excused command
+ * is not judged by the named-test-files rule. Each paired line is judged once, each block's flag once and the root
+ * scripts are read once per call; a script name's hop count (at most four) does not depend on the path that reached it.
  *
  * A workflow file that git shows as binary (a `-diff` or `binary` attribute, or non-text content; CORE-50) has no line
  * to read: whatever its status (added, modified, renamed or deleted) it is one signal at the mode's severity, with line
@@ -200,6 +205,8 @@ export function detectTI11(
   diff: readonly DiffFile[],
   mode: "block" | "warn",
   sources?: TestSources,
+  repoFiles?: readonly string[],
+  wholeDiff?: readonly DiffFile[],
 ): TestIntegritySignal[] {
   const signals: TestIntegritySignal[] = [];
   for (const file of diff) {
@@ -246,6 +253,10 @@ export function detectTI11(
     if (!excusing.has(workflow.file.path)) continue;
     for (const key of workflow.netAddedKeys) keptKeys.add(key);
   }
+  const binaries = diff.filter(
+    (file) => (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath)) && file.binary === true,
+  );
+  let lost: ReadonlySet<string> | null | undefined;
   const pool: TI11Pool = {
     addedKeys,
     removedKeys,
@@ -253,6 +264,10 @@ export function detectTI11(
     keptByBase: byBaseOf(keptKeys),
     keptCoverage: coverageByBaseOf(keptKeys),
     excusing,
+    lost: () => {
+      if (lost === undefined) lost = lostWork(parsed, [...rest, ...binaries]);
+      return lost;
+    },
   };
   // A parsed workflow's removed step is kept only by the net additions of parsed files and by the `run:` lines of the
   // files read by their diff lines, never by their other added lines (fail closed: the PR picks which files are unknown).
@@ -274,9 +289,12 @@ export function detectTI11(
     keptByBase: byBaseOf(parsedKeptKeys),
     keptCoverage: coverageByBaseOf(parsedKeptKeys),
   };
-  const contextOf = inPlaceContexts(diff, sources);
+  const contextOf = inPlaceContexts(diff, sources, repoFiles, wholeDiff);
 
-  for (const lineFile of keyed) signals.push(...judgeLines(lineFile, pool, mode, contextOf(lineFile.file)));
+  // The line reading cannot see the step a line sits in (its `shell:`, say), so it never gets the Poetry-to-uv excuse.
+  for (const lineFile of keyed) {
+    signals.push(...judgeLines(lineFile, pool, mode, { ...contextOf(lineFile.file), poetryToUv: () => false }));
+  }
   for (const workflow of parsed) {
     const found = judgeParsed(workflow, parsedPool, mode, contextOf(workflow.file));
     // The diff-line matrix rule is the parsed reading's floor: when the copies show no reduced list but the diff lines

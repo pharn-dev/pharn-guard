@@ -81,6 +81,21 @@ export interface InPlaceContext {
   /** Whether the diff touches a Python project file or a file that can shadow the module `python -m` imports. */
   pythonTouched(): boolean;
   /**
+   * Whether the diff is a move from Poetry to uv in which nothing changes what `uv run pytest` starts, as far as the
+   * change, the tree and this file show (`ti11PoetryToUv.ts`). Asked only for `poetry run pytest` to `uv run pytest`.
+   */
+  poetryToUv(): boolean;
+  /** Whether a respelling inside a `run:` block may be read at all (`leavesBlockAlone` in `ti11PoetryToUv.ts`). */
+  blockLeftAlone(): boolean;
+  /** `pythonTouched()` over the whole change, vendored files included: what a `run:` block is held to. */
+  pythonTouchedAnywhere(): boolean;
+  /** `scripts()` with the package-manager config read over the whole change too: what a `run:` block is held to. */
+  blockScripts(): ScriptTable | null;
+  /** Whether an argument of a pytest command names a path of the whole change (`ti11Arguments.ts`). */
+  namesChangedPath(command: string): boolean;
+  /** Whether a run the pair resolves to, through a script too, keeps the finding whatever the other side is. */
+  refusesRun?(run: CanonicalRun): boolean;
+  /**
    * Whether this file's diff adds or removes a line whose key is `working-directory` (a step's, a job's or a workflow's
    * `defaults.run`): a respelled command may then run in another directory, so no pair of the file is the same run.
    */
@@ -280,9 +295,22 @@ function carriesReportFlags(added: readonly string[], removed: readonly string[]
 }
 
 /**
+ * Whether the pair is `poetry run pytest <args>` that became `uv run pytest <args>`, token for token. Only a space and a
+ * tab separate tokens here, as in a shell, so a command with any other white space is not that pair.
+ */
+export function isPoetryToUvPytest(removed: string, added: string): boolean {
+  const from = removed.trim().split(/[ \t]+/);
+  const to = added.trim().split(/[ \t]+/);
+  if (from[0] !== "poetry" || to[0] !== "uv" || from.length !== to.length) return false;
+  if (from[1] !== "run" || from[2] !== "pytest") return false;
+  return from.slice(1).every((token, index) => token === to[index + 1]);
+}
+
+/**
  * Whether `added` starts the same test run as `removed`: both read as a run, the families are equal, the argument lists
  * are equal in order, and every report flag of the removed command is among the replacement's, spelled the same and
- * counted. When a side has `python` set, the Python gate must also be closed. `context.scripts()` is called only when a
+ * counted. When a side has `python` set, the Python gate must also be closed, or the pair must be `poetry run pytest` to
+ * `uv run pytest` in a plain move from Poetry to uv (`context.poetryToUv()`). `context.scripts()` is called only when a
  * side is a script form or has a bare `pnpm` or `yarn` before a runner, and `context.pythonTouched()` only when a side
  * has `python` set, so a pair that needs neither reads no source.
  */
@@ -292,9 +320,12 @@ export function sameTestRun(removed: string, added: string, context: InPlaceCont
   if (from === null) return false;
   const to = canonicalOf(added, context);
   if (to === null) return false;
+  if (context.refusesRun?.(from) || context.refusesRun?.(to)) return false;
   if (from.family !== to.family) return false;
   if (from.args.length !== to.args.length || from.args.some((arg, index) => arg !== to.args[index])) return false;
   if (!carriesReportFlags(to.flags, from.flags)) return false;
-  if ((from.python || to.python) && context.pythonTouched()) return false;
+  if ((from.python || to.python) && context.pythonTouched()) {
+    return isPoetryToUvPytest(removed, added) && context.poetryToUv();
+  }
   return true;
 }

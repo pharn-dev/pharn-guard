@@ -237,7 +237,24 @@ and the tests cite them.
     name, and gives no Python excuse when the diff touches a Python project, lock or tool config file (`pyproject.toml`,
     `setup.py`, `setup.cfg`, `uv.lock`, `uv.toml`, `poetry.lock`, `poetry.toml`), a file named like the module, or any
     root-level `.py`, `.pyc`, `.so`, `.pyd` or `<dir>/__init__.py` it adds, modifies or renames into.
-    **Residual:** a package-manager setting from outside those lists (a config file elsewhere, an environment set by an
+    There is one exception, `poetry run pytest <args>` to `uv run pytest <args>` in a change that moves the project from
+    Poetry to uv. For it TI11 also reads the root `pyproject.toml` at the merge base and at HEAD (text the sources already
+    hold, with the TOML reader the config checks use, nesting capped at 32) and the names of the tracked files, as untrusted
+    data. Another project file in the change, a build backend, a build plugin or a uv setting it does not expect keeps the
+    block (`packages/core/src/signals/ti11PoetryToUv.ts`; `docs/LIMITS.md` names the conditions). It
+    holds only for a workflow whose two copies are read, so a diff from the compare API never gets it.
+    For that exception and for a respelling inside a `run:` block, TI11 compares the text of the two workflow copies beside
+    the command: the step outside its `run:` (and any line that goes on with a one-line `run:`), its job outside the steps, and the top-level keys other than `name`,
+    `run-name`, `on`, `permissions` and `concurrency`. Any difference keeps the block, and so does a pytest argument that
+    names a path the change touches or a changed `conftest.py`. Both read the whole change, the files the merge base marks `linguist-vendored`
+    included. A respelling in any other one-line `run:` is not held to this.
+    **Residual:** for those two, the other steps of the job and the actions they use, which can plant a program or set a
+    variable for the steps after them; other jobs' outputs, `on:` inputs, callers and the workflow name, which the
+    unchanged text can expand; a helper that an unchanged `conftest.py` loads through `pytest_plugins`, or a file
+    that an unchanged config names; and for the move to uv the content of `uv.lock` and the packages the project
+    installs, one that ships a `pytest` program included. Each has a twin an unchanged test command is open to. Also a
+    package-manager setting from outside those lists (a config file elsewhere,
+    an environment set by an
     action or a repository variable); the Python environment `uv run`, `poetry run` and `python -m` use beyond those
     paths, a whole class (an installed console script, a module below the root that reaches `sys.path` through a `.pth`
     file, `PYTHONPATH` or the project's own install, a file outside the diff); a

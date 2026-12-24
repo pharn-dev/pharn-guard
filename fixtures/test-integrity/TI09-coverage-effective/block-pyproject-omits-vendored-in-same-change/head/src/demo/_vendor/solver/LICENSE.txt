@@ -1,0 +1,5 @@
+Example License
+
+Copyright (c) 2026 The Solver Authors
+
+Permission is granted to use this example.

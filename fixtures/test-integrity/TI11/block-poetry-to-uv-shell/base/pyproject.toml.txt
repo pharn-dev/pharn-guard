@@ -1,0 +1,21 @@
+[tool.poetry]
+name = "demo-parcels"
+version = "0.4.0"
+description = "Parcel weights."
+authors = ["Demo Team <demo@example.com>"]
+packages = [{ include = "demo_parcels" }]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+numpy = "^2.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0"
+pytest-cov = "^6.0"
+
+[tool.poetry.scripts]
+demo-parcels = "demo_parcels.cli:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

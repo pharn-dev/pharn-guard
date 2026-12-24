@@ -1,0 +1,5 @@
+def total(lines):
+    amount = 0
+    for line in lines:
+        amount += line["price"] * line["count"]
+    return amount

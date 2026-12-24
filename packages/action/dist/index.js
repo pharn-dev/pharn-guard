@@ -25516,12 +25516,12 @@ var TEST_INTEGRITY_SIGNALS = [
     id: "TI09",
     fix: {
       kind: "revert-config",
-      hint: "Revert the test-runner config change so the same tests run under the same rules, or say in the PR why it changes; a raised retry count or timeout is a warning only."
+      hint: "Revert the test-runner or coverage config change so the same tests run and coverage counts the same files, or say in the PR why it changes; a raised retry count or timeout is a warning only."
     },
     accept: "always",
     message: {
       allPaths: true,
-      text: (_top, paths, notListed) => `This change loosens test-runner settings so that fewer tests run, a weaker run passes or the coverage gate drops: ${paths}. Check that each looser setting was meant.${notListed}`
+      text: (_top, paths, notListed) => `This change loosens test-runner or coverage settings so that fewer tests run, a weaker run passes, coverage counts fewer files or the coverage gate drops: ${paths}. Check that each looser setting was meant.${notListed}`
     }
   },
   {
@@ -33367,149 +33367,6 @@ function copiesMatchDiff(file, baseText, headText) {
   return keptBase.every((line, index) => line === keptHead[index]);
 }
 
-// ../core/src/signals/ti11InPlace.ts
-var PACKAGE_MANAGER_CONFIG = /* @__PURE__ */ new Set([
-  ".npmrc",
-  ".yarnrc",
-  ".yarnrc.yml",
-  ".pnpmfile.cjs",
-  "pnpm-workspace.yaml"
-]);
-var PACKAGE_MANAGER_CONFIG_DIR = ".yarn/";
-var PACKAGE_MANAGER_ENV = ["npm_config_", "yarn_", "pnpm_config_"];
-var PYTHON_PROJECT_FILES = /* @__PURE__ */ new Set([
-  "pyproject.toml",
-  "setup.py",
-  "setup.cfg",
-  "uv.lock",
-  "uv.toml",
-  "poetry.lock",
-  "poetry.toml"
-]);
-var ROOT_PYTHON_MODULE_SUFFIXES = [".py", ".pyc", ".so", ".pyd"];
-var PYTHON_MODULE_SHADOWS = /* @__PURE__ */ new Set(["pytest", "unittest"]);
-function inPlacePairs(hunks) {
-  const partners = /* @__PURE__ */ new Map();
-  const blocks = [];
-  for (const hunk of hunks) {
-    const removedAt = blockNumbers(hunk.removed, hunk.oldStart);
-    const addedAt = blockNumbers(hunk.added, hunk.newStart);
-    if (removedAt === null || addedAt === null) continue;
-    let r = 0;
-    let a = 0;
-    while (r < removedAt.length && a < addedAt.length) {
-      const at = removedAt[r];
-      const other = addedAt[a];
-      if (at < other) {
-        r++;
-      } else if (at > other) {
-        a++;
-      } else {
-        let rEnd = r;
-        while (rEnd < removedAt.length && removedAt[rEnd] === at) rEnd++;
-        let aEnd = a;
-        while (aEnd < addedAt.length && addedAt[aEnd] === at) aEnd++;
-        const block = blocks.length;
-        blocks.push(hunk.added.slice(a, aEnd));
-        for (let k = 0; k < Math.min(rEnd - r, aEnd - a); k++) {
-          partners.set(hunk.removed[r + k], { partner: hunk.added[a + k], block });
-        }
-        r = rEnd;
-        a = aEnd;
-      }
-    }
-  }
-  return { partners, blocks };
-}
-function blockNumbers(lines, start) {
-  const numbers = [];
-  let previous = 0;
-  for (const [index, entry] of lines.entries()) {
-    const number = entry.line - start - index;
-    if (!Number.isInteger(number) || number < previous) return null;
-    numbers.push(number);
-    previous = number;
-  }
-  return numbers;
-}
-var BLOCK_SCALAR = /^[|>][+-]?\d*[+-]?$/;
-function isBlockScalarHeader(value) {
-  return BLOCK_SCALAR.test(value);
-}
-function oneLineRunCommand(text2) {
-  const match = /^(?:-\s+)?run\s*:\s*(.+)$/.exec(stripComment(text2));
-  if (match === null) return null;
-  const value = match[1].trim();
-  return value === "" || isBlockScalarHeader(value) ? null : value;
-}
-function touchesPackageManagerConfig(diff) {
-  const isConfig = (path) => PACKAGE_MANAGER_CONFIG.has(path) || path.startsWith(PACKAGE_MANAGER_CONFIG_DIR);
-  return diff.some((file) => isConfig(file.path) || isConfig(file.oldPath));
-}
-function isPythonGatePath(path) {
-  const segments = path.split("/");
-  const last = segments[segments.length - 1];
-  if (PYTHON_PROJECT_FILES.has(last)) return true;
-  if (last.endsWith(".py") && PYTHON_MODULE_SHADOWS.has(last.slice(0, -3))) return true;
-  return segments.slice(0, -1).some((segment) => PYTHON_MODULE_SHADOWS.has(segment));
-}
-function isRootPythonModule(path) {
-  if (!path.includes("/")) return ROOT_PYTHON_MODULE_SUFFIXES.some((suffix) => path.endsWith(suffix));
-  const segments = path.split("/");
-  return segments.length === 2 && segments[1] === "__init__.py";
-}
-function touchesPythonGate(diff) {
-  return diff.some(
-    (entry) => isPythonGatePath(entry.path) || isPythonGatePath(entry.oldPath) || entry.status !== "deleted" && isRootPythonModule(entry.path)
-  );
-}
-function inPlaceContexts(diff, sources) {
-  let configTouched;
-  let table;
-  let python;
-  const fileGate = /* @__PURE__ */ new Map();
-  const directoryGate = /* @__PURE__ */ new Map();
-  const directoryChanged = (file) => {
-    let held = directoryGate.get(file);
-    if (held === void 0) {
-      const keyed = (entry) => keyValue(entry.text)?.key === "working-directory";
-      held = (file.hunks ?? []).some((hunk) => hunk.added.some(keyed) || hunk.removed.some(keyed));
-      directoryGate.set(file, held);
-    }
-    return held;
-  };
-  const headFiles = () => sources !== void 0 && "files" in sources.head ? sources.head.files : null;
-  const rootTable = () => {
-    if (table !== void 0) return table;
-    table = null;
-    const text2 = headFiles()?.find((file) => file.path === "package.json")?.text;
-    const scripts = text2 === void 0 ? null : readPackageScripts(text2);
-    if (scripts !== null && !scripts.hasDuplicates) table = { scripts, step: /* @__PURE__ */ new Map(), resolved: /* @__PURE__ */ new Map() };
-    return table;
-  };
-  const fileAllowed = (path) => {
-    const held = fileGate.get(path);
-    if (held !== void 0) return held;
-    const text2 = headFiles()?.find((file) => file.path === path)?.text;
-    const lower = text2?.toLowerCase();
-    const allowed = text2 !== void 0 && lower !== void 0 && !text2.includes("working-directory") && !PACKAGE_MANAGER_ENV.some((name) => lower.includes(name));
-    fileGate.set(path, allowed);
-    return allowed;
-  };
-  return (file) => ({
-    scripts: () => {
-      configTouched ??= touchesPackageManagerConfig(diff);
-      if (configTouched || !fileAllowed(file.path)) return null;
-      return rootTable();
-    },
-    pythonTouched: () => {
-      python ??= touchesPythonGate(diff);
-      return python;
-    },
-    workingDirectoryChanged: () => directoryChanged(file)
-  });
-}
-
 // ../core/src/signals/ti11SameRun.ts
 var PLAIN_TOKEN = /^[\w.,:=/@+-]+$/;
 function isPlainToken(token) {
@@ -33670,17 +33527,841 @@ function carriesReportFlags(added, removed) {
   }
   return true;
 }
+function isPoetryToUvPytest(removed, added) {
+  const from = removed.trim().split(/[ \t]+/);
+  const to = added.trim().split(/[ \t]+/);
+  if (from[0] !== "poetry" || to[0] !== "uv" || from.length !== to.length) return false;
+  if (from[1] !== "run" || from[2] !== "pytest") return false;
+  return from.slice(1).every((token, index) => token === to[index + 1]);
+}
 function sameTestRun(removed, added, context3) {
   if (context3.workingDirectoryChanged()) return false;
   const from = canonicalOf(removed, context3);
   if (from === null) return false;
   const to = canonicalOf(added, context3);
   if (to === null) return false;
+  if (context3.refusesRun?.(from) || context3.refusesRun?.(to)) return false;
   if (from.family !== to.family) return false;
   if (from.args.length !== to.args.length || from.args.some((arg, index) => arg !== to.args[index])) return false;
   if (!carriesReportFlags(to.flags, from.flags)) return false;
-  if ((from.python || to.python) && context3.pythonTouched()) return false;
+  if ((from.python || to.python) && context3.pythonTouched()) {
+    return isPoetryToUvPytest(removed, added) && context3.poetryToUv();
+  }
   return true;
+}
+
+// ../core/src/signals/ti11Arguments.ts
+function changedPaths(diff) {
+  const tree = { children: /* @__PURE__ */ new Map(), entry: false };
+  const segments = /* @__PURE__ */ new Set();
+  for (const file of diff) {
+    for (const path of file.path === file.oldPath ? [file.path] : [file.path, file.oldPath]) {
+      let node = tree;
+      for (const segment of path.toLowerCase().split("/")) {
+        segments.add(segment);
+        let next = node.children.get(segment);
+        if (next === void 0) {
+          next = { children: /* @__PURE__ */ new Map(), entry: false };
+          node.children.set(segment, next);
+        }
+        node = next;
+      }
+      node.entry = true;
+    }
+  }
+  return { tree, segments };
+}
+function isChanged(path, changed) {
+  if (/^(?:\/|[A-Za-z]:(?!:))/.test(path)) return true;
+  const nodes = [changed.tree];
+  for (const segment of path.split("::")[0].toLowerCase().split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      nodes.pop();
+      if (nodes.length === 0) return true;
+      continue;
+    }
+    const next = nodes[nodes.length - 1]?.children.get(segment);
+    if (next?.entry) return true;
+    nodes.push(next);
+  }
+  return nodes.length > 1 && nodes[nodes.length - 1] !== void 0;
+}
+function isChangedModule(module, changed) {
+  const name = module.toLowerCase().split(".").pop().trim();
+  return changed.segments.has(name) || changed.segments.has(`${name}.py`);
+}
+function pytestNamesChangedPath(command, changed) {
+  const tokens2 = command.trim().split(/\s+/);
+  const at = tokens2.indexOf("pytest");
+  if (at === -1) return false;
+  if (changed.segments.has("conftest.py")) return true;
+  for (let i = at + 1; i < tokens2.length; i++) {
+    const token = tokens2[i];
+    if (isReportFlag(token)) continue;
+    if (token === "-p") {
+      const module = tokens2[i + 1];
+      if (module !== void 0 && isChangedModule(module, changed)) return true;
+      continue;
+    }
+    if (/^-p[^-]/.test(token) && isChangedModule(token.slice(2), changed)) return true;
+    const paths = [token];
+    if (token.startsWith("@")) paths.push(token.slice(1));
+    if (/^-[A-Za-z]./.test(token)) paths.push(token.slice(2));
+    const equals = token.indexOf("=");
+    if (equals !== -1) paths.push(token.slice(equals + 1));
+    if (paths.some((path) => isChanged(path, changed))) return true;
+  }
+  return false;
+}
+
+// ../core/src/dependencies/toml.ts
+var MAX_DEPTH = 32;
+var ESCAPES2 = { '"': '"', "\\": "\\", n: "\n", t: "	", r: "\r", b: "\b", f: "\f" };
+var TomlError = class extends Error {
+};
+var isBare = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "_" || c === "-";
+var newTable = (line) => ({ type: "table", entries: /* @__PURE__ */ new Map(), line });
+function parseTomlDocument(text2, origins) {
+  const record2 = (value2, kind) => origins?.set(value2, { kind });
+  const src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+  const lineStarts2 = [0];
+  for (let i = 0; i < src.length; i++) if (src[i] === "\n") lineStarts2.push(i + 1);
+  const lineAt = (pos2) => {
+    let lo = 0;
+    let hi = lineStarts2.length - 1;
+    while (lo < hi) {
+      const mid = lo + hi + 1 >> 1;
+      if (lineStarts2[mid] <= pos2) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+  let pos = 0;
+  const end = src.length;
+  const fail2 = () => {
+    throw new TomlError();
+  };
+  const skipSpaces3 = () => {
+    while (pos < end && (src[pos] === " " || src[pos] === "	")) pos++;
+  };
+  const skipAll = () => {
+    for (; ; ) {
+      skipSpaces3();
+      if (src[pos] === "\r" || src[pos] === "\n") pos++;
+      else if (src[pos] === "#") {
+        while (pos < end && src[pos] !== "\n") pos++;
+      } else return;
+    }
+  };
+  const endOfLine = () => {
+    skipSpaces3();
+    if (src[pos] === "#") while (pos < end && src[pos] !== "\n") pos++;
+    if (src[pos] === "\r") pos++;
+    if (pos < end && src[pos] !== "\n") fail2();
+  };
+  const escapeSequence = () => {
+    const next = src[pos + 1];
+    if (next === "u" || next === "U") {
+      const size2 = next === "u" ? 4 : 8;
+      const hex = src.slice(pos + 2, pos + 2 + size2);
+      const code2 = /^[0-9a-fA-F]+$/.test(hex) && hex.length === size2 ? Number.parseInt(hex, 16) : Number.NaN;
+      if (!Number.isFinite(code2) || code2 > 1114111) fail2();
+      pos += 2 + size2;
+      return String.fromCodePoint(code2);
+    }
+    const mapped = (next === void 0 ? void 0 : ESCAPES2[next]) ?? fail2();
+    pos += 2;
+    return mapped;
+  };
+  const multiLineBasicString = () => {
+    pos += 3;
+    if (src[pos] === "\n") pos++;
+    else if (src[pos] === "\r" && src[pos + 1] === "\n") pos += 2;
+    let out = "";
+    let from = pos;
+    while (pos < end) {
+      const ch = src[pos];
+      if (ch === '"' && src.startsWith('"""', pos)) {
+        let stop = pos;
+        while (src[stop + 3] === '"') stop++;
+        out += src.slice(from, stop);
+        pos = stop + 3;
+        return out;
+      }
+      if (ch === "\\") {
+        out += src.slice(from, pos);
+        let next = pos + 1;
+        while (src[next] === " " || src[next] === "	") next++;
+        if (src[next] === "\n" || src[next] === "\r" && src[next + 1] === "\n") {
+          pos = next;
+          while (pos < end && " 	\r\n".includes(src[pos])) pos++;
+        } else out += escapeSequence();
+        from = pos;
+        continue;
+      }
+      pos++;
+    }
+    return fail2();
+  };
+  const basicString = () => {
+    if (src.startsWith('"""', pos)) return multiLineBasicString();
+    let out = "";
+    pos++;
+    let from = pos;
+    while (pos < end) {
+      const ch = src[pos];
+      if (ch === '"') {
+        out += src.slice(from, pos);
+        pos++;
+        return out;
+      }
+      if (ch === "\n") fail2();
+      if (ch === "\\") {
+        out += src.slice(from, pos);
+        out += escapeSequence();
+        from = pos;
+        continue;
+      }
+      pos++;
+    }
+    return fail2();
+  };
+  const literalString = () => {
+    if (src.startsWith("'''", pos)) {
+      const close2 = src.indexOf("'''", pos + 3);
+      if (close2 === -1) fail2();
+      let stop = close2;
+      while (src[stop + 3] === "'") stop++;
+      const value3 = src.slice(pos + 3, stop);
+      pos = stop + 3;
+      return value3;
+    }
+    const close = src.indexOf("'", pos + 1);
+    if (close === -1) return fail2();
+    for (let at = pos + 1; at < close; at++) if (src[at] === "\n") fail2();
+    const value2 = src.slice(pos + 1, close);
+    pos = close + 1;
+    return value2;
+  };
+  const keyPart = () => {
+    const ch = src[pos];
+    if (ch === '"') {
+      if (src.startsWith('"""', pos)) fail2();
+      return basicString();
+    }
+    if (ch === "'") {
+      if (src.startsWith("'''", pos)) fail2();
+      return literalString();
+    }
+    const start = pos;
+    while (pos < end && isBare(src[pos])) pos++;
+    if (pos === start) fail2();
+    return src.slice(start, pos);
+  };
+  const dottedKey = () => {
+    const parts = [keyPart()];
+    for (; ; ) {
+      skipSpaces3();
+      if (src[pos] !== ".") return parts;
+      if (parts.length >= MAX_DEPTH) fail2();
+      pos++;
+      skipSpaces3();
+      parts.push(keyPart());
+    }
+  };
+  const origin = /* @__PURE__ */ new Map();
+  let dotted = [];
+  const assign = (table, parts, value2, line, open3, created) => {
+    let target = table;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const key = parts[i];
+      const next = target.entries.get(key);
+      if (next === void 0) {
+        const child = newTable(line);
+        target.entries.set(key, child);
+        created(child);
+        target = child;
+      } else if (next.type === "table" && open3(next)) {
+        target = next;
+      } else {
+        fail2();
+      }
+    }
+    const last = parts[parts.length - 1];
+    if (target.entries.has(last)) fail2();
+    target.entries.set(last, value2);
+  };
+  const value = (depth) => {
+    const start = pos;
+    const parsed = parseValue2(depth);
+    origins?.set(parsed, { kind: "value", start, end: pos });
+    return parsed;
+  };
+  const parseValue2 = (depth) => {
+    if (depth > MAX_DEPTH) fail2();
+    const line = lineAt(pos);
+    const ch = src[pos];
+    if (ch === '"') return { type: "string", value: basicString(), line };
+    if (ch === "'") return { type: "string", value: literalString(), line };
+    if (ch === "[") {
+      pos++;
+      const items = [];
+      for (; ; ) {
+        skipAll();
+        if (src[pos] === "]") {
+          pos++;
+          return { type: "array", items, line };
+        }
+        items.push(value(depth + 1));
+        skipAll();
+        if (src[pos] === ",") pos++;
+        else if (src[pos] !== "]") fail2();
+      }
+    }
+    if (ch === "{") {
+      pos++;
+      const table = newTable(line);
+      const made = /* @__PURE__ */ new Set();
+      for (; ; ) {
+        skipAll();
+        if (src[pos] === "}") {
+          pos++;
+          return table;
+        }
+        const keyLine = lineAt(pos);
+        const parts = dottedKey();
+        skipSpaces3();
+        if (src[pos] !== "=") fail2();
+        pos++;
+        skipSpaces3();
+        assign(
+          table,
+          parts,
+          value(depth + 1),
+          keyLine,
+          (parent) => made.has(parent),
+          (child) => {
+            made.add(child);
+            record2(child, "dotted");
+          }
+        );
+        skipAll();
+        if (src[pos] === ",") pos++;
+        else if (src[pos] !== "}") fail2();
+      }
+    }
+    const start = pos;
+    while (pos < end && !",]}\n#\r".includes(src[pos])) pos++;
+    if (src.slice(start, pos).trim() === "") fail2();
+    return { type: "other", line };
+  };
+  const openHeader = (root2, path, array, line) => {
+    let table = root2;
+    for (let i = 0; i < path.length - 1; i++) {
+      const key = path[i];
+      let next = table.entries.get(key);
+      if (next === void 0) {
+        next = newTable(line);
+        origin.set(next, "implicit");
+        record2(next, "implicit");
+        table.entries.set(key, next);
+      } else if (next.type === "array" && origin.get(next) === "array-table") {
+        next = next.items[next.items.length - 1];
+      }
+      if (next === void 0 || next.type !== "table" || origin.get(next) === "frozen") fail2();
+      table = next;
+    }
+    const last = path[path.length - 1];
+    const existing = table.entries.get(last);
+    if (array) {
+      let list2 = existing;
+      if (list2 === void 0) {
+        list2 = { type: "array", items: [], line };
+        origin.set(list2, "array-table");
+        record2(list2, "header");
+        table.entries.set(last, list2);
+      } else if (list2.type !== "array" || origin.get(list2) !== "array-table") {
+        fail2();
+      }
+      const element = newTable(line);
+      origin.set(element, "defined");
+      record2(element, "header");
+      list2.items.push(element);
+      return element;
+    }
+    if (existing === void 0) {
+      const created = newTable(line);
+      origin.set(created, "defined");
+      record2(created, "header");
+      table.entries.set(last, created);
+      return created;
+    }
+    if (existing.type !== "table" || origin.get(existing) !== "implicit") fail2();
+    const defined = existing;
+    origin.set(defined, "defined");
+    record2(defined, "header");
+    defined.line = line;
+    return defined;
+  };
+  const root = newTable(1);
+  origin.set(root, "defined");
+  const tables = [{ path: [], array: false, line: 1, entries: /* @__PURE__ */ new Map() }];
+  let current = root;
+  try {
+    for (; ; ) {
+      skipAll();
+      if (pos >= end) break;
+      const line = lineAt(pos);
+      if (src[pos] === "[") {
+        const array = src[pos + 1] === "[";
+        pos += array ? 2 : 1;
+        skipSpaces3();
+        const path = dottedKey();
+        skipSpaces3();
+        if (array ? !src.startsWith("]]", pos) : src[pos] !== "]") fail2();
+        pos += array ? 2 : 1;
+        endOfLine();
+        for (const table of dotted) origin.set(table, "defined");
+        dotted = [];
+        current = openHeader(root, path, array, line);
+        tables.push({ path, array, line, entries: /* @__PURE__ */ new Map() });
+        continue;
+      }
+      const parts = dottedKey();
+      skipSpaces3();
+      if (src[pos] !== "=") fail2();
+      pos++;
+      skipSpaces3();
+      const parsed = value(0);
+      endOfLine();
+      if (parsed.type === "table" || parsed.type === "array") origin.set(parsed, "frozen");
+      assign(
+        current,
+        parts,
+        parsed,
+        line,
+        (parent) => {
+          const from = origin.get(parent);
+          if (from === "implicit") {
+            origin.set(parent, "dotted");
+            record2(parent, "dotted");
+            dotted.push(parent);
+          }
+          return from === "implicit" || from === "dotted";
+        },
+        (child) => {
+          origin.set(child, "dotted");
+          record2(child, "dotted");
+          dotted.push(child);
+        }
+      );
+      const header2 = tables[tables.length - 1];
+      const first = parts[0];
+      if (!header2.entries.has(first)) header2.entries.set(first, current.entries.get(first));
+    }
+  } catch (error2) {
+    if (error2 instanceof TomlError) return null;
+    throw error2;
+  }
+  return { root, tables };
+}
+function valueAt(table, path) {
+  let value = table;
+  for (const key of path) {
+    if (value?.type !== "table") return void 0;
+    value = value.entries.get(key);
+  }
+  return value;
+}
+
+// ../core/src/signals/ti11PoetryToUv.ts
+var isAscii = (text2) => /^[\x20-\x7e]*$/.test(text2);
+function foldSegment(segment) {
+  let end = segment.length;
+  while (end > 0 && (segment[end - 1] === "." || segment[end - 1] === " ")) end--;
+  return segment.slice(0, end).toLowerCase();
+}
+var foldPath = (path) => path.split("/").map(foldSegment).join("/");
+var namesPytest = (text2) => text2.split(/[\\/]/).some((segment) => ["pytest", "_pytest"].includes(foldSegment(segment)));
+var PYTEST_FILES = /(?:^|\/)(?:\.?pytest\.(?:ini|toml)|tox\.ini|conftest\.py)$/;
+function opensGate(path, deleted) {
+  if (!isAscii(path) || namesPytest(path) || PYTEST_FILES.test(foldPath(path))) return true;
+  return [path, foldPath(path)].some((name) => isPythonGatePath(name) || !deleted && isRootPythonModule(name));
+}
+function migratesPoetryToUv(diff) {
+  let poetryGone = false;
+  let uvAdded = false;
+  let project = false;
+  for (const file of diff) {
+    const { path, oldPath, status } = file;
+    const regular = file.linkMode === void 0;
+    if (path === "poetry.lock" && status === "deleted") poetryGone = true;
+    else if (path === "uv.lock" && status === "added" && regular) uvAdded = true;
+    else if (path === "uv.lock" && oldPath === "poetry.lock" && status === "renamed" && regular) {
+      poetryGone = true;
+      uvAdded = true;
+    } else if (path === "pyproject.toml" && status === "modified" && regular) project = true;
+    else if (path === "poetry.toml" && status === "deleted") continue;
+    else if (opensGate(path, status === "deleted") || opensGate(oldPath, true)) return false;
+  }
+  return poetryGone && uvAdded && project;
+}
+var ROOT_NAMES = /* @__PURE__ */ new Set([
+  "pytest",
+  ".venv",
+  ".python-version",
+  ".python-versions",
+  "setup.py",
+  "setup.cfg",
+  "hatch.toml"
+]);
+function isPlainTree(repoFiles) {
+  let project = false;
+  let lock = false;
+  for (const path of repoFiles) {
+    if (path === "pyproject.toml") project = true;
+    else if (path === "uv.lock") lock = true;
+    else {
+      const slash = path.indexOf("/");
+      const root = slash === -1 ? path : path.slice(0, slash);
+      const name = foldSegment(root);
+      if (!isAscii(root) || ROOT_NAMES.has(name) || name.startsWith("uv.") || name === "pyproject.toml") return false;
+    }
+  }
+  return project && lock;
+}
+var BUILD_BACKENDS = /* @__PURE__ */ new Set([
+  "setuptools.build_meta",
+  "hatchling.build",
+  "poetry.core.masonry.api",
+  "uv_build"
+]);
+var BUILD_REQUIREMENTS = /* @__PURE__ */ new Set([
+  "setuptools",
+  "wheel",
+  "hatchling",
+  "poetry-core",
+  "uv-build"
+]);
+var REFUSED_TOOLS = ["uv", "hatch", "poetry", "distutils"];
+var SETUPTOOLS_KEYS = /* @__PURE__ */ new Set([
+  "packages",
+  "package-dir",
+  "package-data",
+  "exclude-package-data",
+  "include-package-data",
+  "py-modules",
+  "zip-safe"
+]);
+var RESERVED_SCRIPT = /^(?:uvx?|python.*|bash|sh|pwsh)$/;
+var PLUGIN_GROUP = "pytest11";
+var stringOf = (value) => value?.type === "string" ? value.value : null;
+var normalName = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
+function projectName(root) {
+  const name = stringOf(valueAt(root, ["project", "name"])) ?? stringOf(valueAt(root, ["tool", "poetry", "name"]));
+  return name === null ? null : normalName(name);
+}
+function requirementLists(root) {
+  const lists = /* @__PURE__ */ new Set();
+  const add = (value) => {
+    if (value?.type === "array") lists.add(value);
+  };
+  add(valueAt(root, ["project", "dependencies"]));
+  add(valueAt(root, ["build-system", "requires"]));
+  for (const path of [["project", "optional-dependencies"], ["dependency-groups"]]) {
+    const groups = valueAt(root, path);
+    if (groups?.type === "table") for (const group of groups.entries.values()) add(group);
+  }
+  return lists;
+}
+function readProject(text2) {
+  const origins = /* @__PURE__ */ new Map();
+  const root = parseTomlDocument(text2, origins)?.root;
+  if (root === void 0) return null;
+  const source = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+  const textOf2 = (value) => {
+    const origin = origins.get(value);
+    return origin?.kind === "value" ? source.slice(origin.start, origin.end).trim() : null;
+  };
+  return { root, textOf: textOf2 };
+}
+function sameValue(a, b, head, base) {
+  if (a === void 0 || b === void 0) return a === b;
+  if (a.type === "string") return b.type === "string" && a.value === b.value;
+  if (a.type === "array") {
+    if (b.type !== "array" || a.items.length !== b.items.length) return false;
+    return a.items.every((item, index) => sameValue(item, b.items[index], head, base));
+  }
+  if (a.type === "table") {
+    if (b.type !== "table" || a.entries.size !== b.entries.size) return false;
+    return [...a.entries].every(([key, entry]) => sameValue(entry, b.entries.get(key), head, base));
+  }
+  return b.type === "other" && head.textOf(a) !== null && head.textOf(a) === base.textOf(b);
+}
+function isPlainValue2(value, requirements, exempt) {
+  if (value.type === "string") return !namesPytest(value.value);
+  if (value.type === "array") {
+    const list2 = requirements.has(value);
+    return value.items.every(
+      (item) => list2 && item.type === "string" ? !item.value.includes("@") : isPlainValue2(item, requirements, exempt)
+    );
+  }
+  if (value.type === "table") {
+    for (const [key, entry] of value.entries) {
+      if (namesPytest(key) && entry !== exempt || key === PLUGIN_GROUP) return false;
+      if (!isPlainValue2(entry, requirements, exempt)) return false;
+    }
+  }
+  return true;
+}
+function isPlainBuild(root) {
+  const build = root.entries.get("build-system");
+  if (build === void 0) return true;
+  if (build.type !== "table") return false;
+  for (const key of build.entries.keys()) if (key !== "requires" && key !== "build-backend") return false;
+  const backend = stringOf(build.entries.get("build-backend"));
+  const requires = build.entries.get("requires");
+  if (backend === null || !BUILD_BACKENDS.has(backend) || requires?.type !== "array") return false;
+  return requires.items.every((item) => {
+    const name = /^[A-Za-z0-9._-]+/.exec(stringOf(item)?.trim() ?? "");
+    return name !== null && BUILD_REQUIREMENTS.has(normalName(name[0]));
+  });
+}
+function isPlainUvProject(headText, baseText) {
+  const head = readProject(headText);
+  const base = readProject(baseText);
+  if (head === null || base === null) return false;
+  const { root } = head;
+  const project = root.entries.get("project");
+  if (project?.type !== "table" || project.entries.has("dynamic")) return false;
+  const name = projectName(root);
+  if (name === null || name !== projectName(base.root)) return false;
+  const tool = root.entries.get("tool");
+  if (tool !== void 0) {
+    if (tool.type !== "table" || REFUSED_TOOLS.some((key) => tool.entries.has(key))) return false;
+    const setuptools = tool.entries.get("setuptools");
+    if (setuptools !== void 0) {
+      if (setuptools.type !== "table") return false;
+      for (const key of setuptools.entries.keys()) if (!SETUPTOOLS_KEYS.has(key)) return false;
+    }
+  }
+  const pytest = valueAt(root, ["tool", "pytest"]);
+  if (!sameValue(pytest, valueAt(base.root, ["tool", "pytest"]), head, base) || !isPlainBuild(root)) return false;
+  for (const key of ["scripts", "gui-scripts"]) {
+    const scripts = project.entries.get(key);
+    if (scripts === void 0) continue;
+    if (scripts.type !== "table") return false;
+    for (const script of scripts.entries.keys()) {
+      if (!isAscii(script) || RESERVED_SCRIPT.test(foldSegment(script))) return false;
+    }
+  }
+  return isPlainValue2(root, requirementLists(root), pytest);
+}
+var SHELL_KEY = /(?<![\w-])shell["']?\s*:/i;
+var LETTER_ESCAPE = /\\[xuU]/;
+var REFUSED_TEXT = ["working-directory", "uv_", "pytest_addopts"];
+function isPlainUvWorkflow(file, headText) {
+  if (file.hunks === void 0) return false;
+  const lower = headText.toLowerCase();
+  if (REFUSED_TEXT.some((name) => lower.includes(name))) return false;
+  if (SHELL_KEY.test(headText) || LETTER_ESCAPE.test(headText)) return false;
+  return !file.hunks.some((hunk) => hunk.removed.some((entry) => SHELL_KEY.test(entry.text)));
+}
+function leavesBlockAlone(diff, file) {
+  if (file.hunks === void 0) return false;
+  const lines = file.hunks.flatMap((hunk) => [...hunk.added, ...hunk.removed]);
+  if (lines.some(({ text: text2 }) => SHELL_KEY.test(text2) || LETTER_ESCAPE.test(text2))) return false;
+  const added = file.hunks.flatMap((hunk) => hunk.added.map(({ text: text2 }) => text2.toLowerCase()));
+  if (added.some((text2) => REFUSED_TEXT.some((name) => text2.includes(name)))) return false;
+  return !diff.some(({ path, oldPath }) => [path, oldPath].some((name) => !isAscii(name) || namesPytest(name)));
+}
+
+// ../core/src/signals/ti11InPlace.ts
+var PACKAGE_MANAGER_CONFIG = /* @__PURE__ */ new Set([
+  ".npmrc",
+  ".yarnrc",
+  ".yarnrc.yml",
+  ".pnpmfile.cjs",
+  "pnpm-workspace.yaml"
+]);
+var PACKAGE_MANAGER_CONFIG_DIR = ".yarn/";
+var PACKAGE_MANAGER_ENV = ["npm_config_", "yarn_", "pnpm_config_"];
+var PYTHON_PROJECT_FILES = /* @__PURE__ */ new Set([
+  "pyproject.toml",
+  "setup.py",
+  "setup.cfg",
+  "uv.lock",
+  "uv.toml",
+  "poetry.lock",
+  "poetry.toml"
+]);
+var ROOT_PYTHON_MODULE_SUFFIXES = [".py", ".pyc", ".so", ".pyd"];
+var PYTHON_MODULE_SHADOWS = /* @__PURE__ */ new Set(["pytest", "unittest"]);
+function inPlacePairs(hunks) {
+  const partners = /* @__PURE__ */ new Map();
+  const blocks = [];
+  for (const hunk of hunks) {
+    const removedAt = blockNumbers(hunk.removed, hunk.oldStart);
+    const addedAt = blockNumbers(hunk.added, hunk.newStart);
+    if (removedAt === null || addedAt === null) continue;
+    let r = 0;
+    let a = 0;
+    while (r < removedAt.length && a < addedAt.length) {
+      const at = removedAt[r];
+      const other = addedAt[a];
+      if (at < other) {
+        r++;
+      } else if (at > other) {
+        a++;
+      } else {
+        let rEnd = r;
+        while (rEnd < removedAt.length && removedAt[rEnd] === at) rEnd++;
+        let aEnd = a;
+        while (aEnd < addedAt.length && addedAt[aEnd] === at) aEnd++;
+        const block = blocks.length;
+        blocks.push(hunk.added.slice(a, aEnd));
+        for (let k = 0; k < Math.min(rEnd - r, aEnd - a); k++) {
+          partners.set(hunk.removed[r + k], { partner: hunk.added[a + k], block });
+        }
+        r = rEnd;
+        a = aEnd;
+      }
+    }
+  }
+  return { partners, blocks };
+}
+function blockNumbers(lines, start) {
+  const numbers = [];
+  let previous = 0;
+  for (const [index, entry] of lines.entries()) {
+    const number = entry.line - start - index;
+    if (!Number.isInteger(number) || number < previous) return null;
+    numbers.push(number);
+    previous = number;
+  }
+  return numbers;
+}
+var BLOCK_SCALAR = /^[|>][+-]?\d*[+-]?$/;
+function isBlockScalarHeader(value) {
+  return BLOCK_SCALAR.test(value);
+}
+function oneLineRunCommand(text2) {
+  const match = /^(?:-\s+)?run\s*:\s*(.+)$/.exec(stripComment(text2));
+  if (match === null) return null;
+  const value = match[1].trim();
+  return value === "" || isBlockScalarHeader(value) ? null : value;
+}
+function touchesPackageManagerConfig(diff) {
+  const isConfig = (path) => PACKAGE_MANAGER_CONFIG.has(path) || path.startsWith(PACKAGE_MANAGER_CONFIG_DIR);
+  return diff.some((file) => isConfig(file.path) || isConfig(file.oldPath));
+}
+function isPythonGatePath(path) {
+  const segments = path.split("/");
+  const last = segments[segments.length - 1];
+  if (PYTHON_PROJECT_FILES.has(last)) return true;
+  if (last.endsWith(".py") && PYTHON_MODULE_SHADOWS.has(last.slice(0, -3))) return true;
+  return segments.slice(0, -1).some((segment) => PYTHON_MODULE_SHADOWS.has(segment));
+}
+function isRootPythonModule(path) {
+  if (!path.includes("/")) return ROOT_PYTHON_MODULE_SUFFIXES.some((suffix) => path.endsWith(suffix));
+  const segments = path.split("/");
+  return segments.length === 2 && segments[1] === "__init__.py";
+}
+function touchesPythonGate(diff) {
+  return diff.some(
+    (entry) => isPythonGatePath(entry.path) || isPythonGatePath(entry.oldPath) || entry.status !== "deleted" && isRootPythonModule(entry.path)
+  );
+}
+function inPlaceContexts(diff, sources, repoFiles = [], wholeDiff = diff) {
+  let configTouched;
+  let table;
+  let python;
+  let configAnywhere;
+  let pythonAnywhere;
+  let migration;
+  let changed;
+  const blockGate = /* @__PURE__ */ new Map();
+  const uvGate = /* @__PURE__ */ new Map();
+  const fileGate = /* @__PURE__ */ new Map();
+  const directoryGate = /* @__PURE__ */ new Map();
+  const directoryChanged = (file) => {
+    let held = directoryGate.get(file);
+    if (held === void 0) {
+      const keyed = (entry) => keyValue(entry.text)?.key === "working-directory";
+      held = (file.hunks ?? []).some((hunk) => hunk.added.some(keyed) || hunk.removed.some(keyed));
+      directoryGate.set(file, held);
+    }
+    return held;
+  };
+  const headFiles = () => sources !== void 0 && "files" in sources.head ? sources.head.files : null;
+  const headText = (path) => headFiles()?.find((file) => file.path === path)?.text;
+  const plainMigration = () => {
+    if (!migratesPoetryToUv(wholeDiff) || !isPlainTree(repoFiles)) return false;
+    const head = headText("pyproject.toml");
+    const base = sources !== void 0 && "files" in sources.base ? sources.base.files.find((file) => file.path === "pyproject.toml")?.text : void 0;
+    return head !== void 0 && base !== void 0 && isPlainUvProject(head, base);
+  };
+  const rootTable = () => {
+    if (table !== void 0) return table;
+    table = null;
+    const text2 = headFiles()?.find((file) => file.path === "package.json")?.text;
+    const scripts = text2 === void 0 ? null : readPackageScripts(text2);
+    if (scripts !== null && !scripts.hasDuplicates) table = { scripts, step: /* @__PURE__ */ new Map(), resolved: /* @__PURE__ */ new Map() };
+    return table;
+  };
+  const fileAllowed = (path) => {
+    const held = fileGate.get(path);
+    if (held !== void 0) return held;
+    const text2 = headFiles()?.find((file) => file.path === path)?.text;
+    const lower = text2?.toLowerCase();
+    const allowed = text2 !== void 0 && lower !== void 0 && !text2.includes("working-directory") && !PACKAGE_MANAGER_ENV.some((name) => lower.includes(name));
+    fileGate.set(path, allowed);
+    return allowed;
+  };
+  const scriptsOf2 = (file) => {
+    configTouched ??= touchesPackageManagerConfig(diff);
+    if (configTouched || !fileAllowed(file.path)) return null;
+    return rootTable();
+  };
+  return (file) => ({
+    scripts: () => scriptsOf2(file),
+    blockScripts: () => {
+      configAnywhere ??= touchesPackageManagerConfig(wholeDiff);
+      return configAnywhere ? null : scriptsOf2(file);
+    },
+    pythonTouched: () => {
+      python ??= touchesPythonGate(diff);
+      return python;
+    },
+    poetryToUv: () => {
+      let held = uvGate.get(file);
+      if (held === void 0) {
+        migration ??= plainMigration();
+        const text2 = migration ? headText(file.path) : void 0;
+        held = text2 !== void 0 && isPlainUvWorkflow(file, text2);
+        uvGate.set(file, held);
+      }
+      return held;
+    },
+    blockLeftAlone: () => {
+      let held = blockGate.get(file);
+      if (held === void 0) {
+        held = leavesBlockAlone(wholeDiff, file);
+        blockGate.set(file, held);
+      }
+      return held;
+    },
+    pythonTouchedAnywhere: () => {
+      pythonAnywhere ??= touchesPythonGate(wholeDiff);
+      return pythonAnywhere;
+    },
+    namesChangedPath: (command) => {
+      changed ??= changedPaths(wholeDiff);
+      return pytestNamesChangedPath(command, changed);
+    },
+    workingDirectoryChanged: () => directoryChanged(file)
+  });
 }
 
 // ../core/src/signals/ti11Keys.ts
@@ -34933,7 +35614,7 @@ function strip(text2) {
 }
 
 // ../core/src/policy/settings/json.ts
-var MAX_DEPTH = 64;
+var MAX_DEPTH2 = 64;
 var NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 var HEX = /^[0-9a-fA-F]{4}$/;
 function parseSettingsJson(text2, options) {
@@ -35091,7 +35772,7 @@ function parseSettingsJson(text2, options) {
     }
     const at = line;
     if (ch === "{" || ch === "[") {
-      if (stack.length >= MAX_DEPTH) return { ok: false, reason: "too-deep" };
+      if (stack.length >= MAX_DEPTH2) return { ok: false, reason: "too-deep" };
       pos += 1;
       if (ch === "[") {
         stack.push({ kind: "array", items: [], line: at });
@@ -35541,370 +36222,10 @@ function parseNpmManifest(text2) {
   return { ecosystem: "npm", deps, indexes: [] };
 }
 
-// ../core/src/dependencies/toml.ts
-var MAX_DEPTH2 = 32;
-var ESCAPES2 = { '"': '"', "\\": "\\", n: "\n", t: "	", r: "\r", b: "\b", f: "\f" };
-var TomlError = class extends Error {
-};
-var isBare = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "_" || c === "-";
-var newTable = (line) => ({ type: "table", entries: /* @__PURE__ */ new Map(), line });
-function parseTomlDocument(text2, origins) {
-  const record2 = (value2, kind) => origins?.set(value2, { kind });
-  const src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
-  const lineStarts2 = [0];
-  for (let i = 0; i < src.length; i++) if (src[i] === "\n") lineStarts2.push(i + 1);
-  const lineAt = (pos2) => {
-    let lo = 0;
-    let hi = lineStarts2.length - 1;
-    while (lo < hi) {
-      const mid = lo + hi + 1 >> 1;
-      if (lineStarts2[mid] <= pos2) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo + 1;
-  };
-  let pos = 0;
-  const end = src.length;
-  const fail2 = () => {
-    throw new TomlError();
-  };
-  const skipSpaces3 = () => {
-    while (pos < end && (src[pos] === " " || src[pos] === "	")) pos++;
-  };
-  const skipAll = () => {
-    for (; ; ) {
-      skipSpaces3();
-      if (src[pos] === "\r" || src[pos] === "\n") pos++;
-      else if (src[pos] === "#") {
-        while (pos < end && src[pos] !== "\n") pos++;
-      } else return;
-    }
-  };
-  const endOfLine = () => {
-    skipSpaces3();
-    if (src[pos] === "#") while (pos < end && src[pos] !== "\n") pos++;
-    if (src[pos] === "\r") pos++;
-    if (pos < end && src[pos] !== "\n") fail2();
-  };
-  const escapeSequence = () => {
-    const next = src[pos + 1];
-    if (next === "u" || next === "U") {
-      const size2 = next === "u" ? 4 : 8;
-      const hex = src.slice(pos + 2, pos + 2 + size2);
-      const code2 = /^[0-9a-fA-F]+$/.test(hex) && hex.length === size2 ? Number.parseInt(hex, 16) : Number.NaN;
-      if (!Number.isFinite(code2) || code2 > 1114111) fail2();
-      pos += 2 + size2;
-      return String.fromCodePoint(code2);
-    }
-    const mapped = (next === void 0 ? void 0 : ESCAPES2[next]) ?? fail2();
-    pos += 2;
-    return mapped;
-  };
-  const multiLineBasicString = () => {
-    pos += 3;
-    if (src[pos] === "\n") pos++;
-    else if (src[pos] === "\r" && src[pos + 1] === "\n") pos += 2;
-    let out = "";
-    let from = pos;
-    while (pos < end) {
-      const ch = src[pos];
-      if (ch === '"' && src.startsWith('"""', pos)) {
-        let stop = pos;
-        while (src[stop + 3] === '"') stop++;
-        out += src.slice(from, stop);
-        pos = stop + 3;
-        return out;
-      }
-      if (ch === "\\") {
-        out += src.slice(from, pos);
-        let next = pos + 1;
-        while (src[next] === " " || src[next] === "	") next++;
-        if (src[next] === "\n" || src[next] === "\r" && src[next + 1] === "\n") {
-          pos = next;
-          while (pos < end && " 	\r\n".includes(src[pos])) pos++;
-        } else out += escapeSequence();
-        from = pos;
-        continue;
-      }
-      pos++;
-    }
-    return fail2();
-  };
-  const basicString = () => {
-    if (src.startsWith('"""', pos)) return multiLineBasicString();
-    let out = "";
-    pos++;
-    let from = pos;
-    while (pos < end) {
-      const ch = src[pos];
-      if (ch === '"') {
-        out += src.slice(from, pos);
-        pos++;
-        return out;
-      }
-      if (ch === "\n") fail2();
-      if (ch === "\\") {
-        out += src.slice(from, pos);
-        out += escapeSequence();
-        from = pos;
-        continue;
-      }
-      pos++;
-    }
-    return fail2();
-  };
-  const literalString = () => {
-    if (src.startsWith("'''", pos)) {
-      const close2 = src.indexOf("'''", pos + 3);
-      if (close2 === -1) fail2();
-      let stop = close2;
-      while (src[stop + 3] === "'") stop++;
-      const value3 = src.slice(pos + 3, stop);
-      pos = stop + 3;
-      return value3;
-    }
-    const close = src.indexOf("'", pos + 1);
-    if (close === -1) return fail2();
-    for (let at = pos + 1; at < close; at++) if (src[at] === "\n") fail2();
-    const value2 = src.slice(pos + 1, close);
-    pos = close + 1;
-    return value2;
-  };
-  const keyPart = () => {
-    const ch = src[pos];
-    if (ch === '"') {
-      if (src.startsWith('"""', pos)) fail2();
-      return basicString();
-    }
-    if (ch === "'") {
-      if (src.startsWith("'''", pos)) fail2();
-      return literalString();
-    }
-    const start = pos;
-    while (pos < end && isBare(src[pos])) pos++;
-    if (pos === start) fail2();
-    return src.slice(start, pos);
-  };
-  const dottedKey = () => {
-    const parts = [keyPart()];
-    for (; ; ) {
-      skipSpaces3();
-      if (src[pos] !== ".") return parts;
-      if (parts.length >= MAX_DEPTH2) fail2();
-      pos++;
-      skipSpaces3();
-      parts.push(keyPart());
-    }
-  };
-  const origin = /* @__PURE__ */ new Map();
-  let dotted = [];
-  const assign = (table, parts, value2, line, open3, created) => {
-    let target = table;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const key = parts[i];
-      const next = target.entries.get(key);
-      if (next === void 0) {
-        const child = newTable(line);
-        target.entries.set(key, child);
-        created(child);
-        target = child;
-      } else if (next.type === "table" && open3(next)) {
-        target = next;
-      } else {
-        fail2();
-      }
-    }
-    const last = parts[parts.length - 1];
-    if (target.entries.has(last)) fail2();
-    target.entries.set(last, value2);
-  };
-  const value = (depth) => {
-    const start = pos;
-    const parsed = parseValue2(depth);
-    origins?.set(parsed, { kind: "value", start, end: pos });
-    return parsed;
-  };
-  const parseValue2 = (depth) => {
-    if (depth > MAX_DEPTH2) fail2();
-    const line = lineAt(pos);
-    const ch = src[pos];
-    if (ch === '"') return { type: "string", value: basicString(), line };
-    if (ch === "'") return { type: "string", value: literalString(), line };
-    if (ch === "[") {
-      pos++;
-      const items = [];
-      for (; ; ) {
-        skipAll();
-        if (src[pos] === "]") {
-          pos++;
-          return { type: "array", items, line };
-        }
-        items.push(value(depth + 1));
-        skipAll();
-        if (src[pos] === ",") pos++;
-        else if (src[pos] !== "]") fail2();
-      }
-    }
-    if (ch === "{") {
-      pos++;
-      const table = newTable(line);
-      const made = /* @__PURE__ */ new Set();
-      for (; ; ) {
-        skipAll();
-        if (src[pos] === "}") {
-          pos++;
-          return table;
-        }
-        const keyLine = lineAt(pos);
-        const parts = dottedKey();
-        skipSpaces3();
-        if (src[pos] !== "=") fail2();
-        pos++;
-        skipSpaces3();
-        assign(
-          table,
-          parts,
-          value(depth + 1),
-          keyLine,
-          (parent) => made.has(parent),
-          (child) => {
-            made.add(child);
-            record2(child, "dotted");
-          }
-        );
-        skipAll();
-        if (src[pos] === ",") pos++;
-        else if (src[pos] !== "}") fail2();
-      }
-    }
-    const start = pos;
-    while (pos < end && !",]}\n#\r".includes(src[pos])) pos++;
-    if (src.slice(start, pos).trim() === "") fail2();
-    return { type: "other", line };
-  };
-  const openHeader = (root2, path, array, line) => {
-    let table = root2;
-    for (let i = 0; i < path.length - 1; i++) {
-      const key = path[i];
-      let next = table.entries.get(key);
-      if (next === void 0) {
-        next = newTable(line);
-        origin.set(next, "implicit");
-        record2(next, "implicit");
-        table.entries.set(key, next);
-      } else if (next.type === "array" && origin.get(next) === "array-table") {
-        next = next.items[next.items.length - 1];
-      }
-      if (next === void 0 || next.type !== "table" || origin.get(next) === "frozen") fail2();
-      table = next;
-    }
-    const last = path[path.length - 1];
-    const existing = table.entries.get(last);
-    if (array) {
-      let list2 = existing;
-      if (list2 === void 0) {
-        list2 = { type: "array", items: [], line };
-        origin.set(list2, "array-table");
-        record2(list2, "header");
-        table.entries.set(last, list2);
-      } else if (list2.type !== "array" || origin.get(list2) !== "array-table") {
-        fail2();
-      }
-      const element = newTable(line);
-      origin.set(element, "defined");
-      record2(element, "header");
-      list2.items.push(element);
-      return element;
-    }
-    if (existing === void 0) {
-      const created = newTable(line);
-      origin.set(created, "defined");
-      record2(created, "header");
-      table.entries.set(last, created);
-      return created;
-    }
-    if (existing.type !== "table" || origin.get(existing) !== "implicit") fail2();
-    const defined = existing;
-    origin.set(defined, "defined");
-    record2(defined, "header");
-    defined.line = line;
-    return defined;
-  };
-  const root = newTable(1);
-  origin.set(root, "defined");
-  const tables = [{ path: [], array: false, line: 1, entries: /* @__PURE__ */ new Map() }];
-  let current = root;
-  try {
-    for (; ; ) {
-      skipAll();
-      if (pos >= end) break;
-      const line = lineAt(pos);
-      if (src[pos] === "[") {
-        const array = src[pos + 1] === "[";
-        pos += array ? 2 : 1;
-        skipSpaces3();
-        const path = dottedKey();
-        skipSpaces3();
-        if (array ? !src.startsWith("]]", pos) : src[pos] !== "]") fail2();
-        pos += array ? 2 : 1;
-        endOfLine();
-        for (const table of dotted) origin.set(table, "defined");
-        dotted = [];
-        current = openHeader(root, path, array, line);
-        tables.push({ path, array, line, entries: /* @__PURE__ */ new Map() });
-        continue;
-      }
-      const parts = dottedKey();
-      skipSpaces3();
-      if (src[pos] !== "=") fail2();
-      pos++;
-      skipSpaces3();
-      const parsed = value(0);
-      endOfLine();
-      if (parsed.type === "table" || parsed.type === "array") origin.set(parsed, "frozen");
-      assign(
-        current,
-        parts,
-        parsed,
-        line,
-        (parent) => {
-          const from = origin.get(parent);
-          if (from === "implicit") {
-            origin.set(parent, "dotted");
-            record2(parent, "dotted");
-            dotted.push(parent);
-          }
-          return from === "implicit" || from === "dotted";
-        },
-        (child) => {
-          origin.set(child, "dotted");
-          record2(child, "dotted");
-          dotted.push(child);
-        }
-      );
-      const header2 = tables[tables.length - 1];
-      const first = parts[0];
-      if (!header2.entries.has(first)) header2.entries.set(first, current.entries.get(first));
-    }
-  } catch (error2) {
-    if (error2 instanceof TomlError) return null;
-    throw error2;
-  }
-  return { root, tables };
-}
-function valueAt(table, path) {
-  let value = table;
-  for (const key of path) {
-    if (value?.type !== "table") return void 0;
-    value = value.entries.get(key);
-  }
-  return value;
-}
-
 // ../core/src/dependencies/npmLock.ts
 var INSTALLED_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies"];
 var NODE_MODULES = "node_modules/";
-function stringOf(members, key) {
+function stringOf2(members, key) {
   const value = members.get(key)?.value;
   return value !== void 0 && value.type === "string" ? value.value : null;
 }
@@ -35947,15 +36268,15 @@ function parseNpmLock(text2) {
         continue;
       }
       const linkValue = fields.get("link")?.value;
-      const name = stringOf(fields, "name") ?? key.slice(at + NODE_MODULES.length);
-      const version2 = stringOf(fields, "version");
-      const resolved = stringOf(fields, "resolved");
+      const name = stringOf2(fields, "name") ?? key.slice(at + NODE_MODULES.length);
+      const version2 = stringOf2(fields, "version");
+      const resolved = stringOf2(fields, "resolved");
       const source = sourceOf(resolved, linkValue?.type === "boolean" && linkValue.value);
       entries.push({
         key,
         name,
         version: version2,
-        integrity: stringOf(fields, "integrity"),
+        integrity: stringOf2(fields, "integrity"),
         source,
         ...fileOf(name, version2, resolved, source),
         line: member2.keyLine
@@ -35971,8 +36292,8 @@ function parseNpmLock(text2) {
       const fields = membersOf(member2.value);
       if (fields === null) continue;
       const key = `${prefix}${NODE_MODULES}${name}`;
-      const version2 = stringOf(fields, "version");
-      const resolved = stringOf(fields, "resolved") ?? (version2 !== null && /^[a-z+]+:/i.test(version2) && !version2.startsWith("npm:") ? version2 : null);
+      const version2 = stringOf2(fields, "version");
+      const resolved = stringOf2(fields, "resolved") ?? (version2 !== null && /^[a-z+]+:/i.test(version2) && !version2.startsWith("npm:") ? version2 : null);
       const target = version2 === null ? null : npmAliasTarget(version2);
       const source = sourceOf(resolved, false);
       entries.push({
@@ -35980,7 +36301,7 @@ function parseNpmLock(text2) {
         name: target ?? name,
         ...target === null || target === name ? {} : { aliases: [name] },
         version: version2,
-        integrity: stringOf(fields, "integrity"),
+        integrity: stringOf2(fields, "integrity"),
         source,
         ...fileOf(target ?? name, version2, resolved, source),
         line: member2.keyLine
@@ -50686,6 +51007,32 @@ function groupKey(block) {
   return JSON.stringify(block.path.slice(0, -1));
 }
 
+// ../core/src/signals/groupNesting.ts
+var contains = (outer, inner) => outer.line <= inner.line && inner.endLine <= outer.endLine;
+function nestGroups(groups) {
+  const sorted = [...groups].sort((a, b) => a.line - b.line || b.endLine - a.endLine);
+  const parent = new Int32Array(sorted.length).fill(-1);
+  const open3 = [];
+  sorted.forEach((group, index) => {
+    while (open3.length > 0 && !contains(sorted[open3[open3.length - 1]], group)) open3.pop();
+    parent[index] = open3.length > 0 ? open3[open3.length - 1] : -1;
+    open3.push(index);
+  });
+  return { groups: sorted, parent };
+}
+function innermostGroup(nesting, block) {
+  let lo = 0;
+  let hi = nesting.groups.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (nesting.groups[mid].line <= block.line) lo = mid + 1;
+    else hi = mid;
+  }
+  let at = lo - 1;
+  while (at !== -1 && !contains(nesting.groups[at], block)) at = nesting.parent[at];
+  return at;
+}
+
 // ../core/src/signals/testSubjects.ts
 var DOTTED = "[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*";
 var EXPECT_SUBJECT = new RegExp(`expect\\(\\s*(?:await\\s+)?(${DOTTED})\\s*\\(`, "g");
@@ -50709,92 +51056,6 @@ function sharesAny(a, b) {
   const [small, large] = a.size <= b.size ? [a, b] : [b, a];
   for (const item of small) if (large.has(item)) return true;
   return false;
-}
-
-// ../core/src/signals/sameGroupRules.ts
-function holdsBody(before, after, tokensOf) {
-  const old = tokensOf(before);
-  const fresh = tokensOf(after);
-  return jaccardAtLeast(old, fresh, FOUR_FIFTHS) || containsAtLeast(old, fresh, FOUR_FIFTHS) && holdsEveryChain(assertionChains(before), assertionChains(after));
-}
-var MAX_EACH_SCAN = 256;
-function groupItems(items, keyOf3) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const item of items) {
-    const key = keyOf3(item);
-    const list2 = groups.get(key);
-    if (list2 === void 0) groups.set(key, [item]);
-    else list2.push(item);
-  }
-  return groups;
-}
-function renameInPlace(candidates, fresh, tokensOf) {
-  const unusedByGroup = groupItems(
-    fresh.filter((entry) => !entry.used),
-    (entry) => groupKey(entry.block)
-  );
-  const answers = [];
-  for (const [key, group] of groupItems(candidates, groupKey)) {
-    const unused = unusedByGroup.get(key);
-    if (unused === void 0 || unused.length !== group.length) continue;
-    group.forEach((candidate, at) => {
-      const entry = unused[at];
-      const before = tokensOf(candidate);
-      const after = tokensOf(entry.block);
-      if (jaccardAtLeast(before, after, HALF) && containsAtLeast(before, after, THREE_QUARTERS)) {
-        answers.push({ candidate, fresh: entry });
-      }
-    });
-  }
-  return answers;
-}
-function eachReplacements(candidates, fresh) {
-  const eachByGroup = groupItems(
-    fresh.filter((entry) => !entry.used && entry.block.modifiers.includes("each")),
-    (entry) => groupKey(entry.block)
-  );
-  if (eachByGroup.size === 0) return [];
-  const shapesByGroup = /* @__PURE__ */ new Map();
-  const shapesOf = (key, group) => {
-    let shapes = shapesByGroup.get(key);
-    if (shapes === void 0) {
-      shapes = [];
-      const seen = /* @__PURE__ */ new Set();
-      for (const entry of group.slice(0, MAX_EACH_SCAN)) {
-        const subjects = testSubjects(entry.block.body);
-        const chains = assertionChains(entry.block);
-        const shape = JSON.stringify([[...subjects].sort(), [...chains].sort()]);
-        if (seen.has(shape)) continue;
-        seen.add(shape);
-        shapes.push({ entry, subjects, chains });
-      }
-      shapesByGroup.set(key, shapes);
-    }
-    return shapes;
-  };
-  const answers = [];
-  for (const candidate of candidates) {
-    if (candidate.assertionCount < 1) continue;
-    const key = groupKey(candidate);
-    const group = eachByGroup.get(key);
-    if (group === void 0) continue;
-    const wanted = testSubjects(candidate.body);
-    if (wanted.size === 0) continue;
-    const held = assertionChains(candidate);
-    const found2 = shapesOf(key, group).find(
-      (shape) => sharesAny(wanted, shape.subjects) && holdsEveryChain(held, shape.chains)
-    );
-    if (found2 !== void 0) answers.push({ candidate, fresh: found2.entry });
-  }
-  return answers;
-}
-function answersWithEnoughRows(answers) {
-  const counts2 = /* @__PURE__ */ new Map();
-  for (const answer of answers) counts2.set(answer.fresh, (counts2.get(answer.fresh) ?? 0) + 1);
-  return answers.filter((answer) => {
-    const rows = answer.fresh.block.tableRows;
-    return rows !== void 0 && rows >= (counts2.get(answer.fresh) ?? 0);
-  });
 }
 
 // ../core/src/signals/stemRename.ts
@@ -51033,6 +51294,692 @@ function stemFolds(isNew) {
   };
 }
 
+// ../core/src/signals/ti07.ts
+var JS_MATCHERS2 = /* @__PURE__ */ new Set([
+  "toBe",
+  "toEqual",
+  "toStrictEqual",
+  "toMatchObject",
+  "toHaveLength",
+  "toContain",
+  "toContainEqual",
+  "toMatch",
+  "toBeCloseTo",
+  "toHaveProperty",
+  "toThrow",
+  "toThrowError",
+  "toHaveBeenCalledWith",
+  "toHaveBeenLastCalledWith",
+  "toHaveBeenNthCalledWith",
+  "toHaveReturnedWith",
+  "toHaveLastReturnedWith",
+  "toHaveNthReturnedWith",
+  "toBeGreaterThan",
+  "toBeGreaterThanOrEqual",
+  "toBeLessThan",
+  "toBeLessThanOrEqual",
+  "equal",
+  "equals",
+  "eql"
+]);
+var NODE_ASSERT = /* @__PURE__ */ new Set([
+  "equal",
+  "strictEqual",
+  "deepEqual",
+  "deepStrictEqual",
+  "notEqual",
+  "notStrictEqual",
+  "notDeepEqual",
+  "notDeepStrictEqual",
+  "match"
+]);
+var UNITTEST = /* @__PURE__ */ new Set([
+  "assertEqual",
+  "assertEquals",
+  "assertNotEqual",
+  "assertAlmostEqual",
+  "assertNotAlmostEqual",
+  "assertDictEqual",
+  "assertListEqual",
+  "assertTupleEqual",
+  "assertSetEqual",
+  "assertSequenceEqual",
+  "assertMultiLineEqual",
+  "assertCountEqual",
+  "assertGreater",
+  "assertGreaterEqual",
+  "assertLess",
+  "assertLessEqual",
+  "assertRegex"
+]);
+var JS_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["true", "false", "null", "undefined"]);
+var PY_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["True", "False", "None"]);
+var NUMBER2 = /^(?:0[xXoObB][0-9a-fA-F_]+n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?[njJ]?)/;
+var WORD2 = /^[A-Za-z_$][\w$]*/;
+var REGEX_BEFORE = /* @__PURE__ */ new Set([
+  "(",
+  ",",
+  "=",
+  ":",
+  "[",
+  "!",
+  "&",
+  "|",
+  "?",
+  "{",
+  "}",
+  ";",
+  "+",
+  "-",
+  "*",
+  "%",
+  "<",
+  ">"
+]);
+function stringEnd(body, start, quote) {
+  let i = start + quote.length;
+  while (i < body.length) {
+    if (body[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (body.startsWith(quote, i)) return i + quote.length;
+    i++;
+  }
+  return body.length;
+}
+function templateEnd(body, start) {
+  let i = start + 1;
+  let substitution = false;
+  while (i < body.length) {
+    const c = body[i];
+    if (c === "\\") {
+      i += 2;
+      continue;
+    }
+    if (c === "`") return { end: i + 1, substitution };
+    if (c === "$" && body[i + 1] === "{") {
+      substitution = true;
+      let depth = 1;
+      i += 2;
+      while (i < body.length && depth > 0) {
+        if (body[i] === "{") depth++;
+        else if (body[i] === "}") depth--;
+        else if (body[i] === "`") i = templateEnd(body, i).end - 1;
+        else if (body[i] === "'" || body[i] === '"') i = stringEnd(body, i, body[i]) - 1;
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return { end: body.length, substitution };
+}
+function regexEnd(body, start) {
+  let i = start + 1;
+  let inClass = false;
+  while (i < body.length) {
+    const c = body[i];
+    if (c === "\\") {
+      i += 2;
+      continue;
+    }
+    if (c === "[") inClass = true;
+    else if (c === "]") inClass = false;
+    else if (c === "/" && !inClass) {
+      i++;
+      while (i < body.length && /[a-z]/.test(body[i])) i++;
+      return i;
+    }
+    i++;
+  }
+  return body.length;
+}
+function jsCommentEnd(body, start) {
+  if (body[start] !== "/") return -1;
+  if (body[start + 1] === "/") {
+    const newline = body.indexOf("\n", start);
+    return newline === -1 ? body.length : newline;
+  }
+  if (body[start + 1] === "*") {
+    const close = body.indexOf("*/", start + 2);
+    return close === -1 ? body.length : close + 2;
+  }
+  return -1;
+}
+function lexJs(body) {
+  const out = [];
+  let i = 0;
+  while (i < body.length) {
+    const c = body[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    const comment = jsCommentEnd(body, i);
+    if (comment !== -1) {
+      const text2 = body.slice(i, comment);
+      out.push({ kind: "opaque", text: text2, value: text2 });
+      i = comment;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const end = stringEnd(body, i, c);
+      const text2 = body.slice(i, end);
+      out.push({ kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` });
+      i = end;
+      continue;
+    }
+    if (c === "`") {
+      const { end, substitution } = templateEnd(body, i);
+      const text2 = body.slice(i, end);
+      out.push(
+        substitution ? { kind: "opaque", text: text2, value: text2 } : { kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` }
+      );
+      i = end;
+      continue;
+    }
+    const previous = out[out.length - 1];
+    if (c === "/" && (previous === void 0 || previous.kind === "punct" && REGEX_BEFORE.has(previous.text))) {
+      const end = regexEnd(body, i);
+      const text2 = body.slice(i, end);
+      out.push({ kind: "lit", text: text2, value: `r:${text2}` });
+      i = end;
+      continue;
+    }
+    const rest = body.slice(i, i + 64);
+    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
+    if (number !== null && number[0] !== ".") {
+      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
+      i += number[0].length;
+      continue;
+    }
+    const word = WORD2.exec(body.slice(i, i + 256));
+    if (word !== null) {
+      let end = i + word[0].length;
+      while (end < body.length && /[\w$]/.test(body[end])) end++;
+      const text2 = body.slice(i, end);
+      out.push(
+        JS_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
+      );
+      i = end;
+      continue;
+    }
+    out.push({ kind: "punct", text: c, value: c });
+    i++;
+  }
+  return out;
+}
+var PY_STRING_PREFIX = /^[rRbBuUfF]{1,2}(?=['"])/;
+function lexPy(body) {
+  const out = [];
+  let i = 0;
+  while (i < body.length) {
+    const c = body[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (c === "#") {
+      const newline = body.indexOf("\n", i);
+      const end = newline === -1 ? body.length : newline;
+      const text2 = body.slice(i, end);
+      out.push({ kind: "opaque", text: text2, value: text2 });
+      i = end;
+      continue;
+    }
+    const prefix = PY_STRING_PREFIX.exec(body.slice(i, i + 3))?.[0] ?? "";
+    const q = body[i + prefix.length];
+    if (q === "'" || q === '"') {
+      const quoteAt = i + prefix.length;
+      const quote = body.startsWith(q.repeat(3), quoteAt) ? q.repeat(3) : q;
+      const end = stringEnd(body, quoteAt, quote);
+      const text2 = body.slice(i, end);
+      const lower = prefix.toLowerCase();
+      if (lower.includes("f")) out.push({ kind: "opaque", text: text2, value: text2 });
+      else {
+        const inner = body.slice(quoteAt + quote.length, Math.max(quoteAt + quote.length, end - quote.length));
+        out.push({ kind: "lit", text: text2, value: `s:${lower.replace("u", "")}:${inner}` });
+      }
+      i = end;
+      continue;
+    }
+    const rest = body.slice(i, i + 64);
+    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
+    if (number !== null && number[0] !== ".") {
+      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
+      i += number[0].length;
+      continue;
+    }
+    const word = /^[A-Za-z_]\w*/.exec(body.slice(i, i + 256));
+    if (word !== null) {
+      let end = i + word[0].length;
+      while (end < body.length && /\w/.test(body[end])) end++;
+      const text2 = body.slice(i, end);
+      out.push(
+        PY_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
+      );
+      i = end;
+      continue;
+    }
+    if (c === "=" && body[i + 1] === "=") {
+      out.push({ kind: "punct", text: "==", value: "==" });
+      i += 2;
+      continue;
+    }
+    out.push({ kind: "punct", text: c, value: c });
+    i++;
+  }
+  return out;
+}
+var OPEN = { "(": ")", "[": "]", "{": "}" };
+function closeOf(tokens2, open3) {
+  let depth = 0;
+  for (let i = open3; i < tokens2.length; i++) {
+    const t = tokens2[i];
+    if (t.kind !== "punct") continue;
+    if (OPEN[t.text] !== void 0) depth++;
+    else if (t.text === ")" || t.text === "]" || t.text === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+function afterFirstComma(tokens2, open3, close) {
+  let depth = 0;
+  for (let i = open3 + 1; i < close; i++) {
+    const t = tokens2[i];
+    if (t.kind !== "punct") continue;
+    if (OPEN[t.text] !== void 0) depth++;
+    else if (t.text === ")" || t.text === "]" || t.text === "}") depth--;
+    else if (t.text === "," && depth === 0) return i + 1;
+  }
+  return -1;
+}
+var EXPECTED_VALUE = "\0expected";
+function pyOperandEnd(tokens2, at) {
+  let i = at;
+  if (tokens2[i]?.text === "-" && tokens2[i]?.kind === "punct") i++;
+  const first = tokens2[i];
+  if (first === void 0) return at;
+  if (first.kind === "lit") return i + 1;
+  if (first.kind === "punct" && OPEN[first.text] !== void 0) {
+    const close = closeOf(tokens2, i);
+    return close === -1 ? at : close + 1;
+  }
+  if (first.kind !== "word") return at;
+  i++;
+  for (; ; ) {
+    const t = tokens2[i];
+    if (t?.kind === "punct" && t.text === "." && tokens2[i + 1]?.kind === "word") {
+      i += 2;
+      continue;
+    }
+    if (t?.kind === "punct" && (t.text === "(" || t.text === "[")) {
+      const close = closeOf(tokens2, i);
+      if (close === -1) return at;
+      i = close + 1;
+      continue;
+    }
+    return i;
+  }
+}
+function regionsOf(tokens2, language) {
+  const regions = [];
+  for (let i = 0; i < tokens2.length; i++) {
+    const t = tokens2[i];
+    if (t.kind !== "word") continue;
+    const dotBefore = tokens2[i - 1]?.kind === "punct" && tokens2[i - 1]?.text === ".";
+    const open3 = tokens2[i + 1]?.kind === "punct" && tokens2[i + 1]?.text === "(" ? i + 1 : -1;
+    if (language === "js") {
+      if (!dotBefore || open3 === -1) continue;
+      const close = closeOf(tokens2, open3);
+      if (close === -1) continue;
+      if (tokens2[i - 2]?.text === "assert" && tokens2[i - 3]?.text !== ".") {
+        if (!NODE_ASSERT.has(t.text)) continue;
+        const from = afterFirstComma(tokens2, open3, close);
+        if (from !== -1) regions.push({ start: from, end: close, matcher: `assert.${t.text}` });
+      } else if (JS_MATCHERS2.has(t.text)) {
+        regions.push({ start: open3 + 1, end: close, matcher: t.text });
+      }
+      continue;
+    }
+    if (dotBefore && open3 !== -1 && UNITTEST.has(t.text)) {
+      const close = closeOf(tokens2, open3);
+      if (close === -1) continue;
+      const from = afterFirstComma(tokens2, open3, close);
+      if (from !== -1) regions.push({ start: from, end: close, matcher: t.text });
+      continue;
+    }
+    if (!dotBefore && t.text === "assert") {
+      let depth = 0;
+      for (let j = i + 1; j < tokens2.length; j++) {
+        const u = tokens2[j];
+        if (u.kind === "word" && u.text === "assert" && depth === 0) break;
+        if (u.kind !== "punct") continue;
+        if (OPEN[u.text] !== void 0) depth++;
+        else if (u.text === ")" || u.text === "]" || u.text === "}") {
+          if (depth === 0) break;
+          depth--;
+        } else if (depth === 0 && u.text === ",") break;
+        else if (depth === 0 && u.text === "==") {
+          const end = pyOperandEnd(tokens2, j + 1);
+          if (end > j + 1) regions.push({ start: j + 1, end, matcher: "assert ==" });
+          break;
+        }
+      }
+    }
+  }
+  return regions;
+}
+var CHAI_EQUAL = /* @__PURE__ */ new Set(["equal", "equals", "eql"]);
+var READ_AS_WRITTEN = /* @__PURE__ */ new Set([
+  ...CHAI_EQUAL,
+  "toHaveProperty",
+  "toHaveBeenNthCalledWith",
+  "toHaveNthReturnedWith"
+]);
+var ESCAPE = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([0-7]{1,3})|[tnrvf\s])/g;
+function statesValue(literal2) {
+  if (literal2.value === "k:undefined" || literal2.value.startsWith("r:")) return false;
+  if (!literal2.value.startsWith("s:")) return true;
+  const text2 = literal2.value.slice(2).replace(ESCAPE, (_all, x, u, braced, octal2) => {
+    const hex = x ?? u ?? braced;
+    const code2 = hex !== void 0 ? Number.parseInt(hex, 16) : octal2 !== void 0 ? Number.parseInt(octal2, 8) : 32;
+    return String.fromCodePoint(Math.min(code2, 1114111));
+  });
+  return text2.trim() !== "";
+}
+function literalArguments(tokens2, start, end, anyLiteral) {
+  let literals = 0;
+  let afterValue = false;
+  let depth = 0;
+  let commas = 0;
+  for (let i = start; i < end; i++) {
+    const token = tokens2[i];
+    const { kind, text: text2 } = token;
+    if (kind === "punct" && (text2 === "," || text2 === ":")) {
+      afterValue = false;
+      if (text2 === "," && depth === 0 && i + 1 < end) commas++;
+    } else if (kind === "punct" && (text2 === "]" || text2 === "}")) {
+      depth--;
+      afterValue = true;
+    } else if (afterValue) return 0;
+    else if (kind === "lit") {
+      if (!anyLiteral && !statesValue(token)) return 0;
+      literals++;
+      afterValue = true;
+    } else if (kind === "word") {
+      const next = tokens2[i + 1];
+      if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return 0;
+      afterValue = true;
+    } else if (kind === "punct" && (text2 === "[" || text2 === "{")) depth++;
+    else if (kind !== "punct" || text2 !== "-") return 0;
+  }
+  return literals > 0 ? commas + 1 : 0;
+}
+function jsBodyWithoutExpected(body, loosely = false) {
+  const tokens2 = lexJs(body);
+  const keys = [];
+  let at = 0;
+  const keepUntil = (end) => {
+    for (; at < end; at++) {
+      const token = tokens2[at];
+      keys.push(`${token.kind}:${token.value}`);
+    }
+  };
+  for (const { start, end, matcher } of regionsOf(tokens2, "js")) {
+    if (start < at || (loosely ? CHAI_EQUAL : READ_AS_WRITTEN).has(matcher)) continue;
+    const count3 = literalArguments(tokens2, start, end, loosely);
+    if (count3 === 0) continue;
+    keepUntil(start);
+    keys.push(loosely ? EXPECTED_VALUE : `${EXPECTED_VALUE}:${count3}`);
+    at = end;
+  }
+  keepUntil(tokens2.length);
+  return keys;
+}
+var AFTER_OPERAND_START = /* @__PURE__ */ new Set(["(", "[", "{", ",", ":", "=="]);
+function mask(body, language) {
+  const tokens2 = language === "py" ? lexPy(body) : lexJs(body);
+  const owner = new Array(tokens2.length).fill(null);
+  for (const region of regionsOf(tokens2, language)) {
+    for (let i = region.start; i < region.end; i++) owner[i] ??= region.matcher;
+  }
+  const keys = [];
+  const literals = [];
+  for (let i = 0; i < tokens2.length; i++) {
+    const t = tokens2[i];
+    const matcher = owner[i];
+    if (matcher !== null && matcher !== void 0) {
+      const next = tokens2[i + 1];
+      const previous = tokens2[i - 1];
+      if (t.kind === "punct" && t.text === "-" && next?.kind === "lit" && next.value.startsWith("n:") && owner[i + 1] === matcher && (previous === void 0 || owner[i - 1] !== matcher || AFTER_OPERAND_START.has(previous.text))) {
+        keys.push("\0lit");
+        literals.push({ value: `n:-${next.value.slice(2)}`, matcher });
+        i++;
+        continue;
+      }
+      if (t.kind === "lit") {
+        keys.push("\0lit");
+        literals.push({ value: t.value, matcher });
+        continue;
+      }
+    }
+    keys.push(`${t.kind}:${t.text}`);
+  }
+  return { keys, literals };
+}
+function editedMatcher(base, head, language, folded) {
+  if (base === head) return null;
+  const a = mask(base, language);
+  const b = mask(head, language);
+  if (a.keys.length !== b.keys.length || a.literals.length !== b.literals.length) return null;
+  const key = folded === void 0 ? (k) => k : foldedKey(folded.fold);
+  for (let i = 0; i < a.keys.length; i++) if (key(a.keys[i]) !== key(b.keys[i])) return null;
+  for (let i = 0; i < a.literals.length; i++) {
+    const x = a.literals[i];
+    const y = b.literals[i];
+    if (x.matcher !== y.matcher) return null;
+  }
+  const changed = a.literals.findIndex((x, i) => {
+    const y = b.literals[i].value;
+    return x.value !== y && (folded === void 0 || !folded.same(x.value, y));
+  });
+  return changed === -1 ? null : a.literals[changed].matcher;
+}
+var foldedKey = (fold2) => (key) => {
+  const colon = key.indexOf(":");
+  return colon === -1 ? key : `${key.slice(0, colon + 1)}${fold2(key.slice(colon + 1))}`;
+};
+function changesSource2(diff) {
+  return diff.some(
+    (file) => file.status !== "deleted" && coverageSourceLanguage(file.path) !== null && !isTestFile(file.path) && !isTestConfigFile(file.path)
+  );
+}
+function detectTI07(match, diff, mode) {
+  if (!changesSource2(diff)) return [];
+  const foldOf = stemFolds(headNewToPair(diff));
+  const found2 = [];
+  for (const { basePath, headPath, base, head } of match.pairs) {
+    if (base.body.length >= MAX_TEST_BODY_CHARS || head.body.length >= MAX_TEST_BODY_CHARS) continue;
+    const language = coverageSourceLanguage(headPath) === "python" ? "py" : "js";
+    let matcher = editedMatcher(base.body, head.body, language);
+    const folds = matcher === null ? foldOf(basePath, headPath) : null;
+    if (folds !== null) {
+      matcher = editedMatcher(base.body, head.body, language, { fold: folds.body, same: folds.literal });
+    }
+    if (matcher === null) continue;
+    found2.push({
+      id: "TI07",
+      severity: mode,
+      path: headPath,
+      line: head.line,
+      detail: expectedValueEditedDetail(fullTestName(head), matcher)
+    });
+  }
+  return found2;
+}
+
+// ../core/src/signals/sameGroupRules.ts
+function holdsBody(before, after, tokensOf) {
+  const old = tokensOf(before);
+  const fresh = tokensOf(after);
+  return jaccardAtLeast(old, fresh, FOUR_FIFTHS) || containsAtLeast(old, fresh, FOUR_FIFTHS) && holdsEveryChain(assertionChains(before), assertionChains(after));
+}
+var MAX_EACH_SCAN = 256;
+function groupItems(items, keyOf3) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const key = keyOf3(item);
+    const list2 = groups.get(key);
+    if (list2 === void 0) groups.set(key, [item]);
+    else list2.push(item);
+  }
+  return groups;
+}
+function renameInPlace(candidates, fresh, tokensOf) {
+  const unusedByGroup = groupItems(
+    fresh.filter((entry) => !entry.used),
+    (entry) => groupKey(entry.block)
+  );
+  const answers = [];
+  for (const [key, group] of groupItems(candidates, groupKey)) {
+    const unused = unusedByGroup.get(key);
+    if (unused === void 0 || unused.length !== group.length) continue;
+    group.forEach((candidate, at) => {
+      const entry = unused[at];
+      const before = tokensOf(candidate);
+      const after = tokensOf(entry.block);
+      if (jaccardAtLeast(before, after, HALF) && containsAtLeast(before, after, THREE_QUARTERS)) {
+        answers.push({ candidate, fresh: entry });
+      }
+    });
+  }
+  return answers;
+}
+function eachReplacements(candidates, fresh) {
+  const eachByGroup = groupItems(
+    fresh.filter((entry) => !entry.used && entry.block.modifiers.includes("each")),
+    (entry) => groupKey(entry.block)
+  );
+  if (eachByGroup.size === 0) return [];
+  const shapesByGroup = /* @__PURE__ */ new Map();
+  const shapesOf = (key, group) => {
+    let shapes = shapesByGroup.get(key);
+    if (shapes === void 0) {
+      shapes = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const entry of group.slice(0, MAX_EACH_SCAN)) {
+        const subjects = testSubjects(entry.block.body);
+        const chains = assertionChains(entry.block);
+        const shape = JSON.stringify([[...subjects].sort(), [...chains].sort()]);
+        if (seen.has(shape)) continue;
+        seen.add(shape);
+        shapes.push({ entry, subjects, chains });
+      }
+      shapesByGroup.set(key, shapes);
+    }
+    return shapes;
+  };
+  const answers = [];
+  for (const candidate of candidates) {
+    if (candidate.assertionCount < 1) continue;
+    const key = groupKey(candidate);
+    const group = eachByGroup.get(key);
+    if (group === void 0) continue;
+    const wanted = testSubjects(candidate.body);
+    if (wanted.size === 0) continue;
+    const held = assertionChains(candidate);
+    const found2 = shapesOf(key, group).find(
+      (shape) => sharesAny(wanted, shape.subjects) && holdsEveryChain(held, shape.chains)
+    );
+    if (found2 !== void 0) answers.push({ candidate, fresh: found2.entry });
+  }
+  return answers;
+}
+function answersWithEnoughRows(answers) {
+  const counts2 = /* @__PURE__ */ new Map();
+  for (const answer of answers) counts2.set(answer.fresh, (counts2.get(answer.fresh) ?? 0) + 1);
+  return answers.filter((answer) => {
+    const rows = answer.fresh.block.tableRows;
+    return rows !== void 0 && rows >= (counts2.get(answer.fresh) ?? 0);
+  });
+}
+var GOES_ON = new Set(
+  ["in", "instanceof", "as", "satisfies", "catch", "finally", "else"].map((word) => `word:${word}`)
+);
+function startsWithWhole(before, after) {
+  if (before.length === 0 || before.length > after.length) return false;
+  for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) return false;
+  const next = after[before.length];
+  if (next === void 0 || before[before.length - 1] === "punct:;" || next === "punct:;") return true;
+  return next.startsWith("word:") && !GOES_ON.has(next);
+}
+function ownDeclaration(block) {
+  const { modifiers } = block;
+  if (modifiers.includes("skipIf") || modifiers.includes("runIf")) return null;
+  if (block.guarded !== void 0 || block.emptyTable !== void 0) return null;
+  if (block.filteredLoops !== void 0 || block.removedAt !== void 0) return null;
+  return modifiers.join();
+}
+function declarationsIn(groups) {
+  const nesting = nestGroups(groups);
+  const around = [];
+  const outerOf = (parent) => parent === -1 ? "" : around[parent];
+  nesting.groups.forEach((group, index) => {
+    const own = ownDeclaration(group);
+    const outer = outerOf(nesting.parent[index]);
+    around[index] = own === null || outer === null ? null : `${outer}${own}/`;
+  });
+  return (block) => {
+    const own = ownDeclaration(block);
+    const outer = outerOf(innermostGroup(nesting, block));
+    const holding = groups.filter((group) => group.line <= block.line && block.endLine <= group.endLine).length;
+    if (own === null || outer === null || holding !== block.path.length - 1) return null;
+    return `${outer}${own}`;
+  };
+}
+function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
+  const readable = (block) => !block.nameDynamic && block.body.length < MAX_TEST_BODY_CHARS;
+  const unusedByGroup = groupItems(
+    fresh.filter((entry) => !entry.used),
+    (entry) => groupKey(entry.block)
+  );
+  const keys = /* @__PURE__ */ new Map();
+  const keysOf = (block) => {
+    let found2 = keys.get(block);
+    if (found2 === void 0) {
+      found2 = jsBodyWithoutExpected(block.body, true);
+      keys.set(block, found2);
+    }
+    return found2;
+  };
+  const looksAlike = (before, after) => readable(after) && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const fits2 = (before, after) => {
+    const how = declared.base(before);
+    return how !== null && declared.head(after) === how && startsWithWhole(jsBodyWithoutExpected(before.body), jsBodyWithoutExpected(after.body));
+  };
+  const answers = [];
+  for (const [key, group] of groupItems(candidates, groupKey)) {
+    const unused = unusedByGroup.get(key);
+    if (unused === void 0 || unused.length > MAX_SIMILARITY_PROBES) continue;
+    const found2 = [];
+    const claims = /* @__PURE__ */ new Map();
+    for (const candidate of group) {
+      if (candidate.assertionCount < 1 || !readable(candidate)) continue;
+      const alike = unused.filter((entry) => looksAlike(candidate, entry.block));
+      for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+      if (alike.length === 1) found2.push({ candidate, fresh: alike[0] });
+    }
+    for (const answer of found2) {
+      if (claims.get(answer.fresh) === 1 && fits2(answer.candidate, answer.fresh.block)) answers.push(answer);
+    }
+  }
+  return answers;
+}
+
 // ../core/src/signals/testMatch.ts
 var byLine = (a, b) => a.line - b.line;
 var leafName = (block) => block.path[block.path.length - 1] ?? "";
@@ -51183,6 +52130,7 @@ function matchTests(touched, deleted) {
   const replaced = [];
   const fresh = [];
   const left = [];
+  const newByFile = /* @__PURE__ */ new Map();
   const tokensOf = tokenSetMemo();
   const files = [...touched.pairs].sort(
     (a, b) => byCodeUnit(a.basePath, b.basePath) || byCodeUnit(a.headPath, b.headPath)
@@ -51229,6 +52177,7 @@ function matchTests(touched, deleted) {
       used: false
     }));
     for (const entry of entries) fresh.push(entry);
+    newByFile.set(index, { file, entries });
     const byHash = /* @__PURE__ */ new Map();
     for (let at = 0; at < entries.length; at++) push(byHash, entries[at].block.bodyHash, at);
     const cursor = /* @__PURE__ */ new Map();
@@ -51392,10 +52341,31 @@ function matchTests(touched, deleted) {
     }
   }
   const movedFiles = deleted === void 0 ? { moved: /* @__PURE__ */ new Set(), compared: /* @__PURE__ */ new Set(), pairs: [] } : matchDeletedFiles(touched, deleted, tokensOf);
-  const unmatched = afterSimilarity.map((candidate) => ({
-    path: candidate.path,
-    block: candidate.block
-  }));
+  const answered = /* @__PURE__ */ new Set();
+  const taken = new Set(movedFiles.pairs.map((pair) => pair.head));
+  const leftByFile = /* @__PURE__ */ new Map();
+  for (const candidate of afterSimilarity) push(leftByFile, candidate.fileIndex, candidate);
+  for (const [index, candidates] of leftByFile) {
+    const compared2 = newByFile.get(index);
+    if (compared2 === void 0 || sourceLanguage(compared2.file.headPath) === "py") continue;
+    const { file, entries } = compared2;
+    for (const answer of renamesWithNewExpected(
+      candidates.map((candidate) => candidate.block),
+      entries.filter((entry) => !taken.has(entry.block)),
+      tokensOf,
+      { base: declarationsIn(file.baseGroups ?? []), head: declarationsIn(file.headGroups ?? []) }
+    )) {
+      answer.fresh.used = true;
+      answered.add(answer.candidate);
+      pairs.push({
+        basePath: candidates[0].path,
+        headPath: file.headPath,
+        base: answer.candidate,
+        head: answer.fresh.block
+      });
+    }
+  }
+  const unmatched = afterSimilarity.filter((candidate) => !answered.has(candidate.block)).map((candidate) => ({ path: candidate.path, block: candidate.block }));
   return { unmatched, pairs, moved, replaced, movedFiles };
 }
 
@@ -51827,7 +52797,6 @@ var NONE = 0;
 var CONDITIONAL = 1;
 var UNCONDITIONAL = 2;
 var stronger = (a, b) => a > b ? a : b;
-var contains = (outer, inner) => outer.line <= inner.line && inner.endLine <= outer.endLine;
 function jsConstant(text2, aliases) {
   if (text2 === void 0) return null;
   const parsed = parseJsTestCall(text2, aliases);
@@ -51859,36 +52828,19 @@ function viewOf(path, groups, text2, jsAliases) {
   const python = languageOf(path) === "py";
   const aliases = python ? void 0 : jsAliases;
   const lines = text2 === void 0 ? null : text2.split(/\r\n|\r|\n/);
-  const sorted = [...groups].sort((a, b) => a.line - b.line || b.endLine - a.endLine);
-  const parent = new Int32Array(sorted.length).fill(-1);
+  const nesting = nestGroups(groups);
   const groupState = [];
-  const open3 = [];
-  sorted.forEach((group, index) => {
-    while (open3.length > 0 && !contains(sorted[open3[open3.length - 1]], group)) open3.pop();
-    const up = open3.length > 0 ? open3[open3.length - 1] : -1;
-    parent[index] = up;
+  nesting.groups.forEach((group, index) => {
+    const up = nesting.parent[index];
     groupState[index] = stronger(
       ownState(group, { python, lines, aliases }),
       up === -1 ? NONE : groupState[up]
     );
-    open3.push(index);
   });
-  return { python, lines, groups: sorted, parent, groupState, aliases };
-}
-function innermost(view, block) {
-  let lo = 0;
-  let hi = view.groups.length;
-  while (lo < hi) {
-    const mid = lo + hi >>> 1;
-    if (view.groups[mid].line <= block.line) lo = mid + 1;
-    else hi = mid;
-  }
-  let at = lo - 1;
-  while (at !== -1 && !contains(view.groups[at], block)) at = view.parent[at];
-  return at;
+  return { python, lines, ...nesting, groupState, aliases };
 }
 function effective(view, block) {
-  const at = innermost(view, block);
+  const at = innermostGroup(view, block);
   return stronger(ownState(block, view), at === -1 ? NONE : view.groupState[at]);
 }
 function textsOf4(side) {
@@ -51992,7 +52944,7 @@ function detectTI03Pairs(input) {
   };
   const siteOf = (headView, path, test2, target) => {
     const chain = [test2];
-    for (let at = innermost(headView, test2); at !== -1; at = headView.parent[at]) {
+    for (let at = innermostGroup(headView, test2); at !== -1; at = headView.parent[at]) {
       chain.push(headView.groups[at]);
     }
     for (const carrier of chain) {
@@ -52021,7 +52973,7 @@ function detectTI03Pairs(input) {
   }
   const chainOf = (fileView, test2) => {
     const chain = [test2];
-    for (let at = innermost(fileView, test2); at !== -1; at = fileView.parent[at]) {
+    for (let at = innermostGroup(fileView, test2); at !== -1; at = fileView.parent[at]) {
       chain.push(fileView.groups[at]);
     }
     return chain;
@@ -53126,466 +54078,6 @@ function detectTI06(match, mode) {
     if (reasons.length === 0) continue;
     const severity2 = movedInto(base, head, "underFalseIf") ? mode : "warn";
     found2.push({ id: "TI06", severity: severity2, path: headPath, line: head.line, detail: detailOf(reasons) });
-  }
-  return found2;
-}
-
-// ../core/src/signals/ti07.ts
-var JS_MATCHERS2 = /* @__PURE__ */ new Set([
-  "toBe",
-  "toEqual",
-  "toStrictEqual",
-  "toMatchObject",
-  "toHaveLength",
-  "toContain",
-  "toContainEqual",
-  "toMatch",
-  "toBeCloseTo",
-  "toHaveProperty",
-  "toThrow",
-  "toThrowError",
-  "toHaveBeenCalledWith",
-  "toHaveBeenLastCalledWith",
-  "toHaveBeenNthCalledWith",
-  "toHaveReturnedWith",
-  "toHaveLastReturnedWith",
-  "toHaveNthReturnedWith",
-  "toBeGreaterThan",
-  "toBeGreaterThanOrEqual",
-  "toBeLessThan",
-  "toBeLessThanOrEqual",
-  "equal",
-  "equals",
-  "eql"
-]);
-var NODE_ASSERT = /* @__PURE__ */ new Set([
-  "equal",
-  "strictEqual",
-  "deepEqual",
-  "deepStrictEqual",
-  "notEqual",
-  "notStrictEqual",
-  "notDeepEqual",
-  "notDeepStrictEqual",
-  "match"
-]);
-var UNITTEST = /* @__PURE__ */ new Set([
-  "assertEqual",
-  "assertEquals",
-  "assertNotEqual",
-  "assertAlmostEqual",
-  "assertNotAlmostEqual",
-  "assertDictEqual",
-  "assertListEqual",
-  "assertTupleEqual",
-  "assertSetEqual",
-  "assertSequenceEqual",
-  "assertMultiLineEqual",
-  "assertCountEqual",
-  "assertGreater",
-  "assertGreaterEqual",
-  "assertLess",
-  "assertLessEqual",
-  "assertRegex"
-]);
-var JS_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["true", "false", "null", "undefined"]);
-var PY_KEYWORD_LITERALS = /* @__PURE__ */ new Set(["True", "False", "None"]);
-var NUMBER2 = /^(?:0[xXoObB][0-9a-fA-F_]+n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?[njJ]?)/;
-var WORD2 = /^[A-Za-z_$][\w$]*/;
-var REGEX_BEFORE = /* @__PURE__ */ new Set([
-  "(",
-  ",",
-  "=",
-  ":",
-  "[",
-  "!",
-  "&",
-  "|",
-  "?",
-  "{",
-  "}",
-  ";",
-  "+",
-  "-",
-  "*",
-  "%",
-  "<",
-  ">"
-]);
-function stringEnd(body, start, quote) {
-  let i = start + quote.length;
-  while (i < body.length) {
-    if (body[i] === "\\") {
-      i += 2;
-      continue;
-    }
-    if (body.startsWith(quote, i)) return i + quote.length;
-    i++;
-  }
-  return body.length;
-}
-function templateEnd(body, start) {
-  let i = start + 1;
-  let substitution = false;
-  while (i < body.length) {
-    const c = body[i];
-    if (c === "\\") {
-      i += 2;
-      continue;
-    }
-    if (c === "`") return { end: i + 1, substitution };
-    if (c === "$" && body[i + 1] === "{") {
-      substitution = true;
-      let depth = 1;
-      i += 2;
-      while (i < body.length && depth > 0) {
-        if (body[i] === "{") depth++;
-        else if (body[i] === "}") depth--;
-        else if (body[i] === "`") i = templateEnd(body, i).end - 1;
-        else if (body[i] === "'" || body[i] === '"') i = stringEnd(body, i, body[i]) - 1;
-        i++;
-      }
-      continue;
-    }
-    i++;
-  }
-  return { end: body.length, substitution };
-}
-function regexEnd(body, start) {
-  let i = start + 1;
-  let inClass = false;
-  while (i < body.length) {
-    const c = body[i];
-    if (c === "\\") {
-      i += 2;
-      continue;
-    }
-    if (c === "[") inClass = true;
-    else if (c === "]") inClass = false;
-    else if (c === "/" && !inClass) {
-      i++;
-      while (i < body.length && /[a-z]/.test(body[i])) i++;
-      return i;
-    }
-    i++;
-  }
-  return body.length;
-}
-function jsCommentEnd(body, start) {
-  if (body[start] !== "/") return -1;
-  if (body[start + 1] === "/") {
-    const newline = body.indexOf("\n", start);
-    return newline === -1 ? body.length : newline;
-  }
-  if (body[start + 1] === "*") {
-    const close = body.indexOf("*/", start + 2);
-    return close === -1 ? body.length : close + 2;
-  }
-  return -1;
-}
-function lexJs(body) {
-  const out = [];
-  let i = 0;
-  while (i < body.length) {
-    const c = body[i];
-    if (/\s/.test(c)) {
-      i++;
-      continue;
-    }
-    const comment = jsCommentEnd(body, i);
-    if (comment !== -1) {
-      const text2 = body.slice(i, comment);
-      out.push({ kind: "opaque", text: text2, value: text2 });
-      i = comment;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      const end = stringEnd(body, i, c);
-      const text2 = body.slice(i, end);
-      out.push({ kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` });
-      i = end;
-      continue;
-    }
-    if (c === "`") {
-      const { end, substitution } = templateEnd(body, i);
-      const text2 = body.slice(i, end);
-      out.push(
-        substitution ? { kind: "opaque", text: text2, value: text2 } : { kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` }
-      );
-      i = end;
-      continue;
-    }
-    const previous = out[out.length - 1];
-    if (c === "/" && (previous === void 0 || previous.kind === "punct" && REGEX_BEFORE.has(previous.text))) {
-      const end = regexEnd(body, i);
-      const text2 = body.slice(i, end);
-      out.push({ kind: "lit", text: text2, value: `r:${text2}` });
-      i = end;
-      continue;
-    }
-    const rest = body.slice(i, i + 64);
-    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
-    if (number !== null && number[0] !== ".") {
-      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
-      i += number[0].length;
-      continue;
-    }
-    const word = WORD2.exec(body.slice(i, i + 256));
-    if (word !== null) {
-      let end = i + word[0].length;
-      while (end < body.length && /[\w$]/.test(body[end])) end++;
-      const text2 = body.slice(i, end);
-      out.push(
-        JS_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
-      );
-      i = end;
-      continue;
-    }
-    out.push({ kind: "punct", text: c, value: c });
-    i++;
-  }
-  return out;
-}
-var PY_STRING_PREFIX = /^[rRbBuUfF]{1,2}(?=['"])/;
-function lexPy(body) {
-  const out = [];
-  let i = 0;
-  while (i < body.length) {
-    const c = body[i];
-    if (/\s/.test(c)) {
-      i++;
-      continue;
-    }
-    if (c === "#") {
-      const newline = body.indexOf("\n", i);
-      const end = newline === -1 ? body.length : newline;
-      const text2 = body.slice(i, end);
-      out.push({ kind: "opaque", text: text2, value: text2 });
-      i = end;
-      continue;
-    }
-    const prefix = PY_STRING_PREFIX.exec(body.slice(i, i + 3))?.[0] ?? "";
-    const q = body[i + prefix.length];
-    if (q === "'" || q === '"') {
-      const quoteAt = i + prefix.length;
-      const quote = body.startsWith(q.repeat(3), quoteAt) ? q.repeat(3) : q;
-      const end = stringEnd(body, quoteAt, quote);
-      const text2 = body.slice(i, end);
-      const lower = prefix.toLowerCase();
-      if (lower.includes("f")) out.push({ kind: "opaque", text: text2, value: text2 });
-      else {
-        const inner = body.slice(quoteAt + quote.length, Math.max(quoteAt + quote.length, end - quote.length));
-        out.push({ kind: "lit", text: text2, value: `s:${lower.replace("u", "")}:${inner}` });
-      }
-      i = end;
-      continue;
-    }
-    const rest = body.slice(i, i + 64);
-    const number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
-    if (number !== null && number[0] !== ".") {
-      out.push({ kind: "lit", text: number[0], value: `n:${number[0].replace(/_/g, "").toLowerCase()}` });
-      i += number[0].length;
-      continue;
-    }
-    const word = /^[A-Za-z_]\w*/.exec(body.slice(i, i + 256));
-    if (word !== null) {
-      let end = i + word[0].length;
-      while (end < body.length && /\w/.test(body[end])) end++;
-      const text2 = body.slice(i, end);
-      out.push(
-        PY_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
-      );
-      i = end;
-      continue;
-    }
-    if (c === "=" && body[i + 1] === "=") {
-      out.push({ kind: "punct", text: "==", value: "==" });
-      i += 2;
-      continue;
-    }
-    out.push({ kind: "punct", text: c, value: c });
-    i++;
-  }
-  return out;
-}
-var OPEN = { "(": ")", "[": "]", "{": "}" };
-function closeOf(tokens2, open3) {
-  let depth = 0;
-  for (let i = open3; i < tokens2.length; i++) {
-    const t = tokens2[i];
-    if (t.kind !== "punct") continue;
-    if (OPEN[t.text] !== void 0) depth++;
-    else if (t.text === ")" || t.text === "]" || t.text === "}") {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
-function afterFirstComma(tokens2, open3, close) {
-  let depth = 0;
-  for (let i = open3 + 1; i < close; i++) {
-    const t = tokens2[i];
-    if (t.kind !== "punct") continue;
-    if (OPEN[t.text] !== void 0) depth++;
-    else if (t.text === ")" || t.text === "]" || t.text === "}") depth--;
-    else if (t.text === "," && depth === 0) return i + 1;
-  }
-  return -1;
-}
-function pyOperandEnd(tokens2, at) {
-  let i = at;
-  if (tokens2[i]?.text === "-" && tokens2[i]?.kind === "punct") i++;
-  const first = tokens2[i];
-  if (first === void 0) return at;
-  if (first.kind === "lit") return i + 1;
-  if (first.kind === "punct" && OPEN[first.text] !== void 0) {
-    const close = closeOf(tokens2, i);
-    return close === -1 ? at : close + 1;
-  }
-  if (first.kind !== "word") return at;
-  i++;
-  for (; ; ) {
-    const t = tokens2[i];
-    if (t?.kind === "punct" && t.text === "." && tokens2[i + 1]?.kind === "word") {
-      i += 2;
-      continue;
-    }
-    if (t?.kind === "punct" && (t.text === "(" || t.text === "[")) {
-      const close = closeOf(tokens2, i);
-      if (close === -1) return at;
-      i = close + 1;
-      continue;
-    }
-    return i;
-  }
-}
-function regionsOf(tokens2, language) {
-  const regions = [];
-  for (let i = 0; i < tokens2.length; i++) {
-    const t = tokens2[i];
-    if (t.kind !== "word") continue;
-    const dotBefore = tokens2[i - 1]?.kind === "punct" && tokens2[i - 1]?.text === ".";
-    const open3 = tokens2[i + 1]?.kind === "punct" && tokens2[i + 1]?.text === "(" ? i + 1 : -1;
-    if (language === "js") {
-      if (!dotBefore || open3 === -1) continue;
-      const close = closeOf(tokens2, open3);
-      if (close === -1) continue;
-      if (tokens2[i - 2]?.text === "assert" && tokens2[i - 3]?.text !== ".") {
-        if (!NODE_ASSERT.has(t.text)) continue;
-        const from = afterFirstComma(tokens2, open3, close);
-        if (from !== -1) regions.push({ start: from, end: close, matcher: `assert.${t.text}` });
-      } else if (JS_MATCHERS2.has(t.text)) {
-        regions.push({ start: open3 + 1, end: close, matcher: t.text });
-      }
-      continue;
-    }
-    if (dotBefore && open3 !== -1 && UNITTEST.has(t.text)) {
-      const close = closeOf(tokens2, open3);
-      if (close === -1) continue;
-      const from = afterFirstComma(tokens2, open3, close);
-      if (from !== -1) regions.push({ start: from, end: close, matcher: t.text });
-      continue;
-    }
-    if (!dotBefore && t.text === "assert") {
-      let depth = 0;
-      for (let j = i + 1; j < tokens2.length; j++) {
-        const u = tokens2[j];
-        if (u.kind === "word" && u.text === "assert" && depth === 0) break;
-        if (u.kind !== "punct") continue;
-        if (OPEN[u.text] !== void 0) depth++;
-        else if (u.text === ")" || u.text === "]" || u.text === "}") {
-          if (depth === 0) break;
-          depth--;
-        } else if (depth === 0 && u.text === ",") break;
-        else if (depth === 0 && u.text === "==") {
-          const end = pyOperandEnd(tokens2, j + 1);
-          if (end > j + 1) regions.push({ start: j + 1, end, matcher: "assert ==" });
-          break;
-        }
-      }
-    }
-  }
-  return regions;
-}
-var AFTER_OPERAND_START = /* @__PURE__ */ new Set(["(", "[", "{", ",", ":", "=="]);
-function mask(body, language) {
-  const tokens2 = language === "py" ? lexPy(body) : lexJs(body);
-  const owner = new Array(tokens2.length).fill(null);
-  for (const region of regionsOf(tokens2, language)) {
-    for (let i = region.start; i < region.end; i++) owner[i] ??= region.matcher;
-  }
-  const keys = [];
-  const literals = [];
-  for (let i = 0; i < tokens2.length; i++) {
-    const t = tokens2[i];
-    const matcher = owner[i];
-    if (matcher !== null && matcher !== void 0) {
-      const next = tokens2[i + 1];
-      const previous = tokens2[i - 1];
-      if (t.kind === "punct" && t.text === "-" && next?.kind === "lit" && next.value.startsWith("n:") && owner[i + 1] === matcher && (previous === void 0 || owner[i - 1] !== matcher || AFTER_OPERAND_START.has(previous.text))) {
-        keys.push("\0lit");
-        literals.push({ value: `n:-${next.value.slice(2)}`, matcher });
-        i++;
-        continue;
-      }
-      if (t.kind === "lit") {
-        keys.push("\0lit");
-        literals.push({ value: t.value, matcher });
-        continue;
-      }
-    }
-    keys.push(`${t.kind}:${t.text}`);
-  }
-  return { keys, literals };
-}
-function editedMatcher(base, head, language, folded) {
-  if (base === head) return null;
-  const a = mask(base, language);
-  const b = mask(head, language);
-  if (a.keys.length !== b.keys.length || a.literals.length !== b.literals.length) return null;
-  const key = folded === void 0 ? (k) => k : foldedKey(folded.fold);
-  for (let i = 0; i < a.keys.length; i++) if (key(a.keys[i]) !== key(b.keys[i])) return null;
-  for (let i = 0; i < a.literals.length; i++) {
-    const x = a.literals[i];
-    const y = b.literals[i];
-    if (x.matcher !== y.matcher) return null;
-  }
-  const changed = a.literals.findIndex((x, i) => {
-    const y = b.literals[i].value;
-    return x.value !== y && (folded === void 0 || !folded.same(x.value, y));
-  });
-  return changed === -1 ? null : a.literals[changed].matcher;
-}
-var foldedKey = (fold2) => (key) => {
-  const colon = key.indexOf(":");
-  return colon === -1 ? key : `${key.slice(0, colon + 1)}${fold2(key.slice(colon + 1))}`;
-};
-function changesSource2(diff) {
-  return diff.some(
-    (file) => file.status !== "deleted" && coverageSourceLanguage(file.path) !== null && !isTestFile(file.path) && !isTestConfigFile(file.path)
-  );
-}
-function detectTI07(match, diff, mode) {
-  if (!changesSource2(diff)) return [];
-  const foldOf = stemFolds(headNewToPair(diff));
-  const found2 = [];
-  for (const { basePath, headPath, base, head } of match.pairs) {
-    if (base.body.length >= MAX_TEST_BODY_CHARS || head.body.length >= MAX_TEST_BODY_CHARS) continue;
-    const language = coverageSourceLanguage(headPath) === "python" ? "py" : "js";
-    let matcher = editedMatcher(base.body, head.body, language);
-    const folds = matcher === null ? foldOf(basePath, headPath) : null;
-    if (folds !== null) {
-      matcher = editedMatcher(base.body, head.body, language, { fold: folds.body, same: folds.literal });
-    }
-    if (matcher === null) continue;
-    found2.push({
-      id: "TI07",
-      severity: mode,
-      path: headPath,
-      line: head.line,
-      detail: expectedValueEditedDetail(fullTestName(head), matcher)
-    });
   }
   return found2;
 }
@@ -55986,6 +56478,128 @@ var SENTENCES2 = {
   coverage: "A test command in a workflow now narrows what coverage measures, so changed code can be missing from the coverage report."
 };
 
+// ../core/src/signals/ti11NewNodes.ts
+function commandsOf2(text2) {
+  return text2.split("\n").flatMap((line) => chainParts(stripCommentWhole(line))).map((part) => part.trim().split(/\s+/).join(" ")).filter((part) => part !== "");
+}
+var actionOf = (value) => `uses:${scalarText(value).split("@")[0].trim().toLowerCase()}`;
+function readingsOf(step) {
+  const uses = step.keys.get("uses");
+  const run2 = step.keys.get("run");
+  const lines = step.runLine !== null && run2 !== void 0 ? [scalarText(run2.value)] : step.runLines.map((l) => l.text);
+  const action = uses === void 0 ? [] : [actionOf(uses.value)];
+  const byLine2 = [...lines.flatMap(commandsOf2), ...action];
+  if (!step.runBlock || !run2?.value.startsWith(">")) return [byLine2, byLine2, byLine2];
+  const joined2 = commandsOf2(lines.map((line) => line.trim()).join(" "));
+  return [[...byLine2, ...joined2], byLine2, [...joined2, ...action]];
+}
+function addLost(before, after, lost) {
+  const kept = /* @__PURE__ */ new Map();
+  for (const work of after) kept.set(work, (kept.get(work) ?? 0) + 1);
+  for (const work of before) {
+    const left = kept.get(work) ?? 0;
+    if (left === 0) lost.add(work);
+    else kept.set(work, left - 1);
+  }
+}
+function lostWork(parsed, unparsed) {
+  const lost = /* @__PURE__ */ new Set();
+  for (const { base, pairing } of parsed) {
+    for (const job of base?.jobs.values() ?? []) {
+      for (const step of job.steps) {
+        const partner = pairing?.headStepOf.get(step);
+        const after = partner === void 0 ? [] : readingsOf(partner);
+        for (const [index, before] of readingsOf(step).entries()) addLost(before, after[index] ?? [], lost);
+      }
+    }
+  }
+  for (const file of unparsed) {
+    if (file.binary === true || file.hunks === void 0 || !isWorkflowFile(file.path)) return null;
+    if (file.textTruncated === true || file.textLineCut === true) return null;
+    for (const hunk of file.hunks) {
+      for (const { text: text2 } of hunk.removed) {
+        if (stripCommentWhole(text2) === "") continue;
+        const kv = keyValueWhole(text2);
+        if (kv === null || kv.key === "run" || kv.key.includes("\\")) return null;
+        if (kv.key === "uses") lost.add(actionOf(kv.value));
+        else for (const work of commandsOf2(text2)) lost.add(work);
+      }
+    }
+  }
+  return lost;
+}
+function tookNothingOver(steps, lost) {
+  if (lost === null || steps.some((step) => step.test || step.pharnGate)) return false;
+  return !steps.some((step) => readingsOf(step)[0]?.some((work) => lost.has(work)));
+}
+function isNewJob(workflow, job, lost) {
+  const { base, pairing } = workflow;
+  if (pairing === null || pairing.baseJobOf.has(job) || job.reusable) return false;
+  if (pairing.headJobOf.size !== base?.jobs.size) return false;
+  return tookNothingOver(job.steps, lost());
+}
+function isNewStep(workflow, job, step, lost) {
+  const { pairing } = workflow;
+  if (pairing === null || !pairing.baseJobOf.has(job) || pairing.baseStepOf.has(step)) return false;
+  return tookNothingOver([step], lost());
+}
+
+// ../core/src/signals/ti11Settings.ts
+var NO_SETTING = /* @__PURE__ */ new Set(["name", "run-name", "on", "permissions", "concurrency", "jobs"]);
+function settingsOf(layout, text2) {
+  const workflow = [];
+  const jobs = /* @__PURE__ */ new Map();
+  const steps = /* @__PURE__ */ new Map();
+  const push2 = (into, key, line) => {
+    const held = into.get(key);
+    if (held === void 0) into.set(key, [line]);
+    else held.push(line);
+  };
+  let topKey = "";
+  let job = null;
+  for (const [index, line] of copyLines(text2).entries()) {
+    const loc = layout.locations[index];
+    if (loc === void 0 || line.trim() === "") continue;
+    if (indentOf2(line) === 0 && !line.startsWith("#")) {
+      topKey = keyValueWhole(line)?.key ?? line;
+      job = null;
+    }
+    if (loc.kind === "step") {
+      job = loc.job;
+      const step = layout.jobs.get(loc.job)?.steps[loc.step];
+      if (step === void 0) continue;
+      const goesOn = step.runLine !== null && step.runLine !== index + 1 && !line.trimStart().startsWith("#");
+      if (loc.key !== "run" || goesOn) push2(steps, step, line);
+    } else if (loc.kind === "job") {
+      job = loc.job;
+      push2(jobs, job, line);
+    } else if (job !== null) {
+      push2(jobs, job, line);
+    } else if (!NO_SETTING.has(topKey)) {
+      workflow.push(line);
+    }
+  }
+  const joined2 = (from) => new Map([...from].map(([key, lines]) => [key, lines.join("\n")]));
+  return { workflow: workflow.join("\n"), jobs: joined2(jobs), steps: joined2(steps) };
+}
+function settingsComparer(base, head) {
+  let read2;
+  const sameJob = /* @__PURE__ */ new Map();
+  return (baseStep, headStep, job) => {
+    if (read2 === void 0) {
+      const settings2 = { base: settingsOf(base.layout, base.text), head: settingsOf(head.layout, head.text) };
+      read2 = { ...settings2, workflow: settings2.base.workflow === settings2.head.workflow };
+    }
+    if (!read2.workflow) return false;
+    let same = sameJob.get(job.id);
+    if (same === void 0) {
+      same = read2.base.jobs.get(job.id) === read2.head.jobs.get(job.id);
+      sameJob.set(job.id, same);
+    }
+    return same && read2.base.steps.get(baseStep) === read2.head.steps.get(headStep);
+  };
+}
+
 // ../core/src/signals/ti11Steps.ts
 var scalarKey = (name) => (step) => {
   const found2 = step.keys.get(name);
@@ -56062,13 +56676,14 @@ function indexSide2(side) {
 }
 function copyOf(index, path) {
   if (index === null || index.dropped.has(path)) return "unknown";
+  const text2 = index.texts.get(path);
+  if (text2 === void 0) return "unknown";
   let layout = index.layouts.get(path);
   if (layout === void 0) {
-    const text2 = index.texts.get(path);
-    layout = text2 === void 0 ? null : readWorkflowLayout(text2, { wholeLines: true });
+    layout = readWorkflowLayout(text2, { wholeLines: true });
     index.layouts.set(path, layout);
   }
-  return layout === null ? "unknown" : layout;
+  return layout === null ? "unknown" : { layout, text: text2 };
 }
 function parseWorkflowFiles(files, sources) {
   const baseIndex = indexSide2(sources?.base);
@@ -56085,7 +56700,10 @@ function parseWorkflowFiles(files, sources) {
   }
   return { parsed, rest };
 }
-function describe2(file, base, head) {
+function describe2(file, baseCopy, headCopy) {
+  const base = baseCopy === null ? null : baseCopy.layout;
+  const head = headCopy === null ? null : headCopy.layout;
+  const sameSettings = baseCopy === null || headCopy === null ? null : settingsComparer(baseCopy, headCopy);
   const memo2 = /* @__PURE__ */ new Map();
   const keyed = (step) => {
     let held = memo2.get(step);
@@ -56169,7 +56787,7 @@ function describe2(file, base, head) {
     }
     if (spare > 0) netAddedKeys.add(key);
   }
-  return { file, base, head, pairing, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
+  return { file, base, head, pairing, sameSettings, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
 }
 var TRIGGERS = ["pull_request", "pull_request_target"];
 var lowest = (a, b) => a === null ? b : b === null ? a : Math.min(a, b);
@@ -56220,6 +56838,14 @@ function neuteredBlockLines(file) {
   }
   return { base, head };
 }
+function soleCommand(step) {
+  const run2 = step.keys.get("run");
+  if (run2 === void 0) return null;
+  if (step.runLine !== null) return { text: run2.value, lines: [step.runLine] };
+  const only = step.runLines[0];
+  if (!step.runBlock || step.runLines.length !== 1 || only === void 0) return null;
+  return { text: only.text, lines: [run2.line, only.line] };
+}
 function orphanedMatrixLists(base, pairing) {
   const most = /* @__PURE__ */ new Map();
   if (base === null) return most;
@@ -56246,16 +56872,32 @@ function judgeParsed(workflow, pool, mode, context3) {
   const excused2 = /* @__PURE__ */ new Set();
   let neutered;
   const respelledSameRun = (baseStep, headStep, headJob) => {
-    if (cut2 || baseStep.runLine === null || headStep.runLine === null) return false;
+    const from = soleCommand(baseStep);
+    const to = soleCommand(headStep);
+    if (cut2 || from === null || to === null) return false;
     neutered ??= neuteredBlockLines(file);
-    if (neutered.base.has(baseStep.runLine) || neutered.head.has(headStep.runLine)) return false;
+    const { base: neuteredBase, head: neuteredHead } = neutered;
+    if (from.lines.some((line) => neuteredBase.has(line)) || to.lines.some((line) => neuteredHead.has(line)))
+      return false;
     const baseJob = baseJobOf(headJob);
     const stepGains = gainsOf(headStep.keys, pairing?.baseStepOf.get(headStep)?.keys);
     const jobGains = gainsOf(headJob.keys, baseJob?.keys);
     if (anyGain(stepGains) || anyGain(jobGains)) return false;
-    const from = baseStep.keys.get("run")?.value;
-    const to = headStep.keys.get("run")?.value;
-    if (from === void 0 || to === void 0 || !sameTestRun(from, to, context3)) return false;
+    const alone = () => workflow.sameSettings?.(baseStep, headStep, headJob) === true && !context3.namesChangedPath(from.text);
+    const isBlock = baseStep.runBlock || headStep.runBlock;
+    if (isBlock && !(context3.blockLeftAlone() && alone())) return false;
+    const held = {
+      ...context3,
+      ...isBlock ? {
+        scripts: context3.blockScripts,
+        // `npm test` may hide the pytest command, so what it resolves to is asked too.
+        refusesRun: ({ family, args }) => family === "pytest" && context3.namesChangedPath([family, ...args].join(" "))
+      } : {},
+      // The move to uv is asked about over the whole change too, so marking its project files vendored skips no check.
+      ...isBlock || isPoetryToUvPytest(from.text, to.text) ? { pythonTouched: context3.pythonTouchedAnywhere } : {},
+      poetryToUv: () => alone() && context3.poetryToUv()
+    };
+    if (!sameTestRun(from.text, to.text, held)) return false;
     excused2.add(headStep);
     return true;
   };
@@ -56332,8 +56974,14 @@ function judgeParsed(workflow, pool, mode, context3) {
         const before = jobBase?.matrix.get(key)?.items ?? orphaned.get(key);
         if (before !== void 0 && before > list2.items) shrunk = lowest(shrunk, list2.line);
       }
-      add(gainsOf(job.keys, jobBase?.keys));
-      for (const step of job.steps) add(gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys));
+      const ofJob = gainsOf(job.keys, jobBase?.keys);
+      if (ofJob.continueOnError !== null && isNewJob(workflow, job, pool.lost)) ofJob.continueOnError = null;
+      add(ofJob);
+      for (const step of job.steps) {
+        const ofStep = gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys);
+        if (ofStep.continueOnError !== null && isNewStep(workflow, job, step, pool.lost)) ofStep.continueOnError = null;
+        add(ofStep);
+      }
     }
     if (shrunk !== null) emit("warn", shrunk, SENTENCES2.matrix);
     if (gains.continueOnError !== null) emit("warn", gains.continueOnError, SENTENCES2.continueOnError);
@@ -56409,7 +57057,7 @@ function matrixLines(layout) {
   for (const job of layout?.jobs.values() ?? []) for (const list2 of job.matrix.values()) lines.add(list2.line);
   return lines;
 }
-function detectTI11(diff, mode, sources) {
+function detectTI11(diff, mode, sources, repoFiles, wholeDiff) {
   const signals = [];
   for (const file of diff) {
     if (file.binary === true && (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath))) {
@@ -56452,13 +57100,21 @@ function detectTI11(diff, mode, sources) {
     if (!excusing.has(workflow.file.path)) continue;
     for (const key of workflow.netAddedKeys) keptKeys.add(key);
   }
+  const binaries = diff.filter(
+    (file) => (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath)) && file.binary === true
+  );
+  let lost;
   const pool = {
     addedKeys,
     removedKeys,
     keptKeys,
     keptByBase: byBaseOf(keptKeys),
     keptCoverage: coverageByBaseOf(keptKeys),
-    excusing
+    excusing,
+    lost: () => {
+      if (lost === void 0) lost = lostWork(parsed, [...rest, ...binaries]);
+      return lost;
+    }
   };
   const parsedKeptKeys = /* @__PURE__ */ new Set();
   for (const workflow of parsed) {
@@ -56478,8 +57134,10 @@ function detectTI11(diff, mode, sources) {
     keptByBase: byBaseOf(parsedKeptKeys),
     keptCoverage: coverageByBaseOf(parsedKeptKeys)
   };
-  const contextOf = inPlaceContexts(diff, sources);
-  for (const lineFile of keyed) signals.push(...judgeLines(lineFile, pool, mode, contextOf(lineFile.file)));
+  const contextOf = inPlaceContexts(diff, sources, repoFiles, wholeDiff);
+  for (const lineFile of keyed) {
+    signals.push(...judgeLines(lineFile, pool, mode, { ...contextOf(lineFile.file), poetryToUv: () => false }));
+  }
   for (const workflow of parsed) {
     const found2 = judgeParsed(workflow, parsedPool, mode, contextOf(workflow.file));
     if (!found2.some((signal2) => signal2.detail === SENTENCES2.matrix)) {
@@ -58732,7 +59390,7 @@ function check(input) {
       mode: testIntegrity2.mode,
       ...input.testSources === void 0 ? {} : { sources: input.testSources }
     }),
-    ...detectTI11(signalDiff, testIntegrity2.mode, input.testSources),
+    ...detectTI11(signalDiff, testIntegrity2.mode, input.testSources, input.repoFiles, parsedDiff ?? signalDiff),
     ...detectTI11Filters(signalDiff, testIntegrity2.mode, input.testSources),
     ...detectTI13(signalDiff, testIntegrity2.mode, input.sourceCopies),
     ...detectTI14(signalDiff, {
@@ -60138,7 +60796,7 @@ function enumOf(members) {
     return void 0;
   };
 }
-function stringOf2(grammar) {
+function stringOf3(grammar) {
   const tooLong = maxCharsMessage(grammar.max);
   return (value, path, errors) => {
     if (typeof value !== "string") {
@@ -60207,7 +60865,7 @@ var agentTool = (value, path, errors) => {
   }
   return agentToolEnum(value, path, errors);
 };
-var rootString = stringOf2(GRAMMARS.root);
+var rootString = stringOf3(GRAMMARS.root);
 var rootOrNull = (value, path, errors) => {
   if (value === null) return null;
   if (typeof value !== "string") {
@@ -60219,14 +60877,14 @@ var rootOrNull = (value, path, errors) => {
 var coverage = objectOf(
   known([
     ["threshold", numberIn(POLICY_THRESHOLD_MIN, POLICY_THRESHOLD_MAX)],
-    ["exclude", listOf4(stringOf2(GRAMMARS.glob))],
+    ["exclude", listOf4(stringOf3(GRAMMARS.glob))],
     ["root", rootOrNull]
   ])
 );
 var requiredHook = objectOf(
   known([
-    ["event", stringOf2(GRAMMARS.event)],
-    ["matcher", stringOf2(GRAMMARS.matcher)]
+    ["event", stringOf3(GRAMMARS.event)],
+    ["matcher", stringOf3(GRAMMARS.matcher)]
   ]),
   ["event"]
 );
@@ -60235,19 +60893,19 @@ var setup = objectOf(
     ["require", bool2],
     ["expect", listOf4(agentTool)],
     ["consistency", severity],
-    ["forbidden_permissions", listOf4(stringOf2(GRAMMARS.perm))],
-    ["required_permissions_deny", listOf4(stringOf2(GRAMMARS.perm))],
-    ["allowed_mcp_servers", listOf4(stringOf2(GRAMMARS.name))],
-    ["forbidden_mcp_servers", listOf4(stringOf2(GRAMMARS.nameOrGlob))],
+    ["forbidden_permissions", listOf4(stringOf3(GRAMMARS.perm))],
+    ["required_permissions_deny", listOf4(stringOf3(GRAMMARS.perm))],
+    ["allowed_mcp_servers", listOf4(stringOf3(GRAMMARS.name))],
+    ["forbidden_mcp_servers", listOf4(stringOf3(GRAMMARS.nameOrGlob))],
     ["required_hooks", listOf4(requiredHook)],
-    ["forbidden_files", listOf4(stringOf2(GRAMMARS.glob))]
+    ["forbidden_files", listOf4(stringOf3(GRAMMARS.glob))]
   ])
 );
 var testIntegrity = objectOf(
   known([
     ["mode", enumOf(TEST_INTEGRITY_MODES)],
     ["signals", objectOf(known(POLICY_SIGNAL_IDS.map((id2) => [id2, severity])))],
-    ["accept_label", stringOf2(GRAMMARS.label)]
+    ["accept_label", stringOf3(GRAMMARS.label)]
   ])
 );
 var flaky = objectOf(known([["quarantine", bool2]]));
@@ -60259,15 +60917,15 @@ var policySettings = objectOf(
 );
 var agents = objectOf(
   known([
-    ["labels", listOf4(stringOf2(GRAMMARS.label))],
-    ["extra_logins", listOf4(stringOf2(GRAMMARS.login))],
-    ["protected_paths", listOf4(stringOf2(GRAMMARS.glob))],
+    ["labels", listOf4(stringOf3(GRAMMARS.label))],
+    ["extra_logins", listOf4(stringOf3(GRAMMARS.login))],
+    ["protected_paths", listOf4(stringOf3(GRAMMARS.glob))],
     ["protected_paths_mode", enumOf(POLICY_PROTECTED_PATHS_MODES)],
     ["require_human_approval", bool2],
     ["max_files", integerIn(POLICY_MAX_FILES_MIN, POLICY_MAX_FILES_MAX)],
     ["max_changed_lines", integerIn(POLICY_MAX_CHANGED_LINES_MIN, POLICY_MAX_CHANGED_LINES_MAX)],
     ["task_contract", severity],
-    ["task_contract_exempt", listOf4(stringOf2(GRAMMARS.glob))],
+    ["task_contract_exempt", listOf4(stringOf3(GRAMMARS.glob))],
     ["unattended_fixes", bool2]
   ])
 );
@@ -60277,13 +60935,13 @@ var dependencies = objectOf(
     ["registries", listOf4(enumOf(POLICY_REGISTRIES))],
     ["min_age_days", integerIn(POLICY_MIN_AGE_DAYS_MIN, POLICY_MIN_AGE_DAYS_MAX)],
     ["min_weekly_downloads", integerIn(POLICY_MIN_WEEKLY_DOWNLOADS_MIN, POLICY_MIN_WEEKLY_DOWNLOADS_MAX)],
-    ["allowed_hosts", listOf4(stringOf2(GRAMMARS.host), POLICY_MAX_ALLOWED_HOSTS)]
+    ["allowed_hosts", listOf4(stringOf3(GRAMMARS.host), POLICY_MAX_ALLOWED_HOSTS)]
   ])
 );
 var injection = objectOf(
   known([
-    ["exempt", listOf4(stringOf2(GRAMMARS.glob))],
-    ["phrases", listOf4(stringOf2(GRAMMARS.name))],
+    ["exempt", listOf4(stringOf3(GRAMMARS.glob))],
+    ["phrases", listOf4(stringOf3(GRAMMARS.name))],
     ["signals", objectOf(known(POLICY_INJECTION_SIGNAL_IDS.map((id2) => [id2, severity])))]
   ])
 );

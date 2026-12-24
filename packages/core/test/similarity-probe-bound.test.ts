@@ -73,4 +73,11 @@ describe("matchTests: the probe bound", () => {
   it("control: the bound is a position, not a size: the removed test is the first of many new tests and is paired", () => {
     expect(unmatchedNames(OLD, `${NEW}${widgets(4 * MAX_SIMILARITY_PROBES)}`)).toEqual([]);
   });
+
+  it("a test renamed with new expected values is looked for in a group of 256 free new tests, and not in one of 257", () => {
+    // The body stays under 4/5 (phase 1) and the counts differ (the rename in place), so only the last rule reads it.
+    const now = `it("${NEW_NAME}", () => {\n${body("").replace("toBe(11)", "toBe(12)")}  expect(cart.lines().map((line) => line.sku)).toEqual(["apple", "pear"]);\n  expect(cart.currency).toBe("EUR");\n});\n`;
+    expect(unmatchedNames(OLD, `${now}${widgets(MAX_SIMILARITY_PROBES - 1)}`), "256 new tests").toEqual([]);
+    expect(unmatchedNames(OLD, `${now}${widgets(MAX_SIMILARITY_PROBES)}`), "257 new tests").toEqual([OLD_NAME]);
+  });
 });

@@ -23,8 +23,10 @@ import {
 } from "./ti11Compare.js";
 import { blockNumbers } from "./ti11InPlace.js";
 import { testKeysOfWhole } from "./ti11Keys.js";
+import { isNewJob, isNewStep } from "./ti11NewNodes.js";
 import type { InPlaceContext } from "./ti11SameRun.js";
-import { sameTestRun } from "./ti11SameRun.js";
+import { isPoetryToUvPytest, sameTestRun } from "./ti11SameRun.js";
+import { settingsComparer, type WorkflowCopy } from "./ti11Settings.js";
 import { type Pairing, pairLayouts } from "./ti11Steps.js";
 import { keyValue } from "./yamlLines.js";
 
@@ -53,6 +55,8 @@ export interface ParsedWorkflow {
   base: WorkflowLayout | null;
   head: WorkflowLayout | null;
   pairing: Pairing | null;
+  /** Whether everything beside the `run:` of two paired steps is the same text; null without both copies. */
+  sameSettings: ReturnType<typeof settingsComparer> | null;
   /** The keys on `run` lines of head steps that their counterpart lacks (all of them when there is none). */
   addedKeys: Set<string>;
   /** The keys on `run` lines of base steps that their counterpart lacks. */
@@ -80,6 +84,8 @@ export interface TI11Pool {
   keptByBase: ReadonlyMap<string, string[][]>;
   keptCoverage: ReadonlyMap<string, CoverageCandidate[]>;
   excusing: ReadonlySet<string>;
+  /** What the steps of every changed workflow lost (`lostWork`), read on first need; the line reading never asks. */
+  lost: () => ReadonlySet<string> | null;
 }
 
 interface SideIndex {
@@ -97,16 +103,17 @@ function indexSide(side: TestSourceSide | undefined): SideIndex | null {
   };
 }
 
-/** The layout of a copy, or "unknown" when the copy cannot be used. */
-function copyOf(index: SideIndex | null, path: string): WorkflowLayout | "unknown" {
+/** The layout of a copy and its text, or "unknown" when the copy cannot be used. */
+function copyOf(index: SideIndex | null, path: string): WorkflowCopy | "unknown" {
   if (index === null || index.dropped.has(path)) return "unknown";
+  const text = index.texts.get(path);
+  if (text === undefined) return "unknown";
   let layout = index.layouts.get(path);
   if (layout === undefined) {
-    const text = index.texts.get(path);
-    layout = text === undefined ? null : readWorkflowLayout(text, { wholeLines: true });
+    layout = readWorkflowLayout(text, { wholeLines: true });
     index.layouts.set(path, layout);
   }
-  return layout === null ? "unknown" : layout;
+  return layout === null ? "unknown" : { layout, text };
 }
 
 /**
@@ -132,7 +139,10 @@ export function parseWorkflowFiles(
   return { parsed, rest };
 }
 
-function describe(file: DiffFile, base: WorkflowLayout | null, head: WorkflowLayout | null): ParsedWorkflow {
+function describe(file: DiffFile, baseCopy: WorkflowCopy | null, headCopy: WorkflowCopy | null): ParsedWorkflow {
+  const base = baseCopy === null ? null : baseCopy.layout;
+  const head = headCopy === null ? null : headCopy.layout;
+  const sameSettings = baseCopy === null || headCopy === null ? null : settingsComparer(baseCopy, headCopy);
   const memo = new Map<WorkflowStep, { lines: KeyedLine[]; all: Set<string> }>();
   const keyed = (step: WorkflowStep) => {
     let held = memo.get(step);
@@ -221,7 +231,7 @@ function describe(file: DiffFile, base: WorkflowLayout | null, head: WorkflowLay
     }
     if (spare > 0) netAddedKeys.add(key);
   }
-  return { file, base, head, pairing, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
+  return { file, base, head, pairing, sameSettings, addedKeys, removedKeys, netAddedKeys, madeUp, keyed };
 }
 
 const TRIGGERS: readonly string[] = ["pull_request", "pull_request_target"];
@@ -298,6 +308,21 @@ function neuteredBlockLines(file: DiffFile): { base: Set<number>; head: Set<numb
 }
 
 /**
+ * The one command line of a step's `run:` and the lines it stands on: a one-line `run:`, or a block (`run: |`, `run: >`)
+ * with exactly one line that is not blank, whose header line is a line of it too. Null for a block of two or more lines,
+ * a comment line included. The reader refuses a copy with another line break in it (a lone CR, U+2028), so one line of
+ * the layout is one line to YAML.
+ */
+function soleCommand(step: WorkflowStep): { text: string; lines: number[] } | null {
+  const run = step.keys.get("run");
+  if (run === undefined) return null;
+  if (step.runLine !== null) return { text: run.value, lines: [step.runLine] };
+  const only = step.runLines[0];
+  if (!step.runBlock || step.runLines.length !== 1 || only === undefined) return null;
+  return { text: only.text, lines: [run.line, only.line] };
+}
+
+/**
  * The most items of each key's matrix list among the base lists that lost their job: a list whose job has no counterpart
  * (its id changed, or it was deleted), or whose counterpart has no list under that key (job ids swapped, a matrix moved
  * to another job). A head list with no counterpart list is compared with these, so renaming jobs, adding or deleting
@@ -343,16 +368,38 @@ export function judgeParsed(
   /** The lines of the changed blocks that withdraw the excuse, as in the diff-line reading (computed on first need). */
   let neutered: { base: Set<number>; head: Set<number> } | undefined;
   const respelledSameRun = (baseStep: WorkflowStep, headStep: WorkflowStep, headJob: WorkflowJob): boolean => {
-    if (cut || baseStep.runLine === null || headStep.runLine === null) return false;
+    const from = soleCommand(baseStep);
+    const to = soleCommand(headStep);
+    if (cut || from === null || to === null) return false;
     neutered ??= neuteredBlockLines(file);
-    if (neutered.base.has(baseStep.runLine) || neutered.head.has(headStep.runLine)) return false;
+    const { base: neuteredBase, head: neuteredHead } = neutered;
+    if (from.lines.some((line) => neuteredBase.has(line)) || to.lines.some((line) => neuteredHead.has(line)))
+      return false;
     const baseJob = baseJobOf(headJob);
     const stepGains = gainsOf(headStep.keys, pairing?.baseStepOf.get(headStep)?.keys);
     const jobGains = gainsOf(headJob.keys, baseJob?.keys);
     if (anyGain(stepGains) || anyGain(jobGains)) return false;
-    const from = baseStep.keys.get("run")?.value;
-    const to = headStep.keys.get("run")?.value;
-    if (from === undefined || to === undefined || !sameTestRun(from, to, context)) return false;
+    // A respelled block and a move from Poetry to uv were findings whatever stood beside them, so both are excused only
+    // when nothing but the command changed: the settings around it and the files its arguments name.
+    const alone = () =>
+      workflow.sameSettings?.(baseStep, headStep, headJob) === true && !context.namesChangedPath(from.text);
+    const isBlock = baseStep.runBlock || headStep.runBlock;
+    if (isBlock && !(context.blockLeftAlone() && alone())) return false;
+    const held: InPlaceContext = {
+      ...context,
+      ...(isBlock
+        ? {
+            scripts: context.blockScripts,
+            // `npm test` may hide the pytest command, so what it resolves to is asked too.
+            refusesRun: ({ family, args }) =>
+              family === "pytest" && context.namesChangedPath([family, ...args].join(" ")),
+          }
+        : {}),
+      // The move to uv is asked about over the whole change too, so marking its project files vendored skips no check.
+      ...(isBlock || isPoetryToUvPytest(from.text, to.text) ? { pythonTouched: context.pythonTouchedAnywhere } : {}),
+      poetryToUv: () => alone() && context.poetryToUv(),
+    };
+    if (!sameTestRun(from.text, to.text, held)) return false;
     excused.add(headStep);
     return true;
   };
@@ -435,8 +482,15 @@ export function judgeParsed(
         const before = jobBase?.matrix.get(key)?.items ?? orphaned.get(key);
         if (before !== undefined && before > list.items) shrunk = lowest(shrunk, list.line);
       }
-      add(gainsOf(job.keys, jobBase?.keys));
-      for (const step of job.steps) add(gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys));
+      // `continue-on-error: true` on a new job or step that took no work over is dropped, that key alone.
+      const ofJob = gainsOf(job.keys, jobBase?.keys);
+      if (ofJob.continueOnError !== null && isNewJob(workflow, job, pool.lost)) ofJob.continueOnError = null;
+      add(ofJob);
+      for (const step of job.steps) {
+        const ofStep = gainsOf(step.keys, pairing?.baseStepOf.get(step)?.keys);
+        if (ofStep.continueOnError !== null && isNewStep(workflow, job, step, pool.lost)) ofStep.continueOnError = null;
+        add(ofStep);
+      }
     }
     if (shrunk !== null) emit("warn", shrunk, SENTENCES.matrix);
     if (gains.continueOnError !== null) emit("warn", gains.continueOnError, SENTENCES.continueOnError);
