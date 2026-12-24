@@ -2035,7 +2035,8 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   for `.jsx`, `.mts` for `.mjs` and `.cts` for `.cjs` (CORE-1615). So `./Cart.js` is `Cart.ts` when that file is tracked, else
   `Cart.tsx`. A path with no JS/TS extension is tried with each of the eight (TypeScript first), then as its `/index`
   file. Two differences from TypeScript: when `Cart.js` is tracked too, `./Cart.js` is that file, and `./Cart.js` never
-  means `Cart.jsx`.
+  means `Cart.jsx`. With both `Cart.ts` and `Cart.tsx`, Vitest (5.1 with Vite 8) loads `Cart.ts` for `./Cart.jsx`, where TypeScript and
+  the check read `Cart.tsx`, so such an import counts for a changed `Cart.tsx` that did not run.
   A specifier whose last segment is `.`, `..` or empty (`'.'`, `'..'`, `'../'`) names a directory, as Node and
   TypeScript read it: only its `index` file counts, never a file named like the directory. Vitest (5.1 with Vite 8)
   reads a bare `'..'` otherwise when both exist: `src/cart.ts` before `src/cart/index.ts`. In that layout the check
