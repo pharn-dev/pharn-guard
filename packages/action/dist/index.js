@@ -26448,6 +26448,19 @@ var FLAVOR = Object.freeze({
 function jsTsFlavor(ext) {
   return FLAVOR[ext];
 }
+var TS_TWINS = Object.freeze({
+  js: ["ts", "tsx"],
+  jsx: ["tsx", "ts"],
+  mjs: ["mts"],
+  cjs: ["cts"],
+  ts: [],
+  tsx: [],
+  mts: [],
+  cts: []
+});
+function tsTwins(ext) {
+  return TS_TWINS[ext];
+}
 
 // ../core/src/sourceLanguage.ts
 var EXTENSION_LANGUAGE = new Map([
@@ -47618,12 +47631,6 @@ var EXTENSIONS = [
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "ts"),
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js")
 ];
-var TS_TWINS = {
-  js: ["ts", "tsx"],
-  jsx: ["tsx", "ts"],
-  mjs: ["mts"],
-  cjs: ["cts"]
-};
 function changedSources(diff) {
   const sources = /* @__PURE__ */ new Map();
   for (const file of diff) {
@@ -47662,7 +47669,7 @@ function jsCandidates(path, directory) {
   const extension = extensionOf3(path);
   const candidates = [path];
   if (extension !== null) {
-    for (const twin of TS_TWINS[extension] ?? []) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
+    for (const twin of tsTwins(extension)) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
     return candidates;
   }
   for (const ext of EXTENSIONS) candidates.push(`${path}.${ext}`);

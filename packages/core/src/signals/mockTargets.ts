@@ -1,5 +1,5 @@
 import type { DiffFile } from "../diff/unified.js";
-import { isJsTsExtension, JS_TS_EXTENSIONS, type JsTsExtension, jsTsFlavor } from "../jsTsExtensions.js";
+import { isJsTsExtension, JS_TS_EXTENSIONS, type JsTsExtension, jsTsFlavor, tsTwins } from "../jsTsExtensions.js";
 import { isTestFile } from "../testFiles.js";
 import type { TestModuleMock } from "../testIndex/types.js";
 import { aliasPath, type TsPathAliases } from "./tsPathAliases.js";
@@ -26,16 +26,6 @@ const EXTENSIONS: readonly JsTsExtension[] = [
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "ts"),
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js"),
 ];
-/**
- * The TypeScript extensions a specifier with a JavaScript extension names, in the order TypeScript tries them
- * (`tryAddingExtensions` of its module resolver): `./a.js` is `a.ts`, else `a.tsx` (CORE-1615).
- */
-const TS_TWINS: Readonly<Partial<Record<JsTsExtension, readonly JsTsExtension[]>>> = {
-  js: ["ts", "tsx"],
-  jsx: ["tsx", "ts"],
-  mjs: ["mts"],
-  cjs: ["cts"],
-};
 
 /**
  * The source files the change adds, modifies or renames: each new path maps to itself, and a renamed file's old path to
@@ -92,7 +82,7 @@ function jsCandidates(path: string, directory: boolean): string[] {
   const extension = extensionOf(path);
   const candidates = [path];
   if (extension !== null) {
-    for (const twin of TS_TWINS[extension] ?? []) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
+    for (const twin of tsTwins(extension)) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
     return candidates;
   }
   for (const ext of EXTENSIONS) candidates.push(`${path}.${ext}`);
@@ -116,7 +106,7 @@ export function resolveRepoPath(
 /**
  * A relative JavaScript or TypeScript module specifier (exactly `.` or `..`, or one starting `./` or `../`), joined to
  * the directory of `fromPath`, resolved to the first candidate `lookup` knows: the path itself, then, for a path with a
- * JavaScript extension, its TypeScript twins (`./a.js` names `a.ts`, else `a.tsx`; `TS_TWINS`); for a path with no JS/TS
+ * JavaScript extension, its TypeScript twins (`./a.js` names `a.ts`, else `a.tsx`; `tsTwins`); for a path with no JS/TS
  * extension, the path with each extension (TypeScript first), then `/index` with each. A specifier whose last segment
  * is `.`, `..` or empty (`'.'`, `'..'`, `'../'`) names a directory, as Node and TypeScript resolve it, and so does the
  * repository root: only its `index` with each extension (`'.'` in `src/a/x.test.ts` names `src/a/index.ts`; CORE-470).
