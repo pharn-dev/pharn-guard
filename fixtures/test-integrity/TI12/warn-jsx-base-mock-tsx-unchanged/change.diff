@@ -1,0 +1,14 @@
+diff --git a/src/cart.ts b/src/cart.ts
+new file mode 100644
+index 0000000..274a077
+--- /dev/null
++++ b/src/cart.ts
+@@ -0,0 +1,2 @@
++export const add = (a: number, b: number) => a + b;
++export const sum = (xs: number[]) => xs.reduce(add, 0);
+diff --git a/src/page.test.ts b/src/page.test.ts
+index 76ce08d..fbf45b8 100644
+--- a/src/page.test.ts
++++ b/src/page.test.ts
+@@ -4,0 +5 @@ vi.mock("./cart.jsx");
++vi.mock("./cart.ts");

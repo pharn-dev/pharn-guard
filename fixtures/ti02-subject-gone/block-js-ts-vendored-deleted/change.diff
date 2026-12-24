@@ -1,0 +1,31 @@
+diff --git a/src/math.test.ts b/src/math.test.ts
+index 895aadf..29665fc 100644
+--- a/src/math.test.ts
++++ b/src/math.test.ts
+@@ -2 +2 @@ import { describe, expect, it } from "vitest";
+-import { Add, LegacyAdd } from "./math.js";
++import { Add } from "./math.js";
+@@ -8,4 +7,0 @@ describe("math", () => {
+-
+-  it("legacy adds", () => {
+-    expect(LegacyAdd({ a: 1, b: 2 }).props.children).toBe(3);
+-  });
+diff --git a/src/math.ts b/src/math.ts
+deleted file mode 100644
+index aee7663..0000000
+--- a/src/math.ts
++++ /dev/null
+@@ -1,4 +0,0 @@
+-import { createElement } from "react";
+-
+-export const Add = ({ a, b }: { a: number; b: number }) => createElement("b", null, a + b);
+-export const LegacyAdd = ({ a, b }: { a: number; b: number }) => createElement("i", null, a + b);
+diff --git a/src/math.tsx b/src/math.tsx
+index 9c46c18..fe64964 100644
+--- a/src/math.tsx
++++ b/src/math.tsx
+@@ -4,4 +3,0 @@ export function Add({ a, b }: { a: number; b: number }) {
+-
+-export function LegacyAdd({ a, b }: { a: number; b: number }) {
+-  return <i>{a + b}</i>;
+-}

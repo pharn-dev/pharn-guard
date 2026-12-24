@@ -694,6 +694,7 @@ export function check(input: CheckInput): Report {
             unmatched: match.unmatched,
             pairs: touched.pairs,
             diff: signalDiff,
+            wholeDiff: parsedDiff ?? signalDiff,
             repoFiles: input.repoFiles,
             testSources: input.testSources,
             subjectSources: input.subjectSources,
@@ -707,6 +708,7 @@ export function check(input: CheckInput): Report {
           signalDiff,
           input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : undefined,
           parseTsPathAliases(input.baseTsconfig),
+          { repoFiles: input.repoFiles, wholeDiff: parsedDiff ?? signalDiff },
         ),
         ...configs.signals,
       ]);

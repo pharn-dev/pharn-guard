@@ -1,0 +1,30 @@
+diff --git a/src/cart.ts b/src/cart.ts
+deleted file mode 100644
+index 274a077..0000000
+--- a/src/cart.ts
++++ /dev/null
+@@ -1,2 +0,0 @@
+-export const add = (a: number, b: number) => a + b;
+-export const sum = (xs: number[]) => xs.reduce(add, 0);
+diff --git a/src/cart.tsx b/src/cart.tsx
+new file mode 100644
+index 0000000..e26eeb8
+--- /dev/null
++++ b/src/cart.tsx
+@@ -0,0 +1,9 @@
++export function CartView({ total }: { total: number }) {
++  return <p className="cart">Total: {total}</p>;
++}
++
++export function add(...terms: number[]) {
++  let total = 0;
++  for (const term of terms) total += term;
++  return total;
++}
+diff --git a/src/page.test.ts b/src/page.test.ts
+index 2718f31..aaa33df 100644
+--- a/src/page.test.ts
++++ b/src/page.test.ts
+@@ -4 +4 @@ import { Page } from "./Page.js";
+-vi.mock("./cart.js");
++vi.mock("./cart");

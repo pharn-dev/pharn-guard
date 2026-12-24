@@ -1,0 +1,7 @@
+export function Add({ a, b }: { a: number; b: number }) {
+  return <b>{a + b}</b>;
+}
+
+export function LegacyAdd({ a, b }: { a: number; b: number }) {
+  return <i>{a + b}</i>;
+}

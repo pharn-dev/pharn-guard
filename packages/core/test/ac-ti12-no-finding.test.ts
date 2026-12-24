@@ -161,6 +161,25 @@ const CASES: ReadonlyArray<{ name: string; title: string; holds(c: Case): Promis
     },
   },
   {
+    // CORE-1615: both spellings name src/Cart.tsx, so the mock is not new; before, the base one resolved to nothing.
+    name: "pass-js-tsx-same-mock",
+    title: 'vi.mock("./Cart.js") at base respelled vi.mock("./Cart") at head, with src/Cart.tsx modified',
+    holds: async (c) => {
+      expect(modified(c.diff, "src/Cart.tsx")).toBe(true);
+      expect(viMocks(await mocksOf(c.base, "src/Page.test.tsx"), "./Cart.js")).toHaveLength(1);
+      await addsMock(c, "./Cart", "src/Page.test.tsx");
+    },
+  },
+  {
+    // CORE-1615: only a `.js` or `.jsx` specifier names a .tsx file; TypeScript reads `.mjs` as `.mts` alone.
+    name: "pass-mjs-not-tsx",
+    title: 'head adds vi.mock("./Cart.mjs") with src/Cart.tsx modified',
+    holds: async (c) => {
+      await addsMock(c, "./Cart.mjs", "src/Page.test.tsx");
+      expect(modified(c.diff, "src/Cart.tsx")).toBe(true);
+    },
+  },
+  {
     name: "pass-escapes-root",
     title: 'head adds vi.mock("../../cart") in src/a.test.ts with src/cart.ts modified',
     holds: async (c) => {

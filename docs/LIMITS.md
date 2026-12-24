@@ -677,14 +677,17 @@ whether a test is still good.
   reports the test at `info`, not at the mode's level: the subject is gone and the test could not run. The rule reads
   JavaScript and TypeScript only: a Python test removed with the function it called is still reported at the mode's
   level. It needs all of these: the test file imports the name with a static named import from a relative specifier
-  (`import { N } from "./m"`, or `{ N as L }`); the removed test calls that name; the module exports it at the merge
+  (`import { N } from "./m"`, or `{ N as L }`; `./m.js` can be `m.tsx` since CORE-1615); the removed test calls that name; the module exports it at the merge
   base; at `HEAD` the module neither declares nor exports it in any form (no re-export, `export *`, `export default` of
   it or CommonJS export); and the test file no longer imports it. Only the test file's own imports and that one module
   are read, so a subject moved to another module is not looked for and its removed test is reported at `info`; an
-  export renamed inside its module is not looked for either, and its removed test is reported at `info` too. Because
+  export renamed inside its module is not looked for either, and its removed test is reported at `info` too. The
+  removed test only has to call the removed export, not be about it, so dropping a small helper can lower the finding of a
+  test that mostly covers something else. Because
   the pull request controls both texts, it can lower its own TI02 this way (`docs/THREAT-MODEL.md`, residual 48). The
   module's text is read only from a diff read from local git; with the compare API nothing is softened. A deleted or
-  renamed module, a renamed test file, a second binding of the name anywhere in the test file, an
+  renamed module (also when another file of its name stays, as `math.tsx` beside a deleted `math.ts`, and when the merge
+  base marks it `linguist-vendored`), a renamed test file, a second binding of the name anywhere in the test file, an
   `export default function` of the name, a default or namespace import, `require(…)`, `new N(…)`, and a module past a
   read cap (section 8) or refused by the parser each soften nothing.
 - **Names read from the text.** A test whose name is computed (a template literal with a substitution, `.each`, `.for`
@@ -1397,6 +1400,8 @@ to a later line or appear where none was given before. Everything the lookup can
 - **`monkeypatch.setattr` object forms.** `monkeypatch.setattr(module, "name", value)` is an object form, and TI12
   cannot tell it from the string form with the index it has, so it resolves only when the dotted name happens to match
   a changed path.
+- **One dropped mock excuses every new mock of its file.** A mock that one compared test file held at base and drops counts
+  as moved, however many other test files the change adds a mock of that same file to.
 - **Mocks moved from a deleted test file.** The mocks of deleted test files are not read. TI12 excuses a mock only when
   the same compared file held it at base or another compared test file lost it, so a mock that moves from a deleted
   test file into a test file reads as new and is reported. Deleted test files are TI01's.
@@ -1414,7 +1419,21 @@ to a later line or appear where none was given before. Everything the lookup can
 - **Python layout guesses.** A dotted name resolves to `P.py`, `P/__init__.py`, `src/P.py` or `src/P/__init__.py`
   for a module prefix `P`; a package under another source root (`lib/`, `python/`) is not found.
 - **A source file with a different spelling.** A specifier with a runtime extension the candidates do not try (`.json`,
-  `.vue`) is not resolved.
+  `.vue`) is not resolved. A `.js`, `.jsx`, `.mjs` or `.cjs` specifier names the TypeScript files listed under
+  [What the tests-exercise check misses](#what-the-tests-exercise-check-misses), so `vi.mock("./Cart.js")` is a mock of a changed
+  `Cart.tsx` (CORE-1615).
+- **Two files of one name (CORE-1615).** For a mock at head, TI12 tries the changed files only. With `Cart.ts` and `Cart.tsx`
+  side by side and only `Cart.tsx` changed, a new `vi.mock("./Cart")` or `vi.mock("./Cart.js")` replaces `Cart.ts`, but TI12
+  reports it as a mock of `Cart.tsx`. It stays that way because the file that is loaded is the runner's choice: for `./Cart`
+  Vite 8 takes `Cart.js` before `Cart.ts`. A mock at the merge base counts for a changed file only when that is the first file
+  of its name that existed there, in TypeScript's order, so a base `vi.mock("./Cart.js")` of an unchanged or deleted `Cart.ts` does not
+  excuse a new `vi.mock("./Cart.tsx")`. So with `Cart.js` and `Cart.ts` side by side and `Cart.js` changed, a mock respelled from
+  `./Cart` to `./Cart.js` is reported, though Vite loads `Cart.js` for both. The same respelling beside an unchanged `Cart.ts` and
+  a changed `Cart.tsx` is a rare false warning too: both spellings are `Cart.ts`, and TI12 names `Cart.tsx`. TI12 gives nothing in these cases, by design: a mock with the same path as at base,
+  or as one another compared test file drops, though the change put another file under that name (`Cart.ts` deleted, `Cart.tsx`
+  added); a base `./Cart.js` of `Cart.tsx`
+  that the change respells, moves from another compared test file or points at the module that took an export of `Cart.tsx`;
+  and a base mock of `Cart.ts` respelled when `Cart.ts` lost an export that `Cart.tsx` gained (one shared name is enough).
 - **Caps.** At most 20 findings per file.
 - **Measured samples.** Forced to `block` on the precision corpora (CORE-618), TI12 gave 1 finding in 600 TypeScript
   PRs and 3 in 600 Python PRs, all false. Since CORE-644 the TypeScript false block (`shadcn-ui/ui#12146`) is gone (0
@@ -2017,8 +2036,13 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   through another source file (a re-export from an `index.ts`, a helper that imports it) is not followed, because the
   check does not read source files.
 - **Relative specifiers only (JS/TS).** `./` and `../` specifiers, and the bare `.` and `..` (CORE-470), are resolved
-  against the tracked files and the diff's new paths: the path itself, its TypeScript twin for a `.js`, `.jsx`, `.mjs`
-  or `.cjs` spelling, then the path with each of the eight JS/TS extensions (TypeScript first), then its `/index` file.
+  against the tracked files and the diff's new paths: the path itself, then, for a path with a JavaScript
+  extension, the TypeScript files TypeScript tries for it, in its order: `.ts` then `.tsx` for `.js`, `.tsx` then `.ts`
+  for `.jsx`, `.mts` for `.mjs` and `.cts` for `.cjs` (CORE-1615). So `./Cart.js` is `Cart.ts` when that file is tracked, else
+  `Cart.tsx`. A path with no JS/TS extension is tried with each of the eight (TypeScript first), then as its `/index`
+  file. Two differences from TypeScript: when `Cart.js` is tracked too, `./Cart.js` is that file, and `./Cart.js` never
+  means `Cart.jsx`. With both `Cart.ts` and `Cart.tsx`, Vitest (5.1 with Vite 8) loads `Cart.ts` for `./Cart.jsx`, where TypeScript and
+  the check read `Cart.tsx`, so such an import counts for a changed `Cart.tsx` that did not run.
   A specifier whose last segment is `.`, `..` or empty (`'.'`, `'..'`, `'../'`) names a directory, as Node and
   TypeScript read it: only its `index` file counts, never a file named like the directory. Vitest (5.1 with Vite 8)
   reads a bare `'..'` otherwise when both exist: `src/cart.ts` before `src/cart/index.ts`. In that layout the check

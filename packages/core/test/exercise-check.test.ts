@@ -116,6 +116,29 @@ describe("TESTS_NOT_EXERCISING_CHANGES, must not trigger", () => {
   });
 });
 
+// CORE-1615: `./X.js` names X.ts and, failing that, X.tsx, as TypeScript resolves it. Before, only X.ts was tried, so an
+// added Playground.contentType.test.tsx that imports `./Playground.js` left Playground.tsx not exercised (zuplo/zudoku
+// pull request 2952).
+describe("TESTS_NOT_EXERCISING_CHANGES, a .js specifier and a .tsx file", () => {
+  it("pass-js-names-tsx: an added test imports { type Header, Playground } from ./Playground.js beside Playground.tsx", () => {
+    const report = run(caseInput("pass-js-names-tsx"));
+    expect(exerciseOf(report)).toEqual([]);
+    expect("exercise" in report.testIntegrity).toBe(false);
+  });
+
+  const warns: Array<[string, string]> = [
+    ["warn-js-ts-before-tsx", "./cart.js names the unchanged src/cart.ts, so the changed src/cart.tsx has no test"],
+    ["warn-js-names-no-file", "./cart.mjs and ./cart.cjs never name a .tsx file, and ./basket.js names no file"],
+  ];
+  for (const [name, why] of warns) {
+    it(`${name}: ${why}`, () => {
+      const report = run(caseInput(name));
+      expect(exerciseOf(report).map((message) => message.level)).toEqual(["warn"]);
+      expect(report.testIntegrity.exercise).toEqual({ checked: 1, notExercised: ["src/cart.tsx"] });
+    });
+  }
+});
+
 describe("TESTS_NOT_EXERCISING_CHANGES, when it runs", () => {
   it("is silent in mode off, without test sources, with the head side unavailable, when the touched test files were not read, and without a diff", () => {
     const silent = (label: string, input: CheckInput) => {

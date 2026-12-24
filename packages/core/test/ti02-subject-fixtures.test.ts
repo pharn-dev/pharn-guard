@@ -28,6 +28,12 @@ const JS_TS_CASES = [
   "block-export-star",
   "block-head-dropped",
   "block-imported-elsewhere",
+  // CORE-1615: ./math.js names the unchanged math.ts, which keeps the export; the change drops it from math.tsx only.
+  "block-js-ts-before-tsx",
+  // The base test ran math.ts, which the change renames away or deletes; math.tsx beside it is another module.
+  "block-js-ts-renamed-away",
+  // The merge base marks the deleted math.ts linguist-vendored (gitattributes.txt), so the signals' diff leaves it out.
+  "block-js-ts-vendored-deleted",
   "block-module-deleted",
   "block-namespace-import",
   "block-new-call",
@@ -38,7 +44,10 @@ const JS_TS_CASES = [
   "block-require",
   "block-shadowed-outer",
   "block-superset-replacement",
+  "block-ts-deleted-beside-tsx",
   "info-subject-gone-js",
+  // CORE-1615: ./math.js names math.tsx, the only file of that name.
+  "info-subject-gone-js-names-tsx",
   "info-subject-gone-ts",
 ];
 
@@ -76,13 +85,17 @@ interface Case {
   repoFiles: string[];
   testSources: TestSources;
   subjectSources: TestSources;
+  /** The merge base's `.gitattributes` (`gitattributes.txt`), for a case that has one. */
+  baseGitattributes?: string;
 }
 
 function loadCase(name: string): Case {
   const dir = join(DIR, name);
   const base = readSide(join(dir, "base"));
   const head = readSide(join(dir, "head"));
+  const attributes = join(dir, "gitattributes.txt");
   return {
+    ...(existsSync(attributes) ? { baseGitattributes: readFileSync(attributes, "utf8") } : {}),
     diff: readFileSync(join(dir, "change.diff"), "utf8"),
     repoFiles: readFileSync(join(dir, "files.txt"), "utf8").trim().split("\n"),
     testSources: { base: base.tests, head: head.tests },
@@ -99,6 +112,7 @@ function run(test: Case, mode: "block" | "warn", withSubjects = true): Report {
     threshold: null,
     repoFiles: test.repoFiles,
     testSources: test.testSources,
+    ...(test.baseGitattributes === undefined ? {} : { baseGitattributes: test.baseGitattributes }),
     ...(withSubjects ? { subjectSources: test.subjectSources } : {}),
     testIntegrityMode: { input: mode },
   });

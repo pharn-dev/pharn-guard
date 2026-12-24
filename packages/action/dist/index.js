@@ -26448,6 +26448,19 @@ var FLAVOR = Object.freeze({
 function jsTsFlavor(ext) {
   return FLAVOR[ext];
 }
+var TS_TWINS = Object.freeze({
+  js: ["ts", "tsx"],
+  jsx: ["tsx", "ts"],
+  mjs: ["mts"],
+  cjs: ["cts"],
+  ts: [],
+  tsx: [],
+  mts: [],
+  cts: []
+});
+function tsTwins(ext) {
+  return TS_TWINS[ext];
+}
 
 // ../core/src/sourceLanguage.ts
 var EXTENSION_LANGUAGE = new Map([
@@ -47618,12 +47631,6 @@ var EXTENSIONS = [
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "ts"),
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js")
 ];
-var TS_TWIN = Object.fromEntries(
-  JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js").map((extension) => [
-    extension,
-    extension.replace("j", "t")
-  ])
-);
 function changedSources(diff) {
   const sources = /* @__PURE__ */ new Map();
   for (const file of diff) {
@@ -47655,15 +47662,14 @@ function extensionOf3(path) {
   const dot = basename2.lastIndexOf(".");
   if (dot <= 0) return null;
   const extension = basename2.slice(dot + 1);
-  return EXTENSIONS.includes(extension) ? extension : null;
+  return isJsTsExtension(extension) ? extension : null;
 }
 function jsCandidates(path, directory) {
   if (directory || path === "") return EXTENSIONS.map((ext) => path === "" ? `index.${ext}` : `${path}/index.${ext}`);
   const extension = extensionOf3(path);
   const candidates = [path];
   if (extension !== null) {
-    const twin = TS_TWIN[extension];
-    if (twin !== void 0) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
+    for (const twin of tsTwins(extension)) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
     return candidates;
   }
   for (const ext of EXTENSIONS) candidates.push(`${path}.${ext}`);
@@ -47678,12 +47684,22 @@ function resolveRepoPath(path, directory, lookup2) {
   return null;
 }
 function resolveRelativeModule(fromPath, specifier, lookup2) {
+  const request2 = relativeRequest(fromPath, specifier);
+  return request2 === null ? null : resolveRepoPath(request2.path, request2.directory, lookup2);
+}
+function relativeRequest(fromPath, specifier) {
   if (!isRelativeSpecifier2(specifier)) return null;
   const dir = fromPath.slice(0, Math.max(0, fromPath.lastIndexOf("/")));
   const path = joinRelative(dir, specifier);
   if (path === null) return null;
   const last = specifier.slice(specifier.lastIndexOf("/") + 1);
-  return resolveRepoPath(path, last === "" || last === "." || last === "..", lookup2);
+  return { path, directory: last === "" || last === "." || last === ".." };
+}
+function mockRequest(testPath, mock, aliases) {
+  if (mock.specifier === null || !JS_CALLEES.has(mock.callee)) return null;
+  const relative2 = relativeRequest(testPath, mock.specifier);
+  if (relative2 !== null || aliases === void 0 || aliases === null) return relative2;
+  return aliasPath(mock.specifier, aliases);
 }
 function isIdentifier(part) {
   if (part === "") return false;
@@ -47760,13 +47776,10 @@ function resolvePythonModule(parts, index, longest, shortest, charge) {
   return found2;
 }
 function resolveMock(testPath, mock, changed, aliases) {
-  const specifier = mock.specifier;
-  if (specifier === null) return null;
+  if (mock.specifier === null) return null;
   if (JS_CALLEES.has(mock.callee)) {
-    const relative2 = resolveRelativeModule(testPath, specifier, (candidate) => changed.get(candidate));
-    if (relative2 !== null || aliases === void 0 || aliases === null) return relative2;
-    const mapped = aliasPath(specifier, aliases);
-    return mapped === null ? null : resolveRepoPath(mapped.path, mapped.directory, (candidate) => changed.get(candidate));
+    const request2 = mockRequest(testPath, mock, aliases);
+    return request2 === null ? null : resolveRepoPath(request2.path, request2.directory, (candidate) => changed.get(candidate));
   }
   const parts = pythonPatchParts(mock);
   if (parts === null) return null;
@@ -50757,6 +50770,9 @@ function subjectGoneTests(input) {
     return entry !== void 0 && entry.status === "modified" && entry.oldPath === path;
   };
   const known2 = new Set(input.repoFiles);
+  for (const file of input.wholeDiff) {
+    if (file.status === "deleted" || file.status === "renamed") known2.add(file.oldPath);
+  }
   const lookup2 = (candidate) => known2.has(candidate) ? candidate : void 0;
   const parseTestBase = parserOf(testBase);
   const parseTestHead = parserOf(testHead);
@@ -57937,15 +57953,46 @@ function detailOf2(mock, target) {
     ", a source file this change also edits, so the test may not run the code under review."
   );
 }
-function targetsOf(path, mocks, resolve2) {
+function filesAtBase(tree) {
+  const files = new Set(tree.repoFiles);
+  for (const file of tree.wholeDiff) {
+    if (file.status === "added" || file.path !== file.oldPath) files.delete(file.path);
+  }
+  for (const file of tree.wholeDiff) if (file.status !== "added") files.add(file.oldPath);
+  return files;
+}
+function targetsOf(path, mocks, resolve2, aliases, atBase) {
   const targets = /* @__PURE__ */ new Map();
   for (const mock of mocks) {
     const target = resolve2(path, mock);
     if (target === null || target === "exhausted") continue;
+    const asked = mockRequest(path, mock, aliases);
+    const mocked = {
+      mock,
+      request: asked === null ? null : `${asked.directory ? "directory" : "file"}:${asked.path}`,
+      named: asked === null || atBase === void 0 ? null : resolveRepoPath(asked.path, asked.directory, (file) => atBase.has(file) ? file : void 0)
+    };
     const seen = targets.get(target);
-    if (seen === void 0 || mock.line < seen.mock.line) targets.set(target, { mock });
+    if (seen === void 0) targets.set(target, [mocked]);
+    else seen.push(mocked);
   }
   return targets;
+}
+function namedTargets(base, sources, files) {
+  const named = /* @__PURE__ */ new Set();
+  for (const [target, mocks] of base) {
+    const path = files.paths[target];
+    if (mocks.some((m) => m.request === null || m.named !== null && sources.get(m.named) === path)) named.add(target);
+  }
+  return named;
+}
+function requestsOf(targets, keep) {
+  const requests = [];
+  for (const [target, mocks] of targets) {
+    if (!keep(target)) continue;
+    for (const { request: request2 } of mocks) if (request2 !== null) requests.push(request2);
+  }
+  return requests;
 }
 function moduleSearch(changed, index, aliases) {
   return (path, mock) => {
@@ -57965,7 +58012,7 @@ function changedOrDeletedSources(diff, changed) {
   }
   return sources;
 }
-function detectTI12(touched, diff, sources, aliases) {
+function detectTI12(touched, diff, sources, aliases, tree = { repoFiles: [], wholeDiff: diff }) {
   const changed = changedSources(diff);
   if (changed.size === 0) return [];
   const files = changedFileIndex(changed);
@@ -57973,13 +58020,14 @@ function detectTI12(touched, diff, sources, aliases) {
   const withDeleted = changedOrDeletedSources(diff, changed);
   const withDeletedFiles = changedFileIndex(withDeleted);
   const entries = new Map(diff.map((file) => [file.path, file]));
+  const atBase = filesAtBase(tree);
   const plan = (resolve2) => ({
     compared: touched.pairs.map((file) => ({
       file,
-      base: targetsOf(file.basePath, file.baseMocks, resolve2),
-      head: targetsOf(file.headPath, file.headMocks, resolve2)
+      base: targetsOf(file.basePath, file.baseMocks, resolve2, aliases, atBase),
+      head: targetsOf(file.headPath, file.headMocks, resolve2, aliases)
     })),
-    added: touched.added.map((file) => ({ file, head: targetsOf(file.headPath, file.headMocks, resolve2) }))
+    added: touched.added.map((file) => ({ file, head: targetsOf(file.headPath, file.headMocks, resolve2, aliases) }))
   });
   let resolved = plan((path, mock) => resolveMockTarget(path, mock, changed, files, lookup2, aliases));
   if (lookup2.exhausted) {
@@ -57988,21 +58036,39 @@ function detectTI12(touched, diff, sources, aliases) {
   const { compared: compared2, added } = resolved;
   const byModule = moduleSearch(withDeleted, withDeletedFiles, aliases);
   const dropped = touched.pairs.map((file) => {
-    const head = targetsOf(file.headPath, file.headMocks, byModule);
-    const base = targetsOf(file.basePath, file.baseMocks, byModule);
-    return [...base.keys()].filter((t) => !head.has(t)).map((t) => withDeletedFiles.paths[t]);
+    const head = targetsOf(file.headPath, file.headMocks, byModule, aliases);
+    const base = targetsOf(file.basePath, file.baseMocks, byModule, aliases, atBase);
+    return [...namedTargets(base, withDeleted, withDeletedFiles)].filter((t) => !head.has(t)).map((t) => withDeletedFiles.paths[t]);
   });
   const moved = /* @__PURE__ */ new Set();
+  const movedRequests = /* @__PURE__ */ new Set();
   for (const { base, head } of compared2) {
-    for (const target of base.keys()) {
-      if (!head.has(target)) moved.add(target);
-    }
+    for (const target of namedTargets(base, changed, files)) if (!head.has(target)) moved.add(target);
+    for (const request2 of requestsOf(base, (target) => !head.has(target))) movedRequests.add(request2);
   }
+  const movedInto2 = /* @__PURE__ */ new Map();
+  const tookExport = (from, to) => {
+    if (from === null || from === to) return false;
+    const key = `${from}
+${to}`;
+    const known2 = movedInto2.get(key) ?? exportsMoved(entries.get(from), entries.get(to));
+    movedInto2.set(key, known2);
+    return known2;
+  };
   const found2 = [];
   const report = (headPath, head, base, gone) => {
-    for (const [target, { mock }] of head) {
-      if (base.has(target) || moved.has(target)) continue;
+    const named = namedTargets(base, changed, files);
+    const requests = new Set(requestsOf(base, () => true));
+    for (const [target, mocks] of head) {
+      if (named.has(target) || moved.has(target)) continue;
       const path = files.paths[target];
+      if ((base.get(target) ?? []).some((m) => tookExport(m.named, path))) continue;
+      let mock;
+      for (const m of mocks) {
+        if (m.request !== null && (requests.has(m.request) || movedRequests.has(m.request))) continue;
+        if (mock === void 0 || m.mock.line < mock.line) mock = m.mock;
+      }
+      if (mock === void 0) continue;
       if (gone.some((old) => exportsMoved(entries.get(old), entries.get(path)))) continue;
       found2.push({ id: "TI12", severity: "warn", path: headPath, line: mock.line, detail: detailOf2(mock, path) });
     }
@@ -59443,6 +59509,7 @@ function check(input) {
             unmatched: match.unmatched,
             pairs: touched.pairs,
             diff: signalDiff,
+            wholeDiff: parsedDiff ?? signalDiff,
             repoFiles: input.repoFiles,
             testSources: input.testSources,
             subjectSources: input.subjectSources
@@ -59455,7 +59522,8 @@ function check(input) {
           touched,
           signalDiff,
           input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : void 0,
-          parseTsPathAliases(input.baseTsconfig)
+          parseTsPathAliases(input.baseTsconfig),
+          { repoFiles: input.repoFiles, wholeDiff: parsedDiff ?? signalDiff }
         ),
         ...configs.signals
       ]);
@@ -65122,11 +65190,11 @@ async function readTestSources(deps, options) {
     const { head: headOid, mergeBase } = revisions;
     const selected = options.select === void 0 ? selectTestSourcePaths(options.diff, options.repoFiles) : options.select(options.diff);
     const beside = selected.beside ?? [];
-    const requestsOf = (side, paths, oid) => paths.filter((path) => !isUnsafeTestSourcePath(path)).map((path) => ({ side, oid, path }));
+    const requestsOf2 = (side, paths, oid) => paths.filter((path) => !isUnsafeTestSourcePath(path)).map((path) => ({ side, oid, path }));
     const requests = [
-      ...requestsOf(0, selected.base, mergeBase),
-      ...requestsOf(1, selected.head, headOid),
-      ...requestsOf(2, beside, headOid)
+      ...requestsOf2(0, selected.base, mergeBase),
+      ...requestsOf2(1, selected.head, headOid),
+      ...requestsOf2(2, beside, headOid)
     ];
     const checked = await batchCheck(deps, requests);
     const sides = [

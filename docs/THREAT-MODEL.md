@@ -738,7 +738,8 @@ and the tests cite them.
     TI02's subject-gone rule (row C11) reads text the PR controls: the module at the merge base and at HEAD, and the
     test file's imports. So a PR that removes a test can also remove, rename or move the export the test called and
     turn that test's TI02 finding from `block` to `info`, which does not fail the run. The finding is still reported,
-    with the test's name and the words `together with`, and is a recorded prompt for a reviewer, not proof. The rule
+    with the test's name and the words `together with`, and is a recorded prompt for a reviewer, not proof. Since CORE-1615
+    this reaches a test that imported `X.tsx` as `./X.js`, or `X.ts` as `./X.jsx`, which stayed at the mode's level before. The rule
     reads JavaScript and TypeScript only, needs every one of its conditions (a relative named import bound once, a call
     of it in the removed test, the export at the merge base, no declaration, export or re-export of it at HEAD, and no
     import of it in the head test file) and fails closed toward `block` on any text it could not read or parse.

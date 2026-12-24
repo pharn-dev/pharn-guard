@@ -1,5 +1,5 @@
 import type { DiffFile } from "../diff/unified.js";
-import { JS_TS_EXTENSIONS, type JsTsExtension, jsTsFlavor } from "../jsTsExtensions.js";
+import { isJsTsExtension, JS_TS_EXTENSIONS, type JsTsExtension, jsTsFlavor, tsTwins } from "../jsTsExtensions.js";
 import { isTestFile } from "../testFiles.js";
 import type { TestModuleMock } from "../testIndex/types.js";
 import { aliasPath, type TsPathAliases } from "./tsPathAliases.js";
@@ -26,13 +26,6 @@ const EXTENSIONS: readonly JsTsExtension[] = [
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "ts"),
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js"),
 ];
-/** Each JavaScript extension's TypeScript spelling (`js`→`ts`, `mjs`→`mts`), by respelling its `j` as a `t`. */
-const TS_TWIN: Readonly<Record<string, string>> = Object.fromEntries(
-  JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js").map((extension) => [
-    extension,
-    extension.replace("j", "t"),
-  ]),
-);
 
 /**
  * The source files the change adds, modifies or renames: each new path maps to itself, and a renamed file's old path to
@@ -72,16 +65,16 @@ function isRelativeSpecifier(specifier: string): boolean {
   return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
 }
 
-function extensionOf(path: string): string | null {
+function extensionOf(path: string): JsTsExtension | null {
   const basename = path.slice(path.lastIndexOf("/") + 1);
   const dot = basename.lastIndexOf(".");
   if (dot <= 0) return null;
   const extension = basename.slice(dot + 1);
-  return (EXTENSIONS as readonly string[]).includes(extension) ? extension : null;
+  return isJsTsExtension(extension) ? extension : null;
 }
 
 /**
- * The files a relative specifier may name, in order: the path, its TypeScript twin, or the path with each extension or
+ * The files a relative specifier may name, in order: the path, its TypeScript twins, or the path with each extension or
  * `/index`. A directory (`directory`, or the repository root, the empty path) names only its `index` with each extension.
  */
 function jsCandidates(path: string, directory: boolean): string[] {
@@ -89,8 +82,7 @@ function jsCandidates(path: string, directory: boolean): string[] {
   const extension = extensionOf(path);
   const candidates = [path];
   if (extension !== null) {
-    const twin = TS_TWIN[extension];
-    if (twin !== undefined) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
+    for (const twin of tsTwins(extension)) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
     return candidates;
   }
   for (const ext of EXTENSIONS) candidates.push(`${path}.${ext}`);
@@ -114,24 +106,50 @@ export function resolveRepoPath(
 /**
  * A relative JavaScript or TypeScript module specifier (exactly `.` or `..`, or one starting `./` or `../`), joined to
  * the directory of `fromPath`, resolved to the first candidate `lookup` knows: the path itself, then, for a path with a
- * JavaScript extension, its TypeScript twin (`./a.js` names `a.ts`); for a path with no JS/TS extension, the path with
- * each extension (TypeScript first), then `/index` with each. A specifier whose last segment is `.`, `..` or empty
- * (`'.'`, `'..'`, `'../'`) names a directory, as Node and TypeScript resolve it, and so does the repository root: only
- * its `index` with each extension (`'.'` in `src/a/x.test.ts` names `src/a/index.ts`; CORE-470). `lookup` maps a
- * candidate to the path to return (or undefined). Bare and alias specifiers, and a specifier that climbs out of the
- * repository root, resolve to null. Text only: no file is read.
+ * JavaScript extension, its TypeScript twins (`./a.js` names `a.ts`, else `a.tsx`; `tsTwins`); for a path with no JS/TS
+ * extension, the path with each extension (TypeScript first), then `/index` with each. A specifier whose last segment
+ * is `.`, `..` or empty (`'.'`, `'..'`, `'../'`) names a directory, as Node and TypeScript resolve it, and so does the
+ * repository root: only its `index` with each extension (`'.'` in `src/a/x.test.ts` names `src/a/index.ts`; CORE-470).
+ * `lookup` maps a candidate to the path to return (or undefined). Bare and alias specifiers, and a specifier that
+ * climbs out of the repository root, resolve to null. Text only: no file is read.
  */
 export function resolveRelativeModule(
   fromPath: string,
   specifier: string,
   lookup: (candidate: string) => string | undefined,
 ): string | null {
+  const request = relativeRequest(fromPath, specifier);
+  return request === null ? null : resolveRepoPath(request.path, request.directory, lookup);
+}
+
+/** What a specifier asks for before any file is tried: a normalized repository-relative path, and whether it is a directory. */
+export interface ModuleRequest {
+  path: string;
+  directory: boolean;
+}
+
+function relativeRequest(fromPath: string, specifier: string): ModuleRequest | null {
   if (!isRelativeSpecifier(specifier)) return null;
   const dir = fromPath.slice(0, Math.max(0, fromPath.lastIndexOf("/")));
   const path = joinRelative(dir, specifier);
   if (path === null) return null;
   const last = specifier.slice(specifier.lastIndexOf("/") + 1);
-  return resolveRepoPath(path, last === "" || last === "." || last === "..", lookup);
+  return { path, directory: last === "" || last === "." || last === ".." };
+}
+
+/**
+ * What a JavaScript or TypeScript mock asks for: a relative specifier joined to the directory of `testPath`, or a
+ * non-relative one through `aliases` (`aliasPath`). Null for another callee, no specifier and one neither rule maps.
+ */
+export function mockRequest(
+  testPath: string,
+  mock: Pick<TestModuleMock, "callee" | "specifier">,
+  aliases?: TsPathAliases | null,
+): ModuleRequest | null {
+  if (mock.specifier === null || !JS_CALLEES.has(mock.callee)) return null;
+  const relative = relativeRequest(testPath, mock.specifier);
+  if (relative !== null || aliases === undefined || aliases === null) return relative;
+  return aliasPath(mock.specifier, aliases);
 }
 
 function isIdentifier(part: string): boolean {
@@ -269,7 +287,7 @@ export function resolvePythonModule(
  * The changed source file a mock replaces, or null. JavaScript and TypeScript: `vi.mock`, `vi.doMock`, `jest.mock`,
  * `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule` and `mock.module` with a relative specifier (`.`, `..`, or
  * one starting `./` or `../`), joined to the directory of `testPath`, resolved to the first candidate in the changed
- * set (`resolveRelativeModule`); or, when `aliases` is set, a non-relative specifier matched against the merge-base
+ * set (`resolveRepoPath`); or, when `aliases` is set, a non-relative specifier matched against the merge-base
  * root `tsconfig.json` `paths` (`aliasPath`) and resolved the same way (`resolveRepoPath`). Python: `patch`,
  * `mock.patch`, `unittest.mock.patch`, `mocker.patch` and `monkeypatch.setattr` with a dotted name, tried from the
  * longest module prefix down, as `P.py`, `P/__init__.py`, `src/P.py` and `src/P/__init__.py` (`resolvePythonModule`, in
@@ -282,15 +300,12 @@ export function resolveMock(
   changed: ReadonlyMap<string, string>,
   aliases?: TsPathAliases | null,
 ): string | null {
-  const specifier = mock.specifier;
-  if (specifier === null) return null;
+  if (mock.specifier === null) return null;
   if (JS_CALLEES.has(mock.callee)) {
-    const relative = resolveRelativeModule(testPath, specifier, (candidate) => changed.get(candidate));
-    if (relative !== null || aliases === undefined || aliases === null) return relative;
-    const mapped = aliasPath(specifier, aliases);
-    return mapped === null
+    const request = mockRequest(testPath, mock, aliases);
+    return request === null
       ? null
-      : resolveRepoPath(mapped.path, mapped.directory, (candidate) => changed.get(candidate));
+      : resolveRepoPath(request.path, request.directory, (candidate) => changed.get(candidate));
   }
   const parts = pythonPatchParts(mock);
   if (parts === null) return null;

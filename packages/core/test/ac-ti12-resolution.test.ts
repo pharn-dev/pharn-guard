@@ -107,6 +107,17 @@ const CASES: ReadonlyArray<{
     source: (diff) => modified(diff, "lib/price.ts"),
   },
   {
+    // CORE-1615: `./X.js` names X.tsx too when there is no X.ts; before, this mock resolved to nothing.
+    name: "warn-js-names-tsx",
+    title: 'a modified src/Page.test.tsx adding vi.mock("./Cart.js") with src/Cart.tsx modified',
+    test: "src/Page.test.tsx",
+    testAdded: false,
+    callee: "vi.mock",
+    specifier: "./Cart.js",
+    target: "src/Cart.tsx",
+    source: (diff) => modified(diff, "src/Cart.tsx"),
+  },
+  {
     name: "warn-index-file",
     title: 'a modified src/cart.test.ts adding vi.mock("./store") with src/store/index.ts added',
     test: "src/cart.test.ts",

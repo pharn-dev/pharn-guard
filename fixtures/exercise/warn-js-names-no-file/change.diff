@@ -1,0 +1,23 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+new file mode 100644
+index 0000000..6ed13b8
+--- /dev/null
++++ b/src/cart.test.ts
+@@ -0,0 +1,10 @@
++import { describe, expect, it } from "vitest";
++import { Basket } from "./basket.js";
++import { Cart } from "./cart.mjs";
++import { Cart as Other } from "./cart.cjs";
++
++describe("cart", () => {
++  it("has a component", () => {
++    expect([Basket, Cart, Other]).not.toContain(undefined);
++  });
++});
+diff --git a/src/cart.tsx b/src/cart.tsx
+index 5f4f498..05cddcb 100644
+--- a/src/cart.tsx
++++ b/src/cart.tsx
+@@ -1 +1 @@
+-export const Cart = ({ total }: { total: number }) => <p>{total}</p>;
++export const Cart = ({ total }: { total: number }) => <p>Total: {total}</p>;

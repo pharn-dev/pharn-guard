@@ -1,0 +1,12 @@
+import { describe, expect, it } from "vitest";
+import { Add, LegacyAdd } from "./math";
+
+describe("math", () => {
+  it("adds", () => {
+    expect(Add({ a: 1, b: 2 }).props.children).toBe(3);
+  });
+
+  it("legacy adds", () => {
+    expect(LegacyAdd({ a: 1, b: 2 }).props.children).toBe(3);
+  });
+});

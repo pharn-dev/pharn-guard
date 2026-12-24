@@ -1,0 +1,17 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { type Header, Playground } from "./Playground.js";
+
+const headers: Header[] = [{ name: "Content-Type", value: "application/json" }];
+
+describe("Playground content type", () => {
+  it("shows the header in lower case", () => {
+    render(<Playground headers={headers} />);
+    expect(screen.getByText("content-type")).toBeDefined();
+  });
+
+  it("shows nothing without a header", () => {
+    render(<Playground />);
+    expect(screen.queryByText("content-type")).toBeNull();
+  });
+});

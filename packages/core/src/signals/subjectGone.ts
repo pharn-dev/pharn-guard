@@ -21,7 +21,9 @@ export interface SubjectGoneInput {
   pairs: readonly ComparedTestFile[];
   /** The diff the test-integrity signals read. */
   diff: readonly DiffFile[];
-  /** The tracked files at HEAD, which relative specifiers resolve against. */
+  /** The whole diff, with the entries `diff` leaves out as vendored: every path the change deletes or renames away. */
+  wholeDiff: readonly DiffFile[];
+  /** The tracked files at HEAD; relative specifiers resolve against these and the paths `wholeDiff` removes. */
   repoFiles: readonly string[];
   /** The test files' text at the merge base and at HEAD. */
   testSources: TestSources;
@@ -73,8 +75,8 @@ function memo<T>(compute: (path: string) => T): (path: string) => T {
  * - (a) its test file is JavaScript or TypeScript, at the same path at the merge base and at HEAD, and modified;
  * - (b) the base test file parses with no syntax error within the cap and imports a name with a static named import
  *   from a relative specifier (`{ N }` or `{ N as L }`);
- * - (c) the specifier resolves against the tracked files to a JS/TS module `M` that is not a test file and that the
- *   change modifies in place (not added, deleted or renamed);
+ * - (c) the specifier resolves against the tracked files, and those the change deletes or renames away, to a JS/TS module
+ *   `M` that is not a test file and that the change modifies in place (not added, deleted or renamed);
  * - (d) the local name `L` is bound exactly once in the whole base test file, by that import;
  * - (e) the removed test, located in the base file, calls `L` (the identifier as the callee of a call);
  * - (f) `M` exports `N` at the merge base;
@@ -106,7 +108,12 @@ export function subjectGoneTests(input: SubjectGoneInput): ReadonlySet<TestBlock
     const entry = diffByPath.get(path);
     return entry !== undefined && entry.status === "modified" && entry.oldPath === path;
   };
+  // The imports are the base test file's, so a file the change deletes or renames away still answers for its name: it is
+  // not modified in place, so it softens nothing, and the import never falls through to another file of that name.
   const known = new Set(input.repoFiles);
+  for (const file of input.wholeDiff) {
+    if (file.status === "deleted" || file.status === "renamed") known.add(file.oldPath);
+  }
   const lookup = (candidate: string): string | undefined => (known.has(candidate) ? candidate : undefined);
 
   const parseTestBase = parserOf(testBase);
