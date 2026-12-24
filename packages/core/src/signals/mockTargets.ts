@@ -117,11 +117,11 @@ export function resolveRepoPath(
  * A relative JavaScript or TypeScript module specifier (exactly `.` or `..`, or one starting `./` or `../`), joined to
  * the directory of `fromPath`, resolved to the first candidate `lookup` knows: the path itself, then, for a path with a
  * JavaScript extension, its TypeScript twins (`./a.js` names `a.ts`, else `a.tsx`; `TS_TWINS`); for a path with no JS/TS
- * extension, the path with each extension (TypeScript first), then `/index` with each. A specifier whose last segment is `.`, `..` or empty
- * (`'.'`, `'..'`, `'../'`) names a directory, as Node and TypeScript resolve it, and so does the repository root: only
- * its `index` with each extension (`'.'` in `src/a/x.test.ts` names `src/a/index.ts`; CORE-470). `lookup` maps a
- * candidate to the path to return (or undefined). Bare and alias specifiers, and a specifier that climbs out of the
- * repository root, resolve to null. Text only: no file is read.
+ * extension, the path with each extension (TypeScript first), then `/index` with each. A specifier whose last segment
+ * is `.`, `..` or empty (`'.'`, `'..'`, `'../'`) names a directory, as Node and TypeScript resolve it, and so does the
+ * repository root: only its `index` with each extension (`'.'` in `src/a/x.test.ts` names `src/a/index.ts`; CORE-470).
+ * `lookup` maps a candidate to the path to return (or undefined). Bare and alias specifiers, and a specifier that
+ * climbs out of the repository root, resolve to null. Text only: no file is read.
  */
 export function resolveRelativeModule(
   fromPath: string,
