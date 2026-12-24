@@ -50756,6 +50756,7 @@ function subjectGoneTests(input) {
     return entry !== void 0 && entry.status === "modified" && entry.oldPath === path;
   };
   const known2 = new Set(input.repoFiles);
+  for (const file of input.diff) if (file.status === "deleted" || file.status === "renamed") known2.add(file.oldPath);
   const lookup2 = (candidate) => known2.has(candidate) ? candidate : void 0;
   const parseTestBase = parserOf(testBase);
   const parseTestHead = parserOf(testHead);

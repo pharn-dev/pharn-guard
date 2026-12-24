@@ -1,0 +1,4 @@
+import { createElement } from "react";
+
+export const Add = ({ a, b }: { a: number; b: number }) => createElement("b", null, a + b);
+export const LegacyAdd = ({ a, b }: { a: number; b: number }) => createElement("i", null, a + b);

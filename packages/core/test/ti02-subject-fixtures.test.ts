@@ -30,6 +30,8 @@ const JS_TS_CASES = [
   "block-imported-elsewhere",
   // CORE-1615: ./math.js names the unchanged math.ts, which keeps the export; the change drops it from math.tsx only.
   "block-js-ts-before-tsx",
+  // The base test ran math.ts, which the change renames away or deletes; math.tsx beside it is another module.
+  "block-js-ts-renamed-away",
   "block-module-deleted",
   "block-namespace-import",
   "block-new-call",
@@ -40,6 +42,7 @@ const JS_TS_CASES = [
   "block-require",
   "block-shadowed-outer",
   "block-superset-replacement",
+  "block-ts-deleted-beside-tsx",
   "info-subject-gone-js",
   // CORE-1615: ./math.js names math.tsx, the only file of that name.
   "info-subject-gone-js-names-tsx",

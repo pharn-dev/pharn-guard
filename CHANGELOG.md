@@ -32,7 +32,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   with it, no longer says that no test imports a changed `X.tsx` when a changed test does so as `./X.js`. TI12 now sees
   `vi.mock("./X.js")` of a changed `X.tsx`, so a change that had no finding can get one, and a mock only respelled from `./X.js`
   to `./X` is no longer new. TI02 now reports a test removed with the export of `X.tsx` it called at `info`, not at the mode's
-  level, when the test imported it from `./X.js`, as it does for `./X` (`docs/LIMITS.md`).
+  level, when the test imported it from `./X.js`, as it does for `./X`. It keeps the mode's level when the import named
+  an `X.ts` that the change deletes or renames away and `X.tsx` stays; for `./X` it gave `info` there before (`docs/LIMITS.md`).
 - TI11 no longer blocks a pull request that moves a project from Poetry to uv for `poetry run pytest <args>` that became
   `uv run pytest <args>`, and it reads a `run: |` or `run: >` block that holds one line as that line, so a respelling there is judged
   like one in a one-line `run:`. The excuse needs the same arguments and a migration that shows nothing else `uv run` could

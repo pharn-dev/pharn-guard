@@ -684,7 +684,7 @@ whether a test is still good.
   export renamed inside its module is not looked for either, and its removed test is reported at `info` too. Because
   the pull request controls both texts, it can lower its own TI02 this way (`docs/THREAT-MODEL.md`, residual 48). The
   module's text is read only from a diff read from local git; with the compare API nothing is softened. A deleted or
-  renamed module, a renamed test file, a second binding of the name anywhere in the test file, an
+  renamed module (also when another file of its name stays, as `math.tsx` beside a deleted `math.ts`), a renamed test file, a second binding of the name anywhere in the test file, an
   `export default function` of the name, a default or namespace import, `require(…)`, `new N(…)`, and a module past a
   read cap (section 8) or refused by the parser each soften nothing.
 - **Names read from the text.** A test whose name is computed (a template literal with a substitution, `.each`, `.for`
