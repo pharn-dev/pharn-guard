@@ -1,0 +1,14 @@
+diff --git a/src/Cart.tsx b/src/Cart.tsx
+index 5f4f498..05cddcb 100644
+--- a/src/Cart.tsx
++++ b/src/Cart.tsx
+@@ -1 +1 @@
+-export const Cart = ({ total }: { total: number }) => <p>{total}</p>;
++export const Cart = ({ total }: { total: number }) => <p>Total: {total}</p>;
+diff --git a/src/Page.test.tsx b/src/Page.test.tsx
+index 426fd0e..c2ed57a 100644
+--- a/src/Page.test.tsx
++++ b/src/Page.test.tsx
+@@ -3,0 +4,2 @@ import { Page } from "./Page.js";
++vi.mock("./Cart.js");
++

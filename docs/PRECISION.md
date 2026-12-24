@@ -1089,7 +1089,8 @@ with four corrections that make it apply the stated rule, and the fixes listed a
 Review of this change also made the script follow the check more closely, with no effect on either corpus: a failed
 `git` read stops the run instead of reading as a test that imports nothing; a specifier with an explicit extension
 names that file or its TypeScript twin, as in the check (`'./a.ts'` is `a.ts`, `'./a.js'` is `a.ts` too, neither is
-`a.tsx`); a Python test's imports are read with Python's `ast`, so a parenthesized list over several lines counts
+`a.tsx`; since CORE-1615 the check also reads `'./a.js'` as `a.tsx` when there is no `a.ts`, which this run did
+not); a Python test's imports are read with Python's `ast`, so a parenthesized list over several lines counts
 whole; a relative Python import (`from .a import f`, `from . import a`) is resolved from the test's directory; and
 Python names follow the check's built-in modules and nearest roots, so a file under another root's copy of the
 package is not reached.

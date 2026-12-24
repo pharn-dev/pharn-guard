@@ -47618,12 +47618,12 @@ var EXTENSIONS = [
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "ts"),
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js")
 ];
-var TS_TWIN = Object.fromEntries(
-  JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js").map((extension) => [
-    extension,
-    extension.replace("j", "t")
-  ])
-);
+var TS_TWINS = {
+  js: ["ts", "tsx"],
+  jsx: ["tsx", "ts"],
+  mjs: ["mts"],
+  cjs: ["cts"]
+};
 function changedSources(diff) {
   const sources = /* @__PURE__ */ new Map();
   for (const file of diff) {
@@ -47655,15 +47655,14 @@ function extensionOf3(path) {
   const dot = basename2.lastIndexOf(".");
   if (dot <= 0) return null;
   const extension = basename2.slice(dot + 1);
-  return EXTENSIONS.includes(extension) ? extension : null;
+  return isJsTsExtension(extension) ? extension : null;
 }
 function jsCandidates(path, directory) {
   if (directory || path === "") return EXTENSIONS.map((ext) => path === "" ? `index.${ext}` : `${path}/index.${ext}`);
   const extension = extensionOf3(path);
   const candidates = [path];
   if (extension !== null) {
-    const twin = TS_TWIN[extension];
-    if (twin !== void 0) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
+    for (const twin of TS_TWINS[extension] ?? []) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
     return candidates;
   }
   for (const ext of EXTENSIONS) candidates.push(`${path}.${ext}`);

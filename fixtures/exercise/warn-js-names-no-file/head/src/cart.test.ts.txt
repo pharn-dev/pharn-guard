@@ -1,0 +1,10 @@
+import { describe, expect, it } from "vitest";
+import { Basket } from "./basket.js";
+import { Cart } from "./cart.mjs";
+import { Cart as Other } from "./cart.cjs";
+
+describe("cart", () => {
+  it("has a component", () => {
+    expect([Basket, Cart, Other]).not.toContain(undefined);
+  });
+});

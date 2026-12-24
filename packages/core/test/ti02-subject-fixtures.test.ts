@@ -28,6 +28,8 @@ const JS_TS_CASES = [
   "block-export-star",
   "block-head-dropped",
   "block-imported-elsewhere",
+  // CORE-1615: ./math.js names the unchanged math.ts, which keeps the export; the change drops it from math.tsx only.
+  "block-js-ts-before-tsx",
   "block-module-deleted",
   "block-namespace-import",
   "block-new-call",
@@ -39,6 +41,8 @@ const JS_TS_CASES = [
   "block-shadowed-outer",
   "block-superset-replacement",
   "info-subject-gone-js",
+  // CORE-1615: ./math.js names math.tsx, the only file of that name.
+  "info-subject-gone-js-names-tsx",
   "info-subject-gone-ts",
 ];
 

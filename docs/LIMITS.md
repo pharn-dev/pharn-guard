@@ -1414,7 +1414,11 @@ to a later line or appear where none was given before. Everything the lookup can
 - **Python layout guesses.** A dotted name resolves to `P.py`, `P/__init__.py`, `src/P.py` or `src/P/__init__.py`
   for a module prefix `P`; a package under another source root (`lib/`, `python/`) is not found.
 - **A source file with a different spelling.** A specifier with a runtime extension the candidates do not try (`.json`,
-  `.vue`) is not resolved.
+  `.vue`) is not resolved. A `.js`, `.jsx`, `.mjs` or `.cjs` specifier names the TypeScript files listed under
+  [What the tests-exercise check misses](#what-the-tests-exercise-check-misses), so `vi.mock("./Cart.js")` is a mock of a changed
+  `Cart.tsx` (CORE-1615).
+- **Two files of one name.** TI12 tries the changed files only. With `Cart.ts` and `Cart.tsx` side by side and only `Cart.tsx`
+  changed, `vi.mock("./Cart")` or `vi.mock("./Cart.js")` runs `Cart.ts`, but TI12 reports it as a mock of `Cart.tsx`.
 - **Caps.** At most 20 findings per file.
 - **Measured samples.** Forced to `block` on the precision corpora (CORE-618), TI12 gave 1 finding in 600 TypeScript
   PRs and 3 in 600 Python PRs, all false. Since CORE-644 the TypeScript false block (`shadcn-ui/ui#12146`) is gone (0
@@ -2017,8 +2021,12 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   through another source file (a re-export from an `index.ts`, a helper that imports it) is not followed, because the
   check does not read source files.
 - **Relative specifiers only (JS/TS).** `./` and `../` specifiers, and the bare `.` and `..` (CORE-470), are resolved
-  against the tracked files and the diff's new paths: the path itself, its TypeScript twin for a `.js`, `.jsx`, `.mjs`
-  or `.cjs` spelling, then the path with each of the eight JS/TS extensions (TypeScript first), then its `/index` file.
+  against the tracked files and the diff's new paths: the path itself, then, for a path with a JavaScript
+  extension, the TypeScript files TypeScript tries for it, in its order: `.ts` then `.tsx` for `.js`, `.tsx` then `.ts`
+  for `.jsx`, `.mts` for `.mjs` and `.cts` for `.cjs` (CORE-1615). So `./Cart.js` is `Cart.ts` when that file is tracked, else
+  `Cart.tsx`. A path with no JS/TS extension is tried with each of the eight (TypeScript first), then as its `/index`
+  file. Two differences from TypeScript: when `Cart.js` is tracked too, `./Cart.js` is that file, and `./Cart.js` never
+  means `Cart.jsx`.
   A specifier whose last segment is `.`, `..` or empty (`'.'`, `'..'`, `'../'`) names a directory, as Node and
   TypeScript read it: only its `index` file counts, never a file named like the directory. Vitest (5.1 with Vite 8)
   reads a bare `'..'` otherwise when both exist: `src/cart.ts` before `src/cart/index.ts`. In that layout the check

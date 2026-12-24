@@ -1,5 +1,5 @@
 import type { DiffFile } from "../diff/unified.js";
-import { JS_TS_EXTENSIONS, type JsTsExtension, jsTsFlavor } from "../jsTsExtensions.js";
+import { isJsTsExtension, JS_TS_EXTENSIONS, type JsTsExtension, jsTsFlavor } from "../jsTsExtensions.js";
 import { isTestFile } from "../testFiles.js";
 import type { TestModuleMock } from "../testIndex/types.js";
 import { aliasPath, type TsPathAliases } from "./tsPathAliases.js";
@@ -26,13 +26,16 @@ const EXTENSIONS: readonly JsTsExtension[] = [
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "ts"),
   ...JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js"),
 ];
-/** Each JavaScript extension's TypeScript spelling (`js`→`ts`, `mjs`→`mts`), by respelling its `j` as a `t`. */
-const TS_TWIN: Readonly<Record<string, string>> = Object.fromEntries(
-  JS_TS_EXTENSIONS.filter((extension) => jsTsFlavor(extension) === "js").map((extension) => [
-    extension,
-    extension.replace("j", "t"),
-  ]),
-);
+/**
+ * The TypeScript extensions a specifier with a JavaScript extension names, in the order TypeScript tries them
+ * (`tryAddingExtensions` of its module resolver): `./a.js` is `a.ts`, else `a.tsx` (CORE-1615).
+ */
+const TS_TWINS: Readonly<Partial<Record<JsTsExtension, readonly JsTsExtension[]>>> = {
+  js: ["ts", "tsx"],
+  jsx: ["tsx", "ts"],
+  mjs: ["mts"],
+  cjs: ["cts"],
+};
 
 /**
  * The source files the change adds, modifies or renames: each new path maps to itself, and a renamed file's old path to
@@ -72,16 +75,16 @@ function isRelativeSpecifier(specifier: string): boolean {
   return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
 }
 
-function extensionOf(path: string): string | null {
+function extensionOf(path: string): JsTsExtension | null {
   const basename = path.slice(path.lastIndexOf("/") + 1);
   const dot = basename.lastIndexOf(".");
   if (dot <= 0) return null;
   const extension = basename.slice(dot + 1);
-  return (EXTENSIONS as readonly string[]).includes(extension) ? extension : null;
+  return isJsTsExtension(extension) ? extension : null;
 }
 
 /**
- * The files a relative specifier may name, in order: the path, its TypeScript twin, or the path with each extension or
+ * The files a relative specifier may name, in order: the path, its TypeScript twins, or the path with each extension or
  * `/index`. A directory (`directory`, or the repository root, the empty path) names only its `index` with each extension.
  */
 function jsCandidates(path: string, directory: boolean): string[] {
@@ -89,8 +92,7 @@ function jsCandidates(path: string, directory: boolean): string[] {
   const extension = extensionOf(path);
   const candidates = [path];
   if (extension !== null) {
-    const twin = TS_TWIN[extension];
-    if (twin !== undefined) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
+    for (const twin of TS_TWINS[extension] ?? []) candidates.push(`${path.slice(0, -extension.length)}${twin}`);
     return candidates;
   }
   for (const ext of EXTENSIONS) candidates.push(`${path}.${ext}`);
@@ -114,8 +116,8 @@ export function resolveRepoPath(
 /**
  * A relative JavaScript or TypeScript module specifier (exactly `.` or `..`, or one starting `./` or `../`), joined to
  * the directory of `fromPath`, resolved to the first candidate `lookup` knows: the path itself, then, for a path with a
- * JavaScript extension, its TypeScript twin (`./a.js` names `a.ts`); for a path with no JS/TS extension, the path with
- * each extension (TypeScript first), then `/index` with each. A specifier whose last segment is `.`, `..` or empty
+ * JavaScript extension, its TypeScript twins (`./a.js` names `a.ts`, else `a.tsx`; `TS_TWINS`); for a path with no JS/TS
+ * extension, the path with each extension (TypeScript first), then `/index` with each. A specifier whose last segment is `.`, `..` or empty
  * (`'.'`, `'..'`, `'../'`) names a directory, as Node and TypeScript resolve it, and so does the repository root: only
  * its `index` with each extension (`'.'` in `src/a/x.test.ts` names `src/a/index.ts`; CORE-470). `lookup` maps a
  * candidate to the path to return (or undefined). Bare and alias specifiers, and a specifier that climbs out of the

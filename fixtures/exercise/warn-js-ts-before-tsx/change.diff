@@ -1,0 +1,21 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+new file mode 100644
+index 0000000..e6bfdff
+--- /dev/null
++++ b/src/cart.test.ts
+@@ -0,0 +1,8 @@
++import { describe, expect, it } from "vitest";
++import { total } from "./cart.js";
++
++describe("cart", () => {
++  it("adds the prices", () => {
++    expect(total([2, 3])).toBe(5);
++  });
++});
+diff --git a/src/cart.tsx b/src/cart.tsx
+index 5f4f498..05cddcb 100644
+--- a/src/cart.tsx
++++ b/src/cart.tsx
+@@ -1 +1 @@
+-export const Cart = ({ total }: { total: number }) => <p>{total}</p>;
++export const Cart = ({ total }: { total: number }) => <p>Total: {total}</p>;
