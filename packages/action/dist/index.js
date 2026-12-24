@@ -33540,6 +33540,7 @@ function sameTestRun(removed, added, context3) {
   if (from === null) return false;
   const to = canonicalOf(added, context3);
   if (to === null) return false;
+  if (context3.refusesRun?.(from) || context3.refusesRun?.(to)) return false;
   if (from.family !== to.family) return false;
   if (from.args.length !== to.args.length || from.args.some((arg, index) => arg !== to.args[index])) return false;
   if (!carriesReportFlags(to.flags, from.flags)) return false;
@@ -33571,22 +33572,20 @@ function changedPaths(diff) {
   return { tree, segments };
 }
 function isChanged(path, changed) {
-  if (path.startsWith("/")) return true;
-  const segments = [];
+  if (/^(?:\/|[A-Za-z]:(?!:))/.test(path)) return true;
+  const nodes = [changed.tree];
   for (const segment of path.split("::")[0].toLowerCase().split("/")) {
     if (segment === "" || segment === ".") continue;
-    if (segment !== "..") segments.push(segment);
-    else if (segments.pop() === void 0) return true;
+    if (segment === "..") {
+      nodes.pop();
+      if (nodes.length === 0) return true;
+      continue;
+    }
+    const next = nodes[nodes.length - 1]?.children.get(segment);
+    if (next?.entry) return true;
+    nodes.push(next);
   }
-  if (segments.length === 0) return false;
-  let node = changed.tree;
-  for (const segment of segments) {
-    const next = node.children.get(segment);
-    if (next === void 0) return false;
-    if (next.entry) return true;
-    node = next;
-  }
-  return true;
+  return nodes.length > 1 && nodes[nodes.length - 1] !== void 0;
 }
 function isChangedModule(module, changed) {
   const name = module.toLowerCase().split(".").pop().trim();
@@ -56484,12 +56483,24 @@ function commandsOf2(text2) {
   return text2.split("\n").flatMap((line) => chainParts(stripCommentWhole(line))).map((part) => part.trim().split(/\s+/).join(" ")).filter((part) => part !== "");
 }
 var actionOf = (value) => `uses:${scalarText(value).split("@")[0].trim().toLowerCase()}`;
-function workOf(step) {
+function readingsOf(step) {
   const uses = step.keys.get("uses");
   const run2 = step.keys.get("run");
   const lines = step.runLine !== null && run2 !== void 0 ? [scalarText(run2.value)] : step.runLines.map((l) => l.text);
-  if (step.runBlock && run2?.value.startsWith(">")) lines.push(lines.map((line) => line.trim()).join(" "));
-  return [...lines.flatMap(commandsOf2), ...uses === void 0 ? [] : [actionOf(uses.value)]];
+  const action = uses === void 0 ? [] : [actionOf(uses.value)];
+  const byLine2 = [...lines.flatMap(commandsOf2), ...action];
+  if (!step.runBlock || !run2?.value.startsWith(">")) return [byLine2, byLine2, byLine2];
+  const joined2 = commandsOf2(lines.map((line) => line.trim()).join(" "));
+  return [[...byLine2, ...joined2], byLine2, [...joined2, ...action]];
+}
+function addLost(before, after, lost) {
+  const kept = /* @__PURE__ */ new Map();
+  for (const work of after) kept.set(work, (kept.get(work) ?? 0) + 1);
+  for (const work of before) {
+    const left = kept.get(work) ?? 0;
+    if (left === 0) lost.add(work);
+    else kept.set(work, left - 1);
+  }
 }
 function lostWork(parsed, unparsed) {
   const lost = /* @__PURE__ */ new Set();
@@ -56497,13 +56508,8 @@ function lostWork(parsed, unparsed) {
     for (const job of base?.jobs.values() ?? []) {
       for (const step of job.steps) {
         const partner = pairing?.headStepOf.get(step);
-        const kept = /* @__PURE__ */ new Map();
-        for (const work of partner === void 0 ? [] : workOf(partner)) kept.set(work, (kept.get(work) ?? 0) + 1);
-        for (const work of workOf(step)) {
-          const left = kept.get(work) ?? 0;
-          if (left === 0) lost.add(work);
-          else kept.set(work, left - 1);
-        }
+        const after = partner === void 0 ? [] : readingsOf(partner);
+        for (const [index, before] of readingsOf(step).entries()) addLost(before, after[index] ?? [], lost);
       }
     }
   }
@@ -56512,9 +56518,11 @@ function lostWork(parsed, unparsed) {
     if (file.textTruncated === true || file.textLineCut === true) return null;
     for (const hunk of file.hunks) {
       for (const { text: text2 } of hunk.removed) {
+        if (stripCommentWhole(text2) === "") continue;
         const kv = keyValueWhole(text2);
-        if (kv?.key === "uses") lost.add(actionOf(kv.value));
-        else for (const work of commandsOf2(kv?.key === "run" ? scalarText(kv.value) : text2)) lost.add(work);
+        if (kv === null || kv.key === "run" || kv.key.includes("\\")) return null;
+        if (kv.key === "uses") lost.add(actionOf(kv.value));
+        else for (const work of commandsOf2(text2)) lost.add(work);
       }
     }
   }
@@ -56522,7 +56530,7 @@ function lostWork(parsed, unparsed) {
 }
 function tookNothingOver(steps, lost) {
   if (lost === null || steps.some((step) => step.test || step.pharnGate)) return false;
-  return !steps.some((step) => workOf(step).some((work) => lost.has(work)));
+  return !steps.some((step) => readingsOf(step)[0]?.some((work) => lost.has(work)));
 }
 function isNewJob(workflow, job, lost) {
   const { base, pairing } = workflow;
@@ -56880,7 +56888,11 @@ function judgeParsed(workflow, pool, mode, context3) {
     if (isBlock && !(context3.blockLeftAlone() && alone())) return false;
     const held = {
       ...context3,
-      ...isBlock ? { scripts: context3.blockScripts } : {},
+      ...isBlock ? {
+        scripts: context3.blockScripts,
+        // `npm test` may hide the pytest command, so what it resolves to is asked too.
+        refusesRun: ({ family, args }) => family === "pytest" && context3.namesChangedPath([family, ...args].join(" "))
+      } : {},
       // The move to uv is asked about over the whole change too, so marking its project files vendored skips no check.
       ...isBlock || isPoetryToUvPytest(from.text, to.text) ? { pythonTouched: context3.pythonTouchedAnywhere } : {},
       poetryToUv: () => alone() && context3.poetryToUv()
