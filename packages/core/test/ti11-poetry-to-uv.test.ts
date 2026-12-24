@@ -792,6 +792,13 @@ describe("TI11: a pytest argument that names a path the change touches keeps the
     ["tests", "tests/test_cart.py"],
     ["tests/test_cart.py::test_total", "tests/test_cart.py"],
     ["-c ci/current/p.cfg", "ci/current"],
+    // A changed link on the way decides what `..` leaves, so it is met before the path is shortened.
+    ["@ci/current/../args", "ci/current"],
+    ["-c ci/current/../../p.cfg", "ci/current"],
+    // A drive path of a Windows runner cannot be compared with the repository's paths.
+    ["-c C:/work/demo/ci/p.cfg", "ci/p.cfg"],
+    ["-cd:ci/p.cfg", "ci/p.cfg"],
+    ["--rootdir=C:/work/demo/ci", "ci/p.cfg"],
     ["-c ../p.cfg", "ci/other"],
     ["-c /home/runner/work/demo/demo/ci/p.cfg", "ci/other"],
   ];
@@ -799,6 +806,8 @@ describe("TI11: a pytest argument that names a path the change touches keeps the
   const FREE: readonly [string, string][] = [
     ["-c ci/p.cfg", "ci/other"],
     ["@ci/args", "ci/other"],
+    ["@ci/current/../args", "ci/other"],
+    ["@ci/current/../args", "ci/current/deep/file"],
     ["-p no:cacheprovider", "ci/cacheprovider.py"],
     ["-p ci.plugin", "ci/plugins.py"],
     [".", "ci/p.cfg"],
@@ -829,6 +838,28 @@ describe("TI11: a pytest argument that names a path the change touches keeps the
       for (const { name, blocks } of cases(argument, path)) expect(blocks, `${name}: ${argument}`).toBe(0);
     }
   });
+});
+
+describe("TI11: a respelled block whose command is a package script is judged by the pytest it runs", () => {
+  const scripts = (body: Record<string, string>) => `${JSON.stringify({ scripts: body })}\n`;
+  const PAIRS: Record<string, [string, string]> = {
+    "a script to pytest": ["npm test", "pytest -c ci/p.cfg"],
+    "pytest to a script": ["pytest -c ci/p.cfg", "npm test"],
+    "a script to another one": ["npm test", "npm run suite"],
+  };
+  const manifest = scripts({ test: "pytest -c ci/p.cfg", suite: "npm run test" });
+
+  for (const [name, [from, to]] of Object.entries(PAIRS)) {
+    it(name, () => {
+      const tree = (command: string, config: string) =>
+        workflowWith(command).set("package.json", manifest).set("ci/p.cfg", config);
+      const base = tree(from, "a\n");
+      expect(ti11(run({ base, head: tree(to, "a\n") })), "nothing it reads changed").toEqual([]);
+      expect(ti11(run({ base, head: tree(to, "b\n") })), "its config changed").toHaveLength(1);
+      const conftest = tree(to, "a\n").set("tests/conftest.py", "x = 1\n");
+      expect(ti11(run({ base, head: conftest })), "a conftest.py changed").toHaveLength(1);
+    });
+  }
 });
 
 describe("TI11: a file the merge base marks linguist-vendored is still a changed file here", () => {

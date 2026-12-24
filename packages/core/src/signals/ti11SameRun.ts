@@ -93,6 +93,8 @@ export interface InPlaceContext {
   blockScripts(): ScriptTable | null;
   /** Whether an argument of a pytest command names a path of the whole change (`ti11Arguments.ts`). */
   namesChangedPath(command: string): boolean;
+  /** Whether a run the pair resolves to, through a script too, keeps the finding whatever the other side is. */
+  refusesRun?(run: CanonicalRun): boolean;
   /**
    * Whether this file's diff adds or removes a line whose key is `working-directory` (a step's, a job's or a workflow's
    * `defaults.run`): a respelled command may then run in another directory, so no pair of the file is the same run.
@@ -318,6 +320,7 @@ export function sameTestRun(removed: string, added: string, context: InPlaceCont
   if (from === null) return false;
   const to = canonicalOf(added, context);
   if (to === null) return false;
+  if (context.refusesRun?.(from) || context.refusesRun?.(to)) return false;
   if (from.family !== to.family) return false;
   if (from.args.length !== to.args.length || from.args.some((arg, index) => arg !== to.args[index])) return false;
   if (!carriesReportFlags(to.flags, from.flags)) return false;

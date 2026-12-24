@@ -387,7 +387,14 @@ export function judgeParsed(
     if (isBlock && !(context.blockLeftAlone() && alone())) return false;
     const held: InPlaceContext = {
       ...context,
-      ...(isBlock ? { scripts: context.blockScripts } : {}),
+      ...(isBlock
+        ? {
+            scripts: context.blockScripts,
+            // `npm test` may hide the pytest command, so what it resolves to is asked too.
+            refusesRun: ({ family, args }) =>
+              family === "pytest" && context.namesChangedPath([family, ...args].join(" ")),
+          }
+        : {}),
       // The move to uv is asked about over the whole change too, so marking its project files vendored skips no check.
       ...(isBlock || isPoetryToUvPytest(from.text, to.text) ? { pythonTouched: context.pythonTouchedAnywhere } : {}),
       poetryToUv: () => alone() && context.poetryToUv(),

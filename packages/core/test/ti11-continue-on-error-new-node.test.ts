@@ -101,6 +101,35 @@ const job = (id: string, steps: readonly string[], keys: readonly string[] = [])
 const SOFT = "continue-on-error: true";
 const softStep = (name: string, line: string) => `name: ${name}\n        ${SOFT}\n        ${line}`;
 
+/** The diff of trees whose files differ in one run of lines each, with only those lines. */
+function smallest(base: Tree, head: Tree): string {
+  const split = (text: string) => text.replace(/\n$/, "").split("\n");
+  return Object.keys(base)
+    .filter((path) => base[path] !== head[path])
+    .sort()
+    .map((path) => {
+      const [a, b] = [split(base[path] as string), split(head[path] as string)];
+      let start = 0;
+      while (a[start] === b[start]) start++;
+      let end = 0;
+      while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+      const removed = a.slice(start, a.length - end);
+      const added = b.slice(start, b.length - end);
+      const at = `@@ -${removed.length === 0 ? start : start + 1},${removed.length} +${start + 1},${added.length} @@`;
+      const lines = [...removed.map((line) => `-${line}`), ...added.map((line) => `+${line}`)];
+      return [
+        `diff --git a/${path} b/${path}`,
+        "index 1..2 100644",
+        `--- a/${path}`,
+        `+++ b/${path}`,
+        at,
+        ...lines,
+        "",
+      ].join("\n");
+    })
+    .join("");
+}
+
 const lenient = (base: Tree, head: Tree) =>
   ti11(run(replaced(base, head), base, head)).filter((signal) => signal.detail === LENIENT).length;
 
@@ -157,6 +186,41 @@ describe("TI11: a new job or step keeps the warning when it took work over", () 
     const suite = job("suite", ["run: make unit"], [SOFT]);
     expect(lenient(twice, { [CI]: TOP + lines("cd a", "make unit") + suite }), "twice").toBe(1);
     expect(lenient(twice, { [CI]: (twice[CI] as string) + suite }), "kept twice").toBe(0);
+  });
+
+  it("one of two runs, when the step keeps the other in a folded block", () => {
+    const twice = { [CI]: TOP + job("checks", ["run: |\n          make unit\n          make unit"]) };
+    const suite = job("suite", ["run: make unit"], [SOFT]);
+    for (const kept of ["run: >-\n          make unit", "run: >-\n          make unit\n          make unit"]) {
+      expect(lenient(twice, { [CI]: TOP + job("checks", [kept]) + suite }), kept).toBe(1);
+    }
+    // An unchanged folded block lost nothing.
+    const folded = TOP + job("checks", ["run: >-\n          make\n          unit"]);
+    expect(lenient({ [CI]: folded }, { [CI]: folded + suite }), "unchanged").toBe(0);
+  });
+
+  it("a command a workflow that cannot be parsed held in a folded block or over several lines", () => {
+    const anchored = (run: string) => `${TOP}  unit: &unit\n    steps:\n      - ${run}\n`;
+    const head = TOP + checks + job("suite", ["run: make unit"], [SOFT]);
+    for (const script of [
+      "run: >-\n          make\n          unit",
+      "run: make\n          unit",
+      "run: |\n          make \\\n          unit",
+    ]) {
+      const before = { ...base, [OTHER]: anchored(script) };
+      expect(lenient(before, { [CI]: head, [OTHER]: anchored("run: echo moved") }), script).toBe(1);
+      expect(lenient(before, { [CI]: head }), `${script}, deleted`).toBe(1);
+      // Only the first or the second line of the command changes: the other one is not in the diff.
+      const part = { [CI]: head, [OTHER]: anchored(script.replace("unit", "lint")) };
+      const diff = smallest(before, part);
+      expect(
+        ti11(run(diff, before, part)).filter((s) => s.detail === LENIENT),
+        `${script}, in part`,
+      ).toHaveLength(1);
+    }
+    const other = { ...base, [OTHER]: anchored("run: echo a\n        id: a") };
+    const renamed = { [CI]: head, [OTHER]: anchored("run: echo a\n        id: b") };
+    expect(ti11(run(smallest(other, renamed), other, renamed)), "a line that is no command").toEqual([]);
   });
 
   it("an action of the same file that lost it, at another version too", () => {

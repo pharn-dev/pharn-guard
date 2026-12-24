@@ -265,7 +265,8 @@ close). The rest of this list says what each reading misses, and says which read
   another job. One key is not reported: `continue-on-error: true` on a new job (in a workflow that has a merge-base copy
   and lost no job, and not a call of a reusable workflow) or on a new step of a job that was there, when it took no work
   over. It took work over, and warns, when a step in it runs a test command, a local action or Pharn Guard, or
-  holds a command (a part of a `&&`/`;` chain) or an action (at any version) that a step of a changed workflow lost. So a
+  holds a command (a part of a `&&`/`;` chain) or an action (at any version) that a step of a changed workflow lost.
+  It warns, too, when the change removes a line of a script from a workflow whose copies are not read. So a
   test command TI11 does not know by name (`make test`) that a change both moves into such a step and rewords
   (`make tests`) gives no warning; `continue-on-error: ${{ true }}` and `make test || true` give none either. Nor does one
   that is moved word for word while its words stay behind in a line that never runs (a heredoc, a line after `exit 0`), or
@@ -422,7 +423,7 @@ close). The rest of this list says what each reading misses, and says which read
     `defaults:`). The text is compared as written, so a changed comment there blocks too, and so does a setting that was
     in the workflow before and stands beside the test command now (two step names or two job ids swapped). It also stays
     when an argument after `pytest` names a file the change touches, a directory that holds one or a path behind a changed symbolic link (`-c ci/p.cfg`,
-    `@ci/args`, `--rootdir=ci`, `--confcutdir=ci`, `-p ci.plugin`, `tests`), an absolute path or one outside the
+    `@ci/args`, `--rootdir=ci`, `--confcutdir=ci`, `-p ci.plugin`, `tests`), an absolute path (a Windows drive path too) or one outside the
     repository, and when a pytest command stands beside a changed `conftest.py`. For a block it stays, too, when the change adds or removes a `shell:` line or adds a `UV_` setting, a
     `PYTEST_ADDOPTS` or a `working-directory` anywhere in the workflow, or touches a path with a segment `pytest`. These
     are known false blocks on an honest change, such as a renamed step or a changed test beside `uv run pytest tests`.

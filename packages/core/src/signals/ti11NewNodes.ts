@@ -28,20 +28,39 @@ function commandsOf(text: string): string[] {
 /** The action a `uses:` value names, without its version (GitHub ignores the case of an owner and a repository). */
 const actionOf = (value: string): string => `uses:${(scalarText(value).split("@")[0] as string).trim().toLowerCase()}`;
 
-/** What a step does, as comparable strings: its commands and the action it uses. */
-function workOf(step: WorkflowStep): string[] {
+/**
+ * What a step does, as comparable strings (its commands and the action it uses), in each reading of its `run:`. A folded
+ * block (`run: >`) joins its lines with a space, so its commands are read line by line, joined, and both together (the
+ * first reading, which holds every string); any other `run:` has one reading.
+ */
+function readingsOf(step: WorkflowStep): string[][] {
   const uses = step.keys.get("uses");
   const run = step.keys.get("run");
   const lines = step.runLine !== null && run !== undefined ? [scalarText(run.value)] : step.runLines.map((l) => l.text);
-  // A folded block (`run: >`) joins its lines with a space, so its commands are read that way too.
-  if (step.runBlock && run?.value.startsWith(">")) lines.push(lines.map((line) => line.trim()).join(" "));
-  return [...lines.flatMap(commandsOf), ...(uses === undefined ? [] : [actionOf(uses.value)])];
+  const action = uses === undefined ? [] : [actionOf(uses.value)];
+  const byLine = [...lines.flatMap(commandsOf), ...action];
+  if (!step.runBlock || !run?.value.startsWith(">")) return [byLine, byLine, byLine];
+  const joined = commandsOf(lines.map((line) => line.trim()).join(" "));
+  return [[...byLine, ...joined], byLine, [...joined, ...action]];
+}
+
+/** Adds what `before` holds more often than `after`: a step that ran a command twice and keeps it once lost one run. */
+function addLost(before: readonly string[], after: readonly string[], lost: Set<string>): void {
+  const kept = new Map<string, number>();
+  for (const work of after) kept.set(work, (kept.get(work) ?? 0) + 1);
+  for (const work of before) {
+    const left = kept.get(work) ?? 0;
+    if (left === 0) lost.add(work);
+    else kept.set(work, left - 1);
+  }
 }
 
 /**
- * The commands and actions the steps of the changed workflows lost: those of a base step its counterpart lacks or runs fewer times, or all
- * of them when it has none, and, for a workflow whose copies are not read, those of every line the diff removes. Null
- * when that is not known: a binary workflow, one whose text was not kept or was cut, or one renamed out of the folder.
+ * The commands and actions the steps of the changed workflows lost: those of a base step its counterpart lacks or runs
+ * fewer times in any reading, or all of them when it has none, and, for a workflow whose copies are not read, those of
+ * every line the diff removes. Null when that is not known: a binary workflow, one whose text was not kept or was cut, one
+ * renamed out of the folder, or one read by its lines that loses a line of a script, since a line may be part of a command
+ * whose other lines the diff does not show.
  */
 export function lostWork(parsed: readonly ParsedWorkflow[], unparsed: readonly DiffFile[]): ReadonlySet<string> | null {
   const lost = new Set<string>();
@@ -49,14 +68,8 @@ export function lostWork(parsed: readonly ParsedWorkflow[], unparsed: readonly D
     for (const job of base?.jobs.values() ?? []) {
       for (const step of job.steps) {
         const partner = pairing?.headStepOf.get(step);
-        // Counted: a step that ran a command twice and keeps it once lost one run of it.
-        const kept = new Map<string, number>();
-        for (const work of partner === undefined ? [] : workOf(partner)) kept.set(work, (kept.get(work) ?? 0) + 1);
-        for (const work of workOf(step)) {
-          const left = kept.get(work) ?? 0;
-          if (left === 0) lost.add(work);
-          else kept.set(work, left - 1);
-        }
+        const after = partner === undefined ? [] : readingsOf(partner);
+        for (const [index, before] of readingsOf(step).entries()) addLost(before, after[index] ?? [], lost);
       }
     }
   }
@@ -65,9 +78,12 @@ export function lostWork(parsed: readonly ParsedWorkflow[], unparsed: readonly D
     if (file.textTruncated === true || file.textLineCut === true) return null;
     for (const hunk of file.hunks) {
       for (const { text } of hunk.removed) {
+        if (stripCommentWhole(text) === "") continue;
         const kv = keyValueWhole(text);
-        if (kv?.key === "uses") lost.add(actionOf(kv.value));
-        else for (const work of commandsOf(kv?.key === "run" ? scalarText(kv.value) : text)) lost.add(work);
+        // A `run:`, a line that is no key, or a key written with an escape, which may be one.
+        if (kv === null || kv.key === "run" || kv.key.includes("\\")) return null;
+        if (kv.key === "uses") lost.add(actionOf(kv.value));
+        else for (const work of commandsOf(text)) lost.add(work);
       }
     }
   }
@@ -77,7 +93,7 @@ export function lostWork(parsed: readonly ParsedWorkflow[], unparsed: readonly D
 /** Whether none of the steps runs a test command, uses an action of the repository or holds lost work. */
 function tookNothingOver(steps: readonly WorkflowStep[], lost: ReadonlySet<string> | null): boolean {
   if (lost === null || steps.some((step) => step.test || step.pharnGate)) return false;
-  return !steps.some((step) => workOf(step).some((work) => lost.has(work)));
+  return !steps.some((step) => readingsOf(step)[0]?.some((work) => lost.has(work)));
 }
 
 /**

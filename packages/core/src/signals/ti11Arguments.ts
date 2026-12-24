@@ -43,27 +43,27 @@ export function changedPaths(diff: readonly DiffFile[]): ChangedPaths {
 }
 
 /**
- * Whether a path of the command is a changed file, holds one or leads through one. The root itself (`.`) is what pytest reads with no path,
- * so it names nothing; a path outside the repository or an absolute one cannot be compared and counts as changed.
+ * Whether a path of the command is a changed file, holds one or leads through one. The root itself (`.`) is what pytest
+ * reads with no path, so it names nothing; a path outside the repository, an absolute one or one on a Windows drive
+ * (`C:/work/p.cfg`, `C:p.cfg`) cannot be compared and counts as changed.
  */
 function isChanged(path: string, changed: ChangedPaths): boolean {
-  if (path.startsWith("/")) return true;
-  const segments: string[] = [];
+  if (/^(?:\/|[A-Za-z]:(?!:))/.test(path)) return true;
+  /** The nodes from the root to where the path stands; undefined once it is on no changed path. */
+  const nodes: (PathTree | undefined)[] = [changed.tree];
   for (const segment of (path.split("::")[0] as string).toLowerCase().split("/")) {
     if (segment === "" || segment === ".") continue;
-    if (segment !== "..") segments.push(segment);
-    else if (segments.pop() === undefined) return true;
+    if (segment === "..") {
+      nodes.pop();
+      if (nodes.length === 0) return true;
+      continue;
+    }
+    const next = nodes[nodes.length - 1]?.children.get(segment);
+    // A changed entry on the way is a symbolic link or a submodule, so what lies behind it, or above it, changed.
+    if (next?.entry) return true;
+    nodes.push(next);
   }
-  if (segments.length === 0) return false;
-  let node = changed.tree;
-  for (const segment of segments) {
-    const next = node.children.get(segment);
-    if (next === undefined) return false;
-    // A changed entry on the way is a symbolic link or a submodule, so what lies behind it changed.
-    if (next.entry) return true;
-    node = next;
-  }
-  return true;
+  return nodes.length > 1 && nodes[nodes.length - 1] !== undefined;
 }
 
 /** Whether a plugin's module may be a changed file: its last name is a changed module or a directory of a changed path. */
