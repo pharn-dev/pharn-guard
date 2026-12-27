@@ -1,0 +1,13 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 4c17ec8..e3f95c5 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -4,0 +5,8 @@ class TestUser:
++    __test__ = False
++    try:
++        import not_installed
++
++        __test__ = True
++    except ImportError:
++        pass
++

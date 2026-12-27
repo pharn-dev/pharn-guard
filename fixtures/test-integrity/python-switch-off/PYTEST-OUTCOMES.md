@@ -29,7 +29,10 @@ which is why the index reports form 1 as a conditional skip and forms 6 and 7 at
 
 `block-module-test-empty-list`, `block-module-test-in-try` and `warn-module-test-imported` are form 9 in other spellings, and
 `block-class-init-assigned` and `block-class-init-empty-base` form 10: pytest reads the truth of `__test__` and whether the class has
-a constructor other than `object`'s, not how either was bound. In `warn-class-init-mixin` pytest does not collect the mixin itself, but
+a constructor other than `object`'s, not how either was bound. The same holds for
+`block-class-test-false-undone-in-try` (the import fails, so `__test__` stays false), `block-class-init-set-later` and
+`block-class-builtin-base` (`dict` has its own `__init__`). In `warn-class-base-test-false` and `block-del-in-uncollected-class`
+`__init_subclass__` turns the class back on, so pytest runs its tests. In `warn-class-init-mixin` and `warn-class-init-mixin-own-test` pytest does not collect the mixin itself, but
 runs its tests in the `unittest.TestCase` that inherits it.
 
 Forms 9 and 10 were written later, also without running pytest. `pass-class-init-with-base`,

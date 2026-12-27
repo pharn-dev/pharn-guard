@@ -1,0 +1,17 @@
+from user import full_name
+
+
+class TestUser:
+    __test__ = False
+    try:
+        import not_installed
+
+        __test__ = True
+    except ImportError:
+        pass
+
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

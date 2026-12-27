@@ -106,7 +106,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - TI03 now reports `__test__ = False` at module level, which switches off a whole Python test file, and an `__init__` or `__new__` added
   to a test class with no base, which pytest then does not collect. Both passed before; the same `__test__` line in a class blocked.
   Other spellings count too: `__test__ = []`, a tuple, `:=`, `__init__ = …`, an `if` or `try` around the line, or a base class of the
-  same file. One whose value cannot be read is a warning.
+  same file. One whose value cannot be read, or where the tests may still run in another class, is a warning.
 - TI09 now reports pytest `addopts` options that run no test, such as `--setup-plan`, `--fixtures` and `--version`, as it does
   `--collect-only`, and `--sw-reset`, which turns on `--sw`.
 - A small vitest, jest or playwright config whose `const` names stand for billions of values, or a very long pytest `addopts`, no

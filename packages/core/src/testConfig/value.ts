@@ -3,9 +3,10 @@ import { byCodeUnit, cutCodeUnits, isUnsafeCode } from "../text.js";
 /** Values nested deeper than this are read as opaque. */
 export const MAX_CONFIG_VALUE_DEPTH = 64;
 /**
- * The deepest syntax tree of a JS or TS config TI09 reads; a deeper one is refused as `too-deep`. The parser recurses,
- * and where its stack ends (from about 450 nodes) differs from run to run, so the bound sits well below that: the same
- * config gets the same answer every time.
+ * The deepest nesting of a JS or TS config TI09 reads; a deeper one is refused as `too-deep`. The parser recurses, and
+ * where its stack ends (from about 450 levels) differs from run to run, so the bound sits well below that: the same
+ * config gets the same answer every time. The parts of a `+` or of a chain of calls are one level: the parser reads them
+ * in a loop.
  */
 export const MAX_CONFIG_TREE_DEPTH = 200;
 

@@ -1,6 +1,7 @@
 import ts from "typescript5";
 import { parseTestFile } from "../testIndex/parse.js";
 import { scriptKindOf } from "../testIndex/scriptKind.js";
+import { MAX_TEST_INDEX_DEPTH } from "../testIndex/types.js";
 import {
   type ConfigEntry,
   type ConfigValue,
@@ -18,14 +19,26 @@ type ObjectValue = Extract<ConfigValue, { type: "object" }>;
 const WRAPPERS_STEP_LIMIT = 64;
 const DEFINE_CALLS: ReadonlySet<string> = new Set(["defineConfig", "defineProject", "defineWorkspace"]);
 
-/** Whether the syntax tree is deeper than the bound, found with an explicit stack so no recursion can overflow. */
+/** Whether `child` is the left side the parser reads in a loop: of a binary operator, or of a call or member chain. */
+function continuesChain(node: ts.Node, child: ts.Node): boolean {
+  if (ts.isBinaryExpression(node)) return node.left === child && node.operatorToken.kind !== ts.SyntaxKind.EqualsToken;
+  return (
+    (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+    node.expression === child
+  );
+}
+
+/**
+ * Whether the syntax tree nests deeper than the bound, or, its chains counted too, deeper than any test file may. Found
+ * with an explicit stack so no recursion can overflow.
+ */
 function tooDeep(sourceFile: ts.SourceFile): boolean {
-  const stack: Array<{ node: ts.Node; depth: number }> = [{ node: sourceFile, depth: 0 }];
+  const stack: Array<{ node: ts.Node; depth: number; nested: number }> = [{ node: sourceFile, depth: 0, nested: 0 }];
   while (stack.length > 0) {
-    const { node, depth } = stack.pop() as { node: ts.Node; depth: number };
-    if (depth > MAX_CONFIG_TREE_DEPTH) return true;
+    const { node, depth, nested } = stack.pop() as { node: ts.Node; depth: number; nested: number };
+    if (nested > MAX_CONFIG_TREE_DEPTH || depth > MAX_TEST_INDEX_DEPTH) return true;
     ts.forEachChild(node, (child) => {
-      stack.push({ node: child, depth: depth + 1 });
+      stack.push({ node: child, depth: depth + 1, nested: continuesChain(node, child) ? nested : nested + 1 });
     });
   }
   return false;

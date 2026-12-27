@@ -935,17 +935,23 @@ Both readings give one finding per line, the stronger one kept.
   test class body or at module level (which switches off every test of the file), an `__init__` or `__new__` in a test class
   with no base but `object` (pytest collects nothing from such a class), and an unguarded `raise unittest.SkipTest(…)` in a test body are an unconditional skip (the mode's
   level; a guarded raise is conditional). `__test__`, `__init__` and `__new__` count however they are bound: by an
-  assignment (a tuple and `:=` too), an import, a `def`, inside an `if`, `try`, `with`, loop or `match`, or by a base class
-  of the same file. The value is read when it is a literal (`[]`, `not True`, `bool()`) or a name bound to nothing else; one
+  assignment (a tuple and `:=` too), an import, a `def`, inside an `if`, `try`, `with`, loop or `match`, by a base class
+  of the same file, and for a constructor by `TestUser.__init__ = …` after the class or a builtin base (`dict`). The value is
+  read when it is a literal (`[]`, `not True`, `bool()`) or a name bound to such false values only; one
   that cannot be read (`from settings import RUN as __test__`), or a binding under a condition that cannot be, is a
-  conditional skip (`warn`). So is an `__init__` in a class that a `TestCase` class of the same file inherits, where the tests
-  still run; the same mixin inherited in another file is a false block. A module-level `pytest.importorskip(…)` or `pytest.skip(…,
+  conditional skip (`warn`). Only a plain statement of the same module or class body turns collection back on: `__test__ =
+  True` inside a `try`, a `with`, a loop or an `if` after `__test__ = False` does not, so the finding stays when that line
+  does run. The tests may still run, and the finding is a `warn`, when a `TestCase` class of the same file inherits a class
+  with an `__init__` and replaces none of its tests, and when the base that sets `__test__ = False` has an
+  `__init_subclass__`, a metaclass or a decorator. A mixin with an `__init__` that only another file inherits is a false
+  block. A module-level `pytest.importorskip(…)` or `pytest.skip(…,
   allow_module_level=True)` is one `warn` finding at its line in every mode, because honest uses are common. A skip
   the test already had at the merge base gives nothing. The finding is placed at the added line that brings the form
   in: the `del`, `__test__` or later `def` line, the raise line, the module skip's line, else the test's `def` line.
   Still missed: an `__init__` or `__new__` in a test class with a base from another file (which may be a `unittest.TestCase`,
   collected all the same; `abc.ABC`, `typing.Generic` and `typing.Protocol` are known not to be), or made by a decorator such as
-  `@dataclass`; a `__test__` set through a call (`globals()["__test__"] = False`, `setattr(…)`) or in another file; a `def` under `while`, `try`, `with` or `match` (only `if` is read); a `del test_x` or `test_x.__test__` assignment
+  `@dataclass` or a metaclass; a `__test__` set through a call (`globals()["__test__"] = False`, `setattr(…)`), a `global` in a
+  function or class, or in another file; a `def` under `while`, `try`, `with` or `match` (only `if` is read); a `del test_x` or `test_x.__test__` assignment
   inside an `if`, a function or any block of statements other than the one holding the `def`; a test rebound by an
   assignment (`test_x = None`) or an import; a parametrize table that is a name, a call or a comprehension that turns
   out empty (only the `[]` and `()` literals are read); `pytest.importorskip` inside a test body or inside a function;
@@ -1638,7 +1644,7 @@ the text and never runs or imports it.
   mocha). Glob comparison covers one level of `{a,b}` braces (at most 64 alternatives) and the glob subset of
   `exclude`; a regex list is compared by equality only, so a regex rewritten to match the same files is a widening.
 - **Caps.** At most 20 findings per file; a config of more than 524288 characters, JSON nested deeper than 1000, or a JS or TS
-  syntax tree deeper than 200, is
+  config nested deeper than 200 (a long `+` or chain of calls is one level, up to 1000 parts), is
   not read (`too-large`, `too-deep`) and is named in `TEST_INTEGRITY_INDEX_UNAVAILABLE`. So is a JS or TS config that reads as
   more than 2097152 characters once its `const` names are followed, each counted as often as it is used (`too-large`). When such a head (or any
   head that cannot be read or was dropped) follows a base whose settings were read, it also gives one `(config)`

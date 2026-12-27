@@ -130,6 +130,10 @@ describe("a deep or commented JS config", () => {
   it("is refused well before the parser's stack ends, so every run gives the same answer", () => {
     const nest = (depth: number) => `export default { x: ${"[".repeat(depth)}${"]".repeat(depth)} };\n`;
     expect(readJs("vitest.config.ts", nest(150)).ok).toBe(true);
+    const read = (value: string) => readJs("vitest.config.ts", `export default { x: ${value}, test: {} };\n`).ok;
+    expect(read(Array(500).fill('"a"').join(" + ")), "a long + is one level").toBe(true);
+    expect(read(`z${".a()".repeat(200)}`), "a chain of calls is one level").toBe(true);
+    expect(read(Array(2_000).fill('"a"').join(" + ")), "past the bound of every test file").toBe(false);
     for (const depth of [250, 600, 5_000]) {
       expect(readJs("vitest.config.ts", nest(depth))).toEqual({ ok: false, reason: "too-deep" });
     }

@@ -163,6 +163,18 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
     ["`__test__ = False` at module level", "block-module-test-false", "__test__ = False"],
     ["an `__init__` in a test class with no base", "block-class-init", "def __init__(self):"],
     ["a `__new__` in a test class based on object", "block-class-new", "def __new__(cls):"],
+    [
+      "`__test__ = False` that only a `try` undoes, which may stop before it",
+      "block-class-test-false-undone-in-try",
+      "__test__ = False",
+    ],
+    ["a builtin base, which has a constructor", "block-class-builtin-base", "class TestUser(dict):"],
+    ["an `__init__` set after the class", "block-class-init-set-later", "TestUser.__init__ = lambda"],
+    [
+      "a `del` in a class whose base is off, which hides nothing",
+      "block-del-in-uncollected-class",
+      "del test_full_name",
+    ],
     ["`__test__` set to an empty list", "block-module-test-empty-list", "__test__ = []"],
     ["`__test__` turned off in a `try` whose handler turns it on", "block-module-test-in-try", "__test__ = not True"],
     ["an `__init__` bound by an assignment", "block-class-init-assigned", "__init__ = lambda self: None"],
@@ -183,6 +195,12 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
 
   it.each([
     ["an imported name bound to `__test__`", "warn-module-test-imported", "from settings import RUN as __test__"],
+    ["a base with `__test__ = False` that may set it for its classes", "warn-class-base-test-false", "class TestUser("],
+    [
+      "an `__init__` in a mixin of a TestCase with a test of its own",
+      "warn-class-init-mixin-own-test",
+      "def __init__(",
+    ],
     ["an `__init__` in a mixin a TestCase of the file inherits", "warn-class-init-mixin", "def __init__(self, *args"],
   ])(
     "%s gives one warn TI03 at its line, in mode block: the tests may still run",
