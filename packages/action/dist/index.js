@@ -58094,7 +58094,7 @@ function detectTI11(diff, mode, sources, repoFiles, wholeDiff) {
   }
   for (const workflow of parsed) {
     if (!excusing.has(workflow.file.path)) continue;
-    for (const key of netAddedRuns(workflow)) keptKeys.add(key);
+    for (const key of netAddedWords(workflow)) keptKeys.add(key);
   }
   const binaries = diff.filter(
     (file) => (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath)) && file.binary === true

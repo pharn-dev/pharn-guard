@@ -172,6 +172,25 @@ describe("TI11: the second review's cases", () => {
     expect(levels(at("npm ci", "npm test"), at("npm ci", ...lines, "npm test"))).toEqual([]);
   });
 
+  it.each([
+    ["a heredoc", script("bash <<EOF", "npm test", "EOF"), []],
+    ["a removed step", "run: echo done", ["block"]],
+  ])("a step in a workflow the reader refuses moved to a readable one: %s", (_name, now, expected) => {
+    const DB = ".github/workflows/db.yml";
+    const step = script("bash <<EOF", "npm test", "EOF");
+    const anchored = (...steps: string[]) => workflow(job("test", steps, ["env: &e", "  A: 1"]));
+    const [from, to] = [
+      modifiedFile(CI, anchored("run: npm ci", step), anchored("run: npm ci")),
+      modifiedFile(DB, workflow(job("db", ["run: npm ci"])), workflow(job("db", ["run: npm ci", now]))),
+    ];
+    const report = checkTree({
+      diff: from.diff + to.diff,
+      base: [...from.base, ...to.base],
+      head: [...from.head, ...to.head],
+    });
+    expect(signalsOf(report, "TI11").map((signal) => signal.split(" ")[0])).toEqual(expected);
+  });
+
   it("coverage switched on for a command in a heredoc gives nothing, as on a line of its own", () => {
     const at = (command: string) => workflow(job("test", [script("docker exec -i web bash <<EOF", command, "EOF")]));
     expect(levels(at("pytest"), at("pytest --cov=src"))).toEqual([]);

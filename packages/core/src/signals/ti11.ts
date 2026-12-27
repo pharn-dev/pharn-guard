@@ -253,7 +253,8 @@ export function detectTI11(
   // re-pairs them but adds none, so it keeps no removed step elsewhere.
   for (const workflow of parsed) {
     if (!excusing.has(workflow.file.path)) continue;
-    for (const key of netAddedRuns(workflow)) keptKeys.add(key);
+    // The line reading knows words, not runs, so words answer it.
+    for (const key of netAddedWords(workflow)) keptKeys.add(key);
   }
   const binaries = diff.filter(
     (file) => (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath)) && file.binary === true,
