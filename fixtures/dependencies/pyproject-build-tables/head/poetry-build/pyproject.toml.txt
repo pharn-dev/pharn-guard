@@ -1,0 +1,9 @@
+[tool.poetry]
+name = "app"
+version = "1.0.0"
+
+[tool.poetry.dependencies]
+python = "^3.12"
+
+[tool.poetry.build-constraints]
+requests = { evil = { git = "https://github.com/example/evil" }, wheel = "<1" }

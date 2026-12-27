@@ -2,6 +2,13 @@ import { byCodeUnit, cutCodeUnits, isUnsafeCode } from "../text.js";
 
 /** Values nested deeper than this are read as opaque. */
 export const MAX_CONFIG_VALUE_DEPTH = 64;
+/**
+ * The deepest syntax tree of a JS or TS config TI09 reads; a deeper one is refused as `too-deep`. The parser recurses,
+ * and where its stack ends (from about 450 nodes) differs from run to run, so the bound sits well below that: the same
+ * config gets the same answer every time.
+ */
+export const MAX_CONFIG_TREE_DEPTH = 200;
+
 /** The longest config text (in UTF-16 code units) TI09 reads; longer text is refused as `too-large`. */
 export const MAX_CONFIG_CHARS = 524_288;
 /**

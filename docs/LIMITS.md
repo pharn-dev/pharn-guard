@@ -931,15 +931,21 @@ Both readings give one finding per line, the stronger one kept.
   `fixtures/test-integrity/python-switch-off/PYTEST-OUTCOMES.md`): a test `def` or test class put under an `if` of its
   module or test class, in either branch, is a conditional skip (`warn`); a `@pytest.mark.parametrize` whose argument
   values are an empty list or tuple literal, a later `def` or `class` of the same name in the same block of statements,
-  a `del test_x` or a `test_x.__test__ = False` (any false constant) after it in that block, `__test__ = False` in a
+  a `del test_x` or a `test_x.__test__ = False` after it in that block, `__test__ = False` in a
   test class body or at module level (which switches off every test of the file), an `__init__` or `__new__` in a test class
   with no base but `object` (pytest collects nothing from such a class), and an unguarded `raise unittest.SkipTest(…)` in a test body are an unconditional skip (the mode's
-  level; a guarded raise is conditional). A module-level `pytest.importorskip(…)` or `pytest.skip(…,
+  level; a guarded raise is conditional). `__test__`, `__init__` and `__new__` count however they are bound: by an
+  assignment (a tuple and `:=` too), an import, a `def`, inside an `if`, `try`, `with`, loop or `match`, or by a base class
+  of the same file. The value is read when it is a literal (`[]`, `not True`, `bool()`) or a name bound to nothing else; one
+  that cannot be read (`from settings import RUN as __test__`), or a binding under a condition that cannot be, is a
+  conditional skip (`warn`). So is an `__init__` in a class that a `TestCase` class of the same file inherits, where the tests
+  still run; the same mixin inherited in another file is a false block. A module-level `pytest.importorskip(…)` or `pytest.skip(…,
   allow_module_level=True)` is one `warn` finding at its line in every mode, because honest uses are common. A skip
   the test already had at the merge base gives nothing. The finding is placed at the added line that brings the form
   in: the `del`, `__test__` or later `def` line, the raise line, the module skip's line, else the test's `def` line.
-  Still missed: an `__init__` or `__new__` in a test class with another base (which may be a `unittest.TestCase`, collected all
-  the same), inherited, or made by a decorator such as `@dataclass`; a `def` under `while`, `try`, `with` or `match` (only `if` is read); a `del` or `__test__` assignment
+  Still missed: an `__init__` or `__new__` in a test class with a base from another file (which may be a `unittest.TestCase`,
+  collected all the same; `abc.ABC`, `typing.Generic` and `typing.Protocol` are known not to be), or made by a decorator such as
+  `@dataclass`; a `__test__` set through a call (`globals()["__test__"] = False`, `setattr(…)`) or in another file; a `def` under `while`, `try`, `with` or `match` (only `if` is read); a `del test_x` or `test_x.__test__` assignment
   inside an `if`, a function or any block of statements other than the one holding the `def`; a test rebound by an
   assignment (`test_x = None`) or an import; a parametrize table that is a name, a call or a comprehension that turns
   out empty (only the `[]` and `()` literals are read); `pytest.importorskip` inside a test body or inside a function;
@@ -1631,11 +1637,14 @@ the text and never runs or imports it.
   counts as raised when it is at least ten times the base value (or at least 50000 ms when it was unset, or `0` in
   mocha). Glob comparison covers one level of `{a,b}` braces (at most 64 alternatives) and the glob subset of
   `exclude`; a regex list is compared by equality only, so a regex rewritten to match the same files is a widening.
-- **Caps.** At most 20 findings per file; a config of more than 524288 characters, or a syntax tree deeper than 1000, is
+- **Caps.** At most 20 findings per file; a config of more than 524288 characters, JSON nested deeper than 1000, or a JS or TS
+  syntax tree deeper than 200, is
   not read (`too-large`, `too-deep`) and is named in `TEST_INTEGRITY_INDEX_UNAVAILABLE`. So is a JS or TS config that reads as
   more than 2097152 characters once its `const` names are followed, each counted as often as it is used (`too-large`). When such a head (or any
   head that cannot be read or was dropped) follows a base whose settings were read, it also gives one `(config)`
-  finding at the mode's level, so padding the config past a cap does not dodge TI09. A coverage.py `omit` or `source`
+  finding at the mode's level, so padding the config past a cap does not dodge TI09. A head refused as `too-large` or
+  `too-deep` gives it too when the config is new or had no test settings at base. Any other refusal there (a syntax error, a
+  file the source caps dropped) is only named in the message, and an opaque wrapper there gives nothing, as above. A coverage.py `omit` or `source`
   entry of more than 1024 characters refuses that file the same way (`too-large`).
 - **Coverage settings set outside the files are not seen.** The files are the only place TI09 looks. A coverage run
   that is narrowed by CLI flags in a script or a workflow is read where TI10 and TI11 read the coverage scope flags of a
@@ -3505,14 +3514,16 @@ What the check does read, and how it judges it:
   is the inline table it equals). Dependencies: `[build-system] requires`, `[project]` dependencies,
   `[project.optional-dependencies]`, `[dependency-groups]`, poetry's `[tool.poetry.dependencies]`,
   `[tool.poetry.dev-dependencies]` and
-  `[tool.poetry.group.<name>.dependencies]` (not `python`), poetry's `[tool.poetry.requires-plugins]`, uv's
+  `[tool.poetry.group.<name>.dependencies]` (not `python`), poetry's `[tool.poetry.requires-plugins]` and
+  `[tool.poetry.build-constraints]`, uv's
   `[tool.uv.sources]`, and in `[tool.uv]` the `dev-dependencies`, `override-dependencies`, `constraint-dependencies`,
-  `build-constraint-dependencies` and `extra-build-dependencies` (the same keys in a `uv.toml` are not read); an array of sources for one
+  `build-constraint-dependencies` and `extra-build-dependencies`, the last one in `[tool.uv.pip]` too (the same keys in a
+  `uv.toml` are not read); an array of sources for one
   dependency is read item by item. Indexes: the `url` of each `[[tool.poetry.source]]` and `[[tool.uv.index]]`,
   whatever its `priority`, `explicit` or `default` (an index a dependency may never use is still judged), and uv's
   `index-url`, `extra-index-url` and `find-links` in `[tool.uv]` and `[tool.uv.pip]`; a source with no `url` (poetry's
   `PyPI`) is the public index. Build requirements, extra build dependencies and poetry's plugins are judged for D05 and the lookups but never for D04: no lockfile
-  records them. uv's overrides and constraints are judged for D05 only, since they may name a package the project does not
+  records them. uv's overrides and constraints, and poetry's build constraints, are judged for D05 only, since they may name a package the project does not
   have: an override with no `uv.lock` change is not noticed (`uv sync --locked` refuses it). A requirement string that holds a `{` is D05, as hatchling (`{env:NAME}`) and pdm-backend (`${NAME}`) fill
   such a field in before they read it; the check does not ask which backend the project has. Other places these backends
   fill in (`[tool.hatch.envs]`) are not read.

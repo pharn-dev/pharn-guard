@@ -184,6 +184,8 @@ const LONG_FLAGS: ReadonlyMap<string, string> = new Map([
   ["--stepwise", "--sw"],
   ["--sw-skip", "--sw"],
   ["--stepwise-skip", "--sw"],
+  ["--sw-reset", "--sw"],
+  ["--stepwise-reset", "--sw"],
 ]);
 /** The short flags that narrow the run without a value, as the spelling each one is counted under. */
 const SHORT_FLAGS: ReadonlyMap<string, string> = new Map([

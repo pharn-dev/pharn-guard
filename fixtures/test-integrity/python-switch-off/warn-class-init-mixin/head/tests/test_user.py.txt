@@ -1,0 +1,18 @@
+from unittest import TestCase
+
+from user import full_name
+
+
+class TestMixin:
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "
+
+
+class TestReal(TestMixin, TestCase):
+    pass

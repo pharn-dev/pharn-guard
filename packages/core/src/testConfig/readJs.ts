@@ -1,13 +1,13 @@
 import ts from "typescript5";
 import { parseTestFile } from "../testIndex/parse.js";
 import { scriptKindOf } from "../testIndex/scriptKind.js";
-import { MAX_TEST_INDEX_DEPTH } from "../testIndex/types.js";
 import {
   type ConfigEntry,
   type ConfigValue,
   MAX_CONFIG_CHARS,
   MAX_CONFIG_EXPANDED_CHARS,
   MAX_CONFIG_IDENT_HOPS,
+  MAX_CONFIG_TREE_DEPTH,
   MAX_CONFIG_VALUE_DEPTH,
   normalizeOpaque,
   type ReadResult,
@@ -23,7 +23,7 @@ function tooDeep(sourceFile: ts.SourceFile): boolean {
   const stack: Array<{ node: ts.Node; depth: number }> = [{ node: sourceFile, depth: 0 }];
   while (stack.length > 0) {
     const { node, depth } = stack.pop() as { node: ts.Node; depth: number };
-    if (depth > MAX_TEST_INDEX_DEPTH) return true;
+    if (depth > MAX_CONFIG_TREE_DEPTH) return true;
     ts.forEachChild(node, (child) => {
       stack.push({ node: child, depth: depth + 1 });
     });
@@ -81,6 +81,8 @@ function mergeObjects(a: ObjectValue, b: ObjectValue, spend: (count: number) => 
 class JsConfigReader {
   private readonly consts = new Map<string, ts.Node>();
   private spent = 0;
+  /** The line of each key read. Finding one scans the comments before it, and a key is read again at each use of its const. */
+  private readonly lines = new Map<ts.Node, number>();
 
   constructor(private readonly sourceFile: ts.SourceFile) {
     for (const statement of sourceFile.statements) {
@@ -107,7 +109,12 @@ class JsConfigReader {
   }
 
   private line(node: ts.Node): number {
-    return this.sourceFile.getLineAndCharacterOfPosition(node.getStart(this.sourceFile)).line + 1;
+    let line = this.lines.get(node);
+    if (line === undefined) {
+      line = this.sourceFile.getLineAndCharacterOfPosition(node.getStart(this.sourceFile)).line + 1;
+      this.lines.set(node, line);
+    }
+    return line;
   }
 
   private opaque(node: ts.Node): ConfigValue {

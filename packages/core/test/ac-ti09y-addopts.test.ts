@@ -85,6 +85,8 @@ describe("TI09: pytest addopts deselection", () => {
       ["-vh", "--help"],
       ["--collectonly", "--co"],
       ["--stepwise-skip", "--sw"],
+      ["--sw-reset", "--sw"],
+      ["--stepwise-reset", "--sw"],
     ] as const) {
       const [signal, ...more] = await run(ini("-q"), ini(`-q ${option}`));
       expect(more, `${option}: one TI09 signal`).toEqual([]);

@@ -173,7 +173,8 @@ export interface Ti03PairInput {
  * `conditional` one. A test's skip is its own modifiers together with those of every describe block of the same file
  * whose line range holds it (a Python module-level `pytestmark` is already on every block, a class one on the class);
  * an empty table counts as an unconditional skip and a guard as a conditional one (`switchOffState`), in JS/TS and
- * Python alike. A Python block a later statement takes out of collection (`removedAt`) carries `skip`, and a head test
+ * Python alike. A Python block another statement takes out of collection (`removedAt`) carries `skip`, or `guarded` when
+ * that depends on something the index cannot tell, and a head test
  * that gained a Python module-level skip (`moduleSkip`) is a `module` finding at that skip's line (CORE-53).
  *
  * A finding is placed at its skip site, so one skip covering many tests is one finding: the lowest added line of the
@@ -244,7 +245,7 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
       if (best === null || line < best) best = line;
     };
     // CORE-53: the added statement that takes a Python def or class out of collection.
-    if (carrier.removedAt !== undefined && target === UNCONDITIONAL && isAdded(carrier.removedAt)) {
+    if (carrier.removedAt !== undefined && isAdded(carrier.removedAt)) {
       take(carrier.removedAt);
     }
     // The decorators directly above the block: blank and comment lines and deeper continuation lines are passed over.

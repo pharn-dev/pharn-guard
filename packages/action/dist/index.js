@@ -21256,7 +21256,7 @@ var TEST_MODIFIER_ORDER = [
 ];
 
 // ../core/src/testConfig/value.ts
-var MAX_CONFIG_VALUE_DEPTH = 64, MAX_CONFIG_CHARS = 524288, MAX_CONFIG_EXPANDED_CHARS = 4 * MAX_CONFIG_CHARS, MAX_CONFIG_IDENT_HOPS = 8, MAX_VALUE_CHARS = 80, MAX_KEY_CHARS = 100;
+var MAX_CONFIG_VALUE_DEPTH = 64, MAX_CONFIG_TREE_DEPTH = 200, MAX_CONFIG_CHARS = 524288, MAX_CONFIG_EXPANDED_CHARS = 4 * MAX_CONFIG_CHARS, MAX_CONFIG_IDENT_HOPS = 8, MAX_VALUE_CHARS = 80, MAX_KEY_CHARS = 100;
 function lookup(root, path) {
   let current = root, entry = null;
   for (let segment of path) {
@@ -28455,16 +28455,18 @@ function tableAt(root, path) {
   let value = valueAt(root, path);
   return value?.type === "table" ? value : null;
 }
-var UV_OVERRIDES = "tool.uv.override-dependencies", UV_CONSTRAINTS = "tool.uv.constraint-dependencies", UV_BUILD_CONSTRAINTS = "tool.uv.build-constraint-dependencies", UV_EXTRA_BUILD = "tool.uv.extra-build-dependencies", POETRY_PLUGINS = "tool.poetry.requires-plugins", UNLOCKED_PYTHON_SECTIONS = /* @__PURE__ */ new Set([
+var UV_OVERRIDES = "tool.uv.override-dependencies", UV_CONSTRAINTS = "tool.uv.constraint-dependencies", UV_BUILD_CONSTRAINTS = "tool.uv.build-constraint-dependencies", UV_EXTRA_BUILD = "tool.uv.extra-build-dependencies", UV_PIP_EXTRA_BUILD = "tool.uv.pip.extra-build-dependencies", POETRY_BUILD_CONSTRAINTS = "tool.poetry.build-constraints", POETRY_PLUGINS = "tool.poetry.requires-plugins", UNLOCKED_PYTHON_SECTIONS = /* @__PURE__ */ new Set([
   "build-system.requires",
   UV_OVERRIDES,
   UV_CONSTRAINTS,
   UV_BUILD_CONSTRAINTS,
   UV_EXTRA_BUILD,
+  UV_PIP_EXTRA_BUILD,
+  POETRY_BUILD_CONSTRAINTS,
   POETRY_PLUGINS
 ]);
 function isPythonLimitSection(section) {
-  return section === UV_OVERRIDES || section === UV_CONSTRAINTS || section === UV_BUILD_CONSTRAINTS;
+  return section === UV_OVERRIDES || section === UV_CONSTRAINTS || section === UV_BUILD_CONSTRAINTS || section === POETRY_BUILD_CONSTRAINTS;
 }
 function parsePyproject(text2) {
   let doc = parseTomlDocument(text2);
@@ -28490,8 +28492,14 @@ function parsePyproject(text2) {
   dependencyTable(["tool", "poetry", "requires-plugins"]), dependencyTable(["tool", "uv", "sources"]);
   let uv = tableAt(root, ["tool", "uv"]);
   requirements(uv?.entries.get("dev-dependencies"), "tool.uv.dev-dependencies"), requirements(uv?.entries.get("override-dependencies"), UV_OVERRIDES), requirements(uv?.entries.get("constraint-dependencies"), UV_CONSTRAINTS), requirements(uv?.entries.get("build-constraint-dependencies"), UV_BUILD_CONSTRAINTS);
-  for (let value of tableAt(root, ["tool", "uv", "extra-build-dependencies"])?.entries.values() ?? [])
-    requirements(value, UV_EXTRA_BUILD);
+  for (let [path, section] of [
+    [["tool", "uv", "extra-build-dependencies"], UV_EXTRA_BUILD],
+    [["tool", "uv", "pip", "extra-build-dependencies"], UV_PIP_EXTRA_BUILD]
+  ])
+    for (let value of tableAt(root, path)?.entries.values() ?? []) requirements(value, section);
+  for (let value of tableAt(root, ["tool", "poetry", "build-constraints"])?.entries.values() ?? [])
+    if (value.type === "table")
+      for (let [name, limit] of value.entries) deps.push(...tableDependencies(name, limit, POETRY_BUILD_CONSTRAINTS));
   let indexes = [], index = (value, table) => {
     value?.type === "string" && indexes.push({
       url: value.value,
@@ -39675,7 +39683,7 @@ function detectTI03Pairs(input) {
     let take = (line) => {
       (best === null || line < best) && (best = line);
     };
-    carrier.removedAt !== void 0 && target === UNCONDITIONAL && isAdded(carrier.removedAt) && take(carrier.removedAt);
+    carrier.removedAt !== void 0 && isAdded(carrier.removedAt) && take(carrier.removedAt);
     let indent = indentOf3(text2[carrier.line - 1] ?? "");
     for (let k = carrier.line - 1; k >= 1; k--) {
       let line = text2[k - 1] ?? "", trimmed = line.trimStart();
@@ -41129,7 +41137,7 @@ function tooDeep2(sourceFile) {
   let stack = [{ node: sourceFile, depth: 0 }];
   for (; stack.length > 0; ) {
     let { node, depth } = stack.pop();
-    if (depth > 1e3) return !0;
+    if (depth > MAX_CONFIG_TREE_DEPTH) return !0;
     ts.forEachChild(node, (child) => {
       stack.push({ node: child, depth: depth + 1 });
     });
@@ -41167,6 +41175,8 @@ var JsConfigReader = class {
   sourceFile;
   consts = /* @__PURE__ */ new Map();
   spent = 0;
+  /** The line of each key read. Finding one scans the comments before it, and a key is read again at each use of its const. */
+  lines = /* @__PURE__ */ new Map();
   /** Counts `chars` read, at least 1, against `MAX_CONFIG_EXPANDED_CHARS`, before anything that size is kept. */
   spend(chars = 1) {
     if (this.spent += Math.max(1, chars), this.spent > MAX_CONFIG_EXPANDED_CHARS) throw new ConfigTooLarge();
@@ -41176,7 +41186,8 @@ var JsConfigReader = class {
     return this.spend(node.end - node.pos), normalizeOpaque(node.getText(this.sourceFile));
   }
   line(node) {
-    return this.sourceFile.getLineAndCharacterOfPosition(node.getStart(this.sourceFile)).line + 1;
+    let line = this.lines.get(node);
+    return line === void 0 && (line = this.sourceFile.getLineAndCharacterOfPosition(node.getStart(this.sourceFile)).line + 1, this.lines.set(node, line)), line;
   }
   opaque(node) {
     return { type: "opaque", text: this.opaqueText(node) };
@@ -41672,7 +41683,9 @@ var VALUE_TAKING_SHORT = /* @__PURE__ */ new Set(["k", "m", "p", "r", "c", "o", 
   ["--sw", "--sw"],
   ["--stepwise", "--sw"],
   ["--sw-skip", "--sw"],
-  ["--stepwise-skip", "--sw"]
+  ["--stepwise-skip", "--sw"],
+  ["--sw-reset", "--sw"],
+  ["--stepwise-reset", "--sw"]
 ]), SHORT_FLAGS = /* @__PURE__ */ new Map([
   ["x", "-x"],
   ["h", "--help"],
@@ -42127,7 +42140,11 @@ var sideText = (side, path) => {
   severity: mode,
   line: null,
   detail: `(config) could no longer be compared at head: the config was read at base but ${what} at head.`
-}), signalOf = (path, found2) => ({
+}), HIDING_REFUSALS = /* @__PURE__ */ new Set(["too-large", "too-deep"]), hiddenAtHead = (mode, reason) => HIDING_REFUSALS.has(reason) ? {
+  severity: mode,
+  line: null,
+  detail: `(config) could not be read at head (${reason}), so the test settings it may add are not known.`
+} : null, signalOf = (path, found2) => ({
   id: "TI09",
   severity: found2.severity,
   path,
@@ -42238,6 +42255,10 @@ function detectTI09(diff, sources, mode, repoFiles, existenceDiff = diff) {
       coverageRefusal !== null && !unavailable2.has(candidate.path) && unavailable2.set(candidate.path, coverageRefusal.refused);
       let baseSettings = baseCoverage !== null && "settings" in baseCoverage ? baseCoverage.settings : null;
       "settings" in headCoverage && (baseCoverage === null || baseSettings !== null) ? findings = [...findings, ...evaluateCoverageRules(baseSettings, headCoverage.settings, mode)] : "refused" in headCoverage && baseSettings !== null && (baseSettings.run !== null || baseSettings.report !== null) && findings.every((found2) => !found2.detail.startsWith("(config)")) && (findings = [...findings, lostAtHead(mode, "could not be read")]);
+    }
+    if (kind !== "coveragerc" && "refused" in head && (base === null || !("refused" in base))) {
+      let hidden = hiddenAtHead(mode, head.refused);
+      hidden !== null && findings.every((found2) => !found2.detail.startsWith("(config)")) && (findings = [...findings, hidden]);
     }
     for (let found2 of findings) signals.push(signalOf(candidate.path, found2));
   }
@@ -50448,10 +50469,6 @@ def table_rows(decorators, aliases):
     return product
 
 
-def is_false(node):
-    return isinstance(node, ast.Constant) and not node.value
-
-
 def is_falsy_literal(node):
     """None, False, the int 0 (not 0.0, b"" or 0j) and the empty str: the literals an if test counts as always false."""
     if not isinstance(node, ast.Constant):
@@ -50464,62 +50481,370 @@ def is_falsy_literal(node):
     return type(value) is str and value == ""
 
 
-def removals(statements):
+MAX_HOPS = 20
+ON = ("on", None)
+EMPTY_CALLS = ("bool", "bytes", "dict", "float", "frozenset", "int", "list", "set", "str", "tuple")
+# Bases that a class pytest collects by name can have without being a unittest.TestCase.
+PLAIN_BASES = ("object", "abc.ABC", "typing.Generic", "typing.Protocol")
+TEST_CASES = ("unittest.TestCase", "unittest.IsolatedAsyncioTestCase")
+
+
+def assigned(target, value):
+    """The (target, value) pairs of one assignment target, a tuple or list taken apart; value None where it is not known
+    which part of the value a target gets."""
+    pairs = []
+    stack = [(target, value)]
+    while stack:
+        target, value = stack.pop()
+        if isinstance(target, ast.Starred):
+            stack.append((target.value, None))
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            parts = target.elts
+            values = value.elts if isinstance(value, (ast.Tuple, ast.List)) else ()
+            if len(values) != len(parts) or any(isinstance(part, ast.Starred) for part in list(parts) + list(values)):
+                values = [None] * len(parts)
+            stack.extend(reversed(list(zip(parts, values))))
+        else:
+            pairs.append((target, value))
+    return pairs
+
+
+def assignments(node):
+    """The (target, value) pairs an assignment, loop, with or walrus of this statement binds, its body left out."""
+    pairs = []
+    for field, value in ast.iter_fields(node):
+        if field in BODY_FIELDS:
+            continue
+        for child in value if isinstance(value, list) else [value]:
+            if isinstance(child, ast.AST):
+                for inner in ast.walk(child):
+                    if isinstance(inner, ast.NamedExpr):
+                        pairs.append((inner.target, inner.value))
+    if isinstance(node, ast.Assign):
+        for target in node.targets:
+            pairs.extend(assigned(target, node.value))
+    elif isinstance(node, ast.AnnAssign):
+        if node.value is not None:
+            pairs.append((node.target, node.value))
+    elif isinstance(node, (ast.AugAssign, ast.For, ast.AsyncFor)):
+        pairs.extend(assigned(node.target, None))
+    elif isinstance(node, (ast.With, ast.AsyncWith)):
+        for item in node.items:
+            if item.optional_vars is not None:
+                pairs.extend(assigned(item.optional_vars, None))
+    return pairs
+
+
+def bindings(node):
+    """The (name, value) pairs one statement binds, its body left out: value is the bound expression, the def or class
+    itself, "deleted" for a del, or None when it is not known."""
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return [(item.asname or item.name.split(".")[0], None) for item in node.names]
+    pairs = [(target.id, value) for target, value in assignments(node) if isinstance(target, ast.Name)]
+    if isinstance(node, FUNCTIONS + (ast.ClassDef,)):
+        pairs.append((node.name, node))
+    elif isinstance(node, ast.Delete):
+        for whole in node.targets:
+            pairs.extend((target.id, "deleted") for target, _ in assigned(whole, None) if isinstance(target, ast.Name))
+    return pairs
+
+
+class Names:
+    """What the names of a scope are bound to, with the enclosing module's names behind a class's. Read once, on first use."""
+
+    def __init__(self, body, outer=None):
+        self.body = body
+        self.outer = outer
+        self.bound = None
+        self.known = {}
+
+    def values(self, name):
+        """Every value the scope binds the name to, or those of the enclosing scope when it binds none."""
+        if self.bound is None:
+            self.bound = {}
+            stack = list(self.body)
+            while stack:
+                node = stack.pop()
+                for key, value in bindings(node):
+                    self.bound.setdefault(key, []).append(value)
+                if not isinstance(node, FUNCTIONS + (ast.ClassDef,)):
+                    for field in BODY_FIELDS:
+                        inner = getattr(node, field, None)
+                        stack.extend(inner if isinstance(inner, list) else ())
+        found = self.bound.get(name)
+        if found is None and self.outer is not None:
+            return self.outer.values(name)
+        return found or []
+
+
+def truth(node, names, hops=0):
+    """Whether an expression is true or false, None when it is not known. Only literals are read, and names that are
+    bound to nothing else."""
+    if node is None or node == "deleted" or hops > MAX_HOPS:
+        return None
+    hops += 1
+    if isinstance(node, ast.Constant):
+        return bool(node.value)
+    if isinstance(node, FUNCTIONS + (ast.ClassDef, ast.Lambda)):
+        return True
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        if any(not isinstance(item, ast.Starred) for item in node.elts):
+            return True
+        return None if node.elts else False
+    if isinstance(node, ast.Dict):
+        if any(key is not None for key in node.keys):
+            return True
+        return None if node.keys else False
+    if isinstance(node, ast.NamedExpr):
+        return truth(node.value, names, hops)
+    if isinstance(node, ast.UnaryOp):
+        inner = truth(node.operand, names, hops)
+        if isinstance(node.op, ast.Not):
+            return None if inner is None else not inner
+        return None if isinstance(node.op, ast.Invert) else inner
+    if isinstance(node, ast.BoolOp):
+        parts = [truth(value, names, hops) for value in node.values[:MAX_HOPS]]
+        decides = isinstance(node.op, ast.Or)
+        if decides in parts:
+            return decides
+        return None if None in parts or len(node.values) > MAX_HOPS else not decides
+    if isinstance(node, ast.IfExp):
+        test = truth(node.test, names, hops)
+        if test is not None:
+            return truth(node.body if test else node.orelse, names, hops)
+        both = truth(node.body, names, hops)
+        return both if both == truth(node.orelse, names, hops) else None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in EMPTY_CALLS:
+        if node.keywords or names.values(node.func.id):
+            return None
+        if not node.args:
+            return False
+        return truth(node.args[0], names, hops) if node.func.id == "bool" and len(node.args) == 1 else None
+    if isinstance(node, ast.Name):
+        if node.id not in names.known:
+            # Not known while it is being read, and read once, so names that name each other cost no more than their number.
+            names.known[node.id] = None
+            values = names.values(node.id)
+            found = {truth(value, names, hops) for value in values[:MAX_HOPS]}
+            if len(found) == 1 and len(values) <= MAX_HOPS:
+                names.known[node.id] = found.pop()
+        return names.known[node.id]
+    return None
+
+
+def test_effect(value, names):
+    """What binding __test__ to this value does to collection."""
+    if value == "deleted":
+        return "on"
+    known = truth(value, names)
+    return "maybe" if known is None else "on" if known else "off"
+
+
+def constructor_effect(value, names):
+    """What binding __init__ or __new__ to this value in a class does to collection: anything but object's own stops it."""
+    if value == "deleted" or (isinstance(value, ast.AST) and truth(value, names) is False):
+        return "on"
+    return "on" if dotted(value) in ("object.__init__", "object.__new__") else "off"
+
+
+def either(first, second):
+    """The state after one of two ways through the code was taken."""
+    if first == second:
+        return first
+    states = [state for state in (first, second) if state is not None and state is not ON]
+    if not states:
+        return ON
+    if len(states) == 2 and states[0][0] == states[1][0]:
+        return states[0]
+    return ("maybe", states[0][1])
+
+
+def catches_all(case):
+    return case.guard is None and type(case.pattern).__name__ == "MatchAs" and case.pattern.pattern is None
+
+
+def flow(statements, name, effect, names, state=None, hops=0):
+    """What a statement list leaves the name bound to: None when it does not bind it, ON, or ("off", line) or ("maybe",
+    line) for a binding that takes the scope out of collection, always or perhaps. A block that surely runs is read like
+    the statements around it, one that may run gives "maybe". Past MAX_HOPS nested blocks a binding is "maybe"."""
+    if hops > MAX_HOPS:
+        for node in statements:
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.stmt) and any(key == name for key, _ in bindings(inner)):
+                    return ("maybe", inner.lineno)
+        return state
+    for node in statements:
+        for key, value in bindings(node):
+            if key == name:
+                kind = effect(value, names)
+                state = ON if kind == "on" else (kind, node.lineno)
+
+        def after(block, start):
+            return flow(block, name, effect, names, start, hops + 1)
+
+        kind = type(node).__name__
+        if kind in ("If", "While", "For", "AsyncFor"):
+            runs = truth(node.iter if kind in ("For", "AsyncFor") else node.test, names)
+            if kind == "If":
+                if runs is None:
+                    state = either(after(node.body, state), after(node.orelse, state))
+                else:
+                    state = after(node.body if runs else node.orelse, state)
+            else:
+                if runs is not False:
+                    inside = after(node.body, state)
+                    state = inside if runs else either(inside, state)
+                state = after(node.orelse, state)
+        elif kind in ("With", "AsyncWith"):
+            state = after(node.body, state)
+        elif kind in ("Try", "TryStar"):
+            state = after(node.orelse, after(node.body, state))
+            for handler in node.handlers:
+                if state is None or state[0] != "off":
+                    state = either(state, after(handler.body, state))
+            state = after(node.finalbody, state)
+        elif kind == "Match":
+            ends = [after(case.body, state) for case in node.cases]
+            if not catches_all(node.cases[-1]):
+                ends.append(state)
+            state = ends[0]
+            for end in ends[1:]:
+                state = either(state, end)
+    return state
+
+
+class Collection:
+    """What the module and the classes of one file do to their own collection, read from their statements only."""
+
+    def __init__(self, tree, aliases):
+        self.names = Names(tree.body)
+        self.aliases = aliases
+        self.module = flow(tree.body, "__test__", test_effect, self.names)
+        self.removed = removals(tree.body, self.names)
+        self.classes = {}
+        self.children = {}
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                self.classes[node.name] = node
+                for base in node.bases:
+                    if isinstance(base, ast.Name):
+                        self.children.setdefault(base.id, []).append(node)
+        self.states = {}
+        self.runners = {}
+
+    def local(self, base):
+        """The class of this file a base names, when the name is bound to nothing else."""
+        if not isinstance(base, ast.Name) or base.id not in self.classes:
+            return None
+        return self.classes[base.id] if len(self.names.values(base.id)) == 1 else None
+
+    def plain(self, base):
+        """Whether a base outside this file is known not to be a unittest.TestCase."""
+        name = dotted(base.value if isinstance(base, ast.Subscript) else base)
+        if name == "object":
+            return not self.names.values("object")
+        return canonical(name, PLAIN_BASES, self.aliases) is not None
+
+    def family(self, node):
+        """The class and its bases of this file, nearest first, and whether it has no other base than plain ones."""
+        found = [node]
+        plain = True
+        for at in found:
+            for base in at.bases:
+                parent = self.local(base)
+                if parent is None:
+                    plain = plain and self.plain(base)
+                elif parent not in found:
+                    if len(found) > MAX_HOPS:
+                        return found, False
+                    found.append(parent)
+        return found, plain
+
+    def inherited(self, family, name, effect):
+        """The state of a name in the nearest class that binds it, read once per class and name."""
+        for node in family:
+            key = (id(node), name)
+            if key not in self.states:
+                self.states[key] = flow(node.body, name, effect, Names(node.body, self.names))
+            if self.states[key] is not None:
+                return self.states[key]
+        return None
+
+    def runner(self, node):
+        """How a class at the top of this file can run the tests it inherits: None when it has a decorator, a __test__ or a
+        test of its own, or is taken out again; else whether it has a base from elsewhere that is named a TestCase."""
+        if id(node) not in self.runners:
+            keys = [key for part in node.body for key, _ in bindings(part)]
+            if id(node) in self.removed or node.decorator_list or any(
+                key == "__test__" or key.startswith("test") for key in keys
+            ):
+                self.runners[id(node)] = None
+            else:
+                self.runners[id(node)] = any(
+                    self.local(base) is None and (dotted(base) or "").split(".")[-1].endswith("TestCase")
+                    for base in node.bases
+                )
+        return self.runners[id(node)]
+
+    def runs_as_unittest(self, node):
+        """Whether a class at the top of this file inherits from this one and from a unittest.TestCase (or another base
+        named so): its tests are then collected there, whatever the constructor (see runner)."""
+        seen = [node]
+        for at in seen:
+            for child in self.children.get(at.name, ()) if self.classes.get(at.name) is at else ():
+                if len(seen) > MAX_HOPS:
+                    return False
+                runs = self.runner(child)
+                if runs:
+                    return True
+                if runs is not None and child not in seen:
+                    seen.append(child)
+        return False
+
+    def of_class(self, node):
+        """The state of a test class: its __test__, else a constructor of its own or of a base of this file. pytest
+        collects nothing from a class with one, unless it is a unittest.TestCase, which only a base elsewhere can make it."""
+        family, plain = self.family(node)
+        state = self.inherited(family, "__test__", test_effect)
+        if state is not None and state is not ON:
+            return state
+        if not plain:
+            return None
+        for name in ("__init__", "__new__"):
+            state = self.inherited(family, name, constructor_effect)
+            if state is not None and state is not ON:
+                return ("maybe", state[1]) if self.runs_as_unittest(node) else state
+        return None
+
+
+def removals(statements, names):
     """The defs and classes of one statement list that a later statement of the same list takes out of collection: a
     def or class of the same name (the name now binds the later one), a del of the name, or name.__test__ = a false
-    constant. Maps id(node) to the line of the statement that takes it out."""
+    value. Maps id(node) to the state, ("off", line) or, for a value that is not known, ("maybe", line)."""
     removed = {}
     bound = {}
     for statement in statements:
-        names = []
+        gone = []
         if isinstance(statement, FUNCTIONS + (ast.ClassDef,)):
-            names = [statement.name]
+            gone = [statement.name]
         elif isinstance(statement, ast.Delete):
-            targets = list(statement.targets)
-            while targets:
-                target = targets.pop()
-                if isinstance(target, (ast.Tuple, ast.List)):
-                    targets.extend(target.elts)
-                elif isinstance(target, ast.Name):
-                    names.append(target.id)
-        elif isinstance(statement, ast.Assign) and is_false(statement.value):
-            for target in statement.targets:
+            for whole in statement.targets:
+                gone.extend(target.id for target, _ in assigned(whole, None) if isinstance(target, ast.Name))
+        elif isinstance(statement, (ast.Assign, ast.AnnAssign)):
+            for target, value in assignments(statement):
                 if isinstance(target, ast.Attribute) and target.attr == "__test__" and isinstance(target.value, ast.Name):
-                    names.append(target.value.id)
-        for name in names:
+                    effect = test_effect(value, names)
+                    if effect == "off":
+                        gone.append(target.value.id)
+                    elif effect == "maybe" and target.value.id in bound:
+                        removed[id(bound[target.value.id])] = ("maybe", statement.lineno)
+        for name in gone:
             node = bound.pop(name, None)
             if node is not None:
-                removed[id(node)] = statement.lineno
+                removed[id(node)] = ("off", statement.lineno)
         if isinstance(statement, FUNCTIONS + (ast.ClassDef,)):
             bound[statement.name] = statement
     return removed
-
-
-def test_off(body):
-    """The line of the last __test__ = ... assignment directly in a module or class body when it assigns a false
-    constant: pytest then collects nothing from that module or class."""
-    line = None
-    for statement in body:
-        if isinstance(statement, ast.Assign):
-            targets = statement.targets
-        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
-            targets = [statement.target]
-        else:
-            continue
-        if any(isinstance(target, ast.Name) and target.id == "__test__" for target in targets):
-            line = statement.lineno if is_false(statement.value) else None
-    return line
-
-
-def class_uncollected(node):
-    """The line of the first __init__ or __new__ of a test class with no base but object: pytest collects nothing from
-    such a class. With another base the class may be a unittest.TestCase, which pytest collects all the same."""
-    if any(dotted(base) != "object" for base in node.bases):
-        return None
-    for statement in node.body:
-        if isinstance(statement, FUNCTIONS) and statement.name in ("__init__", "__new__"):
-            return statement.lineno
-    return None
 
 
 def allows_module_level(call):
@@ -50776,7 +51101,7 @@ def build(text):
     awaited = set()
     removed = {}
     module_skips = []
-    module_off = test_off(tree.body)
+    collection = Collection(tree, aliases)
     stack = [(tree, (None, 0, (), None, False, False, False, False, False, False))]
     while stack:
         node, ctx = stack.pop()
@@ -50801,7 +51126,7 @@ def build(text):
                     ctx[CHAIN] + (node.name[:MAX_NAME],),
                     decorator_modifiers(node.decorator_list, aliases),
                 )
-                switch_off(entry, ctx, removed.get(id(node)) or (module_off if scope == 0 else None))
+                switch_off(entry, ctx, (removed.get(id(node)), collection.module if scope == 0 else None))
                 entry["empty_table"] = empty_table(node.decorator_list, aliases)
                 entry["table_rows"] = table_rows(node.decorator_list, aliases)
                 blocks.append(entry)
@@ -50821,12 +51146,12 @@ def build(text):
                 chain = ctx[CHAIN] + (node.name[:MAX_NAME],)
                 mods = decorator_modifiers(node.decorator_list, aliases) + pytestmark_modifiers(node.body, aliases)
                 entry = new_block(source, node, "describe", chain, mods)
-                off = removed.get(id(node)) or test_off(node.body) or class_uncollected(node)
-                switch_off(entry, ctx, off or (module_off if scope == 0 else None))
+                own = (removed.get(id(node)), collection.of_class(node))
+                switch_off(entry, ctx, own + ((collection.module,) if scope == 0 else ()))
                 entry["empty_table"] = empty_table(node.decorator_list, aliases)
                 entry["table_rows"] = None
                 blocks.append(entry)
-                removed.update(removals(node.body))
+                removed.update(removals(node.body, collection.names))
                 inner = (entry, 1, chain, None, False, False, False, ctx[FSTR], False, False)
             else:
                 block = ctx[BLOCK]
@@ -50841,7 +51166,7 @@ def build(text):
             for value in ast.iter_fields(node):
                 statements = value[1]
                 if isinstance(statements, list) and statements and isinstance(statements[0], ast.stmt):
-                    removed.update(removals(statements))
+                    removed.update(removals(statements, collection.names))
 
         if kind_of is ast.Lambda:
             stack.append((node.args, ctx))
@@ -50990,12 +51315,14 @@ def build(text):
     return out
 
 
-def switch_off(entry, ctx, removed_at):
-    """Records on a new block whether it sits under an if, and the line of the statement that takes it out of
-    collection (which makes it a skip)."""
-    entry["guarded"] = ctx[IF]
-    entry["removed_at"] = removed_at
-    if removed_at is not None:
+def switch_off(entry, ctx, states):
+    """Records on a new block whether it sits under an if, and the line of the statement that takes it out of collection:
+    that makes it a skip when one surely does, and a guarded block when one only may."""
+    found = [state for state in states if state is not None and state is not ON]
+    sure = [state for state in found if state[0] == "off"]
+    entry["guarded"] = ctx[IF] or bool(found and not sure)
+    entry["removed_at"] = (sure or found)[0][1] if found else None
+    if sure:
         entry["mods"].append("skip")
 
 

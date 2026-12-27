@@ -1,0 +1,14 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 4c17ec8..9bc44ba 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -4 +4,8 @@ from user import full_name
+-class TestUser:
++class Base:
++    pass
++
++
++class TestUser(Base):
++    def __init__(self):
++        self.user = None
++

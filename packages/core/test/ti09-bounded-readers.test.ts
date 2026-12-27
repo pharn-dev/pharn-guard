@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parseUnifiedDiff } from "../src/index.js";
+import { detectTI09 } from "../src/signals/ti09.js";
 import { gainedPairs, readAddopts, splitAddopts } from "../src/testConfig/addopts.js";
 import { readJs } from "../src/testConfig/readJs.js";
 import { type ConfigValue, MAX_CONFIG_EXPANDED_CHARS } from "../src/testConfig/value.js";
 import { measureGrowth } from "./growth.js";
+import { FIXTURES, fixture } from "./helpers.js";
 import { checkTree, modifiedFile, signalsOf } from "./tree-fixtures.js";
 
 // A few hundred bytes of config must not stand for billions of values, and a long addopts must not cost its length for
@@ -57,6 +61,99 @@ describe("a JS config whose names stand for more than the reader keeps", () => {
     expect(signalsOf(report, "TI09")).toEqual([expect.stringMatching(/^block vitest\.config\.ts:\S+ \(config\)/)]);
     expect(report.verdict).toBe("fail");
   });
+});
+
+describe("a config with no settings to compare at base, refused at head", () => {
+  const files = (name: string, side: "base" | "head", path: string) => {
+    const full = `${FIXTURES}test-integrity/TI09/${name}/${side}/${path}.txt`;
+    return existsSync(full) ? [{ path, text: readFileSync(full, "utf8") }] : [];
+  };
+  const runCase = (name: string, path: string, mode: "block" | "warn") =>
+    detectTI09(
+      parseUnifiedDiff(fixture(`test-integrity/TI09/${name}/change.diff`)),
+      {
+        base: { files: files(name, "base", path), dropped: [] },
+        head: { files: files(name, "head", path), dropped: [] },
+      },
+      mode,
+      [path],
+    );
+
+  it.each([
+    ["block-vite-too-large-no-test-key", "vite.config.ts", "too-large"],
+    ["block-added-vitest-too-deep", "vitest.config.ts", "too-deep"],
+  ])("%s gives the (config) finding at the mode's level", (name, path, reason) => {
+    for (const mode of ["block", "warn"] as const) {
+      const { signals, unavailable } = runCase(name, path, mode);
+      expect(signals).toEqual([
+        {
+          id: "TI09",
+          severity: mode,
+          path,
+          line: null,
+          detail: `(config) could not be read at head (${reason}), so the test settings it may add are not known.`,
+        },
+      ]);
+      expect(unavailable).toEqual([{ path, reason }]);
+    }
+  });
+
+  it("fails the check, and a syntax error there does not: no runner reads such a file", () => {
+    const base = "export default { plugins: [] };\n";
+    const deep = `export default { x: ${"[".repeat(250)}${"]".repeat(250)}, test: { allowOnly: true } };\n`;
+    expect(checkTree(modifiedFile("vite.config.ts", base, deep)).verdict).toBe("fail");
+    const template = "import {{ name }} from 'x';\nexport default { plugins: [] };\n";
+    expect(signalsOf(checkTree(modifiedFile("vite.config.ts", base, template)), "TI09")).toEqual([]);
+  });
+
+  it("says nothing for a new .coveragerc, which holds no test settings", () => {
+    const { signals, unavailable } = detectTI09(
+      parseUnifiedDiff("--- /dev/null\n+++ b/pkg/.coveragerc\n@@ -0,0 +1 @@\n+[run]\n"),
+      {
+        base: { files: [], dropped: [] },
+        head: { files: [], dropped: [{ path: "pkg/.coveragerc", reason: "too-large" }] },
+      },
+      "block",
+      ["pkg/.coveragerc"],
+    );
+    expect(signals).toEqual([]);
+    expect(unavailable).toEqual([{ path: "pkg/.coveragerc", reason: "too-large" }]);
+  });
+
+  it("says nothing when the base could not be read either", () => {
+    const deep = `export default { x: ${"[".repeat(250)}${"]".repeat(250)} };\n`;
+    expect(signalsOf(checkTree(modifiedFile("vite.config.ts", deep, `${deep}// more\n`)), "TI09")).toEqual([]);
+  });
+});
+
+describe("a deep or commented JS config", () => {
+  it("is refused well before the parser's stack ends, so every run gives the same answer", () => {
+    const nest = (depth: number) => `export default { x: ${"[".repeat(depth)}${"]".repeat(depth)} };\n`;
+    expect(readJs("vitest.config.ts", nest(150)).ok).toBe(true);
+    for (const depth of [250, 600, 5_000]) {
+      expect(readJs("vitest.config.ts", nest(depth))).toEqual({ ok: false, reason: "too-deep" });
+    }
+  });
+
+  it("scans the comment before a key once, not at each use of its const", async () => {
+    const config = (length: number) => {
+      const text = [
+        "",
+        "",
+        `const a0 = {/*${"c".repeat(length)}*/ k: 1 };`,
+        `const a1 = [${times(150, "a0")}];`,
+        `export default { test: { exclude: [${times(150, "a1")}] } };`,
+        "",
+      ].join("\n");
+      return () => readJs("vitest.config.ts", text);
+    };
+    const read = config(10)();
+    expect(read.ok && JSON.stringify([...(read.root as { entries: Map<string, unknown> }).entries.keys()])).toBe(
+      '["test"]',
+    );
+    const growth = await measureGrowth(config(50_000), config(400_000));
+    expect(growth.ratio, growth.detail).toBeLessThan(4);
+  }, 60_000);
 });
 
 describe("a long pytest addopts", () => {

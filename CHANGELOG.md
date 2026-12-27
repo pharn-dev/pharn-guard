@@ -99,15 +99,20 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   both sides. git's output for the two sides went past a 64 MiB buffer, every manifest and lockfile then counted as `unavailable`,
   and a change that D04 or D05 blocks could pass. The buffer now follows from the caps (`docs/THREAT-MODEL.md` row C9).
 - D05 now reads the dependency tables of `[tool.uv]` (`dev-dependencies`, `override-dependencies`, `constraint-dependencies`,
-  `build-constraint-dependencies`, `extra-build-dependencies`) and `[tool.poetry.requires-plugins]`. A git or URL dependency there gave
+  `build-constraint-dependencies`, `extra-build-dependencies`), the last one also in `[tool.uv.pip]`,
+  `[tool.poetry.requires-plugins]` and `[tool.poetry.build-constraints]`. A git or URL dependency there gave
   nothing, where the same line under `[dependency-groups]` blocks. `dev-dependencies` is also compared with `uv.lock` (D04). A pull
   request that changes one of these tables can now fail (`docs/LIMITS.md`, What dependency safety does not read).
 - TI03 now reports `__test__ = False` at module level, which switches off a whole Python test file, and an `__init__` or `__new__` added
   to a test class with no base, which pytest then does not collect. Both passed before; the same `__test__` line in a class blocked.
+  Other spellings count too: `__test__ = []`, a tuple, `:=`, `__init__ = …`, an `if` or `try` around the line, or a base class of the
+  same file. One whose value cannot be read is a warning.
 - TI09 now reports pytest `addopts` options that run no test, such as `--setup-plan`, `--fixtures` and `--version`, as it does
-  `--collect-only`.
+  `--collect-only`, and `--sw-reset`, which turns on `--sw`.
 - A small vitest, jest or playwright config whose `const` names stand for billions of values, or a very long pytest `addopts`, no
   longer runs the check out of memory. Such a JS or TS config is refused as `too-large`, which TI09 reports at the mode's level.
+- A new config, or one that had no test settings before, no longer hides the settings it adds by being nested too deep to read:
+  TI09 reported only a warning. A JS or TS config is now refused past 200 levels, not at a depth that differed from run to run.
 - The check that no directory of a `--swap-report`, `swap-report` or `--task-contract` path is a symbolic link no longer skips
   a path whose first directory has a name that starts with two dots, such as `..reports/`.
 

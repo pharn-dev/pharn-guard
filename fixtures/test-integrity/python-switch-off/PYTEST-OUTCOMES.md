@@ -27,6 +27,11 @@ No form is dropped: according to these sources pytest runs none of the ten as a 
 takes effect. Forms 1, 6 and 7 depend on a condition at import (the `if`, the import, the condition around the skip),
 which is why the index reports form 1 as a conditional skip and forms 6 and 7 at `warn` only.
 
+`block-module-test-empty-list`, `block-module-test-in-try` and `warn-module-test-imported` are form 9 in other spellings, and
+`block-class-init-assigned` and `block-class-init-empty-base` form 10: pytest reads the truth of `__test__` and whether the class has
+a constructor other than `object`'s, not how either was bound. In `warn-class-init-mixin` pytest does not collect the mixin itself, but
+runs its tests in the `unittest.TestCase` that inherits it.
+
 Forms 9 and 10 were written later, also without running pytest. `pass-class-init-with-base`,
 `pass-module-test-false-at-base` and `pass-module-test-true` are their must-not-trigger cases.
 

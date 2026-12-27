@@ -12,6 +12,17 @@ const signals = (name: string, id: string) =>
     .filter((signal) => signal.id === id)
     .map(({ path, line, name: dep, detail }) => [path, line, dep ?? null, detail]);
 
+const plannedNames = (name: string) => {
+  const { diff, dependencySources, repoFiles } = dependencyCase(name);
+  const plan = planDependencyLookups(
+    parse((diff as { text: string }).text),
+    dependencySources as NonNullable<typeof dependencySources>,
+    repoFiles,
+    resolveDependencySettings({ input: "lookup" }),
+  );
+  return plan?.planned.map((lookup) => lookup.name);
+};
+
 const GIT = "declared from a git repository";
 const URL = "declared from a URL outside the allowed registries";
 
@@ -28,6 +39,15 @@ describe("pyproject.toml: uv's own dependency tables and poetry's plugins", () =
     ]);
   });
 
+  it("reads the build tables of [tool.uv.pip] and poetry the same way, and looks up no build constraint", () => {
+    expect(signals("pyproject-build-tables", "D05")).toEqual([
+      ["poetry-build/pyproject.toml", 9, "evil", GIT],
+      ["uv-pip/pyproject.toml", 7, "evil", GIT],
+    ]);
+    expect(signals("pyproject-build-tables", "D04")).toEqual([]);
+    expect(plannedNames("pyproject-build-tables")).toEqual(["setuptools"]);
+  });
+
   it("asks the lockfile for dev-dependencies only: overrides, constraints and build packages are no entry of it", () => {
     expect(signals("pyproject-uv-tables-d04", "D04")).toEqual([
       [
@@ -40,15 +60,7 @@ describe("pyproject.toml: uv's own dependency tables and poetry's plugins", () =
   });
 
   it("looks up what a table installs, never a package an override or a constraint only limits", () => {
-    const { diff, dependencySources, repoFiles } = dependencyCase("pyproject-uv-tables");
-    const input = run(dependencyCase("pyproject-uv-tables"));
-    expect(input.dependencies?.lookups).toBe("off");
-    const planned = planDependencyLookups(
-      parse((diff as { text: string }).text),
-      dependencySources as NonNullable<typeof dependencySources>,
-      repoFiles,
-      resolveDependencySettings({ input: "lookup" }),
-    );
-    expect(planned?.planned.map(({ name }) => name)).toEqual(["poetry-plugin-export", "pytest", "setuptools"]);
+    expect(run(dependencyCase("pyproject-uv-tables")).dependencies?.lookups).toBe("off");
+    expect(plannedNames("pyproject-uv-tables")).toEqual(["poetry-plugin-export", "pytest", "setuptools"]);
   });
 });

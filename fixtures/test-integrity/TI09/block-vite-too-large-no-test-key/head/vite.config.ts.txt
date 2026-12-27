@@ -1,0 +1,7 @@
+const a0 = ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"];
+const a1 = [a0, a0, a0, a0, a0, a0, a0, a0, a0, a0, a0, a0];
+const a2 = [a1, a1, a1, a1, a1, a1, a1, a1, a1, a1, a1, a1];
+const a3 = [a2, a2, a2, a2, a2, a2, a2, a2, a2, a2, a2, a2];
+const a4 = [a3, a3, a3, a3, a3, a3, a3, a3, a3, a3, a3, a3];
+const a5 = [a4, a4, a4, a4, a4, a4, a4, a4, a4, a4, a4, a4];
+export default { define: { X: a5 }, test: { passWithNoTests: true, allowOnly: true } };

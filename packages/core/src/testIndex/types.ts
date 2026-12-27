@@ -89,7 +89,7 @@ export interface TestBlock {
    * Present when something between the block and its owner can keep it from being declared: an `if` statement or a
    * `while` loop (`"if"`), or a function that is not a test callback and that nothing in the file calls by name
    * (`"uncalled-function"`). A loop, a `describe` callback and a helper the file calls are not guards. Absent otherwise.
-   * The Python index sets only `"if"`: a def or class under an `if` of its module or test class.
+   * The Python index sets only `"if"`: a def or class under an `if` of its module or test class, or see `removedAt`.
    */
   guarded?: TestGuard;
   /**
@@ -115,9 +115,10 @@ export interface TestBlock {
    */
   emptyTable?: true;
   /**
-   * Python: the line of a later statement of the same block of statements that takes this def or class out of
-   * collection (a def or class of the same name, `del name`, `name.__test__ = False`, or `__test__ = False` in a class
-   * body). The block then carries the `skip` modifier.
+   * Python: the line of the statement that takes this def or class out of collection (a later def or class of the same
+   * name, `del name`, `name.__test__ = False`, `__test__ = False` in the class body or the module, or an `__init__` in a
+   * class). The block then carries the `skip` modifier, or `guarded: "if"` when the statement may not take effect (it is
+   * under a condition, or its value is not a literal).
    */
   removedAt?: number;
   /**

@@ -163,12 +163,33 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
     ["`__test__ = False` at module level", "block-module-test-false", "__test__ = False"],
     ["an `__init__` in a test class with no base", "block-class-init", "def __init__(self):"],
     ["a `__new__` in a test class based on object", "block-class-new", "def __new__(cls):"],
+    ["`__test__` set to an empty list", "block-module-test-empty-list", "__test__ = []"],
+    ["`__test__` turned off in a `try` whose handler turns it on", "block-module-test-in-try", "__test__ = not True"],
+    ["an `__init__` bound by an assignment", "block-class-init-assigned", "__init__ = lambda self: None"],
+    [
+      "an `__init__` in a class whose only base is an empty class",
+      "block-class-init-empty-base",
+      "class TestUser(Base):",
+    ],
   ])(
     "%s gives one block TI03 at its line, for all the tests it switches off",
     async (_label, name, start) => {
       requirePython();
       const { headText, ti03 } = await runCase(name);
       expect(ti03).toEqual([{ severity: "block", path: PY, line: lineStarting(headText, start), detail: EXISTING }]);
+    },
+    SLOW,
+  );
+
+  it.each([
+    ["an imported name bound to `__test__`", "warn-module-test-imported", "from settings import RUN as __test__"],
+    ["an `__init__` in a mixin a TestCase of the file inherits", "warn-class-init-mixin", "def __init__(self, *args"],
+  ])(
+    "%s gives one warn TI03 at its line, in mode block: the tests may still run",
+    async (_label, name, start) => {
+      requirePython();
+      const { headText, ti03 } = await runCase(name);
+      expect(ti03).toEqual([{ severity: "warn", path: PY, line: lineStarting(headText, start), detail: CONDITIONAL }]);
     },
     SLOW,
   );
