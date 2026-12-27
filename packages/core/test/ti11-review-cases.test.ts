@@ -31,6 +31,7 @@ describe("TI11: the second review's cases", () => {
   it.each([
     ["a test removed after a guard over a pattern", [script(...GUARD, "npm test")], [script(...GUARD, "echo done")]],
     ["a test removed after a PowerShell try", [script(...TRY, "npm test")], [script(...TRY, "echo done")]],
+    ["exit in a group", [script("npm ci", "npm test")], [script("npm ci", "{ exit 0; }", "npm test")]],
     [
       "set -e dropped by a shell template",
       [script("npm test", "echo done")],
@@ -53,7 +54,6 @@ describe("TI11: the second review's cases", () => {
       ["run: pytest"],
       [script("{", '  echo "PATH=./ci"', '} >> "$GITHUB_ENV"'), "run: pytest"],
     ],
-    ["exit in a group", [script("npm ci", "npm test")], [script("npm ci", "{ exit 0; }", "npm test")]],
   ])("%s blocks", (_name, before, after) => {
     expect(levels(workflow(job("test", before)), workflow(job("test", after)))).toEqual(["block"]);
   });
@@ -143,6 +143,48 @@ describe("TI11: the second review's cases", () => {
   ])("%s ends the script", (_name, lines) => {
     const at = (...rest: string[]) => workflow(job("test", [script(...rest)]));
     expect(levels(at("npm ci", "npm test"), at("npm ci", ...lines, "npm test"))).toEqual(["block"]);
+  });
+
+  it.each([
+    ["a heredoc", ["bash <<EOF", "npm test", "EOF"]],
+    ["a line after an exit", ["npm ci", "exit 0", "npm test"]],
+    ["a string", ['docker run img sh -c "', "npm test", '"']],
+  ])("a test that starts to run where it was %s does not make up for a removed one", (_name, lines) => {
+    const unit = "name: Unit\nrun: npm test";
+    const db = `name: DB\n${script(...lines)}`;
+    const now = "name: DB\nrun: npm test";
+    expect(levels(workflow(job("test", [unit, db])), workflow(job("test", [now])))).toEqual(["block"]);
+    expect(
+      levels(
+        workflow(job("a", [unit, "run: npm ci"]), job("b", [db])),
+        workflow(job("a", ["run: npm ci"]), job("b", [now])),
+      ),
+    ).toEqual(["block"]);
+  });
+
+  it.each([
+    ["a function on one line", ["function die { echo x; exit 1; }"]],
+    ["a group in a pipe on one line", ["{ npm run build; exit 0; } | tee log"]],
+    ["a PowerShell try on one line", ["try { npm ci } catch { Write-Host x; exit 1 }"]],
+    ["a PowerShell loop on one line", ["foreach ($f in $a) { Write-Host x; exit 1 }"]],
+  ])("%s added above the tests gives nothing", (_name, lines) => {
+    const at = (...rest: string[]) => workflow(job("test", [script(...rest)]));
+    expect(levels(at("npm ci", "npm test"), at("npm ci", ...lines, "npm test"))).toEqual([]);
+  });
+
+  it("coverage switched on for a command in a heredoc gives nothing, as on a line of its own", () => {
+    const at = (command: string) => workflow(job("test", [script("docker exec -i web bash <<EOF", command, "EOF")]));
+    expect(levels(at("pytest"), at("pytest --cov=src"))).toEqual([]);
+    expect(levels(at("pytest"), at("pytest -k one"))).toEqual(["block"]);
+  });
+
+  it.each([
+    ["a job timeout", [], ["timeout-minutes: 20"], "web"],
+    ["a job variable", [], ["env:", "  CI: true"], "web"],
+  ])("a package added in front of others together with %s gives nothing", (_name, steps, keys) => {
+    const before = workflow(job("test", [inDir("web"), inDir("api")]));
+    const after = workflow(job("test", [...steps, inDir("lib"), inDir("web"), inDir("api")], keys));
+    expect(levels(before, after)).toEqual([]);
   });
 
   it("a removed command behind an exit still counts as removed", () => {

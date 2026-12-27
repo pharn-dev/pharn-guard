@@ -324,7 +324,7 @@ close). The rest of this list says what each reading misses, and says which read
   Text that was in a heredoc at the merge base counts as that text, so removing it is still a finding and leaving it is
   none; a command that moves into a heredoc a shell reads (`bash <<EOF`) is a known false block. Other ways to keep the
   words and not run them pass: `if false; then`, a function nobody calls, `set -n`, `kill $$`, `return`, a line that goes
-  on from `echo \`, an `exit` after a line that ends with `{` and opens no block (`echo {`) or before a stray `}` or `fi`, and one in a
+  on from `echo \`, an `exit` after a line that ends with `{` and opens no block (`echo {`) or before a stray `}` or `fi`, one behind another command in a plain group (`{ a; exit 0; }`), and one in a
   file the script sources. In a workflow with an unknown copy none of this is seen. A command folded over several lines in a `>` block and one
   continued with a backslash at the end of a line are read line by line, as the line reading reads them, so a flag on a
   continuation line is not part of the key. A removed test step is kept by a test command that more steps of a

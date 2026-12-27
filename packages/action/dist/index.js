@@ -56750,22 +56750,28 @@ function heredocTag(text2, at) {
 var BLOCK_WORDS = /[\s;&|]+/;
 var OPENING = /* @__PURE__ */ new Set(["if", "for", "while", "until", "select", "case", "(", "{"]);
 var CLOSING = /* @__PURE__ */ new Set(["fi", "done", "esac"]);
-function closesLater(lines) {
-  const later = lines.map(() => false);
+function blockWords(text2) {
+  let net = 0;
+  let peak = 0;
+  for (const word of text2.split(BLOCK_WORDS)) {
+    if (word.startsWith("#")) break;
+    if (OPENING.has(word) || word.endsWith("{")) net -= 1;
+    else if (CLOSING.has(word) || word.startsWith("}") || word.startsWith(")")) net += 1;
+    peak = Math.max(peak, net);
+  }
+  return { net, peak };
+}
+function closersAfter(lines) {
+  const after = lines.map(() => 0);
   let most = 0;
   for (let at = lines.length - 1; at >= 0; at--) {
-    later[at] = most > 0;
-    let net = 0;
-    let peak = 0;
-    for (const word of lines[at].split(BLOCK_WORDS)) {
-      if (OPENING.has(word) || word.endsWith("{")) net -= 1;
-      else if (CLOSING.has(word) || word.startsWith("}") || word.startsWith(")")) net += 1;
-      peak = Math.max(peak, net);
-    }
+    after[at] = most;
+    const { net, peak } = blockWords(lines[at]);
     most = Math.max(peak, net + most);
   }
-  return later;
+  return after;
 }
+var MAX_EXITS = 64;
 function liveLines(lines) {
   const found2 = [];
   const margin = lines[0] === void 0 ? 0 : indentOf2(lines[0]);
@@ -56777,7 +56783,15 @@ function liveLines(lines) {
   let quote = "";
   let quoteLine = 0;
   let dead = false;
-  let later;
+  let after;
+  let asked = 0;
+  const inBlock = (index, rest) => {
+    asked += 1;
+    if (asked > MAX_EXITS) return true;
+    after ??= closersAfter(lines);
+    const { net, peak } = blockWords(rest);
+    return peak > 0 || net + after[index] > 0;
+  };
   let test2 = false;
   let command = commandAt(0);
   const finish3 = (separator) => {
@@ -56845,8 +56859,7 @@ function liveLines(lines) {
     const end = (separator, at) => {
       pushWord();
       const over = finish3(separator);
-      if (over !== null) later ??= closesLater(lines);
-      if (over !== null && later?.[index] !== true) {
+      if (over !== null && !inBlock(index, text2.slice(command.start))) {
         dead = true;
         kept = raw.slice(0, cut2 + (over === "exit" ? command.start : at));
         return true;
@@ -56916,19 +56929,19 @@ function liveLines(lines) {
           continue;
         }
         const tabs = text2[i + 2] === "-";
-        const { tag, end: after } = heredocTag(text2, i + (tabs ? 3 : 2));
+        const { tag, end: after2 } = heredocTag(text2, i + (tabs ? 3 : 2));
         if (tag !== "") heredocs.push({ tag, tabs });
         pushWord();
-        i = Math.max(after, i + 2);
+        i = Math.max(after2, i + 2);
         continue;
       }
       if (ch === "(") {
         pushWord();
-        let after = i + 1;
-        while (isBlank12(text2[after])) after++;
-        if (text2[after] === ")" && !"$<>=".includes(text2[i - 1] ?? " ")) {
-          command = commandAt(after + 1, true, true);
-          i = after + 1;
+        let after2 = i + 1;
+        while (isBlank12(text2[after2])) after2++;
+        if (text2[after2] === ")" && !"$<>=".includes(text2[i - 1] ?? " ")) {
+          command = commandAt(after2 + 1, true, true);
+          i = after2 + 1;
           continue;
         }
         parens.push(command.words.length > 0 ? command : null);
@@ -57319,9 +57332,34 @@ function pairRuns(kept, headRuns, before, after, prepared) {
       if (same === void 0) left.push(run2);
       else used.add(same.step);
     }
-    const unmatched = [];
+    const directoryOfBase = (run2) => before.of({ step: run2.baseStep, job: run2.baseJob }).directory;
+    const inPlace = /* @__PURE__ */ new Map();
+    const place = (job, directory) => `${job.id}
+${directory}`;
+    for (const head of heads) {
+      if (used.has(head.step)) continue;
+      const at = place(head.job, after.of(head).directory);
+      const list2 = inPlace.get(at);
+      if (list2 === void 0) inPlace.set(at, [head]);
+      else list2.push(head);
+    }
+    const moved = [];
     for (const run2 of left) {
-      if (used.has(run2.headStep)) unmatched.push(run2);
+      const own = { step: run2.headStep, job: run2.headJob };
+      if (!used.has(run2.headStep) && after.of(own).directory === directoryOfBase(run2)) {
+        used.add(run2.headStep);
+        paired.push(run2);
+      } else moved.push(run2);
+    }
+    const unmatched = [];
+    for (const run2 of moved) {
+      const list2 = inPlace.get(place(run2.headJob, directoryOfBase(run2))) ?? [];
+      let same = list2.shift();
+      while (same !== void 0 && used.has(same.step)) same = list2.shift();
+      if (same !== void 0) {
+        used.add(same.step);
+        paired.push({ ...run2, headStep: same.step });
+      } else if (used.has(run2.headStep)) unmatched.push(run2);
       else {
         used.add(run2.headStep);
         paired.push(run2);
@@ -57565,6 +57603,15 @@ function keyedStep(step) {
   });
   return { lines, all };
 }
+var keptSets = (keptKeys) => ({
+  keptKeys,
+  keptByBase: byBaseOf(keptKeys),
+  keptCoverage: coverageByBaseOf(keptKeys)
+});
+function netAddedRuns(workflow) {
+  return [...workflow.netAddedKeys].filter((key) => unheldKey(key) === null && workflow.netAddedKeys.has(heldKey(key)));
+}
+var netAddedWords = (workflow) => [...workflow.netAddedKeys].flatMap((key) => unheldKey(key) ?? []);
 function indexSide2(side) {
   if (side === void 0 || "unavailable" in side) return null;
   return {
@@ -57761,10 +57808,14 @@ function judgeParsed(workflow, pool, mode, context3) {
   const { file, base, head, pairing, keyed } = workflow;
   const signals = [];
   const emit = (severity2, line, detail) => signals.push({ id: "TI11", severity: severity2, path: file.path, line, detail });
-  const own = pool.excusing.has(file.path) ? null : workflow.netAddedKeys;
-  const ownByBase = own === null ? /* @__PURE__ */ new Map() : byBaseOf(own);
-  const ownCoverage = own === null ? /* @__PURE__ */ new Map() : coverageByBaseOf(own);
-  const kept = (key) => keptBy(key, pool.keptKeys, pool.keptByBase) || own !== null && keptBy(key, own, ownByBase);
+  const excusing = pool.excusing.has(file.path);
+  const verdictOver = (sets, own) => (key) => classifyKey(
+    key,
+    (other) => keptBy(other, sets.keptKeys, sets.keptByBase) || keptBy(other, own.keptKeys, own.keptByBase),
+    [sets.keptCoverage, own.keptCoverage]
+  );
+  const verdictOfRun = verdictOver(pool, keptSets(new Set(excusing ? [] : netAddedRuns(workflow))));
+  const verdictOfWords = verdictOver(pool.words, keptSets(new Set(excusing ? [] : netAddedWords(workflow))));
   const cut2 = file.textTruncated === true || file.textLineCut === true;
   const headJobOf = (job) => pairing?.headJobOf.get(job);
   const baseJobOf = (job) => pairing?.baseJobOf.get(job);
@@ -57822,21 +57873,16 @@ function judgeParsed(workflow, pool, mode, context3) {
         let lostLine = null;
         for (const entry of keyed(step).lines) {
           for (const key of entry.keys) {
-            if (had?.has(key)) {
-              if (partner !== void 0 && jobHead !== void 0 && unheldKey(key) === null) {
+            const words = unheldKey(key);
+            const stays = (one) => had?.has(one) === true || madeUp?.has(one) === true;
+            if (words === null) {
+              const by = madeUp?.get(key);
+              if (had?.has(key) && partner !== void 0 && jobHead !== void 0) {
                 keep(key, step, job, { step: partner, job: jobHead });
-              }
-              continue;
-            }
-            const by = madeUp?.get(key);
-            if (by !== void 0) {
-              if (unheldKey(key) === null) {
-                keep(key, step, job, by);
-              }
-              continue;
-            }
-            if (pool.keptKeys.has(key) || own?.has(key)) continue;
-            const verdict = classifyKey(unheldKey(key) ?? key, kept, [pool.keptCoverage, ownCoverage]);
+              } else if (by !== void 0) keep(key, step, job, by);
+              if (stays(key) && stays(heldKey(key))) continue;
+            } else if (stays(key)) continue;
+            const verdict = words === null ? verdictOfRun(key) : verdictOfWords(words);
             if (verdict === "narrowed") narrowedCommand = lowest2(narrowedCommand, entry.line);
             else if (verdict === "lost") lostLine = lowest2(lostLine, entry.line);
           }
@@ -58048,7 +58094,7 @@ function detectTI11(diff, mode, sources, repoFiles, wholeDiff) {
   }
   for (const workflow of parsed) {
     if (!excusing.has(workflow.file.path)) continue;
-    for (const key of workflow.netAddedKeys) keptKeys.add(key);
+    for (const key of netAddedRuns(workflow)) keptKeys.add(key);
   }
   const binaries = diff.filter(
     (file) => (isWorkflowFile(file.path) || isWorkflowFile(file.oldPath)) && file.binary === true
@@ -58057,9 +58103,8 @@ function detectTI11(diff, mode, sources, repoFiles, wholeDiff) {
   const pool = {
     addedKeys,
     removedKeys,
-    keptKeys,
-    keptByBase: byBaseOf(keptKeys),
-    keptCoverage: coverageByBaseOf(keptKeys),
+    ...keptSets(keptKeys),
+    words: keptSets(/* @__PURE__ */ new Set()),
     excusing,
     lost: () => {
       if (lost === void 0) lost = lostWork(parsed, [...rest, ...binaries]);
@@ -58067,22 +58112,27 @@ function detectTI11(diff, mode, sources, repoFiles, wholeDiff) {
     }
   };
   const parsedKeptKeys = /* @__PURE__ */ new Set();
+  const parsedKeptWords = /* @__PURE__ */ new Set();
   for (const workflow of parsed) {
     if (!excusing.has(workflow.file.path)) continue;
-    for (const key of workflow.netAddedKeys) parsedKeptKeys.add(key);
+    for (const key of netAddedRuns(workflow)) parsedKeptKeys.add(key);
+    for (const key of netAddedWords(workflow)) parsedKeptWords.add(key);
   }
   for (const { file, added, addedLineKeys } of keyed) {
     if (!excusing.has(file.path)) continue;
     const shaped = runShapedLines(added);
     for (const [index, keys] of addedLineKeys.entries()) {
-      if (shaped[index]) for (const key of keys) parsedKeptKeys.add(key);
+      if (!shaped[index]) continue;
+      for (const key of keys) {
+        parsedKeptKeys.add(key);
+        parsedKeptWords.add(key);
+      }
     }
   }
   const parsedPool = {
     ...pool,
-    keptKeys: parsedKeptKeys,
-    keptByBase: byBaseOf(parsedKeptKeys),
-    keptCoverage: coverageByBaseOf(parsedKeptKeys)
+    ...keptSets(parsedKeptKeys),
+    words: keptSets(parsedKeptWords)
   };
   const contextOf = inPlaceContexts(diff, sources, repoFiles, wholeDiff);
   for (const lineFile of keyed) {

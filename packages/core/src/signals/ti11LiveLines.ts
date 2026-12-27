@@ -58,33 +58,43 @@ function heredocTag(text: string, at: number): { tag: string; end: number } {
   return { tag, end: i };
 }
 
-/** The words of a line that open and close blocks, whatever stands around them: rough on purpose, see `closesLater`. */
+/** The words of a line that open and close blocks, whatever stands around them: rough on purpose, see `closersAfter`. */
 const BLOCK_WORDS = /[\s;&|]+/;
 const OPENING: ReadonlySet<string> = new Set(["if", "for", "while", "until", "select", "case", "(", "{"]);
 const CLOSING: ReadonlySet<string> = new Set(["fi", "done", "esac"]);
 
+/** The closers minus the openers of a text, and the most that difference reaches on the way. */
+function blockWords(text: string): { net: number; peak: number } {
+  let net = 0;
+  let peak = 0;
+  for (const word of text.split(BLOCK_WORDS)) {
+    if (word.startsWith("#")) break;
+    if (OPENING.has(word) || word.endsWith("{")) net -= 1;
+    else if (CLOSING.has(word) || word.startsWith("}") || word.startsWith(")")) net += 1;
+    peak = Math.max(peak, net);
+  }
+  return { net, peak };
+}
+
 /**
- * For each line, whether the lines after it close a block that they do not open. An `exit` before such a line may stand in
- * a block this reader did not recognise (a function whose `{` has a line of its own, a group in a pipe, a PowerShell
- * `catch`), so it does not end the script. A block that opens after the `exit` closes after it too, and counts for nothing.
+ * For each line, how many blocks the lines after it close that they do not open. An `exit` with such a closer after it may
+ * stand in a block this reader did not recognise (a function whose `{` has a line of its own, a group in a pipe, a
+ * PowerShell `catch`), so it does not end the script. A block that opens after the `exit` closes after it too, and counts
+ * for nothing.
  */
-function closesLater(lines: readonly string[]): boolean[] {
-  const later = lines.map(() => false);
-  // The most closers over openers in the lines after, over every prefix of them: read from the last line up.
+function closersAfter(lines: readonly string[]): number[] {
+  const after = lines.map(() => 0);
   let most = 0;
   for (let at = lines.length - 1; at >= 0; at--) {
-    later[at] = most > 0;
-    let net = 0;
-    let peak = 0;
-    for (const word of (lines[at] as string).split(BLOCK_WORDS)) {
-      if (OPENING.has(word) || word.endsWith("{")) net -= 1;
-      else if (CLOSING.has(word) || word.startsWith("}") || word.startsWith(")")) net += 1;
-      peak = Math.max(peak, net);
-    }
+    after[at] = most;
+    const { net, peak } = blockWords(lines[at] as string);
     most = Math.max(peak, net + most);
   }
-  return later;
+  return after;
 }
+
+/** How many `exit` commands of one script are asked about; past it none ends the script. */
+const MAX_EXITS = 64;
 
 /**
  * The lines of a script as the shell reaches them: null for a line after an `exit` or `exec` that surely runs (a command
@@ -103,7 +113,16 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
   let quote = "";
   let quoteLine = 0;
   let dead = false;
-  let later: boolean[] | undefined;
+  let after: number[] | undefined;
+  let asked = 0;
+  /** Whether a block may close after `rest` starts: the line from the `exit` on. */
+  const inBlock = (index: number, rest: string): boolean => {
+    asked += 1;
+    if (asked > MAX_EXITS) return true;
+    after ??= closersAfter(lines);
+    const { net, peak } = blockWords(rest);
+    return peak > 0 || net + (after[index] as number) > 0;
+  };
   /** Inside `[[ … ]]`, where parentheses, bars and ampersands are part of the test. */
   let test = false;
   let command: Command = commandAt(0);
@@ -179,8 +198,7 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
     const end = (separator: string, at: number): boolean => {
       pushWord();
       const over = finish(separator);
-      if (over !== null) later ??= closesLater(lines);
-      if (over !== null && later?.[index] !== true) {
+      if (over !== null && !inBlock(index, text.slice(command.start))) {
         dead = true;
         kept = raw.slice(0, cut + (over === "exit" ? command.start : at));
         return true;

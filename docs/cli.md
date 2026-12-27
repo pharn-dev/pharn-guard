@@ -59,7 +59,7 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   `coverage: cobertura (auto-detected)`.
 - A run that reads the config from the working tree prints `config: .pharn/ci.yml …, so this run uses settings that no
   commit shows` on stderr when that file differs from its copy at `HEAD`, is not committed (git may ignore it) or is
-  deleted there. The report, the verdict and the exit code do not change. LF and CRLF count as the same text.
+  deleted there. The report, the verdict and the exit code do not change. LF and CRLF count as the same text. A config that is deleted from the index too (`git rm --cached`) gives no line.
 - `--base` defaults to `origin/main`; the diff is `git diff --unified=0 <base>...HEAD` with fixed options
   ([`docs/LIMITS.md`](LIMITS.md) section 1 lists them) that keep it the whole repository's, named from its root,
   wherever in the repository you run the CLI and whatever your git config says. Without `--base`, when

@@ -113,6 +113,31 @@ function keyedStep(step: WorkflowStep): KeyedStep {
   return { lines, all };
 }
 
+/** Added keys that may keep a removed one, grouped as `keptBy` and `classifyKey` read them. */
+export interface KeptSets {
+  keptKeys: ReadonlySet<string>;
+  keptByBase: ReadonlyMap<string, string[][]>;
+  keptCoverage: ReadonlyMap<string, CoverageCandidate[]>;
+}
+
+export const keptSets = (keptKeys: ReadonlySet<string>): KeptSets => ({
+  keptKeys,
+  keptByBase: byBaseOf(keptKeys),
+  keptCoverage: coverageByBaseOf(keptKeys),
+});
+
+/**
+ * The net additions of a parsed file whose command runs and whose words were added too. Both must hold: a command that
+ * was text and runs now adds a run but no words, so it cannot stand for a run that was removed elsewhere (CORE-1607).
+ */
+export function netAddedRuns(workflow: ParsedWorkflow): string[] {
+  return [...workflow.netAddedKeys].filter((key) => unheldKey(key) === null && workflow.netAddedKeys.has(heldKey(key)));
+}
+
+/** The commands whose words more head steps than base steps hold, run or not. */
+export const netAddedWords = (workflow: ParsedWorkflow): string[] =>
+  [...workflow.netAddedKeys].flatMap((key) => unheldKey(key) ?? []);
+
 /** The sets one call builds from every workflow file and the rules read. */
 export interface TI11Pool {
   /** The added keys of every file, and its removed keys: the named-files rule excuses by these. */
@@ -125,6 +150,8 @@ export interface TI11Pool {
   keptKeys: ReadonlySet<string>;
   keptByBase: ReadonlyMap<string, string[][]>;
   keptCoverage: ReadonlyMap<string, CoverageCandidate[]>;
+  /** The same over the words alone, run or not (`netAddedWords`): what a command that was only text is compared with. */
+  words: KeptSets;
   excusing: ReadonlySet<string>;
   /** What the steps of every changed workflow lost (`lostWork`), read on first need; the line reading never asks. */
   lost: () => ReadonlySet<string> | null;
@@ -396,11 +423,16 @@ export function judgeParsed(
   const emit = (severity: "block" | "warn", line: number, detail: string) =>
     signals.push({ id: "TI11", severity, path: file.path, line, detail });
 
-  const own = pool.excusing.has(file.path) ? null : workflow.netAddedKeys;
-  const ownByBase = own === null ? new Map<string, string[][]>() : byBaseOf(own);
-  const ownCoverage = own === null ? new Map<string, CoverageCandidate[]>() : coverageByBaseOf(own);
-  const kept = (key: string) =>
-    keptBy(key, pool.keptKeys, pool.keptByBase) || (own !== null && keptBy(key, own, ownByBase));
+  const excusing = pool.excusing.has(file.path);
+  /** `classifyKey` over the pool and, for a file that keeps only its own steps, over its own additions. */
+  const verdictOver = (sets: KeptSets, own: KeptSets) => (key: string) =>
+    classifyKey(
+      key,
+      (other) => keptBy(other, sets.keptKeys, sets.keptByBase) || keptBy(other, own.keptKeys, own.keptByBase),
+      [sets.keptCoverage, own.keptCoverage],
+    );
+  const verdictOfRun = verdictOver(pool, keptSets(new Set(excusing ? [] : netAddedRuns(workflow))));
+  const verdictOfWords = verdictOver(pool.words, keptSets(new Set(excusing ? [] : netAddedWords(workflow))));
   const cut = file.textTruncated === true || file.textLineCut === true;
 
   const headJobOf = (job: WorkflowJob): WorkflowJob | undefined => pairing?.headJobOf.get(job);
@@ -470,22 +502,18 @@ export function judgeParsed(
         let lostLine: number | null = null;
         for (const entry of keyed(step).lines) {
           for (const key of entry.keys) {
-            if (had?.has(key)) {
-              if (partner !== undefined && jobHead !== undefined && unheldKey(key) === null) {
+            const words = unheldKey(key);
+            // A command that ran must still run, and its words must still be there: the words alone are what this rule
+            // compared before it read which lines run, so nothing it reported then is lost.
+            const stays = (one: string) => had?.has(one) === true || madeUp?.has(one) === true;
+            if (words === null) {
+              const by = madeUp?.get(key);
+              if (had?.has(key) && partner !== undefined && jobHead !== undefined) {
                 keep(key, step, job, { step: partner, job: jobHead });
-              }
-              continue;
-            }
-            const by = madeUp?.get(key);
-            if (by !== undefined) {
-              if (unheldKey(key) === null) {
-                keep(key, step, job, by);
-              }
-              continue;
-            }
-            // Words in a heredoc are kept by the same words in another one, or by a command that runs them.
-            if (pool.keptKeys.has(key) || own?.has(key)) continue;
-            const verdict = classifyKey(unheldKey(key) ?? key, kept, [pool.keptCoverage, ownCoverage]);
+              } else if (by !== undefined) keep(key, step, job, by);
+              if (stays(key) && stays(heldKey(key))) continue;
+            } else if (stays(key)) continue;
+            const verdict = words === null ? verdictOfRun(key) : verdictOfWords(words);
             if (verdict === "narrowed") narrowedCommand = lowest(narrowedCommand, entry.line);
             else if (verdict === "lost") lostLine = lowest(lostLine, entry.line);
           }

@@ -513,9 +513,35 @@ function pairRuns(
       if (same === undefined) left.push(run);
       else used.add(same.step);
     }
-    const unmatched: KeptRun[] = [];
+    // Then by directory inside the job the run was followed to, so a step added in front of the other packages does not
+    // shift them when something else in the job changed too. Only there: another job may run under other conditions.
+    const directoryOfBase = (run: KeptRun) => before.of({ step: run.baseStep, job: run.baseJob }).directory;
+    const inPlace = new Map<string, StepRun[]>();
+    const place = (job: WorkflowJob, directory: string | null) => `${job.id}\n${directory}`;
+    for (const head of heads) {
+      if (used.has(head.step)) continue;
+      const at = place(head.job, after.of(head).directory);
+      const list = inPlace.get(at);
+      if (list === undefined) inPlace.set(at, [head]);
+      else list.push(head);
+    }
+    const moved: KeptRun[] = [];
     for (const run of left) {
-      if (used.has(run.headStep)) unmatched.push(run);
+      const own = { step: run.headStep, job: run.headJob };
+      if (!used.has(run.headStep) && after.of(own).directory === directoryOfBase(run)) {
+        used.add(run.headStep);
+        paired.push(run);
+      } else moved.push(run);
+    }
+    const unmatched: KeptRun[] = [];
+    for (const run of moved) {
+      const list = inPlace.get(place(run.headJob, directoryOfBase(run))) ?? [];
+      let same = list.shift();
+      while (same !== undefined && used.has(same.step)) same = list.shift();
+      if (same !== undefined) {
+        used.add(same.step);
+        paired.push({ ...run, headStep: same.step });
+      } else if (used.has(run.headStep)) unmatched.push(run);
       else {
         used.add(run.headStep);
         paired.push(run);
