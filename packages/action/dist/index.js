@@ -56747,6 +56747,25 @@ function heredocTag(text2, at) {
   }
   return { tag, end: i };
 }
+var BLOCK_WORDS = /[\s;&|]+/;
+var OPENING = /* @__PURE__ */ new Set(["if", "for", "while", "until", "select", "case", "(", "{"]);
+var CLOSING = /* @__PURE__ */ new Set(["fi", "done", "esac"]);
+function closesLater(lines) {
+  const later = lines.map(() => false);
+  let most = 0;
+  for (let at = lines.length - 1; at >= 0; at--) {
+    later[at] = most > 0;
+    let net = 0;
+    let peak = 0;
+    for (const word of lines[at].split(BLOCK_WORDS)) {
+      if (OPENING.has(word) || word.endsWith("{")) net -= 1;
+      else if (CLOSING.has(word) || word.startsWith("}") || word.startsWith(")")) net += 1;
+      peak = Math.max(peak, net);
+    }
+    most = Math.max(peak, net + most);
+  }
+  return later;
+}
 function liveLines(lines) {
   const found2 = [];
   const margin = lines[0] === void 0 ? 0 : indentOf2(lines[0]);
@@ -56758,12 +56777,14 @@ function liveLines(lines) {
   let quote = "";
   let quoteLine = 0;
   let dead = false;
+  let later;
   let test2 = false;
   let command = commandAt(0);
   const finish3 = (separator) => {
     const { words, sure, body, last } = command;
     let at = 0;
     let plain2 = true;
+    let opened = false;
     const outside = depth === 0 && cases === 0 && parens.length === 0;
     for (; ; ) {
       const word = words[at];
@@ -56773,8 +56794,10 @@ function liveLines(lines) {
       else if (word === "{" && at === 0 && sure && outside && !body) {
         at += 1;
         continue;
-      } else if (OPENERS.has(word)) depth += 1;
-      else if (CLOSERS3.has(word)) {
+      } else if (OPENERS.has(word)) {
+        if (!opened || word !== "{") depth += 1;
+        opened = true;
+      } else if (CLOSERS3.has(word)) {
         depth = Math.max(0, depth - 1);
         if (word === "}" && AFTER_BRACE.has(words[at + 1] ?? "")) {
           plain2 = false;
@@ -56815,7 +56838,6 @@ function liveLines(lines) {
     const pushWord = () => {
       if (word === "") return;
       if (word === "[[" && command.words.every((before) => PREFIXES2.has(before))) test2 = true;
-      else if (word === "]]") test2 = false;
       if (command.words.length < MAX_WORDS) command.words.push(word);
       command.last = word;
       word = "";
@@ -56823,7 +56845,8 @@ function liveLines(lines) {
     const end = (separator, at) => {
       pushWord();
       const over = finish3(separator);
-      if (over !== null) {
+      if (over !== null) later ??= closesLater(lines);
+      if (over !== null && later?.[index] !== true) {
         dead = true;
         kept = raw.slice(0, cut2 + (over === "exit" ? command.start : at));
         return true;
@@ -56857,6 +56880,12 @@ function liveLines(lines) {
       if (isBlank12(ch)) {
         pushWord();
         i += 1;
+        continue;
+      }
+      if (test2 && text2.startsWith("]]", i)) {
+        test2 = false;
+        word += "]]";
+        i += 2;
         continue;
       }
       if (test2) {
@@ -56945,7 +56974,7 @@ function liveLines(lines) {
 
 // ../core/src/signals/ti11RunSettings.ts
 var VARIABLES = ["BASH_ENV", "PATH", "PYTHONPATH", "PYTEST_PLUGINS", "PYTEST_ADDOPTS"];
-var freshScope = () => ({ env: /* @__PURE__ */ new Map() });
+var freshScope = () => ({ env: /* @__PURE__ */ new Map(), text: [] });
 function flowValue(text2, name) {
   const at = text2.search(new RegExp(`(?<![\\w-])["']?${name}["']?\\s*:`));
   if (at === -1) return null;
@@ -57010,6 +57039,7 @@ function readRunSettings({ layout, text: text2 }) {
     if (block !== null) {
       if (indent > block.indent) {
         block.lines.push(line.trim());
+        if (kind !== "workflow" && block.path !== "run") scope.text.push(line.trim());
         continue;
       }
       close();
@@ -57035,6 +57065,10 @@ function readRunSettings({ layout, text: text2 }) {
       scope = settings2.workflow;
       kind = "workflow";
       above = [];
+    }
+    if (kind !== "workflow" && !(loc.kind === "step" && ["run", "name", "id"].includes(loc.key))) {
+      const own = loc.kind === "step" ? scope : loc.kind === "job" ? settings2.jobs.get(loc.job) : void 0;
+      if (own !== void 0 && !/^\s*(?:name|steps)\s*:/.test(line)) own.text.push(stripCommentWhole(line));
     }
     const kv = keyValueWhole(line);
     if (kv === null) {
@@ -57072,13 +57106,14 @@ function shellKind(value) {
   if (options === void 0) return "other";
   return / -[lixu]*e/.test(options) ? "plain" : "no-errexit";
 }
-var PRINT_OPTION = /^(?:-[vqr][A-Za-z]*|--color=\w+|--tb=\w+|--durations=\d+|--verbose|--quiet)$/;
+var PRINT_OPTION = /^(?:-[vqr][A-Za-z]*|--color=\w+|--tb=\w+|--durations=\d+|--verbose|--quiet|-n\w+|--dist=\w+)$/;
+var PRINT_PAIR = /* @__PURE__ */ new Set(["--color", "--tb", "--durations", "-n", "--numprocesses", "--dist"]);
 function printsOnly(value) {
   const words = value.split(/\s+/).filter((word) => word !== "" && !PRINT_OPTION.test(word));
-  const rest = words.filter((word, at) => word !== "--color" && words[at - 1] !== "--color");
+  const rest = words.filter((word, at) => !PRINT_PAIR.has(word) && !PRINT_PAIR.has(words[at - 1] ?? ""));
   return splitFlags(["pytest", ...rest].join(" ")).base === "pytest";
 }
-var WORKSPACE2 = /^(?:\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?)(?=\/|$)/;
+var WORKSPACE2 = /^(?:\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?|\$\(git rev-parse --show-toplevel\))(?=\/|$)/;
 function join2(from, to) {
   const inside = to.replace(WORKSPACE2, "");
   const fromRoot = inside !== to;
@@ -57101,17 +57136,28 @@ function once(of) {
     return result;
   };
 }
-function directoriesBefore(step) {
-  const found2 = [];
+var MAX_DIRECTORIES = 32;
+var CHANGE_DIRECTORY = /^cd\s+(?:--\s+)?("[^"]*"|'[^']*'|\$\{\{[^}]*\}\}[^\s"']*|[^\s"']+)\s*(?:\|\|.*)?$/;
+function directoryOf2(step, from) {
+  let here = from;
+  let last = from;
+  let left = MAX_DIRECTORIES;
   const lines = step.runLine !== null ? [step.keys.get("run")?.value ?? ""] : step.runLines.map((line) => line.text);
   for (const line of lines) {
-    for (const part of chainParts(line.trim())) {
-      if (testKeysOfWhole(part).length > 0) return found2;
-      const to = /^cd\s+("[^"]*"|'[^']*'|[^\s"']+)$/.exec(part)?.[1];
-      if (to !== void 0) found2.push(scalarText(to));
+    for (const part of chainParts(stripCommentWhole(line))) {
+      if (testKeysOfWhole(part).length > 0) return here;
+      if (!part.startsWith("cd ")) continue;
+      const path = CHANGE_DIRECTORY.exec(part)?.[1];
+      left -= 1;
+      if (path === void 0 || left < 0) return null;
+      const to = scalarText(path);
+      if (to !== "-" && /[$`*?]/.test(to.replace(WORKSPACE2, ""))) return null;
+      const next = to === "-" ? last : join2(here, to);
+      last = here;
+      here = next;
     }
   }
-  return found2;
+  return here;
 }
 function imageOf(value) {
   const name = value.split("@")[0];
@@ -57140,10 +57186,12 @@ function partsOf(condition) {
 }
 var NO_PARTS = /* @__PURE__ */ new Set();
 var lowest = (a, b) => a === null ? b : b === null ? a : Math.min(a, b);
+var GROUP_START = /^(?:\{|\(|for\s|while\s|until\s|if\s)/;
+var GROUP_END = /^(?:\}|\)|done\b|fi\b)/;
 function writtenLines(lines) {
   const written = lines.map(() => false);
   let tag = null;
-  let group = -1;
+  const groups = [];
   for (const [at, { text: text2 }] of lines.entries()) {
     if (tag !== null) {
       written[at] = true;
@@ -57151,14 +57199,13 @@ function writtenLines(lines) {
       continue;
     }
     if (text2.startsWith("#")) continue;
-    if (text2 === "{" || text2 === "(") group = at;
+    if (GROUP_START.test(text2)) groups.push(at);
+    const start = GROUP_END.test(text2) ? groups.pop() : void 0;
     if (!text2.includes("GITHUB_ENV")) continue;
     written[at] = true;
-    tag = /<<-?\s*["']?([\w.-]+)/.exec(text2)?.[1] ?? null;
-    if ((text2.startsWith("}") || text2.startsWith(")")) && group !== -1) {
-      for (let inside = group + 1; inside < at; inside++) written[inside] = true;
-      group = -1;
-    }
+    tag = /(?:^|\s|\bcat)<<-?\s*["']?([\w.-]+)/.exec(text2)?.[1] ?? null;
+    for (let inside = start ?? at; inside < at; inside++) written[inside] = true;
+    for (let above = at - 1; above >= 0 && lines[above]?.text.endsWith("\\"); above--) written[above] = true;
   }
   return written;
 }
@@ -57195,6 +57242,15 @@ var CopySettings = class {
     }
     return id2;
   }
+  texts = /* @__PURE__ */ new Map();
+  textOf(of, scope) {
+    let text2 = this.texts.get(of);
+    if (text2 === void 0) {
+      text2 = (scope?.text ?? []).join("\n");
+      this.texts.set(of, text2);
+    }
+    return text2;
+  }
   condition(of) {
     return "id" in of ? this.read.jobs.get(of.id)?.condition : this.read.steps.get(of)?.condition;
   }
@@ -57223,24 +57279,21 @@ var CopySettings = class {
     const shell = first((scope) => scope.shell);
     const variables = VARIABLES.map((name) => first((scope) => scope.env.get(name)));
     const own = first((scope) => scope.directory);
-    const directory = directoriesBefore(step).reduce(join2, this.rooted(own?.value ?? ""));
+    const directory = directoryOf2(step, this.rooted(own?.value ?? ""));
     const container = first((scope) => scope.container);
     const runner = first((scope) => scope.runner);
-    const keys = ["continue-on-error", "timeout-minutes"].flatMap((name) => [
-      step.keys.get(name)?.value,
-      job.keys.get(name)?.value
-    ]);
     const signature = [
-      ...[shell, ...variables, container, runner, this.condition(step), this.condition(job)].map((s) => s?.value),
-      directory,
-      ...keys
+      ...[shell, ...variables, container, runner].map((setting) => setting?.value),
+      directory ?? "\0",
+      this.textOf(step, scopes[0]),
+      this.textOf(job, scopes[1])
     ].map((text2) => this.id(text2)).join(" ");
     const effective2 = { shell, variables, directory, directoryLine: own?.line, container, runner, signature };
     this.held.set(step, effective2);
     return effective2;
   }
 };
-function pairRuns(kept, headRuns, before, after) {
+function pairRuns(kept, headRuns, before, after, prepared) {
   const paired = kept.filter((run2) => run2.key === null);
   const byKey = /* @__PURE__ */ new Map();
   for (const run2 of kept) {
@@ -57253,6 +57306,7 @@ function pairRuns(kept, headRuns, before, after) {
     const heads = headRuns.get(key) ?? [];
     const free = /* @__PURE__ */ new Map();
     for (const head of heads) {
+      if (prepared(head)) continue;
       const { signature } = after.of(head);
       const list2 = free.get(signature);
       if (list2 === void 0) free.set(signature, [head]);
@@ -57277,20 +57331,41 @@ function pairRuns(kept, headRuns, before, after) {
     for (const run2 of unmatched) {
       while (next < heads.length && used.has(heads[next].step)) next += 1;
       const head = heads[next];
-      if (head === void 0) break;
+      if (head === void 0) {
+        paired.push(run2);
+        continue;
+      }
       used.add(head.step);
       paired.push({ ...run2, headStep: head.step, headJob: head.job });
     }
   }
   return paired;
 }
+var runsSeveral = (step) => step.runLines.length > 1 || (step.keys.get("run")?.value ?? "").includes(";");
 function settingChanges(base, head, kept, headRuns) {
   const changes = { run: null, place: null, condition: null, runs: [] };
   if (kept.length === 0) return changes;
   const ids = /* @__PURE__ */ new Map();
   const before = new CopySettings(base, ids);
   const after = new CopySettings(head, ids);
-  changes.runs = pairRuns(kept, headRuns, before, after);
+  const known2 = /* @__PURE__ */ new Set();
+  for (const job of base.layout.jobs.values()) {
+    for (const step of job.steps) {
+      if (step.runLine !== null) known2.add(step.keys.get("run")?.value ?? "");
+      for (const { text: text2 } of step.runLines) known2.add(text2.trim());
+    }
+  }
+  const writers = /* @__PURE__ */ new Map();
+  const writersOf = (job) => {
+    let of = writers.get(job);
+    if (of === void 0) {
+      of = job.steps.map((step) => ({ at: step.firstLine, ...environmentWrites(step, known2) })).filter(({ run: run2, place }) => run2 !== null || place !== null);
+      writers.set(job, of);
+    }
+    return of;
+  };
+  const prepared = ({ step, job }) => (writersOf(job)[0]?.at ?? step.firstLine) < step.firstLine;
+  changes.runs = pairRuns(kept, headRuns, before, after, prepared);
   const shellOf = once(shellKind);
   const quiet = once(printsOnly);
   const image = once(imageOf);
@@ -57301,7 +57376,7 @@ function settingChanges(base, head, kept, headRuns) {
     const now = after.of({ step: headStep, job: headJob });
     if (now.shell !== void 0 && was.shell?.value !== now.shell.value) {
       const kind = shellOf(now.shell.value);
-      if (kind === "other" || kind === "no-errexit" && headStep.runLines.length > 1) {
+      if (kind === "other" || kind === "no-errexit" && runsSeveral(headStep)) {
         changes.run = lowest(changes.run, now.shell.line);
       }
     }
@@ -57311,7 +57386,7 @@ function settingChanges(base, head, kept, headRuns) {
       if (name === "PYTEST_ADDOPTS" && quiet(variable.value)) continue;
       changes.run = lowest(changes.run, variable.line);
     }
-    if (was.directory !== now.directory) {
+    if (was.directory !== null && now.directory !== null && was.directory !== now.directory) {
       const line = now.directoryLine ?? headStep.keys.get("run")?.line ?? headStep.firstLine;
       changes.run = lowest(changes.run, line);
     }
@@ -57339,23 +57414,15 @@ ${headJob.id}`;
       break;
     }
   }
-  const known2 = /* @__PURE__ */ new Set();
-  for (const job of base.layout.jobs.values()) {
-    for (const step of job.steps) {
-      if (step.runLine !== null) known2.add(step.keys.get("run")?.value ?? "");
-      for (const { text: text2 } of step.runLines) known2.add(text2.trim());
-    }
-  }
   const lastOf = /* @__PURE__ */ new Map();
   for (const { headStep, headJob } of kept) {
     lastOf.set(headJob, Math.max(lastOf.get(headJob) ?? 0, headStep.firstLine));
   }
   for (const [job, last] of lastOf) {
-    for (const step of job.steps) {
-      if (step.firstLine >= last) break;
-      const writes = environmentWrites(step, known2);
-      changes.run = lowest(changes.run, writes.run);
-      changes.place = lowest(changes.place, writes.place);
+    for (const writer of writersOf(job)) {
+      if (writer.at >= last) break;
+      changes.run = lowest(changes.run, writer.run);
+      changes.place = lowest(changes.place, writer.place);
     }
   }
   return changes;
@@ -57490,13 +57557,11 @@ function keyedStep(step) {
   );
   const lines = step.runLines.map((entry, index) => {
     const read2 = live[index];
-    if (read2 === null || read2 === void 0) return { line: entry.line, keys: [] };
-    const keys = testKeysOfWhole(read2.text);
-    for (const key of keys) {
-      all.add(heldKey(key));
-      if (!read2.held) all.add(key);
-    }
-    return { line: entry.line, keys: read2.held ? keys.map(heldKey) : keys };
+    const words = testKeysOfWhole(step.runLine === null ? entry.text : step.keys.get("run")?.value ?? "");
+    const runs = new Set(read2 === null || read2 === void 0 || read2.held ? [] : testKeysOfWhole(read2.text));
+    for (const key of words) all.add(heldKey(key));
+    for (const key of runs) all.add(key);
+    return { line: entry.line, keys: words.map((key) => runs.has(key) ? key : heldKey(key)) };
   });
   return { lines, all };
 }
@@ -57739,6 +57804,14 @@ function judgeParsed(workflow, pool, mode, context3) {
   let changedCommand = null;
   let narrowedCommand = null;
   const kepts = [];
+  const seen = /* @__PURE__ */ new Map();
+  const keep = (key, baseStep, baseJob, by) => {
+    const keys = seen.get(baseStep) ?? /* @__PURE__ */ new Set();
+    seen.set(baseStep, keys);
+    if (keys.has(key)) return;
+    keys.add(key);
+    kepts.push({ key, baseStep, baseJob, headStep: by.step, headJob: by.job });
+  };
   if (base !== null) {
     for (const job of base.jobs.values()) {
       const jobHead = headJobOf(job);
@@ -57751,14 +57824,14 @@ function judgeParsed(workflow, pool, mode, context3) {
           for (const key of entry.keys) {
             if (had?.has(key)) {
               if (partner !== void 0 && jobHead !== void 0 && unheldKey(key) === null) {
-                kepts.push({ key, baseStep: step, baseJob: job, headStep: partner, headJob: jobHead });
+                keep(key, step, job, { step: partner, job: jobHead });
               }
               continue;
             }
             const by = madeUp?.get(key);
             if (by !== void 0) {
               if (unheldKey(key) === null) {
-                kepts.push({ key, baseStep: step, baseJob: job, headStep: by.step, headJob: by.job });
+                keep(key, step, job, by);
               }
               continue;
             }
@@ -58294,10 +58367,9 @@ function detectTI11Filters(diff, mode, sources, repoFiles = []) {
       continue;
     }
     if (headText !== void 0 && baseText !== void 0 && (runsTests2(headText) || runsTests2(baseText))) {
-      const removedLines = (file.hunks ?? []).flatMap((hunk) => hunk.removed);
       const closed2 = added.find((entry) => {
-        const types = flowTypes(entry.text);
-        return types !== null && losesDefault(types) && !removedLines.some((old) => losesDefault(flowTypes(old.text) ?? "opened synchronize"));
+        const flow = flowTypes(entry.text);
+        return flow !== null && losesDefault(flow.types) && ranByDefault(flow.trigger, baseText, file);
       });
       if (closed2 !== void 0) {
         emit(closed2.line, TYPES);
@@ -58355,15 +58427,34 @@ function readableLine(head, base, added) {
   return lowest3;
 }
 var DEFAULT_TYPES = ["opened", "synchronize"];
-var FLOW_TYPES = /(?<![\w-])pull_request(?:_target)?["']?\s*:\s*\{[^{}]{0,200}?(?<![\w-])types["']?\s*:\s*(\[[^\]]{0,200}\]|["']?\w+["']?)/;
-var flowTypes = (line) => FLOW_TYPES.exec(stripComment(line))?.[1] ?? null;
-var losesDefault = (types) => DEFAULT_TYPES.some((type) => !new RegExp(`\\b${type}\\b`).test(types));
+var FLOW_TYPES = /(?<![\w-])(pull_request(?:_target)?)["']?\s*:\s*\{[^{}]{0,200}?(?<![\w-])types["']?\s*:\s*(\[[^\]]{0,200}\]|["']?\w+["']?)/;
+function flowTypes(line) {
+  const [, trigger, types] = FLOW_TYPES.exec(stripComment(line)) ?? [];
+  return trigger === void 0 || types === void 0 ? null : { trigger, types: flowItems(types) ?? [unquote3(types)] };
+}
+var losesDefault = (types) => DEFAULT_TYPES.some((type) => !types.includes(type));
+function ranByDefault(trigger, baseText, file) {
+  const filters = readWorkflowEventFilters(baseText);
+  if (filters !== null) {
+    const events = readWorkflowLayout(baseText, { wholeLines: true })?.events ?? [];
+    if (!events.some((event) => event.name === trigger)) return false;
+    const types = filters[trigger].filter((filter) => filter.kind === "types").at(-1);
+    return types === void 0 || types.entries !== null && !losesDefault(types.entries);
+  }
+  const named = new RegExp(`(?<![\\w-])${trigger}(?![\\w-])`);
+  return (file.hunks ?? []).some(
+    (hunk) => hunk.removed.some((old) => {
+      const flow = flowTypes(old.text);
+      return named.test(stripComment(old.text)) && (flow?.trigger !== trigger || !losesDefault(flow.types));
+    })
+  );
+}
 var USUAL_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "develop", "dev", "trunk"]);
 var mayBeDefault = (entry) => USUAL_BRANCHES.has(entry) || /[*?+[$]/.test(entry);
-var MAX_COMPARISONS = 2e6;
+var MAX_COMPARISONS = 1e7;
 var sameEntries = (a, b) => a !== void 0 && a.length === b.length && a.every((entry, index) => entry === b[index]);
 function matchesSomeFile(entries, repoFiles, budget) {
-  budget.left -= entries.length * repoFiles.length;
+  budget.left -= entries.reduce((sum, entry) => sum + entry.length, 0) * repoFiles.length;
   if (budget.left < 0) return true;
   if (entries.some((entry) => /[?+[\]]|[^/!]\*\*|\*\*[^/]/.test(entry))) return true;
   const patterns = entries.map(
@@ -63950,8 +64041,8 @@ var MAX_RAW_DEPTH = 20;
 var MAX_TEXT_TAGS = 50;
 var MAX_CONTAINERS = 30;
 var MAX_EMPHASIS_MARKS = 200;
-var OPENING = /^```pharn-task-contract *$/;
-var CLOSING = /^``` *$/;
+var OPENING2 = /^```pharn-task-contract *$/;
+var CLOSING2 = /^``` *$/;
 var LOOKALIKE = /^[ \t>*+\-0-9.)]*(?:`{3,}|~{3,})[ \t]*pharn-task-contract\b/i;
 var BLANK = /^[ \t]*$/;
 var INDENTED_FENCE = /^( {1,3})(`{3,}(?=[^`]*$)|~{3,})/;
@@ -64239,7 +64330,7 @@ function findBlock(description) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const blank = BLANK.test(line);
-    if (!OPENING.test(line)) {
+    if (!OPENING2.test(line)) {
       if ([line, visibleText(line)].some((text3) => LOOKALIKE.test(text3) || CONTRACT_TYPE.test(text3))) lookalikes++;
     }
     if (state.kind === "fence") {
@@ -64254,11 +64345,11 @@ function findBlock(description) {
     const before = indented === void 0 ? NESTED_OPENING.exec(line)?.[1] : void 0;
     if (before !== void 0) nested2 ||= before.includes(">") || LIST_MARKER.test(before) || inList;
     if (indented !== void 0 && !blank && indent < indented.indent) above.unclear = true;
-    if (OPENING.test(line)) {
+    if (OPENING2.test(line)) {
       blocks++;
       let end = unclosed ? lines.length : i + 1;
       if (blocks === 1 || state.kind === "text") {
-        while (end < lines.length && !CLOSING.test(lines[end])) end++;
+        while (end < lines.length && !CLOSING2.test(lines[end])) end++;
         unclosed ||= end === lines.length;
       }
       const closed2 = !unclosed;

@@ -304,8 +304,9 @@ close). The rest of this list says what each reading misses, and says which read
   before. Missed: a workflow with an unknown copy; a command whose new step is in another workflow file; any other
   variable (`NODE_OPTIONS`, `npm_config_*`, `TOX_*`), a value unchanged that a changed file or repository variable feeds,
   and an `env:` that is an expression; a variable or a path set by an action, by a script file, or earlier in the test
-  step's own script (`export PATH=…`, `set +e`, a function named `pytest`); a `cd` to a path held in a variable, one in a
-  subshell, and `pushd`; a gained `needs:` on a job that is skipped; a `strategy:` that yields no job; and a `services:`,
+  step's own script (`export PATH=…`, `set +e`, a function named `pytest`), or written to `$GITHUB_ENV` through another name
+  (`F=$GITHUB_ENV`, `exec >> $GITHUB_ENV`); a `cd` to a path held in a variable, one in a subshell, `pushd`, and a second
+  `cd` between two runs of one command in a step; a gained `needs:` on a job that is skipped; a `strategy:` that yields no job; and a `services:`,
   `options:` or `volumes:` that changes the container.
 - **A binary workflow.** A workflow file that git shows as binary (a `-diff` or `binary` attribute in
   `.gitattributes`, or non-text content) has no text to read, and TI11 reads only text. Whether the PR adds,
@@ -317,12 +318,14 @@ close). The rest of this list says what each reading misses, and says which read
   test command: text under a step's `with:` is not read, so a test command an action runs from an input is not seen,
   and a package list under `with:` or a block of text under `env:` never keeps or loses a step. A test command that moves
   into a heredoc or a string of several lines, or behind an `exit` or `exec` that surely runs (a command of its own,
-  outside every `if`, loop, `case`, function and subshell, and not after `&&`, `||` or a pipe), is a lost command.
+  outside every `if`, loop, `case`, function and subshell, not after `&&`, `||` or a pipe, and with no line after it that
+  closes a block opened before), is a lost command. Its words still count, so removing them is a finding however the
+  script is read.
   Text that was in a heredoc at the merge base counts as that text, so removing it is still a finding and leaving it is
   none; a command that moves into a heredoc a shell reads (`bash <<EOF`) is a known false block. Other ways to keep the
   words and not run them pass: `if false; then`, a function nobody calls, `set -n`, `kill $$`, `return`, a line that goes
-  on from `echo \`, an `exit` after a line that ends with `{` and opens no block (`echo {`), and one in a file the script
-  sources. In a workflow with an unknown copy none of this is seen. A command folded over several lines in a `>` block and one
+  on from `echo \`, an `exit` after a line that ends with `{` and opens no block (`echo {`) or before a stray `}` or `fi`, and one in a
+  file the script sources. In a workflow with an unknown copy none of this is seen. A command folded over several lines in a `>` block and one
   continued with a backslash at the end of a line are read line by line, as the line reading reads them, so a flag on a
   continuation line is not part of the key. A removed test step is kept by a test command that more steps of a
   changed workflow run at HEAD than at the merge base (a count per workflow file, so swapping two steps' `id` or `name`
@@ -570,7 +573,7 @@ close). The rest of this list says what each reading misses, and says which read
   not known here, so a repository whose default branch has another name gets that `warn` once. Missed: a `paths` filter
   that matches some file but none the change touches (`paths: [LICENSE]`), a pattern with `?`, `+`, brackets or
   `**` inside a segment, `types` written as an expression, a `branches: [main]` where the default branch is `master`, and a filter of more than
-  two million patterns times files. A trigger written as a flow mapping is a shape the reader refuses: only `types` on
+  ten million characters of patterns times files. A trigger written as a flow mapping is a shape the reader refuses: only `types` on
   one line (`pull_request: {types: [closed]}`) are read there, and `paths` or `branches` in it, or a list that goes on
   over lines or carries an anchor, are not.
 - **Path filters on pull request triggers.** TI11 blocks a `pull_request` or `pull_request_target` filter that the pull

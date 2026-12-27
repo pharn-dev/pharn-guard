@@ -48,8 +48,8 @@ import { keyValue } from "./yamlLines.js";
  */
 
 /**
- * One run line of a step with the test keys it holds. A line after an `exit` holds none; a line in a heredoc or a string
- * holds held keys (`heldKey`), which are another key than that of the command that runs (`ti11LiveLines.ts`).
+ * One run line of a step with the test keys it holds. A command in a heredoc, in a string or after an `exit` gives a held
+ * key (`heldKey`), which is another key than that of the command that runs (`ti11LiveLines.ts`).
  */
 interface KeyedLine {
   line: number;
@@ -102,13 +102,13 @@ function keyedStep(step: WorkflowStep): KeyedStep {
   );
   const lines = step.runLines.map((entry, index) => {
     const read = live[index];
-    if (read === null || read === undefined) return { line: entry.line, keys: [] };
-    const keys = testKeysOfWhole(read.text);
-    for (const key of keys) {
-      all.add(heldKey(key));
-      if (!read.held) all.add(key);
-    }
-    return { line: entry.line, keys: read.held ? keys.map(heldKey) : keys };
+    // Every command of the line counts as words, so losing the words is always a loss, however the script was read; one
+    // that runs counts as a run too. The reading can only add a finding: words that stay and no longer run.
+    const words = testKeysOfWhole(step.runLine === null ? entry.text : (step.keys.get("run")?.value ?? ""));
+    const runs = new Set(read === null || read === undefined || read.held ? [] : testKeysOfWhole(read.text));
+    for (const key of words) all.add(heldKey(key));
+    for (const key of runs) all.add(key);
+    return { line: entry.line, keys: words.map((key) => (runs.has(key) ? key : heldKey(key))) };
   });
   return { lines, all };
 }
@@ -451,6 +451,15 @@ export function judgeParsed(
   let narrowedCommand: number | null = null;
   /** Where each test command that still runs in this file ran, and the step that runs it or took it over. */
   const kepts: KeptRun[] = [];
+  const seen = new Map<WorkflowStep, Set<string>>();
+  const keep = (key: string, baseStep: WorkflowStep, baseJob: WorkflowJob, by: HeadRun) => {
+    const keys = seen.get(baseStep) ?? new Set<string>();
+    seen.set(baseStep, keys);
+    // One step that runs a command twice is one run: its settings are the same for both.
+    if (keys.has(key)) return;
+    keys.add(key);
+    kepts.push({ key, baseStep, baseJob, headStep: by.step, headJob: by.job });
+  };
   if (base !== null) {
     for (const job of base.jobs.values()) {
       const jobHead = headJobOf(job);
@@ -463,14 +472,14 @@ export function judgeParsed(
           for (const key of entry.keys) {
             if (had?.has(key)) {
               if (partner !== undefined && jobHead !== undefined && unheldKey(key) === null) {
-                kepts.push({ key, baseStep: step, baseJob: job, headStep: partner, headJob: jobHead });
+                keep(key, step, job, { step: partner, job: jobHead });
               }
               continue;
             }
             const by = madeUp?.get(key);
             if (by !== undefined) {
               if (unheldKey(key) === null) {
-                kepts.push({ key, baseStep: step, baseJob: job, headStep: by.step, headJob: by.job });
+                keep(key, step, job, by);
               }
               continue;
             }

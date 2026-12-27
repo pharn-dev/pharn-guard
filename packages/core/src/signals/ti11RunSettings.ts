@@ -31,6 +31,8 @@ interface Scope {
   container?: Setting;
   runner?: Setting;
   condition?: Setting;
+  /** Every line of the step or job itself but its name, id and script: two scopes with equal text set the same things. */
+  text: string[];
 }
 
 /** The settings of one copy. */
@@ -40,7 +42,7 @@ export interface RunSettings {
   steps: Map<WorkflowStep, Scope>;
 }
 
-const freshScope = (): Scope => ({ env: new Map() });
+const freshScope = (): Scope => ({ env: new Map(), text: [] });
 
 /** The value of a key written inside a flow mapping (`{ run: { shell: sh } }`), or null when the text does not name it. */
 function flowValue(text: string, name: string): string | null {
@@ -112,6 +114,7 @@ export function readRunSettings({ layout, text }: WorkflowCopy): RunSettings {
     if (block !== null) {
       if (indent > (block as { indent: number }).indent) {
         (block as { lines: string[] }).lines.push(line.trim());
+        if (kind !== "workflow" && (block as { path: string }).path !== "run") scope.text.push(line.trim());
         continue;
       }
       close();
@@ -137,6 +140,10 @@ export function readRunSettings({ layout, text }: WorkflowCopy): RunSettings {
       scope = settings.workflow;
       kind = "workflow";
       above = [];
+    }
+    if (kind !== "workflow" && !(loc.kind === "step" && ["run", "name", "id"].includes(loc.key))) {
+      const own = loc.kind === "step" ? scope : loc.kind === "job" ? settings.jobs.get(loc.job) : undefined;
+      if (own !== undefined && !/^\s*(?:name|steps)\s*:/.test(line)) own.text.push(stripCommentWhole(line));
     }
     const kv = keyValueWhole(line);
     if (kv === null) {
@@ -210,15 +217,18 @@ function shellKind(value: string): "plain" | "no-errexit" | "other" {
 }
 
 /** pytest options that change only what is printed; a report flag of TI11's allow-list changes no test either. */
-const PRINT_OPTION = /^(?:-[vqr][A-Za-z]*|--color=\w+|--tb=\w+|--durations=\d+|--verbose|--quiet)$/;
+const PRINT_OPTION = /^(?:-[vqr][A-Za-z]*|--color=\w+|--tb=\w+|--durations=\d+|--verbose|--quiet|-n\w+|--dist=\w+)$/;
+/** Options with a value of their own: how the output looks, and how many processes run the same tests. */
+const PRINT_PAIR: ReadonlySet<string> = new Set(["--color", "--tb", "--durations", "-n", "--numprocesses", "--dist"]);
 
 function printsOnly(value: string): boolean {
   const words = value.split(/\s+/).filter((word) => word !== "" && !PRINT_OPTION.test(word));
-  const rest = words.filter((word, at) => word !== "--color" && words[at - 1] !== "--color");
+  const rest = words.filter((word, at) => !PRINT_PAIR.has(word) && !PRINT_PAIR.has(words[at - 1] ?? ""));
   return splitFlags(["pytest", ...rest].join(" ")).base === "pytest";
 }
 
-const WORKSPACE = /^(?:\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?)(?=\/|$)/;
+const WORKSPACE =
+  /^(?:\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?|\$\(git rev-parse --show-toplevel\))(?=\/|$)/;
 
 /** `to` as seen from the directory `from`, with no `.` and no `..` it can resolve; the repository root is "". */
 function join(from: string, to: string): string {
@@ -246,18 +256,34 @@ function once<T>(of: (text: string) => T): (text: string) => T {
   };
 }
 
-/** The directories a step's script changes to before its first test command (`cd app && pytest`). */
-function directoriesBefore(step: WorkflowStep): string[] {
-  const found: string[] = [];
+/** The most `cd` commands followed in one script. */
+const MAX_DIRECTORIES = 32;
+const CHANGE_DIRECTORY = /^cd\s+(?:--\s+)?("[^"]*"|'[^']*'|\$\{\{[^}]*\}\}[^\s"']*|[^\s"']+)\s*(?:\|\|.*)?$/;
+
+/**
+ * The directory a step's first test command runs in: `from`, then every `cd` before the command (`cd app && pytest`).
+ * Null when it is not known: a path held in a variable, or more than `MAX_DIRECTORIES` of them.
+ */
+function directoryOf(step: WorkflowStep, from: string): string | null {
+  let here = from;
+  let last = from;
+  let left = MAX_DIRECTORIES;
   const lines = step.runLine !== null ? [step.keys.get("run")?.value ?? ""] : step.runLines.map((line) => line.text);
   for (const line of lines) {
-    for (const part of chainParts(line.trim())) {
-      if (testKeysOfWhole(part).length > 0) return found;
-      const to = /^cd\s+("[^"]*"|'[^']*'|[^\s"']+)$/.exec(part)?.[1];
-      if (to !== undefined) found.push(scalarText(to));
+    for (const part of chainParts(stripCommentWhole(line))) {
+      if (testKeysOfWhole(part).length > 0) return here;
+      if (!part.startsWith("cd ")) continue;
+      const path = CHANGE_DIRECTORY.exec(part)?.[1];
+      left -= 1;
+      if (path === undefined || left < 0) return null;
+      const to = scalarText(path);
+      if (to !== "-" && /[$`*?]/.test(to.replace(WORKSPACE, ""))) return null;
+      const next = to === "-" ? last : join(here, to);
+      last = here;
+      here = next;
     }
   }
-  return found;
+  return here;
 }
 
 /** An image without its tag and digest: a new version of the same image is no other container. */
@@ -301,11 +327,14 @@ const NO_PARTS: ReadonlySet<string> = new Set();
 const lowest = (a: number | null, b: number | null): number | null =>
   a === null ? b : b === null ? a : Math.min(a, b);
 
+const GROUP_START = /^(?:\{|\(|for\s|while\s|until\s|if\s)/;
+const GROUP_END = /^(?:\}|\)|done\b|fi\b)/;
+
 /** The lines of a script whose output goes to `$GITHUB_ENV`: a line that names it, and the heredoc or group it closes. */
 function writtenLines(lines: readonly { line: number; text: string }[]): boolean[] {
   const written = lines.map(() => false);
   let tag: string | null = null;
-  let group = -1;
+  const groups: number[] = [];
   for (const [at, { text }] of lines.entries()) {
     if (tag !== null) {
       written[at] = true;
@@ -313,14 +342,14 @@ function writtenLines(lines: readonly { line: number; text: string }[]): boolean
       continue;
     }
     if (text.startsWith("#")) continue;
-    if (text === "{" || text === "(") group = at;
+    if (GROUP_START.test(text)) groups.push(at);
+    const start = GROUP_END.test(text) ? groups.pop() : undefined;
     if (!text.includes("GITHUB_ENV")) continue;
     written[at] = true;
-    tag = /<<-?\s*["']?([\w.-]+)/.exec(text)?.[1] ?? null;
-    if ((text.startsWith("}") || text.startsWith(")")) && group !== -1) {
-      for (let inside = group + 1; inside < at; inside++) written[inside] = true;
-      group = -1;
-    }
+    // `echo "NOTES<<EOF" >> $GITHUB_ENV` is GitHub's own way to write several lines, not a heredoc of the shell.
+    tag = /(?:^|\s|\bcat)<<-?\s*["']?([\w.-]+)/.exec(text)?.[1] ?? null;
+    for (let inside = start ?? at; inside < at; inside++) written[inside] = true;
+    for (let above = at - 1; above >= 0 && lines[above]?.text.endsWith("\\"); above--) written[above] = true;
   }
   return written;
 }
@@ -353,11 +382,12 @@ function environmentWrites(
 interface Effective {
   shell: Setting | undefined;
   variables: (Setting | undefined)[];
-  directory: string;
+  /** Null when it is not known. */
+  directory: string | null;
   directoryLine: number | undefined;
   container: Setting | undefined;
   runner: Setting | undefined;
-  /** Equal for two steps exactly when everything above and their conditions, timeouts and leniency are written alike. */
+  /** Equal for two steps only when all of the above, and the text of the steps and of their jobs, are the same. */
   signature: string;
 }
 
@@ -383,6 +413,17 @@ class CopySettings {
       this.ids.set(text, id);
     }
     return id;
+  }
+
+  private readonly texts = new Map<WorkflowStep | WorkflowJob, string>();
+
+  private textOf(of: WorkflowStep | WorkflowJob, scope: Scope | undefined): string {
+    let text = this.texts.get(of);
+    if (text === undefined) {
+      text = (scope?.text ?? []).join("\n");
+      this.texts.set(of, text);
+    }
+    return text;
   }
 
   condition(of: WorkflowStep | WorkflowJob): Setting | undefined {
@@ -415,17 +456,14 @@ class CopySettings {
     const shell = first((scope) => scope.shell);
     const variables = VARIABLES.map((name) => first((scope) => scope.env.get(name)));
     const own = first((scope) => scope.directory);
-    const directory = directoriesBefore(step).reduce(join, this.rooted(own?.value ?? ""));
+    const directory = directoryOf(step, this.rooted(own?.value ?? ""));
     const container = first((scope) => scope.container);
     const runner = first((scope) => scope.runner);
-    const keys = ["continue-on-error", "timeout-minutes"].flatMap((name) => [
-      step.keys.get(name)?.value,
-      job.keys.get(name)?.value,
-    ]);
     const signature = [
-      ...[shell, ...variables, container, runner, this.condition(step), this.condition(job)].map((s) => s?.value),
-      directory,
-      ...keys,
+      ...[shell, ...variables, container, runner].map((setting) => setting?.value),
+      directory ?? "\0",
+      this.textOf(step, scopes[0]),
+      this.textOf(job, scopes[1]),
     ]
       .map((text) => this.id(text))
       .join(" ");
@@ -439,13 +477,15 @@ class CopySettings {
  * Which step runs each kept test command now. One command often runs in several places (`npm test` in each package of a
  * monorepo), and steps pair by name and place, so a step that was added, renamed or moved would be compared with another
  * package's. So the runs of one command are first matched by equal settings, over every step of the head copy that runs
- * it; only what is left keeps the step it was followed to, or takes a free one.
+ * it; only what is left keeps the step it was followed to, or takes a free one. Equal means the whole text of the step and
+ * its job but their names, so a new job cannot stand in for a test job with a matrix, a `needs:` or a setup of its own.
  */
 function pairRuns(
   kept: readonly KeptRun[],
   headRuns: ReadonlyMap<string, readonly StepRun[]>,
   before: CopySettings,
   after: CopySettings,
+  prepared: (run: StepRun) => boolean,
 ): KeptRun[] {
   const paired = kept.filter((run) => run.key === null);
   const byKey = new Map<string, KeptRun[]>();
@@ -459,6 +499,8 @@ function pairRuns(
     const heads = headRuns.get(key) ?? [];
     const free = new Map<string, StepRun[]>();
     for (const head of heads) {
+      // A step whose job now sets its environment first is no equal run, whatever its own settings say.
+      if (prepared(head)) continue;
       const { signature } = after.of(head);
       const list = free.get(signature);
       if (list === undefined) free.set(signature, [head]);
@@ -483,13 +525,21 @@ function pairRuns(
     for (const run of unmatched) {
       while (next < heads.length && used.has((heads[next] as StepRun).step)) next += 1;
       const head = heads[next];
-      if (head === undefined) break;
+      // Fewer steps run it now, as when two were folded into one: the run stays with the step it was followed to.
+      if (head === undefined) {
+        paired.push(run);
+        continue;
+      }
       used.add(head.step);
       paired.push({ ...run, headStep: head.step, headJob: head.job });
     }
   }
   return paired;
 }
+
+/** Whether a script runs more than one command, so that a shell without `-e` can lose a failing test. */
+const runsSeveral = (step: WorkflowStep): boolean =>
+  step.runLines.length > 1 || (step.keys.get("run")?.value ?? "").includes(";");
 
 /**
  * What changed beside the test commands both copies run, and the pairs it was read from (those with equal settings left
@@ -506,7 +556,27 @@ export function settingChanges(
   const ids = new Map<string, number>();
   const before = new CopySettings(base, ids);
   const after = new CopySettings(head, ids);
-  changes.runs = pairRuns(kept, headRuns, before, after);
+  const known = new Set<string>();
+  for (const job of base.layout.jobs.values()) {
+    for (const step of job.steps) {
+      if (step.runLine !== null) known.add(step.keys.get("run")?.value ?? "");
+      for (const { text } of step.runLines) known.add(text.trim());
+    }
+  }
+  /** Per head job, each step that writes something new to the environment file or the path, in order. */
+  const writers = new Map<WorkflowJob, { at: number; run: number | null; place: number | null }[]>();
+  const writersOf = (job: WorkflowJob) => {
+    let of = writers.get(job);
+    if (of === undefined) {
+      of = job.steps
+        .map((step) => ({ at: step.firstLine, ...environmentWrites(step, known) }))
+        .filter(({ run, place }) => run !== null || place !== null);
+      writers.set(job, of);
+    }
+    return of;
+  };
+  const prepared = ({ step, job }: StepRun): boolean => (writersOf(job)[0]?.at ?? step.firstLine) < step.firstLine;
+  changes.runs = pairRuns(kept, headRuns, before, after, prepared);
 
   const shellOf = once(shellKind);
   const quiet = once(printsOnly);
@@ -519,7 +589,7 @@ export function settingChanges(
     const now = after.of({ step: headStep, job: headJob });
     if (now.shell !== undefined && was.shell?.value !== now.shell.value) {
       const kind = shellOf(now.shell.value);
-      if (kind === "other" || (kind === "no-errexit" && headStep.runLines.length > 1)) {
+      if (kind === "other" || (kind === "no-errexit" && runsSeveral(headStep))) {
         changes.run = lowest(changes.run, now.shell.line);
       }
     }
@@ -529,7 +599,7 @@ export function settingChanges(
       if (name === "PYTEST_ADDOPTS" && quiet(variable.value)) continue;
       changes.run = lowest(changes.run, variable.line);
     }
-    if (was.directory !== now.directory) {
+    if (was.directory !== null && now.directory !== null && was.directory !== now.directory) {
       const line = now.directoryLine ?? headStep.keys.get("run")?.line ?? headStep.firstLine;
       changes.run = lowest(changes.run, line);
     }
@@ -558,24 +628,16 @@ export function settingChanges(
     }
   }
 
-  const known = new Set<string>();
-  for (const job of base.layout.jobs.values()) {
-    for (const step of job.steps) {
-      if (step.runLine !== null) known.add(step.keys.get("run")?.value ?? "");
-      for (const { text } of step.runLines) known.add(text.trim());
-    }
-  }
-  /** The line of the last step of each head job that runs a kept test command: the steps before it set its environment. */
+  // The steps before the last test command of a job set its environment.
   const lastOf = new Map<WorkflowJob, number>();
   for (const { headStep, headJob } of kept) {
     lastOf.set(headJob, Math.max(lastOf.get(headJob) ?? 0, headStep.firstLine));
   }
   for (const [job, last] of lastOf) {
-    for (const step of job.steps) {
-      if (step.firstLine >= last) break;
-      const writes = environmentWrites(step, known);
-      changes.run = lowest(changes.run, writes.run);
-      changes.place = lowest(changes.place, writes.place);
+    for (const writer of writersOf(job)) {
+      if (writer.at >= last) break;
+      changes.run = lowest(changes.run, writer.run);
+      changes.place = lowest(changes.place, writer.place);
     }
   }
   return changes;

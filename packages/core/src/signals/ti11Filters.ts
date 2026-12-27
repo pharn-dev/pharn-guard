@@ -17,7 +17,7 @@ import {
   type WorkflowPathFilter,
 } from "./workflowFilters.js";
 import { fallbackTokens } from "./workflowFilterTokens.js";
-import { stripComment } from "./yamlLines.js";
+import { flowItems, stripComment, unquote } from "./yamlLines.js";
 
 const READABLE =
   "A pull_request or pull_request_target path filter in a workflow that runs tests now matches every path, so the workflow no longer runs on pull requests.";
@@ -111,14 +111,9 @@ export function detectTI11Filters(
 
     // A trigger written as a flow mapping is a shape the reader refuses; its `types` are read from the added line.
     if (headText !== undefined && baseText !== undefined && (runsTests(headText) || runsTests(baseText))) {
-      const removedLines = (file.hunks ?? []).flatMap((hunk) => hunk.removed);
       const closed = added.find((entry) => {
-        const types = flowTypes(entry.text);
-        return (
-          types !== null &&
-          losesDefault(types) &&
-          !removedLines.some((old) => losesDefault(flowTypes(old.text) ?? "opened synchronize"))
-        );
+        const flow = flowTypes(entry.text);
+        return flow !== null && losesDefault(flow.types) && ranByDefault(flow.trigger, baseText, file);
       });
       if (closed !== undefined) {
         emit(closed.line, TYPES);
@@ -196,20 +191,42 @@ function readableLine(
 const DEFAULT_TYPES: readonly string[] = ["opened", "synchronize"];
 
 const FLOW_TYPES =
-  /(?<![\w-])pull_request(?:_target)?["']?\s*:\s*\{[^{}]{0,200}?(?<![\w-])types["']?\s*:\s*(\[[^\]]{0,200}\]|["']?\w+["']?)/;
+  /(?<![\w-])(pull_request(?:_target)?)["']?\s*:\s*\{[^{}]{0,200}?(?<![\w-])types["']?\s*:\s*(\[[^\]]{0,200}\]|["']?\w+["']?)/;
 
-/** The `types` a one-line flow mapping gives a pull request trigger, as written, or null. */
-const flowTypes = (line: string): string | null => FLOW_TYPES.exec(stripComment(line))?.[1] ?? null;
+/** The pull request trigger and the `types` of a one-line flow mapping, or null. */
+function flowTypes(line: string): { trigger: string; types: string[] } | null {
+  const [, trigger, types] = FLOW_TYPES.exec(stripComment(line)) ?? [];
+  return trigger === undefined || types === undefined ? null : { trigger, types: flowItems(types) ?? [unquote(types)] };
+}
 
-const losesDefault = (types: string): boolean => DEFAULT_TYPES.some((type) => !new RegExp(`\\b${type}\\b`).test(types));
+const losesDefault = (types: readonly string[]): boolean => DEFAULT_TYPES.some((type) => !types.includes(type));
+
+/** Whether a trigger was in the merge-base copy and ran on opened and updated pull requests there. */
+function ranByDefault(trigger: string, baseText: string, file: DiffFile): boolean {
+  const filters = readWorkflowEventFilters(baseText);
+  if (filters !== null) {
+    const events = readWorkflowLayout(baseText, { wholeLines: true })?.events ?? [];
+    if (!events.some((event) => event.name === trigger)) return false;
+    const types = filters[trigger as PullRequestTrigger].filter((filter) => filter.kind === "types").at(-1);
+    return types === undefined || (types.entries !== null && !losesDefault(types.entries));
+  }
+  // A flow mapping there too: the removed lines say what the trigger was.
+  const named = new RegExp(`(?<![\\w-])${trigger}(?![\\w-])`);
+  return (file.hunks ?? []).some((hunk) =>
+    hunk.removed.some((old) => {
+      const flow = flowTypes(old.text);
+      return named.test(stripComment(old.text)) && (flow?.trigger !== trigger || !losesDefault(flow.types));
+    }),
+  );
+}
 
 const USUAL_BRANCHES: ReadonlySet<string> = new Set(["main", "master", "develop", "dev", "trunk"]);
 
 /** Whether a branch pattern may name a usual default branch: one of them, or a pattern with a wildcard or expression. */
 const mayBeDefault = (entry: string) => USUAL_BRANCHES.has(entry) || /[*?+[$]/.test(entry);
 
-/** The patterns times files one call compares: 40 patterns over 50,000 files. */
-const MAX_COMPARISONS = 2_000_000;
+/** The characters of patterns times files one call compares: ten patterns of 20 characters over 50,000 files. */
+const MAX_COMPARISONS = 10_000_000;
 
 const sameEntries = (a: readonly string[] | undefined, b: readonly string[]) =>
   a !== undefined && a.length === b.length && a.every((entry, index) => entry === b[index]);
@@ -217,11 +234,11 @@ const sameEntries = (a: readonly string[] | undefined, b: readonly string[]) =>
 /**
  * Whether a `paths` filter lets some file of the repository through: the last pattern that matches a file decides, as on
  * GitHub. A pattern with `?`, `+`, a bracket or a `**` that is no whole segment (`**.ts` crosses folders there), which
- * GitHub reads in its own way, counts as matching, and so does a filter past `budget`, the patterns times files that one
- * call compares.
+ * GitHub reads in its own way, counts as matching, and so does a filter past `budget`, the characters of
+ * patterns times files that one call compares.
  */
 function matchesSomeFile(entries: readonly string[], repoFiles: readonly string[], budget: { left: number }): boolean {
-  budget.left -= entries.length * repoFiles.length;
+  budget.left -= entries.reduce((sum, entry) => sum + entry.length, 0) * repoFiles.length;
   if (budget.left < 0) return true;
   if (entries.some((entry) => /[?+[\]]|[^/!]\*\*|\*\*[^/]/.test(entry))) return true;
   const patterns = entries.map((entry) =>

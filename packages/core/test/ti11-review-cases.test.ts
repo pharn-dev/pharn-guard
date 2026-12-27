@@ -117,6 +117,127 @@ describe("TI11: the second review's cases", () => {
     expect(levels(`on:\n  pull_request:\n${body}`, `${on}\n${body}`)).toEqual(expected);
   });
 
+  // Whatever a script holds before its test command, removing the command must block, as it did before this reading of
+  // scripts, and adding the guard in front of a command that stays must not.
+  it.each([
+    ["a function with its brace on a line of its own", ["function die", "{", "  exit 1", "}"]],
+    ["a PowerShell catch with braces on their own lines", ["try", "{", "  npm ci", "}", "catch", "{", "  exit 1", "}"]],
+    ["a PowerShell loop with a brace on its own line", ["foreach ($a in $b)", "{", "  exit 1", "}"]],
+    ["a group in a pipe", ["{", "  npm run build", "  exit 0", "} | tee log"]],
+    ["a group in the background", ["{", "  exit 0", "} &"]],
+    ["a subshell after a test", ['if [[ "$A" == 1 ]]; then', "  echo a", "fi", "(", "  exit 1", ") || true"]],
+    ["an || over two lines after a test", ['if [[ "$A" == 1 ]]; then', "  echo a", "fi", "npm ci ||", "  exit 1"]],
+    ["a guard over a pattern", GUARD],
+    ["a PowerShell try", TRY],
+    ["an if in PowerShell", ["if ($a) {", "  exit 0", "}"]],
+  ])("with %s in front", (_name, guard) => {
+    const at = (...lines: string[]) => workflow(job("test", [script(...lines)]));
+    expect(levels(at(...guard, "npm test"), at(...guard, "echo done")), "the command removed").toEqual(["block"]);
+    expect(levels(at("npm ci", "npm test"), at("npm ci", ...guard, "npm test")), "the guard added").toEqual([]);
+  });
+
+  it.each([
+    ["exit after a closed test", ['if [[ "$A" == 1 ]]; then echo a; fi', "exit 0"]],
+    ["exit before a block that opens after it", ["exit 0", "if [ -n x ]; then", "  echo a", "fi"]],
+    ["exit after a PowerShell if", ["if ($a) {", "  echo a", "}", "exit 0"]],
+  ])("%s ends the script", (_name, lines) => {
+    const at = (...rest: string[]) => workflow(job("test", [script(...rest)]));
+    expect(levels(at("npm ci", "npm test"), at("npm ci", ...lines, "npm test"))).toEqual(["block"]);
+  });
+
+  it("a removed command behind an exit still counts as removed", () => {
+    const at = (last: string) => workflow(job("test", [script("npm ci", "exit 0", last)]));
+    expect(levels(at("npm test"), at("echo done"))).toEqual(["block"]);
+  });
+
+  it.each([
+    ["prepares its environment", ["run: echo PYTEST_ADDOPTS=--co >> $GITHUB_ENV", "run: pytest"], []],
+    ["has a matrix of its own", ["run: pytest"], ["strategy:", "  matrix:", "    a: ${{ fromJSON('[]') }}"]],
+  ])("a second job that %s does not stand in for the test job", (_name, steps, keys) => {
+    const before = workflow(job("test", ["run: pytest"]));
+    const after = workflow(job("test", ['run: pytest\nshell: "true {0}"']), job("other", steps, keys));
+    expect(levels(before, after)).toContain("block");
+  });
+
+  it("one command run twice in a step hides no other step", () => {
+    const twice = script("cd a", "npm test", "cd ../b", "npm test");
+    const before = workflow(job("one", [twice]), job("c", [inDir("c")]));
+    expect(levels(before, workflow(job("one", [twice]), job("c", [inDir("a")])))).toEqual(["block"]);
+  });
+
+  it.each([
+    [
+      "a continued write to the environment",
+      ["run: pytest"],
+      [script('echo "PYTHONPATH=x" \\', "  >> $GITHUB_ENV"), "run: pytest"],
+    ],
+    [
+      "a loop that writes to the environment",
+      ["run: pytest"],
+      [script("for a in b; do", '  echo "PATH=$a"', "done >> $GITHUB_ENV"), "run: pytest"],
+    ],
+    ["a cd that may fail", ["run: npm test"], [script("cd ci/fake || exit 1", "npm test")]],
+    ["a cd with a comment", ["run: npm test"], [script("cd ci/fake # here", "npm test")]],
+    ["a chain without -e", ["run: npm test; echo done"], ["run: npm test; echo done\nshell: bash {0}"]],
+  ])("%s blocks too", (_name, before, after) => {
+    expect(levels(workflow(job("test", before)), workflow(job("test", after)))).toEqual(["block"]);
+  });
+
+  it.each([
+    [
+      "GitHub's variable of several lines",
+      ["run: pytest"],
+      [
+        script(
+          'echo "NOTES<<EOF" >> $GITHUB_ENV',
+          "cat notes >> $GITHUB_ENV",
+          'echo "EOF" >> $GITHUB_ENV',
+          'export PATH="$HOME/bin:$PATH"',
+        ),
+        "run: pytest",
+      ],
+    ],
+    ["a cd and back", ["run: npm test"], ["run: cd docs && npm ci && cd - && npm test"]],
+    ["a cd to the workspace", ["run: npm test"], ["run: cd ${{ github.workspace }} && npm test"]],
+    [
+      "a cd to the top of the repository",
+      ["run: npm test"],
+      ['run: cd "$(git rev-parse --show-toplevel)" && npm test'],
+    ],
+    ["working-directory that became a cd that may fail", [inDir("app")], [script("cd app || exit 1", "npm test")]],
+    [
+      "options that spread the same tests",
+      ["run: pytest"],
+      ['run: pytest\nenv:\n  PYTEST_ADDOPTS: "-n auto --cov=src"'],
+    ],
+  ])("%s gives nothing either", (_name, before, after) => {
+    expect(levels(workflow(job("test", before)), workflow(job("test", after)))).toEqual([]);
+  });
+
+  it.each([
+    ["on:\n  pull_request:", "on:\n  pull_request:\n  pull_request_target: {types: [labeled]}", []],
+    ["on:\n  push:", "on:\n  push:\n  pull_request: {types: [closed]}", []],
+    ["on:\n  pull_request:\n    types: [labeled]", "on:\n  pull_request: {types: [labeled]}", []],
+    ["on:\n  pull_request: {branches: [main]}", "on:\n  pull_request: {branches: [main], types: [closed]}", ["block"]],
+    ["on:\n  pull_request:", 'on:\n  pull_request: {types: [closed, "opened synchronize"]}', ["block"]],
+  ])("flow types: %j to %j", (from, to, expected) => {
+    const body = ["jobs:", ...job("test", ["run: npm test"]), ""].join("\n");
+    expect(levels(`${from}\n${body}`, `${to}\n${body}`)).toEqual(expected);
+  });
+
+  it("follows a bounded number of directories", async () => {
+    const run = (count: number) => {
+      const fixture = modifiedFile(
+        CI,
+        workflow(job("test", ["run: pytest"])),
+        workflow(job("test", [`run: ${"cd a&&".repeat(count)}pytest`])),
+      );
+      return () => void checkTree(fixture);
+    };
+    const growth = await measureGrowth(run(2_000), run(8_000));
+    expect(growth.ratio, growth.detail).toBeLessThan(8);
+  }, 600_000);
+
   it("stays linear in a job's condition and its steps", async () => {
     const run = (steps: number) => {
       const list = Array.from({ length: steps }, () => "run: pytest");
