@@ -289,7 +289,8 @@ close). The rest of this list says what each reading misses, and says which read
   `PYTEST_ADDOPTS` that only changes what is printed (`-v`, `-ra`, `--color=yes`) gives nothing. `warn` in every mode:
   another container image (a new tag of the same image gives nothing), a `runs-on:` that is neither a runner GitHub hosts
   (`ubuntu-*`, `windows-*`, `macos-*`) nor a `matrix` value, an added write to `$GITHUB_PATH` in a step before it, and
-  any `if:` added or changed but `always()`, `success()`, `!cancelled()` and `success() || failure()`.
+  any `if:` added or changed but `always()`, `success()`, `!cancelled()` and `success() || failure()`. The conditions of a step and
+  its job are compared together and by the parts of a plain `&&` chain, so one that moves between the two gives nothing.
   Known false findings, which the accept label clears: a test job that honestly moves to another directory or gains a
   `PYTHONPATH`, and an `if:` that lets the tests run more often than before.
   Missed: a workflow with an unknown copy; a command whose new step is in another workflow file; any other variable

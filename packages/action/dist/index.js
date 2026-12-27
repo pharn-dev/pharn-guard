@@ -56932,6 +56932,10 @@ function record2(scope, kind, path, value, line) {
     }
     return;
   }
+  if (path === "if" && kind !== "workflow") {
+    scope.condition = { value, line };
+    return;
+  }
   const run2 = kind === "step" ? "" : "defaults.run.";
   if (path === `${run2}shell`) scope.shell = { value: scalarText(value), line };
   else if (path === `${run2}working-directory`) scope.directory = { value: scalarText(value), line };
@@ -57040,7 +57044,11 @@ var HARMLESS_IF = /* @__PURE__ */ new Set([
   "success()||failure()",
   "failure()||success()"
 ]);
-var conditionOf = (value) => ifExpressionWhole(value).split(/\s+/).join("");
+function partsOf(condition) {
+  if (condition === void 0) return [];
+  const text2 = ifExpressionWhole(condition.value).split(/\s+/).join("");
+  return text2.includes("||") || /(?:^|[&!=<>,])\(/.test(text2) ? [text2] : text2.split("&&");
+}
 var lowest = (a, b) => a === null ? b : b === null ? a : Math.min(a, b);
 function environmentWrites(step, known2) {
   const found2 = { run: null, place: null };
@@ -57110,16 +57118,12 @@ function settingChanges(base, head, runs) {
     }
     const runner = changed((scope) => scope.runner)?.to;
     if (runner !== void 0 && !isHosted(runner.value)) changes.place = lowest(changes.place, runner.line);
-    for (const [from, to] of [
-      [baseStep.keys, headStep.keys],
-      [baseJob.keys, headJob.keys]
-    ]) {
-      const condition = to.get("if");
-      if (condition === void 0) continue;
-      const text2 = conditionOf(condition.value);
-      const had = from.get("if");
-      if (HARMLESS_IF.has(text2) || had !== void 0 && conditionOf(had.value) === text2) continue;
-      changes.condition = lowest(changes.condition, condition.line);
+    const had = new Set([was[0], was[1]].flatMap((scope) => partsOf(scope?.condition)));
+    for (const scope of [now[0], now[1]]) {
+      if (scope?.condition === void 0) continue;
+      if (partsOf(scope.condition).some((part) => !HARMLESS_IF.has(part) && !had.has(part))) {
+        changes.condition = lowest(changes.condition, scope.condition.line);
+      }
     }
     lastOf.set(headJob, Math.max(lastOf.get(headJob) ?? 0, headStep.firstLine));
   }

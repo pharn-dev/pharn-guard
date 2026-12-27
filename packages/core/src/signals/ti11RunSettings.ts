@@ -29,6 +29,7 @@ interface Scope {
   directory?: Setting;
   container?: Setting;
   runner?: Setting;
+  condition?: Setting;
 }
 
 /** The settings of one copy. */
@@ -67,6 +68,10 @@ function record(scope: Scope, kind: "workflow" | "job" | "step", path: string, v
       const found = flowValue(value, name);
       if (found !== null) scope.env.set(name, { value: found, line });
     }
+    return;
+  }
+  if (path === "if" && kind !== "workflow") {
+    scope.condition = { value, line };
     return;
   }
   const run = kind === "step" ? "" : "defaults.run.";
@@ -217,7 +222,15 @@ const HARMLESS_IF: ReadonlySet<string> = new Set([
   "failure()||success()",
 ]);
 
-const conditionOf = (value: string): string => ifExpressionWhole(value).split(/\s+/).join("");
+/**
+ * The conditions that must all hold for an `if:` to hold, white space gone: the parts of a plain `&&` chain, or the whole
+ * text when it holds an `||` or a parenthesis that is no call's.
+ */
+function partsOf(condition: Setting | undefined): string[] {
+  if (condition === undefined) return [];
+  const text = ifExpressionWhole(condition.value).split(/\s+/).join("");
+  return text.includes("||") || /(?:^|[&!=<>,])\(/.test(text) ? [text] : text.split("&&");
+}
 
 const lowest = (a: number | null, b: number | null): number | null =>
   a === null ? b : b === null ? a : Math.min(a, b);
@@ -305,16 +318,13 @@ export function settingChanges(base: WorkflowCopy, head: WorkflowCopy, runs: rea
     const runner = changed((scope) => scope.runner)?.to;
     if (runner !== undefined && !isHosted(runner.value)) changes.place = lowest(changes.place, runner.line);
 
-    for (const [from, to] of [
-      [baseStep.keys, headStep.keys],
-      [baseJob.keys, headJob.keys],
-    ] as const) {
-      const condition = to.get("if");
-      if (condition === undefined) continue;
-      const text = conditionOf(condition.value);
-      const had = from.get("if");
-      if (HARMLESS_IF.has(text) || (had !== undefined && conditionOf(had.value) === text)) continue;
-      changes.condition = lowest(changes.condition, condition.line);
+    // The conditions of the step and of its job hold together, so one that moves between the two is no new one.
+    const had = new Set([was[0], was[1]].flatMap((scope) => partsOf(scope?.condition)));
+    for (const scope of [now[0], now[1]]) {
+      if (scope?.condition === undefined) continue;
+      if (partsOf(scope.condition).some((part) => !HARMLESS_IF.has(part) && !had.has(part))) {
+        changes.condition = lowest(changes.condition, scope.condition.line);
+      }
     }
     lastOf.set(headJob, Math.max(lastOf.get(headJob) ?? 0, headStep.firstLine));
   }

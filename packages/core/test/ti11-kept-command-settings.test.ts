@@ -106,6 +106,41 @@ describe("TI11: what stands beside a test command that keeps its text", () => {
     expect(signalsOf(checkTree(fixture), "TI11")).toEqual(warns ? [`warn ${CI}:5 ${PLACE}`] : []);
   });
 
+  // Both shapes were seen in merged changes: one condition moved between a job and its step, and `if: |` written as one line.
+  it.each([
+    ["moved from the step to the job", { step: "github.actor != 'bot'" }, { job: "github.actor != 'bot'" }, false],
+    ["moved from the job to the step", { job: "a == b" }, { step: "a==b && always()" }, false],
+    ["a block written as one line", { job: "|\n      a == b" }, { job: "a == b" }, false],
+    ["a block whose text changes", { job: "|\n      a == b" }, { job: "|\n      a == c" }, true],
+    ["a part added to a chain", { job: "a == b" }, { job: "a == b && c" }, true],
+    ["an alternative added", { job: "a == b" }, { job: "a == b || c" }, true],
+  ] as const)("a condition %s", (_name, before, after, warns) => {
+    const workflow = (at: { job?: string; step?: string }) =>
+      [
+        "on: [pull_request]",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-latest",
+        ...(at.job === undefined ? [] : `    if: ${at.job}`.split("\n")),
+        "    steps:",
+        "      - run: pytest",
+        ...(at.step === undefined ? [] : [`        if: ${at.step}`]),
+      ].join("\n");
+    const [from, to] = [workflow(before), workflow(after)];
+    const [removed, added] = [from.split("\n"), to.split("\n")];
+    const diff = [
+      `diff --git a/${CI} b/${CI}`,
+      `--- a/${CI}`,
+      `+++ b/${CI}`,
+      `@@ -1,${removed.length} +1,${added.length} @@`,
+      ...removed.map((text) => `-${text}`),
+      ...added.map((text) => `+${text}`),
+      "",
+    ].join("\n");
+    const report = checkTree({ diff, base: [{ path: CI, text: from }], head: [{ path: CI, text: to }] });
+    expect(signalsOf(report, "TI11")).toEqual(warns ? [expect.stringContaining(TEST_IF)] : []);
+  });
+
   it("does not judge a setting beside a step that runs no test", () => {
     const fixture = treeFixture("TI11/block-shell-true");
     const swap = (text: string) => text.replaceAll("run: pytest", "run: python build.py");
