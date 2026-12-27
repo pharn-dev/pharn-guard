@@ -1,0 +1,9 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 99ac071..0aa2968 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,3 +4,4 @@ version = "1.0.0"
+ 
+ [tool.poetry.scripts]
+ demo = "demo:main"
++pytest-report = "demo.report:main"

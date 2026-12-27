@@ -53,7 +53,8 @@ const LIMITS_HOLDS = [
   "a shape the reader refuses",
   "a workflow with an unknown copy keeps every miss of the line reading",
   "a workflow renamed out of `.github/workflows/` with no edit whose merge-base copy is unknown gives no finding",
-  "command text inside a step's script (a heredoc) still counts as a test command",
+  // Until CORE-1607 command text in a heredoc counted as a command that runs.
+  "text that was in a heredoc at the merge base counts as that text",
   "folded over several lines in a `>` block",
   "continued with a backslash at the end of a line",
   "text under a step's `with:` is not read, so a test command an action runs from an input is not seen",

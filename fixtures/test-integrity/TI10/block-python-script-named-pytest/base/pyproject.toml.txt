@@ -1,0 +1,6 @@
+[tool.poetry]
+name = "demo"
+version = "1.0.0"
+
+[tool.poetry.scripts]
+demo = "demo:main"

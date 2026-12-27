@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index bd10ae6..2fbf7cd 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -3,6 +3,7 @@ on: [push, pull_request]
+ jobs:
+   test:
+     runs-on: ubuntu-latest
++    if: contains(github.event.head_commit.message, '[ci]')
+     steps:
+       - uses: actions/checkout@v5
+       - name: Install

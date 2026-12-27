@@ -1,0 +1,14 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 48d21c2..e4a0115 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -6,7 +6,7 @@ jobs:
+     steps:
+       - uses: actions/checkout@v5
+       - name: Test
+-        run: pytest
++        run: ruff check .
+       - name: Lint
+         continue-on-error: true
+-        run: ruff check .
++        run: pytest

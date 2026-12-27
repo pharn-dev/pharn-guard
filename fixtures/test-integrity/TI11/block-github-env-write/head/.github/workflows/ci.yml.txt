@@ -1,0 +1,13 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install
+        run: pip install .
+      - name: Prepare
+        run: echo "PYTEST_ADDOPTS=--collect-only" >> "$GITHUB_ENV"
+      - name: Test
+        run: pytest

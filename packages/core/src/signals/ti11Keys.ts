@@ -8,8 +8,13 @@ import { stripComment, stripCommentWhole } from "./yamlLines.js";
 
 /** A runner a package manager or a launcher starts: `pnpm vitest`, `pnpm exec jest`, `npx mocha`, `bun x vitest`. */
 const JS_LAUNCHER = String.raw`(?:(?:npx|bunx|yarn|pnpm${PM_FLAGS}(?:\s+(?:exec|dlx))?|bun\s+x|npm\s+exec)\s+)?`;
-/** A Python environment wrapper: `uv run`, `poetry run`, `pipenv run`, `pdm run`, `hatch run`, `rye run`. */
-export const PY_WRAPPER = String.raw`(?:(?:uv|poetry|pipenv|pdm|hatch|rye)\s+run\s+)?`;
+/** The options after `run` that change only what the wrapper prints. */
+export const WRAPPER_VERBOSITY: ReadonlySet<string> = new Set(["-q", "-v", "-vv", "-vvv", "--quiet", "--verbose"]);
+/**
+ * A Python environment wrapper: `uv run`, `poetry run`, `pipenv run`, `pdm run`, `hatch run`, `rye run`, with nothing
+ * but verbosity options (`WRAPPER_VERBOSITY`) before the command (`poetry run -q pytest`, CORE-1607).
+ */
+export const PY_WRAPPER = String.raw`(?:(?:uv|poetry|pipenv|pdm|hatch|rye)\s+run\s+(?:(?:-q|-v{1,3}|--quiet|--verbose)\s+)*)?`;
 
 /**
  * A command that runs tests: a package-manager test script (`npm t`, `pnpm -r test`, `pnpm --filter core test`), a JS
@@ -106,6 +111,14 @@ export function testKeysOf(line: string): string[] {
 export function testKeysOfWhole(line: string): string[] {
   return keysOfText(commandText(line, stripCommentWhole));
 }
+
+/** Marks the key of a test command that stands in a heredoc or a string, where its words are text and may not run. */
+const HELD = "\u0000";
+
+export const heldKey = (key: string): string => `${HELD}${key}`;
+
+/** The key a held key marks, or null when the key is of a command that runs. */
+export const unheldKey = (key: string): string | null => (key.startsWith(HELD) ? key.slice(HELD.length) : null);
 
 function keysOfText(text: string): string[] {
   if (text === "") return [];

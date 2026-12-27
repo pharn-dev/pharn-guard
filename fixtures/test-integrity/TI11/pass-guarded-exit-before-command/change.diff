@@ -1,0 +1,14 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8d40b07..f118df3 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -7,5 +7,8 @@ jobs:
+       - uses: actions/checkout@v5
+       - name: Test
+         run: |
+-          pip install .
++          if [ -z "$(ls tests)" ]; then
++            exit 1
++          fi
++          pip install . || exit 1
+           pytest

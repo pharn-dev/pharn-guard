@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index cee06ea..dcbf4d3 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -2,6 +2,7 @@ name: CI
+ on:
+   push:
+   pull_request:
++    paths: ["src/**", "!docs/**"]
+ jobs:
+   test:
+     runs-on: ubuntu-latest

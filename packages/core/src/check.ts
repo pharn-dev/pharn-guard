@@ -620,7 +620,7 @@ export function check(input: CheckInput): Report {
             ...(input.testSources === undefined ? {} : { sources: input.testSources }),
           }),
           ...detectTI11(signalDiff, testIntegrity.mode, input.testSources, input.repoFiles, parsedDiff ?? signalDiff),
-          ...detectTI11Filters(signalDiff, testIntegrity.mode, input.testSources),
+          ...detectTI11Filters(signalDiff, testIntegrity.mode, input.testSources, input.repoFiles),
           ...detectTI13(signalDiff, testIntegrity.mode, input.sourceCopies),
           ...detectTI14(signalDiff, {
             configPath: input.configPath,

@@ -13,6 +13,8 @@ import {
   coverageByBaseOf,
   DISABLING_IF,
   ifExpression,
+  isTinyTimeout,
+  isTrueValue,
   keptBy,
   NAMED_TEST_FILES,
   SENTENCES,
@@ -343,7 +345,10 @@ function judgeLines(
     if (kv === null || kv.key !== key || removedPairs.has(pairOf(entry.text))) return null;
     return { value: kv.value };
   };
-  const isLenient = (entry: DiffLineText) => newPair(entry, "continue-on-error")?.value === "true";
+  const isLenient = (entry: DiffLineText) => {
+    const pair = newPair(entry, "continue-on-error");
+    return pair !== null && isTrueValue(pair.value);
+  };
   const isDisabling = (entry: DiffLineText) => {
     const pair = newPair(entry, "if");
     return pair !== null && DISABLING_IF.test(ifExpression(pair.value));
@@ -433,7 +438,7 @@ function judgeLines(
 
   const rushed = added.find((entry) => {
     const pair = newPair(entry, "timeout-minutes");
-    return pair !== null && /^\d+$/.test(pair.value) && Number(pair.value) <= 1;
+    return pair !== null && isTinyTimeout(pair.value);
   });
   if (rushed !== undefined) emit("warn", rushed.line, SENTENCES.timeout);
   return signals;

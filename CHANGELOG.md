@@ -27,6 +27,21 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Fixed
 
+- TI11 sees more ways to stop CI from running the tests while the test command keeps its words (CORE-1607). An honest
+  workflow change can now be reported where v0.18.0 said nothing; the accept label clears it, and `docs/LIMITS.md` lists what is
+  still missed.
+  - At the mode's level: a test command left in a heredoc, in a string or behind `exit 0`; a `shell:`, `working-directory:` or one
+    of `BASH_ENV`, `PATH`, `PYTHONPATH`, `PYTEST_PLUGINS` and `PYTEST_ADDOPTS` changed beside it, also through `$GITHUB_ENV`; a
+    pull request trigger whose `types` lose `opened` or `synchronize` or whose `paths` match no file; and `pytest` that became
+    `uv run pytest` where the root holds a file named `pytest`.
+  - `warn`: any `if:` added to a step or job that runs tests, another container or a runner GitHub does not host, a write to
+    `$GITHUB_PATH` before the tests, a branch filter without a usual default branch, `continue-on-error: ${{ true }}` and a timeout
+    such as `0.5`. A test command is followed to the step and job that run it now, so swapped job ids or step names hide nothing.
+- TI11 reads `poetry run -q pytest` as a test command (CORE-1607): removing it is reported, and adding the `-q` no longer blocks.
+- TI10 reports a console script named `pytest`, `tox` or `nox` that a change adds to `pyproject.toml` or points elsewhere, because an
+  unchanged `poetry run pytest` would start it (CORE-1607).
+- `pharn-guard check` prints a `config:` line on stderr when the config it reads from the working tree is not the committed one
+  (CORE-1607). The report, the verdict and the exit code do not change (`docs/cli.md`).
 - One new test no longer clears two removed ones (CORE-1607). A new test that already stands for a renamed or moved test of a file
   the change keeps does not stand for a test of a deleted test file too, so TI01 keeps that file at the mode's level where it gave
   `info` before. Folding two copies of a test into one this way blocks now; the accept label clears it.

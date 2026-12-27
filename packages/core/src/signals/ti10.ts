@@ -17,6 +17,7 @@ import {
 } from "./scriptPositionals.js";
 import { isPackageJsonFile } from "./signalFiles.js";
 import { type ScriptCoverage, scriptCoverage, scriptCoverageNarrowed } from "./ti10Coverage.js";
+import { PYTHON_SCRIPT_DETAIL, pythonScriptFindings } from "./ti10PythonScripts.js";
 
 /** The ways the value of a test script can be weakened, plus the removal of a script that runs with the tests. */
 type Kind =
@@ -515,6 +516,9 @@ function reported(kind: Kind, head: KindReadings, base: KindReadings): boolean {
  * A `package.json` that git shows as binary (a `-diff` or `binary` attribute, or non-text content; CORE-50) has no diff
  * line to read. It is judged from the sources when both texts read as JSON, exactly as a text diff is; otherwise it is
  * one signal at the mode's severity, with line null and a fixed sentence. Equal `scripts` objects give nothing.
+ *
+ * A changed `pyproject.toml` that adds or repoints a console script named like a Python test runner is one signal too
+ * (`ti10PythonScripts.ts`).
  */
 export function detectTI10(diff: readonly DiffFile[], options: TI10Options): TestIntegritySignal[] {
   const noTestFiles =
@@ -553,6 +557,9 @@ export function detectTI10(diff: readonly DiffFile[], options: TI10Options): Tes
     for (const { line, kind } of found) {
       signals.push({ id: "TI10", severity: options.mode, path: file.path, line, detail: DETAILS[kind] });
     }
+  }
+  for (const { path, line } of pythonScriptFindings(diff, options.sources)) {
+    signals.push({ id: "TI10", severity: options.mode, path, line, detail: PYTHON_SCRIPT_DETAIL });
   }
   // A finding without a line is kept first, then the lowest lines.
   const lineless = (signal: TestIntegritySignal) => (signal.line === null ? 0 : 1);

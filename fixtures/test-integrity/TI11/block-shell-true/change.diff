@@ -1,0 +1,10 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index bd10ae6..b23817d 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -8,4 +8,5 @@ jobs:
+       - name: Install
+         run: pip install .
+       - name: Test
++        shell: "true {0}"
+         run: pytest

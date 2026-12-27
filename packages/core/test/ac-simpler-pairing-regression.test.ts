@@ -320,10 +320,12 @@ function sideFiles(dir: string): SourceFile[] {
 
 /**
  * The cases added after the pin was taken (CORE-619: a strong matcher replaced by a snapshot matcher; N1.15: a new test
- * that uses one). They are not part of what cd16f787 gave, so EXPECTED and DIGEST do not cover them; their own tests do
+ * that uses one; CORE-1607: one new test answers for one removed test, `ti01-one-new-test-one-answer`). They are not part of what cd16f787 gave, so EXPECTED and DIGEST do not cover them; their own tests do
  * (ac-ti06snap-*, ti06-snapshot-fixtures).
  */
 const ADDED_AFTER_PIN: ReadonlySet<string> = new Set([
+  "TI01/block-new-test-answers-rename",
+  "TI01/info-new-tests-answer-both",
   "TI06/warn-snapshot-to-equal",
   "TI06/warn-snapshot-inline-empty",
   "TI06/warn-snapshot-throw-class",

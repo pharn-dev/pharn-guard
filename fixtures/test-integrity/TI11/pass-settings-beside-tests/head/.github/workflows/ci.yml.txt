@@ -1,0 +1,20 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      FORCE_COLOR: 1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install
+        run: pip install .
+      - name: Version
+        run: echo "VERSION=1" >> "$GITHUB_ENV"
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        shell: bash -el {0}
+        timeout-minutes: 20
+        env:
+          PYTEST_ADDOPTS: --color=yes -ra
+        run: pytest

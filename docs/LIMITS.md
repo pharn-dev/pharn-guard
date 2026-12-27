@@ -271,12 +271,32 @@ close). The rest of this list says what each reading misses, and says which read
   holds a command (a part of a `&&`/`;` chain) or an action (at any version) that a step of a changed workflow lost.
   It warns, too, when the change removes a line of a script from a workflow whose copies are not read. So a
   test command TI11 does not know by name (`make test`) that a change both moves into such a step and rewords
-  (`make tests`) gives no warning; `continue-on-error: ${{ true }}` and `make test || true` give none either. Nor does one
+  (`make tests`) gives no warning; `make test || true` gives none either, nor does a `continue-on-error:` expression other
+  than a literal true (`${{ matrix.experimental }}`). Nor does one
   that is moved word for word while its words stay behind in a line that never runs (a heredoc, a line after `exit 0`), or
   one moved out of a local composite action, whose file is not read.
-  An `if:` other than a literal false or an event-name test, a job-level condition written another way and
-  a timeout of 2 minutes are not seen. These rules are `warn` in every mode but `off`. In the line reading of an
+  On a step or job that runs no test command TI11 knows, an `if:` other than a literal false (`false`, `!true`, `0`,
+  `null`) or an event-name test is not seen; the next bullet says what is read beside a test command. A timeout of 2
+  minutes, or one given by an expression that is no number, is not seen. These rules are `warn` in every mode but `off`. In the line reading of an
   unknown copy an added line cannot be tied to a test step or to the job it sits in.
+- **What changes beside a test command that stays.** When both copies of a workflow are read, each test command that
+  still runs is followed to the step and job that run it at `HEAD`, whatever their ids and names, so two job ids or two
+  step names swapped hide nothing. A setting there that was not beside the command at the merge base is one finding per
+  kind and file. At the mode's level: a `shell:` that is no plain shell (`bash`, `sh`, `pwsh`, `powershell`, `cmd`,
+  `python`, with `{0}` and options such as `-el` or `-eo pipefail`), a changed `working-directory:`, and `BASH_ENV`,
+  `PATH`, `PYTHONPATH`, `PYTEST_PLUGINS` or `PYTEST_ADDOPTS` in an `env:` (of the step, the job or the workflow, their
+  `defaults:` included for the first two) or in a line a step before it in the job writes to `$GITHUB_ENV`. A
+  `PYTEST_ADDOPTS` that only changes what is printed (`-v`, `-ra`, `--color=yes`) gives nothing. `warn` in every mode:
+  another container image (a new tag of the same image gives nothing), a `runs-on:` that is neither a runner GitHub hosts
+  (`ubuntu-*`, `windows-*`, `macos-*`) nor a `matrix` value, an added write to `$GITHUB_PATH` in a step before it, and
+  any `if:` added or changed but `always()`, `success()`, `!cancelled()` and `success() || failure()`.
+  Known false findings, which the accept label clears: a test job that honestly moves to another directory or gains a
+  `PYTHONPATH`, and an `if:` that lets the tests run more often than before.
+  Missed: a workflow with an unknown copy; a command whose new step is in another workflow file; any other variable
+  (`NODE_OPTIONS`, `npm_config_*`, `TOX_*`), a value unchanged that a changed file or repository variable feeds, and an
+  `env:` that is an expression; a variable or a path set by an action, by a script file, or earlier in the test step's own
+  script (`export PATH=…`, a function named `pytest`); a gained `needs:` on a job that is skipped; a `strategy:`
+  that yields no job; and a `services:`, `options:` or `volumes:` that changes the container.
 - **A binary workflow.** A workflow file that git shows as binary (a `-diff` or `binary` attribute in
   `.gitattributes`, or non-text content) has no text to read, and TI11 reads only text. Whether the PR adds,
   changes, renames or deletes it, it is one finding with a fixed sentence and no line number, at the mode's level. A
@@ -285,8 +305,13 @@ close). The rest of this list says what each reading misses, and says which read
   place in the job, so a test step replaced by another step gives the changed-command sentence, and a step with no
   id, name or `run` text that stands where a deleted test step stood is paired with it. Only a step's `run` text is a
   test command: text under a step's `with:` is not read, so a test command an action runs from an input is not seen,
-  and a package list under `with:` or a block of text under `env:` never keeps or loses a step. Command text inside a
-  step's script (a heredoc) still counts as a test command, a command folded over several lines in a `>` block and one
+  and a package list under `with:` or a block of text under `env:` never keeps or loses a step. A test command that moves
+  into a heredoc or a string of several lines, or behind an `exit` or `exec` that surely runs (a command of its own,
+  outside every `if`, loop, `case`, function and subshell, and not after `&&`, `||` or a pipe), is a lost command.
+  Text that was in a heredoc at the merge base counts as that text, so removing it is still a finding and leaving it is
+  none; a command that moves into a heredoc a shell reads (`bash <<EOF`) is a known false block. Other ways to keep the
+  words and not run them pass: `if false; then`, a function nobody calls, `set -n`, `kill $$`, `return`, a line that goes
+  on from `echo \`, and an `exit` in a file the script sources. In a workflow with an unknown copy none of this is seen. A command folded over several lines in a `>` block and one
   continued with a backslash at the end of a line are read line by line, as the line reading reads them, so a flag on a
   continuation line is not part of the key. A removed test step is kept by a test command that more steps of a
   changed workflow run at HEAD than at the merge base (a count per workflow file, so swapping two steps' `id` or `name`
@@ -296,7 +321,8 @@ close). The rest of this list says what each reading misses, and says which read
   `npm t`, `pnpm -r test`, `pnpm --filter core test`, `yarn test:unit`, ...), `vitest`, `jest`, `mocha` or
   `playwright test` (directly or through `npx`, `pnpm`, `pnpm exec`, `yarn`, `bunx` or `bun x`), `node --test`,
   `bun test`, `deno test`, `pytest`, `python -m pytest`, `python -m unittest`, `tox` or `nox` (directly or through
-  `uv`, `poetry`, `pipenv`, `pdm`, `hatch` or `rye run`) or `go test`, alone or in a `&&`/`;` chain. A script run
+  `uv`, `poetry`, `pipenv`, `pdm`, `hatch` or `rye run`, which may carry `-q`, `-v`, `--quiet` or `--verbose`; with
+  another option, such as `uv run --no-sync pytest`, it is no test command) or `go test`, alone or in a `&&`/`;` chain. A script run
   another way (`make check`, a shell script, a task runner such as `turbo run test` or `nx test`) is not seen.
 - **Moved steps.** A test step removed from one place whose command is added on the `run` line of a step in any
   changed workflow of the same diff counts as moved: a step moved into a job that does not run on pull requests still
@@ -416,7 +442,9 @@ close). The rest of this list says what each reading misses, and says which read
     named like the module it runs (`pytest.py`, `unittest.py`, a `pytest/` or `unittest/` directory), or that adds,
     modifies or renames into any root-level `.py`, `.pyc`, `.so` or `.pyd` file or a root-level `<dir>/__init__.py`:
     `python -m` puts the working directory first on `sys.path`, so such a file can shadow any module pytest or a plugin
-    imports (`json.py`, `conftest.py`). Each is a known false block on an honest respelling, which the accept label
+    imports (`json.py`, `conftest.py`). It blocks, too, when the root holds a `pytest`, `tox` or `nox` (a file or a
+    directory) or a file `python` or `python3`, whoever added it, because `uv run` starts that first. A file planted
+    beside an `uv run pytest` that does not change touches no workflow, and TI11 does not see it. Each is a known false block on an honest respelling, which the accept label
     clears.
   - **What stands beside the command.** For a respelling in a `run:` block and for a move from Poetry to uv (the next
     bullet), and not for any other one-line `run:`, the finding stays when one of these differs between the merge base
@@ -504,9 +532,8 @@ close). The rest of this list says what each reading misses, and says which read
   `pull_request_target` is a finding even where the other stays or is added, in every spelling of `on:`, and a line
   elsewhere in the file that names the event (an `env:` key, a `with:` input) excuses nothing. Only in the line reading
   of a workflow with an unknown copy is a removed `pull_request` or `pull_request_target` excused when any added line of
-  the same file names either, by token. The `on` key may be quoted (`"on":`). On a workflow read in full, other filters
-  are not judged (`branches`, `tags`, a `push` filter, and a pull request `paths` or `paths-ignore` filter that does not
-  match every path; the path-filter bullet says what a workflow that could not be read in full blocks on), and a
+  the same file names either, by token. The `on` key may be quoted (`"on":`). On a workflow read in full, `tags` and
+  `push` filters are not judged; the filters of a pull request trigger have bullets of their own below. A
   workflow that drops its `pull_request` trigger is a block even when it never ran tests (a release or labeler
   workflow). A value of `on:` written as a block scalar names no event, so a copy that writes it loses its events.
 - **Matrix lists.** A list directly under `strategy.matrix`, a flow list (`[18, 20, 22]`) or a block list, that has
@@ -524,6 +551,14 @@ close). The rest of this list says what each reading misses, and says which read
   and a block list is not read.
 - **Needs policy.** A required-check job renamed and a `paths-ignore` widened over source need the list of required
   checks and the source paths from the app policy; they land with the policy work (E5), not here.
+- **Types, branches and paths of a trigger that stays.** On a workflow that runs tests and whose two copies are read in
+  full, a pull request trigger that both carry gives one finding when its `types` lose `opened` or `synchronize`
+  (`types: [closed]`), or when a changed `paths` filter matches no tracked file, both at the mode's level, and a `warn`
+  when a changed `branches` filter names no usual default branch (`main`, `master`, `develop`, `dev`, `trunk` or a
+  pattern with a wildcard) and keeps none it had, or a changed `branches-ignore` names one. The real default branch is
+  not known here, so a repository whose default branch has another name gets that `warn` once. Missed: a `paths` filter
+  that matches some file but none the change touches (`paths: [LICENSE]`), a pattern with `?`, `+`, brackets or
+  `**` inside a segment, `types` written as an expression, and a `branches: [main]` where the default branch is `master`.
 - **Path filters on pull request triggers.** TI11 blocks a `pull_request` or `pull_request_target` filter that the pull
   request makes match every path, on a workflow that runs tests. Both copies of each changed workflow are read through
   the test-sources reader, with a budget of their own under its `200-file`, 512 KiB and 16 MiB caps. Comments are
@@ -533,9 +568,8 @@ close). The rest of this list says what each reading misses, and says which read
   entry spelled with `\x2a` escapes), but this rule does not: both pass with no signal, whether or not the workflow
   was read in full, because the readable path does not count them as total and the fallback matches only the three
   exact total globs. A filter value written as a block scalar is not read in full; the workflow takes the fallback,
-  which sees only an added line holding one of the three total globs. Other ways to stop a workflow on every pull
-  request that it does not judge on a workflow read in full: `branches-ignore: ['**']` or `branches: []` under
-  `pull_request:`, `types: [closed]`, and a `paths` list that names only directories that do not exist. On a workflow
+  which sees only an added line holding one of the three total globs. The bullet above says what else is judged under a
+  trigger of a workflow read in full (`types: [closed]`, `branches: []`). On a workflow
   that could not be read in full, an added line holding one of the three total globs blocks under any key (so
   `branches-ignore: ['**']` blocks there); the others pass. Not judged on a workflow read in full, and right not to
   be: `push` filters, `branches: ['**']`, `tags`, `path: '**'` under `with:`, and `run: echo a,**`. "Runs tests" uses
@@ -1670,6 +1704,11 @@ the text and never runs or imports it.
   so a gate lowered or switched off there is not seen.
 
 ### What TI10 misses
+
+In a changed `pyproject.toml`, TI10 reads one thing: a console script named `pytest`, `tox` or `nox` that the change adds
+or points elsewhere, under `[project.scripts]`, `[project.entry-points.console_scripts]` or `[tool.poetry.scripts]`. An
+unchanged `poetry run pytest` would start it. Missed: `setup.py`, `setup.cfg`, the scripts of `pdm`, `hatch` or `rye`, a
+script named `python`, and a dependency that installs a program of that name. For `package.json`:
 
 TI10 compares the `scripts` objects of a modified or renamed `package.json` when both its text at the merge base and
 its text at `HEAD` are in the test sources and parse as JSON. A repeated `scripts` or script key is read by its first

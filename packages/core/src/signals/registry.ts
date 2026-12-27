@@ -156,13 +156,13 @@ export const TEST_INTEGRITY_SIGNALS = [
     id: "TI10",
     fix: {
       kind: "revert-config",
-      hint: "Restore the test script in package.json so it runs the whole suite and fails when a test fails, or say in the PR why it changes.",
+      hint: "Restore the test script so it runs the whole suite and fails when a test fails, or say in the PR why it changes.",
     },
     accept: "always",
     binary: true,
     message: {
       text: (_top, paths) =>
-        `This change weakens a test script in package.json, so the test run can pass without the tests passing: ${paths}. Check that the change was meant.`,
+        `This change weakens a test script in package.json${paths.includes("pyproject.toml") ? " or replaces a test runner in pyproject.toml" : ""}, so the test run can pass without the tests passing: ${paths}. Check that the change was meant.`,
     },
   },
   {

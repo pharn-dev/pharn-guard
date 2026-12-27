@@ -172,7 +172,8 @@ AGENT_CMD='your-agent "Do the task in TASK.md. If $FEEDBACK_FILE is not empty, f
   - With `--base`, a change that commits an edit to `.pharn/ci.yml` is checked with the copy at the merge base, so the
     agent cannot exclude its own files or lower the threshold for itself ([Config](config.md)). Without `--base` the CLI
     reads the copy in the working tree. It also reads that copy when no commit touches the file, for example because git
-    ignores it, so the script stops when the file is not the committed one.
+    ignores it, so the script stops when the file is not the committed one. The CLI prints a `config:` line on stderr
+    then, but it does not fail the run.
   - The agent can move a branch, and the diff shrinks with it. A commit id always names the same commit. `git replace`
     can make git read another one in its place, so the script turns that off.
 - **Let the loop run the tests.** Pharn Guard trusts the coverage file, and it does not know whether the tests passed.

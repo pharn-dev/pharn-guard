@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 06579fe..ceeed2d 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -7,6 +7,5 @@ jobs:
+       - uses: actions/checkout@v5
+       - name: Test
+         run: |
+-          bash <<EOF
++          set -e
+           pytest
+-          EOF

@@ -38,6 +38,8 @@ import {
   readSwapReport,
   readTaskContractFile,
   runRevisions,
+  type UncommittedConfig,
+  uncommittedConfig,
 } from "@pharn-guard/node-io";
 import { commitProbe, fallbackLine, findDefaultBase, noDefaultBaseMessage } from "./defaultBase.js";
 import { readJunit, readQuarantineFile, runTestCommand } from "./testCommand.js";
@@ -232,6 +234,16 @@ function parseOptions(argv: string[]) {
 }
 
 type Values = ReturnType<typeof parse>["values"];
+
+/** The stderr line for a config that no commit holds as the run reads it. */
+function uncommittedConfigLine(name: string, state: UncommittedConfig): string {
+  const how = {
+    edited: "in the working tree differs from the copy at HEAD",
+    "not-committed": "is not committed at HEAD",
+    deleted: "is at HEAD but not in the working tree",
+  }[state];
+  return `config: ${name} ${how}, so this run uses settings that no commit shows`;
+}
 
 /** How the CLI names its flags in input errors. */
 const FLAG_ERRORS: InputErrorText = {
@@ -456,6 +468,19 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
     lsFiles.split("\0").filter((p) => p !== ""),
     diffFiles,
   );
+
+  // A run that reads the working tree's config says when no commit holds that text: an agent can write it and leave it
+  // uncommitted, and then no diff shows it (CORE-1607). A note on stderr, as for the base: it changes no verdict.
+  if (configSource === undefined) {
+    const state = await uncommittedConfig(deps, {
+      path: configFile,
+      configPath,
+      repoRoot,
+      revisions,
+      trackedFiles: repoFiles,
+    });
+    if (state !== null) deps.stderr(`${escapeLogLine(uncommittedConfigLine(configPath ?? ".pharn/ci.yml", state))}\n`);
+  }
 
   // The sources the checks read from committed git objects, decided as in the action (CORE-136). The working tree is
   // the head under review, so the files at HEAD are read whether or not the diff is available; nothing read is printed.

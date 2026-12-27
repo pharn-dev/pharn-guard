@@ -343,6 +343,25 @@ interface Frame {
   name: string;
   /** For a filter key: the record its block-list items belong to. */
   filter?: FilterRecord;
+  /** The same for a `types`, `branches` or `branches-ignore` key. */
+  event?: EventRecord;
+}
+
+/** The filters besides the path filters that decide which pull requests start a workflow. */
+export type EventFilterKind = "types" | "branches" | "branches-ignore";
+
+/** One `types`, `branches` or `branches-ignore` filter: its key line and entries, null when they are not read. */
+export interface WorkflowEventFilter {
+  kind: EventFilterKind;
+  keyLine: number;
+  entries: string[] | null;
+}
+
+export type WorkflowEventFilters = Record<PullRequestTrigger, WorkflowEventFilter[]>;
+
+interface EventRecord extends WorkflowEventFilter {
+  trigger: PullRequestTrigger;
+  inline: boolean;
 }
 
 interface FilterRecord extends WorkflowPathFilter {
@@ -374,6 +393,51 @@ function pushFrames(stack: Frame[], parsed: Parsed): Frame | null {
 const isTrigger = (name: string | undefined): name is PullRequestTrigger =>
   name === "pull_request" || name === "pull_request_target";
 const isFilterKey = (name: string | undefined): name is PathFilterKind => name === "paths" || name === "paths-ignore";
+
+const isEventFilterKey = (name: string | undefined): name is EventFilterKind =>
+  name === "types" || name === "branches" || name === "branches-ignore";
+
+/**
+ * Records a line of a `types`, `branches` or `branches-ignore` filter under a pull request trigger (CORE-1607). It refuses
+ * no copy: a value it does not follow leaves the filter with null entries.
+ */
+function readEventLine(
+  stack: readonly Frame[],
+  parsed: Parsed,
+  lineNo: number,
+  frame: Frame | null,
+  events: EventRecord[],
+): void {
+  const { val } = parsed;
+  const [, triggerFrame, filterFrame] = stack;
+  if (triggerFrame?.kind !== "key" || !isTrigger(triggerFrame.name)) return;
+  if (filterFrame?.kind !== "key" || !isEventFilterKey(filterFrame.name)) return;
+  if (stack.length === 3 && frame === filterFrame) {
+    let entries: string[] | null = null;
+    if (val.t === "empty") entries = [];
+    else if (val.t === "flow" && val.closed && val.st.opener === "[" && !val.st.nested && !val.st.pair)
+      entries = val.st.items;
+    else if (val.t === "scalar" && !val.multi) {
+      if (!val.quoted && isNullScalar(val.text)) return;
+      entries = [val.text];
+    }
+    const record: EventRecord = {
+      trigger: triggerFrame.name,
+      kind: filterFrame.name,
+      keyLine: lineNo,
+      entries,
+      inline: val.t !== "empty",
+    };
+    filterFrame.event = record;
+    events.push(record);
+    return;
+  }
+  const record = filterFrame.event;
+  if (record === undefined || record.entries === null) return;
+  const item = stack.length === 4 && parsed.dashes.length === 1 && !parsed.isKey && val.t === "scalar" && !val.multi;
+  if (item) record.entries.push(val.text);
+  else record.entries = null;
+}
 
 function isNullScalar(text: string): boolean {
   return text === "~" || text === "null" || text === "Null" || text === "NULL";
@@ -448,6 +512,36 @@ function readOnLine(
  * null value (`~`, `null`, or an empty value with no items) is no filter and is not listed.
  */
 export function readWorkflowFilters(text: string): WorkflowFilters | null {
+  const read = readFilterRecords(text);
+  if (read === null) return null;
+  const out: WorkflowFilters = { pull_request: [], pull_request_target: [] };
+  for (const record of read.records) {
+    if (!record.inline && record.itemLines.length === 0) continue;
+    out[record.trigger].push({
+      kind: record.kind,
+      keyLine: record.keyLine,
+      itemLines: record.itemLines,
+      entries: record.entries,
+    });
+  }
+  return out;
+}
+
+/**
+ * The `types`, `branches` and `branches-ignore` filters of each pull request trigger, or null for a copy that
+ * `readWorkflowFilters` refuses. A filter with a null or an empty value and no items is no filter and is not listed.
+ */
+export function readWorkflowEventFilters(text: string): WorkflowEventFilters | null {
+  const read = readFilterRecords(text);
+  if (read === null) return null;
+  const out: WorkflowEventFilters = { pull_request: [], pull_request_target: [] };
+  for (const { trigger, kind, keyLine, entries, inline } of read.events) {
+    if (inline || entries === null || entries.length > 0) out[trigger].push({ kind, keyLine, entries });
+  }
+  return out;
+}
+
+function readFilterRecords(text: string): { records: FilterRecord[]; events: EventRecord[] } | null {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   for (let i = 0; i < src.length; i++) {
     const code = src.charCodeAt(i);
@@ -457,6 +551,7 @@ export function readWorkflowFilters(text: string): WorkflowFilters | null {
   const lines = src.split("\n");
   const stack: Frame[] = [];
   const records: FilterRecord[] = [];
+  const events: EventRecord[] = [];
   let pending: FlowState | null = null;
   let block: { parent: number; content: number | null } | null = null;
   let seen = false;
@@ -509,7 +604,10 @@ export function readWorkflowFilters(text: string): WorkflowFilters | null {
     if (indent === 0 && (parsed.dashes.length > 0 || !parsed.isKey)) return null;
     const frame = pushFrames(stack, parsed);
     const root = stack[0];
-    if (root?.kind === "key" && root.name === "on" && !readOnLine(stack, parsed, lineNo, frame, records)) return null;
+    if (root?.kind === "key" && root.name === "on") {
+      if (!readOnLine(stack, parsed, lineNo, frame, records)) return null;
+      readEventLine(stack, parsed, lineNo, frame, events);
+    }
     if (parsed.pending !== null) pending = parsed.pending;
     if (parsed.val.t === "block") {
       const parent =
@@ -518,16 +616,5 @@ export function readWorkflowFilters(text: string): WorkflowFilters | null {
     }
   }
   if (pending !== null) return null;
-
-  const out: WorkflowFilters = { pull_request: [], pull_request_target: [] };
-  for (const record of records) {
-    if (!record.inline && record.itemLines.length === 0) continue;
-    out[record.trigger].push({
-      kind: record.kind,
-      keyLine: record.keyLine,
-      itemLines: record.itemLines,
-      entries: record.entries,
-    });
-  }
-  return out;
+  return { records, events };
 }

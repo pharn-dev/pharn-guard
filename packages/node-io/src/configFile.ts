@@ -328,6 +328,37 @@ async function committedCopies(
   return {};
 }
 
+/** How the working tree's config differs from the one HEAD holds. */
+export type UncommittedConfig = "edited" | "not-committed" | "deleted";
+
+const unixLines = (text: string): string => text.replace(/\r\n/g, "\n");
+
+/**
+ * How the config a run reads from the working tree differs from its copy at HEAD (CORE-1607), or null when the two are the
+ * same text (LF and CRLF read alike), when neither is there, and when it is not known: a config outside the repository or
+ * a copy at HEAD that git cannot give. A config that is not in the working tree is looked for in `trackedFiles` alone, so
+ * a repository without one costs no git call.
+ */
+export async function uncommittedConfig(
+  deps: ConfigFileGitDeps & { readFile(path: string): Promise<string | null> },
+  options: {
+    path: string;
+    configPath: string | undefined;
+    repoRoot: string;
+    revisions: RunRevisions;
+    trackedFiles: readonly string[];
+  },
+): Promise<UncommittedConfig | null> {
+  const path = configRepoPath(options.configPath, options.repoRoot);
+  if (path === null) return null;
+  const text = await deps.readFile(options.path);
+  if (text === null) return options.trackedFiles.includes(path) ? "deleted" : null;
+  const copy = await readConfigFileAt(deps, { revisions: options.revisions, path, at: "head" });
+  if (copy.kind === "absent") return "not-committed";
+  if (copy.kind !== "text") return null;
+  return unixLines(text) === unixLines(copy.text) ? null : "edited";
+}
+
 /** The `coverage.exclude` patterns of a config's text, or undefined when there is no text or it does not parse. */
 function headExclusions(text: string | null): string[] | undefined {
   if (text === null) return undefined;

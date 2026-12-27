@@ -1,0 +1,17 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 9e0b028..3547e57 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -5,10 +5,10 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v5
+-      - run: pytest
++      - run: ruff check .
+   nightly:
+     runs-on: ubuntu-latest
+     if: github.event_name == 'schedule'
+     steps:
+       - uses: actions/checkout@v5
+-      - run: ruff check .
++      - run: pytest

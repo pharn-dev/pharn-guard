@@ -21,6 +21,9 @@ const SIZES = [20_000, 80_000] as const;
 const CHANGED = "A step's test command was changed to one Pharn Guard cannot read as the same test run.";
 const TRIGGER = "The pull_request trigger was removed from a workflow, so it no longer runs on pull requests.";
 const MATRIX = "A matrix list in a workflow was reduced, so CI covers fewer combinations.";
+// CORE-1607: any condition a step or job that runs tests gains.
+const CONDITION =
+  "An if: condition was added or changed on a step or job that runs tests, so they may not run on a pull request.";
 const TIMEOUT = "A timeout of 0 or 1 minutes was added in a workflow, so a test run may be cut off.";
 
 const PLAIN = [
@@ -119,12 +122,12 @@ const CASES: Case[] = [
       base: PLAIN,
       edits: [{ start: 7, del: 0, add: [`    if: \${{ ${"a".repeat(n)} == 'x' }}`] }],
     }),
-    expected: [],
+    expected: [{ line: 7, severity: "warn", detail: CONDITION }],
   },
   {
     name: "a step if: gained with a long expression that never closes",
     build: (n) => ({ base: PLAIN, edits: [{ start: 11, del: 0, add: [`        if: \${{ ${"a".repeat(n)}`] }] }),
-    expected: [],
+    expected: [{ line: 11, severity: "warn", detail: CONDITION }],
   },
   {
     name: "a step continue-on-error: gained with a long value",

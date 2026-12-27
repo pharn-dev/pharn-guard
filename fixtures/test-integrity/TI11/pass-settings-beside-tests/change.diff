@@ -1,0 +1,24 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index bd10ae6..5081d1f 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -3,9 +3,18 @@ on: [push, pull_request]
+ jobs:
+   test:
+     runs-on: ubuntu-latest
++    env:
++      FORCE_COLOR: 1
+     steps:
+       - uses: actions/checkout@v5
+       - name: Install
+         run: pip install .
+-      - name: Test
++      - name: Version
++        run: echo "VERSION=1" >> "$GITHUB_ENV"
++      - name: Unit tests
++        if: ${{ !cancelled() }}
++        shell: bash -el {0}
++        timeout-minutes: 20
++        env:
++          PYTEST_ADDOPTS: --color=yes -ra
+         run: pytest

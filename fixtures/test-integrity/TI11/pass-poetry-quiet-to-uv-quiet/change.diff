@@ -1,0 +1,10 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index fdd69d1..4df6818 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -6,4 +6,4 @@ jobs:
+     steps:
+       - uses: actions/checkout@v5
+       - name: Test
+-        run: poetry run --quiet pytest tests
++        run: uv run -q pytest tests

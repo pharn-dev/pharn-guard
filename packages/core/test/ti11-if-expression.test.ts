@@ -108,9 +108,13 @@ function reportFor(line: string) {
 }
 
 describe("a 200,000-space run in an if: value (single calls, no time asserted)", () => {
-  it("an unclosed expression is no disabling condition", () => {
+  // Until CORE-1607 a condition that is no known disabling one gave nothing, even on the job that runs the tests.
+  it("an unclosed expression is no disabling condition, but one the test job gained", () => {
     const line = `    if: ${OPEN} a${" ".repeat(200_000)}b`;
-    expect(reportFor(line)).toEqual([]);
+    const signals = reportFor(line);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]).toMatchObject({ path: CI, line: 7, severity: "warn" });
+    expect(signals[0]?.detail).toContain("An if: condition was added or changed on a step or job that runs tests");
   });
 
   it("a closed expression that reads false gives one condition warn at line 7", () => {

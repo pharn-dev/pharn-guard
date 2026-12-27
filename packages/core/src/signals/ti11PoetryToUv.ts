@@ -32,7 +32,7 @@ import { isPythonGatePath, isRootPythonModule } from "./ti11InPlace.js";
 const isAscii = (text: string): boolean => /^[\x20-\x7e]*$/.test(text);
 
 /** A path segment as a file system that ignores case reads it (Windows drops the dots and spaces at its end too). */
-function foldSegment(segment: string): string {
+export function foldSegment(segment: string): string {
   let end = segment.length;
   while (end > 0 && (segment[end - 1] === "." || segment[end - 1] === " ")) end--;
   return segment.slice(0, end).toLowerCase();

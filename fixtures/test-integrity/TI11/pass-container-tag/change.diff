@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index d5df071..063abc5 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -3,7 +3,7 @@ on: [push, pull_request]
+ jobs:
+   test:
+     runs-on: ubuntu-latest
+-    container: python:3.12
++    container: python:3.13
+     steps:
+       - uses: actions/checkout@v5
+       - name: Install

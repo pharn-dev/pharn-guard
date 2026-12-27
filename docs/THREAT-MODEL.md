@@ -261,6 +261,10 @@ and the tests cite them.
     respelling to a script that does not start with `test`, which TI10 no longer watches; a report flag's value (a
     `--reporter=<value>` can name a package or a file the pull request supplies); and that the scripts read are the pull
     request's own, at HEAD (TI10 judges only the `test*` scripts). `docs/LIMITS.md` names each.
+    TI11 also reads the lines of each step's script to tell which a shell reaches (heredocs, strings, `exit`), and the
+    named settings beside a test command (`ti11LiveLines.ts`, `ti11RunSettings.ts`, CORE-1607). Both are single passes over
+    text the sources already hold, with no recursion, and neither runs anything. A script they do not follow gives no
+    finding. TI10 reads `pyproject.toml` the same way, with the TOML reader the dependency check uses.
     TI11 also reads both copies of a changed workflow with a hand-written single-pass reader, and a copy that could not
     be read in full fails closed on the added and removed lines. A test step moved into a local reusable workflow counts
     as moved only when a job calls that workflow: the head copies of the changed workflows and the added lines are

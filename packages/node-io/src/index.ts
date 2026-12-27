@@ -13,6 +13,8 @@ export {
   loadConfig,
   loadConfigInUse,
   readConfigFileAt,
+  type UncommittedConfig,
+  uncommittedConfig,
 } from "./configFile.js";
 export { type CoverageReadDeps, type ReadCoverageFilesOptions, readCoverageFiles } from "./coverage.js";
 export { discoverCoverage, type ReadDiscoveredCoverageOptions, readDiscoveredCoverage } from "./discovery.js";

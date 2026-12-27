@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 351533d..a881b11 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -4,7 +4,6 @@ on:
+   pull_request:
+     types:
+       - opened
+-      - synchronize
+ jobs:
+   test:
+     runs-on: ubuntu-latest

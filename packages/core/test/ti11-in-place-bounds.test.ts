@@ -432,8 +432,9 @@ describe("TI11: a file with many respelled blocks reads its changed lines, its c
       for (const { blockGate, paths, copies } of [few, many]) {
         expect(blockGate).toBe(files);
         expect(paths).toBe(1);
-        // Each of the two copies of a file: once for the layout, once for the settings.
-        expect(copies).toBe(4 * files);
+        // Each of the two copies of a file: once for the layout, once for the text beside a respelled command and once for
+        // the settings beside a command that still runs (CORE-1607).
+        expect(copies).toBe(6 * files);
       }
     }
   });

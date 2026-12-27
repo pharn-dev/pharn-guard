@@ -224,7 +224,16 @@ export function ifExpressionWhole(value: string): string {
 }
 
 export const DISABLING_IF =
-  /^(?:false|github\.event_name\s*(?:!=\s*['"]pull_request['"]|==\s*['"](?:push|schedule|workflow_dispatch)['"]))$/i;
+  /^(?:false|!\s*true|0|null|github\.event_name\s*(?:!=\s*['"]pull_request['"]|==\s*['"](?:push|schedule|workflow_dispatch)['"]))$/i;
+
+/** Whether a `continue-on-error:` value is a literal true, as an expression too (`${{ true }}`). */
+export const isTrueValue = (value: string): boolean => ifExpressionWhole(value).toLowerCase() === "true";
+
+/** Whether a `timeout-minutes:` value is a number of at most 1, as an expression too (`0.5`, `${{ 1 }}`). */
+export function isTinyTimeout(value: string): boolean {
+  const text = ifExpressionWhole(value);
+  return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) && Number(text) <= 1;
+}
 
 export const SENTENCES = {
   testStep: "A step that runs tests was removed from a workflow.",
@@ -237,6 +246,12 @@ export const SENTENCES = {
   matrix: "A matrix list in a workflow was reduced, so CI covers fewer combinations.",
   continueOnError: "continue-on-error: true was added in a workflow, so a failing step no longer fails the job.",
   condition: "An if: condition was added in a workflow that disables a step or job, or skips pull requests.",
+  testCondition:
+    "An if: condition was added or changed on a step or job that runs tests, so they may not run on a pull request.",
+  settings:
+    "The shell, the working directory or an environment variable beside a test command was changed, so the same command may not run the same tests.",
+  place:
+    "The runner, the container or the program path of a job that runs tests was changed, so the same command may start another program.",
   timeout: "A timeout of 0 or 1 minutes was added in a workflow, so a test run may be cut off.",
   coverage:
     "A test command in a workflow now narrows what coverage measures, so changed code can be missing from the coverage report.",

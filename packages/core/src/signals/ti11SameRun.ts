@@ -1,4 +1,5 @@
 import type { PackageScripts } from "./packageScripts.js";
+import { WRAPPER_VERBOSITY } from "./ti11Keys.js";
 
 /**
  * Whether a test command respelled in place is the same test run (TI11's in-place rule, `ti11InPlace.ts`). A command
@@ -163,6 +164,7 @@ function startOf(
   if (PY_WRAPPERS.has(first) && tokens[1] === "run") {
     python = true;
     from = 2;
+    while (WRAPPER_VERBOSITY.has(tokens[from] as string)) from += 1;
   }
   const head = tokens[from];
   if (head === undefined) return null;
@@ -294,13 +296,20 @@ function carriesReportFlags(added: readonly string[], removed: readonly string[]
   return true;
 }
 
+function withoutWrapperVerbosity(tokens: readonly string[]): string[] {
+  let from = 2;
+  while (WRAPPER_VERBOSITY.has(tokens[from] as string)) from += 1;
+  return [...tokens.slice(0, 2), ...tokens.slice(from)];
+}
+
 /**
  * Whether the pair is `poetry run pytest <args>` that became `uv run pytest <args>`, token for token. Only a space and a
- * tab separate tokens here, as in a shell, so a command with any other white space is not that pair.
+ * tab separate tokens here, as in a shell, so a command with any other white space is not that pair. A verbosity option of
+ * the wrapper itself (`poetry run -q pytest`) is left out on both sides.
  */
 export function isPoetryToUvPytest(removed: string, added: string): boolean {
-  const from = removed.trim().split(/[ \t]+/);
-  const to = added.trim().split(/[ \t]+/);
+  const from = withoutWrapperVerbosity(removed.trim().split(/[ \t]+/));
+  const to = withoutWrapperVerbosity(added.trim().split(/[ \t]+/));
   if (from[0] !== "poetry" || to[0] !== "uv" || from.length !== to.length) return false;
   if (from[1] !== "run" || from[2] !== "pytest") return false;
   return from.slice(1).every((token, index) => token === to[index + 1]);

@@ -1,0 +1,13 @@
+name: CI
+on: [push, pull_request]
+env:
+  PATH: ./ci/bin:/usr/bin
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install
+        run: pip install .
+      - name: Test
+        run: pytest

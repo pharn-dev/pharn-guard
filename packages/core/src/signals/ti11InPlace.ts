@@ -3,6 +3,7 @@ import type { TestSources } from "../testSources.js";
 import { readPackageScripts } from "./packageScripts.js";
 import { type ChangedPaths, changedPaths, pytestNamesChangedPath } from "./ti11Arguments.js";
 import {
+  foldSegment,
   isPlainTree,
   isPlainUvProject,
   isPlainUvWorkflow,
@@ -189,6 +190,26 @@ function touchesPythonGate(diff: readonly DiffFile[]): boolean {
 }
 
 /**
+ * The programs a Python command names. `uv run <name>` starts a file or a directory of that name in the working directory
+ * first. A directory named `python` is an ordinary folder of a repository, so for the interpreters only a file counts.
+ */
+const PYTHON_RUNNERS: ReadonlySet<string> = new Set(["pytest", "tox", "nox"]);
+const PYTHON_INTERPRETERS: ReadonlySet<string> = new Set(["python", "python3"]);
+
+/**
+ * Whether the root of the repository holds a file or directory named like a program a respelled Python command starts,
+ * added by this change or there before it (CORE-1607). A name is read as a file system that ignores case reads it.
+ */
+function holdsRunnerFile(diff: readonly DiffFile[], repoFiles: readonly string[]): boolean {
+  const names = (path: string) => {
+    const slash = path.indexOf("/");
+    const root = foldSegment(slash === -1 ? path : path.slice(0, slash));
+    return PYTHON_RUNNERS.has(root) || (slash === -1 && PYTHON_INTERPRETERS.has(root));
+  };
+  return diff.some((entry) => entry.status !== "deleted" && names(entry.path)) || repoFiles.some(names);
+}
+
+/**
  * The context the in-place rule reads for each workflow file. Every part is computed lazily, on first need, and at
  * most once: the config gate and the root scripts once per call (the root `package.json` is the same for every file),
  * the file gate once per workflow file, the Python gate once per call.
@@ -281,7 +302,7 @@ export function inPlaceContexts(
       return configAnywhere ? null : scriptsOf(file);
     },
     pythonTouched: () => {
-      python ??= touchesPythonGate(diff);
+      python ??= touchesPythonGate(diff) || holdsRunnerFile(diff, repoFiles);
       return python;
     },
     poetryToUv: () => {
@@ -303,7 +324,7 @@ export function inPlaceContexts(
       return held;
     },
     pythonTouchedAnywhere: () => {
-      pythonAnywhere ??= touchesPythonGate(wholeDiff);
+      pythonAnywhere ??= touchesPythonGate(wholeDiff) || holdsRunnerFile(wholeDiff, repoFiles);
       return pythonAnywhere;
     },
     namesChangedPath: (command) => {

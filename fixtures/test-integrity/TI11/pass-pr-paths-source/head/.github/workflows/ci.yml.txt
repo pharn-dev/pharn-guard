@@ -1,0 +1,11 @@
+name: CI
+on:
+  push:
+  pull_request:
+    paths: ["src/**", "!docs/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm test
