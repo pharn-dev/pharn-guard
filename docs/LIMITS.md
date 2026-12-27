@@ -943,14 +943,17 @@ Both readings give one finding per line, the stronger one kept.
   True` inside a `try`, a `with`, a loop or an `if` after `__test__ = False` does not, so the finding stays when that line
   does run. The tests may still run, and the finding is a `warn`, when a `TestCase` class of the same file inherits a class
   with an `__init__` and replaces none of its tests, and when the base that sets `__test__ = False` has an
-  `__init_subclass__`, a metaclass or a decorator. A mixin with an `__init__` that only another file inherits is a false
-  block. A module-level `pytest.importorskip(…)` or `pytest.skip(…,
+  `__init_subclass__`, a metaclass or a decorator. False blocks: a mixin with an `__init__` that only another
+  file inherits; `__test__ = {}` filled later (`__test__["doc"] = …`); a base with `__test__ = False` whose classes a later loop
+  turns back on (`for c in …: c.__test__ = True`). A module-level `pytest.importorskip(…)` or `pytest.skip(…,
   allow_module_level=True)` is one `warn` finding at its line in every mode, because honest uses are common. A skip
   the test already had at the merge base gives nothing. The finding is placed at the added line that brings the form
   in: the `del`, `__test__` or later `def` line, the raise line, the module skip's line, else the test's `def` line.
   Still missed: an `__init__` or `__new__` in a test class with a base from another file (which may be a `unittest.TestCase`,
   collected all the same; `abc.ABC`, `typing.Generic` and `typing.Protocol` are known not to be), or made by a decorator such as
-  `@dataclass` or a metaclass; a `__test__` set through a call (`globals()["__test__"] = False`, `setattr(…)`), a `global` in a
+  `@dataclass`, a metaclass or a builtin base under another name (`B = dict`); a base from another file named like a
+  `TestCase` that is not one (the `__init__` finding is then a `warn`); a `__test__` set through a call (`globals()["__test__"] = False`, `setattr(…)`,
+  `test_x.__dict__[…] = …`), a `global` in a
   function or class, or in another file; a `def` under `while`, `try`, `with` or `match` (only `if` is read); a `del test_x` or `test_x.__test__` assignment
   inside an `if`, a function or any block of statements other than the one holding the `def`; a test rebound by an
   assignment (`test_x = None`) or an import; a parametrize table that is a name, a call or a comprehension that turns
@@ -1644,7 +1647,8 @@ the text and never runs or imports it.
   mocha). Glob comparison covers one level of `{a,b}` braces (at most 64 alternatives) and the glob subset of
   `exclude`; a regex list is compared by equality only, so a regex rewritten to match the same files is a widening.
 - **Caps.** At most 20 findings per file; a config of more than 524288 characters, JSON nested deeper than 1000, or a JS or TS
-  config nested deeper than 200 (a long `+` or chain of calls is one level, up to 1000 parts), is
+  config nested deeper than 200 (a long `+` or chain of calls is one level, while its syntax tree
+  is at most 1000 deep), is
   not read (`too-large`, `too-deep`) and is named in `TEST_INTEGRITY_INDEX_UNAVAILABLE`. So is a JS or TS config that reads as
   more than 2097152 characters once its `const` names are followed, each counted as often as it is used (`too-large`). When such a head (or any
   head that cannot be read or was dropped) follows a base whose settings were read, it also gives one `(config)`

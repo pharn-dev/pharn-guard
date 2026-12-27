@@ -393,6 +393,10 @@ describe("what the module or a class does to its own collection (`uncollected`)"
         [`if False:\n    __test__ = False\n${TEST}`, null, null],
         [`def f():\n    __test__ = False\n${TEST}`, null, null],
         [`${TEST}test_a.__test__ = flag()\n`, "maybe", 3],
+        [`${TEST}test_a.__test__ = []\n`, "off", 3],
+        [`${TEST}test_a.__test__ = []\ntest_a.__test__ = True\n`, null, null],
+        [`OFF = False\nfrom x import *\n__test__ = OFF\n${TEST}`, "maybe", 3],
+        [`OFF = False\ndef f():\n    global OFF\n    OFF = 1\n__test__ = OFF\n${TEST}`, "maybe", 5],
       ],
     ],
     [

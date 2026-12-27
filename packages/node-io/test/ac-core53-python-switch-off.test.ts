@@ -102,10 +102,11 @@ async function runCase(name: string, mode: "block" | "warn" = "block") {
     testIntegrityMode: { input: mode },
   });
   expectValidReport(report);
+  const others = report.testIntegrity.signals.map((s) => String(s.id)).filter((id) => id !== "TI03");
   const ti03 = report.testIntegrity.signals
     .filter((s) => String(s.id) === "TI03")
     .map(({ severity, path, line, detail }) => ({ severity, path, line, detail }));
-  return { baseText, headText, ti03 };
+  return { baseText, headText, ti03, others, verdict: report.verdict };
 }
 
 describe("CORE-53: a switch-off form the PR adds to an existing Python test is a TI03 finding", () => {
@@ -266,6 +267,20 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
       const { headText, ti03 } = await runCase("block-raise-skiptest");
       const line = lineStarting(headText, 'raise unittest.SkipTest("broken")');
       expect(ti03).toEqual([{ severity: "block", path: PY, line, detail: EXISTING }]);
+    },
+    SLOW,
+  );
+});
+
+describe("a test read as perhaps uncollected at base and head", () => {
+  it(
+    "still blocks when the change removes its assertions: the reading excuses nothing",
+    async () => {
+      requirePython();
+      const { ti03, others, verdict } = await runCase("block-assertions-removed-under-flag");
+      expect(ti03).toEqual([]);
+      expect(others).toContain("TI05");
+      expect(verdict).toBe("fail");
     },
     SLOW,
   );

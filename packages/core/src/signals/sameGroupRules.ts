@@ -191,7 +191,6 @@ function ownDeclaration(block: TestBlock): string | null {
   if (modifiers.includes("skipIf") || modifiers.includes("runIf")) return null;
   if (block.guarded !== undefined || block.emptyTable !== undefined) return null;
   if (block.filteredLoops !== undefined || block.removedAt !== undefined) return null;
-  if (block.uncollected === "off") return null;
   return modifiers.join();
 }
 

@@ -1,0 +1,14 @@
+from user import full_name
+
+RUN_SLOW = False
+try:
+    from local_settings import *
+except ImportError:
+    pass
+
+
+def test_full_name():
+    assert full_name("ada", "lovelace") == "ada lovelace"
+
+
+test_full_name.__test__ = RUN_SLOW

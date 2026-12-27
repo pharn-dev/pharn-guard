@@ -637,6 +637,12 @@ class Names:
                 node = stack.pop()
                 for key, value, _ in bindings(node):
                     self.bound.setdefault(key, []).append(value)
+                if self.outer is None and isinstance(node, FUNCTIONS + (ast.ClassDef,)):
+                    # A function may bind the module's names when it is called.
+                    for inner in ast.walk(node):
+                        if isinstance(inner, ast.Global):
+                            for key in inner.names:
+                                self.bound.setdefault(key, []).append(None)
                 for block in reversed(inner_blocks(node)):
                     stack.extend(reversed(block))
         return self.bound.get(name) or []
@@ -684,7 +690,8 @@ def truth(node, hops=0):
 
 def test_effect(value, names, hops=0):
     """What binding __test__ to this value does to collection: "on", "off", or "maybe" when that is not known. A name is
-    read only to say "off", when nothing but false values are bound to it: that it is true cannot be told."""
+    read only to say "off", when nothing but false values are bound to it and no star import may bind it too: that it is
+    true cannot be told."""
     if value is None or value == "deleted" or hops > MAX_HOPS:
         return "maybe"
     known = truth(value)
@@ -704,7 +711,7 @@ def test_effect(value, names, hops=0):
             # Not known while it is being read, and read once, so names that name each other cost no more than their number.
             names.kinds[value.id] = "maybe"
             bound = names.values(value.id)
-            if bound and all(test_effect(item, names, hops + 1) == "off" for item in bound):
+            if bound and not names.own("*") and all(test_effect(item, names, hops + 1) == "off" for item in bound):
                 names.kinds[value.id] = "off"
         kind = names.kinds[value.id]
     return "off" if kind == "off" else "maybe"
@@ -801,7 +808,8 @@ class Collection:
         self.names = Names(tree.body)
         self.aliases = aliases
         self.module = flow(tree.body, "__test__", test_effect, self.names)
-        self.gone = removals(tree.body, self.names)[0]
+        removed, perhaps = removals(tree.body, self.names)
+        self.gone = set(removed) | {key for key, state in perhaps.items() if state is not ON}
         self.patched = {}
         self.stands = {}
         self.known = {}
@@ -996,8 +1004,8 @@ def class_test_off(body):
 def removals(statements, names):
     """The defs and classes of one statement list that a later statement of the same list takes out of collection: a
     def or class of the same name (the name now binds the later one), a del of the name, or name.__test__ = a false
-    value. Two maps from id(node) to the line of that statement: the ones surely out, and the ones whose __test__ is set
-    to a value that is not known."""
+    constant. Maps id(node) to the line of that statement. The second map holds the state of the ones whose __test__ is set
+    in another spelling: it goes with uncollected, since a skip read from a guess could hide another finding."""
     removed = {}
     perhaps = {}
     bound = {}
@@ -1008,13 +1016,16 @@ def removals(statements, names):
         elif isinstance(statement, ast.Delete):
             for whole in statement.targets:
                 gone.extend(target.id for target, _ in assigned(whole, None) if isinstance(target, ast.Name))
-        for target, value in assignments(statement):
+        plain = isinstance(statement, ast.Assign) and is_false(statement.value)
+        for target in statement.targets if plain else ():
             if isinstance(target, ast.Attribute) and target.attr == "__test__" and isinstance(target.value, ast.Name):
-                effect = test_effect(value, names)
-                if effect == "off":
-                    gone.append(target.value.id)
-                elif effect == "maybe" and target.value.id in bound:
-                    perhaps[id(bound[target.value.id])] = statement.lineno
+                gone.append(target.value.id)
+        for target, value in () if plain else assignments(statement):
+            if isinstance(target, ast.Attribute) and target.attr == "__test__" and isinstance(target.value, ast.Name):
+                node = bound.get(target.value.id)
+                if node is not None:
+                    effect = test_effect(value, names)
+                    perhaps[id(node)] = ON if effect == "on" else (effect, statement.lineno)
         for name in gone:
             node = bound.pop(name, None)
             if node is not None:
@@ -1506,11 +1517,10 @@ def switch_off(entry, ctx, removed_at):
         entry["mods"].append("skip")
 
 
-def uncollected(entry, perhaps_at, state):
+def uncollected(entry, later, state):
     """Records on a new block what its class or module does to its collection. Kept apart from the skip switch_off records:
     this reading guesses more, and must never hide what the other one finds."""
-    if perhaps_at is not None:
-        state = stronger(state, ("maybe", perhaps_at))
+    state = stronger(state, later)
     entry["uncollected"] = None if state is None or state is ON else state
 
 

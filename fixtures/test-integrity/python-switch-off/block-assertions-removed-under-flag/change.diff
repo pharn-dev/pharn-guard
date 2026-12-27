@@ -1,0 +1,7 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 69958b4..1cf792a 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -11 +11 @@ def test_full_name():
+-    assert full_name("ada", "lovelace") == "ada lovelace"
++    full_name("ada", "lovelace")
