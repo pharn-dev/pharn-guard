@@ -159,6 +159,33 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
     SLOW,
   );
 
+  it.each([
+    ["`__test__ = False` at module level", "block-module-test-false", "__test__ = False"],
+    ["an `__init__` in a test class with no base", "block-class-init", "def __init__(self):"],
+    ["a `__new__` in a test class based on object", "block-class-new", "def __new__(cls):"],
+  ])(
+    "%s gives one block TI03 at its line, for all the tests it switches off",
+    async (_label, name, start) => {
+      requirePython();
+      const { headText, ti03 } = await runCase(name);
+      expect(ti03).toEqual([{ severity: "block", path: PY, line: lineStarting(headText, start), detail: EXISTING }]);
+    },
+    SLOW,
+  );
+
+  it.each([
+    ["an `__init__` in a class with a base, which may be a unittest.TestCase", "pass-class-init-with-base"],
+    ["`__test__ = False` that the merge base already has", "pass-module-test-false-at-base"],
+    ["`__test__ = False` that a later annotated assignment turns back on", "pass-module-test-true"],
+  ])(
+    "%s gives no TI03",
+    async (_label, name) => {
+      requirePython();
+      expect((await runCase(name)).ti03).toEqual([]);
+    },
+    SLOW,
+  );
+
   it(
     '`@pytest.mark.parametrize("first", [])` gives one block TI03 at the def line',
     async () => {

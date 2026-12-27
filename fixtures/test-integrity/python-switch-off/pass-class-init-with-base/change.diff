@@ -1,0 +1,8 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index cf7d784..3ca1fa2 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -4,0 +5,3 @@ class TestUser(UserCase):
++    def __init__(self, *args):
++        super().__init__(*args)
++

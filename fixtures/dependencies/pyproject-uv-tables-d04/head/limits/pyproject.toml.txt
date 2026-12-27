@@ -1,0 +1,10 @@
+[project]
+name = "app"
+version = "1.0.0"
+dependencies = ["requests>=2"]
+
+[tool.uv]
+override-dependencies = ["urllib3==2.2.0"]
+constraint-dependencies = ["idna<4"]
+build-constraint-dependencies = ["setuptools<80"]
+extra-build-dependencies = { requests = ["wheel"] }

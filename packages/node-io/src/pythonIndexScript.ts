@@ -560,14 +560,31 @@ def removals(statements):
     return removed
 
 
-def class_test_off(body):
-    """The line of the last __test__ = ... assignment directly in a class body when it assigns a false constant."""
+def test_off(body):
+    """The line of the last __test__ = ... assignment directly in a module or class body when it assigns a false
+    constant: pytest then collects nothing from that module or class."""
     line = None
     for statement in body:
         if isinstance(statement, ast.Assign):
-            if any(isinstance(target, ast.Name) and target.id == "__test__" for target in statement.targets):
-                line = statement.lineno if is_false(statement.value) else None
+            targets = statement.targets
+        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+            targets = [statement.target]
+        else:
+            continue
+        if any(isinstance(target, ast.Name) and target.id == "__test__" for target in targets):
+            line = statement.lineno if is_false(statement.value) else None
     return line
+
+
+def class_uncollected(node):
+    """The line of the first __init__ or __new__ of a test class with no base but object: pytest collects nothing from
+    such a class. With another base the class may be a unittest.TestCase, which pytest collects all the same."""
+    if any(dotted(base) != "object" for base in node.bases):
+        return None
+    for statement in node.body:
+        if isinstance(statement, FUNCTIONS) and statement.name in ("__init__", "__new__"):
+            return statement.lineno
+    return None
 
 
 def allows_module_level(call):
@@ -824,6 +841,7 @@ def build(text):
     awaited = set()
     removed = {}
     module_skips = []
+    module_off = test_off(tree.body)
     stack = [(tree, (None, 0, (), None, False, False, False, False, False, False))]
     while stack:
         node, ctx = stack.pop()
@@ -848,7 +866,7 @@ def build(text):
                     ctx[CHAIN] + (node.name[:MAX_NAME],),
                     decorator_modifiers(node.decorator_list, aliases),
                 )
-                switch_off(entry, ctx, removed.get(id(node)))
+                switch_off(entry, ctx, removed.get(id(node)) or (module_off if scope == 0 else None))
                 entry["empty_table"] = empty_table(node.decorator_list, aliases)
                 entry["table_rows"] = table_rows(node.decorator_list, aliases)
                 blocks.append(entry)
@@ -868,7 +886,8 @@ def build(text):
                 chain = ctx[CHAIN] + (node.name[:MAX_NAME],)
                 mods = decorator_modifiers(node.decorator_list, aliases) + pytestmark_modifiers(node.body, aliases)
                 entry = new_block(source, node, "describe", chain, mods)
-                switch_off(entry, ctx, removed.get(id(node)) or class_test_off(node.body))
+                off = removed.get(id(node)) or test_off(node.body) or class_uncollected(node)
+                switch_off(entry, ctx, off or (module_off if scope == 0 else None))
                 entry["empty_table"] = empty_table(node.decorator_list, aliases)
                 entry["table_rows"] = None
                 blocks.append(entry)

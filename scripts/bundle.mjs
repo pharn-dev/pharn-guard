@@ -80,6 +80,9 @@ await build({
   define: { __PHARN_VERSION__: JSON.stringify(version) },
   banner: { js: banner },
   legalComments: "eof",
+  // The committed action dist has a size limit (packages/action/test/ac-undici-dist.test.ts). Shorter syntax keeps it
+  // under that limit. Some statements are merged, but names, indentation and the module path comments stay.
+  minifySyntax: pharnBundle !== undefined,
   logLevel: "warning",
 });
 

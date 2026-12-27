@@ -1,0 +1,9 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 7440162..8d33ea6 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -11,0 +12,4 @@ def test_empty_names():
++
++
++__test__ = False
++__test__: bool = True

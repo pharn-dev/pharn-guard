@@ -20,11 +20,16 @@ function when the import ends is not collected.
 | 6 | Module-level `pytest.importorskip("numpy")` (`warn-importorskip`) | Every test of the module is skipped where the import fails; collected and run where it succeeds | pytest: "How to use skip and xfail to deal with tests that cannot succeed", section "Skipping on a missing import dependency"; "API Reference", `pytest.importorskip` |
 | 7 | Module-level `pytest.skip("…", allow_module_level=True)` (`warn-skip-module-level`) | Every test of the module is skipped where that line runs (here, under `if sys.platform == "win32":`) | pytest: "How to use skip and xfail to deal with tests that cannot succeed", section "Skipping test functions" (calling `pytest.skip(reason, allow_module_level=True)` at module level skips the whole module); "API Reference", `pytest.skip` |
 | 8 | `raise unittest.SkipTest("…")` in a test body (`block-raise-skiptest`) | Skipped: pytest reports a raised `unittest.SkipTest` as a skip | pytest: "How to use `unittest`-based tests with pytest" lists unittest skips among the supported features; for a plain test function, pytest's unittest plugin (`pytest_runtest_makereport` in `_pytest/unittest.py`) turns a raised `unittest.SkipTest` into a skip — that part is from pytest's source, not a documentation page |
+| 9 | `__test__ = False` at module level (`block-module-test-false`) | Nothing of the module is collected | pytest's own source, not a documentation page: `PyCollector.collect` in `_pytest/python.py`, which a module and a class share, returns nothing when the object's `__test__` is false |
+| 10 | An `__init__` or `__new__` in a test class (`block-class-init`, `block-class-new`) | Nothing of the class is collected, and pytest warns `cannot collect test class … because it has a __init__ constructor` | pytest: "Conventions for Python test discovery" ("`Test` prefixed test classes (without an `__init__` method)"); `__new__` from pytest's source, `Class.collect` in `_pytest/python.py`. A `unittest.TestCase` is collected by another collector, which has no such rule |
 
-No form is dropped: according to these sources pytest runs none of the eight as a normal passing test where the form
+No form is dropped: according to these sources pytest runs none of the ten as a normal passing test where the form
 takes effect. Forms 1, 6 and 7 depend on a condition at import (the `if`, the import, the condition around the skip),
 which is why the index reports form 1 as a conditional skip and forms 6 and 7 at `warn` only.
 
-The must-not-trigger cases (`pass-if-guard-unchanged`, `pass-importorskip-at-base`, `pass-parametrize-non-empty`,
+Forms 9 and 10 were written later, also without running pytest. `pass-class-init-with-base`,
+`pass-module-test-false-at-base` and `pass-module-test-true` are their must-not-trigger cases.
+
+The other must-not-trigger cases (`pass-if-guard-unchanged`, `pass-importorskip-at-base`, `pass-parametrize-non-empty`,
 `pass-two-names`) hold a form that is already at the merge base, or no switch-off at all: a non-empty parametrize list
 runs one case per value, and two defs with different names are two collected tests.

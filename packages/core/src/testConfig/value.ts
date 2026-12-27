@@ -4,6 +4,12 @@ import { byCodeUnit, cutCodeUnits, isUnsafeCode } from "../text.js";
 export const MAX_CONFIG_VALUE_DEPTH = 64;
 /** The longest config text (in UTF-16 code units) TI09 reads; longer text is refused as `too-large`. */
 export const MAX_CONFIG_CHARS = 524_288;
+/**
+ * The most a JS or TS config may read as once its `const` names are followed, in UTF-16 code units of the values and keys
+ * read, each counted as often as it is used: four times the longest text. Eight names deep, a few hundred bytes can
+ * otherwise stand for billions of values. A config past it is refused as `too-large`.
+ */
+export const MAX_CONFIG_EXPANDED_CHARS = 4 * MAX_CONFIG_CHARS;
 /** The most top-level `const` names followed from one identifier. */
 export const MAX_CONFIG_IDENT_HOPS = 8;
 /** The longest value text a finding carries, in UTF-16 code units, the cut mark included. */
