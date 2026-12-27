@@ -95,7 +95,7 @@ config files such as `vite.config.ts` or `.eslintrc.cjs`, `dist/`, `vendor/`, `n
 and `coverage.exclude` files are not asked) counts as exercised when a JS/TS test file the change adds or modifies
 imports it directly, by a relative path (`./cart`, `../src/cart.js`, a directory's `index`, also as `.` or `..`) or
 by a `paths` alias of the root `tsconfig.json` at the merge base (`@/cart`; not when the change touches that file or the
-test has a nearer `tsconfig.json` or `jsconfig.json`), and keeps or raises its assertion count. A changed Python source file counts as exercised when a Python test file the
+test has a nearer `tsconfig.json` or `jsconfig.json`, one the change deletes or renames included), and keeps or raises its assertion count. A changed Python source file counts as exercised when a Python test file the
 change adds or modifies imports it (`import pkg.cart`, `from pkg.cart import total`, `from . import cart`, at the
 repository root, under `src/`, under any directory that holds a top-level package such as `libs/core/` for
 `libs/core/langchain_core/__init__.py`, or beside the test as pytest puts it on `sys.path`) and keeps or raises its

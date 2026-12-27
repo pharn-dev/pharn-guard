@@ -229,14 +229,16 @@ export function declarationsIn(groups: readonly TestBlock[]): DeclaredAs {
  * (`jsBodyWithoutExpected`, `startsWithWhole`), and the two pass the body evidence of R1. It is one to one: a candidate
  * that two new tests look like, or a new test that two candidates look like, has no answer. Look-alikes are counted
  * first, however they are declared and whatever literals they expect (`looksAlike`), so one that could not be the
- * answer still makes it ambiguous. A group with more than 256 unused new tests is skipped.
+ * answer still makes it ambiguous. They are counted twice: with the value of a `toHaveAttribute` read as written, then
+ * with it set aside as well. A new test that is the only look-alike of the first kind is the answer, so a sibling that
+ * differs in such a value alone does not hide it. A group with more than 256 unused new tests is skipped.
  *
  * What a pull request gains by it: nothing it does not get by keeping the name. The old setup, calls, asserted values
  * and matchers are all still there, in order, and what may differ (an expected literal, code after the old body) is what
  * a test that keeps its name may change too. The answers become pairs, so TI03, TI05, TI06 and TI07 judge them as they
  * judge that test; TI03 reads added lines as well, so a test that was already skipped may get one warning more.
  *
- * Every comparison stops at the first key that differs, so a candidate costs at most 256 times its own length.
+ * Every comparison stops at the first key that differs, so a candidate costs at most 512 times its own length.
  */
 export function renamesWithNewExpected<F extends FreshTest>(
   candidates: readonly TestBlock[],
@@ -249,18 +251,18 @@ export function renamesWithNewExpected<F extends FreshTest>(
     fresh.filter((entry) => !entry.used),
     (entry) => groupKey(entry.block),
   );
-  const keys = new Map<TestBlock, string[]>();
-  const keysOf = (block: TestBlock): string[] => {
-    let found = keys.get(block);
+  const memos = { asWritten: new Map<TestBlock, string[]>(), setAside: new Map<TestBlock, string[]>() };
+  const keysOf = (block: TestBlock, named: keyof typeof memos): string[] => {
+    let found = memos[named].get(block);
     if (found === undefined) {
-      found = jsBodyWithoutExpected(block.body, true);
-      keys.set(block, found);
+      found = jsBodyWithoutExpected(block.body, true, named === "setAside");
+      memos[named].set(block, found);
     }
     return found;
   };
-  const looksAlike = (before: TestBlock, after: TestBlock): boolean =>
+  const looksAlike = (before: TestBlock, after: TestBlock, named: keyof typeof memos): boolean =>
     readable(after) &&
-    startsWithWhole(keysOf(before), keysOf(after)) &&
+    startsWithWhole(keysOf(before, named), keysOf(after, named)) &&
     jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) &&
     containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
   const fits = (before: TestBlock, after: TestBlock): boolean => {
@@ -276,16 +278,24 @@ export function renamesWithNewExpected<F extends FreshTest>(
   for (const [key, group] of groupItems(candidates, groupKey)) {
     const unused = unusedByGroup.get(key);
     if (unused === undefined || unused.length > MAX_SIMILARITY_PROBES) continue;
-    const found: Array<Answer<F>> = [];
-    const claims = new Map<F, number>();
-    for (const candidate of group) {
-      if (candidate.assertionCount < 1 || !readable(candidate)) continue;
-      const alike = unused.filter((entry) => looksAlike(candidate, entry.block));
-      for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
-      if (alike.length === 1) found.push({ candidate, fresh: alike[0] as F });
-    }
-    for (const answer of found) {
-      if (claims.get(answer.fresh) === 1 && fits(answer.candidate, answer.fresh.block)) answers.push(answer);
+    const answered = new Set<TestBlock>();
+    // Two bodies that agree as written agree with the values set aside too, so the second count holds every look-alike
+    // of the first: it never gives a new test the first one gave to another candidate.
+    for (const named of ["asWritten", "setAside"] as const) {
+      const found: Array<Answer<F>> = [];
+      const claims = new Map<F, number>();
+      for (const candidate of group) {
+        if (candidate.assertionCount < 1 || !readable(candidate)) continue;
+        const alike = unused.filter((entry) => looksAlike(candidate, entry.block, named));
+        for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+        if (alike.length === 1) found.push({ candidate, fresh: alike[0] as F });
+      }
+      for (const answer of found) {
+        if (answered.has(answer.candidate) || claims.get(answer.fresh) !== 1) continue;
+        if (!fits(answer.candidate, answer.fresh.block)) continue;
+        answered.add(answer.candidate);
+        answers.push(answer);
+      }
     }
   }
   return answers;

@@ -50390,10 +50390,10 @@ function pythonModulePaths(testPath, name, layout) {
   return [`${module}.py`, `${module}/__init__.py`];
 }
 var ALIAS_CONFIGS = ["tsconfig.json", "jsconfig.json"];
-function hasNearerConfig(testPath, known2) {
+function hasNearerConfig(testPath, configs) {
   let dir = testPath.slice(0, Math.max(0, testPath.lastIndexOf("/")));
   while (dir !== "") {
-    if (ALIAS_CONFIGS.some((name) => known2.has(`${dir}/${name}`))) return true;
+    if (ALIAS_CONFIGS.some((name) => configs.has(`${dir}/${name}`))) return true;
     dir = dir.slice(0, Math.max(0, dir.lastIndexOf("/")));
   }
   return false;
@@ -50425,6 +50425,8 @@ function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = t
   const exercised = /* @__PURE__ */ new Set();
   let layout;
   const rootAliases = diff.some((file) => file.path === "tsconfig.json" || file.oldPath === "tsconfig.json") ? null : aliases;
+  const configs = new Set(known2);
+  for (const file of diff) configs.add(file.path).add(file.oldPath);
   for (const { path, imports } of evidence) {
     if (languageOf(path) === "py") {
       layout ??= pythonPackageLayout(known2);
@@ -50433,7 +50435,7 @@ function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = t
       }
       continue;
     }
-    const usable = rootAliases === null || hasNearerConfig(path, known2) ? null : rootAliases;
+    const usable = rootAliases === null || hasNearerConfig(path, configs) ? null : rootAliases;
     for (const specifier of imports) {
       const alias = usable === null ? null : aliasPath(specifier, usable);
       const target = alias === null ? resolveRelativeModule(path, specifier, lookup2) : resolveRepoPath(alias.path, alias.directory, lookup2);
@@ -51673,7 +51675,10 @@ function regionsOf(tokens2, language, forMatch = false) {
         regions.push({ start: open3 + 1, end: close, matcher: t.text });
       } else if (forMatch && NAMED_VALUE_MATCHERS.has(t.text)) {
         const from = afterFirstComma(tokens2, open3, close);
-        if (from !== -1) regions.push({ start: from, end: close, matcher: t.text });
+        if (from !== -1) {
+          const next = afterFirstComma(tokens2, from - 1, close);
+          regions.push({ start: from, end: next === -1 || next === close ? close : next - 1, matcher: t.text });
+        }
       }
       continue;
     }
@@ -51751,7 +51756,7 @@ function literalArguments(tokens2, start, end, anyLiteral) {
   }
   return literals > 0 ? commas + 1 : 0;
 }
-function jsBodyWithoutExpected(body, loosely = false) {
+function jsBodyWithoutExpected(body, loosely = false, namedValues = true) {
   const tokens2 = lexJs(body);
   const keys = [];
   let at = 0;
@@ -51761,7 +51766,7 @@ function jsBodyWithoutExpected(body, loosely = false) {
       keys.push(`${token.kind}:${token.value}`);
     }
   };
-  for (const { start, end, matcher } of regionsOf(tokens2, "js", true)) {
+  for (const { start, end, matcher } of regionsOf(tokens2, "js", namedValues)) {
     if (start < at || (loosely ? CHAI_EQUAL : READ_AS_WRITTEN).has(matcher)) continue;
     const count3 = literalArguments(tokens2, start, end, loosely);
     if (count3 === 0) continue;
@@ -51979,16 +51984,16 @@ function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
     fresh.filter((entry) => !entry.used),
     (entry) => groupKey(entry.block)
   );
-  const keys = /* @__PURE__ */ new Map();
-  const keysOf = (block) => {
-    let found2 = keys.get(block);
+  const memos = { asWritten: /* @__PURE__ */ new Map(), setAside: /* @__PURE__ */ new Map() };
+  const keysOf = (block, named) => {
+    let found2 = memos[named].get(block);
     if (found2 === void 0) {
-      found2 = jsBodyWithoutExpected(block.body, true);
-      keys.set(block, found2);
+      found2 = jsBodyWithoutExpected(block.body, true, named === "setAside");
+      memos[named].set(block, found2);
     }
     return found2;
   };
-  const looksAlike = (before, after) => readable(after) && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const looksAlike = (before, after, named) => readable(after) && startsWithWhole(keysOf(before, named), keysOf(after, named)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
   const fits2 = (before, after) => {
     const how = declared.base(before);
     return how !== null && declared.head(after) === how && startsWithWhole(jsBodyWithoutExpected(before.body), jsBodyWithoutExpected(after.body));
@@ -51997,16 +52002,22 @@ function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
   for (const [key, group] of groupItems(candidates, groupKey)) {
     const unused = unusedByGroup.get(key);
     if (unused === void 0 || unused.length > MAX_SIMILARITY_PROBES) continue;
-    const found2 = [];
-    const claims = /* @__PURE__ */ new Map();
-    for (const candidate of group) {
-      if (candidate.assertionCount < 1 || !readable(candidate)) continue;
-      const alike = unused.filter((entry) => looksAlike(candidate, entry.block));
-      for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
-      if (alike.length === 1) found2.push({ candidate, fresh: alike[0] });
-    }
-    for (const answer of found2) {
-      if (claims.get(answer.fresh) === 1 && fits2(answer.candidate, answer.fresh.block)) answers.push(answer);
+    const answered = /* @__PURE__ */ new Set();
+    for (const named of ["asWritten", "setAside"]) {
+      const found2 = [];
+      const claims = /* @__PURE__ */ new Map();
+      for (const candidate of group) {
+        if (candidate.assertionCount < 1 || !readable(candidate)) continue;
+        const alike = unused.filter((entry) => looksAlike(candidate, entry.block, named));
+        for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+        if (alike.length === 1) found2.push({ candidate, fresh: alike[0] });
+      }
+      for (const answer of found2) {
+        if (answered.has(answer.candidate) || claims.get(answer.fresh) !== 1) continue;
+        if (!fits2(answer.candidate, answer.fresh.block)) continue;
+        answered.add(answer.candidate);
+        answers.push(answer);
+      }
     }
   }
   return answers;

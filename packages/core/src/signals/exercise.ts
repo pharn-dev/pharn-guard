@@ -268,11 +268,15 @@ export function pythonModulePaths(testPath: string, name: string, layout?: Pytho
 /** The files that set the path aliases of the files below them, as TypeScript and editors look them up. */
 const ALIAS_CONFIGS: readonly string[] = ["tsconfig.json", "jsconfig.json"];
 
-/** Whether a directory between the repository root (left out) and the test file holds an alias config of its own. */
-function hasNearerConfig(testPath: string, known: ReadonlySet<string>): boolean {
+/**
+ * Whether a directory between the repository root (left out) and the test file holds one of `configs`: the alias configs
+ * tracked at HEAD and those the diff touches, under their old path too. One the change deletes or renames away still
+ * counts, so a pull request cannot turn the root aliases on for its own test.
+ */
+function hasNearerConfig(testPath: string, configs: ReadonlySet<string>): boolean {
   let dir = testPath.slice(0, Math.max(0, testPath.lastIndexOf("/")));
   while (dir !== "") {
-    if (ALIAS_CONFIGS.some((name) => known.has(`${dir}/${name}`))) return true;
+    if (ALIAS_CONFIGS.some((name) => configs.has(`${dir}/${name}`))) return true;
     dir = dir.slice(0, Math.max(0, dir.lastIndexOf("/")));
   }
   return false;
@@ -289,8 +293,9 @@ function hasNearerConfig(testPath: string, known: ReadonlySet<string>): boolean 
  * file. A specifier that is not relative goes through `aliases`, the `paths` of the root `tsconfig.json` at the merge
  * base (`aliasPath`), and is then resolved the same way. The aliases are evidence only where that copy is sure to be the
  * one in force: not when the diff touches the root `tsconfig.json`, and not for a test file with a `tsconfig.json` or
- * `jsconfig.json` in a directory nearer to it (`hasNearerConfig`). For a Python test file they are the module names of
- * its import statements (`headImports`, from the Python index), each mapped with `pythonModulePaths` under the package layout of the tracked files and the diff's new paths
+ * `jsconfig.json` in a directory nearer to it, one the diff deletes or renames away included (`hasNearerConfig`). For a
+ * Python test file they are the module names of its import statements (`headImports`, from the Python index), each
+ * mapped with `pythonModulePaths` under the package layout of the tracked files and the diff's new paths
  * (`pythonPackageLayout`); they count only for a `.py` file (CORE-104, CORE-470). With `python` false (no usable Python
  * interpreter for the touched Python test files) Python source files are not asked. A test file that could not be
  * indexed gives no evidence. Null when there is no candidate. With `strict` more files are candidates
@@ -336,6 +341,8 @@ export function detectUnexercisedChanges(
   const rootAliases = diff.some((file) => file.path === "tsconfig.json" || file.oldPath === "tsconfig.json")
     ? null
     : aliases;
+  const configs = new Set(known);
+  for (const file of diff) configs.add(file.path).add(file.oldPath);
   for (const { path, imports } of evidence) {
     if (languageOf(path) === "py") {
       layout ??= pythonPackageLayout(known);
@@ -344,7 +351,7 @@ export function detectUnexercisedChanges(
       }
       continue;
     }
-    const usable = rootAliases === null || hasNearerConfig(path, known) ? null : rootAliases;
+    const usable = rootAliases === null || hasNearerConfig(path, configs) ? null : rootAliases;
     for (const specifier of imports) {
       const alias = usable === null ? null : aliasPath(specifier, usable);
       const target =

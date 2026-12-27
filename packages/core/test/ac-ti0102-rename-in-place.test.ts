@@ -373,6 +373,34 @@ describe("TI02 precision: a test renamed with new expected values beside other n
     expect(signals.map((s) => [s.id, s.severity, s.line])).toEqual([["TI02", "block", 11]]);
   });
 
+  it("block-rename-attribute-options: the options after the value changed too, so the old test is still reported", async () => {
+    const c = loadCase("block-rename-attribute-options");
+    const { signals } = (await runCase(c)).testIntegrity;
+    expect(signals.map((s) => [s.id, s.severity, s.line])).toEqual([["TI02", "block", 4]]);
+    // Control: with the options as they were, the same rename is a pair.
+    const same = (text: string) => text.replace("ignoreCase: true", "ignoreCase: false");
+    const kept = { ...c, diff: same(c.diff), head: c.head.map((file) => ({ ...file, text: same(file.text) })) };
+    expect((await runCase(kept)).testIntegrity.signals).toEqual([]);
+  });
+
+  it("pass-rename-attribute-sibling: a new sibling with another toHaveAttribute value does not hide the renamed test", async () => {
+    const report = await runCase(loadCase("pass-rename-attribute-sibling"));
+    expect(report.testIntegrity.signals).toEqual([]);
+    expect(report.testIntegrity.changes?.renamed.map((test) => test.name)).toEqual(["shows the company page"]);
+    expect(report.testIntegrity.changes?.removed).toEqual([]);
+  });
+
+  it("two new tests that both keep the old toHaveAttribute value, or both change it, are still ambiguous", () => {
+    const body = (href: string, text: string) =>
+      `const link = run();\nexpect(link).toHaveAttribute("href", "${href}");\nexpect(link.text).toBe("${text}");`;
+    const old = testOf(OLD_NAME, body("/about", "About"));
+    const more = '\nexpect(link.className).toContain("primary");\nexpect(link.kind).toBe("nav");';
+    for (const href of ["/about", "/settings"]) {
+      const fresh = ["Company", "Team"].map((text) => testOf(`shows ${text}`, `${body(href, text)}${more}`));
+      expect(removedNames(matchOf(old, fresh.join(""))), href).toEqual([OLD_NAME]);
+    }
+  });
+
   it("only the literal value of toHaveAttribute is set aside: not its name, a missing or an empty value, or a computed one", () => {
     const keysOf = (args: string) => jsBodyWithoutExpected(`expect(link).toHaveAttribute(${args});`);
     const old = keysOf('"href", "/about"');
@@ -386,6 +414,17 @@ describe("TI02 precision: a test renamed with new expected values beside other n
       '"href", undefined',
     ]) {
       expect(keysOf(args), args).not.toEqual(old);
+    }
+    // A trailing comma is no argument; options after the value are read as written.
+    expect(keysOf('"href", "/settings",')).toEqual(old);
+    const options = keysOf('"href", "/about", { ignoreCase: false }');
+    expect(keysOf('"href", "/settings", { ignoreCase: false }')).toEqual(options);
+    for (const args of [
+      '"href", "/about", { ignoreCase: true }',
+      '"href", "/about", { timeout: 1 }',
+      '"href", "/about"',
+    ]) {
+      expect(keysOf(args), args).not.toEqual(options);
     }
   });
 

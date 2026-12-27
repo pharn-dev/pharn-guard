@@ -30,10 +30,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - `TESTS_NOT_EXERCISING_CHANGES`, and org policy rule P15 with it, counts a JavaScript or TypeScript test that imports the changed
   file through a `paths` alias (`@/cart`, `src/cart`) of the root `tsconfig.json` at the merge base. Before, a repository whose
   tests import that way got the warning for every changed file. No alias counts when the change touches that `tsconfig.json`, or
-  when the test has a nearer `tsconfig.json` or `jsconfig.json`. The message's last sentence names the aliases.
+  when the test has a nearer `tsconfig.json` or `jsconfig.json`, one the change deletes or renames included. The message's last sentence names the aliases.
 - TI02 no longer reports a JavaScript or TypeScript test as removed when it was renamed together with the value a
-  `toHaveAttribute` expects (`"href", "/about"` to `"href", "/settings"`) beside other new tests. The attribute's name and the rest
-  of the old test must stay (`docs/LIMITS.md`).
+  `toHaveAttribute` expects (`"href", "/about"` to `"href", "/settings"`) beside other new tests. The attribute's name, any
+  options after the value and the rest of the old test must stay (`docs/LIMITS.md`).
 - A `./X.js` specifier in a JavaScript or TypeScript test file now names `X.tsx` too, when there is no `X.ts`, and `./X.jsx` names
   `X.ts` when there is no `X.tsx`, as TypeScript resolves them (CORE-1615). What a run reports changes in both directions.
   Less: `TESTS_NOT_EXERCISING_CHANGES`, and org policy rule P15 with it, counts a changed test that imports such a file. TI02

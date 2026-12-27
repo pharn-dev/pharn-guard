@@ -1,0 +1,23 @@
+diff --git a/src/SupportLink.test.tsx b/src/SupportLink.test.tsx
+index 624c00b..597e804 100644
+--- a/src/SupportLink.test.tsx
++++ b/src/SupportLink.test.tsx
+@@ -4 +4 @@ import { openSupport } from "./SupportLink.js";
+-test("links to the about section", async ({ page }) => {
++test("links to the settings section", async ({ page }) => {
+@@ -6 +6,7 @@ test("links to the about section", async ({ page }) => {
+-  await expect(link).toHaveAttribute("href", "/About", { ignoreCase: false });
++  await expect(link).toHaveAttribute("href", "/Settings", { ignoreCase: true });
++  await expect(page).toHaveTitle("Support us");
++  await expect(link.locator("svg")).toBeVisible();
++});
++
++test("opens the page once", async ({ page }) => {
++  expect(await openSupport(page)).toBeDefined();
+diff --git a/src/SupportLink.tsx b/src/SupportLink.tsx
+index c9ac17c..f30ddbc 100644
+--- a/src/SupportLink.tsx
++++ b/src/SupportLink.tsx
+@@ -4 +4 @@ export const openSupport = async (page: Page) => {
+-  await page.goto("/a");
++  await page.goto("/b");

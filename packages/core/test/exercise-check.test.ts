@@ -159,6 +159,11 @@ describe("TESTS_NOT_EXERCISING_CHANGES, a tsconfig.json path alias", () => {
   const warns: Array<[string, string]> = [
     ["warn-alias-config-changed", "the change points @/* at another directory, so the merge-base alias is no evidence"],
     ["warn-alias-nearer-config", "the test's own package has a tsconfig.json, whose @/* the check does not read"],
+    [
+      "warn-alias-nearer-config-deleted",
+      "the change deletes that tsconfig.json, which must not turn the root alias on",
+    ],
+    ["warn-alias-nearer-config-renamed", "the change renames that tsconfig.json away, which must not either"],
     ["warn-alias-other-file", "@/cart/index names the unchanged src/cart/index.ts, not src/cart.ts"],
     ["warn-alias-mock-only", "the added test only mocks @/cart"],
   ];

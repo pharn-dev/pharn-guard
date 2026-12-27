@@ -1,0 +1,27 @@
+diff --git a/src/SupportLink.test.tsx b/src/SupportLink.test.tsx
+index d4ed16a..fd962d5 100644
+--- a/src/SupportLink.test.tsx
++++ b/src/SupportLink.test.tsx
+@@ -4 +4 @@ import { renderSupportLink } from "./SupportLink.js";
+-it("shows about", () => {
++it("shows the company page", () => {
+@@ -7 +7,11 @@ it("shows about", () => {
+-  expect(link.textContent).toBe("About");
++  expect(link.textContent).toBe("Company");
++  expect(link.className).toContain("primary");
++  expect(link.dataset.kind).toBe("nav");
++});
++
++it("shows the settings page", () => {
++  const link = renderSupportLink();
++  expect(link).toHaveAttribute("href", "/settings");
++  expect(link.textContent).toBe("Settings");
++  expect(link.className).toContain("primary");
++  expect(link.dataset.kind).toBe("nav");
+diff --git a/src/SupportLink.tsx b/src/SupportLink.tsx
+index 9a67dd5..dc89c1e 100644
+--- a/src/SupportLink.tsx
++++ b/src/SupportLink.tsx
+@@ -1 +1 @@
+-export const renderSupportLink = () => document.querySelector("a") as HTMLElement;
++export const renderSupportLink = () => document.querySelector("nav a") as HTMLElement;

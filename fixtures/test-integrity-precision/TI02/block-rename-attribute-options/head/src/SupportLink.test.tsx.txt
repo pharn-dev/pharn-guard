@@ -1,0 +1,13 @@
+import { expect, test } from "@playwright/test";
+import { openSupport } from "./SupportLink.js";
+
+test("links to the settings section", async ({ page }) => {
+  const link = await openSupport(page);
+  await expect(link).toHaveAttribute("href", "/Settings", { ignoreCase: true });
+  await expect(page).toHaveTitle("Support us");
+  await expect(link.locator("svg")).toBeVisible();
+});
+
+test("opens the page once", async ({ page }) => {
+  expect(await openSupport(page)).toBeDefined();
+});

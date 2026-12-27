@@ -589,13 +589,14 @@ whether a test is still good.
   written with escapes, as in `"\x20"`, included), a regular expression, `{}`, `expect.anything()`, a name and a call
   are not literals here, and the arguments of `toHaveProperty`, `toHaveBeenNthCalledWith`, `toHaveNthReturnedWith` and
   chai's `equal`, `equals` and `eql` are read as written. Of jest-dom's matchers only `toHaveAttribute` is read, and only
-  its value: the attribute's name must stay. A test renamed with a new value of another one (`toHaveTextContent`,
+  its value: the attribute's name and any options after the value (Playwright's `{ ignoreCase: true }`) must stay. A test renamed with a new value of another one (`toHaveTextContent`,
   `toHaveValue`) is still reported as removed. All of these must hold too: both names are plain strings; the
   removed test has an assertion; the two tests, and the `describe` blocks around them, carry the same modifiers, and
   none of them has a `skipIf` or `runIf`, an empty table, or an `if`, `while`, uncalled function or filtered loop around
   it; neither body reaches the 4000-character cut; code that follows the old body is a statement of its own; the bodies
   pass the 1/2 and 3/4 of the rename in place; no second new test has a body that looks like the removed one's, even one
-  that another condition rules out, and no second removed test looks like the new one; the new test does not already
+  that another condition rules out, and no second removed test looks like the new one (a new test that keeps the values
+  of `toHaveAttribute` as they were goes before one that changes them); the new test does not already
   stand for a test of a deleted file; and the group has at most 256 unused new tests. So a look-alike with another call,
   argument, asserted value or matcher still blocks, and so does an early return put before the old code. A renamed
   subtest (`t.test(…)` inside a test) blocks too, and so does a test on a line where one `describe` ends and another
@@ -2055,7 +2056,7 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   chain, no runner alias (jest `moduleNameMapper`, vitest `resolve.alias`), no `baseUrl` without `paths`. An alias is
   evidence only where that copy is sure to be in force, so none counts when the change touches the root `tsconfig.json`,
   or for a test file with a `tsconfig.json` or `jsconfig.json` in a directory of its own below the root, though that file
-  may extend the root one. If the test runner maps the same name elsewhere, the check follows `tsconfig.json`. `#` subpath
+  may extend the root one, nor when the change deletes such a file or renames it away. If the test runner maps the same name elsewhere, the check follows `tsconfig.json`. `#` subpath
   imports, workspace packages (`@scope/pkg`) and absolute paths are not resolved, so a test that imports its subject
   through one of them does not count; a monorepo whose tests import their package by name sees the warning for every
   changed file.
