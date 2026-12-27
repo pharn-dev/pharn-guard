@@ -1,0 +1,8 @@
+import { describe, expect, it, jest } from "@jest/globals";
+
+describe("report", () => {
+  it("names the code", async () => {
+    const { report } = await import("src/lib/report");
+    expect(await report(9)).toBe("code 9");
+  });
+});

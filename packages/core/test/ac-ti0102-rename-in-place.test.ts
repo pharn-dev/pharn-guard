@@ -5,6 +5,7 @@ import type { Report } from "../src/report.js";
 import { bodyTokenSet, containsAtLeast, HALF, jaccardAtLeast, THREE_QUARTERS } from "../src/signals/bodyTokens.js";
 import { type DeletedTestFiles, matchTests, type TestMatch } from "../src/signals/testMatch.js";
 import { assertionChains, holdsEveryChain } from "../src/signals/testSubjects.js";
+import { jsBodyWithoutExpected } from "../src/signals/ti07.js";
 import { indexTestFile } from "../src/testIndex/indexTestFile.js";
 import type { TestBlock as Block } from "../src/testIndex/types.js";
 import { MAX_TEST_BODY_CHARS } from "../src/testIndex/types.js";
@@ -350,6 +351,41 @@ describe("TI02 precision: a test renamed with new expected values beside other n
     ] as const) {
       const { renamed, kept } = await bothNames(loadCase(name), newName);
       expect(renamed, name).toEqual(kept);
+    }
+  });
+
+  // wadehammes/filtermydiscogs pull request 1750: the test of a link was renamed with the link's new target, beside a new
+  // test for the old one, and was reported as removed.
+  it("a test renamed with a new toHaveAttribute value gives no signal, as under its old name", async () => {
+    const c = loadCase("pass-rename-attribute-value");
+    const report = await runCase(c);
+    expect(report.testIntegrity.signals).toEqual([]);
+    expect(report.testIntegrity.changes?.renamed.map((test) => test.name)).toEqual([
+      "SupportLink › links to the settings section",
+    ]);
+    expect(report.testIntegrity.changes?.removed).toEqual([]);
+    const kept = renamedTo(c, "links to the settings section", "links to the about section");
+    expect((await runCase(kept)).testIntegrity.signals).toEqual([]);
+  });
+
+  it("block-rename-attribute-name: another attribute is asserted on, so the old test is still reported as removed", async () => {
+    const { signals } = (await runCase(loadCase("block-rename-attribute-name"))).testIntegrity;
+    expect(signals.map((s) => [s.id, s.severity, s.line])).toEqual([["TI02", "block", 11]]);
+  });
+
+  it("only the literal value of toHaveAttribute is set aside: not its name, a missing or an empty value, or a computed one", () => {
+    const keysOf = (args: string) => jsBodyWithoutExpected(`expect(link).toHaveAttribute(${args});`);
+    const old = keysOf('"href", "/about"');
+    expect(keysOf('"href", "/settings"')).toEqual(old);
+    for (const args of [
+      '"title", "/about"',
+      '"href"',
+      '"href", ""',
+      '"href", path',
+      '"href", /./',
+      '"href", undefined',
+    ]) {
+      expect(keysOf(args), args).not.toEqual(old);
     }
   });
 

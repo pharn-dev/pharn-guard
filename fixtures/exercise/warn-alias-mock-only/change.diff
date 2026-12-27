@@ -1,0 +1,20 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+new file mode 100644
+index 0000000..6abb3dc
+--- /dev/null
++++ b/src/cart.test.ts
+@@ -0,0 +1,8 @@
++import { expect, it, vi } from "vitest";
++
++const count = vi.fn(() => 2);
++vi.mock("@/cart", () => ({ count }));
++
++it("counts the items", () => {
++  expect(count()).toBe(2);
++});
+diff --git a/src/cart.ts b/src/cart.ts
+index a9b0278..d33f4b8 100644
+--- a/src/cart.ts
++++ b/src/cart.ts
+@@ -1,0 +2 @@ export const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
++export const count = (xs: number[]) => xs.length;

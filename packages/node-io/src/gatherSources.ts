@@ -156,8 +156,8 @@ export interface GatheredSources {
  *   the merge base, read from committed objects (never HEAD or the working tree) unless the mode is off or the diff did
  *   not come from local git, and not when the tracked files hold no root `.gitattributes` and the diff does not touch
  *   one; absent when the file is not there or could not be read.
- * - `baseTsconfig` (TI12's `tsconfig.json` `paths` alias resolution): the root `tsconfig.json` at the merge base, read
- *   from committed objects (never HEAD or the working tree) unless the mode is off, the diff did not come from local
+ * - `baseTsconfig` (the `tsconfig.json` `paths` aliases of TI12 and the tests-exercise check): the root `tsconfig.json`
+ *   at the merge base, read from committed objects (never HEAD or the working tree) unless the mode is off, the diff did not come from local
  *   git, the diff has no JS/TS test file, or the tracked files hold no root `tsconfig.json` and the diff does not touch
  *   one; absent when the file is not there or could not be read.
  * - `renamedText` (the prompt-injection scan): the files the change renames to a path the scan guards
@@ -517,10 +517,10 @@ async function gatherBaseGitattributes(
 }
 
 /**
- * The root `tsconfig.json` at the merge base, for TI12's `compilerOptions.paths` alias resolution; undefined when the
- * effective test-integrity mode is off, the diff did not come from local git, the diff has no JS/TS test file, or the
- * file is absent or unreadable (TI12 then resolves no path alias). A change that adds or edits `tsconfig.json` is never
- * read, so it cannot steer TI12 through its own config.
+ * The root `tsconfig.json` at the merge base, for the `compilerOptions.paths` aliases of TI12 and the tests-exercise
+ * check; undefined when the effective test-integrity mode is off, the diff did not come from local git, the diff has no
+ * JS/TS test file, or the file is absent or unreadable (no path alias is then resolved). A change that adds or edits
+ * `tsconfig.json` is never read, so it cannot steer either through its own config.
  */
 async function gatherBaseTsconfig(deps: GatherSourcesDeps, options: GatherSourcesOptions): Promise<string | undefined> {
   if (resolveTestIntegrityMode(options.testIntegrityMode).mode === "off") return undefined;
@@ -532,7 +532,7 @@ async function gatherBaseTsconfig(deps: GatherSourcesDeps, options: GatherSource
   const copy = await readConfigFileAt(deps, { revisions, path: "tsconfig.json" });
   if (copy.kind === "text") return copy.text;
   if (copy.kind === "unreadable") {
-    options.log("pharn-guard: could not read tsconfig.json at the merge base, so TI12 resolves no path alias");
+    options.log("pharn-guard: could not read tsconfig.json at the merge base, so no path alias is resolved");
   }
   return undefined;
 }

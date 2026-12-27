@@ -1,0 +1,8 @@
+import { expect, it, vi } from "vitest";
+
+const count = vi.fn(() => 2);
+vi.mock("@/cart", () => ({ count }));
+
+it("counts the items", () => {
+  expect(count()).toBe(2);
+});

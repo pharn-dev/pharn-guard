@@ -1185,7 +1185,7 @@ function exerciseText(exercise: { checked: number; notExercised: readonly string
   const more = n - exerciseNamedCap;
   const verb = n === 1 ? "is" : "are";
   const noun = exercise.checked === 1 ? "file" : "files";
-  return `${n} of ${exercise.checked} changed source ${noun} ${verb} not imported by a test file this change adds or modifies: ${named}${more > 0 ? `, +${more} more` : ""}. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (a relative import) and keeps or raises its assertion count.`;
+  return `${n} of ${exercise.checked} changed source ${noun} ${verb} not imported by a test file this change adds or modifies: ${named}${more > 0 ? `, +${more} more` : ""}. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (by a relative path or a tsconfig.json path alias) and keeps or raises its assertion count.`;
 }
 
 /** The most characters of a sources reason a message quotes. */

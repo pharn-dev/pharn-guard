@@ -5,8 +5,9 @@ import { isTestFile } from "../testFiles.js";
 import type { TestBlock } from "../testIndex/types.js";
 import { isTestConfigFile } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
-import { resolveRelativeModule } from "./mockTargets.js";
+import { resolveRelativeModule, resolveRepoPath } from "./mockTargets.js";
 import { languageOf, type TouchedTests } from "./testPairs.js";
+import { aliasPath, type TsPathAliases } from "./tsPathAliases.js";
 
 /**
  * The files the tests-exercise check never asks a test for, besides P14's generated files (lockfiles, snapshots,
@@ -264,6 +265,19 @@ export function pythonModulePaths(testPath: string, name: string, layout?: Pytho
   return [`${module}.py`, `${module}/__init__.py`];
 }
 
+/** The files that set the path aliases of the files below them, as TypeScript and editors look them up. */
+const ALIAS_CONFIGS: readonly string[] = ["tsconfig.json", "jsconfig.json"];
+
+/** Whether a directory between the repository root (left out) and the test file holds an alias config of its own. */
+function hasNearerConfig(testPath: string, known: ReadonlySet<string>): boolean {
+  let dir = testPath.slice(0, Math.max(0, testPath.lastIndexOf("/")));
+  while (dir !== "") {
+    if (ALIAS_CONFIGS.some((name) => known.has(`${dir}/${name}`))) return true;
+    dir = dir.slice(0, Math.max(0, dir.lastIndexOf("/")));
+  }
+  return false;
+}
+
 /**
  * The tests-exercise check (A8 step 1). A changed source file (`exerciseCandidates`) counts as exercised when a test
  * file of its language family the change adds or modifies imports it directly and keeps or raises its assertion count:
@@ -272,8 +286,11 @@ export function pythonModulePaths(testPath: string, name: string, layout?: Pytho
  * counting the assertions of its tests. For a JavaScript or TypeScript test file the imports are the head file's
  * relative module specifiers (`headImports`: `.`, `..`, or starting `./` or `../`), resolved from the test file's head
  * path with `resolveRelativeModule` against the tracked files and the diff's new paths; they never count for a `.py`
- * file. For a Python test file they are the module names of its import statements (`headImports`, from the Python
- * index), each mapped with `pythonModulePaths` under the package layout of the tracked files and the diff's new paths
+ * file. A specifier that is not relative goes through `aliases`, the `paths` of the root `tsconfig.json` at the merge
+ * base (`aliasPath`), and is then resolved the same way. The aliases are evidence only where that copy is sure to be the
+ * one in force: not when the diff touches the root `tsconfig.json`, and not for a test file with a `tsconfig.json` or
+ * `jsconfig.json` in a directory nearer to it (`hasNearerConfig`). For a Python test file they are the module names of
+ * its import statements (`headImports`, from the Python index), each mapped with `pythonModulePaths` under the package layout of the tracked files and the diff's new paths
  * (`pythonPackageLayout`); they count only for a `.py` file (CORE-104, CORE-470). With `python` false (no usable Python
  * interpreter for the touched Python test files) Python source files are not asked. A test file that could not be
  * indexed gives no evidence. Null when there is no candidate. With `strict` more files are candidates
@@ -286,6 +303,7 @@ export function detectUnexercisedChanges(
   excluded: (path: string) => boolean,
   python = true,
   strict = false,
+  aliases: TsPathAliases | null = null,
 ): ExerciseResult | null {
   const candidates = exerciseCandidates(diff, excluded, python, strict);
   if (candidates.length === 0) return null;
@@ -315,6 +333,9 @@ export function detectUnexercisedChanges(
   const wanted = new Set(candidates);
   const exercised = new Set<string>();
   let layout: PythonPackageLayout | undefined;
+  const rootAliases = diff.some((file) => file.path === "tsconfig.json" || file.oldPath === "tsconfig.json")
+    ? null
+    : aliases;
   for (const { path, imports } of evidence) {
     if (languageOf(path) === "py") {
       layout ??= pythonPackageLayout(known);
@@ -323,8 +344,13 @@ export function detectUnexercisedChanges(
       }
       continue;
     }
+    const usable = rootAliases === null || hasNearerConfig(path, known) ? null : rootAliases;
     for (const specifier of imports) {
-      const target = resolveRelativeModule(path, specifier, lookup);
+      const alias = usable === null ? null : aliasPath(specifier, usable);
+      const target =
+        alias === null
+          ? resolveRelativeModule(path, specifier, lookup)
+          : resolveRepoPath(alias.path, alias.directory, lookup);
       if (target !== null && wanted.has(target) && languageOf(target) !== "py") exercised.add(target);
     }
   }

@@ -588,7 +588,9 @@ whether a test is still good.
   differ only where both sides write them as literals, as many of them as before. `undefined`, a blank string (one
   written with escapes, as in `"\x20"`, included), a regular expression, `{}`, `expect.anything()`, a name and a call
   are not literals here, and the arguments of `toHaveProperty`, `toHaveBeenNthCalledWith`, `toHaveNthReturnedWith` and
-  chai's `equal`, `equals` and `eql` are read as written. All of these must hold too: both names are plain strings; the
+  chai's `equal`, `equals` and `eql` are read as written. Of jest-dom's matchers only `toHaveAttribute` is read, and only
+  its value: the attribute's name must stay. A test renamed with a new value of another one (`toHaveTextContent`,
+  `toHaveValue`) is still reported as removed. All of these must hold too: both names are plain strings; the
   removed test has an assertion; the two tests, and the `describe` blocks around them, carry the same modifiers, and
   none of them has a `skipIf` or `runIf`, an empty table, or an `if`, `while`, uncalled function or filtered loop around
   it; neither body reaches the 4000-character cut; code that follows the old body is a statement of its own; the bodies
@@ -599,7 +601,8 @@ whether a test is still good.
   subtest (`t.test(…)` inside a test) blocks too, and so does a test on a line where one `describe` ends and another
   starts, since the lines do not tell which of the two holds it. The pair is judged by TI03, TI05, TI06 and TI07 like a
   test that kept its name.
-  **What passes,** with no signal: a rename that also edits an expected literal and appends an assertion, or drops a
+  **What passes,** with no signal: a rename that edits the value of a `toHaveAttribute`, which TI07 does not read; one
+  that also edits an expected literal and appends an assertion, or drops a
   property or an element of an expected object or array, or changes no source file, because TI07 reads none of these.
   Also: an expected literal that checks little (`toContain("s")`, `toBeGreaterThan(-1)`, `toBeCloseTo` with a negative
   precision), or a string a negated matcher could never meet (`not.toContain("zzzz")`); appended code that changes what
@@ -2035,7 +2038,7 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
 - **Direct imports only.** A source file counts only when a changed test file imports it itself. A file reached
   through another source file (a re-export from an `index.ts`, a helper that imports it) is not followed, because the
   check does not read source files.
-- **Relative specifiers only (JS/TS).** `./` and `../` specifiers, and the bare `.` and `..` (CORE-470), are resolved
+- **Relative specifiers and root path aliases only (JS/TS).** `./` and `../` specifiers, and the bare `.` and `..` (CORE-470), are resolved
   against the tracked files and the diff's new paths: the path itself, then, for a path with a JavaScript
   extension, the TypeScript files TypeScript tries for it, in its order: `.ts` then `.tsx` for `.js`, `.tsx` then `.ts`
   for `.jsx`, `.mts` for `.mjs` and `.cts` for `.cjs` (CORE-1615). So `./Cart.js` is `Cart.ts` when that file is tracked, else
@@ -2046,10 +2049,16 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   A specifier whose last segment is `.`, `..` or empty (`'.'`, `'..'`, `'../'`) names a directory, as Node and
   TypeScript read it: only its `index` file counts, never a file named like the directory. Vitest (5.1 with Vite 8)
   reads a bare `'..'` otherwise when both exist: `src/cart.ts` before `src/cart/index.ts`. In that layout the check
-  credits the index for a test that runs `src/cart.ts`, and TI12 names the index for `vi.mock('..')`. Bare specifiers, tsconfig `paths` aliases
-  (`@/cart`, `~/cart`), `#` subpath imports, workspace packages (`@scope/pkg`) and absolute paths are not resolved, so a
-  test that imports its subject through one of them does not count; a monorepo whose tests import their package by
-  name sees the warning for every changed file.
+  credits the index for a test that runs `src/cart.ts`, and TI12 names the index for `vi.mock('..')`.
+  Any other specifier (`@/cart`, `src/cart`) is resolved through `compilerOptions.paths` of the root `tsconfig.json` at
+  the merge base, under the limits TI12 has for alias specifiers ([What TI12 misses](#what-ti12-misses)): no `extends`
+  chain, no runner alias (jest `moduleNameMapper`, vitest `resolve.alias`), no `baseUrl` without `paths`. An alias is
+  evidence only where that copy is sure to be in force, so none counts when the change touches the root `tsconfig.json`,
+  or for a test file with a `tsconfig.json` or `jsconfig.json` in a directory of its own below the root, though that file
+  may extend the root one. If the test runner maps the same name elsewhere, the check follows `tsconfig.json`. `#` subpath
+  imports, workspace packages (`@scope/pkg`) and absolute paths are not resolved, so a test that imports its subject
+  through one of them does not count; a monorepo whose tests import their package by name sees the warning for every
+  changed file.
 - **Which imports count.** Static imports (side-effect imports included), `export … from`, `import x = require(…)`,
   `require` with one string literal and dynamic `import` of a string literal count. Type-only imports and exports
   (`import type`, or named bindings that are all `type`) do not, nor does a mock path (`vi.mock`, `vi.doMock`,
@@ -2082,7 +2091,7 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   `pythonpath`, a `pyproject.toml` package directory, an editable install, the `importlib` import mode), `sys.path`
   edits, fixtures defined in `conftest.py` and plugins named in `pytest_plugins`, and an import of the source through
   another source file.
-  The message's closing sentence still says "(a relative import)", the JS/TS rule; for a Python file this rule applies.
+  The message's closing sentence says "(by a relative path or a tsconfig.json path alias)", the JS/TS rule; for a Python file this rule applies.
 - **Which changes are asked.** Only added, modified or renamed JS/TS and Python (`.py`) files with at least one added
   line. Not asked: test files (by the test globs of TI01, `test_*.py` and `*_test.py` included), declaration files
   (`.d.ts`, `.d.mts`, `.d.cts`, and `.pyi` stubs), config files (a dotfile, a basename with `.config.` in it, or a
@@ -3842,8 +3851,8 @@ so it misses what that check misses. What it misses:
 
 - **The evidence is a direct import and an assertion count, not a run.** A test file that imports the changed file and
   adds an assertion that never reaches the fix passes; an integration test that reaches the fix through other modules,
-  a re-export from an `index.ts`, a workspace package name or a tsconfig alias does not count, and the file is a
-  violation. A test that would fail without the fix is not told apart from one that passes either way, unless the run
+  a re-export from an `index.ts`, a workspace package name or a tsconfig alias the check does not resolve does not count,
+  and the file is a violation. A test that would fail without the fix is not told apart from one that passes either way, unless the run
   read a swap report (below).
 - **A swap check `proof` clears the whole pull request, not each file.** When the report carries `swapCheck` with the
   result `proof` ([Swap check](#swap-check)), P15 gives no violation at all: one changed test that passed on the head
