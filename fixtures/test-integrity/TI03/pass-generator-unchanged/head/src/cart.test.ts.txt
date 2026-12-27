@@ -1,0 +1,7 @@
+import { describe, expect, it } from "vitest";
+import { total } from "./cart";
+
+it("adds the items", function* () {
+  expect(total([2, 2])).toBe(4);
+  expect(total([1, 2])).toBe(3);
+});

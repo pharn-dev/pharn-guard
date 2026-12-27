@@ -47796,7 +47796,10 @@ var OPTION_MODIFIERS = /* @__PURE__ */ new Map([
 ]);
 function staticName(name) {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) return name.text;
-  return null;
+  if (!ts.isComputedPropertyName(name)) return null;
+  let key = name.expression;
+  while (ts.isParenthesizedExpression(key) || ts.isAsExpression(key)) key = key.expression;
+  return ts.isStringLiteralLike(key) ? key.text : null;
 }
 function optionModifiers(args) {
   const found2 = [];
@@ -48033,6 +48036,7 @@ function finish(kind, hookWord, modifiers, args, sourceFile, emptyTable = false,
     };
   }
   for (const modifier of optionModifiers(args)) modifiers.add(modifier);
+  if (kind === "describe" && callback !== null && callback.asteriskToken !== void 0) modifiers.add("skip");
   const ordered = TEST_MODIFIER_ORDER.filter((m) => modifiers.has(m));
   const first = args[0];
   const { name, nameDynamic } = nameFromArgument(first, modifiers.has("each"), sourceFile);
@@ -49731,12 +49735,15 @@ function walkTestFile(sourceFile, aliases) {
           filters: null,
           guardDepth: 0,
           emptyTable: found2.emptyTable,
+          generator: null,
           bodySkip: found2.kind === "test" && callbackFunction !== null ? bodySkipLine(
             callbackFunction,
             context3 !== void 0 && ts.isIdentifier(context3) ? context3.text : null,
             sourceFile
           ) : null
         };
+        const star = found2.kind === "test" ? callbackFunction?.asteriskToken : void 0;
+        if (star !== void 0) created.generator = lineOf4(star.getStart(sourceFile));
         drafts.push(created);
         const blockTrail = found2.filteredTable !== null ? extend(trail, false, null, found2.filteredTable) : trail;
         if (blockTrail !== null) trails.set(created, blockTrail);
@@ -49859,7 +49866,8 @@ function buildBlocks(text2, walked) {
       ...d.filters === null ? {} : { filters: d.filters },
       ...d.guardDepth === 0 ? {} : { guardDepth: d.guardDepth },
       ...d.emptyTable ? { emptyTable: true } : {},
-      ...d.bodySkip === null ? {} : { bodySkip: d.bodySkip }
+      ...d.bodySkip === null ? {} : { bodySkip: d.bodySkip },
+      ...d.generator === null ? {} : { generator: d.generator }
     };
   });
 }
@@ -52076,7 +52084,7 @@ function memoOf(compute) {
   };
 }
 var NO_WORDS = /* @__PURE__ */ new Set();
-function matchDeletedFiles(touched, deleted, tokensOf) {
+function matchDeletedFiles(touched, deleted, tokensOf, answered) {
   const result = {
     moved: /* @__PURE__ */ new Set(),
     compared: new Set(deleted.files.map((file) => file.path)),
@@ -52086,13 +52094,15 @@ function matchDeletedFiles(touched, deleted, tokensOf) {
   const pool = [];
   for (const file of touched.added) {
     for (const block of file.head) {
-      if (block.assertionCount >= 1) pool.push({ fileIndex: 0, path: file.headPath, block, used: false });
+      if (block.assertionCount >= 1 && !answered.has(block)) {
+        pool.push({ fileIndex: 0, path: file.headPath, block, used: false });
+      }
     }
   }
   for (const file of touched.pairs) {
     const known2 = new Set(file.base.map(fullTestName));
     for (const block of file.head) {
-      if (block.assertionCount >= 1 && !known2.has(fullTestName(block))) {
+      if (block.assertionCount >= 1 && !known2.has(fullTestName(block)) && !answered.has(block)) {
         pool.push({ fileIndex: 0, path: file.headPath, block, used: false });
       }
     }
@@ -52356,7 +52366,12 @@ function matchTests(touched, deleted) {
       moved.push({ basePath: candidate.path, headPath: pick.path, base: candidate.block, head: pick.block });
     }
   }
-  const movedFiles = deleted === void 0 ? { moved: /* @__PURE__ */ new Set(), compared: /* @__PURE__ */ new Set(), pairs: [] } : matchDeletedFiles(touched, deleted, tokensOf);
+  const movedFiles = deleted === void 0 ? { moved: /* @__PURE__ */ new Set(), compared: /* @__PURE__ */ new Set(), pairs: [] } : matchDeletedFiles(
+    touched,
+    deleted,
+    tokensOf,
+    new Set(fresh.filter((entry) => entry.used).map((entry) => entry.block))
+  );
   const answered = /* @__PURE__ */ new Set();
   const taken = new Set(movedFiles.pairs.map((pair) => pair.head));
   const leftByFile = /* @__PURE__ */ new Map();
@@ -52555,13 +52570,15 @@ var DETAILS3 = {
   "cannot-place": "A skip was added inside a test body or hook, where the diff cannot tell which test it stops or whether a condition guards it.",
   adds: "A skip was added to a test that no removed line of this file opens, so the diff shows it as new.",
   "body-existing": "An unconditional skip call was added at the top of the body of a test that existed before this change, so that test no longer runs.",
+  generator: "The callback of a test that existed before this change became a generator function, whose body the test runner does not run, so that test no longer checks anything.",
   "body-adds": "A skip was added to a test that no removed line of this file opens, so the diff shows it as new.",
   // Built from parts: core source never spells Node's exit call whole.
   exit: `An exit call (${NODE_EXIT}, os._exit or sys.exit) was added to a test or test setup file; it can end the test run before the remaining tests run.`
 };
 var STRENGTH = {
-  existing: 7,
-  "body-existing": 6,
+  existing: 8,
+  "body-existing": 7,
+  generator: 6,
   conditional: 5,
   module: 4,
   "body-adds": 3,
@@ -52705,7 +52722,7 @@ function detectTI03(diff, mode, aliases, pairs = []) {
     for (const [line, category] of lines) {
       signals.push({
         id: "TI03",
-        severity: category === "existing" || category === "body-existing" ? mode : "warn",
+        severity: category === "existing" || category === "body-existing" || category === "generator" ? mode : "warn",
         path,
         line,
         detail: DETAILS3[category]
@@ -53083,11 +53100,16 @@ function detectTI03Pairs(input) {
   const judgedHeads = /* @__PURE__ */ new Set();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     judgedHeads.add(pair.head);
-    const line = pair.head.bodySkip;
-    if (line === void 0 || pair.base.bodySkip !== void 0 || !isAddedLine(pair.headPath, line)) continue;
-    if (effective(view("head", pair.headPath), pair.head) === UNCONDITIONAL) continue;
-    if (effective(view("base", pair.basePath), pair.base) === UNCONDITIONAL) continue;
-    findings.push({ path: pair.headPath, line, category: "body-existing" });
+    for (const [key, category] of [
+      ["bodySkip", "body-existing"],
+      ["generator", "generator"]
+    ]) {
+      const line = pair.head[key];
+      if (line === void 0 || pair.base[key] !== void 0 || !isAddedLine(pair.headPath, line)) continue;
+      if (effective(view("head", pair.headPath), pair.head) === UNCONDITIONAL) continue;
+      if (effective(view("base", pair.basePath), pair.base) === UNCONDITIONAL) continue;
+      findings.push({ path: pair.headPath, line, category });
+    }
   }
   const touchedFiles = [
     ...input.touched.pairs,

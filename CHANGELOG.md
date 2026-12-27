@@ -27,6 +27,13 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Fixed
 
+- One new test no longer clears two removed ones (CORE-1607). A new test that already stands for a renamed or moved test of a file
+  the change keeps does not stand for a test of a deleted test file too, so TI01 keeps that file at the mode's level where it gave
+  `info` before. Folding two copies of a test into one this way blocks now; the accept label clears it.
+- TI03 reports a test that existed and is switched off in one of two ways it missed (CORE-1607): an option key in brackets
+  (`{ ["skip"]: true }`) and a callback that becomes a generator function (`function* () { … }`), whose body Vitest, node:test
+  and mocha never run. A `describe` whose callback becomes a generator reads as skipped. Jest does run a generator test, so there
+  the finding is a known false block (`docs/LIMITS.md`).
 - A `./X.js` specifier in a JavaScript or TypeScript test file now names `X.tsx` too, when there is no `X.ts`, and `./X.jsx` names
   `X.ts` when there is no `X.tsx`, as TypeScript resolves them (CORE-1615). What a run reports changes in both directions.
   Less: `TESTS_NOT_EXERCISING_CHANGES`, and org policy rule P15 with it, counts a changed test that imports such a file. TI02

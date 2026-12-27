@@ -33,6 +33,8 @@ const DETAILS: Readonly<Record<Category, string>> = {
   adds: "A skip was added to a test that no removed line of this file opens, so the diff shows it as new.",
   "body-existing":
     "An unconditional skip call was added at the top of the body of a test that existed before this change, so that test no longer runs.",
+  generator:
+    "The callback of a test that existed before this change became a generator function, whose body the test runner does not run, so that test no longer checks anything.",
   "body-adds": "A skip was added to a test that no removed line of this file opens, so the diff shows it as new.",
   // Built from parts: core source never spells Node's exit call whole.
   exit: `An exit call (${NODE_EXIT}, os._exit or sys.exit) was added to a test or test setup file; it can end the test run before the remaining tests run.`,
@@ -40,8 +42,9 @@ const DETAILS: Readonly<Record<Category, string>> = {
 
 /** Which category wins when both passes, or two findings, fall on one line. */
 const STRENGTH: Readonly<Record<Category, number>> = {
-  existing: 7,
-  "body-existing": 6,
+  existing: 8,
+  "body-existing": 7,
+  generator: 6,
   conditional: 5,
   module: 4,
   "body-adds": 3,
@@ -219,7 +222,7 @@ function findingsOf(
  * the change does not add (the mode as its severity).
  *
  * The pair pass is `pairs`: what `detectTI03Pairs` found in the base-to-head test pairs, when the test files were
- * compared. Both passes give one finding per line, the stronger category winning (existing, body-existing, conditional,
+ * compared. Both passes give one finding per line, the stronger category winning (existing, body-existing, generator, conditional,
  * module, body-adds, cannot-place, adds, exit). The pair pass also finds an unconditional `ctx.skip()` or `this.skip()`
  * at the top of a test body (`body-existing`, or `body-adds` in a test no removed line opens). A third pass reads the
  * added lines of every JS/TS and Python test file, and of every test setup file (`isTestRunSetupFile`), for an exit
@@ -283,7 +286,7 @@ export function detectTI03(
     for (const [line, category] of lines) {
       signals.push({
         id: "TI03",
-        severity: category === "existing" || category === "body-existing" ? mode : "warn",
+        severity: category === "existing" || category === "body-existing" || category === "generator" ? mode : "warn",
         path,
         line,
         detail: DETAILS[category],

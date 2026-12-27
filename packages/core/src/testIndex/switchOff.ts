@@ -8,16 +8,22 @@ const OPTION_MODIFIERS: ReadonlyMap<string, TestModifier> = new Map([
   ["fails", "fails"],
 ]);
 
-/** The text of a property name that is an identifier or a string literal, else null. */
+/**
+ * The text of a property name that is an identifier or a string literal, or a computed name that holds only a string
+ * literal or a template without substitutions (`["skip"]`, CORE-1607), else null.
+ */
 function staticName(name: ts.PropertyName): string | null {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) return name.text;
-  return null;
+  if (!ts.isComputedPropertyName(name)) return null;
+  let key = name.expression;
+  while (ts.isParenthesizedExpression(key) || ts.isAsExpression(key)) key = key.expression;
+  return ts.isStringLiteralLike(key) ? key.text : null;
 }
 
 /**
  * The modifiers the options object of a test call adds: an object literal in the second or third argument whose `skip`,
  * `todo` or `fails` key is a literal `true` adds that modifier; any other value but a literal `false` adds `skipIf` (a
- * conditional skip). Other keys (`timeout`, `retry`, …) and spreads add nothing.
+ * conditional skip). Other keys (`timeout`, `retry`, …), computed keys that are not a literal and spreads add nothing.
  */
 export function optionModifiers(args: readonly ts.Expression[]): TestModifier[] {
   const found: TestModifier[] = [];

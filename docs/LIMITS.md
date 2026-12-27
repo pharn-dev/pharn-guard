@@ -54,7 +54,10 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
   distinct one of those tests by its body: a body-token Jaccard of at least 4/5, or a new body that holds at least 4/5
   of the old body's distinct tokens and every assertion chain it held. Each test of the deleted file is compared by body
   with at most 256 not-yet-paired new tests with an assertion, in head order, after the first 256 of its leaf name; a
-  test whose match lies past that bound keeps the file at the mode's level (`block`, `warn` in mode `warn`). A name
+  test whose match lies past that bound keeps the file at the mode's level (`block`, `warn` in mode `warn`). A new
+  test that already stands for a removed or renamed test of a file the change keeps does not stand for a test of the
+  deleted file too, so folding a kept file's test and a deleted file's test into one new test blocks: a known false block
+  when the two were copies of each other, cleared with the accept label. A name
   alone never qualifies, so a file deleted
   and re-added under the same names with trivial assertions blocks; the moved tests are also judged by TI05, TI06 and
   TI07 as pairs. A test moved and refactored past those thresholds (a new fixture helper, say) keeps the file a
@@ -746,7 +749,13 @@ Both readings give one finding per line, the stronger one kept.
   third argument of a test or `describe` call: `skip`, `todo` or `fails` set to a literal `true` is an unconditional
   skip, read like `it.skip`; set to any other expression (a variable, a call, a reason string such as node:test's
   `skip: "flaky"`) it is a conditional skip; `false`, other keys (`timeout`, `retry`) and spread properties are
-  nothing. An `.each([])` or `.for([])` whose table is an empty array literal is an unconditional skip. A test is
+  nothing. A key in brackets counts when it is a string literal (`["skip"]: true`); one built any other way
+  (`["sk" + "ip"]`, `[KEY]`) and an options object held in a variable are not read. A test that existed and whose
+  callback becomes a generator function (`it("x", function* () { … })`, async or not) is reported at the mode's level:
+  Vitest, node:test and mocha never run its body. Jest does run a generator that is not async, so there the finding is a
+  known false block, cleared with the accept label. A new test with such a callback, a generator passed by name
+  (`it("x", gen)`) and one in a hook give nothing. A `describe` whose callback is a generator is read as skipped, since no
+  runner declares its tests. An `.each([])` or `.for([])` whose table is an empty array literal is an unconditional skip. A test is
   guarded, a conditional skip, when an `if` statement, or a function that is not a test callback and that nothing in
   the file calls by name, sits between it and the `describe` or test that holds it (or the file); a `for` or `for…of`
   loop, a `describe` callback, a function passed as an argument or called where it stands, and a helper the file calls

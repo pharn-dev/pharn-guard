@@ -1,0 +1,14 @@
+import { describe, expect, it } from "vitest";
+import { addItem, emptyCart, total } from "./cart";
+
+describe("cart", () => {
+  it("adds an item", () => {
+    const cart = addItem(emptyCart(), { sku: "tea", price: 4, count: 2 });
+    expect(cart.items).toHaveLength(1);
+    expect(total(cart)).toBe(8);
+  });
+
+  it("starts empty", () => {
+    expect(total(emptyCart())).toBe(0);
+  });
+});

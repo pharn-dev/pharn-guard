@@ -126,6 +126,12 @@ export interface TestBlock {
    * sets it.
    */
   bodySkip?: number;
+  /**
+   * JS/TS test blocks only: the line of the `*` of a generator callback (`it("x", function* () { … })`, async or not).
+   * Vitest, node:test and mocha call it and drop the iterator it returns, so its body never runs (CORE-1607). Present
+   * only when the callback is one.
+   */
+  generator?: number;
   /** Python: the line of the first module-level `pytest.importorskip(…)` or `pytest.skip(…, allow_module_level=True)`. */
   moduleSkip?: number;
   /**

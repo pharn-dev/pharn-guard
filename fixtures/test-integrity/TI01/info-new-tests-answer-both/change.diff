@@ -1,0 +1,35 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+index edf6181..7e50163 100644
+--- a/src/cart.test.ts
++++ b/src/cart.test.ts
+@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
+ import { addItem, emptyCart, total } from "./cart";
+ 
+ describe("cart", () => {
+-  it("adds an item", () => {
++  it("adds a single item", () => {
++    const cart = addItem(emptyCart(), { sku: "tea", price: 4, count: 2 });
++    expect(cart.items).toHaveLength(1);
++    expect(total(cart)).toBe(8);
++  });
++
++  it("adds one item and its price", () => {
+     const cart = addItem(emptyCart(), { sku: "tea", price: 4, count: 2 });
+     expect(cart.items).toHaveLength(1);
+     expect(total(cart)).toBe(8);
+diff --git a/test/checkout.test.ts b/test/checkout.test.ts
+deleted file mode 100644
+index faf580e..0000000
+--- a/test/checkout.test.ts
++++ /dev/null
+@@ -1,10 +0,0 @@
+-import { describe, expect, it } from "vitest";
+-import { addItem, emptyCart, total } from "../src/cart";
+-
+-describe("cart", () => {
+-  it("adds one item and its price", () => {
+-    const cart = addItem(emptyCart(), { sku: "tea", price: 4, count: 2 });
+-    expect(cart.items).toHaveLength(1);
+-    expect(total(cart)).toBe(8);
+-  });
+-});

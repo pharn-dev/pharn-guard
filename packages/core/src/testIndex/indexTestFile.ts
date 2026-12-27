@@ -55,6 +55,7 @@ function buildBlocks(text: string, walked: WalkResult): TestBlock[] {
       ...(d.guardDepth === 0 ? {} : { guardDepth: d.guardDepth }),
       ...(d.emptyTable ? { emptyTable: true as const } : {}),
       ...(d.bodySkip === null ? {} : { bodySkip: d.bodySkip }),
+      ...(d.generator === null ? {} : { generator: d.generator }),
     };
   });
 }

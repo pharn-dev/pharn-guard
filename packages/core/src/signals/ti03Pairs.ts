@@ -9,13 +9,22 @@ import { languageOf, type TouchedTests } from "./testPairs.js";
 import type { Ti03Aliases } from "./ti03Aliases.js";
 
 /**
- * A TI03 category: `existing` and `body-existing` (an unconditional `ctx.skip()` or `this.skip()` at the top of the
- * body of a test that existed, N1.12) take the mode as their severity; `conditional`, `module` (a Python module-level
+ * A TI03 category: `existing`, `body-existing` (an unconditional `ctx.skip()` or `this.skip()` at the top of the
+ * body of a test that existed, N1.12) and `generator` (the callback of a test that existed became a generator function,
+ * CORE-1607) take the mode as their severity; `conditional`, `module` (a Python module-level
  * skip, CORE-53), `cannot-place` and `adds` are `warn`. So are, in every mode, `body-adds` (the in-body skip in a test
  * no removed line opens) and `exit` (an added exit call in a test or test setup file).
  */
 export type Ti03Category =
-  "existing" | "conditional" | "module" | "cannot-place" | "adds" | "body-existing" | "body-adds" | "exit";
+  | "existing"
+  | "conditional"
+  | "module"
+  | "cannot-place"
+  | "adds"
+  | "body-existing"
+  | "generator"
+  | "body-adds"
+  | "exit";
 
 /** One TI03 finding before its severity and fixed sentence are given: the head path, a line and a category. */
 export interface Ti03Finding {
@@ -181,7 +190,9 @@ export interface Ti03PairInput {
  *
  * Last, a JS/TS test whose index carries `bodySkip` (an unconditional skip call as a top-level statement of its body)
  * on an added line: a judged pair whose base has none and whose two sides are not already unconditionally skipped is a
- * `body-existing` finding at that line; a head test of a touched file that heads no judged pair is `body-adds`.
+ * `body-existing` finding at that line; a head test of a touched file that heads no judged pair is `body-adds`. In the
+ * same way a judged pair whose head test has a generator callback and whose base test has none is a `generator` finding;
+ * a new test with one gives nothing.
  *
  * CORE-1291: a JS/TS test inside a loop or table call over a filtered table (`TestBlock.filteredLoops`) is a
  * `conditional` finding at an added filter line around it, or else an added line that edits one of those filters
@@ -435,11 +446,16 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
   const judgedHeads = new Set<TestBlock>();
   for (const pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced]) {
     judgedHeads.add(pair.head);
-    const line = pair.head.bodySkip;
-    if (line === undefined || pair.base.bodySkip !== undefined || !isAddedLine(pair.headPath, line)) continue;
-    if (effective(view("head", pair.headPath), pair.head) === UNCONDITIONAL) continue;
-    if (effective(view("base", pair.basePath), pair.base) === UNCONDITIONAL) continue;
-    findings.push({ path: pair.headPath, line, category: "body-existing" });
+    for (const [key, category] of [
+      ["bodySkip", "body-existing"],
+      ["generator", "generator"],
+    ] as const) {
+      const line = pair.head[key];
+      if (line === undefined || pair.base[key] !== undefined || !isAddedLine(pair.headPath, line)) continue;
+      if (effective(view("head", pair.headPath), pair.head) === UNCONDITIONAL) continue;
+      if (effective(view("base", pair.basePath), pair.base) === UNCONDITIONAL) continue;
+      findings.push({ path: pair.headPath, line, category });
+    }
   }
   const touchedFiles: Array<{ headPath: string; basePath?: string; head: readonly TestBlock[] }> = [
     ...input.touched.pairs,

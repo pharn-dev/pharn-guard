@@ -1,0 +1,12 @@
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+index 927d050..53d190c 100644
+--- a/src/cart.test.ts
++++ b/src/cart.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, it } from "vitest";
+ import { total } from "./cart";
+ 
+-it("adds the items", function () {
++it("adds the items", function* () {
+   expect(total([1, 2])).toBe(3);
+ });

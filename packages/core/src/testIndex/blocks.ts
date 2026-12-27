@@ -163,6 +163,8 @@ function finish(
     };
   }
   for (const modifier of optionModifiers(args)) modifiers.add(modifier);
+  // No runner runs the body of a generator given to `describe`, so none of its tests is declared (CORE-1607).
+  if (kind === "describe" && callback !== null && callback.asteriskToken !== undefined) modifiers.add("skip");
   const ordered = TEST_MODIFIER_ORDER.filter((m) => modifiers.has(m));
   const first = args[0] as ts.Expression;
   const { name, nameDynamic } = nameFromArgument(first, modifiers.has("each"), sourceFile);

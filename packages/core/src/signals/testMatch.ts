@@ -229,13 +229,15 @@ interface PoolEntry extends Listed {
  * is free and holds it (`holdsBody`), else the first of the not-yet-paired ones, in head order, with a body-token
  * Jaccard of at least 4/5, the walk offering at most 256 entries. An entry this deleted file already took counts against
  * the 256 and is not offered (a file that fails gives its entries back, so they cannot be skipped for good). The new
- * tests are every test with an assertion of an added file and of a compared file whose full name is not at base. The
- * pool and its used flags are the rule's own: it never reads what the other rules paired.
+ * tests are every test with an assertion of an added file and of a compared file whose full name is not at base, but for
+ * those in `answered`: a new test that already stands for a test of a kept file stands for no second one here
+ * (CORE-1607). The pool's used flags are the rule's own.
  */
 function matchDeletedFiles(
   touched: Pick<TouchedTests, "pairs" | "added">,
   deleted: DeletedTestFiles,
   tokensOf: (block: TestBlock) => ReadonlySet<string>,
+  answered: ReadonlySet<TestBlock>,
 ): MovedFiles {
   const result: MovedFiles = {
     moved: new Set(),
@@ -247,13 +249,15 @@ function matchDeletedFiles(
   const pool: PoolEntry[] = [];
   for (const file of touched.added) {
     for (const block of file.head) {
-      if (block.assertionCount >= 1) pool.push({ fileIndex: 0, path: file.headPath, block, used: false });
+      if (block.assertionCount >= 1 && !answered.has(block)) {
+        pool.push({ fileIndex: 0, path: file.headPath, block, used: false });
+      }
     }
   }
   for (const file of touched.pairs) {
     const known = new Set(file.base.map(fullTestName));
     for (const block of file.head) {
-      if (block.assertionCount >= 1 && !known.has(fullTestName(block))) {
+      if (block.assertionCount >= 1 && !known.has(fullTestName(block)) && !answered.has(block)) {
         pool.push({ fileIndex: 0, path: file.headPath, block, used: false });
       }
     }
@@ -346,8 +350,8 @@ function matchDeletedFiles(
  *    body-token Jaccard of at least 4/5; else the first whose full-name words have a Jaccard of at least 1/2, whose
  *    body holds at least 4/5 of the candidate's distinct body tokens and every assertion chain the candidate held.
  *    That also only clears the candidate (`moved`).
- * 6. The moved-file rule, with the indexed tests of the deleted files, on its own pool of new tests with an assertion:
- *    see `matchDeletedFiles`. Its result is `movedFiles`; of the other rules only R5 reads it.
+ * 6. The moved-file rule, with the indexed tests of the deleted files, on a pool of the new tests with an assertion that
+ *    no rule above used: see `matchDeletedFiles`. Its result is `movedFiles`; of the other rules only R5 reads it.
  * 7. R5, renamed with new expected values, over what is left of each JS/TS file, per group: a candidate and an unused
  *    new-at-head test are a pair when the new body starts with the whole old body, the literals of its expected values
  *    aside, and nothing else fits either of them (`renamesWithNewExpected`). A new test the moved-file rule took is not
@@ -600,11 +604,16 @@ export function matchTests(touched: Pick<TouchedTests, "pairs" | "added">, delet
     }
   }
 
-  // The deleted test files whose tests moved: a separate pool, so the rules above never see it.
+  // The deleted test files whose tests moved: a pool of its own, without the new tests the rules above already used.
   const movedFiles: MovedFiles =
     deleted === undefined
       ? { moved: new Set(), compared: new Set(), pairs: [] }
-      : matchDeletedFiles(touched, deleted, tokensOf);
+      : matchDeletedFiles(
+          touched,
+          deleted,
+          tokensOf,
+          new Set(fresh.filter((entry) => entry.used).map((entry) => entry.block)),
+        );
 
   // R5: a JS/TS test renamed with new expected values, over what is left. A new test that stands for a test of a deleted
   // file is not offered: under its old name it would not be in that pool, so the rename would clear two tests with one.

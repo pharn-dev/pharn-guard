@@ -55,6 +55,7 @@ export interface BlockDraft {
   emptyTable: boolean;
   /** The line of an unconditional skip call at the top of a test callback's body, else `null`. */
   bodySkip: number | null;
+  generator: number | null;
 }
 
 /** A named function passed between a node and its owner, innermost first; the tail is shared with the outer nodes. */
@@ -502,6 +503,7 @@ export function walkTestFile(
           filters: null,
           guardDepth: 0,
           emptyTable: found.emptyTable,
+          generator: null,
           bodySkip:
             found.kind === "test" && callbackFunction !== null
               ? bodySkipLine(
@@ -511,6 +513,8 @@ export function walkTestFile(
                 )
               : null,
         };
+        const star = found.kind === "test" ? callbackFunction?.asteriskToken : undefined;
+        if (star !== undefined) created.generator = lineOf(star.getStart(sourceFile));
         drafts.push(created);
         const blockTrail = found.filteredTable !== null ? extend(trail, false, null, found.filteredTable) : trail;
         if (blockTrail !== null) trails.set(created, blockTrail);
