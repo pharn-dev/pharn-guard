@@ -37,7 +37,7 @@ describe("indexPythonTests: how the interpreter is spawned", () => {
     ["without SYSTEMROOT", undefined],
     ["with SYSTEMROOT", "C:\\Windows"],
   ] as [string, string | undefined][])(
-    "AC-13: spawns python3 once with -I -S -B -c, the bootstrap and the main script, no shell, the tmpdir cwd, a minimal env (%s), the timeout and output cap, and a stdin of ids and texts only",
+    "AC-13: spawns python3 once with -I -S -B -c and the bootstrap, no shell, the tmpdir cwd, a minimal env (%s), the timeout and output cap, and a stdin of the main script, then ids and texts only",
     async (_label, systemRoot) => {
       const io = await import("../src/index.js");
       expect(typeof io.PYTHON_BOOTSTRAP).toBe("string");
@@ -68,7 +68,9 @@ describe("indexPythonTests: how the interpreter is spawned", () => {
       expect(calls).toHaveLength(1);
       const call = calls[0] as Recorded;
       expect(call.command).toBe("python3");
-      expect(call.args).toStrictEqual(["-I", "-S", "-B", "-c", io.PYTHON_BOOTSTRAP, io.PYTHON_INDEX_SCRIPT]);
+      expect(call.args).toStrictEqual(["-I", "-S", "-B", "-c", io.PYTHON_BOOTSTRAP]);
+      // Windows allows 32,767 characters on a command line, and the script alone is longer.
+      expect([call.command, ...call.args].join(" ").length).toBeLessThan(8_000);
       expect(call.options).toStrictEqual({
         cwd: tmpdir(),
         env: systemRoot === undefined ? { PATH: path } : { PATH: path, SYSTEMROOT: systemRoot },
@@ -77,7 +79,9 @@ describe("indexPythonTests: how the interpreter is spawned", () => {
         killSignal: "SIGKILL",
         maxBuffer: 67_108_864,
       });
-      expect(JSON.parse(call.stdin)).toStrictEqual([{ id: 0, text: TEXT }]);
+      const program = `${Buffer.byteLength(io.PYTHON_INDEX_SCRIPT)}\n${io.PYTHON_INDEX_SCRIPT}`;
+      expect(call.stdin.startsWith(program)).toBe(true);
+      expect(JSON.parse(call.stdin.slice(program.length))).toStrictEqual([{ id: 0, text: TEXT }]);
       expect(call.stdin).not.toContain(PATH_MARKER);
       expect(call.stdin).not.toContain("tests/");
     },

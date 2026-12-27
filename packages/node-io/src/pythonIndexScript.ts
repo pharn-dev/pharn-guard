@@ -4,18 +4,29 @@
 
 /**
  * The first program, valid Python 2 and 3. It reports an interpreter older than 3.8 (exit code 3, one line on stderr)
- * and otherwise compiles and runs the main script, which arrives as the second command-line argument.
+ * and otherwise compiles and runs the main script, which arrives on stdin ahead of the files (`pythonProgramInput`): on a
+ * command line it would be past the 32,767 characters Windows allows.
  */
 export const PYTHON_BOOTSTRAP = `import sys
 if sys.version_info < (3, 8):
     sys.stderr.write("pharn-guard-python-too-old " + ".".join([str(part) for part in sys.version_info[:3]]) + chr(10))
     sys.exit(3)
-exec(compile(sys.argv[1], "<pharn-guard-python-index>", "exec"), {"__name__": "__pharn_guard__"})
+script = sys.stdin.buffer.read(int(sys.stdin.buffer.readline()))
+exec(compile(script, "<pharn-guard-python-index>", "exec"), {"__name__": "__pharn_guard__"})
 `;
 
 /**
+ * What the bootstrap reads from stdin: the length of `script` in UTF-8 bytes on a line of its own, the script, then
+ * `items` (core's `pythonIndexStdin`), which the script reads to the end. The length comes first and counts the script
+ * alone, so no text of a file can become part of the program.
+ */
+export function pythonProgramInput(script: string, items: string): string {
+  return `${Buffer.byteLength(script, "utf8")}\n${script}${items}`;
+}
+
+/**
  * The main script, Python 3.8 and later, standard library only (ast, json, sys, time, warnings). It reads
- * [{"id": n, "text": ...}] from stdin and writes one JSON array to stdout: per file either a refusal or the
+ * [{"id": n, "text": ...}] from the rest of stdin and writes one JSON array to stdout: per file either a refusal or the
  * normalized text with its test blocks and mock calls, and, when the file has any, the module names it imports
  * (`imports`, at most 1000) and the top-level import bindings into pytest or unittest whose local name differs from the
  * target (`aliases`, [local, target] pairs; TI03 resolves aliased skip spellings with them). A file with more than 1000

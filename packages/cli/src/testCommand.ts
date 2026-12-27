@@ -28,7 +28,7 @@ import {
   writeFileReplacing,
 } from "@pharn-guard/node-io";
 import type { CliDeps } from "./main.js";
-import { resolveSwapBase, runSwapCheck, type SwapBase } from "./swapCheck.js";
+import { resolveSwapBase, runSwapCheck, type SwapBase, SwapCheckStopped } from "./swapCheck.js";
 
 export const TEST_HELP = `Usage:
   pharn-guard test [options] -- <command> [args...]
@@ -193,9 +193,22 @@ function summaryLines(results: JunitResults, quarantine: readonly string[] | und
  * the command's own (0 stays 0; 128 + n for a signal, with no JUnit read), or 0 when it failed and the JUnit results show
  * at least one failed test, every failed test on the `--quarantine-file` list, every matched file read whole, and no
  * matched file stale (unchanged since before the command started, so this run did not write it). Usage and file
- * problems exit 2.
+ * problems exit 2. A signal that stops the swap check exits 128 + n, with no swap report, once the base tree is removed.
  */
 export async function runTestCommand(argv: string[], deps: CliDeps): Promise<number> {
+  try {
+    return await testCommand(argv, deps);
+  } catch (err) {
+    if (!(err instanceof SwapCheckStopped)) throw err;
+    const code = signalExitCode(err.signal);
+    deps.stderr(
+      `pharn-guard: swap check: stopped by ${err.signal}; the base tree was removed and no report written, so pharn-guard exits ${code}\n`,
+    );
+    return code;
+  }
+}
+
+async function testCommand(argv: string[], deps: CliDeps): Promise<number> {
   const at = argv.indexOf("--");
   const own = at === -1 ? argv : argv.slice(0, at);
   const command = at === -1 ? [] : argv.slice(at + 1);
@@ -464,7 +477,7 @@ async function clearSwapReport(deps: CliDeps, report: string): Promise<string | 
 /**
  * Runs the swap check, writes its JSON to `--swap-report` (replacing a link there, never writing through it) and prints
  * its one-line summary. True when the report was written. A failure is printed, never thrown: the wrapper's exit code
- * stays the command's in two-run mode.
+ * stays the command's in two-run mode. Only a stop by a signal is thrown (`SwapCheckStopped`).
  */
 async function finishSwap(
   deps: CliDeps,
@@ -492,6 +505,7 @@ async function finishSwap(
       log,
     });
   } catch (err) {
+    if (err instanceof SwapCheckStopped) throw err;
     log(`swap check failed: ${err instanceof Error ? err.message : String(err)}`);
     return false;
   }

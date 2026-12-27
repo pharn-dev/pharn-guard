@@ -9,7 +9,7 @@ import {
 } from "@pharn-guard/core";
 import { describe, expect, it } from "vitest";
 import { pythonIndexFromRaw } from "../../core/src/testIndex/pythonRaw.js";
-import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT } from "../src/pythonIndexScript.js";
+import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT, pythonProgramInput } from "../src/pythonIndexScript.js";
 
 // CORE-643: each of the script's two best-effort budgets is made to fire in the real python3, by replacing one pinned
 // line of the script (present exactly once first), with the args, cwd, env and stdin shape `indexPythonTests` uses. The
@@ -49,8 +49,8 @@ function run(script: string, sources: string[]) {
   const stdin = pythonIndexStdin([...tests.send, ...changed.send]);
   const env: Record<string, string> = {};
   if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
-  const out = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, script], {
-    input: stdin,
+  const out = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP], {
+    input: pythonProgramInput(script, stdin),
     cwd: tmpdir(),
     env,
     timeout: 60_000,

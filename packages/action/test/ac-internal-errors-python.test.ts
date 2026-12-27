@@ -53,7 +53,9 @@ const outcome = (fields: Partial<SpawnResult>): SpawnResult => ({
 
 /** A valid raw output (one parsed entry per stdin entry, each with one test and one assertion). */
 const validRun: Spawn = async (_command, _args, _options, stdin) => {
-  const entries = JSON.parse(stdin) as { id: number; text: string }[];
+  // The program comes first on stdin: its length in bytes on a line, then its text (ASCII); the files follow it.
+  const lineEnd = stdin.indexOf("\n") + 1;
+  const entries = JSON.parse(stdin.slice(lineEnd + Number(stdin.slice(0, lineEnd)))) as { id: number; text: string }[];
   const normalized = "def test_adds(): assert 1 + 1 == 2";
   const bodyStart = normalized.indexOf(":") + 1;
   return outcome({

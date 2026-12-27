@@ -2,6 +2,9 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { parseSwapReport, SWAP_REPORT_MAX_BYTES, type SwapCheckInput } from "@pharn-guard/core";
 import type { PathStat } from "./policyFile.js";
 
+/** Whether `rel`, from `path.relative`, leaves its base: `..` or below it, never a name that starts with two dots. */
+export const leavesBase = (rel: string): boolean => rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+
 /** What reading a swap report needs from the deps of the CLI or the Action. */
 export interface SwapReportDeps {
   readFile(path: string): Promise<string | null>;
@@ -21,7 +24,7 @@ export async function swapReportParentsReal(
   absolute: string,
 ): Promise<boolean> {
   const rel = relative(baseDir, dirname(absolute));
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return true;
+  if (rel === "" || leavesBase(rel)) return true;
   let at = baseDir;
   for (const segment of rel.split(sep)) {
     at = join(at, segment);

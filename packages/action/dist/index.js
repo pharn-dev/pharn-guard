@@ -32053,15 +32053,17 @@ var ESCAPES2 = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92
 function unquote2(value) {
   if (!(value.length >= 2 && value.startsWith('"') && value.endsWith('"'))) return value;
   const body = value.slice(1, -1);
+  const text2 = body.toWellFormed();
   let encoded = "";
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i];
-    if (ch !== "\\") {
+  for (let i = 0; i < text2.length; i++) {
+    if (text2[i] !== "\\") {
+      const ch = String.fromCodePoint(text2.codePointAt(i));
       encoded += encodeURIComponent(ch);
+      i += ch.length - 1;
       continue;
     }
-    const octal2 = /^[0-7]{3}/.exec(body.slice(i + 1))?.[0];
-    const next = body[i + 1] ?? "";
+    const octal2 = /^[0-7]{3}/.exec(text2.slice(i + 1))?.[0];
+    const next = text2[i + 1] ?? "";
     let byte = 92;
     if (octal2) {
       byte = Number.parseInt(octal2, 8);
@@ -66581,8 +66583,13 @@ var PYTHON_BOOTSTRAP = `import sys
 if sys.version_info < (3, 8):
     sys.stderr.write("pharn-guard-python-too-old " + ".".join([str(part) for part in sys.version_info[:3]]) + chr(10))
     sys.exit(3)
-exec(compile(sys.argv[1], "<pharn-guard-python-index>", "exec"), {"__name__": "__pharn_guard__"})
+script = sys.stdin.buffer.read(int(sys.stdin.buffer.readline()))
+exec(compile(script, "<pharn-guard-python-index>", "exec"), {"__name__": "__pharn_guard__"})
 `;
+function pythonProgramInput(script, items) {
+  return `${Buffer.byteLength(script, "utf8")}
+${script}${items}`;
+}
 var PYTHON_INDEX_SCRIPT = `import ast
 import json
 import sys
@@ -68047,8 +68054,8 @@ async function indexPythonTests(files, deps = {}, changed = []) {
   const interpreters = deps.interpreters ?? DEFAULT_INTERPRETERS;
   const spawn2 = deps.spawn ?? spawnPython;
   const sourcePlan = planPythonSources(changed, plan.send.length);
-  const stdin = pythonIndexStdin([...plan.send, ...sourcePlan.send]);
-  const args = ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT];
+  const stdin = pythonProgramInput(PYTHON_INDEX_SCRIPT, pythonIndexStdin([...plan.send, ...sourcePlan.send]));
+  const args = ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP];
   const options = spawnOptions();
   let outcome = null;
   for (const command of interpreters) {
@@ -68927,7 +68934,7 @@ function runGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
     );
   });
 }
-var GIT_BATCH_MAX_BUFFER = 64 * 1024 * 1024;
+var GIT_BATCH_MAX_BUFFER = 2 * Math.max(DEPENDENCY_SOURCE_LIMITS.totalBytes, REQUIREMENT_FILE_LIMITS.totalBytes) + DEPENDENCY_BESIDE_LIMITS.totalBytes + 16 * 1024 * 1024;
 function runGitBatch(cwd, gitArgs, input, timeoutMs = GIT_TIMEOUT_MS) {
   let safe;
   let execution;
@@ -69065,9 +69072,10 @@ async function readSiblingManifests(deps, options) {
 
 // ../node-io/src/swapReport.ts
 import { dirname as dirname2, isAbsolute, join as join3, relative, sep as sep2 } from "node:path";
+var leavesBase = (rel) => rel === ".." || rel.startsWith(`..${sep2}`) || isAbsolute(rel);
 async function swapReportParentsReal(lstat3, baseDir, absolute) {
   const rel = relative(baseDir, dirname2(absolute));
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return true;
+  if (rel === "" || leavesBase(rel)) return true;
   let at = baseDir;
   for (const segment of rel.split(sep2)) {
     at = join3(at, segment);

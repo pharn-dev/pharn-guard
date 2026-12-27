@@ -9,7 +9,7 @@ import {
 } from "@pharn-guard/core";
 import { describe, expect, it } from "vitest";
 import { pythonIndexFromRaw } from "../../core/src/testIndex/pythonRaw.js";
-import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT } from "../src/pythonIndexScript.js";
+import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT, pythonProgramInput } from "../src/pythonIndexScript.js";
 
 // CORE-643 round 2: the real script's new fields (a class's `hasBases` and `rebound`, the `global` names in the module's
 // `rebound`, and `reboundAttrs`), read through core's strict check, and each new list's cap refusing only its own
@@ -48,8 +48,8 @@ function run(script: string, sources: string[]): PythonSourceIndexResult[] {
   const stdin = pythonIndexStdin([...tests.send, ...changed.send]);
   const env: Record<string, string> = {};
   if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
-  const out = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, script], {
-    input: stdin,
+  const out = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP], {
+    input: pythonProgramInput(script, stdin),
     cwd: tmpdir(),
     env,
     timeout: 60_000,

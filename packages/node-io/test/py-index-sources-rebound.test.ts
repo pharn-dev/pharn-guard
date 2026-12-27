@@ -11,7 +11,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { pythonIndexFromRaw } from "../../core/src/testIndex/pythonRaw.js";
 import { MAX_PYTHON_REBOUND_NAMES } from "../../core/src/testIndex/pythonTypes.js";
-import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT } from "../src/pythonIndexScript.js";
+import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT, pythonProgramInput } from "../src/pythonIndexScript.js";
 
 // CORE-643 review fixes: the real script on the module-scope names a changed source file binds again (R4), a star import
 // under a statement, and a definition's start line at its first decorator (R3), read through core's strict check. The cap
@@ -51,8 +51,8 @@ function run(script: string, sources: string[]): PythonSourceIndexResult[] {
   const stdin = pythonIndexStdin([...tests.send, ...changed.send]);
   const env: Record<string, string> = {};
   if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
-  const out = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, script], {
-    input: stdin,
+  const out = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP], {
+    input: pythonProgramInput(script, stdin),
     cwd: tmpdir(),
     env,
     timeout: 60_000,

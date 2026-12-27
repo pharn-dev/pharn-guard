@@ -306,15 +306,15 @@ describe("CORE-53: names are cut, and the script stays Python 3.8", () => {
     "a class with a 40,000-character name gives an index whose name and path entries are cut to 500 characters",
     async () => {
       requirePython();
-      const { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT } = await import("../src/pythonIndexScript.js");
+      const { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT, pythonProgramInput } = await import("../src/pythonIndexScript.js");
       const long = `Test${"x".repeat(39_996)}`;
       expect(long).toHaveLength(40_000);
       const text = lines(
         `class ${long}:`,
         ...Array.from({ length: 50 }, (_, i) => `    def test_${i}(self):\n        assert 1`),
       );
-      const run = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT], {
-        input: JSON.stringify([{ id: 0, text }]),
+      const run = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP], {
+        input: pythonProgramInput(PYTHON_INDEX_SCRIPT, JSON.stringify([{ id: 0, text }])),
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
         timeout: 30_000,
