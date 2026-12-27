@@ -1,0 +1,8 @@
+import { expect, it } from "vitest";
+import { renderSupportLink } from "./SupportLink.js";
+
+it("shows about", () => {
+  const link = renderSupportLink();
+  expect(link).toHaveAttribute("href", "/about");
+  expect(link.textContent).toBe("About");
+});

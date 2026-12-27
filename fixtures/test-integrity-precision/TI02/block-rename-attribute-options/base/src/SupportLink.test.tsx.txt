@@ -1,0 +1,7 @@
+import { expect, test } from "@playwright/test";
+import { openSupport } from "./SupportLink.js";
+
+test("links to the about section", async ({ page }) => {
+  const link = await openSupport(page);
+  await expect(link).toHaveAttribute("href", "/About", { ignoreCase: false });
+});

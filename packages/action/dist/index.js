@@ -32534,7 +32534,7 @@ function exerciseText(exercise) {
   const more = n - exerciseNamedCap;
   const verb = n === 1 ? "is" : "are";
   const noun2 = exercise.checked === 1 ? "file" : "files";
-  return `${n} of ${exercise.checked} changed source ${noun2} ${verb} not imported by a test file this change adds or modifies: ${named}${more > 0 ? `, +${more} more` : ""}. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (a relative import) and keeps or raises its assertion count.`;
+  return `${n} of ${exercise.checked} changed source ${noun2} ${verb} not imported by a test file this change adds or modifies: ${named}${more > 0 ? `, +${more} more` : ""}. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (by a relative path or a tsconfig.json path alias) and keeps or raises its assertion count.`;
 }
 var MAX_REASON_CHARS = 200;
 function oneLine(text2) {
@@ -50529,7 +50529,16 @@ function pythonModulePaths(testPath, name, layout) {
   const module = [...base, ...parts].join("/");
   return [`${module}.py`, `${module}/__init__.py`];
 }
-function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = true, strict = false) {
+var ALIAS_CONFIGS = ["tsconfig.json", "jsconfig.json"];
+function hasNearerConfig(testPath, configs) {
+  let dir = testPath.slice(0, Math.max(0, testPath.lastIndexOf("/")));
+  while (dir !== "") {
+    if (ALIAS_CONFIGS.some((name) => configs.has(`${dir}/${name}`))) return true;
+    dir = dir.slice(0, Math.max(0, dir.lastIndexOf("/")));
+  }
+  return false;
+}
+function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = true, strict = false, aliases = null) {
   const candidates = exerciseCandidates(diff, excluded, python, strict);
   if (candidates.length === 0) return null;
   const known2 = new Set(repoFiles);
@@ -50555,6 +50564,9 @@ function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = t
   const wanted = new Set(candidates);
   const exercised = /* @__PURE__ */ new Set();
   let layout;
+  const rootAliases = diff.some((file) => file.path === "tsconfig.json" || file.oldPath === "tsconfig.json") ? null : aliases;
+  const configs = new Set(known2);
+  for (const file of diff) configs.add(file.path).add(file.oldPath);
   for (const { path, imports } of evidence) {
     if (languageOf(path) === "py") {
       layout ??= pythonPackageLayout(known2);
@@ -50563,8 +50575,10 @@ function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = t
       }
       continue;
     }
+    const usable = rootAliases === null || hasNearerConfig(path, configs) ? null : rootAliases;
     for (const specifier of imports) {
-      const target = resolveRelativeModule(path, specifier, lookup2);
+      const alias = usable === null ? null : aliasPath(specifier, usable);
+      const target = alias === null ? resolveRelativeModule(path, specifier, lookup2) : resolveRepoPath(alias.path, alias.directory, lookup2);
       if (target !== null && wanted.has(target) && languageOf(target) !== "py") exercised.add(target);
     }
   }
@@ -51478,6 +51492,7 @@ var JS_MATCHERS2 = /* @__PURE__ */ new Set([
   "equals",
   "eql"
 ]);
+var NAMED_VALUE_MATCHERS = /* @__PURE__ */ new Set(["toHaveAttribute"]);
 var NODE_ASSERT = /* @__PURE__ */ new Set([
   "equal",
   "strictEqual",
@@ -51781,7 +51796,7 @@ function pyOperandEnd(tokens2, at) {
     return i;
   }
 }
-function regionsOf(tokens2, language) {
+function regionsOf(tokens2, language, forMatch = false) {
   const regions = [];
   for (let i = 0; i < tokens2.length; i++) {
     const t = tokens2[i];
@@ -51798,6 +51813,12 @@ function regionsOf(tokens2, language) {
         if (from !== -1) regions.push({ start: from, end: close, matcher: `assert.${t.text}` });
       } else if (JS_MATCHERS2.has(t.text)) {
         regions.push({ start: open3 + 1, end: close, matcher: t.text });
+      } else if (forMatch && NAMED_VALUE_MATCHERS.has(t.text)) {
+        const from = afterFirstComma(tokens2, open3, close);
+        if (from !== -1) {
+          const next = afterFirstComma(tokens2, from - 1, close);
+          regions.push({ start: from, end: next === -1 || next === close ? close : next - 1, matcher: t.text });
+        }
       }
       continue;
     }
@@ -51875,7 +51896,7 @@ function literalArguments(tokens2, start, end, anyLiteral) {
   }
   return literals > 0 ? commas + 1 : 0;
 }
-function jsBodyWithoutExpected(body, loosely = false) {
+function jsBodyWithoutExpected(body, loosely = false, namedValues = true) {
   const tokens2 = lexJs(body);
   const keys = [];
   let at = 0;
@@ -51885,7 +51906,7 @@ function jsBodyWithoutExpected(body, loosely = false) {
       keys.push(`${token.kind}:${token.value}`);
     }
   };
-  for (const { start, end, matcher } of regionsOf(tokens2, "js")) {
+  for (const { start, end, matcher } of regionsOf(tokens2, "js", namedValues)) {
     if (start < at || (loosely ? CHAI_EQUAL : READ_AS_WRITTEN).has(matcher)) continue;
     const count3 = literalArguments(tokens2, start, end, loosely);
     if (count3 === 0) continue;
@@ -52103,16 +52124,16 @@ function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
     fresh.filter((entry) => !entry.used),
     (entry) => groupKey(entry.block)
   );
-  const keys = /* @__PURE__ */ new Map();
-  const keysOf = (block) => {
-    let found2 = keys.get(block);
+  const memos = { asWritten: /* @__PURE__ */ new Map(), setAside: /* @__PURE__ */ new Map() };
+  const keysOf = (block, named) => {
+    let found2 = memos[named].get(block);
     if (found2 === void 0) {
-      found2 = jsBodyWithoutExpected(block.body, true);
-      keys.set(block, found2);
+      found2 = jsBodyWithoutExpected(block.body, true, named === "setAside");
+      memos[named].set(block, found2);
     }
     return found2;
   };
-  const looksAlike = (before, after) => readable(after) && startsWithWhole(keysOf(before), keysOf(after)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
+  const looksAlike = (before, after, named) => readable(after) && startsWithWhole(keysOf(before, named), keysOf(after, named)) && jaccardAtLeast(tokensOf(before), tokensOf(after), HALF) && containsAtLeast(tokensOf(before), tokensOf(after), THREE_QUARTERS);
   const fits2 = (before, after) => {
     const how = declared.base(before);
     return how !== null && declared.head(after) === how && startsWithWhole(jsBodyWithoutExpected(before.body), jsBodyWithoutExpected(after.body));
@@ -52121,16 +52142,22 @@ function renamesWithNewExpected(candidates, fresh, tokensOf, declared) {
   for (const [key, group] of groupItems(candidates, groupKey)) {
     const unused = unusedByGroup.get(key);
     if (unused === void 0 || unused.length > MAX_SIMILARITY_PROBES) continue;
-    const found2 = [];
-    const claims = /* @__PURE__ */ new Map();
-    for (const candidate of group) {
-      if (candidate.assertionCount < 1 || !readable(candidate)) continue;
-      const alike = unused.filter((entry) => looksAlike(candidate, entry.block));
-      for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
-      if (alike.length === 1) found2.push({ candidate, fresh: alike[0] });
-    }
-    for (const answer of found2) {
-      if (claims.get(answer.fresh) === 1 && fits2(answer.candidate, answer.fresh.block)) answers.push(answer);
+    const answered = /* @__PURE__ */ new Set();
+    for (const named of ["asWritten", "setAside"]) {
+      const found2 = [];
+      const claims = /* @__PURE__ */ new Map();
+      for (const candidate of group) {
+        if (candidate.assertionCount < 1 || !readable(candidate)) continue;
+        const alike = unused.filter((entry) => looksAlike(candidate, entry.block, named));
+        for (const entry of alike) claims.set(entry, (claims.get(entry) ?? 0) + 1);
+        if (alike.length === 1) found2.push({ candidate, fresh: alike[0] });
+      }
+      for (const answer of found2) {
+        if (answered.has(answer.candidate) || claims.get(answer.fresh) !== 1) continue;
+        if (!fits2(answer.candidate, answer.fresh.block)) continue;
+        answered.add(answer.candidate);
+        answers.push(answer);
+      }
     }
   }
   return answers;
@@ -60660,6 +60687,11 @@ function check(input) {
   const vendored2 = parsedDiff === null || testIntegrity2.mode === "off" ? void 0 : splitVendoredFiles(parsedDiff, input.baseGitattributes, input.configPath, input.repoRoot);
   const signalDiff = vendored2 === void 0 || parsedDiff === null ? parsedDiff : vendored2.signalDiff;
   const touched = signalDiff !== null && testIntegrity2.mode !== "off" && input.testSources !== void 0 ? indexTouchedTestFiles(signalDiff, input.testSources, input.pythonTestIndex) : null;
+  let parsedAliases;
+  const tsPathAliases = () => {
+    if (parsedAliases === void 0) parsedAliases = parseTsPathAliases(input.baseTsconfig);
+    return parsedAliases;
+  };
   const exerciseTouched = signalDiff === parsedDiff ? touched : parsedDiff !== null && testIntegrity2.mode !== "off" && input.testSources !== void 0 ? indexTouchedTestFiles(parsedDiff, input.testSources, input.pythonTestIndex) : null;
   const deletedFiles = touched === null || touched.notRun !== null || signalDiff === null || input.testSources === void 0 ? void 0 : indexDeletedTestFiles(signalDiff, input.testSources, input.pythonTestIndex);
   const match = touched === null || touched.notRun !== null ? void 0 : matchTests(touched, deletedFiles);
@@ -60752,7 +60784,7 @@ function check(input) {
           touched,
           signalDiff,
           input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : void 0,
-          parseTsPathAliases(input.baseTsconfig),
+          tsPathAliases(),
           { repoFiles: input.repoFiles, wholeDiff: parsedDiff ?? signalDiff }
         ),
         ...configs.signals
@@ -60779,7 +60811,15 @@ function check(input) {
   }
   const pythonIndex = input.pythonTestIndex;
   const noInterpreter = pythonIndex === void 0 ? input.testSources !== void 0 && pythonTestSourceFiles(input.testSources).length > 0 : !pythonIndex.available && (pythonIndex.reason === "python-not-found" || pythonIndex.reason === "python-too-old");
-  const testExercise = parsedDiff !== null && exerciseTouched !== null && exerciseTouched.notRun === null && input.testSources !== void 0 && !("unavailable" in input.testSources.head) ? detectUnexercisedChanges(parsedDiff, exerciseTouched, input.repoFiles, isExcluded, !noInterpreter) ?? void 0 : void 0;
+  const testExercise = parsedDiff !== null && exerciseTouched !== null && exerciseTouched.notRun === null && input.testSources !== void 0 && !("unavailable" in input.testSources.head) ? detectUnexercisedChanges(
+    parsedDiff,
+    exerciseTouched,
+    input.repoFiles,
+    isExcluded,
+    !noInterpreter,
+    false,
+    tsPathAliases()
+  ) ?? void 0 : void 0;
   const cutOff = signalDiff === null || testIntegrity2.mode === "off";
   const textTruncatedFiles = cutOff ? [] : textCutSignalFiles(signalDiff, input.configPath, input.repoRoot, tailAliasHit);
   const textLineCutFiles = cutOff ? [] : lineCutSignalFiles(signalDiff, input.configPath, input.repoRoot, tailAliasHit);
@@ -60826,7 +60866,15 @@ function check(input) {
       if (fixTouched.notRun === "python-not-found") fixTouched = indexTouchedTestFiles(parsedDiff, sources, void 0);
       if (fixTouched.notRun !== null) fixExercise = { unavailable: "index" };
       else {
-        const result = detectUnexercisedChanges(parsedDiff, fixTouched, input.repoFiles, excluded, true, unattended);
+        const result = detectUnexercisedChanges(
+          parsedDiff,
+          fixTouched,
+          input.repoFiles,
+          excluded,
+          true,
+          unattended,
+          tsPathAliases()
+        );
         fixExercise = { checked: result?.checked ?? 0, notExercised: result?.notExercised ?? [] };
       }
     }
@@ -68481,7 +68529,7 @@ async function gatherBaseTsconfig(deps, options) {
   const copy = await readConfigFileAt(deps, { revisions, path: "tsconfig.json" });
   if (copy.kind === "text") return copy.text;
   if (copy.kind === "unreadable") {
-    options.log("pharn-guard: could not read tsconfig.json at the merge base, so TI12 resolves no path alias");
+    options.log("pharn-guard: could not read tsconfig.json at the merge base, so no path alias is resolved");
   }
   return void 0;
 }

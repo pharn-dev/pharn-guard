@@ -1,0 +1,40 @@
+diff --git a/src/lib/deliver.test.ts b/src/lib/deliver.test.ts
+new file mode 100644
+index 0000000..5605670
+--- /dev/null
++++ b/src/lib/deliver.test.ts
+@@ -0,0 +1,6 @@
++import { expect, it } from "@jest/globals";
++import { isWatchdog } from "@/lib/deliver";
++
++it("tells the watchdog's code", () => {
++  expect(isWatchdog(9)).toBe(true);
++});
+diff --git a/src/lib/deliver.ts b/src/lib/deliver.ts
+new file mode 100644
+index 0000000..e6d8d46
+--- /dev/null
++++ b/src/lib/deliver.ts
+@@ -0,0 +1,3 @@
++export const isWatchdog = (code: number) => code === 9;
++
++export const deliver = async (code: number) => isWatchdog(code);
+diff --git a/src/lib/report.test.ts b/src/lib/report.test.ts
+index f6bdbc6..92b5eec 100644
+--- a/src/lib/report.test.ts
++++ b/src/lib/report.test.ts
+@@ -7,0 +8,5 @@ describe("report", () => {
++
++  it("names another code", async () => {
++    const { report } = await import("src/lib/report");
++    expect(await report(3)).toBe("code 3");
++  });
+diff --git a/src/lib/report.ts b/src/lib/report.ts
+index b21283d..08b3f0c 100644
+--- a/src/lib/report.ts
++++ b/src/lib/report.ts
+@@ -1 +1,3 @@
+-export const report = (code: number) => `code ${code}`;
++import { deliver } from "src/lib/deliver";
++
++export const report = async (code: number) => (await deliver(code), `code ${code}`);

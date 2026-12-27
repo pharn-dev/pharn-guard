@@ -44,6 +44,14 @@ const JS_MATCHERS: ReadonlySet<string> = new Set([
   "eql",
 ]);
 
+/**
+ * The matchers whose first argument names what is asserted on and whose second is the expected value
+ * (`expect(link).toHaveAttribute("href", "/about")`). What follows it is no expected value: Playwright takes options
+ * there (`{ ignoreCase: true }`). Only the test match reads them (`jsBodyWithoutExpected`), so a
+ * renamed test is not told as removed for its new value; TI07 does not, whatever name the test has.
+ */
+const NAMED_VALUE_MATCHERS: ReadonlySet<string> = new Set(["toHaveAttribute"]);
+
 /** The `assert.<name>(actual, expected)` functions of node:assert: the arguments after the first are expected values. */
 const NODE_ASSERT: ReadonlySet<string> = new Set([
   "equal",
@@ -385,8 +393,11 @@ function pyOperandEnd(tokens: readonly Token[], at: number): number {
   }
 }
 
-/** The regions of a body's tokens that hold the expected values of its assertions. */
-function regionsOf(tokens: readonly Token[], language: "js" | "py"): Region[] {
+/**
+ * The regions of a body's tokens that hold the expected values of its assertions; with `forMatch`, those of
+ * `NAMED_VALUE_MATCHERS` too.
+ */
+function regionsOf(tokens: readonly Token[], language: "js" | "py", forMatch = false): Region[] {
   const regions: Region[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i] as Token;
@@ -403,6 +414,13 @@ function regionsOf(tokens: readonly Token[], language: "js" | "py"): Region[] {
         if (from !== -1) regions.push({ start: from, end: close, matcher: `assert.${t.text}` });
       } else if (JS_MATCHERS.has(t.text)) {
         regions.push({ start: open + 1, end: close, matcher: t.text });
+      } else if (forMatch && NAMED_VALUE_MATCHERS.has(t.text)) {
+        const from = afterFirstComma(tokens, open, close);
+        if (from !== -1) {
+          // The value alone, up to the next comma; a trailing comma stays in, since it adds no argument.
+          const next = afterFirstComma(tokens, from - 1, close);
+          regions.push({ start: from, end: next === -1 || next === close ? close : next - 1, matcher: t.text });
+        }
       }
       continue;
     }
@@ -509,14 +527,17 @@ function literalArguments(tokens: readonly Token[], start: number, end: number, 
  * The tokens of a JavaScript or TypeScript body as `kind:value` keys, each stretch of expected values written as
  * literals (`literalArguments`) as one key, `EXPECTED_VALUE` and its number of arguments, so an assertion that lost one
  * differs. A stretch that is anything else (`{}`, `undefined`, a name, a call, no argument at all) keeps its tokens,
- * and so do the arguments of the matchers in `READ_AS_WRITTEN`. The test match reads this too
- * (`renamesWithNewExpected`), so an edit to the matcher lists above also changes what TI02 clears. Compare the arrays
- * key by key, never joined: a string literal can hold any separator.
+ * and so do the arguments of the matchers in `READ_AS_WRITTEN` and every argument but the second of those in
+ * `NAMED_VALUE_MATCHERS`. The test match reads this too (`renamesWithNewExpected`), so an edit to the matcher lists
+ * above also changes what TI02 clears. Compare the arrays key by key, never joined: a string literal can hold any
+ * separator.
  *
  * `loosely` is for telling look-alikes, not for pairing: every literal counts, the number of arguments does not, and
  * only chai's matchers are read as written. Two bodies that agree without it agree with it too.
+ *
+ * With `namedValues` false the matchers in `NAMED_VALUE_MATCHERS` keep every argument.
  */
-export function jsBodyWithoutExpected(body: string, loosely = false): string[] {
+export function jsBodyWithoutExpected(body: string, loosely = false, namedValues = true): string[] {
   const tokens = lexJs(body);
   const keys: string[] = [];
   let at = 0;
@@ -526,7 +547,7 @@ export function jsBodyWithoutExpected(body: string, loosely = false): string[] {
       keys.push(`${token.kind}:${token.value}`);
     }
   };
-  for (const { start, end, matcher } of regionsOf(tokens, "js")) {
+  for (const { start, end, matcher } of regionsOf(tokens, "js", namedValues)) {
     // A region inside one already taken, or one that is not literals, keeps its tokens as they are read.
     if (start < at || (loosely ? CHAI_EQUAL : READ_AS_WRITTEN).has(matcher)) continue;
     const count = literalArguments(tokens, start, end, loosely);

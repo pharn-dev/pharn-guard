@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -33,6 +33,7 @@ function sideFiles(dir: string): Array<{ path: string; text: string }> {
 /** The check input of a fixture case, with a coverage file that is not found (a warn without a threshold). */
 function caseInput(name: string, extra: Partial<CheckInput> = {}): CheckInput {
   const root = `${FIXTURES}exercise/${name}/`;
+  const tsconfig = `${root}base-tsconfig.json.txt`;
   return {
     version: "0.1.0",
     coverage: { missingFile: "coverage/lcov.info" },
@@ -44,6 +45,7 @@ function caseInput(name: string, extra: Partial<CheckInput> = {}): CheckInput {
       base: { files: sideFiles(`${root}base`), dropped: [] },
       head: { files: sideFiles(`${root}head`), dropped: [] },
     },
+    ...(existsSync(tsconfig) ? { baseTsconfig: readFileSync(tsconfig, "utf8") } : {}),
     ...extra,
   };
 }
@@ -63,7 +65,10 @@ describe("TESTS_NOT_EXERCISING_CHANGES, must trigger", () => {
     ["warn-fewer-assertions", "the changed test file that imports it has fewer assertions at head"],
     ["warn-mock-only", "the added test file only mocks it (a mock path and a dynamic import passed to vi.mock)"],
     ["warn-type-only", "the added test file imports only its types"],
-    ["warn-alias", "the added test file imports it through an alias and a bare specifier, which are not resolved"],
+    [
+      "warn-alias",
+      "the added test file imports it through an alias and a bare specifier, with no tsconfig.json at the merge base",
+    ],
     ["warn-no-assertions", "the added test file that imports it has no assertion"],
     // CORE-470: `.` names the directory's index, never src/cart.ts beside the directory, as Node and TypeScript read it.
     ["warn-dot-sibling", "the added src/cart/index.test.ts imports `.`, which is src/cart/index.ts, not src/cart.ts"],
@@ -75,7 +80,7 @@ describe("TESTS_NOT_EXERCISING_CHANGES, must trigger", () => {
       expect(messages).toHaveLength(1);
       expect(messages[0]?.level).toBe("warn");
       expect(messages[0]?.text).toBe(
-        "1 of 1 changed source file is not imported by a test file this change adds or modifies: `src/cart.ts`. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (a relative import) and keeps or raises its assertion count.",
+        "1 of 1 changed source file is not imported by a test file this change adds or modifies: `src/cart.ts`. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (by a relative path or a tsconfig.json path alias) and keeps or raises its assertion count.",
       );
       expect(report.testIntegrity.exercise).toEqual({ checked: 1, notExercised: ["src/cart.ts"] });
     });
@@ -135,6 +140,38 @@ describe("TESTS_NOT_EXERCISING_CHANGES, a .js specifier and a .tsx file", () => 
       const report = run(caseInput(name));
       expect(exerciseOf(report).map((message) => message.level)).toEqual(["warn"]);
       expect(report.testIntegrity.exercise).toEqual({ checked: 1, notExercised: ["src/cart.tsx"] });
+    });
+  }
+});
+
+// wadehammes/filtermydiscogs pull request 1792: the tests import the changed files as `src/lib/…`, which the root
+// tsconfig.json maps, and the check named every one of them.
+describe("TESTS_NOT_EXERCISING_CHANGES, a tsconfig.json path alias", () => {
+  it("pass-alias: a modified test imports src/lib/report dynamically, an added one @/lib/deliver", () => {
+    const report = run(caseInput("pass-alias"));
+    expect(exerciseOf(report)).toEqual([]);
+    expect("exercise" in report.testIntegrity).toBe(false);
+    // Control: the aliases alone make the difference.
+    const control = run(caseInput("pass-alias", { baseTsconfig: undefined }));
+    expect(control.testIntegrity.exercise?.notExercised).toEqual(["src/lib/deliver.ts", "src/lib/report.ts"]);
+  });
+
+  const warns: Array<[string, string]> = [
+    ["warn-alias-config-changed", "the change points @/* at another directory, so the merge-base alias is no evidence"],
+    ["warn-alias-nearer-config", "the test's own package has a tsconfig.json, whose @/* the check does not read"],
+    [
+      "warn-alias-nearer-config-deleted",
+      "the change deletes that tsconfig.json, which must not turn the root alias on",
+    ],
+    ["warn-alias-nearer-config-renamed", "the change renames that tsconfig.json away, which must not either"],
+    ["warn-alias-other-file", "@/cart/index names the unchanged src/cart/index.ts, not src/cart.ts"],
+    ["warn-alias-mock-only", "the added test only mocks @/cart"],
+  ];
+  for (const [name, why] of warns) {
+    it(`${name}: ${why}`, () => {
+      const report = run(caseInput(name));
+      expect(exerciseOf(report).map((message) => message.level)).toEqual(["warn"]);
+      expect(report.testIntegrity.exercise).toEqual({ checked: 1, notExercised: ["src/cart.ts"] });
     });
   }
 });
@@ -243,7 +280,7 @@ describe("TESTS_NOT_EXERCISING_CHANGES, caps", () => {
       .map((path) => `\`${path}\``)
       .join(", ");
     expect(message?.text).toBe(
-      `12 of 12 changed source files are not imported by a test file this change adds or modifies: ${named}, +2 more. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (a relative import) and keeps or raises its assertion count.`,
+      `12 of 12 changed source files are not imported by a test file this change adds or modifies: ${named}, +2 more. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (by a relative path or a tsconfig.json path alias) and keeps or raises its assertion count.`,
     );
     expect(report.testIntegrity.exercise).toEqual({ checked: 12, notExercised: paths });
   });

@@ -1,0 +1,9 @@
+{
+  // The app's own modules are imported from the repository root.
+  "compilerOptions": {
+    "paths": {
+      "src/*": ["./src/*"],
+      "@/*": ["./src/*"]
+    }
+  }
+}

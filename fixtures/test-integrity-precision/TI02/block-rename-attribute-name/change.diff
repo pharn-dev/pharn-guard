@@ -1,0 +1,23 @@
+diff --git a/src/SupportLink.test.tsx b/src/SupportLink.test.tsx
+index 7398bd6..24783d6 100644
+--- a/src/SupportLink.test.tsx
++++ b/src/SupportLink.test.tsx
+@@ -11 +11 @@ describe("SupportLink", () => {
+-  it("links to the about section", () => {
++  it("links to the settings section", () => {
+@@ -14 +14,7 @@ describe("SupportLink", () => {
+-    expect(screen.getByRole("link", { name: LABEL })).toHaveAttribute("href", "/about#support");
++    expect(screen.getByRole("link", { name: LABEL })).toHaveAttribute("title", "/settings?section=support");
++  });
++
++  it("links to the about page when the path is public", () => {
++    renderSupportLink({ children: LABEL, path: ABOUT_PATH });
++
++    expect(screen.getByRole("link", { name: LABEL })).toHaveAttribute("href", ABOUT_PATH);
+diff --git a/src/SupportLink.tsx b/src/SupportLink.tsx
+index 3b2a8a4..655006c 100644
+--- a/src/SupportLink.tsx
++++ b/src/SupportLink.tsx
+@@ -6 +6 @@ export const ABOUT_PATH = "/about#support";
+-export const renderSupportLink = ({ children, path = "/about#support" }: { children: string; path?: string }) =>
++export const renderSupportLink = ({ children, path = "/settings?section=support" }: { children: string; path?: string }) =>

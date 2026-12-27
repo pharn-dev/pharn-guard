@@ -1,0 +1,16 @@
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { ABOUT_PATH, LABEL, renderSupportLink } from "./SupportLink.js";
+
+describe("SupportLink", () => {
+  it("shows its label", () => {
+    renderSupportLink({ children: "Donate" });
+    expect(screen.getByText("Donate")).toBeDefined();
+  });
+
+  it("links to the about section", () => {
+    renderSupportLink({ children: LABEL });
+
+    expect(screen.getByRole("link", { name: LABEL })).toHaveAttribute("href", "/about#support");
+  });
+});

@@ -1,0 +1,18 @@
+import { expect, it } from "vitest";
+import { renderSupportLink } from "./SupportLink.js";
+
+it("shows the company page", () => {
+  const link = renderSupportLink();
+  expect(link).toHaveAttribute("href", "/about");
+  expect(link.textContent).toBe("Company");
+  expect(link.className).toContain("primary");
+  expect(link.dataset.kind).toBe("nav");
+});
+
+it("shows the settings page", () => {
+  const link = renderSupportLink();
+  expect(link).toHaveAttribute("href", "/settings");
+  expect(link.textContent).toBe("Settings");
+  expect(link.className).toContain("primary");
+  expect(link.dataset.kind).toBe("nav");
+});

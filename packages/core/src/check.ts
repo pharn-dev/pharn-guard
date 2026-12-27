@@ -93,7 +93,7 @@ import { detectTI13 } from "./signals/ti13.js";
 import { detectTI14 } from "./signals/ti14.js";
 import { detectTI16 } from "./signals/ti16.js";
 import { detectTI17 } from "./signals/ti17.js";
-import { parseTsPathAliases } from "./signals/tsPathAliases.js";
+import { parseTsPathAliases, type TsPathAliases } from "./signals/tsPathAliases.js";
 import { splitVendoredFiles } from "./signals/vendoredFiles.js";
 import { checkFixTaskScope, type FixTaskInput, fixTaskReport } from "./spec/fixTask.js";
 import { policyAsksFor, specSettingsOf } from "./spec/policy.js";
@@ -308,9 +308,9 @@ export interface CheckInput {
   baseGitattributes?: string | undefined;
   /**
    * The text of the root `tsconfig.json` at the merge base, read by the adapters (never at `HEAD` or in the working
-   * tree, so a change cannot steer TI12 through its own config). Used by TI12 alone to resolve `compilerOptions.paths`
-   * aliases; never reported or logged. Absent means that copy was not read, is not there or could not be read: TI12
-   * then resolves no path alias.
+   * tree, so a change cannot steer the checks through its own config). Used to resolve `compilerOptions.paths` aliases,
+   * by TI12 and by the tests-exercise check (rule P15 included); never reported or logged. Absent means that copy was
+   * not read, is not there or could not be read: no path alias is then resolved.
    */
   baseTsconfig?: string | undefined;
   /**
@@ -567,6 +567,12 @@ export function check(input: CheckInput): Report {
     signalDiff !== null && testIntegrity.mode !== "off" && input.testSources !== undefined
       ? indexTouchedTestFiles(signalDiff, input.testSources, input.pythonTestIndex)
       : null;
+  // The path aliases of the merge base's root tsconfig.json, for TI12 and the tests-exercise check: parsed at most once.
+  let parsedAliases: TsPathAliases | null | undefined;
+  const tsPathAliases = (): TsPathAliases | null => {
+    if (parsedAliases === undefined) parsedAliases = parseTsPathAliases(input.baseTsconfig);
+    return parsedAliases;
+  };
   // The tests-exercise check is not a test-integrity signal: a changed vendored test file still counts there as
   // evidence that the sources it imports were exercised, so it reads an index of the whole diff. With no exempt
   // entry that is `touched` itself and nothing is indexed twice.
@@ -707,7 +713,7 @@ export function check(input: CheckInput): Report {
           touched,
           signalDiff,
           input.pythonTestIndex?.available === true ? input.pythonTestIndex.sources : undefined,
-          parseTsPathAliases(input.baseTsconfig),
+          tsPathAliases(),
           { repoFiles: input.repoFiles, wholeDiff: parsedDiff ?? signalDiff },
         ),
         ...configs.signals,
@@ -754,8 +760,15 @@ export function check(input: CheckInput): Report {
     exerciseTouched.notRun === null &&
     input.testSources !== undefined &&
     !("unavailable" in input.testSources.head)
-      ? (detectUnexercisedChanges(parsedDiff, exerciseTouched, input.repoFiles, isExcluded, !noInterpreter) ??
-        undefined)
+      ? (detectUnexercisedChanges(
+          parsedDiff,
+          exerciseTouched,
+          input.repoFiles,
+          isExcluded,
+          !noInterpreter,
+          false,
+          tsPathAliases(),
+        ) ?? undefined)
       : undefined;
   // A file whose kept text was cut can hide a finding past the cut; the report names it rather than stay silent. In
   // mode block the message is an error for every cut file it names, because a change can pad any file a signal reads
@@ -856,7 +869,15 @@ export function check(input: CheckInput): Report {
       if (fixTouched.notRun === "python-not-found") fixTouched = indexTouchedTestFiles(parsedDiff, sources, undefined);
       if (fixTouched.notRun !== null) fixExercise = { unavailable: "index" };
       else {
-        const result = detectUnexercisedChanges(parsedDiff, fixTouched, input.repoFiles, excluded, true, unattended);
+        const result = detectUnexercisedChanges(
+          parsedDiff,
+          fixTouched,
+          input.repoFiles,
+          excluded,
+          true,
+          unattended,
+          tsPathAliases(),
+        );
         fixExercise = { checked: result?.checked ?? 0, notExercised: result?.notExercised ?? [] };
       }
     }

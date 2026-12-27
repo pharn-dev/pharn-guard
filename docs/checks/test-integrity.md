@@ -93,8 +93,9 @@ another without its own `paths` and `baseUrl` resolves no alias.
 changes. A changed JavaScript or TypeScript source file (one with at least one added line; test files, `.d.ts` files,
 config files such as `vite.config.ts` or `.eslintrc.cjs`, `dist/`, `vendor/`, `node_modules/`, minified, `*.generated.*`
 and `coverage.exclude` files are not asked) counts as exercised when a JS/TS test file the change adds or modifies
-imports it directly with a relative import (`./cart`, `../src/cart.js`, a directory's `index`, also as `.` or `..`)
-and keeps or raises its assertion count. A changed Python source file counts as exercised when a Python test file the
+imports it directly, by a relative path (`./cart`, `../src/cart.js`, a directory's `index`, also as `.` or `..`) or
+by a `paths` alias of the root `tsconfig.json` at the merge base (`@/cart`; not when the change touches that file or the
+test has a nearer `tsconfig.json` or `jsconfig.json`, one the change deletes or renames included), and keeps or raises its assertion count. A changed Python source file counts as exercised when a Python test file the
 change adds or modifies imports it (`import pkg.cart`, `from pkg.cart import total`, `from . import cart`, at the
 repository root, under `src/`, under any directory that holds a top-level package such as `libs/core/` for
 `libs/core/langchain_core/__init__.py`, or beside the test as pytest puts it on `sys.path`) and keeps or raises its
@@ -105,7 +106,7 @@ paths, and the comment shows one line under "Test integrity" with a collapsed li
 never fails the check on its own; many pull requests that change code without a test will see it, on purpose. An org
 policy can make the same evidence fail a pull request that names an incident it fixes, with rule
 [P15](../policy.md#p15-a-fix-must-change-a-test-that-exercises-it) (off by default). It reads only the
-test files the change touches, whose text the signals above already read, and runs no test. Import aliases, workspace
+test files the change touches, whose text the signals above already read, and runs no test. Other import aliases, workspace
 packages, re-exports through another source file and per-test coverage are not followed: see
 [docs/LIMITS.md](../LIMITS.md#what-the-tests-exercise-check-misses).
 

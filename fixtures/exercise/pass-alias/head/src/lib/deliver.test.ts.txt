@@ -1,0 +1,6 @@
+import { expect, it } from "@jest/globals";
+import { isWatchdog } from "@/lib/deliver";
+
+it("tells the watchdog's code", () => {
+  expect(isWatchdog(9)).toBe(true);
+});

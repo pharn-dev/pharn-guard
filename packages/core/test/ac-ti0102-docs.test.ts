@@ -28,6 +28,10 @@ const TI02_CASES = [
   "pass-rename-new-expected",
   "block-replaced-beside-new-tests",
   "ti07-rename-new-expected",
+  "pass-rename-attribute-value",
+  "block-rename-attribute-name",
+  "block-rename-attribute-options",
+  "pass-rename-attribute-sibling",
 ];
 const TI01_CASES = [
   "info-moved-names",
