@@ -16,6 +16,8 @@ export interface LiveLine {
 /** Words that open a block, inside which an `exit` may not be reached. */
 const OPENERS: ReadonlySet<string> = new Set(["if", "for", "while", "until", "select", "{"]);
 const CLOSERS: ReadonlySet<string> = new Set(["fi", "done", "}"]);
+/** Words that go on after a closing brace in PowerShell (`} catch {`). */
+const AFTER_BRACE: ReadonlySet<string> = new Set(["catch", "finally", "else", "elseif", "while", "until"]);
 /** Words after which another command starts. */
 const PREFIXES: ReadonlySet<string> = new Set(["if", "while", "until", "then", "else", "elif", "do", "{", "!", "time"]);
 
@@ -24,7 +26,13 @@ interface Command {
   words: string[];
   start: number;
   sure: boolean;
+  /** The command's last word, which `words` may not hold. */
+  last: string;
+  /** The body of a function (`f() {`), which only a call runs. */
+  body: boolean;
 }
+
+const commandAt = (start: number, sure = true, body = false): Command => ({ words: [], start, sure, last: "", body });
 
 /** How many words of a command are kept: enough for the block words before an `exit`. */
 const MAX_WORDS = 8;
@@ -67,30 +75,44 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
   let quote = "";
   let quoteLine = 0;
   let dead = false;
-  let command: Command = { words: [], start: 0, sure: true };
+  /** Inside `[[ … ]]`, where parentheses, bars and ampersands are part of the test. */
+  let test = false;
+  let command: Command = commandAt(0);
 
   /** Ends the command at `end`; true when the script ends with it. */
   const finish = (separator: string): "exit" | "exec" | null => {
-    const { words, sure } = command;
+    const { words, sure, body, last } = command;
     let at = 0;
     let plain = true;
+    const outside = depth === 0 && cases === 0 && parens.length === 0;
     for (;;) {
       const word = words[at];
       if (word === undefined) break;
       if (word === "case") cases += 1;
       else if (word === "esac") cases = Math.max(0, cases - 1);
-      else if (OPENERS.has(word)) depth += 1;
-      else if (CLOSERS.has(word)) depth = Math.max(0, depth - 1);
-      else if (word === "function" && words.includes("{")) depth += 1;
+      else if (word === "{" && at === 0 && sure && outside && !body) {
+        // A plain group (`{ exit 0; }`) runs as the lines around it do.
+        at += 1;
+        continue;
+      } else if (OPENERS.has(word)) depth += 1;
+      else if (CLOSERS.has(word)) {
+        depth = Math.max(0, depth - 1);
+        if (word === "}" && AFTER_BRACE.has(words[at + 1] ?? "")) {
+          plain = false;
+          at += 1;
+          if (last === "{") depth += 1;
+          break;
+        }
+      } else if (last === "{") depth += 1; // `function f {`, and PowerShell's `try {` and `ForEach-Object {`.
       if (!PREFIXES.has(word)) break;
       plain = false;
       at += 1;
     }
     if (!plain || !sure || depth > 0 || cases > 0 || parens.length > 0) return null;
     if (separator === "|" || separator === "&") return null;
-    if (words[0] === "exit") return "exit";
+    if (words[at] === "exit") return "exit";
     // `exec 3>&1` only moves a descriptor; `exec <program>` replaces the shell.
-    return words[0] === "exec" && words[1] !== undefined && /^[A-Za-z./]/.test(words[1]) ? "exec" : null;
+    return words[at] === "exec" && /^[A-Za-z./"'$]/.test(words[at + 1] ?? "") ? "exec" : null;
   };
 
   for (const [index, raw] of lines.entries()) {
@@ -114,7 +136,11 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
     let continued = false;
     if (command.words.length === 0) command.start = 0;
     const pushWord = () => {
-      if (word !== "" && command.words.length < MAX_WORDS) command.words.push(word);
+      if (word === "") return;
+      if (word === "[[" && command.words.every((before) => PREFIXES.has(before))) test = true;
+      else if (word === "]]") test = false;
+      if (command.words.length < MAX_WORDS) command.words.push(word);
+      command.last = word;
       word = "";
     };
     /** Ends a command at a separator; true when nothing after it runs. */
@@ -126,7 +152,7 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
         kept = raw.slice(0, cut + (over === "exit" ? command.start : at));
         return true;
       }
-      command = { words: [], start: at, sure: separator !== "&&" && separator !== "||" && separator !== "|" };
+      command = commandAt(at, separator !== "&&" && separator !== "||" && separator !== "|");
       return false;
     };
     let i = 0;
@@ -154,6 +180,11 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
       if (ch === "#" && word === "") break;
       if (isBlank(ch)) {
         pushWord();
+        i += 1;
+        continue;
+      }
+      if (test) {
+        word += ch;
         i += 1;
         continue;
       }
@@ -187,10 +218,18 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
         continue;
       }
       if (ch === "(") {
-        const inner = "$<>=".includes(text[i - 1] ?? " ");
         pushWord();
-        parens.push(inner ? command : null);
-        command = { words: [], start: i + 1, sure: true };
+        let after = i + 1;
+        while (isBlank(text[after])) after++;
+        if (text[after] === ")" && !"$<>=".includes(text[i - 1] ?? " ")) {
+          // `f()`: what comes next is the body of a function.
+          command = commandAt(after + 1, true, true);
+          i = after + 1;
+          continue;
+        }
+        // The command around it goes on after the parenthesis: `if (cd docs && make); then`, `x=$(date)`.
+        parens.push(command.words.length > 0 ? command : null);
+        command = commandAt(i + 1);
         i += 1;
         continue;
       }
@@ -198,12 +237,12 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
         if (cases > 0 && parens.length === 0) {
           // The end of a `case` pattern.
           word = "";
-          command = { words: [], start: i + 1, sure: true };
+          command = commandAt(i + 1);
         } else {
           pushWord();
           finish(")");
           const outer = parens.pop();
-          command = outer ?? { words: [], start: i + 1, sure: true };
+          command = outer ?? commandAt(i + 1);
         }
         i += 1;
         continue;
@@ -218,6 +257,8 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
       word += ch;
       i += 1;
     }
+    // An arithmetic expression ends with its line; a `((` that only opened two subshells must not hide the rest.
+    arithmetic = 0;
     if (!dead && quote === "" && !continued) {
       pushWord();
       // An operator at the end of a line goes on with the next one.

@@ -17,6 +17,7 @@ import {
   type WorkflowPathFilter,
 } from "./workflowFilters.js";
 import { fallbackTokens } from "./workflowFilterTokens.js";
+import { stripComment } from "./yamlLines.js";
 
 const READABLE =
   "A pull_request or pull_request_target path filter in a workflow that runs tests now matches every path, so the workflow no longer runs on pull requests.";
@@ -79,6 +80,7 @@ export function detectTI11Filters(
   repoFiles: readonly string[] = [],
 ): TestIntegritySignal[] {
   const signals: TestIntegritySignal[] = [];
+  const budget = { left: MAX_COMPARISONS };
   const head = indexSide(sources?.head);
   const base = indexSide(sources?.base);
   for (const file of diff) {
@@ -96,7 +98,7 @@ export function detectTI11Filters(
       const change =
         line !== null || baseText === undefined || baseFilters === null
           ? null
-          : filterChange(baseText, headText, baseFilters, headFilters, repoFiles);
+          : filterChange(baseText, headText, baseFilters, headFilters, repoFiles, budget);
       if (line === null && change === null) continue;
       if (!runsTests(headText) && !(baseText !== undefined && runsTests(baseText))) continue;
       if (line !== null) emit(line, READABLE);
@@ -105,6 +107,23 @@ export function detectTI11Filters(
         signals.push({ id: "TI11", severity, path: file.path, line: change.line, detail: change.detail });
       }
       continue;
+    }
+
+    // A trigger written as a flow mapping is a shape the reader refuses; its `types` are read from the added line.
+    if (headText !== undefined && baseText !== undefined && (runsTests(headText) || runsTests(baseText))) {
+      const removedLines = (file.hunks ?? []).flatMap((hunk) => hunk.removed);
+      const closed = added.find((entry) => {
+        const types = flowTypes(entry.text);
+        return (
+          types !== null &&
+          losesDefault(types) &&
+          !removedLines.some((old) => losesDefault(flowTypes(old.text) ?? "opened synchronize"))
+        );
+      });
+      if (closed !== undefined) {
+        emit(closed.line, TYPES);
+        continue;
+      }
     }
 
     const hit = fallbackHit(added);
@@ -175,10 +194,22 @@ function readableLine(
 
 /** What a pull request trigger without `types` runs on, of the types that open or update a pull request. */
 const DEFAULT_TYPES: readonly string[] = ["opened", "synchronize"];
+
+const FLOW_TYPES =
+  /(?<![\w-])pull_request(?:_target)?["']?\s*:\s*\{[^{}]{0,200}?(?<![\w-])types["']?\s*:\s*(\[[^\]]{0,200}\]|["']?\w+["']?)/;
+
+/** The `types` a one-line flow mapping gives a pull request trigger, as written, or null. */
+const flowTypes = (line: string): string | null => FLOW_TYPES.exec(stripComment(line))?.[1] ?? null;
+
+const losesDefault = (types: string): boolean => DEFAULT_TYPES.some((type) => !new RegExp(`\\b${type}\\b`).test(types));
+
 const USUAL_BRANCHES: ReadonlySet<string> = new Set(["main", "master", "develop", "dev", "trunk"]);
 
 /** Whether a branch pattern may name a usual default branch: one of them, or a pattern with a wildcard or expression. */
 const mayBeDefault = (entry: string) => USUAL_BRANCHES.has(entry) || /[*?+[$]/.test(entry);
+
+/** The patterns times files one call compares: 40 patterns over 50,000 files. */
+const MAX_COMPARISONS = 2_000_000;
 
 const sameEntries = (a: readonly string[] | undefined, b: readonly string[]) =>
   a !== undefined && a.length === b.length && a.every((entry, index) => entry === b[index]);
@@ -186,9 +217,12 @@ const sameEntries = (a: readonly string[] | undefined, b: readonly string[]) =>
 /**
  * Whether a `paths` filter lets some file of the repository through: the last pattern that matches a file decides, as on
  * GitHub. A pattern with `?`, `+`, a bracket or a `**` that is no whole segment (`**.ts` crosses folders there), which
- * GitHub reads in its own way, counts as matching.
+ * GitHub reads in its own way, counts as matching, and so does a filter past `budget`, the patterns times files that one
+ * call compares.
  */
-function matchesSomeFile(entries: readonly string[], repoFiles: readonly string[]): boolean {
+function matchesSomeFile(entries: readonly string[], repoFiles: readonly string[], budget: { left: number }): boolean {
+  budget.left -= entries.length * repoFiles.length;
+  if (budget.left < 0) return true;
   if (entries.some((entry) => /[?+[\]]|[^/!]\*\*|\*\*[^/]/.test(entry))) return true;
   const patterns = entries.map((entry) =>
     entry.startsWith("!") ? { out: true, test: compileGlob(entry.slice(1)) } : { out: false, test: compileGlob(entry) },
@@ -209,6 +243,7 @@ function filterChange(
   basePaths: WorkflowFilters,
   headPaths: WorkflowFilters,
   repoFiles: readonly string[],
+  budget: { left: number },
 ): { line: number; detail: string } | null {
   const head = readWorkflowEventFilters(headText);
   const base = readWorkflowEventFilters(baseText);
@@ -230,7 +265,7 @@ function filterChange(
       const was = basePaths[trigger].filter((filter) => filter.kind === "paths");
       for (const filter of headPaths[trigger]) {
         if (filter.kind !== "paths" || was.some((old) => sameEntries(old.entries, filter.entries))) continue;
-        if (!matchesSomeFile(filter.entries, repoFiles)) return { line: filter.keyLine, detail: NO_FILE };
+        if (!matchesSomeFile(filter.entries, repoFiles, budget)) return { line: filter.keyLine, detail: NO_FILE };
       }
     }
   }

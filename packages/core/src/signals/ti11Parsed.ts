@@ -27,7 +27,7 @@ import { blockNumbers } from "./ti11InPlace.js";
 import { heldKey, testKeysOfWhole, unheldKey } from "./ti11Keys.js";
 import { liveLines } from "./ti11LiveLines.js";
 import { isNewJob, isNewStep } from "./ti11NewNodes.js";
-import { type KeptRun, settingChanges } from "./ti11RunSettings.js";
+import { type KeptRun, type StepRun, settingChanges } from "./ti11RunSettings.js";
 import type { InPlaceContext } from "./ti11SameRun.js";
 import { isPoetryToUvPytest, sameTestRun } from "./ti11SameRun.js";
 import { settingsComparer, type WorkflowCopy } from "./ti11Settings.js";
@@ -449,16 +449,8 @@ export function judgeParsed(
   let removedStep: number | null = null;
   let changedCommand: number | null = null;
   let narrowedCommand: number | null = null;
-  /** Where each test command that still runs in this file ran and runs now, a step and the one that took it over. */
-  const kepts = new Map<WorkflowStep, Map<WorkflowStep, KeptRun>>();
-  const follow = (baseStep: WorkflowStep, baseJob: WorkflowJob, headStep: WorkflowStep, headJob: WorkflowJob) => {
-    let of = kepts.get(baseStep);
-    if (of === undefined) {
-      of = new Map();
-      kepts.set(baseStep, of);
-    }
-    if (!of.has(headStep)) of.set(headStep, { baseStep, baseJob, headStep, headJob });
-  };
+  /** Where each test command that still runs in this file ran, and the step that runs it or took it over. */
+  const kepts: KeptRun[] = [];
   if (base !== null) {
     for (const job of base.jobs.values()) {
       const jobHead = headJobOf(job);
@@ -471,13 +463,15 @@ export function judgeParsed(
           for (const key of entry.keys) {
             if (had?.has(key)) {
               if (partner !== undefined && jobHead !== undefined && unheldKey(key) === null) {
-                follow(step, job, partner, jobHead);
+                kepts.push({ key, baseStep: step, baseJob: job, headStep: partner, headJob: jobHead });
               }
               continue;
             }
             const by = madeUp?.get(key);
             if (by !== undefined) {
-              if (unheldKey(key) === null) follow(step, job, by.step, by.job);
+              if (unheldKey(key) === null) {
+                kepts.push({ key, baseStep: step, baseJob: job, headStep: by.step, headJob: by.job });
+              }
               continue;
             }
             // Words in a heredoc are kept by the same words in another one, or by a command that runs them.
@@ -489,8 +483,9 @@ export function judgeParsed(
         }
         if (lostLine === null) continue;
         if (partner === undefined || jobHead === undefined) removedStep = lowest(removedStep, lostLine);
-        else if (respelledSameRun(step, partner, jobHead)) follow(step, job, partner, jobHead);
-        else changedCommand = lowest(changedCommand, lostLine);
+        else if (respelledSameRun(step, partner, jobHead)) {
+          kepts.push({ key: null, baseStep: step, baseJob: job, headStep: partner, headJob: jobHead });
+        } else changedCommand = lowest(changedCommand, lostLine);
       }
     }
   }
@@ -559,13 +554,26 @@ export function judgeParsed(
     }
     // A test command that still runs is followed to the step and job that run it now, whatever their ids and names: what
     // those have and the ones that ran it before had not is gained (two job ids or two step names swapped, CORE-1607).
-    const runs = [...kepts.values()].flatMap((of) => [...of.values()]);
-    for (const { baseStep, baseJob, headStep, headJob } of runs) {
-      add(gainsOf(headJob.keys, baseJob.keys));
-      add(gainsOf(headStep.keys, baseStep.keys));
-    }
     if (workflow.copies !== null) {
-      const changes = settingChanges(workflow.copies.base, workflow.copies.head, runs);
+      const headRuns = new Map<string, StepRun[]>();
+      for (const job of head.jobs.values()) {
+        for (const step of job.steps) {
+          for (const key of keyed(step).all) {
+            if (unheldKey(key) !== null) continue;
+            const list = headRuns.get(key);
+            if (list === undefined) headRuns.set(key, [{ step, job }]);
+            else list.push({ step, job });
+          }
+        }
+      }
+      const changes = settingChanges(workflow.copies.base, workflow.copies.head, kepts, headRuns);
+      const jobPairs = new Set<string>();
+      for (const { baseStep, baseJob, headStep, headJob } of changes.runs) {
+        const jobs = `${baseJob.id}\n${headJob.id}`;
+        if (!jobPairs.has(jobs)) add(gainsOf(headJob.keys, baseJob.keys));
+        jobPairs.add(jobs);
+        add(gainsOf(headStep.keys, baseStep.keys));
+      }
       if (changes.run !== null) emit(mode, changes.run, SENTENCES.settings);
       if (changes.place !== null) emit("warn", changes.place, SENTENCES.place);
       // One finding for a condition: the sentence of a disabling one says more.

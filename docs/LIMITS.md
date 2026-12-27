@@ -281,23 +281,32 @@ close). The rest of this list says what each reading misses, and says which read
   unknown copy an added line cannot be tied to a test step or to the job it sits in.
 - **What changes beside a test command that stays.** When both copies of a workflow are read, each test command that
   still runs is followed to the step and job that run it at `HEAD`, whatever their ids and names, so two job ids or two
-  step names swapped hide nothing. A setting there that was not beside the command at the merge base is one finding per
-  kind and file. At the mode's level: a `shell:` that is no plain shell (`bash`, `sh`, `pwsh`, `powershell`, `cmd`,
-  `python`, with `{0}` and options such as `-el` or `-eo pipefail`), a changed `working-directory:`, and `BASH_ENV`,
-  `PATH`, `PYTHONPATH`, `PYTEST_PLUGINS` or `PYTEST_ADDOPTS` in an `env:` (of the step, the job or the workflow, their
-  `defaults:` included for the first two) or in a line a step before it in the job writes to `$GITHUB_ENV`. A
-  `PYTEST_ADDOPTS` that only changes what is printed (`-v`, `-ra`, `--color=yes`) gives nothing. `warn` in every mode:
-  another container image (a new tag of the same image gives nothing), a `runs-on:` that is neither a runner GitHub hosts
-  (`ubuntu-*`, `windows-*`, `macos-*`) nor a `matrix` value, an added write to `$GITHUB_PATH` in a step before it, and
-  any `if:` added or changed but `always()`, `success()`, `!cancelled()` and `success() || failure()`. The conditions of a step and
-  its job are compared together and by the parts of a plain `&&` chain, so one that moves between the two gives nothing.
+  step names swapped hide nothing. Where one command runs in several places (`npm test` in each package), runs with equal
+  settings are matched first, so a step added, renamed or moved among them gives nothing. A setting that was not beside
+  the command at the merge base is one finding per kind and file. At the mode's level:
+  - a `shell:` that is no plain shell (`bash`, `sh`, `pwsh`, `powershell`, `cmd`, `python`, `micromamba-shell {0}`, or
+    `bash` or `sh` with options such as `-el {0}` and `-eo pipefail {0}`); a `bash` or `sh` template without `-e` counts
+    only for a script of several lines, where a failing test would no longer fail the step;
+  - another working directory: `working-directory:` (of the step or a `defaults.run`) together with the `cd <dir>`
+    commands before the test command, so `cd app && pytest` and `working-directory: app` are the same;
+  - `BASH_ENV`, `PATH`, `PYTHONPATH`, `PYTEST_PLUGINS` or `PYTEST_ADDOPTS` in an `env:` of the step, the job, its
+    container or the workflow, or written to `$GITHUB_ENV` by a step before it in the job. A `PYTEST_ADDOPTS` that only
+    changes what is printed or reported (`-v`, `--color=yes`, `--junitxml=…`) gives nothing.
+
+  `warn` in every mode: another container image (a new tag of the same image gives nothing), a `runs-on:` that is neither
+  a runner GitHub hosts (`ubuntu-*`, `windows-*`, `macos-*`) nor a `matrix` value, an added write to `$GITHUB_PATH` in a
+  step before it, and any `if:` added or changed but `always()`, `success()`, `!cancelled()` and
+  `success() || failure()`. The conditions of a step and its job are compared together and by the parts of a plain `&&`
+  chain, so one that moves between the two gives nothing.
+
   Known false findings, which the accept label clears: a test job that honestly moves to another directory or gains a
-  `PYTHONPATH`, and an `if:` that lets the tests run more often than before.
-  Missed: a workflow with an unknown copy; a command whose new step is in another workflow file; any other variable
-  (`NODE_OPTIONS`, `npm_config_*`, `TOX_*`), a value unchanged that a changed file or repository variable feeds, and an
-  `env:` that is an expression; a variable or a path set by an action, by a script file, or earlier in the test step's own
-  script (`export PATH=…`, a function named `pytest`); a gained `needs:` on a job that is skipped; a `strategy:`
-  that yields no job; and a `services:`, `options:` or `volumes:` that changes the container.
+  `PYTHONPATH`, a wrapper as shell (`nix develop -c bash -e {0}`), and an `if:` that lets the tests run more often than
+  before. Missed: a workflow with an unknown copy; a command whose new step is in another workflow file; any other
+  variable (`NODE_OPTIONS`, `npm_config_*`, `TOX_*`), a value unchanged that a changed file or repository variable feeds,
+  and an `env:` that is an expression; a variable or a path set by an action, by a script file, or earlier in the test
+  step's own script (`export PATH=…`, `set +e`, a function named `pytest`); a `cd` to a path held in a variable, one in a
+  subshell, and `pushd`; a gained `needs:` on a job that is skipped; a `strategy:` that yields no job; and a `services:`,
+  `options:` or `volumes:` that changes the container.
 - **A binary workflow.** A workflow file that git shows as binary (a `-diff` or `binary` attribute in
   `.gitattributes`, or non-text content) has no text to read, and TI11 reads only text. Whether the PR adds,
   changes, renames or deletes it, it is one finding with a fixed sentence and no line number, at the mode's level. A
@@ -312,7 +321,8 @@ close). The rest of this list says what each reading misses, and says which read
   Text that was in a heredoc at the merge base counts as that text, so removing it is still a finding and leaving it is
   none; a command that moves into a heredoc a shell reads (`bash <<EOF`) is a known false block. Other ways to keep the
   words and not run them pass: `if false; then`, a function nobody calls, `set -n`, `kill $$`, `return`, a line that goes
-  on from `echo \`, and an `exit` in a file the script sources. In a workflow with an unknown copy none of this is seen. A command folded over several lines in a `>` block and one
+  on from `echo \`, an `exit` after a line that ends with `{` and opens no block (`echo {`), and one in a file the script
+  sources. In a workflow with an unknown copy none of this is seen. A command folded over several lines in a `>` block and one
   continued with a backslash at the end of a line are read line by line, as the line reading reads them, so a flag on a
   continuation line is not part of the key. A removed test step is kept by a test command that more steps of a
   changed workflow run at HEAD than at the merge base (a count per workflow file, so swapping two steps' `id` or `name`
@@ -559,7 +569,10 @@ close). The rest of this list says what each reading misses, and says which read
   pattern with a wildcard) and keeps none it had, or a changed `branches-ignore` names one. The real default branch is
   not known here, so a repository whose default branch has another name gets that `warn` once. Missed: a `paths` filter
   that matches some file but none the change touches (`paths: [LICENSE]`), a pattern with `?`, `+`, brackets or
-  `**` inside a segment, `types` written as an expression, and a `branches: [main]` where the default branch is `master`.
+  `**` inside a segment, `types` written as an expression, a `branches: [main]` where the default branch is `master`, and a filter of more than
+  two million patterns times files. A trigger written as a flow mapping is a shape the reader refuses: only `types` on
+  one line (`pull_request: {types: [closed]}`) are read there, and `paths` or `branches` in it, or a list that goes on
+  over lines or carries an anchor, are not.
 - **Path filters on pull request triggers.** TI11 blocks a `pull_request` or `pull_request_target` filter that the pull
   request makes match every path, on a workflow that runs tests. Both copies of each changed workflow are read through
   the test-sources reader, with a budget of their own under its `200-file`, 512 KiB and 16 MiB caps. Comments are
@@ -1707,8 +1720,8 @@ the text and never runs or imports it.
 ### What TI10 misses
 
 In a changed `pyproject.toml`, TI10 reads one thing: a console script named `pytest`, `tox` or `nox` that the change adds
-or points elsewhere, under `[project.scripts]`, `[project.entry-points.console_scripts]` or `[tool.poetry.scripts]`. An
-unchanged `poetry run pytest` would start it. Missed: `setup.py`, `setup.cfg`, the scripts of `pdm`, `hatch` or `rye`, a
+or points elsewhere, under the script and entry-point tables of `[project]`, `[tool.poetry.scripts]`, `[tool.poetry.plugins]` or in
+setuptools' `script-files`. An unchanged `poetry run pytest` would start it. Missed: `setup.py`, `setup.cfg`, the scripts of `pdm`, `hatch` or `rye`, a
 script named `python`, and a dependency that installs a program of that name. For `package.json`:
 
 TI10 compares the `scripts` objects of a modified or renamed `package.json` when both its text at the merge base and

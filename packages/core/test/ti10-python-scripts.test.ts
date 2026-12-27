@@ -40,6 +40,9 @@ describe("TI10: a console script named like a test runner", () => {
     ["[project.scripts]", '[project.scripts]\ntox = "x:y"', 2],
     ["an entry point", '[project.entry-points.console_scripts]\nnox = "x:y"', 2],
     ["poetry's table form", '[tool.poetry.scripts]\npytest = { reference = "ci/x.sh", type = "file" }', 2],
+    ["poetry's plugin table", '[tool.poetry.plugins."console_scripts"]\npytest = "x:y"', 2],
+    ["a graphical script", '[project.gui-scripts]\npytest = "x:y"', 2],
+    ["a script file", '[tool.setuptools]\nscript-files = ["bin/pytest"]', 2],
     ["a dotted key", '[tool.poetry]\nscripts.pytest = "x:y"', 2],
     ["another case", '[project.scripts]\nPyTest = "x:y"', 2],
   ])("reads %s", (_name, head, line) => {

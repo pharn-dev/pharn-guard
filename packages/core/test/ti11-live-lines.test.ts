@@ -37,6 +37,11 @@ describe("liveLines", () => {
     ["exit after a function", "f() {\n  exit 1\n}\nexit 0\npytest", "++++-"],
     ["exit after a case", "case x in\n  a) b;;\nesac\nexit 0\npytest", "++++-"],
     ["exec of a program", "exec true\npytest", "+-"],
+    ["exec of a quoted program", 'exec "true"\npytest', "+-"],
+    ["exit in a plain group", "{ exit 0; }\npytest", "+-"],
+    ["exit after two nested subshells", "((a) b)\nexit 0\npytest", "++-"],
+    ["exit after a closed test", "[[ a =~ (b) ]]\nexit 0\npytest", "++-"],
+    ["exit after an echo of brackets", "echo [[\nexit 0\npytest", "++-"],
   ])("ends the script at %s", (_name, script, expected) => {
     expect(marks(script)).toBe(expected);
   });
@@ -61,6 +66,21 @@ describe("liveLines", () => {
     ["after an array", "a=(b c) exit\npytest", "++"],
     ["as exec of a descriptor", "exec 3>&1\npytest", "++"],
     ["with a redirect to a descriptor", "a 2>&1\npytest", "++"],
+    [
+      "in an if over a pattern with parentheses",
+      'if [[ "$REF" =~ ^refs/(heads|tags)/v1 ]]; then\n  exit 0\nfi\npytest',
+      "++++",
+    ],
+    ["in an if over a pattern that names a block word", "if [[ $a =~ (done|fi) ]]; then\nexit 0\nfi\npytest", "++++"],
+    ["in an if over a subshell", "if (cd docs && git diff --quiet); then\n  exit 1\nfi\npytest", "++++"],
+    ["in an if over an extended pattern", 'if [[ "$X" == @(a|b) ]]; then\nexit 0\nfi\npytest', "++++"],
+    ["in an if over grouped tests", "if [[ ( $A || $B ) && $C ]]; then\nexit 0\nfi\npytest", "++++"],
+    ["in a while over a pattern", 'while [[ ! "$s" =~ ^(ok|done)$ ]]; do\nexit 1\ndone\npytest', "++++"],
+    ["in a function on one line", "f() { exit 1; }\npytest", "++"],
+    ["in a function keyword", "function f {\n  exit 1\n}\npytest", "++++"],
+    ["in a PowerShell try", "try {\n  a\n} catch {\n  exit 1\n}\nnpm test", "++++++"],
+    ["in a PowerShell if", 'if ($a -ne "b") {\n  exit 1\n}\nnpm test', "++++"],
+    ["in a PowerShell loop", "$a | ForEach-Object {\n  exit 1\n}\nnpm test", "++++"],
   ])("does not end the script at an exit %s", (_name, script, expected) => {
     expect(marks(script)).toBe(expected);
   });

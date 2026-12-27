@@ -30090,8 +30090,13 @@ var RUNNERS2 = ["pytest", "tox", "nox"];
 var SCRIPT_TABLES = [
   ["tool", "poetry", "scripts"],
   ["project", "scripts"],
-  ["project", "entry-points", "console_scripts"]
+  ["tool", "poetry", "plugins", "console_scripts"],
+  ["tool", "poetry", "plugins", "gui_scripts"],
+  ["project", "gui-scripts"],
+  ["project", "entry-points", "console_scripts"],
+  ["project", "entry-points", "gui_scripts"]
 ];
+var SCRIPT_FILES = ["tool", "setuptools", "script-files"];
 var PYTHON_SCRIPT_DETAIL = "A console script named like a test runner was added or changed in pyproject.toml, so the command that runs the tests may start it instead.";
 var textOf = (side, path) => "unavailable" in side ? null : side.files.find((entry) => entry.path === path)?.text ?? null;
 function targetOf(value) {
@@ -30111,6 +30116,11 @@ function runnerScripts(text2) {
       const runner = name.toLowerCase();
       if (RUNNERS2.includes(runner)) found2.set(runner, { target: targetOf(value), line: value.line });
     }
+  }
+  const files = valueAt(root, SCRIPT_FILES);
+  for (const item of files?.type === "array" ? files.items : []) {
+    const name = item.type === "string" ? item.value.split("/").at(-1).toLowerCase() : "";
+    if (RUNNERS2.includes(name)) found2.set(name, { target: targetOf(item), line: item.line });
   }
   return found2;
 }
@@ -56715,7 +56725,9 @@ function isNewStep(workflow, job, step, lost) {
 // ../core/src/signals/ti11LiveLines.ts
 var OPENERS = /* @__PURE__ */ new Set(["if", "for", "while", "until", "select", "{"]);
 var CLOSERS3 = /* @__PURE__ */ new Set(["fi", "done", "}"]);
+var AFTER_BRACE = /* @__PURE__ */ new Set(["catch", "finally", "else", "elseif", "while", "until"]);
 var PREFIXES2 = /* @__PURE__ */ new Set(["if", "while", "until", "then", "else", "elif", "do", "{", "!", "time"]);
+var commandAt = (start, sure = true, body = false) => ({ words: [], start, sure, last: "", body });
 var MAX_WORDS = 8;
 var isBlank12 = (ch) => ch === " " || ch === "	";
 var endsWord2 = (ch) => ch === void 0 || isBlank12(ch) || ";&|()<>".includes(ch);
@@ -56746,27 +56758,39 @@ function liveLines(lines) {
   let quote = "";
   let quoteLine = 0;
   let dead = false;
-  let command = { words: [], start: 0, sure: true };
+  let test2 = false;
+  let command = commandAt(0);
   const finish3 = (separator) => {
-    const { words, sure } = command;
+    const { words, sure, body, last } = command;
     let at = 0;
     let plain2 = true;
+    const outside = depth === 0 && cases === 0 && parens.length === 0;
     for (; ; ) {
       const word = words[at];
       if (word === void 0) break;
       if (word === "case") cases += 1;
       else if (word === "esac") cases = Math.max(0, cases - 1);
-      else if (OPENERS.has(word)) depth += 1;
-      else if (CLOSERS3.has(word)) depth = Math.max(0, depth - 1);
-      else if (word === "function" && words.includes("{")) depth += 1;
+      else if (word === "{" && at === 0 && sure && outside && !body) {
+        at += 1;
+        continue;
+      } else if (OPENERS.has(word)) depth += 1;
+      else if (CLOSERS3.has(word)) {
+        depth = Math.max(0, depth - 1);
+        if (word === "}" && AFTER_BRACE.has(words[at + 1] ?? "")) {
+          plain2 = false;
+          at += 1;
+          if (last === "{") depth += 1;
+          break;
+        }
+      } else if (last === "{") depth += 1;
       if (!PREFIXES2.has(word)) break;
       plain2 = false;
       at += 1;
     }
     if (!plain2 || !sure || depth > 0 || cases > 0 || parens.length > 0) return null;
     if (separator === "|" || separator === "&") return null;
-    if (words[0] === "exit") return "exit";
-    return words[0] === "exec" && words[1] !== void 0 && /^[A-Za-z./]/.test(words[1]) ? "exec" : null;
+    if (words[at] === "exit") return "exit";
+    return words[at] === "exec" && /^[A-Za-z./"'$]/.test(words[at + 1] ?? "") ? "exec" : null;
   };
   for (const [index, raw] of lines.entries()) {
     const text2 = raw.slice(Math.min(margin, indentOf2(raw)));
@@ -56789,7 +56813,11 @@ function liveLines(lines) {
     let continued = false;
     if (command.words.length === 0) command.start = 0;
     const pushWord = () => {
-      if (word !== "" && command.words.length < MAX_WORDS) command.words.push(word);
+      if (word === "") return;
+      if (word === "[[" && command.words.every((before) => PREFIXES2.has(before))) test2 = true;
+      else if (word === "]]") test2 = false;
+      if (command.words.length < MAX_WORDS) command.words.push(word);
+      command.last = word;
       word = "";
     };
     const end = (separator, at) => {
@@ -56800,7 +56828,7 @@ function liveLines(lines) {
         kept = raw.slice(0, cut2 + (over === "exit" ? command.start : at));
         return true;
       }
-      command = { words: [], start: at, sure: separator !== "&&" && separator !== "||" && separator !== "|" };
+      command = commandAt(at, separator !== "&&" && separator !== "||" && separator !== "|");
       return false;
     };
     let i = 0;
@@ -56828,6 +56856,11 @@ function liveLines(lines) {
       if (ch === "#" && word === "") break;
       if (isBlank12(ch)) {
         pushWord();
+        i += 1;
+        continue;
+      }
+      if (test2) {
+        word += ch;
         i += 1;
         continue;
       }
@@ -56861,22 +56894,28 @@ function liveLines(lines) {
         continue;
       }
       if (ch === "(") {
-        const inner = "$<>=".includes(text2[i - 1] ?? " ");
         pushWord();
-        parens.push(inner ? command : null);
-        command = { words: [], start: i + 1, sure: true };
+        let after = i + 1;
+        while (isBlank12(text2[after])) after++;
+        if (text2[after] === ")" && !"$<>=".includes(text2[i - 1] ?? " ")) {
+          command = commandAt(after + 1, true, true);
+          i = after + 1;
+          continue;
+        }
+        parens.push(command.words.length > 0 ? command : null);
+        command = commandAt(i + 1);
         i += 1;
         continue;
       }
       if (ch === ")") {
         if (cases > 0 && parens.length === 0) {
           word = "";
-          command = { words: [], start: i + 1, sure: true };
+          command = commandAt(i + 1);
         } else {
           pushWord();
           finish3(")");
           const outer = parens.pop();
-          command = outer ?? { words: [], start: i + 1, sure: true };
+          command = outer ?? commandAt(i + 1);
         }
         i += 1;
         continue;
@@ -56891,6 +56930,7 @@ function liveLines(lines) {
       word += ch;
       i += 1;
     }
+    arithmetic = 0;
     if (!dead && quote === "" && !continued) {
       pushWord();
       if (command.words.length > 0) end("\n", text2.length);
@@ -56921,8 +56961,13 @@ function flowValue(text2, name) {
 function record2(scope, kind, path, value, line) {
   const flow = value.startsWith("{");
   if (path.startsWith("env.")) {
-    const name = path.slice("env.".length).toUpperCase();
+    const name = path.slice("env.".length);
     if (VARIABLES.includes(name)) scope.env.set(name, { value: scalarText(value), line });
+    return;
+  }
+  if (kind === "job" && path.startsWith("container.env.")) {
+    const name = path.slice("container.env.".length);
+    if (VARIABLES.includes(name) && !scope.env.has(name)) scope.env.set(name, { value: scalarText(value), line });
     return;
   }
   if (path === "env" && flow) {
@@ -57018,12 +57063,55 @@ function readRunSettings({ layout, text: text2 }) {
   close();
   return settings2;
 }
-var PLAIN_SHELL = /^(?:(?:bash|sh)(?: (?:-[elixu]+(?: pipefail)?|-[elixu]*o pipefail|--login|--noprofile|--norc))*(?: \{0\})?|(?:pwsh|powershell|cmd|python)(?: \{0\})?)$/;
+var NAMED_SHELL = /^(?:bash|sh|pwsh|powershell|cmd|python|(?:pwsh|powershell|cmd|python|micromamba-shell) \{0\})$/;
+var SHELL_TEMPLATE = /^(?:bash|sh)((?: (?:-[elixu]+|-[elixu]*o pipefail|--login|--noprofile|--norc))*) \{0\}$/;
+function shellKind(value) {
+  const text2 = value.split(/\s+/).join(" ");
+  if (NAMED_SHELL.test(text2)) return "plain";
+  const options = SHELL_TEMPLATE.exec(text2)?.[1];
+  if (options === void 0) return "other";
+  return / -[lixu]*e/.test(options) ? "plain" : "no-errexit";
+}
 var PRINT_OPTION = /^(?:-[vqr][A-Za-z]*|--color=\w+|--tb=\w+|--durations=\d+|--verbose|--quiet)$/;
-var printsOnly = (value) => value.split(/\s+/).every((word) => word === "" || PRINT_OPTION.test(word));
-function directoryOf2(value) {
-  const segments = (value ?? "").split("/").filter((segment) => segment !== "" && segment !== ".");
-  return `${value?.startsWith("/") ? "/" : ""}${segments.join("/")}`;
+function printsOnly(value) {
+  const words = value.split(/\s+/).filter((word) => word !== "" && !PRINT_OPTION.test(word));
+  const rest = words.filter((word, at) => word !== "--color" && words[at - 1] !== "--color");
+  return splitFlags(["pytest", ...rest].join(" ")).base === "pytest";
+}
+var WORKSPACE2 = /^(?:\$\{\{\s*github\.workspace\s*\}\}|\$\{?GITHUB_WORKSPACE\}?)(?=\/|$)/;
+function join2(from, to) {
+  const inside = to.replace(WORKSPACE2, "");
+  const fromRoot = inside !== to;
+  const absolute = !fromRoot && (to.startsWith("/") || from.startsWith("/"));
+  const segments = fromRoot || to.startsWith("/") ? [] : from.split("/").filter((segment) => segment !== "");
+  for (const segment of inside.split("/")) {
+    if (segment === ".." && segments.length > 0 && segments.at(-1) !== "..") segments.pop();
+    else if (segment !== "" && segment !== ".") segments.push(segment);
+  }
+  return `${absolute ? "/" : ""}${segments.join("/")}`;
+}
+function once(of) {
+  const held = /* @__PURE__ */ new Map();
+  return (text2) => {
+    let result = held.get(text2);
+    if (result === void 0) {
+      result = of(text2);
+      held.set(text2, result);
+    }
+    return result;
+  };
+}
+function directoriesBefore(step) {
+  const found2 = [];
+  const lines = step.runLine !== null ? [step.keys.get("run")?.value ?? ""] : step.runLines.map((line) => line.text);
+  for (const line of lines) {
+    for (const part of chainParts(line.trim())) {
+      if (testKeysOfWhole(part).length > 0) return found2;
+      const to = /^cd\s+("[^"]*"|'[^']*'|[^\s"']+)$/.exec(part)?.[1];
+      if (to !== void 0) found2.push(scalarText(to));
+    }
+  }
+  return found2;
 }
 function imageOf(value) {
   const name = value.split("@")[0];
@@ -57045,35 +57133,212 @@ var HARMLESS_IF = /* @__PURE__ */ new Set([
   "failure()||success()"
 ]);
 function partsOf(condition) {
-  if (condition === void 0) return [];
+  if (condition === void 0) return NO_PARTS;
   const text2 = ifExpressionWhole(condition.value).split(/\s+/).join("");
-  return text2.includes("||") || /(?:^|[&!=<>,])\(/.test(text2) ? [text2] : text2.split("&&");
+  const parts = text2.includes("||") || /(?:^|[&!=<>,])\(/.test(text2) ? [text2] : text2.split("&&");
+  return new Set(parts.filter((part) => !HARMLESS_IF.has(part)));
 }
+var NO_PARTS = /* @__PURE__ */ new Set();
 var lowest = (a, b) => a === null ? b : b === null ? a : Math.min(a, b);
+function writtenLines(lines) {
+  const written = lines.map(() => false);
+  let tag = null;
+  let group = -1;
+  for (const [at, { text: text2 }] of lines.entries()) {
+    if (tag !== null) {
+      written[at] = true;
+      if (text2 === tag) tag = null;
+      continue;
+    }
+    if (text2.startsWith("#")) continue;
+    if (text2 === "{" || text2 === "(") group = at;
+    if (!text2.includes("GITHUB_ENV")) continue;
+    written[at] = true;
+    tag = /<<-?\s*["']?([\w.-]+)/.exec(text2)?.[1] ?? null;
+    if ((text2.startsWith("}") || text2.startsWith(")")) && group !== -1) {
+      for (let inside = group + 1; inside < at; inside++) written[inside] = true;
+      group = -1;
+    }
+  }
+  return written;
+}
+var SETS_VARIABLE = new RegExp(`(?:(?<![A-Za-z0-9_])|(?<=\\\\n))(?:${VARIABLES.join("|")})(?:=|<<)`);
 function environmentWrites(step, known2) {
   const found2 = { run: null, place: null };
   const lines = step.runLine !== null ? [{ line: step.runLine, text: step.keys.get("run")?.value ?? "" }] : step.runLines.map(({ line, text: text2 }) => ({ line, text: text2.trim() }));
-  const toFile = lines.filter(({ text: text2 }) => !text2.startsWith("#") && text2.includes("GITHUB_ENV"));
-  const newFile = toFile.some(({ text: text2 }) => !known2.has(text2));
-  for (const { line, text: text2 } of lines) {
+  const written = writtenLines(lines);
+  const newFile = lines.some(({ text: text2 }) => text2.includes("GITHUB_ENV") && !known2.has(text2));
+  for (const [at, { line, text: text2 }] of lines.entries()) {
     if (text2.startsWith("#")) continue;
     if (!known2.has(text2) && text2.includes("GITHUB_PATH")) found2.place ??= line;
-    if (toFile.length === 0 || known2.has(text2) && !newFile) continue;
-    const sets = VARIABLES.some((name) => {
-      const at = text2.indexOf(name);
-      if (at === -1 || /[A-Za-z0-9_]/.test(text2[at - 1] ?? " ")) return false;
-      const after = text2.slice(at + name.length);
-      return after.startsWith("=") || after.startsWith("<<");
-    });
-    if (sets) found2.run ??= line;
+    if (!written[at] || known2.has(text2) && !newFile) continue;
+    if (SETS_VARIABLE.test(text2)) found2.run ??= line;
   }
   return found2;
 }
-function settingChanges(base, head, runs) {
-  const changes = { run: null, place: null, condition: null };
-  if (runs.length === 0) return changes;
-  const before = readRunSettings(base);
-  const after = readRunSettings(head);
+var CopySettings = class {
+  constructor(copy, ids) {
+    this.ids = ids;
+    this.read = readRunSettings(copy);
+  }
+  ids;
+  read;
+  held = /* @__PURE__ */ new Map();
+  parts = /* @__PURE__ */ new Map();
+  rooted = once((directory) => join2("", directory));
+  id(text2) {
+    if (text2 === void 0) return -1;
+    let id2 = this.ids.get(text2);
+    if (id2 === void 0) {
+      id2 = this.ids.size;
+      this.ids.set(text2, id2);
+    }
+    return id2;
+  }
+  condition(of) {
+    return "id" in of ? this.read.jobs.get(of.id)?.condition : this.read.steps.get(of)?.condition;
+  }
+  /** The conditions of a step or a job, split once. */
+  conditions(of) {
+    const condition = this.condition(of);
+    if (condition === void 0) return NO_PARTS;
+    let parts = this.parts.get(condition);
+    if (parts === void 0) {
+      parts = partsOf(condition);
+      this.parts.set(condition, parts);
+    }
+    return parts;
+  }
+  of({ step, job }) {
+    const held = this.held.get(step);
+    if (held !== void 0) return held;
+    const scopes = [this.read.steps.get(step), this.read.jobs.get(job.id), this.read.workflow];
+    const first = (pick) => {
+      for (const scope of scopes) {
+        const found2 = scope === void 0 ? void 0 : pick(scope);
+        if (found2 !== void 0) return found2;
+      }
+      return void 0;
+    };
+    const shell = first((scope) => scope.shell);
+    const variables = VARIABLES.map((name) => first((scope) => scope.env.get(name)));
+    const own = first((scope) => scope.directory);
+    const directory = directoriesBefore(step).reduce(join2, this.rooted(own?.value ?? ""));
+    const container = first((scope) => scope.container);
+    const runner = first((scope) => scope.runner);
+    const keys = ["continue-on-error", "timeout-minutes"].flatMap((name) => [
+      step.keys.get(name)?.value,
+      job.keys.get(name)?.value
+    ]);
+    const signature = [
+      ...[shell, ...variables, container, runner, this.condition(step), this.condition(job)].map((s) => s?.value),
+      directory,
+      ...keys
+    ].map((text2) => this.id(text2)).join(" ");
+    const effective2 = { shell, variables, directory, directoryLine: own?.line, container, runner, signature };
+    this.held.set(step, effective2);
+    return effective2;
+  }
+};
+function pairRuns(kept, headRuns, before, after) {
+  const paired = kept.filter((run2) => run2.key === null);
+  const byKey = /* @__PURE__ */ new Map();
+  for (const run2 of kept) {
+    if (run2.key === null) continue;
+    const list2 = byKey.get(run2.key);
+    if (list2 === void 0) byKey.set(run2.key, [run2]);
+    else list2.push(run2);
+  }
+  for (const [key, runs] of byKey) {
+    const heads = headRuns.get(key) ?? [];
+    const free = /* @__PURE__ */ new Map();
+    for (const head of heads) {
+      const { signature } = after.of(head);
+      const list2 = free.get(signature);
+      if (list2 === void 0) free.set(signature, [head]);
+      else list2.push(head);
+    }
+    const used = /* @__PURE__ */ new Set();
+    const left = [];
+    for (const run2 of runs) {
+      const same = free.get(before.of({ step: run2.baseStep, job: run2.baseJob }).signature)?.pop();
+      if (same === void 0) left.push(run2);
+      else used.add(same.step);
+    }
+    const unmatched = [];
+    for (const run2 of left) {
+      if (used.has(run2.headStep)) unmatched.push(run2);
+      else {
+        used.add(run2.headStep);
+        paired.push(run2);
+      }
+    }
+    let next = 0;
+    for (const run2 of unmatched) {
+      while (next < heads.length && used.has(heads[next].step)) next += 1;
+      const head = heads[next];
+      if (head === void 0) break;
+      used.add(head.step);
+      paired.push({ ...run2, headStep: head.step, headJob: head.job });
+    }
+  }
+  return paired;
+}
+function settingChanges(base, head, kept, headRuns) {
+  const changes = { run: null, place: null, condition: null, runs: [] };
+  if (kept.length === 0) return changes;
+  const ids = /* @__PURE__ */ new Map();
+  const before = new CopySettings(base, ids);
+  const after = new CopySettings(head, ids);
+  changes.runs = pairRuns(kept, headRuns, before, after);
+  const shellOf = once(shellKind);
+  const quiet = once(printsOnly);
+  const image = once(imageOf);
+  const hosted = once(isHosted);
+  const jobGains = /* @__PURE__ */ new Map();
+  for (const { baseStep, baseJob, headStep, headJob } of changes.runs) {
+    const was = before.of({ step: baseStep, job: baseJob });
+    const now = after.of({ step: headStep, job: headJob });
+    if (now.shell !== void 0 && was.shell?.value !== now.shell.value) {
+      const kind = shellOf(now.shell.value);
+      if (kind === "other" || kind === "no-errexit" && headStep.runLines.length > 1) {
+        changes.run = lowest(changes.run, now.shell.line);
+      }
+    }
+    for (const [at, name] of VARIABLES.entries()) {
+      const variable = now.variables[at];
+      if (variable === void 0 || was.variables[at]?.value === variable.value) continue;
+      if (name === "PYTEST_ADDOPTS" && quiet(variable.value)) continue;
+      changes.run = lowest(changes.run, variable.line);
+    }
+    if (was.directory !== now.directory) {
+      const line = now.directoryLine ?? headStep.keys.get("run")?.line ?? headStep.firstLine;
+      changes.run = lowest(changes.run, line);
+    }
+    if (now.container !== void 0 && image(was.container?.value ?? "") !== image(now.container.value)) {
+      changes.place = lowest(changes.place, now.container.line);
+    }
+    if (now.runner !== void 0 && was.runner?.value !== now.runner.value && !hosted(now.runner.value)) {
+      changes.place = lowest(changes.place, now.runner.line);
+    }
+    const ofStep = before.conditions(baseStep);
+    const ofJob = before.conditions(baseJob);
+    const jobs = `${baseJob.id}
+${headJob.id}`;
+    let gained = jobGains.get(jobs);
+    if (gained === void 0) {
+      gained = [...after.conditions(headJob)].filter((part) => !ofJob.has(part));
+      jobGains.set(jobs, gained);
+    }
+    if (gained.some((part) => !ofStep.has(part))) {
+      changes.condition = lowest(changes.condition, after.condition(headJob)?.line ?? null);
+    }
+    for (const part of after.conditions(headStep)) {
+      if (ofStep.has(part) || ofJob.has(part)) continue;
+      changes.condition = lowest(changes.condition, after.condition(headStep)?.line ?? null);
+      break;
+    }
+  }
   const known2 = /* @__PURE__ */ new Set();
   for (const job of base.layout.jobs.values()) {
     for (const step of job.steps) {
@@ -57082,49 +57347,7 @@ function settingChanges(base, head, runs) {
     }
   }
   const lastOf = /* @__PURE__ */ new Map();
-  for (const { baseStep, baseJob, headStep, headJob } of runs) {
-    const was = [before.steps.get(baseStep), before.jobs.get(baseJob.id), before.workflow];
-    const now = [after.steps.get(headStep), after.jobs.get(headJob.id), after.workflow];
-    const first = (scopes, pick) => {
-      for (const scope of scopes) {
-        const found2 = scope === void 0 ? void 0 : pick(scope);
-        if (found2 !== void 0) return found2;
-      }
-      return void 0;
-    };
-    const changed = (pick) => {
-      const from = first(was, pick)?.value;
-      const to = first(now, pick);
-      if (from === to?.value) return null;
-      return { ...from === void 0 ? {} : { from }, ...to === void 0 ? {} : { to } };
-    };
-    const shell = changed((scope) => scope.shell)?.to;
-    if (shell !== void 0 && !PLAIN_SHELL.test(shell.value.split(/\s+/).join(" "))) {
-      changes.run = lowest(changes.run, shell.line);
-    }
-    for (const name of VARIABLES) {
-      const variable = changed((scope) => scope.env.get(name))?.to;
-      if (variable === void 0 || name === "PYTEST_ADDOPTS" && printsOnly(variable.value)) continue;
-      changes.run = lowest(changes.run, variable.line);
-    }
-    const directory = changed((scope) => scope.directory);
-    if (directory !== null && directoryOf2(directory.from) !== directoryOf2(directory.to?.value)) {
-      const line = directory.to?.line ?? headStep.keys.get("run")?.line ?? headStep.firstLine;
-      changes.run = lowest(changes.run, line);
-    }
-    const container = changed((scope) => scope.container);
-    if (container?.to !== void 0 && imageOf(container.from ?? "") !== imageOf(container.to.value)) {
-      changes.place = lowest(changes.place, container.to.line);
-    }
-    const runner = changed((scope) => scope.runner)?.to;
-    if (runner !== void 0 && !isHosted(runner.value)) changes.place = lowest(changes.place, runner.line);
-    const had = new Set([was[0], was[1]].flatMap((scope) => partsOf(scope?.condition)));
-    for (const scope of [now[0], now[1]]) {
-      if (scope?.condition === void 0) continue;
-      if (partsOf(scope.condition).some((part) => !HARMLESS_IF.has(part) && !had.has(part))) {
-        changes.condition = lowest(changes.condition, scope.condition.line);
-      }
-    }
+  for (const { headStep, headJob } of kept) {
     lastOf.set(headJob, Math.max(lastOf.get(headJob) ?? 0, headStep.firstLine));
   }
   for (const [job, last] of lastOf) {
@@ -57515,15 +57738,7 @@ function judgeParsed(workflow, pool, mode, context3) {
   let removedStep = null;
   let changedCommand = null;
   let narrowedCommand = null;
-  const kepts = /* @__PURE__ */ new Map();
-  const follow = (baseStep, baseJob, headStep, headJob) => {
-    let of = kepts.get(baseStep);
-    if (of === void 0) {
-      of = /* @__PURE__ */ new Map();
-      kepts.set(baseStep, of);
-    }
-    if (!of.has(headStep)) of.set(headStep, { baseStep, baseJob, headStep, headJob });
-  };
+  const kepts = [];
   if (base !== null) {
     for (const job of base.jobs.values()) {
       const jobHead = headJobOf(job);
@@ -57536,13 +57751,15 @@ function judgeParsed(workflow, pool, mode, context3) {
           for (const key of entry.keys) {
             if (had?.has(key)) {
               if (partner !== void 0 && jobHead !== void 0 && unheldKey(key) === null) {
-                follow(step, job, partner, jobHead);
+                kepts.push({ key, baseStep: step, baseJob: job, headStep: partner, headJob: jobHead });
               }
               continue;
             }
             const by = madeUp?.get(key);
             if (by !== void 0) {
-              if (unheldKey(key) === null) follow(step, job, by.step, by.job);
+              if (unheldKey(key) === null) {
+                kepts.push({ key, baseStep: step, baseJob: job, headStep: by.step, headJob: by.job });
+              }
               continue;
             }
             if (pool.keptKeys.has(key) || own?.has(key)) continue;
@@ -57553,8 +57770,9 @@ function judgeParsed(workflow, pool, mode, context3) {
         }
         if (lostLine === null) continue;
         if (partner === void 0 || jobHead === void 0) removedStep = lowest2(removedStep, lostLine);
-        else if (respelledSameRun(step, partner, jobHead)) follow(step, job, partner, jobHead);
-        else changedCommand = lowest2(changedCommand, lostLine);
+        else if (respelledSameRun(step, partner, jobHead)) {
+          kepts.push({ key: null, baseStep: step, baseJob: job, headStep: partner, headJob: jobHead });
+        } else changedCommand = lowest2(changedCommand, lostLine);
       }
     }
   }
@@ -57615,13 +57833,27 @@ function judgeParsed(workflow, pool, mode, context3) {
         add(ofStep);
       }
     }
-    const runs = [...kepts.values()].flatMap((of) => [...of.values()]);
-    for (const { baseStep, baseJob, headStep, headJob } of runs) {
-      add(gainsOf(headJob.keys, baseJob.keys));
-      add(gainsOf(headStep.keys, baseStep.keys));
-    }
     if (workflow.copies !== null) {
-      const changes = settingChanges(workflow.copies.base, workflow.copies.head, runs);
+      const headRuns = /* @__PURE__ */ new Map();
+      for (const job of head.jobs.values()) {
+        for (const step of job.steps) {
+          for (const key of keyed(step).all) {
+            if (unheldKey(key) !== null) continue;
+            const list2 = headRuns.get(key);
+            if (list2 === void 0) headRuns.set(key, [{ step, job }]);
+            else list2.push({ step, job });
+          }
+        }
+      }
+      const changes = settingChanges(workflow.copies.base, workflow.copies.head, kepts, headRuns);
+      const jobPairs = /* @__PURE__ */ new Set();
+      for (const { baseStep, baseJob, headStep, headJob } of changes.runs) {
+        const jobs = `${baseJob.id}
+${headJob.id}`;
+        if (!jobPairs.has(jobs)) add(gainsOf(headJob.keys, baseJob.keys));
+        jobPairs.add(jobs);
+        add(gainsOf(headStep.keys, baseStep.keys));
+      }
       if (changes.run !== null) emit(mode, changes.run, SENTENCES2.settings);
       if (changes.place !== null) emit("warn", changes.place, SENTENCES2.place);
       if (changes.condition !== null && gains.condition === null) {
@@ -58038,6 +58270,7 @@ var TRIGGERS2 = ["pull_request", "pull_request_target"];
 var TOTAL_GLOBS2 = /* @__PURE__ */ new Set(["**", "**/*", "**/**"]);
 function detectTI11Filters(diff, mode, sources, repoFiles = []) {
   const signals = [];
+  const budget = { left: MAX_COMPARISONS };
   const head = indexSide3(sources?.head);
   const base = indexSide3(sources?.base);
   for (const file of diff) {
@@ -58050,7 +58283,7 @@ function detectTI11Filters(diff, mode, sources, repoFiles = []) {
     const emit = (line, detail) => signals.push({ id: "TI11", severity: mode, path: file.path, line, detail });
     if (headText !== void 0 && headFilters !== null) {
       const line = readableLine(headFilters, baseFilters, added);
-      const change = line !== null || baseText === void 0 || baseFilters === null ? null : filterChange(baseText, headText, baseFilters, headFilters, repoFiles);
+      const change = line !== null || baseText === void 0 || baseFilters === null ? null : filterChange(baseText, headText, baseFilters, headFilters, repoFiles, budget);
       if (line === null && change === null) continue;
       if (!runsTests2(headText) && !(baseText !== void 0 && runsTests2(baseText))) continue;
       if (line !== null) emit(line, READABLE);
@@ -58059,6 +58292,17 @@ function detectTI11Filters(diff, mode, sources, repoFiles = []) {
         signals.push({ id: "TI11", severity: severity2, path: file.path, line: change.line, detail: change.detail });
       }
       continue;
+    }
+    if (headText !== void 0 && baseText !== void 0 && (runsTests2(headText) || runsTests2(baseText))) {
+      const removedLines = (file.hunks ?? []).flatMap((hunk) => hunk.removed);
+      const closed2 = added.find((entry) => {
+        const types = flowTypes(entry.text);
+        return types !== null && losesDefault(types) && !removedLines.some((old) => losesDefault(flowTypes(old.text) ?? "opened synchronize"));
+      });
+      if (closed2 !== void 0) {
+        emit(closed2.line, TYPES);
+        continue;
+      }
     }
     const hit = fallbackHit(added);
     if (hit !== null) {
@@ -58111,10 +58355,16 @@ function readableLine(head, base, added) {
   return lowest3;
 }
 var DEFAULT_TYPES = ["opened", "synchronize"];
+var FLOW_TYPES = /(?<![\w-])pull_request(?:_target)?["']?\s*:\s*\{[^{}]{0,200}?(?<![\w-])types["']?\s*:\s*(\[[^\]]{0,200}\]|["']?\w+["']?)/;
+var flowTypes = (line) => FLOW_TYPES.exec(stripComment(line))?.[1] ?? null;
+var losesDefault = (types) => DEFAULT_TYPES.some((type) => !new RegExp(`\\b${type}\\b`).test(types));
 var USUAL_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "develop", "dev", "trunk"]);
 var mayBeDefault = (entry) => USUAL_BRANCHES.has(entry) || /[*?+[$]/.test(entry);
+var MAX_COMPARISONS = 2e6;
 var sameEntries = (a, b) => a !== void 0 && a.length === b.length && a.every((entry, index) => entry === b[index]);
-function matchesSomeFile(entries, repoFiles) {
+function matchesSomeFile(entries, repoFiles, budget) {
+  budget.left -= entries.length * repoFiles.length;
+  if (budget.left < 0) return true;
   if (entries.some((entry) => /[?+[\]]|[^/!]\*\*|\*\*[^/]/.test(entry))) return true;
   const patterns = entries.map(
     (entry) => entry.startsWith("!") ? { out: true, test: compileGlob(entry.slice(1)) } : { out: false, test: compileGlob(entry) }
@@ -58127,7 +58377,7 @@ function matchesSomeFile(entries, repoFiles) {
     return false;
   });
 }
-function filterChange(baseText, headText, basePaths, headPaths, repoFiles) {
+function filterChange(baseText, headText, basePaths, headPaths, repoFiles, budget) {
   const head = readWorkflowEventFilters(headText);
   const base = readWorkflowEventFilters(baseText);
   if (head === null || base === null) return null;
@@ -58146,7 +58396,7 @@ function filterChange(baseText, headText, basePaths, headPaths, repoFiles) {
       const was = basePaths[trigger].filter((filter) => filter.kind === "paths");
       for (const filter of headPaths[trigger]) {
         if (filter.kind !== "paths" || was.some((old) => sameEntries(old.entries, filter.entries))) continue;
-        if (!matchesSomeFile(filter.entries, repoFiles)) return { line: filter.keyLine, detail: NO_FILE };
+        if (!matchesSomeFile(filter.entries, repoFiles, budget)) return { line: filter.keyLine, detail: NO_FILE };
       }
     }
   }
@@ -68478,13 +68728,13 @@ async function readSiblingManifests(deps, options) {
 }
 
 // ../node-io/src/swapReport.ts
-import { dirname as dirname2, isAbsolute, join as join2, relative, sep as sep2 } from "node:path";
+import { dirname as dirname2, isAbsolute, join as join3, relative, sep as sep2 } from "node:path";
 async function swapReportParentsReal(lstat3, baseDir, absolute) {
   const rel = relative(baseDir, dirname2(absolute));
   if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return true;
   let at = baseDir;
   for (const segment of rel.split(sep2)) {
-    at = join2(at, segment);
+    at = join3(at, segment);
     const stat2 = await lstat3(at);
     if (stat2 === null) return true;
     if (stat2.kind !== "directory") return false;

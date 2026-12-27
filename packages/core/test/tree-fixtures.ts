@@ -63,3 +63,23 @@ export function signalsOf(report: Report, id: string): string[] {
     .filter((signal) => signal.id === id)
     .map((signal) => `${signal.severity} ${signal.path}:${signal.line ?? "-"} ${signal.detail}`);
 }
+
+/** A tree fixture of one modified file, its whole text in one hunk, beside files that do not change. */
+export function modifiedFile(
+  path: string,
+  before: string,
+  after: string,
+  unchanged: readonly TestSourceFile[] = [],
+): TreeFixture {
+  const [removed, added] = [before.split("\n"), after.split("\n")];
+  const diff = [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    `@@ -1,${removed.length} +1,${added.length} @@`,
+    ...removed.map((line) => `-${line}`),
+    ...added.map((line) => `+${line}`),
+    "",
+  ].join("\n");
+  return { diff, base: [{ path, text: before }, ...unchanged], head: [{ path, text: after }, ...unchanged] };
+}

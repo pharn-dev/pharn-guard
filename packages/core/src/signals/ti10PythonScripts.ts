@@ -14,8 +14,15 @@ const RUNNERS: readonly string[] = ["pytest", "tox", "nox"];
 const SCRIPT_TABLES: readonly (readonly string[])[] = [
   ["tool", "poetry", "scripts"],
   ["project", "scripts"],
+  ["tool", "poetry", "plugins", "console_scripts"],
+  ["tool", "poetry", "plugins", "gui_scripts"],
+  ["project", "gui-scripts"],
   ["project", "entry-points", "console_scripts"],
+  ["project", "entry-points", "gui_scripts"],
 ];
+
+/** The list of files setuptools installs as programs, each under its own name. */
+const SCRIPT_FILES: readonly string[] = ["tool", "setuptools", "script-files"];
 
 export const PYTHON_SCRIPT_DETAIL =
   "A console script named like a test runner was added or changed in pyproject.toml, so the command that runs the tests may start it instead.";
@@ -47,6 +54,11 @@ function runnerScripts(text: string): Map<string, { target: string; line: number
       const runner = name.toLowerCase();
       if (RUNNERS.includes(runner)) found.set(runner, { target: targetOf(value), line: value.line });
     }
+  }
+  const files = valueAt(root, SCRIPT_FILES);
+  for (const item of files?.type === "array" ? files.items : []) {
+    const name = item.type === "string" ? (item.value.split("/").at(-1) as string).toLowerCase() : "";
+    if (RUNNERS.includes(name)) found.set(name, { target: targetOf(item), line: item.line });
   }
   return found;
 }
