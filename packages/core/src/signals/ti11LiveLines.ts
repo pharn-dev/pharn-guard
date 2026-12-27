@@ -40,6 +40,13 @@ const MAX_WORDS = 8;
 const isBlank = (ch: string | undefined): boolean => ch === " " || ch === "\t";
 const endsWord = (ch: string | undefined): boolean => ch === undefined || isBlank(ch) || ";&|()<>".includes(ch);
 
+/** Whether a word ends with a `$` that is not the second one of `$$` (the shell's own process id). */
+function endsWithDollar(word: string): boolean {
+  let from = word.length;
+  while (from > 0 && word[from - 1] === "$") from--;
+  return (word.length - from) % 2 === 1;
+}
+
 /** The end marker a heredoc operator names from `at` on (quotes and backslashes gone), and where it ends. */
 function heredocTag(text: string, at: number): { tag: string; end: number } {
   let i = at;
@@ -58,19 +65,57 @@ function heredocTag(text: string, at: number): { tag: string; end: number } {
   return { tag, end: i };
 }
 
-/** The words of a line that open and close blocks, whatever stands around them: rough on purpose, see `closersAfter`. */
-const BLOCK_WORDS = /[\s;&|]+/;
-const OPENING: ReadonlySet<string> = new Set(["if", "for", "while", "until", "select", "case", "(", "{"]);
-const CLOSING: ReadonlySet<string> = new Set(["fi", "done", "esac"]);
+/** The words of a line and the separators between its commands. */
+const WORDS = /[;&|]+|[^\s;&|]+/g;
+
+/** What closes a block, by the word that opens it. */
+export type BlockKind = "}" | ")" | "fi" | "done" | "esac";
+const OPENING: ReadonlyMap<string, BlockKind> = new Map([
+  ["if", "fi"],
+  ["for", "done"],
+  ["while", "done"],
+  ["until", "done"],
+  ["select", "done"],
+  ["case", "esac"],
+] as const);
+const CLOSING: ReadonlySet<string> = new Set<BlockKind>(["fi", "done", "esac"]);
+
+/** A word of a line that opens or closes a block, and where it stands. */
+export interface BlockMove {
+  kind: BlockKind;
+  opens: boolean;
+  at: number;
+}
+
+/**
+ * The words of a line that open and close blocks: rough on purpose, see `closersAfter`. A bracket counts wherever it
+ * stands. A block word counts only where a command starts, so the `done` of `echo done` closes nothing: at the start of
+ * the line, after a separator, after a word such as `then`, and after a bracket or another closer (`{ a; } fi`).
+ */
+export function blockMoves(text: string): BlockMove[] {
+  const moves: BlockMove[] = [];
+  let starts = true;
+  for (const { 0: word, index: at } of text.matchAll(WORDS)) {
+    if (word.startsWith("#")) break;
+    const opened = starts ? OPENING.get(word) : undefined;
+    const closes: boolean = starts && CLOSING.has(word);
+    if (opened !== undefined) moves.push({ kind: opened, opens: true, at });
+    else if (closes) moves.push({ kind: word as BlockKind, opens: false, at });
+    else if (word === "(") moves.push({ kind: ")", opens: true, at });
+    else if (word.endsWith("{")) moves.push({ kind: "}", opens: true, at });
+    else if (word.startsWith("}")) moves.push({ kind: "}", opens: false, at });
+    else if (word.startsWith(")")) moves.push({ kind: ")", opens: false, at });
+    starts = closes || (starts && PREFIXES.has(word)) || /^[;&|]|^[)}]|[({)]$/.test(word);
+  }
+  return moves;
+}
 
 /** The closers minus the openers of a text, and the most that difference reaches on the way. */
 function blockWords(text: string): { net: number; peak: number } {
   let net = 0;
   let peak = 0;
-  for (const word of text.split(BLOCK_WORDS)) {
-    if (word.startsWith("#")) break;
-    if (OPENING.has(word) || word.endsWith("{")) net -= 1;
-    else if (CLOSING.has(word) || word.startsWith("}") || word.startsWith(")")) net += 1;
+  for (const { opens } of blockMoves(text)) {
+    net += opens ? -1 : 1;
     peak = Math.max(peak, net);
   }
   return { net, peak };
@@ -111,6 +156,8 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
   let cases = 0;
   let arithmetic = 0;
   let quote = "";
+  /** The open string is `$'…'`, where a backslash escapes the next character, a quote too. */
+  let ansi = false;
   let quoteLine = 0;
   let dead = false;
   let after: number[] | undefined;
@@ -210,7 +257,7 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
     while (i < text.length) {
       const ch = text[i] as string;
       if (quote !== "") {
-        if (ch === "\\" && quote === '"') i += 1;
+        if (ch === "\\" && (quote === '"' || ansi)) i += 1;
         else if (ch === quote) quote = "";
         i += 1;
         continue;
@@ -223,6 +270,7 @@ export function liveLines(lines: readonly string[]): (LiveLine | null)[] {
       }
       if (ch === "'" || ch === '"') {
         quote = ch;
+        ansi = ch === "'" && endsWithDollar(word);
         quoteLine = index;
         word += ch;
         i += 1;

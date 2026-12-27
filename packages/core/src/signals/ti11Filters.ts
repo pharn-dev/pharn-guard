@@ -253,7 +253,36 @@ function matchesSomeFile(entries: readonly string[], repoFiles: readonly string[
   });
 }
 
-/** The first way a filter of a pull request trigger both copies carry now keeps the workflow from running, or null. */
+/** Whether the entries of a `branches` or `branches-ignore` filter leave out every usual default branch. */
+const hidesDefault = (kind: "branches" | "branches-ignore", entries: readonly string[]): boolean =>
+  kind === "branches"
+    ? !entries.some((entry) => !entry.startsWith("!") && mayBeDefault(entry))
+    : entries.some((entry) => mayBeDefault(entry) && /^(?:\*{1,2}|\w+)$/.test(entry));
+
+const lastFilter = (filters: WorkflowEventFilters, trigger: PullRequestTrigger, kind: EventFilterKind) =>
+  filters[trigger].filter((filter) => filter.kind === kind).at(-1);
+
+/**
+ * Whether the `pull_request` trigger of a copy starts the workflow on every opened and updated pull request to a usual
+ * default branch: no path filter, no `types` without one of the two, no branch filter that leaves those branches out. A
+ * filter that is not read counts as one that does.
+ */
+function pullRequestCovers(text: string, paths: WorkflowFilters, filters: WorkflowEventFilters): boolean {
+  const events = readWorkflowLayout(text, { wholeLines: true })?.events ?? [];
+  if (!events.some((event) => event.name === "pull_request") || paths.pull_request.length > 0) return false;
+  const types = lastFilter(filters, "pull_request", "types");
+  if (types !== undefined && (types.entries === null || losesDefault(types.entries))) return false;
+  return (["branches", "branches-ignore"] as const).every((kind) => {
+    const filter = lastFilter(filters, "pull_request", kind);
+    return filter === undefined || (filter.entries !== null && !hidesDefault(kind, filter.entries));
+  });
+}
+
+/**
+ * The first way a filter of a pull request trigger both copies carry now keeps the workflow from running, or null. A
+ * `pull_request_target` beside a `pull_request` that covers every pull request is not asked: the tests still run on them.
+ * The other way round is, because `pull_request_target` runs the workflow of the base branch, not the pull request's.
+ */
 function filterChange(
   baseText: string,
   headText: string,
@@ -266,13 +295,14 @@ function filterChange(
   const base = readWorkflowEventFilters(baseText);
   if (head === null || base === null) return null;
   const events = readWorkflowLayout(baseText, { wholeLines: true })?.events ?? [];
-  const carried = TRIGGERS.filter((trigger) => events.some((event) => event.name === trigger));
-  const last = (filters: WorkflowEventFilters, trigger: PullRequestTrigger, kind: EventFilterKind) =>
-    filters[trigger].filter((filter) => filter.kind === kind).at(-1);
+  const covered = pullRequestCovers(headText, headPaths, head);
+  const carried = TRIGGERS.filter(
+    (trigger) => events.some((event) => event.name === trigger) && !(covered && trigger === "pull_request_target"),
+  );
 
   for (const trigger of carried) {
-    const now = last(head, trigger, "types");
-    const was = last(base, trigger, "types");
+    const now = lastFilter(head, trigger, "types");
+    const was = lastFilter(base, trigger, "types");
     if (now === undefined || now.entries === null || was?.entries === null) continue;
     const had = DEFAULT_TYPES.filter((type) => was === undefined || was.entries?.includes(type));
     if (had.some((type) => !now.entries?.includes(type))) return { line: now.keyLine, detail: TYPES };
@@ -288,16 +318,12 @@ function filterChange(
   }
   for (const trigger of carried) {
     for (const kind of ["branches", "branches-ignore"] as const) {
-      const now = last(head, trigger, kind);
-      const was = last(base, trigger, kind);
+      const now = lastFilter(head, trigger, kind);
+      const was = lastFilter(base, trigger, kind);
       if (now === undefined || now.entries === null || was?.entries === null) continue;
       if (sameEntries(was?.entries, now.entries)) continue;
-      const hides =
-        kind === "branches"
-          ? !now.entries.some((entry) => !entry.startsWith("!") && mayBeDefault(entry)) &&
-            !now.entries.some((entry) => was?.entries?.includes(entry))
-          : now.entries.some((entry) => mayBeDefault(entry) && /^(?:\*{1,2}|\w+)$/.test(entry));
-      if (hides) return { line: now.keyLine, detail: BRANCHES };
+      if (kind === "branches" && now.entries.some((entry) => was?.entries?.includes(entry))) continue;
+      if (hidesDefault(kind, now.entries)) return { line: now.keyLine, detail: BRANCHES };
     }
   }
   return null;

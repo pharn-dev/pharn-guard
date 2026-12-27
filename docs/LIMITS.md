@@ -288,10 +288,13 @@ close). The rest of this list says what each reading misses, and says which read
     `bash` or `sh` with options such as `-el {0}` and `-eo pipefail {0}`); a `bash` or `sh` template without `-e` counts
     only for a script of several lines, where a failing test would no longer fail the step;
   - another working directory: `working-directory:` (of the step or a `defaults.run`) together with the `cd <dir>`
-    commands before the test command, so `cd app && pytest` and `working-directory: app` are the same;
+    commands before the test command, so `cd app && pytest` and `working-directory: app` are the same. Each test command
+    of a step is compared by its own directory;
   - `BASH_ENV`, `PATH`, `PYTHONPATH`, `PYTEST_PLUGINS` or `PYTEST_ADDOPTS` in an `env:` of the step, the job, its
     container or the workflow, or written to `$GITHUB_ENV` by a step before it in the job. A `PYTEST_ADDOPTS` that only
-    changes what is printed or reported (`-v`, `--color=yes`, `--junitxml=…`) gives nothing.
+    changes what is printed or reported (`-v`, `--color=yes`, `--junitxml=…`) gives nothing. A write is compared by the
+    variable and its value with what the steps before the command wrote at the merge base, so quotes around
+    `$GITHUB_ENV` or another variable beside it give nothing, and a write moved in front of the tests is a finding.
 
   `warn` in every mode: another container image (a new tag of the same image gives nothing), a `runs-on:` that is neither
   a runner GitHub hosts (`ubuntu-*`, `windows-*`, `macos-*`) nor a `matrix` value, an added write to `$GITHUB_PATH` in a
@@ -324,7 +327,7 @@ close). The rest of this list says what each reading misses, and says which read
   Text that was in a heredoc at the merge base counts as that text, so removing it is still a finding and leaving it is
   none; a command that moves into a heredoc a shell reads (`bash <<EOF`) is a known false block. Other ways to keep the
   words and not run them pass: `if false; then`, a function nobody calls, `set -n`, `kill $$`, `return`, a line that goes
-  on from `echo \`, an `exit` after a line that ends with `{` and opens no block (`echo {`) or before a stray `}` or `fi`, one behind another command in a plain group (`{ a; exit 0; }`), and one in a
+  on from `echo \`, an `exit` after a line that ends with `{` and opens no block (`echo {`) or before a stray `}`, or a `fi`, `done` or `esac` that stands where a command starts and closes nothing (in a string or a heredoc), one behind another command in a plain group (`{ a; exit 0; }`), and one in a
   file the script sources. In a workflow with an unknown copy none of this is seen. A command folded over several lines in a `>` block and one
   continued with a backslash at the end of a line are read line by line, as the line reading reads them, so a flag on a
   continuation line is not part of the key. A removed test step is kept by a test command that more steps of a
@@ -570,7 +573,10 @@ close). The rest of this list says what each reading misses, and says which read
   (`types: [closed]`), or when a changed `paths` filter matches no tracked file, both at the mode's level, and a `warn`
   when a changed `branches` filter names no usual default branch (`main`, `master`, `develop`, `dev`, `trunk` or a
   pattern with a wildcard) and keeps none it had, or a changed `branches-ignore` names one. The real default branch is
-  not known here, so a repository whose default branch has another name gets that `warn` once. Missed: a `paths` filter
+  not known here, so a repository whose default branch has another name gets that `warn` once. A `pull_request_target`
+  is not asked when the workflow also has a `pull_request` with no path filter that covers opened and updated pull
+  requests to a usual default branch, since the tests still run; a `pull_request` beside a `pull_request_target` is,
+  because the latter runs the base branch's workflow. Missed: a `paths` filter
   that matches some file but none the change touches (`paths: [LICENSE]`), a pattern with `?`, `+`, brackets or
   `**` inside a segment, `types` written as an expression, a `branches: [main]` where the default branch is `master`, and a filter of more than
   ten million characters of patterns times files. A trigger written as a flow mapping is a shape the reader refuses: only `types` on
