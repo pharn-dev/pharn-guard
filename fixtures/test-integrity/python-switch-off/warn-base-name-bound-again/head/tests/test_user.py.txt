@@ -5,7 +5,7 @@ class Base:
     pass
 
 
-if 0:
+if not full_name:
     Base = None
 
 

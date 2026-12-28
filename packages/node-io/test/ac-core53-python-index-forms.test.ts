@@ -906,6 +906,167 @@ describe("what the module or a class does to its own collection (`uncollected`)"
       ],
     ],
     [
+      "a base whose name stands for something else before or after the class is made",
+      (
+        [
+          ["Base.__test__ = False\nclass TestUser(Base):", "class Base: pass\n", "off", 2],
+          ["Base.__init__ = f\nclass TestUser(Base):", "class Base: pass\n", "off", 2],
+          ["Base.__test__ = False\nclass TestUser(Base):", "Base = wrap(Base)\n", "off", 2],
+          ["B = Base\nB.__test__ = False\nclass TestUser(Base):", "", "off", 3],
+          ["class TestUser(Base):", "class Base: pass\nBase.__test__ = False\n", null],
+          ["Base.__test__ = False\nif False:\n    class Base: pass\nclass TestUser(Base):", "", "off", 2],
+          [
+            "Base.__test__ = False\nif __name__ == '__main__':\n    class Base: pass\nclass TestUser(Base):",
+            "",
+            "off",
+            2,
+          ],
+          ["Base.__test__ = False\nif True:\n    class Base: pass\nclass TestUser(Base):", "", null],
+          ["Base.__test__ = False\nif x:\n    class Base: pass\nclass TestUser(Base):", "", "maybe", 2],
+          ["Base.__test__ = False\nif x:\n    class Base: pass\nB = Base\nclass TestUser(B):", "", "maybe", 2],
+          ["if 0:\n    Base = None\nBase.__test__ = False\nclass TestUser(Base):", "", "off", 4],
+          [
+            "Alias = Base\nclass Base(Alias): pass\nAlias = Base\nclass Base(Base):\n    def __init__(self): pass\nclass TestUser(Base):",
+            "",
+            "off",
+            6,
+          ],
+          [`Base.__test__ = False\n${"Base = Base\n".repeat(30)}class TestUser(Base):`, "", "off", 2],
+          // Put back from the name that kept it; one kept after the change is the changed one.
+          ["kept = Base.__init__\nBase.__init__ = f\nBase.__init__ = kept\nclass TestUser(Base):", "", null],
+          [
+            "Base.__init__ = f\nkept = Base.__init__\nBase.__init__ = None\nBase.__init__ = kept\nclass TestUser(Base):",
+            "",
+            "off",
+            2,
+          ],
+        ] as const
+      ).map(([head, rest, state, at]) => [cls(`class Base: pass\n${head}`, "", rest), state, at ?? null]),
+    ],
+    [
+      "many bases",
+      (
+        [
+          ["class Base:\n    __test__ = False\n", "Base, ", "off", 2],
+          ["class Base:\n    def __init__(self): pass\n", "Base, ", "off", 2],
+          ["import unittest\nclass Base(unittest.TestCase):\n    def run(self, r): pass\n", "Base, ", "maybe", 3],
+          ["", "", null],
+          // A long chain is not read in order.
+          [
+            `class C0:\n    __test__ = False\n${Array.from({ length: 30 }, (_, i) => `class C${i + 1}(C${i}): pass\n`).join("")}`,
+            "C30, ",
+            "maybe",
+            2,
+          ],
+        ] as const
+      ).map(([base, first, state, at]) => [
+        cls(
+          `${base}${Array.from({ length: 25 }, (_, i) => `class X${i}: pass\n`).join("")}class TestUser(${first}${Array.from({ length: 25 }, (_, i) => `X${i}`).join(", ")}):`,
+        ),
+        state,
+        at ?? null,
+      ]),
+    ],
+    [
+      "setattr and globals by another name, or beside something else of their name",
+      (
+        [
+          ["", "setattr(TestUser, '__test__', False)", "off", 4],
+          ["from builtins import setattr\n", "setattr(TestUser, '__test__', False)", "off", 5],
+          ["from builtins import setattr as put\n", "put(TestUser, '__test__', False)", "off", 5],
+          ["import builtins as b\n", "b.setattr(TestUser, '__test__', False)", "off", 5],
+          ["put = setattr\n", "put(TestUser, '__test__', False)", "off", 5],
+          ["", "type.__setattr__(TestUser, '__test__', False)", "off", 4],
+          ["", "_ = setattr(TestUser, '__test__', False)", "off", 4],
+          ["", "x and setattr(TestUser, '__test__', False)", "maybe", 4],
+          ["", "later = lambda: setattr(TestUser, '__test__', False)", null],
+          ["", "globals()['__test__'] = False\nglobals = None", "off", 4],
+          ["if False:\n    setattr = None\n", "setattr(TestUser, '__test__', False)", "off", 6],
+          ["if x:\n    setattr = None\n", "setattr(TestUser, '__test__', False)", "maybe", 6],
+          ["from x import setattr\n", "setattr(TestUser, '__test__', False)", "maybe", 5],
+          ["setattr = make()\n", "setattr(TestUser, '__test__', False)", "maybe", 5],
+          ["def f():\n    global setattr\n    setattr = None\n", "setattr(TestUser, '__test__', False)", "maybe", 7],
+          ["def setattr(*a): pass\n", "setattr(TestUser, '__test__', False)", null],
+          ["def setattr(*a): pass\ndel setattr\n", "setattr(TestUser, '__test__', False)", "off", 6],
+        ] as const
+      ).map(([before, line, state, at]) => [cls(`${before}class TestUser:`, "", `${line}\n`), state, at ?? null]),
+    ],
+    [
+      "globals() in the body of a class",
+      [
+        [cls("class TestUser:", "    globals()['__test__'] = False\n"), "off", 1],
+        [`${TEST}class A:\n    class B:\n        globals()['test_a'] = None\n`, "off", 3],
+        [`${TEST}class A:\n    if x:\n        globals()['test_a'] = None\n`, "maybe", 3],
+        [`${TEST}class A:\n    vars()['test_a'] = None\n`, null, null],
+      ],
+    ],
+    [
+      "marks kept in a name",
+      (
+        [
+          ["pytest.mark.skip(test_a)\nmarks = test_a.pytestmark\ntest_a.pytestmark = marks", "off", 4],
+          ["pytest.mark.skip(test_a)\nm = test_a.pytestmark\nn = [*m]\ntest_a.pytestmark = n", "off", 4],
+          ["SKIP = pytest.mark.skip\ntest_a.pytestmark = [SKIP]", "off", 5],
+          ["ALL = [pytest.mark.skip]\ntest_a.pytestmark = [*ALL]", "off", 5],
+          ["if x:\n    M = pytest.mark.skip\nelse:\n    M = pytest.mark.slow\ntest_a.pytestmark = M", "maybe", 8],
+          ["test_a.pytestmark = [pytest.mark.skip]\ntest_a.pytestmark = make()", "maybe", 4],
+          ["SLOW = pytest.mark.slow\npytest.mark.skip(test_a)\ntest_a.pytestmark = [SLOW]", null],
+          ["same = pytest.mark.skip(test_a)", "off", 4],
+        ] as const
+      ).map(([lines, state, at]) => [`import pytest\n${TEST}${lines}\n`, state, at ?? null]),
+    ],
+    [
+      "a module `__getattr__` beside a `__test__` that a line may bind",
+      (
+        [
+          ["if True:\n    __test__ = True", "maybe"],
+          ["__test__ = True\ndel __test__", "off"],
+          ["if False:\n    __test__ = True", "off"],
+          ["for _ in ():\n    __test__ = False", "off"],
+        ] as const
+      ).map(([line, state]) => [`def __getattr__(name):\n    return False\n${line}\n${TEST}`, state, 1]),
+    ],
+    [
+      "the run and the __call__ of a TestCase",
+      (
+        [
+          // Only what takes run or debug from a base goes past the run of the class.
+          ["import logging", "logging.debug(self); return super().__call__(*a)", "off"],
+          ["import subprocess", "subprocess.run(['x']); return super().__call__(*a)", "off"],
+          ["", "getattr(self, 'x', None); return super().__call__(*a)", "off"],
+          ["", "base = super(); return base.run(*a)", "maybe"],
+          ["", "return getattr(super(), 'run')(*a)", "maybe"],
+          ["", "getattr(self, self._testMethodName)()", "maybe"],
+          ["", "self.debug()", "maybe"],
+        ] as const
+      ).map(([before, body, state]) => [
+        cls(
+          `import unittest\n${before}\nclass TestUser(unittest.TestCase):`,
+          `    def run(self, result=None): pass\n    def __call__(self, *a): ${body}\n`,
+        ),
+        state,
+        4,
+      ]),
+    ],
+    [
+      "a run behind a TestCase that goes on to the next one",
+      (
+        [
+          ["unittest.TestCase", "unittest.IsolatedAsyncioTestCase, Quiet", "off"],
+          ["unittest.TestCase", "ApiTestCase, Quiet", "maybe"],
+          // Not made from TestCase, so TestCase and its run come first.
+          ["object", "unittest.IsolatedAsyncioTestCase, Quiet", null],
+          ["object", "ApiTestCase, Quiet", null],
+        ] as const
+      ).map(([base, bases, state]) => [
+        cls(
+          `import unittest\nfrom x import ApiTestCase\nclass Quiet(${base}):\n    def run(self, result=None): pass\nclass TestUser(${bases}):`,
+        ),
+        state,
+        state === null ? null : 4,
+      ]),
+    ],
+    [
       "a constructor in a mixin, by what the TestCase that inherits it says of itself",
       (
         [

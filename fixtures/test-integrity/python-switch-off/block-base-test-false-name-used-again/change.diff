@@ -1,0 +1,13 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 1111111..2222222 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -7,0 +8,3 @@
++Base.__test__ = False
++
++
+@@ -13,0 +17,4 @@
++
++
++class Base:
++    pass

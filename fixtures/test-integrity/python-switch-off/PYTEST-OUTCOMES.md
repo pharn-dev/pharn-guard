@@ -42,6 +42,8 @@ base answers. The `__getattr__` of `block-module-getattr` raises for every other
 would stop pytest before it asks for `__test__`. `block-test-mark-attribute` sets the attribute in which pytest keeps the marks of a function (`_pytest/mark/structures.py`).
 In `block-testcase-run-override` pytest calls the `TestCase` with the result, which is its `run`. `warn-base-name-bound-again` is form
 10 with a base that is only guessed. `pass-test-wrapped-again` and `pass-testcase-run-super` run as before.
+`block-base-test-false-name-used-again` and `block-class-test-false-imported-setattr` are form 9 too: a class keeps the base it was made from, whatever its
+name stands for later, and `builtins.setattr` is `setattr`. `pass-base-constructor-put-back` leaves the class with `object`'s constructor.
 
 Forms 9 and 10 were written later, also without running pytest. `pass-class-init-with-base`,
 `pass-module-test-false-at-base` and `pass-module-test-true` are their must-not-trigger cases.

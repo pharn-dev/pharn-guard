@@ -60,6 +60,9 @@ const sameBase = (n: number) =>
   `class B: pass\n${"class B(B): pass\nclass TestA(B): pass\n".repeat(Math.floor(n / 40))}`;
 const sameName = (n: number) =>
   `class B: pass\n${"class TestA(B): pass\n".repeat(Math.floor(n / 44))}${"TestA.__test__ = []\n".repeat(Math.floor(n / 42))}`;
+const sharedCall = (n: number) =>
+  `import unittest\nclass B(unittest.TestCase):\n def run(s, r): pass\n def __call__(s, *a): return super().__call__(*a)\n${"B.__call__=a.__call__\n".repeat(Math.floor(n / 44))}${repeat(n / 46, (i) => `class Test${i}(B):pass\n`)}`;
+const nameChain = (n: number) => `class B: pass\n${repeat(n / 40, (i) => `if x: B = B\nclass Test${i}(B): pass\n`)}`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
 
 /**
@@ -94,6 +97,8 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
   ["one long list of marks for many tests", markList, 120_000],
   ["many classes named as their base", sameBase, 120_000],
   ["many classes of one name and many lines that change it", sameName, 120_000],
+  ["a `__call__` set many times on a base of many classes", sharedCall, 120_000],
+  ["a base bound to itself under many conditions", nameChain, 120_000],
 ];
 
 describe("indexPythonTests: growth from quarter to full size", () => {
