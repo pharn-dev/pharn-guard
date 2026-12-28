@@ -47,12 +47,14 @@ export function lineHashOfText(text: string): string {
  * only at `\n`; TypeScript's own line map also ends one at a lone `\r`, U+2028 and U+2029, which would put a binding on
  * another line than the diff's), the hash of a line, and the line where the innermost function holding a node starts
  * (`RunnerBinding.scope`). Built once per file, on the first declaration; a position is found by binary search, and
- * each node's function is found once.
+ * each node's function is found once. `vitestTests` gives the local names the file imports Vitest's own `test` under
+ * (`vitestTestImports`), read once, when first asked for.
  */
 export interface BindingContext {
   lineOf(position: number): number;
   hashOf(line: number): string;
   scopeOf(node: ts.Node): { line: number; column: number };
+  vitestTests(): ReadonlySet<string>;
 }
 
 /** `BindingContext` of a parsed file. */
@@ -72,8 +74,13 @@ export function createBindingContext(sourceFile: ts.SourceFile): BindingContext 
     return lo;
   };
   const top = { line: 0, column: 0 };
+  let vitestTests: ReadonlySet<string> | null = null;
   return {
     lineOf,
+    vitestTests() {
+      vitestTests ??= vitestTestImports(sourceFile);
+      return vitestTests;
+    },
     hashOf(line) {
       const start = starts[line - 1] ?? text.length;
       const end = Math.min(starts[line] ?? text.length, start + LINE_HASH_CHARS);
@@ -196,6 +203,63 @@ function runnerModuleValue(initializer: ts.Expression | undefined): { module: st
   return null;
 }
 
+/** Vitest's test function under its two exported names; `extend` on either gives a test function of the same kind. */
+const VITEST_TEST_NAMES: ReadonlySet<string> = new Set(["test", "it"]);
+
+/**
+ * The local names of the named, not type-only imports of `test` or `it` from `vitest` (`import { test as base }`). Reads
+ * the file's top-level statements, the only place an import stands: one may stand below the binding that uses it.
+ */
+function vitestTestImports(sourceFile: ts.SourceFile): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const clause = statement.importClause;
+    const specifier = statement.moduleSpecifier;
+    if (clause === undefined || clause.isTypeOnly) continue;
+    if (!ts.isStringLiteral(specifier) || specifier.text !== "vitest") continue;
+    const bindings = clause.namedBindings;
+    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (!element.isTypeOnly && VITEST_TEST_NAMES.has((element.propertyName ?? element.name).text)) {
+        names.add(element.name.text);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Whether a declarator is Vitest's documented way to add fixtures (CORE-1647): a top-level `const` named `test` or `it`
+ * whose value, parentheses and type-only wrappers taken off, is exactly `<base>.extend(...)`, where the file imports
+ * `<base>` as Vitest's own `test` or `it` (`vitestTestImports`). That call gives a new test function with no modifier, so
+ * the name is still the runner. Anything more or less is a shadow: `base.skip`, `base.extend(...).skip`, a second
+ * `.extend(...)`, an optional call, `let` or `var`, a binding inside a function or a block, another module's `test`. The
+ * argument of `extend` is not read.
+ */
+function isVitestExtend(
+  declaration: ts.VariableDeclaration,
+  list: ts.VariableDeclarationList,
+  context: BindingContext,
+): boolean {
+  const { name, initializer } = declaration;
+  if (!ts.isIdentifier(name) || !VITEST_TEST_NAMES.has(name.text) || initializer === undefined) return false;
+  const statement = list.parent;
+  if (listKeyword(list) !== "const" || !ts.isVariableStatement(statement) || !ts.isSourceFile(statement.parent)) {
+    return false;
+  }
+  const call = stripWrappers(initializer);
+  if (!ts.isCallExpression(call) || call.questionDotToken !== undefined) return false;
+  const callee = call.expression;
+  return (
+    ts.isPropertyAccessExpression(callee) &&
+    callee.questionDotToken === undefined &&
+    callee.name.text === "extend" &&
+    ts.isIdentifier(callee.expression) &&
+    context.vitestTests().has(callee.expression.text)
+  );
+}
+
 /** A runner name a declarator binds as a shadow, with the path to it in the declarator's binding pattern. */
 interface ShadowName {
   id: ts.Identifier;
@@ -279,8 +343,9 @@ function listKeyword(list: ts.VariableDeclarationList): string {
  * Appends to `into` the runner-name bindings `node` makes, when it is a `const`, `let`, `var` (or `using`) declaration
  * list, a function declaration with a body or a named class declaration. The caller passes only nodes outside an
  * ambient context; `declare` on the node itself is the caller's check too. A declaration list covers every place one
- * stands (a statement, a `for`, `for…in` or `for…of` head). A name the runner module itself binds (`shadowNames`) is
- * not one here. Parameters, `catch` bindings, imports, enums and namespaces are not read.
+ * stands (a statement, a `for`, `for…in` or `for…of` head). A name the runner module itself binds (`shadowNames`), or
+ * Vitest's own test extended with fixtures (`isVitestExtend`), is not one here. Parameters, `catch` bindings, imports,
+ * enums and namespaces are not read.
  */
 export function collectRunnerBindings(
   node: ts.Node,
@@ -292,6 +357,7 @@ export function collectRunnerBindings(
     let startLine = 0;
     let prefix: string | null = null;
     for (const declaration of node.declarations) {
+      if (isVitestExtend(declaration, node, context)) continue;
       for (const { id, path } of shadowNames(declaration)) {
         if (prefix === null) {
           startLine = context.lineOf(node.getStart(sourceFile));

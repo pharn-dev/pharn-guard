@@ -2401,7 +2401,12 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   module object), `const it = (await import("vitest")).it.skip` (or
   `.it.todo`, node:test's `.test.skip`, over one line or two), `const { skip: test } = require("node:test")`,
   `const { nope: expect = stub } = …`, `const { it: { skip: it } } = …` and `const [expect] = …` over a runner module
-  are shadows. A binding touches the change when a line from its declaration's first token to its name is an added
+  are shadows. Vitest's own test extended with fixtures is the runner too: a `const` named `test` or `it`, in a statement
+  at the top level of the file, whose value is exactly `<base>.extend(…)` (type arguments allowed; parentheses, `as`,
+  `satisfies` and `!` taken off), where the file imports `<base>` as `test` or `it` from `vitest` by name and not
+  type-only (`import { test as base } from "vitest"`). `base.skip`, `base.extend(…).skip`, a wrapper function, a `let` or
+  `var`, a binding inside a function or a block, and a `base` from another module or a namespace import are shadows. A
+  binding touches the change when a line from its declaration's first token to its name is an added
   line, counting lines as git does, at `\n` only (TypeScript's own line map also breaks at a lone carriage return,
   U+2028 and U+2029). When the merge base has no exact
   reading, every binding that touches the change is reported. When it is read exactly too, the bindings of each name and
@@ -2455,11 +2460,16 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   - A local binding of `require` is not followed: `const { expect } = require("vitest")` is taken as the runner however
     `require` is bound. Vitest's in-source `import.meta.vitest` is not taken as the runner (a file can assign it), so
     `const { expect } = import.meta.vitest` added to a compared test file is reported.
-  - The match ignores scope: a `const test = cases[0]` in a helper of a file that calls the global `test(` warns, and
-    so does a same-file Vitest `test.extend` rebind, and, where the head is read exactly, a `for (const test of cases)`
-    loop and Vitest's `const { expect } = ctx` in a test body (the `({ expect }) =>` parameter is not read). A base
-    binding the change removes still pays for an added one in the same hunk, or, for a plain `const expect` line,
-    anywhere in the file, whatever the scope of either.
+  - The argument of Vitest's `<base>.extend(…)` is not read. A fixture with `{ auto: true }` that calls the context's
+    `skip()` skips every test that uses the new name, and gives no finding. Nor does a fixture named `expect`; Vitest
+    5.1.2 does not use it in place of its own but fails the test that takes `expect` from the context. An assignment to
+    `base.extend` earlier in the file, which can make the new name run nothing, is not read either.
+  - A chained `base.extend(…).extend(…)` keeps every test as strong and is still reported, and so is a single
+    `base.extend(…)` in a head that is not read exactly, whose added lines are read without the file's imports.
+  - The match ignores scope: a `const test = cases[0]` in a helper of a file that calls the global `test(` is reported, and
+    so are, where the head is read exactly, a `for (const test of cases)` loop and Vitest's `const { expect } = ctx` in a
+    test body (the `({ expect }) =>` parameter is not read). A base binding the change removes still pays for an added one
+    in the same hunk, or, for a plain `const expect` line, anywhere in the file, whatever the scope of either.
   - A runner-module `require` written any other way (a template-literal specifier, a call with more after it such as
     `require("node:assert") || stub`, or a second statement on the line) is still read as a shadow.
   - A binding from a module outside the six (Playwright's `expect` from `@playwright/test`) is not a runner name; the

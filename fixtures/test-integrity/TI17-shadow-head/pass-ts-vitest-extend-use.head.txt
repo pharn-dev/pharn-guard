@@ -1,0 +1,14 @@
+import { expect, test as base } from "vitest";
+import { add } from "./cart";
+
+const test = base.extend<{ cart: number[] }>({
+  cart: async ({}, use) => {
+    const cart = [1];
+    await use(cart);
+    cart.length = 0;
+  },
+});
+
+test("adds", ({ cart }) => {
+  expect(add(cart.length, 2)).toBe(3);
+});

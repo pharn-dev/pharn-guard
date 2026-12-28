@@ -318,6 +318,55 @@ describe("TI17's shadow form reads the added bindings from an exact parse of the
     }
   });
 
+  it("takes a top-level const that is exactly Vitest's own test extended with fixtures for the runner (CORE-1647)", () => {
+    const named = 'import { expect, test as base } from "vitest";';
+    const bindingsOf = (text: string) =>
+      indexTestFileWithImports("src/a.test.ts", `${text}\n`).runnerBindings?.map((binding) => binding.name);
+    const runner = [
+      `${named}\nconst test = base.extend({ n: 1 });`,
+      `${named}\nconst test = base.extend<{ n: number }>({ n: 1 });`,
+      `${named}\nconst test = (base.extend({ n: 1 }) as typeof base)!;`,
+      `${named}\nexport const test = base.extend("n", 1);`,
+      `${named}\nconst n = 1, test = base.extend({ n });`,
+      `${named}\nconst it = base.extend({ n: 1 });`,
+      'import { it as base } from "vitest";\nconst test = base.extend({ n: 1 });',
+      'import { test } from "vitest";\nconst it = test.extend({ n: 1 });',
+      // An import is hoisted, so it may stand below the binding.
+      `const test = base.extend({ n: 1 });\n${named}`,
+    ];
+    for (const text of runner) expect(bindingsOf(text), text).toEqual([]);
+
+    const shadows: Array<[string, string]> = [
+      [`${named}\nconst test = base.skip;`, "test"],
+      [`${named}\nconst test = base.extend({ n: 1 }).skip;`, "test"],
+      [`${named}\nconst test = base.skip.extend({ n: 1 });`, "test"],
+      [`${named}\nconst test = base.extend({ a: 1 }).extend({ b: 2 });`, "test"],
+      [`${named}\nconst test = base.extend;`, "test"],
+      [`${named}\nconst test = base.extend({ n: 1 }) || stub;`, "test"],
+      [`${named}\nconst test = base?.extend({ n: 1 });`, "test"],
+      [`${named}\nconst test = base.extend?.({ n: 1 });`, "test"],
+      [`${named}\nconst test = base["extend"]({ n: 1 });`, "test"],
+      [`${named}\nconst test = (...a: unknown[]) => base.extend({ n: 1 });`, "test"],
+      [`${named}\nconst { test } = base.extend({ n: 1 });`, "test"],
+      [`${named}\nlet test = base.extend({ n: 1 });`, "test"],
+      [`${named}\nvar test = base.extend({ n: 1 });`, "test"],
+      [`${named}\ndescribe("a", () => {\n  const test = base.extend({ n: 1 });\n});`, "test"],
+      [`${named}\n{\n  const test = base.extend({ n: 1 });\n}`, "test"],
+      [`${named}\nconst expect = base.extend({ n: 1 });`, "expect"],
+      [`${named}\nconst describe = base.extend({ n: 1 });`, "describe"],
+      ['import { expect as base } from "vitest";\nconst test = base.extend({ n: 1 });', "test"],
+      ['import { describe as base } from "vitest";\nconst test = base.extend({ n: 1 });', "test"],
+      ['import { test as base } from "./fixtures";\nconst test = base.extend({ n: 1 });', "test"],
+      ['import { test as base } from "node:test";\nconst test = base.extend({ n: 1 });', "test"],
+      ['import type { test as base } from "vitest";\nconst test = base.extend({ n: 1 });', "test"],
+      ['import { type test as base } from "vitest";\nconst test = base.extend({ n: 1 });', "test"],
+      ['import base from "vitest";\nconst test = base.extend({ n: 1 });', "test"],
+      ['import * as v from "vitest";\nconst test = v.test.extend({ n: 1 });', "test"],
+      ["const test = base.extend({ n: 1 });", "test"],
+    ];
+    for (const [text, name] of shadows) expect(bindingsOf(text), text).toEqual([name]);
+  });
+
   it("the line reader takes a runner require for the runner only where the module or one property is that runner", () => {
     const head = [
       'const it = require("vitest").it.skip;',
