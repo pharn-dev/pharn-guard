@@ -1800,8 +1800,10 @@ and no JSON parser.
   (`test:types`, `test:lint`), when the repository has no test file by name, when a `pretest` or `posttest` now runs the tests,
   and when base only seemed to run tests by a name (`"test:server": "node test/server.js"`; for the key `test` itself that is
   enough for the mode's level). Nothing is reported when one known runner replaces another, when base ran something not known,
-  when a runner is kept but its own files are changed, for a script key that is removed, and for a program on neither list whose
-  use changed. Without the texts of both sides, `npm run <name>` counts by its name only and a `pretest` that now runs the tests is
+  when a runner is kept but its own files are changed, for a script key that is removed, for a script that now always fails
+  (`exit 1`), and for a program on neither list whose use changed. Common shell is read, not all of it: a function, a
+  here-document, a `trap`, an `eval`, an option of a tool that makes it print and run nothing, or a runner whose result a later
+  command replaces can still read as a test run, and so can weakening moved into a script whose key does not start with `test`. Without the texts of both sides, `npm run <name>` counts by its name only and a `pretest` that now runs the tests is
   not seen, so that move is a false block there. False blocks: a `test` script turned into a type check on purpose while the tests
   moved to another script (`"test:unit": "vitest run"`) that CI runs instead; the accept label clears it. In the merged history of
   14 public JavaScript projects (16,913 changed `package.json` files, 398 with a changed test script) it gave no block and a

@@ -92,14 +92,20 @@ export function splitScript(value: string): ScriptSplit {
   return { commands, operators, substitution, steps };
 }
 
-/** The words of one command: split at blanks and round brackets outside quotes, with the quotes taken off. */
+/**
+ * The words of one command: split at blanks and round brackets outside quotes, with the quotes taken off. A redirection and
+ * the file it names are left out (`lint >/dev/null 2>&1` is `lint`).
+ */
 export function commandWords(command: string): string[] {
   const words: string[] = [];
   let word = "";
   let begun = false;
   let quote = "";
+  /** Whether the word being read is the file of a redirection. */
+  let target = false;
   const end = () => {
-    if (begun) words.push(word);
+    if (begun && !target) words.push(word);
+    if (begun) target = false;
     word = "";
     begun = false;
   };
@@ -123,6 +129,12 @@ export function commandWords(command: string): string[] {
       i++;
     } else if (/[\s()]/.test(c)) {
       end();
+    } else if (c === ">" || c === "<") {
+      // `2>` : the number belongs to the redirection.
+      if (/^\d+$/.test(word)) begun = false;
+      end();
+      while (/[<>&|]/.test(command.charAt(i + 1))) i++;
+      target = true;
     } else {
       word += c;
       begun = true;
@@ -130,4 +142,20 @@ export function commandWords(command: string): string[] {
   }
   end();
   return words;
+}
+
+/** How many round brackets a command opens and closes outside quotes. */
+export function brackets(command: string): { opened: number; closed: number } {
+  let opened = 0;
+  let closed = 0;
+  let quote = "";
+  for (let i = 0; i < command.length; i++) {
+    const c = command.charAt(i);
+    if (c === "\\" && quote !== "'") i++;
+    else if (quote !== "") quote = c === quote ? "" : quote;
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "(") opened += 1;
+    else if (c === ")") closed += 1;
+  }
+  return { opened, closed };
 }

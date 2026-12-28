@@ -1,0 +1,6 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "env-cmd -f .env react-scripts test"
+  }
+}

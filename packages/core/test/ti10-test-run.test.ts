@@ -35,6 +35,24 @@ describe("what a test script runs", () => {
     ["env -u X jest", "runs"],
     ['cross-env-shell "jest --ci"', "runs"],
     ["timeout 60 jest", "runs"],
+    ["env-cmd -f .env react-scripts test", "runs"],
+    ["dotenv -e .env -- turbo test", "runs"],
+    ["doppler run -- turbo test", "runs"],
+    ["op run -- nx test web", "runs"],
+    ["xvfb-run -a ng test", "runs"],
+    ["timeout 300 go test ./...", "runs"],
+    ["c8 deno test", "runs"],
+    ["npm -w web test", "runs"],
+    ["npm run -w web test:unit", "runs"],
+    ["bash -eo pipefail -c 'vitest run'", "runs"],
+    ["ng run web:test", "runs"],
+    ["vp run test", "runs"],
+    ["node --env-file-if-exists .env --test", "runs"],
+    ["node --test-timeout 5000 --test", "runs"],
+    ["hardhat --network localhost test", "runs"],
+    ["cargo +nightly test", "runs"],
+    ["vitest run > out.txt 2>&1", "runs"],
+    ["(cd app && vitest run)", "runs"],
     ["c8 --exclude test mocha", "runs"],
     ["node --experimental-vm-modules node_modules/jest/bin/jest.js -c jest.config.js", "runs"],
     ["pytest -v", "runs"],
@@ -62,12 +80,23 @@ describe("what a test script runs", () => {
     ["[ -n $CI ] && vitest run; tsc", "maybe"],
     ["[ -n $CI ] && vitest run || tsc", "maybe"],
     ["! tsc || vitest run", "maybe"],
+    ["dotenv -- make test", "maybe"],
+    ["istanbul cover test.js", "maybe"],
+    ["tsc || { ls; vitest run; }", "maybe"],
+    ["tsc || (ls; vitest run)", "maybe"],
+    ["if false; then ls; vitest run; fi", "maybe"],
+    ["while false; do ls; vitest run; done", "maybe"],
     ["! tsc && vitest run; tsc", "maybe"],
     // Not known.
     ["node build.js", "unknown"],
     ["node -e 0 vitest", "unknown"],
     ["./ci.sh", "unknown"],
     ["gradle build", "unknown"],
+    // npm may still pass: a built-in `env`, a name the shell fills in, `if-present` in a config file.
+    ["npm run gone", "unknown"],
+    ["npm run $NAME", "unknown"],
+    ["node --run gone", "unknown"],
+    ["[ 1 ] && exit; exit 1", "none"],
     ["make build", "unknown"],
     ["node build.js --test", "unknown"],
     ["turbo run ci --filter=test", "unknown"],
@@ -77,7 +106,6 @@ describe("what a test script runs", () => {
     // It cannot pass.
     ['echo "Error: no test specified" && exit 1', "fails"],
     ["exit 1 || true", "fails"],
-    ["npm run gone", "fails"],
     ["false && vitest run", "fails"],
     // It runs no test.
     ["", "none"],
@@ -96,6 +124,16 @@ describe("what a test script runs", () => {
     ["python -m pytest --collect-only", "none"],
     ["playwright install test", "none"],
     ["exit && vitest run", "none"],
+    ["exit && vitest run && echo '('", "none"],
+    ["X=1 exit; vitest run", "none"],
+    ["exit>/dev/null; vitest run", "none"],
+    ["npm run lint>/dev/null", "none"],
+    ["node node_modules/vitest/vitest.mjs --version", "none"],
+    ["deno run -A npm:vitest --version", "none"],
+    ["npm test --help", "none"],
+    ["npx --help vitest", "none"],
+    ["turbo run test --dry-run", "none"],
+    ["cargo test --no-run", "none"],
     ["exec tsc --noEmit; vitest run", "none"],
     ["tsc && exit 0; vitest run", "none"],
     ["set -n; vitest run", "none"],
@@ -104,7 +142,6 @@ describe("what a test script runs", () => {
     ["tsc --noEmit && ! false", "none"],
     ["sh -c 'exit 1'; tsc --noEmit", "none"],
     ["sh -c 'exit 1' || tsc --noEmit", "none"],
-    ["npm run gone || tsc --noEmit", "none"],
     ["turbo run build --filter=test", "none"],
     ["turbo run build -- test", "none"],
     ["nx build test", "none"],
@@ -140,9 +177,9 @@ describe("what a test script runs", () => {
     expect(run("run-s 'a:*:z'", scripts)).toBe("runs");
     // concurrently matches any text.
     expect(run("concurrently 'npm:check:*'", scripts)).toBe("runs");
-    // A form this reader does not follow, and a pattern that names no script, which fails the run.
+    // A form this reader does not follow, and a pattern that names no script.
     expect(run("run-s '{check,a}:*'", scripts)).toBe("unknown");
-    expect(run("run-s 'gone:*'", scripts)).toBe("fails");
+    expect(run("run-s 'gone:*'", scripts)).toBe("unknown");
   });
 
   it("sees the hooks npm runs with a script it follows, which `node --run` does not run", () => {
@@ -286,6 +323,8 @@ describe("the reader on hostile scripts", () => {
     ["a script that runs itself many times", (n) => ({ test: "npm run a", a: "npm run a && ".repeat(n / 13) })],
     ["one long list of targets", (n) => ({ test: `nx run-many --targets=${"a,".repeat(n / 2)}` })],
     ["conditions in a row", (n) => ({ test: "[ a ] && vitest run && ".repeat(n / 23) })],
+    ["many exits", (n) => ({ test: `${"exit;".repeat(n / 5)}(a)` })],
+    ["exits behind conditions", (n) => ({ test: `${"[ a ] && exit; ".repeat(n / 15)}(a)` })],
     ["quoted blanks", (n) => ({ test: `sh -c '${"a ".repeat(n)}'` })],
     ["wrappers around wrappers", (n) => ({ test: "c8 ".repeat(n) })],
     ["launchers", (n) => ({ test: "npx ".repeat(n) })],

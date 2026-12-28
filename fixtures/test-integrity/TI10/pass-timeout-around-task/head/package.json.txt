@@ -1,0 +1,6 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "timeout 300 turbo run test"
+  }
+}
