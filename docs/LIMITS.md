@@ -954,7 +954,8 @@ Both readings give one finding per line, the stronger one kept.
   name under a later `if`, a skip mark set as an attribute or by a call (`test_x.pytestmark = …`, `pytest.mark.skip(test_x)`) and
   another `__code__`, from outside the class or in its body. So does a `__test__` or a constructor set on a class or a base of the same file from outside, `__test__ = False` in
   the body of a metaclass of the same file, a decorator of the same file that sets `__test__`, a module `__getattr__` that may answer for
-  `__test__`, and a `run` or `__call__` in a `TestCase` that never goes on to the one it replaces. It is a `warn` where the line may not
+  `__test__`, and a `run` or `__call__` in a `TestCase` that does not go on to the one it replaces: through the test itself, `super()`, a `TestCase`, or a
+  `run` that is given the test or the result. It is a `warn` where the line may not
   run (under a condition, in the `else` of a `try`, after the first line of a `try` or a `with`, or in a `with` that a `try` or another `with` is around), where a call or an import gives the new value, where a `run`
   hands the test or the result to something else, where a class made before keeps the tests, and when a base is a name that a line which may
   not run, an import or a call binds above the class, unless each class it may be switches the tests off, or the last of those lines is the first in a `with` or a `try`, or in a `finally`, and binds one that does.

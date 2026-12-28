@@ -46075,6 +46075,32 @@ def live_blocks(node, main=True):
     return sorted(blocks, key=lambda pair: place(pair[0][0])) if len(blocks) > 1 else blocks
 
 
+def walruses(node):
+    """Each := in the expressions of a statement, its body left out, that may run as a part of it."""
+    found = []
+    stack = [value for field, value in ast.iter_fields(node) if field not in BODY_FIELDS]
+    while stack:
+        inner = stack.pop()
+        if isinstance(inner, list):
+            stack.extend(inner)
+            continue
+        if not isinstance(inner, ast.AST) or isinstance(inner, ast.Lambda):
+            continue
+        if isinstance(inner, ast.NamedExpr):
+            found.append(inner)
+        if isinstance(inner, ast.BoolOp):
+            for value in inner.values:
+                stack.append(value)
+                if value_truth(value) is isinstance(inner.op, ast.Or):
+                    # It decides, and the rest never runs.
+                    break
+        elif isinstance(inner, ast.IfExp) and value_truth(inner.test) is not None:
+            stack.extend((inner.test, inner.body if value_truth(inner.test) else inner.orelse))
+        else:
+            stack.extend(ast.iter_child_nodes(inner))
+    return found
+
+
 def read_builtins(tree):
     """Notes on each call in the module and in the bodies of its classes which of NAMESPACES and SETTERS it calls (builtin_of):
     the file may give the name another value above the call, or give the builtin another name. One that cannot be read
@@ -46101,8 +46127,7 @@ def read_builtins(tree):
     while stack:
         node, layers, plain, top, certain = stack.pop()
         calls = []
-        # Where a := in the statement first gives a name something else than it has.
-        walrus = {}
+        named = False
         for field, value in ast.iter_fields(node):
             if field in BODY_FIELDS:
                 continue
@@ -46111,9 +46136,12 @@ def read_builtins(tree):
                     if isinstance(inner, ast.Call):
                         calls.append(inner)
                     elif isinstance(inner, ast.NamedExpr):
-                        name = inner.target.id
-                        if read(inner.value, layers) != read(inner.target, layers):
-                            walrus[name] = min(walrus.get(name, place(inner)), place(inner))
+                        named = True
+        # Where a := in the statement first gives a name something else than it has.
+        walrus = {}
+        for inner in walruses(node) if named and calls else ():
+            if read(inner.value, layers) != read(inner.target, layers):
+                walrus[inner.target.id] = min(walrus.get(inner.target.id, place(inner)), place(inner))
         for inner in calls:
             found = read(inner.func, layers)
             if found is None and dotted(inner.func) not in whole:
@@ -46337,7 +46365,9 @@ class Names:
         # The places of the lines that run unless entering a with or an error that is caught stops them.
         self.likely = set()
         self.kinds = {}
-        self.starts = {}
+        # The (start, end) of each loop of the scope that is in no other, in source order.
+        self.loops = []
+        self.tidy = {}
 
     def own(self, name):
         """Every value the scope itself binds the name to, in source order, but for lines that never run."""
@@ -46352,6 +46382,8 @@ class Names:
         self.placed = {}
         self.loose = set()
         self.likely = set()
+        self.loops = []
+        self.ends = {}
         left = False
         # Each entry: a statement, whether it surely runs, whether it is likely, and whether an error in it may be caught.
         stack = [(node, True, True, False) for node in reversed(self.body)]
@@ -46359,6 +46391,11 @@ class Names:
             node, plain, likely, caught = stack.pop()
             if likely and not plain:
                 self.likely.add(place(node))
+            if isinstance(node, (ast.For, ast.AsyncFor, ast.While)) and (not self.loops or place(node) >= self.loops[-1][1]):
+                self.loops.append((place(node), (node.end_lineno, node.end_col_offset)))
+            if not inner_blocks(node):
+                # Before that place a statement has bound nothing.
+                self.ends[place(node)] = (node.end_lineno, node.end_col_offset)
             for key, value, sure in bindings(node):
                 self.bound.setdefault(key, []).append(value)
                 self.placed.setdefault(key, []).append((place(node), value, plain and sure))
@@ -46387,30 +46424,54 @@ class Names:
         self.own(name)
         return self.placed.get(name, [])
 
+    def tidied(self, name):
+        """The (place, value, sure) of the lines that bind a name, but for constants that may not be bound; their places; and for
+        each line the one before its statement. Read once for each name."""
+        if name not in self.tidy:
+            lines = [line for line in self.lines(name) if line[2] or not isinstance(line[1], ast.Constant)]
+            before = []
+            for i, line in enumerate(lines):
+                before.append(before[-1] if i and lines[i - 1][0] == line[0] else i - 1)
+            self.tidy[name] = (lines, [line[0] for line in lines], before)
+        return self.tidy[name]
+
     def above(self, name, node):
-        """What the name may stand for in an expression, by the lines above it: from the last one back to one that surely runs. None is
-        for an import or a del, and constants are left out."""
-        scope = self
-        while scope.outer is not None and not scope.own(name):
-            scope = scope.outer
-        if name in scope.loose:
-            # A function may bind it at any time.
-            return [value if isinstance(value, ast.AST) else None for value in scope.values(name)[:MAX_HOPS]] + [None]
-        if name not in scope.starts:
-            scope.starts[name] = [line[0] for line in scope.lines(name)]
-        lines = scope.lines(name)
-        i = bisect.bisect_left(scope.starts[name], place(node)) - 1
-        if i >= 0 and isinstance(lines[i][1], ast.expr) and place(node) < (lines[i][1].end_lineno, lines[i][1].end_col_offset):
-            # skip = skip("slow"): the expression is a part of the value.
-            i -= 1
+        """What the name may stand for where an expression runs, as the values it may have by then, the last one first: what the
+        lines above bind, back to one that surely runs, and in a loop what the lines below in it bind. A binding of the statement that
+        holds the expression comes later, unless it is a := in it. None is for an import, a del, and what is not looked at."""
         found = []
-        while i >= 0 and len(found) < MAX_HOPS:
-            value = lines[i][1]
-            if not isinstance(value, ast.Constant):
-                found.append(value if isinstance(value, ast.AST) else None)
-            if lines[i][2]:
-                break
-            i -= 1
+        at = place(node)
+        scope = self
+        while scope is not None:
+            if scope.own(name):
+                if name in scope.loose:
+                    # A function may bind it at any time.
+                    return found + [value if isinstance(value, ast.AST) else None for value in scope.own(name)[:MAX_HOPS]] + [None]
+                lines, places, before = scope.tidied(name)
+                last = bisect.bisect_left(places, at)
+                loop = bisect.bisect_right(scope.loops, (at, (0, 0))) - 1
+                wanted = []
+                if loop >= 0 and at < scope.loops[loop][1]:
+                    end = bisect.bisect_left(places, scope.loops[loop][1])
+                    first = last if last == 0 or at >= scope.ends.get(places[last - 1], at) else before[last - 1] + 1
+                    wanted = [(value, False) for _, value, _ in lines[first:min(end, first + MAX_HOPS + 1)]]
+                i = last - 1
+                while i >= 0 or wanted:
+                    if wanted:
+                        value, sure = wanted.pop()
+                    else:
+                        where, value, sure = lines[i]
+                        if sure and at < scope.ends.get(where, at):
+                            i = before[i]
+                            continue
+                        i -= 1
+                    if len(found) >= MAX_HOPS:
+                        return found + [None]
+                    if not isinstance(value, ast.Constant):
+                        found.append(value if isinstance(value, ast.AST) else None)
+                    if sure:
+                        return found
+            scope = scope.outer
         return found
 
     def values(self, name):
@@ -46824,9 +46885,45 @@ def passes_run(value, classes):
     return False
 
 
+def handed_names(nodes, given):
+    """The names in a function that stand for one of the given ones, and those bound to a value made from one, as args is by
+    args = (self, result); what a call answers is not. Then the ids of the nodes that hold one outside a call; None when it takes
+    too many rounds."""
+    same = set(given)
+    made = set(given)
+    for _ in range(MAX_WAYS):
+        holds = set()
+        for inner in reversed(nodes):
+            if isinstance(inner, ast.Name):
+                found = inner.id in made
+            else:
+                found = not isinstance(inner, (ast.Call, ast.Lambda)) and any(id(child) in holds for child in ast.iter_child_nodes(inner))
+            if found:
+                holds.add(id(inner))
+        size = len(same) + len(made)
+        for inner in nodes:
+            value = getattr(inner, "iter", None) if isinstance(inner, (ast.For, ast.AsyncFor)) else getattr(inner, "value", None)
+            if not isinstance(inner, (ast.Assign, ast.AnnAssign, ast.NamedExpr, ast.For, ast.AsyncFor)) or id(value) not in holds:
+                continue
+            for target in inner.targets if isinstance(inner, ast.Assign) else [inner.target]:
+                for part, whole in assigned(target, value):
+                    if isinstance(part, ast.Name):
+                        made.add(part.id)
+                        # self, *rest = args
+                        if isinstance(whole if whole is not None else value, ast.Name):
+                            same.add(part.id)
+        if len(same) + len(made) == size:
+            return same, made, holds
+    return None
+
+
 def read_run(function):
     args = function.args
     given = {arg.arg for arg in getattr(args, "posonlyargs", []) + args.args + args.kwonlyargs + [args.vararg, args.kwarg] if arg}
+    known = handed_names(list(ast.walk(function)), given)
+    if known is None:
+        return "maybe"
+    same, made, holds = known
     handed = False
     stack = [(child, False) for child in ast.iter_child_nodes(function)]
     while stack:
@@ -46834,16 +46931,16 @@ def read_run(function):
         # logging.debug("...") and subprocess.run([...]) run no test: it goes on through the test, a TestCase, or a run that is
         # given the test or the result.
         if isinstance(inner, ast.Attribute) and inner.attr in CASE_RUNNERS + ("debug",):
-            if isinstance(inner.value, ast.Name) and inner.value.id in given or (dotted(inner.value) or "").endswith("TestCase"):
+            last = inner.value.attr if isinstance(inner.value, ast.Attribute) else getattr(inner.value, "id", "")
+            if last.endswith("TestCase") or (isinstance(inner.value, ast.Name) and last in same):
                 return "on"
         if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute) and inner.func.attr in CASE_RUNNERS:
-            passed = [getattr(arg, "value", arg) if isinstance(arg, ast.Starred) else arg for arg in inner.args]
-            if any(isinstance(arg, ast.Name) and arg.id in given for arg in passed + [keyword.value for keyword in inner.keywords]):
+            if any(id(arg) in holds for arg in inner.args + inner.keywords):
                 return "on"
         if isinstance(inner, ast.Name):
             if inner.id in ("super", "getattr"):
                 return "on"
-            handed = handed or (called and inner.id in given)
+            handed = handed or (called and inner.id in made)
         called = called or isinstance(inner, ast.Call)
         stack.extend((child, called) for child in ast.iter_child_nodes(inner))
     return "maybe" if handed else "off"
@@ -47020,6 +47117,8 @@ class Collection:
         """The state the body of a class leaves a name at, after what later lines set on the class."""
         # What a value that cannot be read never makes less of: the body, or a plain line that says more surely what is set.
         kept = state
+        # The strongest state it ever had.
+        ever = state
         # The lines that set it, and what it was before each.
         lines = []
         past = []
@@ -47028,7 +47127,13 @@ class Collection:
             if not lines or where > lines[-1]:
                 lines.append(where)
                 past.append(state)
+            ever = stronger(ever, state)
             saved = self.saved(value, node, name, where)
+            if saved == "unknown":
+                # What a getattr of the file answers may be any of them.
+                if ever is not None and ever is not ON:
+                    state = kept = weakened(ever) if how != "perhaps" else stronger(state, weakened(ever))
+                continue
             if saved is not None:
                 # Base.run = kept, below kept = Base.run: what it was at that line comes back.
                 if how != "perhaps":
@@ -47060,7 +47165,8 @@ class Collection:
         return state
 
     def saved(self, value, node, name, where):
-        """The moment this attribute of the class was read for the name that value is at another moment, else None."""
+        """The moment this attribute of the class was read for the name that value is at another moment, "unknown" when it was with a
+        getattr that the file may bind, else None."""
         lines = self.names.lines(value.id) if isinstance(value, ast.Name) and value.id not in self.names.loose else ()
         if not lines:
             return None
@@ -47072,8 +47178,10 @@ class Collection:
             return None
         if isinstance(kept, ast.Attribute):
             owner, attribute = kept.value, kept.attr
-        elif isinstance(kept, ast.Call) and dotted(kept.func) == "getattr" and len(kept.args) == 2 and not self.names.values("getattr"):
+        elif isinstance(kept, ast.Call) and dotted(kept.func) == "getattr" and len(kept.args) == 2:
             owner, attribute = kept.args[0], named_by(kept.args[1])
+            if attribute == name and self.names.above("getattr", kept):
+                return "unknown" if self.local(owner, at) is node else None
         else:
             return None
         return at + (0,) + place(kept) if attribute == name and self.local(owner, at) is node else None
@@ -47182,9 +47290,18 @@ class Collection:
         # A name that the file binds above the mark is read by what it is bound to there.
         bound = names.above(head, value) if head and not dot and hops <= MAX_HOPS else ()
         if any(one is not None for one in bound):
+            # Whether the import of the name gives a mark that skips.
+            named = bool(mods)
             parts = [(mods, False) if one is None else self.read_marks(one, names, hops + 1) for one in bound]
             skips = ["skip" in part[0] for part in parts]
             mods = ("skip",) if all(skips) else ("skipIf",) if any(skips) or any("skipIf" in part[0] for part in parts) else ()
+            known = all(part[1] or part[0] for part in parts)
+            if not mods and not known and (named or any(
+                "skip" in part[0] or "skipIf" in part[0]
+                for one in names.values(head)[:MAX_HOPS] if isinstance(one, ast.AST) for part in [self.read_marks(one, names, hops + 1)]
+            )):
+                # skip = partial(skip, "slow"): what cannot be read may still be the mark that the name also stands for.
+                mods = ("skipIf",)
             value.known_marks = (mods, all(part[1] for part in parts))
             return value.known_marks
         called = self.aliases.get(head, head) + dot + rest
@@ -47258,8 +47375,10 @@ class Collection:
 
     def made_by(self, call, names):
         """The state of what a call makes of the test it is given."""
-        made = call.func.func if isinstance(call.func, ast.Call) else call.func
-        return "off" if canonical(dotted(made), FIXTURES, self.aliases) is not None else self.marks(call.func, names)
+        made = dotted(call.func.func if isinstance(call.func, ast.Call) else call.func) or ""
+        if canonical(made, FIXTURES, self.aliases) is not None and not any(names.above(made.partition(".")[0], call.func)):
+            return "off"
+        return self.marks(call.func, names)
 
     def inside(self, node):
         """What the body of a class does to its tests after their def: a name bound again by something else than a def of the
@@ -47766,7 +47885,9 @@ class Collection:
             # The bases as they are unless an error is caught: only a class that is off so is taken for it.
             likely = self.made_state(node, own, near, plain, True)
             state = likely if likely is not None and likely[0] == "off" else state
-        for slot in self.parents(node)[4] if len(self.parents(node)[4]) <= MAX_SLOTS else ():
+        # A slot of one class is a likely base, read above.
+        slots = [slot for slot in self.parents(node)[4] if len(slot) > 1]
+        for slot in slots if len(slots) <= MAX_SLOTS else ():
             if (state is None or state[0] != "off") and len(slot) <= MAX_SLOTS:
                 # The base is one of these: it is sure when each of them switches the class off.
                 states = []

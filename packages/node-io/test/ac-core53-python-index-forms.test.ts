@@ -373,6 +373,20 @@ describe("what the module or a class does to its own collection (`uncollected`)"
   const cls = (head: string, body = "", rest = "") => `${head}\n${body}${METHOD}${rest}`;
 
   it(
+    "a mark in a class under a name of the module is that one, also when the class binds the name later",
+    async () => {
+      requirePython();
+      const io = await import("../src/index.js");
+      const text = `import pytest\ns = pytest.mark.skip\nclass TestUser:\n${METHOD}    test_a.pytestmark = [s]\n    s = pytest.mark.slow\n`;
+      const run = await io.indexPythonTests([{ path: "tests/test_a.py", text }]);
+      const { result } = (run as Extract<PythonIndexRun, { available: true }>).files[0] as { result: unknown };
+      const test = (result as { tests: Block[] }).tests.find((b) => b.path[1] === "test_a");
+      expect([test?.uncollected, test?.uncollectedAt]).toEqual(["off", 6]);
+    },
+    SLOW,
+  );
+
+  it(
     "a del of a test through globals() or vars() is a skip, as a del of its name is",
     async () => {
       requirePython();
@@ -1353,6 +1367,12 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["return Base.run(self, result=result)", null],
           ["self.debug()", null],
           ["go = unittest.TestCase.run; go(self, result)", null],
+          // The test under another name, or in a tuple.
+          ["args = (self, result); return Base.run(*args)", null],
+          ["test = self; Base.run(test, unittest.TestResult())", null],
+          ["test, res = self, result; return Base.run(test, res)", null],
+          ["\n        for test in (self,): Base.run(test, result)", null],
+          ["x = result; logging.debug(x)", "maybe"],
         ] as const
       ).map(([body, state]) => [
         cls(
@@ -1370,6 +1390,8 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["call((setattr := noop), setattr(TestUser, '__test__', False))", "maybe"],
           ["call(setattr(TestUser, '__test__', False), (setattr := noop))", "off"],
           ["call((setattr := setattr), setattr(TestUser, '__test__', False))", "off"],
+          ["call(0 and (setattr := noop), setattr(TestUser, '__test__', False))", "off"],
+          ["call(lambda: (setattr := noop), setattr(TestUser, '__test__', False))", "off"],
           ["TestUser.__init__ = noop; kept = getattr(TestUser, '__init__'); TestUser.__init__ = kept", "off"],
         ] as const
       ).map(([line, state]) => [cls("class TestUser:", "", `${line}\n`), state, 4]),
@@ -1383,8 +1405,70 @@ describe("what the module or a class does to its own collection (`uncollected`)"
             "",
             "TestUser.run = lambda *a: None\nkept = getattr(TestUser, 'run')\nTestUser.run = kept\n",
           ),
-          null,
-          null,
+          "maybe",
+          6,
+        ],
+        // It may answer the run that the class has.
+        [
+          cls(
+            "import unittest\ndef getattr(*a): return unittest.TestCase.run\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): pass\n",
+            "kept = getattr(TestUser, 'run')\nTestUser.run = kept\n",
+          ),
+          "maybe",
+          4,
+        ],
+        // Below the line that calls it nothing counts.
+        [
+          cls(
+            "import unittest\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): pass\n",
+            "kept = getattr(TestUser, 'run')\nTestUser.run = lambda s, r: s.go(r)\nTestUser.run = kept\ngetattr = getattr\n",
+          ),
+          "off",
+          3,
+        ],
+      ],
+    ],
+    [
+      "a mark under a name that is bound again near it",
+      (
+        [
+          ["skip, test_a = same, skip('slow')(test_a)", "off"],
+          ["if x: skip = same\ntest_a = skip('slow')(test_a)", "maybe"],
+          [`${"if x: skip = same\n".repeat(25)}test_a = skip('slow')(test_a)`, "maybe"],
+          // The second time round the name is the mark.
+          ["s = pytest.mark.slow\nfor _ in y:\n    s(test_a); s = pytest.mark.skip", "maybe"],
+          ["s = pytest.mark.slow\nwhile y:\n    test_a.pytestmark = [s]\n    s = pytest.mark.skip", "maybe"],
+          // What cannot be read may still be the mark.
+          ["skip = functools.partial(skip, 'slow')\ntest_a = skip()(test_a)", "maybe"],
+          ["skip = [skip][0]\ntest_a = skip('slow')(test_a)", "maybe"],
+          ["s = pytest.mark.skip\ns = [s][0]\ns(test_a)", "maybe"],
+        ] as const
+      ).map(([lines, state]) => [
+        `import functools, pytest\nfrom unittest import skip\n${TEST}${lines}\n`,
+        state,
+        5 + lines.split("\n").findIndex((line) => /test_a/.test(line)),
+      ]),
+    ],
+    [
+      "a function of the file named fixture, and pytest's",
+      [
+        [`def fixture(f): return f\n${TEST}test_a = wrap(fixture(test_a))\n`, null, null],
+        [`from pytest import fixture\n${TEST}test_a = wrap(fixture(test_a))\n`, "off", 4],
+      ],
+    ],
+    [
+      "a base that each branch switches off, beside many bound in a try",
+      [
+        [
+          cls(
+            `if x:\n    class A: __test__ = False\nelse:\n    class A: __test__ = False\n${["B", "C", "D", "E"]
+              .map((name) => `def ${name}(): pass\ntry:\n    class ${name}: pass\nfinally:\n    pass\n`)
+              .join("")}class TestUser(A, B, C, D, E):`,
+          ),
+          "off",
+          4,
         ],
       ],
     ],
