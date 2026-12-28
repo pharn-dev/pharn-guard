@@ -1791,7 +1791,9 @@ and no JSON parser.
   left at head runs tests. Each command is one of: a known runner or a tool told to run a test task (`vitest run`,
   `turbo run test`), a program known to run no test (`tsc`, `eslint`, `next build`, `echo`), or not known (`./ci.sh`,
   `node build.js`, `make build`). `npm run <name>`, `run-s`, `concurrently`, `start-server-and-test` and `sh -c` are followed
-  inside the same `package.json`, eight levels deep. The list is read as `sh` runs it: a command behind `exit`, `exec`, `false &&`
+  inside the same `package.json`, eight levels deep. A script is read with the
+  words it is given (`pnpm with-env vitest run`). A command that can be read in more than one way counts as not known: the command of
+  a wrapper behind its flags (`xvfb-run -a tsc`), or a script of another package. The list is read as `sh` runs it: a command behind `exit`, `exec`, `false &&`
   or `tsc ||` is not reached. When every command reached is known to run no test it is a finding at the mode's level; when a known
   runner gave way to something not known, or runs only under a condition (`[ -n "$CI" ] && vitest run; tsc`), it is a `warn` in
   every mode, because a guess would block honest scripts (an org policy that sets `test_integrity.signals.TI10` to `block` still

@@ -53,6 +53,8 @@ describe("what a test script runs", () => {
     ["cargo +nightly test", "runs"],
     ["vitest run > out.txt 2>&1", "runs"],
     ["(cd app && vitest run)", "runs"],
+    ["exec 2>&1; jest", "runs"],
+    ["wdio wdio.conf.js -h localhost", "runs"],
     ["c8 --exclude test mocha", "runs"],
     ["node --experimental-vm-modules node_modules/jest/bin/jest.js -c jest.config.js", "runs"],
     ["pytest -v", "runs"],
@@ -168,6 +170,94 @@ describe("what a test script runs", () => {
     // It never ends, so it never passes; with a way out it may pass.
     expect(run("npm test")).toBe("runs");
     expect(run("[ -n $X ] || X=1 npm test")).toBe("maybe");
+  });
+
+  it("reads a script with the words it is given", () => {
+    const scripts = {
+      "with-env": "cross-env NODE_ENV=test",
+      dotenv: "dotenv -e ../../.env --",
+      cy: "cypress",
+      pw: "playwright",
+      j: "jest",
+    };
+    for (const value of [
+      "pnpm with-env vitest run",
+      "pnpm dotenv jest",
+      "yarn cy run",
+      "npm run cy -- run",
+      "npm run cy run",
+      "pnpm pw test",
+      "run-s 'cy run'",
+    ]) {
+      expect(run(value, scripts), value).toBe("runs");
+    }
+    expect(run("npm run j -- --version", scripts)).toBe("none");
+    expect(run("pnpm dotenv tsc --noEmit", scripts)).toBe("none");
+    // A script of another package: its name says too little.
+    for (const value of ["pnpm --filter e2e cypress", "yarn workspace e2e cypress", "npm run cypress -w e2e"]) {
+      expect(run(value, scripts), value).toBe("unknown");
+    }
+  });
+
+  it("never reads a tool that is told to test as running none, whatever stands before it", () => {
+    const tools = [
+      "vitest run",
+      "jest --ci",
+      "playwright test",
+      "node --test",
+      "bun test",
+      "deno test",
+      "react-scripts test",
+      "react-app-rewired test",
+      "ng test",
+      "turbo run test",
+      "nx test web",
+      "make test",
+      "./gradlew test",
+      "./scripts/test.sh",
+      "go test ./...",
+      "npm test",
+      "pnpm -r test",
+      "yarn workspaces run test",
+      "uv run pytest",
+      "uv run test",
+      "hatch run test",
+      "some-tool test",
+    ];
+    const before = [
+      "",
+      "CI=1 ",
+      "cross-env CI=1 ",
+      "env -u X ",
+      "env-cmd -f .env ",
+      "dotenv -- ",
+      "dotenv -e .env -- ",
+      "doppler run -- ",
+      "op run --env-file=.env -- ",
+      "xvfb-run ",
+      "xvfb-run -a ",
+      "timeout 60 ",
+      "timeout -k 5 60 ",
+      "nice -n 10 ",
+      "c8 ",
+      "c8 --all ",
+      "c8 --reporter lcov ",
+      "nyc --exclude test ",
+      "time ",
+      "exec ",
+      "exec > ci.log 2>&1; ",
+      "tsc && ",
+      "cd app && ",
+      "npx ",
+      "yarn run ",
+      "pnpm exec ",
+    ];
+    // Without a `test` script of its own, so that a stray word `test` is not saved by one.
+    const read = testRunReader(new Map([["test:ci", "x"]]));
+    const wrong = before.flatMap((prefix) =>
+      tools.map((tool) => prefix + tool).filter((value) => ["none", "fails"].includes(read(value))),
+    );
+    expect(wrong).toEqual([]);
   });
 
   it("matches a pattern as npm-run-all does: one level for `*`, any depth for `**`", () => {
@@ -323,6 +413,20 @@ describe("the reader on hostile scripts", () => {
     ["a script that runs itself many times", (n) => ({ test: "npm run a", a: "npm run a && ".repeat(n / 13) })],
     ["one long list of targets", (n) => ({ test: `nx run-many --targets=${"a,".repeat(n / 2)}` })],
     ["conditions in a row", (n) => ({ test: "[ a ] && vitest run && ".repeat(n / 23) })],
+    ["a wrapper in a wrapper, each behind a flag", (n) => ({ test: `c8 ${"-a c8 ".repeat(n / 6)}` })],
+    ["flags of a runtime", (n) => ({ test: `node ${"--a b ".repeat(n / 6)}` })],
+    [
+      "a script called with words, many times",
+      (n) => ({ test: "npm run a -- x && ".repeat(n / 36), a: "tsc && ".repeat(n / 14) }),
+    ],
+    [
+      "scripts that call each other with words",
+      (n) => ({
+        test: "npm run a -- x",
+        a: "npm run b -- y && ".repeat(n / 36),
+        b: "npm run a -- z && ".repeat(n / 36),
+      }),
+    ],
     ["many exits", (n) => ({ test: `${"exit;".repeat(n / 5)}(a)` })],
     ["exits behind conditions", (n) => ({ test: `${"[ a ] && exit; ".repeat(n / 15)}(a)` })],
     ["quoted blanks", (n) => ({ test: `sh -c '${"a ".repeat(n)}'` })],
@@ -360,6 +464,38 @@ describe("the reader on hostile scripts", () => {
     },
     60_000,
   );
+
+  it("answers short scripts at once, however they nest", () => {
+    const parts = [
+      "c8",
+      "-a",
+      "npx",
+      "yarn",
+      "npm run a --",
+      "sh -c 'c8 -a x'",
+      "node --a b",
+      "env -u X",
+      "&&",
+      "||",
+      "exit;",
+    ];
+    let seed = 7;
+    const next = () => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return parts[seed % parts.length] as string;
+    };
+    for (let i = 0; i < 300; i++) {
+      const [test, a] = [1, 2].map(() => Array.from({ length: 60 }, next).join(" ")) as [string, string];
+      const started = performance.now();
+      testRunReader(
+        new Map([
+          ["test", test],
+          ["a", a],
+        ]),
+      )(test);
+      expect(performance.now() - started, test).toBeLessThan(500);
+    }
+  });
 
   it("many copies of one key beside one long hook: four times the input takes less than eight times as long", async () => {
     const make = (n: number) => {
