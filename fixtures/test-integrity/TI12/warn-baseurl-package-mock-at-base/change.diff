@@ -1,0 +1,14 @@
+diff --git a/test/load.test.ts b/test/load.test.ts
+index 1111111..2222222 100644
+--- a/test/load.test.ts
++++ b/test/load.test.ts
+@@ -4 +4 @@
+-vi.mock("axios");
++vi.mock("../src/axios");
+diff --git a/src/axios.ts b/src/axios.ts
+new file mode 100644
+index 0000000..4444444
+--- /dev/null
++++ b/src/axios.ts
+@@ -0,0 +1 @@
++export const get = () => 1;

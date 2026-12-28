@@ -113,6 +113,14 @@ const WARN_CASES: ReadonlyArray<{
     target: "src/calc.ts",
   },
   {
+    // The base mock of the package `axios` is no mock of the `src/axios.ts` this change adds.
+    name: "warn-baseurl-package-mock-at-base",
+    test: "test/load.test.ts",
+    callee: "vi.mock",
+    specifier: "../src/axios",
+    target: "src/axios.ts",
+  },
+  {
     name: "warn-alias-jsonc",
     test: "test/calc.test.ts",
     callee: "vi.mock",
@@ -166,6 +174,7 @@ const PASS_CASES: readonly string[] = [
   "pass-alias-two-stars",
   "pass-alias-unmatched",
   "pass-baseurl-package-name",
+  "pass-baseurl-package-mock-kept",
   "pass-alias-same-target-as-base",
   "pass-alias-mock-followed-move",
   "pass-require-resolve-non-literal",

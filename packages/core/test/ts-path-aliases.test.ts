@@ -303,6 +303,19 @@ describe("aliasPath through baseUrl", () => {
     expect(aliasPath("_http_agent", mapped)).toEqual({ path: "src/agent.ts", directory: false });
     expect(aliasPath("node:fs", mapped)).toEqual({ path: "src/node/fs", directory: false });
   });
+
+  it("never maps a specifier with a scheme through baseUrl", () => {
+    const parsed = parse({ baseUrl: "./src" })!;
+    for (const url of [
+      "data:text/javascript,//../../cart",
+      "https://a/b/../../../cart",
+      "file:///cart",
+      "virtual:cart",
+    ]) {
+      expect(aliasPath(url, parsed), url).toBeNull();
+    }
+    expect(aliasPath("cart/a:b", parsed)).toEqual({ path: "src/cart/a:b", directory: false });
+  });
 });
 
 describe("diffHasJsTsTestFile", () => {

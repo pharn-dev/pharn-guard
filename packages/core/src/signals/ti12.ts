@@ -18,7 +18,7 @@ import { exportsMoved } from "./movedExports.js";
 import { type MockTarget, pythonSourceLookup, resolveMockTarget } from "./pythonDefinitions.js";
 import { detailWithName } from "./testName.js";
 import type { TouchedTests } from "./testPairs.js";
-import type { TsPathAliases } from "./tsPathAliases.js";
+import { isRelativeSpecifier, type TsPathAliases } from "./tsPathAliases.js";
 
 /** The longest specifier the detail shows, `…` included, in UTF-16 code units. */
 const MAX_SPECIFIER = 120;
@@ -115,12 +115,19 @@ function namedTargets(base: Targets, sources: ReadonlyMap<string, string>, files
   return named;
 }
 
-/** What the JS/TS mocks of `targets` ask for. */
+/**
+ * What the JS/TS base mocks of `targets` ask for. A non-relative specifier that named no file at the merge base may be a
+ * package (`axios` under a `baseUrl`), so it stands only for the same specifier, never for a path to a file the change adds.
+ */
 function requestsOf(targets: Targets, keep: (target: number) => boolean): string[] {
   const requests: string[] = [];
   for (const [target, mocks] of targets) {
     if (!keep(target)) continue;
-    for (const { request } of mocks) if (request !== null) requests.push(request);
+    for (const { mock, request, named } of mocks) {
+      if (request === null) continue;
+      const specifier = mock.specifier ?? "";
+      requests.push(named === null && !isRelativeSpecifier(specifier) ? `specifier:${specifier}` : request);
+    }
   }
   return requests;
 }
@@ -167,7 +174,8 @@ function changedOrDeletedSources(diff: readonly DiffFile[], changed: ReadonlyMap
  * With `tree`, a base JS/TS mock is a mock of the changed file only when that is the file it named at the merge base
  * (`namedTargets`), or when the diff moves an export from the file it named to the changed one (`exportsMoved`). A mock
  * that asks for the same path as a base mock of the file, or as one another compared file dropped, is that mock and not
- * new, whatever file now has the name. Head mocks resolve against the changed files alone, on purpose: a bundler may
+ * new, whatever file now has the name; a non-relative base mock that named no file then may be a package, and stands
+ * only for the same specifier. Head mocks resolve against the changed files alone, on purpose: a bundler may
  * load `cart.js` for `./cart` beside an unchanged `cart.ts`, so an unchanged file never hides a changed one.
  *
  * A Python mock counts only when the patched definition is changed (`resolveMockTarget`, over the changed Python
@@ -247,7 +255,8 @@ export function detectTI12(
       if ((base.get(target) ?? []).some((m) => tookExport(m.named, path))) continue;
       let mock: TestModuleMock | undefined;
       for (const m of mocks) {
-        if (m.request !== null && (requests.has(m.request) || movedRequests.has(m.request))) continue;
+        const asked = m.request === null ? [] : [m.request, `specifier:${m.mock.specifier}`];
+        if (asked.some((request) => requests.has(request) || movedRequests.has(request))) continue;
         if (mock === undefined || m.mock.line < mock.line) mock = m.mock;
       }
       if (mock === undefined) continue;

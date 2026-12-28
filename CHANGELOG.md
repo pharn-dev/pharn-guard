@@ -56,7 +56,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - `TESTS_NOT_EXERCISING_CHANGES`, rule P15 and TI12 also resolve a bare import such as `src/cart` as a path under
   `compilerOptions.baseUrl` of the root `tsconfig.json` at the merge base, when no `paths` pattern matches it, as TypeScript does
   (CORE-1648). Before, such a test got a false "not imported" warning. TI12 can now warn where it was silent: on a new mock of a
-  changed file by such a path. Names of Node's built-in modules are left out, and the limits on aliases apply (`docs/LIMITS.md`).
+  changed file by such a path. Names of Node's built-in modules and names with a scheme (`https://…`) are left out, and the limits on aliases apply (`docs/LIMITS.md`).
 - TI02 no longer reports a JavaScript or TypeScript test as removed when it was renamed together with the value a
   `toHaveAttribute` expects (`"href", "/about"` to `"href", "/settings"`) beside other new tests. The attribute's name, any
   options after the value and the rest of the old test must stay (`docs/LIMITS.md`).

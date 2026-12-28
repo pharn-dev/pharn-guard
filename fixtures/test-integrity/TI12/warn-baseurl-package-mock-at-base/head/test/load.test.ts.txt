@@ -1,0 +1,8 @@
+import { expect, it, vi } from "vitest";
+import { load } from "../src/load";
+
+vi.mock("../src/axios");
+
+it("loads", () => {
+  expect(load()).toBe(1);
+});

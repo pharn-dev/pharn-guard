@@ -1448,9 +1448,10 @@ to a later line or appear where none was given before. Everything the lookup can
   or root-escaping targets, or keys/targets over 1,000 code units are skipped. When no pattern matches, or the config
   has no `paths`, a specifier is a path under the config's own `baseUrl`, as TypeScript reads it (`src/cart` with
   `baseUrl: "."`; CORE-1648), and counts only when a file is there. A pattern that matches wins even when its target is
-  missing. The names of Node's built-in modules (`path`, `fs/promises`, `_http_agent`, `node:fs`) never resolve through `baseUrl`, and a skipped
+  missing. The names of Node's built-in modules (`path`, `fs/promises`, `_http_agent`) and names with a scheme (`node:fs`, `https://…`) never resolve through `baseUrl`, and a skipped
   entry turns `baseUrl` off, because it might have matched. A package with the same name as a file under `baseUrl` is
-  read as that file, as TypeScript does, though the test runner may load the package. Still missed: nested or per-package
+  read as that file, as TypeScript does, though the test runner may load the package. A base mock by a non-relative name
+  that named no file at the merge base (`axios`) stands only for a mock of the same name, not for one of a file the change adds. Still missed: nested or per-package
   `tsconfig.json` files, `jsconfig.json`, `extends` chains; runner aliases (`vitest.config` `resolve.alias`, jest
   `moduleNameMapper`), `#` subpath imports and workspace packages (such a name is only ever a path under
   `baseUrl`, when a file is there); substitutions after the first (only the first
