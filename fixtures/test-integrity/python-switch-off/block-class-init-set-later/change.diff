@@ -1,0 +1,8 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 4c17ec8..0a72329 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -9,0 +10,3 @@ class TestUser:
++
++
++TestUser.__init__ = lambda self: None

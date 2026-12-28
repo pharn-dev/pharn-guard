@@ -1,0 +1,7 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 4c17ec8..7cd9ce1 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -4 +4 @@ from user import full_name
+-class TestUser:
++class TestUser(dict):

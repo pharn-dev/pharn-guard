@@ -118,8 +118,9 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
   pytest. The result goes to `--swap-report <path>` as JSON and one summary line goes to stderr; `--junit` is required.
   The worktree and git's record of it are removed afterwards (never `git worktree prune`, so your other worktrees keep
   their records and indexes, also one whose directory is missing), also when the command fails, cannot start or runs
-  past `--swap-timeout <seconds>` (default 900, or twice the head run when that is longer). The exit code stays the
-  command's own. `--swap-head-junit <glob>` is the base-only mode: it names the JUnit files of a head run you made
+  past `--swap-timeout <seconds>` (default 900, or twice the head run when that is longer), and when Ctrl-C, SIGTERM or
+  SIGHUP stops the check: the base run is then ended first, no report is written and the exit code is 128 + the signal's
+  number. Otherwise the exit code stays the command's own. `--swap-head-junit <glob>` is the base-only mode: it names the JUnit files of a head run you made
   yourself, the command runs once (on the base), and `pharn-guard test` exits `0` once the report is written. It trusts
   those files to say which tests passed on the head (they can make a base failure count, never turn a base run in
   which every changed test passed into `proof`); the Action does not offer it. A swap flag without `--swap-check`,

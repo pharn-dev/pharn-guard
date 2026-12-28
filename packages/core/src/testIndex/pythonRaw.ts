@@ -49,18 +49,28 @@ const BLOCK_KEYS: readonly string[] = [
   "assertions",
 ];
 /** The keys a block may carry besides `BLOCK_KEYS`, each only when it holds (CORE-53; `tableRows` CORE-413). */
-const OPTIONAL_BLOCK_KEYS: readonly string[] = ["guarded", "emptyTable", "removedAt", "moduleSkip", "tableRows"];
+const OPTIONAL_BLOCK_KEYS: readonly string[] = [
+  "guarded",
+  "emptyTable",
+  "removedAt",
+  "uncollected",
+  "uncollectedAt",
+  "moduleSkip",
+  "tableRows",
+];
 const ASSERTION_KEYS: readonly string[] = ["chain", "line", "awaited", "inTryCatch", "afterEarlyReturn"];
 /** The key an assertion may carry besides `ASSERTION_KEYS`, only when it holds: `underFalseIf`, exactly `true`. */
 const OPTIONAL_ASSERTION_KEYS: readonly string[] = ["underFalseIf"];
 const MOCK_KEYS: readonly string[] = ["callee", "specifier", "line"];
 
+type SwitchOffFields = Pick<
+  TestBlock,
+  "guarded" | "emptyTable" | "removedAt" | "uncollected" | "uncollectedAt" | "moduleSkip" | "tableRows"
+>;
+
 /** The optional switch-off fields of a raw block, checked, only those it carries. */
-function switchOffFields(
-  raw: Raw,
-  where: string,
-): Pick<TestBlock, "guarded" | "emptyTable" | "removedAt" | "moduleSkip" | "tableRows"> {
-  const fields: Pick<TestBlock, "guarded" | "emptyTable" | "removedAt" | "moduleSkip" | "tableRows"> = {};
+function switchOffFields(raw: Raw, where: string): SwitchOffFields {
+  const fields: SwitchOffFields = {};
   if (Object.hasOwn(raw, "guarded")) {
     if (checkString(raw.guarded, where, "block guarded") !== "if") return bad(where, "block guarded is unknown");
     fields.guarded = "if";
@@ -70,6 +80,11 @@ function switchOffFields(
     fields.emptyTable = true;
   }
   if (Object.hasOwn(raw, "removedAt")) fields.removedAt = checkInt(raw.removedAt, where, "block removedAt", 1);
+  if (Object.hasOwn(raw, "uncollected") || Object.hasOwn(raw, "uncollectedAt")) {
+    if (raw.uncollected !== "off" && raw.uncollected !== "maybe") return bad(where, "block uncollected is unknown");
+    fields.uncollected = raw.uncollected;
+    fields.uncollectedAt = checkInt(raw.uncollectedAt, where, "block uncollectedAt", 1);
+  }
   if (Object.hasOwn(raw, "moduleSkip")) fields.moduleSkip = checkInt(raw.moduleSkip, where, "block moduleSkip", 1);
   if (Object.hasOwn(raw, "tableRows")) fields.tableRows = checkInt(raw.tableRows, where, "block tableRows", 1);
   return fields;

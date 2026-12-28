@@ -638,16 +638,19 @@ const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12,
 export function unquote(value: string): string {
   if (!(value.length >= 2 && value.startsWith('"') && value.endsWith('"'))) return value;
   const body = value.slice(1, -1);
-  // Build a percent-encoded string, then decode it as UTF-8 in one go.
+  // Build a percent-encoded string, then decode it as UTF-8 in one go. A lone surrogate, which encodeURIComponent
+  // refuses, becomes U+FFFD, and a character outside the BMP is taken whole, never one surrogate at a time.
+  const text = body.toWellFormed();
   let encoded = "";
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i] as string;
-    if (ch !== "\\") {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "\\") {
+      const ch = String.fromCodePoint(text.codePointAt(i) as number);
       encoded += encodeURIComponent(ch);
+      i += ch.length - 1;
       continue;
     }
-    const octal = /^[0-7]{3}/.exec(body.slice(i + 1))?.[0];
-    const next = body[i + 1] ?? "";
+    const octal = /^[0-7]{3}/.exec(text.slice(i + 1))?.[0];
+    const next = text[i + 1] ?? "";
     let byte = 92;
     if (octal) {
       byte = Number.parseInt(octal, 8);

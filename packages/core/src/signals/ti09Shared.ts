@@ -40,6 +40,23 @@ export const lostAtHead = (mode: "block" | "warn", what: "not found" | "could no
   detail: `(config) could no longer be compared at head: the config was read at base but ${what} at head.`,
 });
 
+/**
+ * The refusals of a head that count although the base had no settings to compare: a text past a cap or nested past the
+ * bound, which a config written by hand does not meet and which still sets what a runner reads. A syntax error is not one: no runner
+ * reads such a file, and a project template (`{{ name }}/vite.config.ts`) has one.
+ */
+const HIDING_REFUSALS: ReadonlySet<string> = new Set(["too-large", "too-deep"]);
+
+/** The finding for a config whose settings are new at head and are hidden behind one of `HIDING_REFUSALS`, or null. */
+export const hiddenAtHead = (mode: "block" | "warn", reason: string): RuleFinding | null =>
+  HIDING_REFUSALS.has(reason)
+    ? {
+        severity: mode,
+        line: null,
+        detail: `(config) could not be read at head (${reason}), so the test settings it may add are not known.`,
+      }
+    : null;
+
 export const signalOf = (path: string, found: RuleFinding): TestIntegritySignal => ({
   id: "TI09",
   severity: found.severity,

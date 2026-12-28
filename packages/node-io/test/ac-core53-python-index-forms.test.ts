@@ -306,15 +306,15 @@ describe("CORE-53: names are cut, and the script stays Python 3.8", () => {
     "a class with a 40,000-character name gives an index whose name and path entries are cut to 500 characters",
     async () => {
       requirePython();
-      const { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT } = await import("../src/pythonIndexScript.js");
+      const { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT, pythonProgramInput } = await import("../src/pythonIndexScript.js");
       const long = `Test${"x".repeat(39_996)}`;
       expect(long).toHaveLength(40_000);
       const text = lines(
         `class ${long}:`,
         ...Array.from({ length: 50 }, (_, i) => `    def test_${i}(self):\n        assert 1`),
       );
-      const run = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT], {
-        input: JSON.stringify([{ id: 0, text }]),
+      const run = spawnSync("python3", ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP], {
+        input: pythonProgramInput(PYTHON_INDEX_SCRIPT, JSON.stringify([{ id: 0, text }])),
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
         timeout: 30_000,
@@ -351,6 +351,107 @@ describe("CORE-53: names are cut, and the script stays Python 3.8", () => {
       );
       expect(run.stderr).toBe("");
       expect(run.stdout.trim()).toBe("ok");
+    },
+    SLOW,
+  );
+});
+
+describe("what the module or a class does to its own collection (`uncollected`)", () => {
+  /** What the first block says: `uncollected` and its line, or null. */
+  const readings = async (texts: readonly string[]) => {
+    const io = await import("../src/index.js");
+    const run = await io.indexPythonTests(texts.map((text, i) => ({ path: `tests/test_${i}.py`, text })));
+    expect(run.available, "the Python index ran").toBe(true);
+    return (run as Extract<PythonIndexRun, { available: true }>).files.map(({ result }, i) => {
+      const blocks = (result as { tests: Block[] }).tests;
+      const block = blocks.find((b) => b.path[0] === "TestUser") ?? blocks[0];
+      return [texts[i], block?.uncollected ?? null, block?.uncollectedAt ?? null];
+    });
+  };
+  const TEST = "def test_a():\n    assert 1\n";
+  const METHOD = "    def test_a(self):\n        assert 1\n";
+  const cls = (head: string, body = "", rest = "") => `${head}\n${body}${METHOD}${rest}`;
+
+  it.each<[string, Array<[string, "off" | "maybe" | null, number | null]>]>([
+    [
+      "module level",
+      [
+        [`__test__ = not True\n${TEST}`, "off", 1],
+        [`__test__, x = False, 1\n${TEST}`, "off", 1],
+        [`(__test__ := {})\n${TEST}`, "off", 1],
+        [`OFF = bool()\n__test__ = OFF\n${TEST}`, "off", 2],
+        [`if True:\n    __test__ = False\n${TEST}`, "off", 2],
+        [`if x:\n    __test__ = False\nelse:\n    __test__ = 0\n${TEST}`, "off", 2],
+        [`try:\n    __test__ = False\nexcept Exception:\n    __test__ = True\n${TEST}`, "off", 2],
+        [`if x:\n    __test__ = False\n${TEST}`, "maybe", 2],
+        [`__test__ = flag()\n${TEST}`, "maybe", 1],
+        [`from app import __test__\n${TEST}`, "maybe", 1],
+        [`RUN = [1]\nRUN.clear()\n__test__ = RUN\n${TEST}`, "maybe", 3],
+        [`match x:\n    case __test__:\n        pass\n${TEST}`, "maybe", 1],
+        [`__test__ = False\n__test__ = True\n${TEST}`, null, null],
+        [`__test__ = False\ndel __test__\n${TEST}`, null, null],
+        [`if False:\n    __test__ = False\n${TEST}`, null, null],
+        [`def f():\n    __test__ = False\n${TEST}`, null, null],
+        [`${TEST}test_a.__test__ = flag()\n`, "maybe", 3],
+        [`${TEST}test_a.__test__ = []\n`, "off", 3],
+        [`${TEST}test_a.__test__ = []\ntest_a.__test__ = True\n`, null, null],
+        [`OFF = False\nfrom x import *\n__test__ = OFF\n${TEST}`, "maybe", 3],
+        [`OFF = False\ndef f():\n    global OFF\n    OFF = 1\n__test__ = OFF\n${TEST}`, "maybe", 5],
+      ],
+    ],
+    [
+      "a line that may never run does not undo one that did",
+      [
+        "try:\n    import nope\n    __test__ = True\nexcept ImportError:\n    pass",
+        "with suppress(ValueError):\n    int('x')\n    __test__ = True",
+        "while True:\n    break\n    __test__ = True",
+        "for _ in (1,):\n    break\nelse:\n    __test__ = True",
+        "x = lambda: (__test__ := True)",
+        "False and (__test__ := True)",
+        "RUN = [1]\nif RUN:\n    __test__ = True",
+        "try:\n    del __test__\nexcept NameError:\n    pass",
+      ].map((undo) => [`__test__ = False\n${undo}\n${TEST}`, "off", 1]),
+    ],
+    [
+      "a class",
+      [
+        [cls("class TestUser:", "    __init__ = lambda self: None\n"), "off", 2],
+        [cls("class TestUser:", "    from x import f as __new__\n"), "off", 2],
+        [cls("class TestUser:", "    if x:\n        def __init__(self): pass\n"), "maybe", 3],
+        [cls("class Base:\n    def __init__(self): pass\nclass TestUser(Base):"), "off", 2],
+        [cls("class Base: pass\nB = Base\nclass TestUser(B):", "    def __init__(self): pass\n"), "off", 4],
+        [cls("import abc\nclass TestUser(abc.ABC):", "    def __init__(self): pass\n"), "off", 3],
+        [cls("class TestUser(int):"), "off", 1],
+        [cls("class TestUser(ApiCase):", "    def __init__(self): pass\n"), null, null],
+        [cls("class TestUser:", "    __init__ = object.__init__\n"), null, null],
+        [cls("class Base:\n    __test__ = False\nclass TestUser(Base):"), "off", 2],
+        [cls("class Base:\n    __test__ = False\nclass TestUser(Base):", "    __test__ = True\n"), null, null],
+        [
+          cls("class Base:\n    __test__ = False\nclass TestUser(Base):", "    if x:\n        __test__ = True\n"),
+          "maybe",
+          2,
+        ],
+        [
+          cls("class A:\n    __test__ = False\nclass L(A): pass\nclass R:\n    __test__ = True\nclass TestUser(L, R):"),
+          "maybe",
+          2,
+        ],
+        [
+          cls(
+            "class TestUser:",
+            "    def __init__(self): pass\n",
+            "class Real(TestUser, TestCase):\n    def test_a(self): pass\n",
+          ),
+          "off",
+          2,
+        ],
+      ],
+    ],
+  ])(
+    "%s",
+    async (_label, cases) => {
+      requirePython();
+      expect(await readings(cases.map(([text]) => text))).toEqual(cases);
     },
     SLOW,
   );

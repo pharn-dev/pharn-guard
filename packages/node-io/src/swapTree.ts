@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { batchRead } from "./gitBlobs.js";
 import { GIT_SAFE_CONFIG_ARGS, GIT_TIMEOUT_MS, gitEnv, runGit, runGitBatch } from "./io.js";
+import { leavesBase } from "./swapReport.js";
 
 /**
  * The I/O of the swap check (`pharn-guard test --swap-check`, CLI only): a temporary git worktree at the merge base,
@@ -175,7 +176,7 @@ export async function writeSwapFiles(
 /** Whether every existing directory from `root` down to `dir` is a real directory (no symbolic link). */
 async function insideWithoutLinks(root: string, dir: string): Promise<boolean> {
   const rel = relative(root, dir);
-  if (rel.startsWith("..")) return false;
+  if (leavesBase(rel)) return false;
   let at = root;
   for (const segment of rel === "" ? [] : rel.split(sep)) {
     at = join(at, segment);
@@ -312,14 +313,18 @@ const KILL_GRACE_MS = 5000;
 /**
  * Runs `command` with `args` in `cwd` without a shell, with this process's stdin, stdout and stderr and `env`. On POSIX
  * it runs in a process group of its own: after `timeoutMs` the whole group gets SIGTERM, then SIGKILL 5 s later, and once
- * the command ended, whatever it left running in its group is killed too. Rejects when the command cannot be started.
+ * the command ended, whatever it left running in its group is killed too. When `stop` aborts, the group is stopped the
+ * same way at once, and with `stop` already aborted nothing is started: the group is not this process's, so a Ctrl-C in
+ * the terminal does not reach it. Rejects when the command cannot be started.
  */
 export function runSwapCommand(
   cwd: string,
   command: string,
   args: readonly string[],
-  options: { env: NodeJS.ProcessEnv; timeoutMs: number },
+  options: { env: NodeJS.ProcessEnv; timeoutMs: number; stop?: AbortSignal },
 ): Promise<SwapCommandEnd> {
+  const { stop } = options;
+  if (stop?.aborted) return Promise.resolve({ code: null, signal: "SIGTERM", timedOut: false });
   return new Promise((done, fail) => {
     const group = process.platform !== "win32";
     const child = spawn(command, [...args], { cwd, stdio: "inherit", shell: false, env: options.env, detached: group });
@@ -333,19 +338,26 @@ export function runSwapCommand(
         // Already gone.
       }
     };
+    const stopAll = () => {
+      killAll("SIGTERM");
+      grace ??= setTimeout(() => killAll("SIGKILL"), KILL_GRACE_MS);
+    };
     const timer = setTimeout(() => {
       timedOut = true;
-      killAll("SIGTERM");
-      grace = setTimeout(() => killAll("SIGKILL"), KILL_GRACE_MS);
+      stopAll();
     }, options.timeoutMs);
-    child.once("error", (err) => {
+    stop?.addEventListener("abort", stopAll, { once: true });
+    const settled = () => {
       clearTimeout(timer);
-      if (grace !== undefined) clearTimeout(grace);
+      clearTimeout(grace);
+      stop?.removeEventListener("abort", stopAll);
+    };
+    child.once("error", (err) => {
+      settled();
       fail(err);
     });
     child.once("close", (code, signal) => {
-      clearTimeout(timer);
-      if (grace !== undefined) clearTimeout(grace);
+      settled();
       killAll("SIGKILL");
       done({ code, signal, timedOut });
     });

@@ -1,0 +1,7 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index ba004c9..a5bd8d5 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -11 +11 @@ class BaseTests:
+-class TestUser:
++class TestUser(BaseTests):

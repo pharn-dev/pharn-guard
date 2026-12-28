@@ -1,0 +1,7 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 7440162..c99936c 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -2,0 +3,2 @@ import pytest
++from settings import RUN as __test__
++
