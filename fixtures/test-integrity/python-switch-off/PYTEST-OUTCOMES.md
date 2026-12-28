@@ -38,7 +38,8 @@ runs its tests in the `unittest.TestCase` that inherits it.
 `block-class-test-replaced-later`, `block-class-test-deleted-later`, `block-test-redefined-in-if` and `warn-test-imported-over` need no
 rule of pytest: when it collects the file, the name no longer holds the test. `block-metaclass-test-false`, `block-module-getattr`,
 `block-base-test-false-later` are form 9: pytest asks `getattr(obj, "__test__", True)`, which a metaclass, a module `__getattr__` or a
-base answers. `block-test-mark-attribute` sets the attribute in which pytest keeps the marks of a function (`_pytest/mark/structures.py`).
+base answers. The `__getattr__` of `block-module-getattr` raises for every other name: one that answered `False` for `pytest_plugins` too
+would stop pytest before it asks for `__test__`. `block-test-mark-attribute` sets the attribute in which pytest keeps the marks of a function (`_pytest/mark/structures.py`).
 In `block-testcase-run-override` pytest calls the `TestCase` with the result, which is its `run`. `warn-base-name-bound-again` is form
 10 with a base that is only guessed. `pass-test-wrapped-again` and `pass-testcase-run-super` run as before.
 

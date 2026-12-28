@@ -2,7 +2,9 @@ from user import full_name
 
 
 def __getattr__(name):
-    return False
+    if name == "__test__":
+        return False
+    raise AttributeError(name)
 
 
 def test_full_name():

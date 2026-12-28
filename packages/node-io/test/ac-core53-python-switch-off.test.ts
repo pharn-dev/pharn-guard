@@ -187,7 +187,7 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
       "def __init__(self):",
     ],
     ["a metaclass with `__test__ = False`", "block-metaclass-test-false", "class TestUser(metaclass=Quiet):"],
-    ["a module `__getattr__` that answers False", "block-module-getattr", "def __getattr__(name):"],
+    ["a module `__getattr__` that answers False for `__test__`", "block-module-getattr", "def __getattr__(name):"],
     ["a skip mark set as an attribute", "block-test-mark-attribute", "test_full_name.pytestmark ="],
     ["`__test__ = False` set later on a base class", "block-base-test-false-later", "Base.__test__ = False"],
     ["`__test__` turned off in a `try` whose handler turns it on", "block-module-test-in-try", "__test__ = not True"],

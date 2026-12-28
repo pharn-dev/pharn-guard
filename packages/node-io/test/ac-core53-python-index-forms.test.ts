@@ -373,6 +373,28 @@ describe("what the module or a class does to its own collection (`uncollected`)"
   const cls = (head: string, body = "", rest = "") => `${head}\n${body}${METHOD}${rest}`;
 
   it(
+    "what a line does to an earlier def of a name stays with that def",
+    async () => {
+      requirePython();
+      const io = await import("../src/index.js");
+      const texts = [
+        `import pytest\n${TEST}test_a.pytestmark = [pytest.mark.skip]\n${TEST}`,
+        `${cls("class TestUser:")}TestUser.__test__ = []\nTestUser.__init__ = f\n${cls("class TestUser:")}`,
+      ];
+      const run = await io.indexPythonTests(texts.map((text, i) => ({ path: `tests/test_${i}.py`, text })));
+      const states = (run as Extract<PythonIndexRun, { available: true }>).files.map(({ result }) => {
+        const last = (result as { tests: Block[] }).tests.filter((b) => b.path.length === 1).at(-1);
+        return [last?.path[0], last?.uncollected ?? null];
+      });
+      expect(states).toEqual([
+        ["test_a", null],
+        ["TestUser", null],
+      ]);
+    },
+    SLOW,
+  );
+
+  it(
     "a test method bound again inside its class or from outside",
     async () => {
       requirePython();
@@ -522,6 +544,15 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["try:\n    import x\nexcept ImportError:\n    x = None\nelse:\n    def test_a(): pass", "maybe", 8],
           ["import pytest\ntest_a = pytest.fixture(test_a)", "off", 4],
           ["test_a.__unittest_skip__ = False", null],
+          ["test_a.__unittest_skip__ = True\ntest_a.__unittest_skip__ = False", null],
+          ["import pytest\npytest.mark.skip(test_a)\ntest_a.pytestmark = []", null],
+          ["import pytest\npytest.mark.skip(test_a)\ntest_a.pytestmark = list(test_a.pytestmark)", "off", 4],
+          ["import pytest\npytest.mark.skip(test_a)\ntest_a.pytestmark = marks()", "maybe", 4],
+          ["import pytest\npytest.mark.skip(test_a)\ntest_a.pytestmark += [pytest.mark.slow]", "off", 4],
+          ["import pytest\ntest_a.pytestmark = [pytest.mark.skip]\ntest_a.pytestmark += [pytest.mark.slow]", "off", 4],
+          // Entering the with may fail, and the handler goes on.
+          ["try:\n    with cm():\n        test_a = None\nexcept ValueError:\n    pass", "maybe", 5],
+          ["with cm():\n    test_a = None", "off", 4],
           [
             "def __getattr__(name):\n    if name.startswith('__te'):\n        return False\n    raise AttributeError(name)",
             "maybe",
@@ -536,6 +567,10 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["def __getattr__(name):\n    if name == 'old':\n        return 1\n    raise AttributeError(name)", null],
           [
             "def __getattr__(name):\n    if name == '__test__':\n        return 0\n    raise AttributeError(name)",
+            "off",
+          ],
+          [
+            "def __getattr__(name):\n    if name == '__test__':\n        return flag()\n    raise AttributeError(name)",
             "maybe",
           ],
           ["def f():\n    test_a = None", null],
@@ -560,6 +595,8 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["TestUser = tag(TestUser)", null],
           ["TestUser.helper = 1", null],
           ["TestUser.__init__ = TestUser.__init__", null],
+          ["TestUser.__test__ = []\nTestUser.__test__ = bool(1)", "maybe", 5],
+          ["try:\n    with cm():\n        TestUser.__init__ = f\nexcept ValueError:\n    pass", "maybe", 6],
           ["if False:\n    TestUser.__init__ = f", null],
           ["import unittest\nunittest.skip('x')(TestUser)", "off", 5],
         ] as const
@@ -626,6 +663,36 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           "off",
           3,
         ],
+        // Of two bases that share one, Python looks at both before the shared one.
+        [
+          cls(
+            "import unittest\nclass Root(unittest.TestCase):\n    def run(self, result=None): pass\nclass Left(Root): pass\nclass Right(Root):\n    def run(self, result=None): return unittest.TestCase.run(self, result)\nclass TestUser(Left, Right):",
+          ),
+          null,
+          null,
+        ],
+        [
+          cls(
+            "import unittest\nclass Plain(unittest.TestCase): pass\nclass Quiet(unittest.TestCase):\n    def run(self, result=None): pass\nclass TestUser(Plain, Quiet):",
+          ),
+          "off",
+          4,
+        ],
+        [
+          cls(
+            "import unittest\nfrom x import Mixin\nclass Quiet:\n    def run(self, result=None): pass\nclass TestUser(Mixin, Quiet, unittest.TestCase):",
+          ),
+          "maybe",
+          4,
+        ],
+        [
+          cls(
+            "import unittest\nfrom x import Mixin\nclass TestUser(Mixin, unittest.TestCase):",
+            "    def run(self, result=None): pass\n",
+          ),
+          "off",
+          4,
+        ],
         // It hands itself or the result on, so the tests may run.
         [
           cls(
@@ -667,6 +734,23 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           2,
         ],
         [cls("class N(type):\n    __test__ = False\nclass M(N): pass\nclass TestUser(metaclass=M):"), "off", 4],
+        // A name of the class body stands before one of the module.
+        [
+          cls(
+            "FLAG = False\nclass Base:\n    __test__ = False\nclass TestUser(Base):",
+            "    FLAG = True\n    __test__ = FLAG\n",
+          ),
+          "maybe",
+          6,
+        ],
+        // Many bases that something else may stand for do not hide a sure one.
+        [
+          cls(
+            `class Base:\n    __test__ = False\n${Array.from({ length: 21 }, (_, i) => `class X${i}: pass\nX${i} = X${i}\n`).join("")}class TestUser(Base, ${Array.from({ length: 21 }, (_, i) => `X${i}`).join(", ")}):`,
+          ),
+          "off",
+          2,
+        ],
         // A constructor is sure, whatever a later line may do to __test__.
         [cls("class TestUser:", "    def __init__(self): pass\n", "TestUser.__test__ = f()\n"), "off", 2],
         [cls("class TestUser:", "    __test__ = f()\n    def __init__(self): pass\n"), "off", 3],
