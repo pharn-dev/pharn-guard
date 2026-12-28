@@ -2,7 +2,7 @@ import type { DiffFile } from "../diff/unified.js";
 import { isJsTsExtension, JS_TS_EXTENSIONS, type JsTsExtension, jsTsFlavor, tsTwins } from "../jsTsExtensions.js";
 import { isTestFile } from "../testFiles.js";
 import type { TestModuleMock } from "../testIndex/types.js";
-import { aliasPath, type TsPathAliases } from "./tsPathAliases.js";
+import { aliasPath, isRelativeSpecifier, type TsPathAliases } from "./tsPathAliases.js";
 
 const JS_CALLEES: ReadonlySet<string> = new Set([
   "vi.mock",
@@ -58,11 +58,6 @@ function joinRelative(dir: string, specifier: string): string | null {
     }
   }
   return resolved.join("/");
-}
-
-/** A specifier relative to the importing file: exactly `.` or `..`, or one starting `./` or `../`. */
-function isRelativeSpecifier(specifier: string): boolean {
-  return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
 }
 
 function extensionOf(path: string): JsTsExtension | null {
@@ -288,7 +283,7 @@ export function resolvePythonModule(
  * `jest.doMock`, `jest.setMock`, `jest.unstable_mockModule` and `mock.module` with a relative specifier (`.`, `..`, or
  * one starting `./` or `../`), joined to the directory of `testPath`, resolved to the first candidate in the changed
  * set (`resolveRepoPath`); or, when `aliases` is set, a non-relative specifier matched against the merge-base
- * root `tsconfig.json` `paths` (`aliasPath`) and resolved the same way (`resolveRepoPath`). Python: `patch`,
+ * root `tsconfig.json` `paths` and `baseUrl` (`aliasPath`) and resolved the same way (`resolveRepoPath`). Python: `patch`,
  * `mock.patch`, `unittest.mock.patch`, `mocker.patch` and `monkeypatch.setattr` with a dotted name, tried from the
  * longest module prefix down, as `P.py`, `P/__init__.py`, `src/P.py` and `src/P/__init__.py` (`resolvePythonModule`, in
  * work linear in the specifier). Unmatched bare or alias specifiers and the `.object` forms resolve to nothing. The

@@ -308,9 +308,9 @@ export interface CheckInput {
   baseGitattributes?: string | undefined;
   /**
    * The text of the root `tsconfig.json` at the merge base, read by the adapters (never at `HEAD` or in the working
-   * tree, so a change cannot steer the checks through its own config). Used to resolve `compilerOptions.paths` aliases,
-   * by TI12 and by the tests-exercise check (rule P15 included); never reported or logged. Absent means that copy was
-   * not read, is not there or could not be read: no path alias is then resolved.
+   * tree, so a change cannot steer the checks through its own config). Used to resolve `compilerOptions.paths` aliases and
+   * `baseUrl` paths, by TI12 and by the tests-exercise check (rule P15 included); never reported or logged. Absent means
+   * that copy was not read, is not there or could not be read: no bare specifier is then resolved.
    */
   baseTsconfig?: string | undefined;
   /**

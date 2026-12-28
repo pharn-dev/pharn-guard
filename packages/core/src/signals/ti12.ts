@@ -157,7 +157,7 @@ function changedOrDeletedSources(diff: readonly DiffFile[], changed: ReadonlyMap
  * a string literal, dynamic `import` or single-argument `resolve` call on `require` of one) whose specifier resolves to a source
  * file the diff adds, modifies or renames is one `warn` finding per test file and target, at the head path and the line
  * of the file's first such mock. JS/TS specifiers resolve by relative path or, when `aliases` (from the root
- * `tsconfig.json` `paths` at the merge base) is given, by path alias. A mock is not new when the same file's base mocks
+ * `tsconfig.json` `paths` and `baseUrl` at the merge base) is given, by path alias or as a path under `baseUrl`. A mock is not new when the same file's base mocks
  * resolved to the same target, or when another compared test file had a mock of the target at base and has none at head
  * (the mock moved), or when it followed a moved module: the same compared file mocked another source file at base
  * (changed or deleted) that it no longer mocks at head, read by the module search alone, and the diff moves at least

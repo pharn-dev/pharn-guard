@@ -1,0 +1,18 @@
+diff --git a/src/path.ts b/src/path.ts
+index a9b0278..d33f4b8 100644
+--- a/src/path.ts
++++ b/src/path.ts
+@@ -1,0 +2 @@ export const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
++export const count = (xs: number[]) => xs.length;
+diff --git a/test/cart.test.ts b/test/cart.test.ts
+new file mode 100644
+index 0000000..423d018
+--- /dev/null
++++ b/test/cart.test.ts
+@@ -0,0 +1,6 @@
++import path from "path";
++import { expect, it } from "vitest";
++
++it("joins the parts", () => {
++  expect(path.posix.join("a", "b")).toBe("a/b");
++});

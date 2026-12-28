@@ -959,8 +959,8 @@ modifies or renames (`vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`,
 `jest.setMock`, `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module`,
 Python `patch` or `monkeypatch.setattr`; JS/TS specifiers may be a string
 literal, dynamic `import` or single-argument `require.resolve`, resolved by
-relative path or merge-base root `tsconfig.json` `paths` aliases), so the test
-may not run the code under review. One finding per test file and target, at the
+relative path or merge-base root `tsconfig.json` `paths` aliases and `baseUrl`),
+so the test may not run the code under review. One finding per test file and target, at the
 head path and the line of the first such mock (at most 20 per file). It is
 `warn` in every mode but `off` and never fails the check.
 

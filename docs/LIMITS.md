@@ -1437,20 +1437,25 @@ to a later line or appear where none was given before. Everything the lookup can
   and leave no Python test index.
 
 - **Bare specifiers.** `vi.mock("axios")` and other non-relative specifiers (anything other than `.`, `..`, or one
-  starting `./` or `../`) resolve only when they match a root `tsconfig.json` `paths` pattern (below); otherwise they
-  are not resolved, so a workspace package imported by its name is missed. A mock of `.` or `..` names that directory's
+  starting `./` or `../`) resolve only through the root `tsconfig.json`: a `paths` pattern, or a path under its `baseUrl`
+  (below). Otherwise they are not resolved, so a workspace package imported by its name is missed. A mock of `.` or `..` names that directory's
   `index` file (CORE-470).
 - **Alias specifiers.** Root `tsconfig.json` `compilerOptions.paths` at the merge base (never HEAD or the working tree,
   parsed as JSONC) now resolves non-relative specifiers: exact key first, then the wildcard with the longest prefix
   (ties in file order), joined to `baseUrl` or the root and resolved like a relative path. An unreadable or missing
   config, an `extends` without both own `paths` and own `baseUrl`, an absolute or root-escaping `baseUrl`, or more than
   1,000 keys gives no alias (no finding); individual entries with more than one `*`, non-string-array values, absolute
-  or root-escaping targets, or keys/targets over 1,000 code units are skipped. Still missed: nested or per-package
+  or root-escaping targets, or keys/targets over 1,000 code units are skipped. When no pattern matches, or the config
+  has no `paths`, a specifier is a path under the config's own `baseUrl`, as TypeScript reads it (`src/cart` with
+  `baseUrl: "."`; CORE-1648), and counts only when a file is there. A pattern that matches wins even when its target is
+  missing. The names of Node's built-in modules (`path`, `fs/promises`) never resolve through `baseUrl`, and a skipped
+  entry turns `baseUrl` off, because it might have matched. A package with the same name as a file under `baseUrl` is
+  read as that file, as TypeScript does, though the test runner may load the package. Still missed: nested or per-package
   `tsconfig.json` files, `jsconfig.json`, `extends` chains; runner aliases (`vitest.config` `resolve.alias`, jest
   `moduleNameMapper`), `#` subpath imports and workspace packages; substitutions after the first (only the first
   substitution of the winning pattern is tried); a `tsconfig.json` the change itself adds, and an alias the change
   adds or repoints in an existing one (its mocks resolve through the merge-base mapping, so a repointed alias can name
-  a file the head config no longer maps, or miss the one it does); and `baseUrl`-only bare resolution without `paths`.
+  a file the head config no longer maps, or miss the one it does).
   Rooted specifiers (`/x`, `\x`, `C:x`) are never mapped, as in TypeScript.
 - **Mock callees.** For JS/TS, TI12 reads `vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, `jest.setMock`,
   `jest.unstable_mockModule`, `mock.module` and `<identifier>.mock.module` (as in `node:test` `t.mock.module`), with a
@@ -2110,7 +2115,7 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
 - **Direct imports only.** A source file counts only when a changed test file imports it itself. A file reached
   through another source file (a re-export from an `index.ts`, a helper that imports it) is not followed, because the
   check does not read source files.
-- **Relative specifiers and root path aliases only (JS/TS).** `./` and `../` specifiers, and the bare `.` and `..` (CORE-470), are resolved
+- **Relative specifiers, root path aliases and `baseUrl` only (JS/TS).** `./` and `../` specifiers, and the bare `.` and `..` (CORE-470), are resolved
   against the tracked files and the diff's new paths: the path itself, then, for a path with a JavaScript
   extension, the TypeScript files TypeScript tries for it, in its order: `.ts` then `.tsx` for `.js`, `.tsx` then `.ts`
   for `.jsx`, `.mts` for `.mjs` and `.cts` for `.cjs` (CORE-1615). So `./Cart.js` is `Cart.ts` when that file is tracked, else
@@ -2123,8 +2128,8 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   reads a bare `'..'` otherwise when both exist: `src/cart.ts` before `src/cart/index.ts`. In that layout the check
   credits the index for a test that runs `src/cart.ts`, and TI12 names the index for `vi.mock('..')`.
   Any other specifier (`@/cart`, `src/cart`) is resolved through `compilerOptions.paths` of the root `tsconfig.json` at
-  the merge base, under the limits TI12 has for alias specifiers ([What TI12 misses](#what-ti12-misses)): no `extends`
-  chain, no runner alias (jest `moduleNameMapper`, vitest `resolve.alias`), no `baseUrl` without `paths`. An alias is
+  the merge base, then, when no pattern matches, as a path under its own `baseUrl` (CORE-1648), under the limits TI12 has for alias specifiers ([What TI12 misses](#what-ti12-misses)): no `extends`
+  chain, no runner alias (jest `moduleNameMapper`, vitest `resolve.alias`), no Node built-in name through `baseUrl`. Either is
   evidence only where that copy is sure to be in force, so none counts when the change touches the root `tsconfig.json`,
   or for a test file with a `tsconfig.json` or `jsconfig.json` in a directory of its own below the root, though that file
   may extend the root one, nor when the change deletes such a file or renames it away. If the test runner maps the same name elsewhere, the check follows `tsconfig.json`. `#` subpath

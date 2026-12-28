@@ -1,0 +1,6 @@
+import path from "path";
+import { expect, it } from "vitest";
+
+it("joins the parts", () => {
+  expect(path.posix.join("a", "b")).toBe("a/b");
+});

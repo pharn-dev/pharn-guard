@@ -156,7 +156,7 @@ export interface GatheredSources {
  *   the merge base, read from committed objects (never HEAD or the working tree) unless the mode is off or the diff did
  *   not come from local git, and not when the tracked files hold no root `.gitattributes` and the diff does not touch
  *   one; absent when the file is not there or could not be read.
- * - `baseTsconfig` (the `tsconfig.json` `paths` aliases of TI12 and the tests-exercise check): the root `tsconfig.json`
+ * - `baseTsconfig` (the `tsconfig.json` `paths` aliases and `baseUrl` of TI12 and the tests-exercise check): the root `tsconfig.json`
  *   at the merge base, read from committed objects (never HEAD or the working tree) unless the mode is off, the diff did not come from local
  *   git, the diff has no JS/TS test file, or the tracked files hold no root `tsconfig.json` and the diff does not touch
  *   one; absent when the file is not there or could not be read.
@@ -517,8 +517,8 @@ async function gatherBaseGitattributes(
 }
 
 /**
- * The root `tsconfig.json` at the merge base, for the `compilerOptions.paths` aliases of TI12 and the tests-exercise
- * check; undefined when the effective test-integrity mode is off, the diff did not come from local git, the diff has no
+ * The root `tsconfig.json` at the merge base, for the `compilerOptions.paths` aliases and `baseUrl` of TI12 and the
+ * tests-exercise check; undefined when the effective test-integrity mode is off, the diff did not come from local git, the diff has no
  * JS/TS test file, or the file is absent or unreadable (no path alias is then resolved). A change that adds or edits
  * `tsconfig.json` is never read, so it cannot steer either through its own config.
  */

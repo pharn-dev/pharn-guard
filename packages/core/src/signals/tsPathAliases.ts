@@ -1,5 +1,5 @@
 import type { DiffFile } from "../diff/unified.js";
-import { parseSettingsJson } from "../policy/settings/json.js";
+import { type JsonMember, parseSettingsJson } from "../policy/settings/json.js";
 import { sourceLanguage } from "../sourceLanguage.js";
 import { isTestFile } from "../testFiles.js";
 
@@ -11,6 +11,17 @@ const MAX_PATTERN_CHARS = 1000;
 const MAX_LOOKUP_CACHE = 10_000;
 
 const DRIVE_LETTER = /^[A-Za-z]:/;
+
+/**
+ * The module names Node builds in that need no `node:` prefix (`builtinModules` of Node 24, without its deprecated
+ * internals such as `_http_agent`). An import of one loads the built-in whatever `baseUrl` says, so it never names a file
+ * of that name, such as a `src/path.ts` under `baseUrl: "src"`. One string, not a list, to keep the Action's bundle small.
+ */
+export const NODE_BUILTIN_MODULES: ReadonlySet<string> = new Set(
+  "assert assert/strict async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns dns/promises domain events fs fs/promises http http2 https inspector inspector/promises module net os path path/posix path/win32 perf_hooks process punycode querystring readline readline/promises repl stream stream/consumers stream/promises stream/web string_decoder sys timers timers/promises tls trace_events tty url util util/types v8 vm wasi worker_threads zlib".split(
+    " ",
+  ),
+);
 
 interface WildcardEntry {
   prefix: string;
@@ -55,7 +66,7 @@ interface WildcardIndex {
 }
 
 /**
- * The usable path-alias table parsed from a root `tsconfig.json` at the merge base.
+ * The usable path-alias table parsed from a root `tsconfig.json` at the merge base: its `paths` and its `baseUrl`.
  * `baseDir` is the repository-relative `baseUrl` (or `""` for the root); `exact` holds patterns without `*`;
  * `wildcards` holds patterns with one `*`, sorted by descending prefix length (ties in file order). Each pattern keeps
  * only its first substitution.
@@ -64,6 +75,11 @@ export interface TsPathAliases {
   baseDir: string;
   exact: Map<string, string>;
   wildcards: Array<{ prefix: string; suffix: string; target: string }>;
+  /**
+   * Set when a specifier no pattern matches is a path under `baseDir`, as TypeScript reads it (CORE-1648): the config has
+   * its own `baseUrl`, and no `paths` entry was skipped (a skipped one might have matched the specifier).
+   */
+  bare?: boolean;
   /**
    * The index of `wildcards` that `aliasPath` uses: one walk from each end of the specifier, at most
    * `MAX_PATTERN_CHARS` code units each, then a constant-time check of each pattern whose prefix starts the specifier,
@@ -79,7 +95,8 @@ function isAbsolutePath(path: string): boolean {
   return path.startsWith("/") || path.startsWith("\\") || DRIVE_LETTER.test(path);
 }
 
-function isRelativeSpecifier(specifier: string): boolean {
+/** A specifier relative to the importing file: exactly `.` or `..`, or one starting `./` or `../`. */
+export function isRelativeSpecifier(specifier: string): boolean {
   return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
 }
 
@@ -207,7 +224,8 @@ function matchWildcardIndex(
  * Parses `compilerOptions.paths` and `compilerOptions.baseUrl` from the root `tsconfig.json` text (JSONC).
  * Returns `null` when the file is absent, not JSONC, or cannot be trusted on its own: wrong types for the root,
  * `compilerOptions`, `paths` or `baseUrl`; `extends` without own `paths` or own `baseUrl`; a `baseUrl` that is
- * absolute, too long or climbs out of the repository root; more than 1,000 pattern keys; or no usable entries left.
+ * absolute, too long or climbs out of the repository root; more than 1,000 pattern keys; or neither a usable entry nor
+ * a usable `baseUrl` alone (`bare`: an own `baseUrl` with every `paths` entry usable, or with no `paths` entry).
  * Bad individual entries (empty or >1,000 code units, >1 `*` in the key or first substitution, non-string-array value,
  * absolute or root-escaping first substitution) are skipped one at a time. Only the first substitution of each key is
  * kept. Pure text only: no I/O.
@@ -221,9 +239,12 @@ export function parseTsPathAliases(text: string | undefined): TsPathAliases | nu
   const compilerOptions = parsed.value.members.get("compilerOptions");
   if (compilerOptions === undefined || compilerOptions.value.type !== "object") return null;
 
-  const pathsMember = compilerOptions.value.members.get("paths");
-  if (pathsMember === undefined || pathsMember.value.type !== "object") return null;
-  if (pathsMember.value.members.size > MAX_PATH_PATTERNS) return null;
+  const paths = compilerOptions.value.members.get("paths")?.value;
+  // With no own `paths`, an extended config may set them, and they come before `baseUrl`.
+  if (paths === undefined && hasExtends) return null;
+  if (paths !== undefined && paths.type !== "object") return null;
+  const patterns: Map<string, JsonMember> = paths?.members ?? new Map();
+  if (patterns.size > MAX_PATH_PATTERNS) return null;
 
   const baseUrlMember = compilerOptions.value.members.get("baseUrl");
   let baseDir = "";
@@ -242,7 +263,7 @@ export function parseTsPathAliases(text: string | undefined): TsPathAliases | nu
   const entries: WildcardEntry[] = [];
   let order = 0;
 
-  for (const [pattern, member] of pathsMember.value.members) {
+  for (const [pattern, member] of patterns) {
     if (pattern.length === 0 || pattern.length > MAX_PATTERN_CHARS) continue;
     const patternStar = pattern.indexOf("*");
     if (patternStar !== -1 && pattern.indexOf("*", patternStar + 1) !== -1) continue;
@@ -269,13 +290,15 @@ export function parseTsPathAliases(text: string | undefined): TsPathAliases | nu
     }
   }
 
-  if (exact.size === 0 && entries.length === 0) return null;
+  const bare = baseUrlMember !== undefined && exact.size + entries.length === patterns.size;
+  if (exact.size + entries.length === 0 && !bare) return null;
   entries.sort((a, b) => b.prefix.length - a.prefix.length || a.order - b.order);
   const wildcards = entries.map(({ prefix, suffix, target }) => ({ prefix, suffix, target }));
   return {
     baseDir,
     exact,
     wildcards,
+    bare,
     ...(wildcards.length === 0 ? {} : { index: buildWildcardIndex(wildcards) }),
     cache: new Map(),
   };
@@ -308,7 +331,11 @@ function resolveAliasUncached(specifier: string, aliases: TsPathAliases): { path
           : `${matchedEntry.target.slice(0, star)}${matched}${matchedEntry.target.slice(star + 1)}`;
     }
   }
-  if (substituted === undefined) return null;
+  if (substituted === undefined) {
+    // A pattern that matches wins even when its target is missing: only an unmatched name is looked up under `baseUrl`.
+    if (!aliases.bare || NODE_BUILTIN_MODULES.has(specifier)) return null;
+    substituted = specifier;
+  }
   const normalized = substituted.replaceAll("\\", "/");
   if (isAbsolutePath(normalized)) return null;
   const path = joinRepoPath(aliases.baseDir, normalized);
@@ -321,7 +348,9 @@ function resolveAliasUncached(specifier: string, aliases: TsPathAliases): { path
  * Resolves a non-relative module specifier through `aliases` to a repository-relative path and directory flag, or
  * `null` when the specifier is relative or rooted (`/x`, `\x`, `C:x`, which TypeScript never maps through `paths`),
  * unmatched, or its substitution is absolute or climbs out of the root.
- * Exact keys win first; otherwise the wildcard with the longest prefix (ties in file order).
+ * Exact keys win first; otherwise the wildcard with the longest prefix (ties in file order). With `bare`, a specifier no
+ * pattern matches is a path under `baseDir`, unless Node builds a module of that name in (`NODE_BUILTIN_MODULES`). The
+ * path need not exist: a package name gives one too, and the caller counts it only when it names a file it knows.
  */
 export function aliasPath(specifier: string, aliases: TsPathAliases): { path: string; directory: boolean } | null {
   if (specifier === "" || isRelativeSpecifier(specifier) || isAbsolutePath(specifier)) return null;

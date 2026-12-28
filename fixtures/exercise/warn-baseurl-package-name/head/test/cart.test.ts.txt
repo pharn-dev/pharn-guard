@@ -1,0 +1,6 @@
+import { expect, it } from "vitest";
+import { count } from "cart";
+
+it("counts the items", () => {
+  expect(count([2, 3])).toBe(2);
+});

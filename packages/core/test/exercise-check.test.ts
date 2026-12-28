@@ -176,6 +176,48 @@ describe("TESTS_NOT_EXERCISING_CHANGES, a tsconfig.json path alias", () => {
   }
 });
 
+// CORE-1648: a bare specifier is a path under the root tsconfig.json's baseUrl when no paths pattern matches it.
+describe("TESTS_NOT_EXERCISING_CHANGES, a tsconfig.json baseUrl", () => {
+  const passes: Array<[string, string]> = [
+    ["pass-baseurl", "the added test imports src/cart, with baseUrl . and no paths"],
+    ["pass-baseurl-beside-paths", "it imports cart, with baseUrl ./src and a paths pattern that does not match"],
+  ];
+  for (const [name, why] of passes) {
+    it(`${name}: ${why}`, () => {
+      const report = run(caseInput(name));
+      expect(exerciseOf(report)).toEqual([]);
+      expect("exercise" in report.testIntegrity).toBe(false);
+      // Control: the config alone makes the difference.
+      const control = run(caseInput(name, { baseTsconfig: undefined }));
+      expect(control.testIntegrity.exercise?.notExercised).toEqual(["src/cart.ts"]);
+    });
+  }
+
+  const warns: Array<[string, string, string]> = [
+    ["warn-baseurl-package-name", "src/cart.ts", "the test imports the package cart, which is no file under baseUrl ."],
+    ["warn-baseurl-builtin", "src/path.ts", "the test imports path, which Node builds in, with baseUrl ./src"],
+    ["warn-baseurl-paths-win", "src/cart.ts", "a paths pattern sends src/cart to generated/cart, which is not there"],
+  ];
+  for (const [name, source, why] of warns) {
+    it(`${name}: ${why}`, () => {
+      const report = run(caseInput(name));
+      expect(exerciseOf(report).map((message) => message.level)).toEqual(["warn"]);
+      expect(report.testIntegrity.exercise).toEqual({ checked: 1, notExercised: [source] });
+    });
+  }
+
+  it("counts nothing through baseUrl when the change touches the root config or the test has a nearer one", () => {
+    const input = caseInput("pass-baseurl");
+    const diff = fixture("exercise/pass-baseurl/change.diff");
+    const touched =
+      "diff --git a/tsconfig.json b/tsconfig.json\n--- a/tsconfig.json\n+++ b/tsconfig.json\n@@ -1,0 +2 @@\n+\n";
+    const changedConfig = run({ ...input, diff: { text: `${diff}${touched}` } });
+    expect(changedConfig.testIntegrity.exercise?.notExercised).toEqual(["src/cart.ts"]);
+    const nearer = run({ ...input, repoFiles: [...input.repoFiles, "test/tsconfig.json"] });
+    expect(nearer.testIntegrity.exercise?.notExercised).toEqual(["src/cart.ts"]);
+  });
+});
+
 describe("TESTS_NOT_EXERCISING_CHANGES, when it runs", () => {
   it("is silent in mode off, without test sources, with the head side unavailable, when the touched test files were not read, and without a diff", () => {
     const silent = (label: string, input: CheckInput) => {

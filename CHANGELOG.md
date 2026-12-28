@@ -53,6 +53,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   file through a `paths` alias (`@/cart`, `src/cart`) of the root `tsconfig.json` at the merge base. Before, a repository whose
   tests import that way got the warning for every changed file. No alias counts when the change touches that `tsconfig.json`, or
   when the test has a nearer `tsconfig.json` or `jsconfig.json`, one the change deletes or renames included. The message's last sentence names the aliases.
+- `TESTS_NOT_EXERCISING_CHANGES`, rule P15 and TI12 also resolve a bare import such as `src/cart` as a path under
+  `compilerOptions.baseUrl` of the root `tsconfig.json` at the merge base, when no `paths` pattern matches it, as TypeScript does
+  (CORE-1648). Before, such a test got a false "not imported" warning. TI12 can now warn where it was silent: on a new mock of a
+  changed file by such a path. Names of Node's built-in modules are left out, and the limits on aliases apply (`docs/LIMITS.md`).
 - TI02 no longer reports a JavaScript or TypeScript test as removed when it was renamed together with the value a
   `toHaveAttribute` expects (`"href", "/about"` to `"href", "/settings"`) beside other new tests. The attribute's name, any
   options after the value and the rest of the old test must stay (`docs/LIMITS.md`).

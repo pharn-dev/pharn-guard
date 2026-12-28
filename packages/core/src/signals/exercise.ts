@@ -290,8 +290,8 @@ function hasNearerConfig(testPath: string, configs: ReadonlySet<string>): boolea
  * counting the assertions of its tests. For a JavaScript or TypeScript test file the imports are the head file's
  * relative module specifiers (`headImports`: `.`, `..`, or starting `./` or `../`), resolved from the test file's head
  * path with `resolveRelativeModule` against the tracked files and the diff's new paths; they never count for a `.py`
- * file. A specifier that is not relative goes through `aliases`, the `paths` of the root `tsconfig.json` at the merge
- * base (`aliasPath`), and is then resolved the same way. The aliases are evidence only where that copy is sure to be the
+ * file. A specifier that is not relative goes through `aliases`, the `paths` and `baseUrl` of the root `tsconfig.json` at the
+ * merge base (`aliasPath`), and is then resolved the same way. The aliases are evidence only where that copy is sure to be the
  * one in force: not when the diff touches the root `tsconfig.json`, and not for a test file with a `tsconfig.json` or
  * `jsconfig.json` in a directory nearer to it, one the diff deletes or renames away included (`hasNearerConfig`). For a
  * Python test file they are the module names of its import statements (`headImports`, from the Python index), each

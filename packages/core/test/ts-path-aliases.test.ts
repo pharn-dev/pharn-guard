@@ -1,5 +1,11 @@
+import { builtinModules } from "node:module";
 import { describe, expect, it } from "vitest";
-import { aliasPath, diffHasJsTsTestFile, parseTsPathAliases } from "../src/signals/tsPathAliases.js";
+import {
+  aliasPath,
+  diffHasJsTsTestFile,
+  NODE_BUILTIN_MODULES,
+  parseTsPathAliases,
+} from "../src/signals/tsPathAliases.js";
 
 describe("parseTsPathAliases", () => {
   it("returns null for absent, invalid, or wrong-typed configs", () => {
@@ -233,6 +239,66 @@ describe("aliasPath", () => {
         expect(aliasPath(spec, parsed), `${JSON.stringify(paths)} ${spec}`).toEqual(aliasPath(spec, linearOnly));
       }
     }
+  });
+});
+
+// CORE-1648. The results are those of TypeScript 6.0.3's resolveModuleName, the built-in names aside.
+describe("aliasPath through baseUrl", () => {
+  const parse = (compilerOptions: object, rest: object = {}) =>
+    parseTsPathAliases(JSON.stringify({ ...rest, compilerOptions }));
+
+  it("reads a bare specifier as a path under baseUrl, without paths and with empty paths", () => {
+    for (const options of [{ baseUrl: "." }, { baseUrl: ".", paths: {} }]) {
+      const parsed = parse(options)!;
+      expect(aliasPath("src/cart", parsed)).toEqual({ path: "src/cart", directory: false });
+      expect(aliasPath("src/cart/", parsed)).toEqual({ path: "src/cart", directory: true });
+    }
+    expect(aliasPath("cart", parse({ baseUrl: "./src" })!)).toEqual({ path: "src/cart", directory: false });
+  });
+
+  it("maps no relative, rooted, empty or root-escaping specifier", () => {
+    const parsed = parse({ baseUrl: "./src" })!;
+    for (const specifier of ["", ".", "..", "./cart", "../cart", "/cart", "\\cart", "C:/cart", "a/../../../cart"]) {
+      expect(aliasPath(specifier, parsed), specifier).toBeNull();
+    }
+  });
+
+  it("tries paths first, and baseUrl only when no pattern matches", () => {
+    const parsed = parse({ baseUrl: ".", paths: { "src/*": ["./other/*"], exact: ["./lib/exact.ts"] } })!;
+    expect(aliasPath("src/cart", parsed)).toEqual({ path: "other/cart", directory: false });
+    expect(aliasPath("exact", parsed)).toEqual({ path: "lib/exact.ts", directory: false });
+    expect(aliasPath("lib/cart", parsed)).toEqual({ path: "lib/cart", directory: false });
+    // A pattern that matches with a target outside the root gives nothing, never the baseUrl path.
+    expect(aliasPath("src/../../cart", parsed)).toBeNull();
+  });
+
+  it("resolves no bare specifier without an own baseUrl, or when a paths entry was skipped", () => {
+    expect(aliasPath("src/cart", parse({ paths: { "@/*": ["./src/*"] } })!)).toBeNull();
+    const skipped = parse({ baseUrl: ".", paths: { "@/*": ["./src/*"], "src/*": ["/abs/*"] } })!;
+    expect(aliasPath("@/cart", skipped)).toEqual({ path: "src/cart", directory: false });
+    expect(aliasPath("src/cart", skipped)).toBeNull();
+    expect(parse({ baseUrl: ".", paths: { "src/*": ["/abs/*"] } })).toBeNull();
+  });
+
+  it("refuses the whole config for a bad baseUrl or paths, and for extends without own paths", () => {
+    for (const baseUrl of [42, "/abs", "../outside", "a".repeat(1001)]) expect(parse({ baseUrl })).toBeNull();
+    expect(parse({ baseUrl: ".", paths: [] })).toBeNull();
+    expect(parse({ baseUrl: "." }, { extends: "./base.json" })).toBeNull();
+    const own = parse({ baseUrl: ".", paths: { "@/*": ["./src/*"] } }, { extends: "./base.json" })!;
+    expect(aliasPath("src/cart", own)).toEqual({ path: "src/cart", directory: false });
+  });
+
+  it("never maps a module Node builds in through baseUrl, though a paths pattern still can", () => {
+    const parsed = parse({ baseUrl: "./src" })!;
+    for (const name of ["path", "fs/promises", "util"]) expect(aliasPath(name, parsed), name).toBeNull();
+    expect(aliasPath("path/extra", parsed)).toEqual({ path: "src/path/extra", directory: false });
+    const mapped = parse({ baseUrl: "./src", paths: { "*": ["./*"] } })!;
+    expect(aliasPath("path", mapped)).toEqual({ path: "src/path", directory: false });
+  });
+
+  it("knows every built-in of the running Node that needs no node: prefix, its _internals aside", () => {
+    const missing = builtinModules.filter((name) => !/^(node:|_)/.test(name) && !NODE_BUILTIN_MODULES.has(name));
+    expect(missing).toEqual([]);
   });
 });
 
