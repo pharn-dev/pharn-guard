@@ -1340,6 +1340,54 @@ describe("what the module or a class does to its own collection (`uncollected`)"
         state === null ? null : 6,
       ]),
     ],
+    [
+      "a run that calls a debug or a run of something else",
+      (
+        [
+          ["logging.debug('quiet')", "off"],
+          ["subprocess.run(['true'])", "off"],
+          ["logging.debug('%s', self)", "maybe"],
+          ["asyncio.run(self.go(result))", "maybe"],
+          ["logging.debug('go'); return super().run(result)", null],
+          ["return Base.run(self, result)", null],
+          ["return Base.run(self, result=result)", null],
+          ["self.debug()", null],
+          ["go = unittest.TestCase.run; go(self, result)", null],
+        ] as const
+      ).map(([body, state]) => [
+        cls(
+          "import asyncio, logging, subprocess, unittest\nclass Base(unittest.TestCase): pass\nclass TestUser(Base):",
+          `    def run(self, result=None): ${body}\n`,
+        ),
+        state,
+        state === null ? null : 4,
+      ]),
+    ],
+    [
+      "a setattr or a getattr that the file gives another value",
+      (
+        [
+          ["call((setattr := noop), setattr(TestUser, '__test__', False))", "maybe"],
+          ["call(setattr(TestUser, '__test__', False), (setattr := noop))", "off"],
+          ["call((setattr := setattr), setattr(TestUser, '__test__', False))", "off"],
+          ["TestUser.__init__ = noop; kept = getattr(TestUser, '__init__'); TestUser.__init__ = kept", "off"],
+        ] as const
+      ).map(([line, state]) => [cls("class TestUser:", "", `${line}\n`), state, 4]),
+    ],
+    [
+      "a run put back by a getattr of the file",
+      [
+        [
+          cls(
+            "import unittest\ndef getattr(*a): return unittest.TestCase.run\nclass TestUser(unittest.TestCase):",
+            "",
+            "TestUser.run = lambda *a: None\nkept = getattr(TestUser, 'run')\nTestUser.run = kept\n",
+          ),
+          null,
+          null,
+        ],
+      ],
+    ],
   ])(
     "%s",
     async (_label, cases) => {

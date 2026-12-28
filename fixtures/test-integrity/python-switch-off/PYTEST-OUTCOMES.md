@@ -32,7 +32,8 @@ which is why the index reports form 1 as a conditional skip and forms 6 and 7 at
 a constructor other than `object`'s, not how either was bound. The same holds for
 `block-class-test-false-undone-in-try` (the import fails, so `__test__` stays false), `block-class-init-set-later` and
 `block-class-builtin-base` (`dict` has its own `__init__`). In `warn-class-base-test-false` and `block-del-in-uncollected-class`
-`__init_subclass__` turns the class back on, so pytest runs its tests. In `warn-class-init-mixin`, `warn-class-init-mixin-own-test` and `warn-class-init-mixin-flagged` (when `HAS_DB` is true) pytest does not collect the mixin itself, but
+`__init_subclass__` turns the class back on, so pytest runs its tests; in the second the `del` (form 3) has taken `test_full_name` away, and
+only `test_empty_names` runs. In `warn-class-init-mixin`, `warn-class-init-mixin-own-test` and `warn-class-init-mixin-flagged` (when `HAS_DB` is true) pytest does not collect the mixin itself, but
 runs its tests in the `unittest.TestCase` that inherits it.
 
 `block-class-test-replaced-later`, `block-class-test-deleted-later`, `block-test-redefined-in-if` and `warn-test-imported-over` need no

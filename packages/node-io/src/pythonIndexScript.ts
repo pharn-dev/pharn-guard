@@ -665,17 +665,31 @@ def read_builtins(tree):
     stack = [(node, module, True, None, True) for node in reversed(tree.body)]
     while stack:
         node, layers, plain, top, certain = stack.pop()
+        calls = []
+        # Where a := in the statement first gives a name something else than it has.
+        walrus = {}
         for field, value in ast.iter_fields(node):
             if field in BODY_FIELDS:
                 continue
             for child in value if isinstance(value, list) else [value]:
                 for inner in ast.walk(child) if isinstance(child, ast.AST) else ():
                     if isinstance(inner, ast.Call):
-                        found = read(inner.func, layers)
-                        if found is not None or dotted(inner.func) in whole:
-                            inner.builtin = found if found is not None and found[0] is not None else None
-                            if top is not None and inner.builtin is not None and found[0] == "globals":
-                                inner.outward = True
+                        calls.append(inner)
+                    elif isinstance(inner, ast.NamedExpr):
+                        name = inner.target.id
+                        if read(inner.value, layers) != read(inner.target, layers):
+                            walrus[name] = min(walrus.get(name, place(inner)), place(inner))
+        for inner in calls:
+            found = read(inner.func, layers)
+            if found is None and dotted(inner.func) not in whole:
+                continue
+            if found is not None and walrus:
+                head = dotted(inner.func).partition(".")[0]
+                if head in walrus and walrus[head] < place(inner):
+                    found = (found[0], False)
+            inner.builtin = found if found is not None and found[0] is not None else None
+            if top is not None and inner.builtin is not None and found[0] == "globals":
+                inner.outward = True
         if top is not None:
             pairs = assignments(node)
             if isinstance(node, ast.Delete):
@@ -1382,8 +1396,15 @@ def read_run(function):
     stack = [(child, False) for child in ast.iter_child_nodes(function)]
     while stack:
         inner, called = stack.pop()
+        # logging.debug("...") and subprocess.run([...]) run no test: it goes on through the test, a TestCase, or a run that is
+        # given the test or the result.
         if isinstance(inner, ast.Attribute) and inner.attr in CASE_RUNNERS + ("debug",):
-            return "on"
+            if isinstance(inner.value, ast.Name) and inner.value.id in given or (dotted(inner.value) or "").endswith("TestCase"):
+                return "on"
+        if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute) and inner.func.attr in CASE_RUNNERS:
+            passed = [getattr(arg, "value", arg) if isinstance(arg, ast.Starred) else arg for arg in inner.args]
+            if any(isinstance(arg, ast.Name) and arg.id in given for arg in passed + [keyword.value for keyword in inner.keywords]):
+                return "on"
         if isinstance(inner, ast.Name):
             if inner.id in ("super", "getattr"):
                 return "on"
@@ -1616,7 +1637,7 @@ class Collection:
             return None
         if isinstance(kept, ast.Attribute):
             owner, attribute = kept.value, kept.attr
-        elif isinstance(kept, ast.Call) and dotted(kept.func) == "getattr" and len(kept.args) == 2:
+        elif isinstance(kept, ast.Call) and dotted(kept.func) == "getattr" and len(kept.args) == 2 and not self.names.values("getattr"):
             owner, attribute = kept.args[0], named_by(kept.args[1])
         else:
             return None
