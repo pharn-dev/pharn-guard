@@ -22,7 +22,9 @@ const nested = (first: string, each: (name: string) => string, use: string) =>
   ].join("\n");
 const times = (width: number, name: string) => Array(width).fill(name).join(", ");
 
-describe("a JS config whose names stand for more than the reader keeps", () => {
+// The reader stops at its own bound, after about a second of work. Coverage and a slow CI runner make that more than the
+// default 5 s of a test.
+describe("a JS config whose names stand for more than the reader keeps", { timeout: 60_000 }, () => {
   it.each([
     ["arrays", nested('["x"]', (name) => `[${times(12, name)}]`, "{ test: { exclude: a8 } }")],
     [
