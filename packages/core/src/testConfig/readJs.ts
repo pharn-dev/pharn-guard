@@ -1,5 +1,5 @@
 import ts from "typescript5";
-import { parseTestFile } from "../testIndex/parse.js";
+import { ParserWorkExceeded, parseTestFile } from "../testIndex/parse.js";
 import { scriptKindOf } from "../testIndex/scriptKind.js";
 import { MAX_TEST_INDEX_DEPTH } from "../testIndex/types.js";
 import {
@@ -44,25 +44,6 @@ function tooDeep(sourceFile: ts.SourceFile): boolean {
   return false;
 }
 
-/** The expression without parentheses, `as`, `satisfies`, `!` and type assertions. */
-function strip(node: ts.Node): ts.Node {
-  let current = node;
-  for (let step = 0; step < WRAPPERS_STEP_LIMIT; step++) {
-    if (
-      ts.isParenthesizedExpression(current) ||
-      ts.isAsExpression(current) ||
-      ts.isSatisfiesExpression(current) ||
-      ts.isNonNullExpression(current) ||
-      ts.isTypeAssertionExpression(current)
-    ) {
-      current = current.expression;
-    } else {
-      break;
-    }
-  }
-  return current;
-}
-
 /** The key a property name gives, or null for a computed or private name. */
 function propertyKey(name: ts.PropertyName): string | null {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) return name.text;
@@ -98,6 +79,8 @@ class JsConfigReader {
   private readonly lines = new Map<ts.Node, number>();
   /** What each function body returns. Finding it reads every statement, and a function is read again at each use of its name. */
   private readonly returns = new Map<ts.Block, ts.Node | null>();
+  /** What each identifier names. TypeScript builds the text of a `___name` again at each read, however long it is. */
+  private readonly named = new Map<ts.Identifier, ts.Node | undefined>();
   /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
   private readonly known = new Map<ts.Node, Map<number, { value: ConfigValue; cost: number }>>();
 
@@ -139,10 +122,36 @@ class JsConfigReader {
     return value;
   }
 
+  /** The expression without parentheses, `as`, `satisfies`, `!` and type assertions, each one counted. */
+  private strip(node: ts.Node): ts.Node {
+    let current = node;
+    for (let step = 0; step < WRAPPERS_STEP_LIMIT; step++) {
+      if (
+        ts.isParenthesizedExpression(current) ||
+        ts.isAsExpression(current) ||
+        ts.isSatisfiesExpression(current) ||
+        ts.isNonNullExpression(current) ||
+        ts.isTypeAssertionExpression(current)
+      ) {
+        this.spend();
+        current = current.expression;
+      } else {
+        break;
+      }
+    }
+    return current;
+  }
+
   /** The text of a node read as opaque. */
   private opaqueText(node: ts.Node): string {
     this.spend(node.end - node.pos);
     return normalizeOpaque(node.getText(this.sourceFile));
+  }
+
+  /** What the top-level `const` an identifier names holds, or undefined. */
+  private constOf(node: ts.Identifier): ts.Node | undefined {
+    if (!this.named.has(node)) this.named.set(node, this.consts.get(node.text));
+    return this.named.get(node);
   }
 
   private line(node: ts.Node): number {
@@ -159,25 +168,25 @@ class JsConfigReader {
   }
 
   private identifier(node: ts.Identifier, depth: number, hops: number): ConfigValue {
-    const init = this.consts.get(node.text);
+    const init = this.constOf(node);
     if (init === undefined || hops >= MAX_CONFIG_IDENT_HOPS) return this.opaque(node);
     return this.once(init, depth, hops + 1, () => this.value(init, depth, hops + 1));
   }
 
   /** A value: a literal as itself, a top-level `const` name as what it holds, anything else opaque. */
   private value(expression: ts.Node, depth: number, hops: number): ConfigValue {
-    const node = strip(expression);
+    const node = this.strip(expression);
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
-    this.spend(ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.end - node.pos : 1);
+    const negated =
+      ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken ? this.strip(node.operand) : node;
+    // A literal counts its length; an opaque value counts its own when its text is made.
+    const literal =
+      ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isNumericLiteral(negated);
+    this.spend(literal ? node.end - node.pos : 1);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
       return { type: "string", value: node.text };
-    if (ts.isNumericLiteral(node)) return { type: "number", value: Number(node.text) };
-    if (
-      ts.isPrefixUnaryExpression(node) &&
-      node.operator === ts.SyntaxKind.MinusToken &&
-      ts.isNumericLiteral(strip(node.operand))
-    ) {
-      return { type: "number", value: -Number((strip(node.operand) as ts.NumericLiteral).text) };
+    if (ts.isNumericLiteral(negated)) {
+      return { type: "number", value: negated === node ? Number(negated.text) : -Number(negated.text) };
     }
     if (node.kind === ts.SyntaxKind.TrueKeyword) return { type: "boolean", value: true };
     if (node.kind === ts.SyntaxKind.FalseKeyword) return { type: "boolean", value: false };
@@ -214,6 +223,7 @@ class JsConfigReader {
         }
       } else if (ts.isShorthandPropertyAssignment(property)) {
         open = true;
+        this.spend(property.name.end - property.name.pos);
         entries.set(property.name.text, {
           value: this.identifier(property.name, depth + 1, hops),
           line: this.line(property.name),
@@ -244,9 +254,9 @@ class JsConfigReader {
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
     for (let step = 0; step < WRAPPERS_STEP_LIMIT; step++) {
       this.spend();
-      node = strip(node);
+      node = this.strip(node);
       if (ts.isIdentifier(node)) {
-        const init = this.consts.get(node.text);
+        const init = this.constOf(node);
         if (init === undefined || hops >= MAX_CONFIG_IDENT_HOPS) return this.opaque(node);
         node = init;
         hops++;
@@ -335,14 +345,17 @@ class JsConfigReader {
 /**
  * Reads a JS or TS test-runner config: the config object behind the first default export or the last CommonJS export
  * assignment. Syntax only; nothing is evaluated, imported or resolved outside the file. Refuses a text that is too
- * large, or that reads as too much once its names are followed, has a syntax error or is nested too deep, or that the
+ * large, that the parser needs too much work for, or that reads as too much once its names are followed, has a syntax error or is nested too deep, or that the
  * parser threw on. It throws only when Pharn Guard's own
  * code fails, so a bug of ours is never reported as a refusal of the config.
  */
 export function readJs(path: string, text: string): ReadResult {
   if (text.length > MAX_CONFIG_CHARS) return { ok: false, reason: "too-large" };
   const parsed = parseTestFile(scriptKindOf(path), text);
-  if (!parsed.ok) return { ok: false, reason: parsed.threw instanceof RangeError ? "too-deep" : "syntax-error" };
+  if (!parsed.ok) {
+    if (parsed.threw instanceof ParserWorkExceeded) return { ok: false, reason: "too-large" };
+    return { ok: false, reason: parsed.threw instanceof RangeError ? "too-deep" : "syntax-error" };
+  }
   const { sourceFile, syntaxErrors } = parsed;
   if (syntaxErrors > 0) return { ok: false, reason: "syntax-error" };
   if (tooDeep(sourceFile)) return { ok: false, reason: "too-deep" };

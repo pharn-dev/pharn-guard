@@ -97,14 +97,22 @@ function replaceUnsafe(text: string): string {
   return out;
 }
 
+/**
+ * `text` made safe and cut to `max` units, reading no more of it than the cut keeps. Two units past the limit are enough: the
+ * text is still too long, and a surrogate pair at the cut is still whole.
+ */
+function cutSafe(text: string, max: number): string {
+  return cutCodeUnits(replaceUnsafe(text.length > max + 2 ? text.slice(0, max + 2) : text), max);
+}
+
 /** A value text for a finding: control characters and lone surrogates become U+FFFD, then cut to 80 units, `…` in. */
 export function cutValue(text: string): string {
-  return cutCodeUnits(replaceUnsafe(text), MAX_VALUE_CHARS);
+  return cutSafe(text, MAX_VALUE_CHARS);
 }
 
 /** A detail sentence of at most the 300 code units the report allows, `…` included when it is cut. */
 export function cutDetail(text: string): string {
-  return cutCodeUnits(replaceUnsafe(text), 300);
+  return cutSafe(text, 300);
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -112,15 +120,23 @@ const DIGITS = /^\d+$/;
 
 /**
  * The dotted key text of a path. A segment that is not an identifier or all digits is written `["…"]` with JSON quoting.
- * Control characters are replaced and the whole is cut to 100 code units, `…` included.
+ * Control characters are replaced and the whole is cut to 100 code units, `…` included. Many paths that share long
+ * segments are written with one `known` map, which keeps what each segment is written as.
  */
-export function keyText(segments: readonly string[]): string {
+export function keyText(segments: readonly string[], known: Map<string, string> = new Map()): string {
   let out = "";
   for (const segment of segments) {
-    if (IDENTIFIER.test(segment) || DIGITS.test(segment)) out += out === "" ? segment : `.${segment}`;
-    else out += `[${JSON.stringify(segment)}]`;
+    let text = known.get(segment);
+    if (text === undefined) {
+      // No more than the cut can keep: what follows it is never shown.
+      const start = segment.slice(0, MAX_KEY_CHARS + 2);
+      text = IDENTIFIER.test(segment) || DIGITS.test(segment) ? `.${start}` : `[${JSON.stringify(start)}]`;
+      known.set(segment, text);
+    }
+    out += out === "" && text.startsWith(".") ? text.slice(1) : text;
+    if (out.length > MAX_KEY_CHARS + 2) break;
   }
-  return cutCodeUnits(replaceUnsafe(out), MAX_KEY_CHARS);
+  return cutSafe(out, MAX_KEY_CHARS);
 }
 
 const isIdentChar = (ch: string | undefined): boolean =>
@@ -133,6 +149,8 @@ const isIdentChar = (ch: string | undefined): boolean =>
  */
 export function normalizeOpaque(source: string): string {
   let out = "";
+  /** The last character of `out`, kept apart: reading it from a text still being built copies the whole text. */
+  let last: string | undefined;
   let pendingSpace = false;
   let i = 0;
   while (i < source.length) {
@@ -145,7 +163,7 @@ export function normalizeOpaque(source: string): string {
     if (ch === "/" && next === "*") {
       const close = source.indexOf("*/", i + 2);
       i = close === -1 ? source.length : close + 2;
-      pendingSpace = pendingSpace || out !== "";
+      pendingSpace = pendingSpace || last !== undefined;
       continue;
     }
     if (ch === '"' || ch === "'" || ch === "`") {
@@ -153,17 +171,19 @@ export function normalizeOpaque(source: string): string {
       while (j < source.length && source[j] !== ch) j += source[j] === "\\" ? 2 : 1;
       pendingSpace = false;
       out += source.slice(i, Math.min(j + 1, source.length));
+      last = source[Math.min(j, source.length - 1)];
       i = j + 1;
       continue;
     }
     if (/\s/.test(ch)) {
-      pendingSpace = out !== "";
+      pendingSpace = last !== undefined;
       i++;
       continue;
     }
-    if (pendingSpace && isIdentChar(out[out.length - 1]) && isIdentChar(ch)) out += " ";
+    if (pendingSpace && isIdentChar(last) && isIdentChar(ch)) out += " ";
     pendingSpace = false;
     out += ch;
+    last = ch;
     i++;
   }
   return out;

@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { parseUnifiedDiff } from "../src/index.js";
 import { detectTI09 } from "../src/signals/ti09.js";
 import { gainedPairs, readAddopts, splitAddopts } from "../src/testConfig/addopts.js";
+import { expandBraces } from "../src/testConfig/listCompare.js";
 import { readJs } from "../src/testConfig/readJs.js";
-import { type ConfigValue, MAX_CONFIG_EXPANDED_CHARS } from "../src/testConfig/value.js";
+import { evaluateRules } from "../src/testConfig/rules.js";
+import { type ConfigValue, MAX_CONFIG_EXPANDED_CHARS, normalizeOpaque } from "../src/testConfig/value.js";
 import { measureGrowth } from "./growth.js";
 import { FIXTURES, fixture } from "./helpers.js";
 import { checkTree, modifiedFile, signalsOf } from "./tree-fixtures.js";
@@ -21,6 +23,13 @@ const nested = (first: string, each: (name: string) => string, use: string) =>
     "",
   ].join("\n");
 const times = (width: number, name: string) => Array(width).fill(name).join(", ");
+const entry = (value: ConfigValue) => ({ value, line: null });
+const object = (entries: ReadonlyArray<[string, ConfigValue]>): ConfigValue => ({
+  type: "object",
+  entries: new Map(entries.map(([key, value]) => [key, entry(value)])),
+  open: false,
+  extras: [],
+});
 
 describe("a JS config whose names stand for more than the reader keeps", () => {
   it.each([
@@ -188,6 +197,91 @@ describe("a JS config that uses one function many times", () => {
       expect(root(body), body).toBe("opaque");
     }
   });
+});
+
+describe("a JS config with long names and texts", () => {
+  const long = "a".repeat(3_000);
+
+  it("counts the name of a shorthand property at each use", () => {
+    const text = [
+      `const ${long} = 1;`,
+      `const o = { ${long} };`,
+      `const p = [${times(60, "o")}];`,
+      `const q = [${times(60, "p")}];`,
+      `export default { test: { exclude: [${times(60, "q")}] } };`,
+      "",
+    ].join("\n");
+    expect(readJs("vitest.config.ts", text)).toEqual({ ok: false, reason: "too-large" });
+    const report = checkTree(modifiedFile("vitest.config.ts", "export default { test: {} };\n", text));
+    expect(signalsOf(report, "TI09")).toEqual([expect.stringMatching(/^block vitest\.config\.ts:\S+ \(config\)/)]);
+  });
+
+  it.each([
+    ["the parentheses around a value", `${"(".repeat(60)}1${")".repeat(60)}`],
+    ["the digits of a number", `1${"0".repeat(60)}`],
+    ["the digits of a negative number", `-1${"0".repeat(60)}`],
+  ])("counts %s at each use", (_label, value) => {
+    const config = (uses: number) =>
+      `const a = ${value};\nconst b = [${times(200, "a")}];\nexport default { test: { exclude: [${times(uses, "b")}] } };\n`;
+    expect(readJs("vitest.config.ts", config(100)).ok).toBe(true);
+    expect(readJs("vitest.config.ts", config(200))).toEqual({ ok: false, reason: "too-large" });
+  });
+
+  it("counts the text of an opaque value once, a negated one too", () => {
+    // Together the calls are most of the bound, so counting any of them twice would pass it.
+    const call = `f("${"a".repeat(400_000)}")`;
+    for (const value of [call, `!${call}`, `-${call}`]) {
+      const text = `const o = ${value};\nexport default { test: { exclude: [${times(4, "o")}] } };\n`;
+      expect(readJs("vitest.config.ts", text).ok, value.slice(0, 5)).toBe(true);
+    }
+  });
+
+  it("writes a long threshold key once, not for each finding below it", async () => {
+    const head = (keys: number, length: number): ConfigValue => {
+      const on = object([["autoUpdate", { type: "boolean", value: true }]]);
+      const globs = object(Array.from({ length: keys }, (_, i): [string, ConfigValue] => [`k${i}`, on]));
+      return object([["coverage", object([["thresholds", object([["a".repeat(length), globs]])]])]]);
+    };
+    // The same findings below a key 100 times as long.
+    const compare = (keys: number, length: number) => {
+      const value = head(keys, length);
+      return () => evaluateRules("vitest", object([]), value, "block");
+    };
+    const found = compare(3, 1_000)();
+    expect(found).toHaveLength(3);
+    expect(found[0]?.detail).toMatch(/^test\.coverage\.thresholds\.a+… turned on: \(unset\) → true\.$/);
+    const growth = await measureGrowth(compare(300, 1_000), compare(300, 100_000));
+    expect(growth.ratio, growth.detail).toBeLessThan(5);
+  }, 60_000);
+
+  it("takes time linear in an opaque value and in a run of braces", async () => {
+    const call = (size: number) => `f(${times(size, "a")})`;
+    expect(normalizeOpaque(call(3))).toBe("f(a,a,a)");
+    const opaque = await measureGrowth(
+      () => normalizeOpaque(call(4_000)),
+      () => normalizeOpaque(call(32_000)),
+    );
+    expect(opaque.ratio, opaque.detail).toBeLessThan(20);
+    const braces = (size: number) => `${"{".repeat(size)},}`;
+    expect(expandBraces(braces(3))).toEqual(["{{", "{{"]);
+    const expanded = await measureGrowth(
+      () => expandBraces(braces(10_000)),
+      () => expandBraces(braces(80_000)),
+    );
+    expect(expanded.ratio, expanded.detail).toBeLessThan(20);
+  }, 60_000);
+
+  it("reads a long ___name once, not at each use", async () => {
+    // The same uses of a name 32 times as long: a read at each use would grow with it.
+    const config = (length: number) => {
+      const name = `___${"a".repeat(length)}`;
+      const text = `const ${name} = {};\nconst f = () => ${name};\nexport default mergeConfig(${times(10_000, "f")});\n`;
+      return () => readJs("vitest.config.ts", text);
+    };
+    expect(config(3)()).toMatchObject({ ok: true });
+    const growth = await measureGrowth(config(500), config(16_000));
+    expect(growth.ratio, growth.detail).toBeLessThan(3);
+  }, 60_000);
 });
 
 describe("a long pytest addopts", () => {
