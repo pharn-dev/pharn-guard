@@ -46383,6 +46383,8 @@ class Names:
         self.loose = set()
         self.likely = set()
         self.loops = []
+        # The ids of the lists that += adds to a name.
+        self.adds = set()
         self.ends = {}
         left = False
         # Each entry: a statement, whether it surely runs, whether it is likely, and whether an error in it may be caught.
@@ -46396,9 +46398,20 @@ class Names:
             if not inner_blocks(node):
                 # Before that place a statement has bound nothing.
                 self.ends[place(node)] = (node.end_lineno, node.end_col_offset)
-            for key, value, sure in bindings(node):
+            # What the body of a class binds in the module is bound at the line in it (read_builtins).
+            outer = len(getattr(node, "outer", ()))
+            for i, (key, value, sure) in enumerate(bindings(node)):
                 self.bound.setdefault(key, []).append(value)
-                self.placed.setdefault(key, []).append((place(node), value, plain and sure))
+                lines = self.placed.setdefault(key, [])
+                where = place(value) if 0 < i <= outer and isinstance(value, ast.AST) else place(node)
+                sure = plain and sure
+                if isinstance(node, ast.AugAssign):
+                    # marks += [...] keeps what there was.
+                    sure = False
+                    if isinstance(node.value, (ast.List, ast.Tuple)):
+                        value = node.value
+                        self.adds.add(id(value))
+                lines.append((max(where, lines[-1][0]) if lines else where, value, sure))
             if self.outer is None and isinstance(node, FUNCTIONS + (ast.ClassDef,)):
                 # A function may bind the module's names when it is called.
                 for inner in ast.walk(node):
@@ -46437,8 +46450,9 @@ class Names:
 
     def above(self, name, node):
         """What the name may stand for where an expression runs, as the values it may have by then, the last one first: what the
-        lines above bind, back to one that surely runs, and in a loop what the lines below in it bind. A binding of the statement that
-        holds the expression comes later, unless it is a := in it. None is for an import, a del, and what is not looked at."""
+        lines above bind, back to one that surely runs, what += adds to it below, and in a loop what the lines below in it bind. A
+        binding of the statement that holds the expression comes later, unless it is a := in it. None is for an import, a del, and
+        what is not looked at."""
         found = []
         at = place(node)
         scope = self
@@ -46455,6 +46469,12 @@ class Names:
                     end = bisect.bisect_left(places, scope.loops[loop][1])
                     first = last if last == 0 or at >= scope.ends.get(places[last - 1], at) else before[last - 1] + 1
                     wanted = [(value, False) for _, value, _ in lines[first:min(end, first + MAX_HOPS + 1)]]
+                for where, value, sure in lines[last:last + MAX_HOPS]:
+                    if sure:
+                        break
+                    if id(value) in scope.adds:
+                        # The list the expression gave away grows too.
+                        wanted.append((value, False))
                 i = last - 1
                 while i >= 0 or wanted:
                     if wanted:
@@ -46575,6 +46595,11 @@ def stronger(first, second):
     if second is None or (first is not None and order[first[0]] >= order[second[0]]):
         return first
     return second
+
+
+def stronger_kind(first, second):
+    """Of two answers "off", "maybe" and None the one that says more."""
+    return "off" if "off" in (first, second) else first or second
 
 
 def weakened(state):
@@ -46902,11 +46927,16 @@ def handed_names(nodes, given):
                 holds.add(id(inner))
         size = len(same) + len(made)
         for inner in nodes:
-            value = getattr(inner, "iter", None) if isinstance(inner, (ast.For, ast.AsyncFor)) else getattr(inner, "value", None)
-            if not isinstance(inner, (ast.Assign, ast.AnnAssign, ast.NamedExpr, ast.For, ast.AsyncFor)) or id(value) not in holds:
+            loops = isinstance(inner, (ast.For, ast.AsyncFor, ast.comprehension))
+            value = inner.iter if loops else getattr(inner, "value", None)
+            if not loops and not isinstance(inner, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) or id(value) not in holds:
                 continue
             for target in inner.targets if isinstance(inner, ast.Assign) else [inner.target]:
                 for part, whole in assigned(target, value):
+                    while isinstance(part, (ast.Attribute, ast.Subscript)):
+                        # box["test"] = self
+                        part = part.value
+                        whole = inner
                     if isinstance(part, ast.Name):
                         made.add(part.id)
                         # self, *rest = args
@@ -47131,8 +47161,9 @@ class Collection:
             saved = self.saved(value, node, name, where)
             if saved == "unknown":
                 # What a getattr of the file answers may be any of them.
-                if ever is not None and ever is not ON:
-                    state = kept = weakened(ever) if how != "perhaps" else stronger(state, weakened(ever))
+                had = stronger(ever, self.given(node, name, effect, where))
+                if had is not None and had is not ON:
+                    state = kept = weakened(had) if how != "perhaps" else stronger(state, weakened(had))
                 continue
             if saved is not None:
                 # Base.run = kept, below kept = Base.run: what it was at that line comes back.
@@ -47375,10 +47406,31 @@ class Collection:
 
     def made_by(self, call, names):
         """The state of what a call makes of the test it is given."""
-        made = dotted(call.func.func if isinstance(call.func, ast.Call) else call.func) or ""
-        if canonical(made, FIXTURES, self.aliases) is not None and not any(names.above(made.partition(".")[0], call.func)):
-            return "off"
-        return self.marks(call.func, names)
+        return stronger_kind(self.fixture(call.func, names), self.marks(call.func, names))
+
+    def fixture(self, value, names, hops=0):
+        """Whether calling a value with a test makes a fixture of it: "off" when it does, "maybe" when it may, else None."""
+        value = value.func if isinstance(value, ast.Call) else value
+        if hasattr(value, "known_fixture"):
+            return value.known_fixture
+        # Not known while it is being read, as in read_marks.
+        value.known_fixture = "maybe" if canonical(dotted(value), FIXTURES, self.aliases) is not None else None
+        named = "off" if value.known_fixture is not None else None
+        bound = names.above(value.id, value) if isinstance(value, ast.Name) and hops <= MAX_HOPS else ()
+        found = []
+        for one in bound:
+            if one is None:
+                found.append(named)
+            elif isinstance(one, FUNCTIONS + (ast.Lambda, ast.ClassDef)):
+                found.append(None)
+            else:
+                known = self.fixture(one, names, hops + 1)
+                # What cannot be read may still be the fixture that the name also stands for.
+                found.append("maybe" if known is None and named and not isinstance(one, ast.Name) else known)
+        if any(one is not None for one in bound):
+            named = "off" if all(one == "off" for one in found) else "maybe" if any(found) else None
+        value.known_fixture = named
+        return named
 
     def inside(self, node):
         """What the body of a class does to its tests after their def: a name bound again by something else than a def of the

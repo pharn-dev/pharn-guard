@@ -387,6 +387,20 @@ describe("what the module or a class does to its own collection (`uncollected`)"
   );
 
   it(
+    "a name that the body of a class binds in the module counts from the line that does",
+    async () => {
+      requirePython();
+      const io = await import("../src/index.js");
+      const text = `import pytest\ns = pytest.mark.slow\nclass TestUser:\n${METHOD}    globals()["s"] = pytest.mark.skip\n    test_a.pytestmark = [s]\n`;
+      const run = await io.indexPythonTests([{ path: "tests/test_a.py", text }]);
+      const { result } = (run as Extract<PythonIndexRun, { available: true }>).files[0] as { result: unknown };
+      const test = (result as { tests: Block[] }).tests.find((b) => b.path[1] === "test_a");
+      expect([test?.uncollected, test?.uncollectedAt]).toEqual(["off", 7]);
+    },
+    SLOW,
+  );
+
+  it(
     "a del of a test through globals() or vars() is a skip, as a del of its name is",
     async () => {
       requirePython();
@@ -1371,6 +1385,9 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["args = (self, result); return Base.run(*args)", null],
           ["test = self; Base.run(test, unittest.TestResult())", null],
           ["test, res = self, result; return Base.run(test, res)", null],
+          ["args = (); args += (self, result); Base.run(*args)", null],
+          ["box = {}; box['test'] = self; Base.run(box['test'], result)", null],
+          ["[Base.run(test, result) for test in [self]]", null],
           ["\n        for test in (self,): Base.run(test, result)", null],
           ["x = result; logging.debug(x)", "maybe"],
         ] as const
@@ -1418,6 +1435,16 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           "maybe",
           4,
         ],
+        // Or the one of its base.
+        [
+          cls(
+            "getattr = getattr\nclass Base:\n    def __init__(self): pass\nclass TestUser(Base):",
+            "",
+            "kept = getattr(TestUser, '__init__')\nTestUser.__init__ = object.__init__\nTestUser.__init__ = kept\n",
+          ),
+          "maybe",
+          3,
+        ],
         // Below the line that calls it nothing counts.
         [
           cls(
@@ -1440,6 +1467,10 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           // The second time round the name is the mark.
           ["s = pytest.mark.slow\nfor _ in y:\n    s(test_a); s = pytest.mark.skip", "maybe"],
           ["s = pytest.mark.slow\nwhile y:\n    test_a.pytestmark = [s]\n    s = pytest.mark.skip", "maybe"],
+          ["marks = [pytest.mark.skip]\nmarks += [pytest.mark.slow]\ntest_a.pytestmark = marks", "maybe"],
+          ["marks = [pytest.mark.slow]\nmarks += [pytest.mark.skip]\ntest_a.pytestmark = marks", "maybe"],
+          ["marks = []\ntest_a.pytestmark = marks; marks += [pytest.mark.skip]", "maybe"],
+          ["marks = []\ntest_a.pytestmark = marks; marks = []; marks += [pytest.mark.skip]", null],
           // What cannot be read may still be the mark.
           ["skip = functools.partial(skip, 'slow')\ntest_a = skip()(test_a)", "maybe"],
           ["skip = [skip][0]\ntest_a = skip('slow')(test_a)", "maybe"],
@@ -1448,7 +1479,7 @@ describe("what the module or a class does to its own collection (`uncollected`)"
       ).map(([lines, state]) => [
         `import functools, pytest\nfrom unittest import skip\n${TEST}${lines}\n`,
         state,
-        5 + lines.split("\n").findIndex((line) => /test_a/.test(line)),
+        state === null ? null : 5 + lines.split("\n").findIndex((line) => /test_a/.test(line)),
       ]),
     ],
     [
@@ -1456,6 +1487,10 @@ describe("what the module or a class does to its own collection (`uncollected`)"
       [
         [`def fixture(f): return f\n${TEST}test_a = wrap(fixture(test_a))\n`, null, null],
         [`from pytest import fixture\n${TEST}test_a = wrap(fixture(test_a))\n`, "off", 4],
+        [`import pytest\nfixture = pytest.fixture\n${TEST}test_a = fixture(test_a)\n`, "off", 5],
+        [`from pytest import fixture\nfixture = fixture\n${TEST}test_a = fixture(test_a)\n`, "off", 5],
+        [`import pytest\npytest = pytest\n${TEST}test_a = pytest.fixture(test_a)\n`, "off", 5],
+        [`from pytest import fixture\nif x: fixture = same\n${TEST}test_a = fixture(test_a)\n`, "maybe", 5],
       ],
     ],
     [
