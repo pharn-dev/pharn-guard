@@ -1657,7 +1657,8 @@ the text and never runs or imports it.
   config nested deeper than 200 (a long `+` or chain of calls is one level, while its syntax tree
   is at most 1000 deep), is
   not read (`too-large`, `too-deep`) and is named in `TEST_INTEGRITY_INDEX_UNAVAILABLE`. So is a JS or TS config that reads as
-  more than 2097152 characters once its `const` names are followed, each counted as often as it is used (`too-large`). When such a head (or any
+  more than 2097152 characters once its `const` names are followed, each counted as often as it is used, or whose nesting the
+  parser would read again at every level (`too-large`). When such a head (or any
   head that cannot be read or was dropped) follows a base whose settings were read, it also gives one `(config)`
   finding at the mode's level, so padding the config past a cap does not dodge TI09. A head refused as `too-large` or
   `too-deep` gives it too when the config is new or had no test settings at base. Any other refusal there (a syntax error, a

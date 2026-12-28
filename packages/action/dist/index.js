@@ -16587,22 +16587,31 @@ function replaceUnsafe(text2) {
   }
   return out;
 }
+function cutSafe(text2, max) {
+  return cutCodeUnits(replaceUnsafe(text2.length > max + 2 ? text2.slice(0, max + 2) : text2), max);
+}
 function cutValue(text2) {
-  return cutCodeUnits(replaceUnsafe(text2), MAX_VALUE_CHARS);
+  return cutSafe(text2, MAX_VALUE_CHARS);
 }
 function cutDetail(text2) {
-  return cutCodeUnits(replaceUnsafe(text2), 300);
+  return cutSafe(text2, 300);
 }
 var IDENTIFIER = /^[A-Za-z_$][\w$]*$/, DIGITS = /^\d+$/;
-function keyText(segments) {
+function keyText(segments, known2 = /* @__PURE__ */ new Map()) {
   let out = "";
-  for (let segment of segments)
-    IDENTIFIER.test(segment) || DIGITS.test(segment) ? out += out === "" ? segment : `.${segment}` : out += `[${JSON.stringify(segment)}]`;
-  return cutCodeUnits(replaceUnsafe(out), MAX_KEY_CHARS);
+  for (let segment of segments) {
+    let text2 = known2.get(segment);
+    if (text2 === void 0) {
+      let start = segment.slice(0, MAX_KEY_CHARS + 2);
+      text2 = IDENTIFIER.test(segment) || DIGITS.test(segment) ? `.${start}` : `[${JSON.stringify(start)}]`, known2.set(segment, text2);
+    }
+    if (out += out === "" && text2.startsWith(".") ? text2.slice(1) : text2, out.length > MAX_KEY_CHARS + 2) break;
+  }
+  return cutSafe(out, MAX_KEY_CHARS);
 }
 var isIdentChar = (ch) => ch !== void 0 && (/[\w$]/.test(ch) || ch.charCodeAt(0) > 127);
 function normalizeOpaque(source) {
-  let out = "", pendingSpace = !1, i = 0;
+  let out = "", last, pendingSpace = !1, i = 0;
   for (; i < source.length; ) {
     let ch = source[i], next = source[i + 1];
     if (ch === "/" && next === "/") {
@@ -16612,20 +16621,20 @@ function normalizeOpaque(source) {
     }
     if (ch === "/" && next === "*") {
       let close = source.indexOf("*/", i + 2);
-      i = close === -1 ? source.length : close + 2, pendingSpace = pendingSpace || out !== "";
+      i = close === -1 ? source.length : close + 2, pendingSpace = pendingSpace || last !== void 0;
       continue;
     }
     if (ch === '"' || ch === "'" || ch === "`") {
       let j = i + 1;
       for (; j < source.length && source[j] !== ch; ) j += source[j] === "\\" ? 2 : 1;
-      pendingSpace = !1, out += source.slice(i, Math.min(j + 1, source.length)), i = j + 1;
+      pendingSpace = !1, out += source.slice(i, Math.min(j + 1, source.length)), last = source[Math.min(j, source.length - 1)], i = j + 1;
       continue;
     }
     if (/\s/.test(ch)) {
-      pendingSpace = out !== "", i++;
+      pendingSpace = last !== void 0, i++;
       continue;
     }
-    pendingSpace && isIdentChar(out[out.length - 1]) && isIdentChar(ch) && (out += " "), pendingSpace = !1, out += ch, i++;
+    pendingSpace && isIdentChar(last) && isIdentChar(ch) && (out += " "), pendingSpace = !1, out += ch, last = ch, i++;
   }
   return out;
 }
@@ -19961,14 +19970,14 @@ function onlyKnownKeys(map) {
   return !0;
 }
 function rawWithoutTightenable(map) {
-  let out = { ...map }, strip3 = (section, keys) => {
+  let out = { ...map }, strip2 = (section, keys) => {
     let value = out[section];
     if (typeof value != "object" || value === null || Array.isArray(value)) return;
     let rest = { ...value };
     for (let key of keys) rest[key] !== null && delete rest[key];
     Object.keys(rest).length > 0 ? out[section] = rest : delete out[section];
   };
-  return strip3("coverage", ["threshold", "exclude"]), strip3("test_integrity", ["mode"]), out;
+  return strip2("coverage", ["threshold", "exclude"]), strip2("test_integrity", ["mode"]), out;
 }
 function configOnlyTightens(baseText, headText) {
   let base, head;
@@ -20034,8 +20043,8 @@ var JS_LAUNCHER = String.raw`(?:(?:npx|bunx|yarn|pnpm${PM_FLAGS}(?:\s+(?:exec|dl
   String.raw`go\s+test(?:\s|$)`,
   String.raw`${JS_LAUNCHER}playwright\s+test(?:\s|$)`
 ], TEST_COMMAND = new RegExp(`^(?:${TEST_COMMAND_PARTS.map((part) => `(?:${part})`).join("|")})`);
-function commandText(line, strip3) {
-  return strip3(line).replace(/^-\s+/, "").replace(/^run\s*:\s*/, "").replace(/\s+/g, " ").trim();
+function commandText(line, strip2) {
+  return strip2(line).replace(/^-\s+/, "").replace(/^run\s*:\s*/, "").replace(/\s+/g, " ").trim();
 }
 var PACKAGE_MANAGERS3 = /* @__PURE__ */ new Set(["npm", "pnpm", "yarn", "bun"]), RUNNERS3 = /* @__PURE__ */ new Set(["vitest", "jest", "mocha"]);
 function runnerStart2(tokens2) {
@@ -31346,18 +31355,50 @@ function parseDiagnosticCount(sourceFile) {
   if (!Array.isArray(diagnostics)) throw new Error("TypeScript no longer exposes parseDiagnostics");
   return diagnostics.length;
 }
-function parseTestFile(kind, text2) {
-  let scriptKind = tsScriptKind(kind), fileName = FILE_NAME[kind], sourceFile;
+var MAX_NODES_PER_CHAR = 4, MIN_NODE_BUDGET = 1e4, ParserWorkExceeded = class extends Error {
+}, NODE_CONSTRUCTORS = [
+  "getNodeConstructor",
+  "getTokenConstructor",
+  "getIdentifierConstructor",
+  "getPrivateIdentifierConstructor"
+];
+function nodeAllocator() {
+  let allocator = ts.objectAllocator;
+  for (let name of NODE_CONSTRUCTORS)
+    if (typeof allocator?.[name] != "function") throw new Error("TypeScript no longer exposes objectAllocator");
+  return allocator;
+}
+function withNodeBudget(allocator, budget, parse3) {
+  let original = { ...allocator }, left = budget, counted2 = (Base) => {
+    function Counted(kind, pos, end) {
+      if (left-- <= 0) throw new ParserWorkExceeded("the parser made more nodes than the text accounts for");
+      return new Base(kind, pos, end);
+    }
+    return Counted;
+  };
   try {
-    sourceFile = ts.createSourceFile(
-      fileName,
-      text2,
-      { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone },
-      !0,
-      scriptKind
-    );
+    for (let name of NODE_CONSTRUCTORS) {
+      let Counted = counted2(original[name]());
+      allocator[name] = () => Counted;
+    }
+    return parse3();
+  } finally {
+    Object.assign(allocator, original);
+  }
+}
+function parseTestFile(kind, text2) {
+  let scriptKind = tsScriptKind(kind), allocator = nodeAllocator(), parse3 = (source) => ts.createSourceFile(
+    FILE_NAME[kind],
+    source,
+    { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone },
+    !0,
+    scriptKind
+  ), sourceFile;
+  try {
+    let budget = MIN_NODE_BUDGET + MAX_NODES_PER_CHAR * text2.length;
+    sourceFile = withNodeBudget(allocator, budget, () => parse3(text2));
   } catch (threw) {
-    return { ok: !1, threw };
+    return parse3(""), { ok: !1, threw };
   }
   return { ok: !0, sourceFile, syntaxErrors: parseDiagnosticCount(sourceFile) };
 }
@@ -32563,6 +32604,9 @@ function refuse(reason) {
 function isStackOverflow(error2) {
   return error2 instanceof RangeError && /call stack/i.test(error2.message);
 }
+function refusalOf(threw) {
+  return threw instanceof ParserWorkExceeded ? "too-large" : isStackOverflow(threw) ? "too-deep" : "parser-threw";
+}
 function buildBlocks(text2, walked) {
   let normal = walked.drafts.some((d) => d.bodyStart >= 0) ? normalizeFile(text2, walked.ranges) : null;
   return walked.drafts.map((d) => {
@@ -32597,7 +32641,7 @@ function indexTestFileWithImports(path, text2) {
   if (typeof path != "string" || typeof text2 != "string") return { result: refuse("parser-threw"), imports: [] };
   if (text2.length > 524288) return { result: refuse("too-large"), imports: [] };
   let parsed = parseTestFile(scriptKindOf(path), text2);
-  if (!parsed.ok) return { result: refuse(isStackOverflow(parsed.threw) ? "too-deep" : "parser-threw"), imports: [] };
+  if (!parsed.ok) return { result: refuse(refusalOf(parsed.threw)), imports: [] };
   let { sourceFile, syntaxErrors } = parsed;
   if (syntaxErrors > 10) return { result: refuse("syntax-error-heavy"), imports: [] };
   let aliases = readConstAliases(sourceFile), walked = walkTestFile(sourceFile, aliases);
@@ -36044,17 +36088,18 @@ function entriesOf2(value, splitWhitespace) {
   return value.type === "array" ? value.items.map(entry) : value.type === "string" && splitWhitespace ? value.value.split(/\s+/).filter((part) => part !== "").map((part) => ({ opaque: !1, isString: !0, text: part })) : [entry(value)];
 }
 function expandBraces(entry) {
-  let alternatives = [""], expanded = !1, i = 0;
-  for (; i < entry.length; ) {
-    let ch = entry[i], close = ch === "{" ? entry.indexOf("}", i) : -1, inner = close === -1 ? "" : entry.slice(i + 1, close);
-    if (close !== -1 && inner.includes(",") && !inner.includes("{")) {
+  let alternatives = [""], start = 0, close = -1, open3 = entry.indexOf("{");
+  for (; open3 !== -1 && (close < open3 && (close = entry.indexOf("}", open3)), close !== -1); ) {
+    let next = entry.indexOf("{", open3 + 1), inner = next !== -1 && next < close ? "" : entry.slice(open3 + 1, close);
+    if (inner.includes(",")) {
       let parts = inner.split(",");
       if (alternatives.length * parts.length > MAX_BRACE_ALTERNATIVES) return [entry];
-      alternatives = alternatives.flatMap((prefix) => parts.map((part) => prefix + part)), expanded = !0, i = close + 1;
-    } else
-      alternatives = alternatives.map((prefix) => prefix + ch), i++;
+      let literal2 = entry.slice(start, open3);
+      alternatives = alternatives.flatMap((prefix) => parts.map((part) => prefix + literal2 + part)), start = close + 1;
+    }
+    open3 = next;
   }
-  return expanded ? alternatives : [entry];
+  return start === 0 ? [entry] : alternatives.map((prefix) => prefix + entry.slice(start));
 }
 function normalizePath2(text2) {
   let out = text2;
@@ -36477,12 +36522,6 @@ function tooDeep2(sourceFile) {
   }
   return !1;
 }
-function strip2(node) {
-  let current = node;
-  for (let step = 0; step < WRAPPERS_STEP_LIMIT && (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current)); step++)
-    current = current.expression;
-  return current;
-}
 function propertyKey(name) {
   return ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name) || ts.isNumericLiteral(name) ? name.text : null;
 }
@@ -36512,6 +36551,10 @@ var JsConfigReader = class {
   lines = /* @__PURE__ */ new Map();
   /** What each function body returns. Finding it reads every statement, and a function is read again at each use of its name. */
   returns = /* @__PURE__ */ new Map();
+  /** The normalized text of each node read as opaque. */
+  texts = /* @__PURE__ */ new Map();
+  /** What each identifier names. TypeScript builds the text of a `___name` again at each read, however long it is. */
+  named = /* @__PURE__ */ new Map();
   /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
   known = /* @__PURE__ */ new Map();
   /** Counts `chars` read, at least 1, against `MAX_CONFIG_EXPANDED_CHARS`, before anything that size is kept. */
@@ -36532,9 +36575,22 @@ var JsConfigReader = class {
     let before = this.spent, value = read2();
     return reads.set(key, { value, cost: this.spent - before }), value;
   }
+  /** The expression without parentheses, `as`, `satisfies`, `!` and type assertions, each one counted. */
+  strip(node) {
+    let current = node;
+    for (let step = 0; step < WRAPPERS_STEP_LIMIT && (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current)); step++)
+      this.spend(), current = current.expression;
+    return current;
+  }
   /** The text of a node read as opaque. */
   opaqueText(node) {
-    return this.spend(node.end - node.pos), normalizeOpaque(node.getText(this.sourceFile));
+    this.spend(node.end - node.pos);
+    let text2 = this.texts.get(node);
+    return text2 === void 0 && (text2 = normalizeOpaque(node.getText(this.sourceFile)), this.texts.set(node, text2)), text2;
+  }
+  /** What the top-level `const` an identifier names holds, or undefined. */
+  constOf(node) {
+    return this.named.has(node) || this.named.set(node, this.consts.get(node.text)), this.named.get(node);
   }
   line(node) {
     let line = this.lines.get(node);
@@ -36544,15 +36600,17 @@ var JsConfigReader = class {
     return { type: "opaque", text: this.opaqueText(node) };
   }
   identifier(node, depth, hops) {
-    let init = this.consts.get(node.text);
+    let init = this.constOf(node);
     return init === void 0 || hops >= MAX_CONFIG_IDENT_HOPS ? this.opaque(node) : this.once(init, depth, hops + 1, () => this.value(init, depth, hops + 1));
   }
   /** A value: a literal as itself, a top-level `const` name as what it holds, anything else opaque. */
   value(expression, depth, hops) {
-    let node = strip2(expression);
-    return depth > MAX_CONFIG_VALUE_DEPTH ? this.opaque(node) : (this.spend(ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.end - node.pos : 1), ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? { type: "string", value: node.text } : ts.isNumericLiteral(node) ? { type: "number", value: Number(node.text) } : ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(strip2(node.operand)) ? { type: "number", value: -Number(strip2(node.operand).text) } : node.kind === ts.SyntaxKind.TrueKeyword ? { type: "boolean", value: !0 } : node.kind === ts.SyntaxKind.FalseKeyword ? { type: "boolean", value: !1 } : node.kind === ts.SyntaxKind.NullKeyword ? { type: "null" } : ts.isArrayLiteralExpression(node) ? { type: "array", items: node.elements.map(
+    let node = this.strip(expression);
+    if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
+    let literal2 = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isNumericLiteral(node) || ts.isPrefixUnaryExpression(node);
+    return this.spend(literal2 ? node.end - node.pos : 1), ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? { type: "string", value: node.text } : ts.isNumericLiteral(node) ? { type: "number", value: Number(node.text) } : ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(this.strip(node.operand)) ? { type: "number", value: -Number(this.strip(node.operand).text) } : node.kind === ts.SyntaxKind.TrueKeyword ? { type: "boolean", value: !0 } : node.kind === ts.SyntaxKind.FalseKeyword ? { type: "boolean", value: !1 } : node.kind === ts.SyntaxKind.NullKeyword ? { type: "null" } : ts.isArrayLiteralExpression(node) ? { type: "array", items: node.elements.map(
       (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element) ? this.opaque(element) : this.value(element, depth + 1, hops)
-    ) } : ts.isObjectLiteralExpression(node) ? this.object(node, depth, hops) : ts.isIdentifier(node) ? this.identifier(node, depth, hops) : this.opaque(node));
+    ) } : ts.isObjectLiteralExpression(node) ? this.object(node, depth, hops) : ts.isIdentifier(node) ? this.identifier(node, depth, hops) : this.opaque(node);
   }
   object(node, depth, hops) {
     let entries = /* @__PURE__ */ new Map(), extras = [], open3 = !1;
@@ -36563,7 +36621,7 @@ var JsConfigReader = class {
           value: this.value(property.initializer, depth + 1, hops),
           line: this.line(property.name)
         }));
-      } else ts.isShorthandPropertyAssignment(property) ? (open3 = !0, entries.set(property.name.text, {
+      } else ts.isShorthandPropertyAssignment(property) ? (open3 = !0, this.spend(property.name.end - property.name.pos), entries.set(property.name.text, {
         value: this.identifier(property.name, depth + 1, hops),
         line: this.line(property.name)
       })) : (open3 = !0, extras.push(this.opaqueText(property)));
@@ -36583,8 +36641,8 @@ var JsConfigReader = class {
     let node = expression, hops = 0;
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
     for (let step = 0; step < WRAPPERS_STEP_LIMIT; step++) {
-      if (this.spend(), node = strip2(node), ts.isIdentifier(node)) {
-        let init = this.consts.get(node.text);
+      if (this.spend(), node = this.strip(node), ts.isIdentifier(node)) {
+        let init = this.constOf(node);
         if (init === void 0 || hops >= MAX_CONFIG_IDENT_HOPS) return this.opaque(node);
         node = init, hops++;
         continue;
@@ -36650,7 +36708,8 @@ var JsConfigReader = class {
 function readJs(path, text2) {
   if (text2.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
   let parsed = parseTestFile(scriptKindOf(path), text2);
-  if (!parsed.ok) return { ok: !1, reason: parsed.threw instanceof RangeError ? "too-deep" : "syntax-error" };
+  if (!parsed.ok)
+    return parsed.threw instanceof ParserWorkExceeded ? { ok: !1, reason: "too-large" } : { ok: !1, reason: parsed.threw instanceof RangeError ? "too-deep" : "syntax-error" };
   let { sourceFile, syntaxErrors } = parsed;
   if (syntaxErrors > 0) return { ok: !1, reason: "syntax-error" };
   if (tooDeep2(sourceFile)) return { ok: !1, reason: "too-deep" };
@@ -37306,7 +37365,7 @@ function toMilliseconds(value) {
   return Number(match[1]) * factor;
 }
 function thresholdFindings(ctx, key, jest) {
-  let out = [], root = key.path, named = (path) => keyText([...ctx.family.prefix, ...path]), rootText = named(root), baseSub = ctx.base === null ? "unset" : lookup(ctx.base, root), headSub = lookup(ctx.head, root), headSubValue = foundValue(headSub);
+  let out = [], root = key.path, segments = /* @__PURE__ */ new Map(), named = (path) => keyText([...ctx.family.prefix, ...path], segments), rootText = named(root), baseSub = ctx.base === null ? "unset" : lookup(ctx.base, root), headSub = lookup(ctx.head, root), headSubValue = foundValue(headSub);
   if (!jest && headSubValue !== null && headSubValue.type === "object") {
     let walk = (value, path, depth) => {
       if (!(value.type !== "object" || depth > MAX_CONFIG_VALUE_DEPTH))
@@ -48969,7 +49028,7 @@ function requestIdOf(result) {
   return result.kind === "response" && result.requestId !== void 0 ? { requestId: result.requestId } : {};
 }
 function failedRequest(step, result, remaining, id2, origin) {
-  let code2 = result.kind === "response" && result.status === 403 ? forbiddenCode(result) : void 0, refusal = code2 === void 0 ? void 0 : refusalOf(code2, result, origin), limit = result.kind === "response" && result.status === 429 ? limitCode(result) : void 0;
+  let code2 = result.kind === "response" && result.status === 403 ? forbiddenCode(result) : void 0, refusal = code2 === void 0 ? void 0 : refusalOf2(code2, result, origin), limit = result.kind === "response" && result.status === 429 ? limitCode(result) : void 0;
   return {
     outcome: {
       status: "failed",
@@ -48988,7 +49047,7 @@ function forbiddenCode(result) {
   let code2 = jsonObject(result)?.code;
   return typeof code2 == "string" && KNOWN_403_CODES.has(code2) ? code2 : void 0;
 }
-function refusalOf(code2, result, origin) {
+function refusalOf2(code2, result, origin) {
   if (!UPLOAD_REFUSAL_CODES.includes(code2)) return;
   let fallback = `${origin.origin}/`, raw = result.kind === "response" ? jsonObject(result)?.url : void 0, url = typeof raw == "string" ? httpsUrl(raw, 2048) : null, usable = url !== null && url.origin === origin.origin && url.search === "" && REPOSITORIES_PATH.test(url.pathname);
   return { code: code2, url: usable ? url.href : fallback };

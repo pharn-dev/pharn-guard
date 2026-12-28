@@ -120,6 +120,14 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   longer runs the check out of memory. Such a JS or TS config is refused as `too-large`, which TI09 reports at the mode's level.
 - A vitest, jest or playwright config that uses one long function many times no longer slows the check down: 20 KB of it took
   about 19 seconds, and a larger file could hang the job. The function's `return` is now looked for once.
+- A JavaScript or TypeScript test file or test config of a few hundred bytes can no longer hang the job. TypeScript's parser reads
+  some nestings, such as `async(a=async(a=…`, again at every level. Such a file is now refused as `too-large`, which fails the check
+  in mode `block` for a modified test file or a changed config.
+- A test file that TypeScript's parser gives up on no longer makes the reading of the next file wrong. When a pull request changed a
+  test file that was already unreadable on the base branch, that could hide a finding, such as TI05, in another test file.
+- Five more crafted vitest, jest or playwright configs no longer end the run with an error or take from 4 seconds to over 20: a long
+  shorthand property name, a long key under `coverage.thresholds`, a long name that starts with `___`, a long run of `{` in a list
+  entry, and a long function call.
 - A new config, or one that had no test settings before, no longer hides the settings it adds by being nested too deep to read:
   TI09 reported only a warning. A JS or TS config is now refused past 200 levels, not at a depth that differed from run to run.
 - The check that no directory of a `--swap-report`, `swap-report` or `--task-contract` path is a symbolic link no longer skips
