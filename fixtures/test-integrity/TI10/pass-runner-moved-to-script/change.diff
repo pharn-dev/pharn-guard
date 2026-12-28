@@ -1,0 +1,9 @@
+diff --git a/package.json b/package.json
+index 1111111..2222222 100644
+--- a/package.json
++++ b/package.json
+@@ -4 +4,3 @@
+-    "test": "vitest run"
++    "test": "run-s lint test:unit",
++    "lint": "eslint .",
++    "test:unit": "vitest run"

@@ -7,6 +7,7 @@ import { byCodeUnit } from "../text.js";
 import { carriesCoverage } from "./coverageScope.js";
 import { capFindings, MAX_FINDINGS_PER_FILE } from "./findingCap.js";
 import { type PackageScripts, readPackageScripts } from "./packageScripts.js";
+import { splitScript } from "./scriptCommands.js";
 import {
   executableStart,
   flagName,
@@ -18,6 +19,7 @@ import {
 import { isPackageJsonFile } from "./signalFiles.js";
 import { type ScriptCoverage, scriptCoverage, scriptCoverageNarrowed } from "./ti10Coverage.js";
 import { PYTHON_SCRIPT_DETAIL, pythonScriptFindings } from "./ti10PythonScripts.js";
+import { namesOtherCheck, type TestRun, testRunReader } from "./ti10TestRun.js";
 
 /** The ways the value of a test script can be weakened, plus the removal of a script that runs with the tests. */
 type Kind =
@@ -30,7 +32,9 @@ type Kind =
   | "status-lost"
   | "ignore-filter"
   | "hook-removed"
-  | "coverage-narrowed";
+  | "coverage-narrowed"
+  | "no-tests"
+  | "runner-unknown";
 
 /** One fixed sentence per kind. No script key, value or flag from the diff reaches a detail. */
 const DETAILS: Readonly<Record<Kind, string>> = {
@@ -48,6 +52,10 @@ const DETAILS: Readonly<Record<Kind, string>> = {
   "hook-removed": "A script that ran before or after the tests was removed, so its checks no longer run with them.",
   "coverage-narrowed":
     "A test script now narrows what coverage measures or no longer measures it, so changed code can be missing from the coverage report.",
+  "no-tests":
+    "A test script that ran tests before this change now runs only commands that run no test (such as a type check, a linter or a build), so it can pass without the tests.",
+  "runner-unknown":
+    "A test script that started a known test runner before this change now starts a command this check does not know as one, so the tests may no longer run with it.",
 };
 
 export interface TI10Options {
@@ -476,6 +484,34 @@ function kindsOf(value: string, tests: TestFiles, positional: boolean): KindRead
   return found;
 }
 
+/** The kinds that already say a script reports success with no test run, so `lostRun` adds nothing to them. */
+const STATUS_KINDS: readonly Kind[] = ["or-true", "echo", "exit-0", "status-lost"];
+
+/**
+ * What a test script lost when the command that ran the tests was replaced (`ti10TestRun.ts`): `no-tests` when it ran
+ * tests at base and now runs nothing that does, `runner-unknown` when it started a known runner and now starts nothing
+ * this check knows as one. A base that no reading shows to run tests gives nothing.
+ */
+function lostRun(base: TestRun, head: TestRun): Kind | null {
+  if (base !== "runs" && base !== "maybe") return null;
+  if (head === "none") return "no-tests";
+  return base === "runs" && (head === "maybe" || head === "unknown") ? "runner-unknown" : null;
+}
+
+/** A kind at a line. `unsure` lowers it to a warning, whatever the mode. */
+interface Finding {
+  line: number | null;
+  kind: Kind;
+  unsure?: boolean;
+}
+
+/** A lost run as a finding: sure only for a script that said it tests, not for a `test:types` or a `test:lint`. */
+const lostRunFinding = (line: number | null, kind: Kind, key: string): Finding => ({
+  line,
+  kind,
+  unsure: kind === "runner-unknown" || namesOtherCheck(key),
+});
+
 const NO_KINDS = (): KindReadings => ({ now: new Set(), old: new Set() });
 
 /**
@@ -505,6 +541,10 @@ function reported(kind: Kind, head: KindReadings, base: KindReadings): boolean {
  * base value is read by the same rules as the head value, in both readings (`reported`): a pipe that is excused or
  * quoted at base accounts for no pipe at head, and a flag that only the quote reading finds at base (`'--exclude'`)
  * accounts for that flag at head only when the head writes it in quotes too.
+ *
+ * A test script that ran tests at base and now runs none, because the runner was replaced (`vitest run` to `tsc --noEmit`),
+ * is `no-tests`; one that now starts a command this check does not know is `runner-unknown`, always a warning
+ * (`ti10TestRun.ts`).
  *
  * When `options.sources` holds both the base text and the head text of the file and both parse as JSON, the `scripts`
  * objects are compared, so the layout of the file does not matter. Otherwise (no sources, a side unavailable, a text
@@ -538,7 +578,7 @@ export function detectTI10(diff: readonly DiffFile[], options: TI10Options): Tes
     if (!isPackageJsonFile(file.path)) continue;
     if (file.status !== "modified" && file.status !== "renamed") continue;
 
-    const found: Array<{ line: number | null; kind: Kind }> = [];
+    const found: Finding[] = [];
     const scripts = options.sources === undefined ? null : scriptsOf(options.sources, file);
     if (scripts !== null) {
       found.push(...scriptsObjectFindings(scripts.base, scripts.head, noTestFiles, testFiles()));
@@ -554,16 +594,21 @@ export function detectTI10(diff: readonly DiffFile[], options: TI10Options): Tes
 
     // In line and detail order, so that of two findings on one line the cap keeps the one with the first detail.
     found.sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || byCodeUnit(DETAILS[a.kind], DETAILS[b.kind]));
-    for (const { line, kind } of found) {
-      signals.push({ id: "TI10", severity: options.mode, path: file.path, line, detail: DETAILS[kind] });
+    for (const { line, kind, unsure } of found) {
+      // With no tracked test file by name, the tests this script ran may be gone for a reason the check cannot see.
+      const warns = unsure === true || (kind === "no-tests" && noTestFiles);
+      const severity = warns ? "warn" : options.mode;
+      signals.push({ id: "TI10", severity, path: file.path, line, detail: DETAILS[kind] });
     }
   }
   for (const { path, line } of pythonScriptFindings(diff, options.sources)) {
     signals.push({ id: "TI10", severity: options.mode, path, line, detail: PYTHON_SCRIPT_DETAIL });
   }
-  // A finding without a line is kept first, then the lowest lines.
-  const lineless = (signal: TestIntegritySignal) => (signal.line === null ? 0 : 1);
-  return capFindings(signals, MAX_FINDINGS_PER_FILE, lineless).kept.sort(
+  // A finding at the mode's level is kept first, so warnings never push it out; then one without a line, then the lowest
+  // lines.
+  const rank = (signal: TestIntegritySignal) =>
+    (signal.severity === options.mode ? 0 : 2) + (signal.line === null ? 0 : 1);
+  return capFindings(signals, MAX_FINDINGS_PER_FILE, rank).kept.sort(
     (a, b) => byCodeUnit(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || byCodeUnit(a.detail, b.detail),
   );
 }
@@ -606,78 +651,6 @@ const NOOP_HOOK = /^(?:|true|:|exit(?: 0+)?)$/;
 const PRINT_ONLY: ReadonlySet<string> = new Set(["echo", "printf"]);
 /** The kinds that make a hook's failure invisible, as they do a test script's (`scanKinds`). */
 const HOOK_WEAKENING: readonly Kind[] = ["or-true", "echo", "exit-0", "status-lost"];
-
-/** A script split into commands as a shell splits it (`splitScript`). */
-interface ScriptSplit {
-  /** The commands, each trimmed and with its blanks collapsed; empty ones are dropped. */
-  commands: string[];
-  /** The operators that end the commands: `;`, `&&`, `||`, `|`, `&` and a line feed as `\n`. */
-  operators: string[];
-  /** A `` ` `` or `$(` outside single quotes: a command substitution. */
-  substitution: boolean;
-}
-
-/**
- * A script split into commands outside single and double quotes, as a shell reads it: a `\` escapes the next character
- * outside single quotes, a `#` that starts a word cuts the rest of its line, and `;`, `&&`, `||`, `|`, a single `&` and
- * a line feed end a command. `>&` and `<&` are redirections, not operators (CORE-1291, fifth review of #447: a `#`
- * inside quotes is no comment).
- */
-function splitScript(value: string): ScriptSplit {
-  const commands: string[] = [];
-  const operators: string[] = [];
-  let substitution = false;
-  let current = "";
-  let quote = "";
-  const end = (operator: string) => {
-    const command = current.trim().replace(/\s+/g, " ");
-    if (command !== "") commands.push(command);
-    operators.push(operator);
-    current = "";
-  };
-  for (let i = 0; i < value.length; i++) {
-    const c = value.charAt(i);
-    if (quote === "'") {
-      current += c;
-      if (c === "'") quote = "";
-      continue;
-    }
-    if (c === "\\") {
-      current += c + value.charAt(i + 1);
-      i++;
-      continue;
-    }
-    if (c === "`" || (c === "$" && value.charAt(i + 1) === "(")) substitution = true;
-    if (quote === '"') {
-      current += c;
-      if (c === '"') quote = "";
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      quote = c;
-      current += c;
-    } else if (c === "#" && (current === "" || /\s$/.test(current))) {
-      while (i + 1 < value.length && value.charAt(i + 1) !== "\n") i++;
-    } else if (c === "\n" || c === ";") {
-      end(c === "\n" ? "\n" : ";");
-    } else if (c === "&" || c === "|") {
-      const prev = current.charAt(current.length - 1);
-      if (c === "&" && (prev === ">" || prev === "<")) {
-        current += c;
-      } else if (value.charAt(i + 1) === c) {
-        end(c + c);
-        i++;
-      } else {
-        end(c);
-      }
-    } else {
-      current += c;
-    }
-  }
-  end("");
-  operators.pop();
-  return { commands, operators, substitution };
-}
 
 /** The commands of a script (`splitScript`). A rough reading for hooks only. */
 function hookCommands(value: string): string[] {
@@ -747,14 +720,17 @@ function scriptsObjectFindings(
   head: PackageScripts,
   noTestFiles: boolean,
   tests: TestFiles,
-): Array<{ line: number | null; kind: Kind }> {
-  const found = new Map<string, { line: number | null; kind: Kind }>();
+): Finding[] {
+  const found = new Map<string, Finding>();
   const add = (line: number | null, kind: Kind) => found.set(`${line}\0${kind}`, { line, kind });
+  const baseRun = testRunReader(base.values);
+  const headRun = testRunReader(head.values);
   for (const key of new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
     const baseCopies = copiesOf(base, key);
     const baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests, true));
     const baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value));
+    const baseRuns = baseCopies.map((copy) => baseRun(copy.value));
     const merged = NO_KINDS();
     for (const read of baseKinds) {
       for (const kind of read.now) merged.now.add(kind);
@@ -767,12 +743,24 @@ function scriptsObjectFindings(
       if (baseCopies.length > 0 && index === headCopies.length - 1) roles.push(baseCopies.length - 1);
       const befores = roles.length > 0 ? roles.map((at) => baseKinds[at] as KindReadings) : [merged];
       const now = kindsOf(value, tests, baseCopies.length > 0);
+      let statusLost = false;
       for (const kind of now.now) {
         if (!befores.some((before) => reported(kind, now, before))) continue;
         if (kind === "pass-with-no-tests" && noTestFiles) continue;
         add(line, kind);
+        if (STATUS_KINDS.includes(kind)) statusLost = true;
       }
       if (baseScopes.length === 0) return;
+      if (!statusLost) {
+        // npm and pnpm run a `pre` and a `post` script with this one: tests that moved there may still run.
+        const beside = [`pre${key}`, `post${key}`].some((hook) => headRun(head.values.get(hook) ?? "") === "runs");
+        const run = headRun(value);
+        const now = run === "none" && beside ? "maybe" : run;
+        for (const at of roles) {
+          const lost = lostRun(baseRuns[at] as TestRun, now);
+          if (lost !== null) found.set(`${line}\0${lost}`, lostRunFinding(line, lost, key));
+        }
+      }
       const scope = scriptCoverage(value);
       const narrowed =
         roles.length > 0
@@ -794,17 +782,16 @@ function scriptsObjectFindings(
 const MAX_COVERAGE_READINGS = 16;
 
 /** The signals of the added and removed lines of a diff entry: the script lines that are one `"key": "value"` pair. */
-function diffLineFindings(
-  hunks: NonNullable<DiffFile["hunks"]>,
-  noTestFiles: boolean,
-  tests: TestFiles,
-): Array<{ line: number | null; kind: Kind }> {
+function diffLineFindings(hunks: NonNullable<DiffFile["hunks"]>, noTestFiles: boolean, tests: TestFiles): Finding[] {
   const removedKinds = new Map<string, KindReadings>();
   const removedCoverage = new Map<string, { scopes: Map<string, ScriptCoverage>; overflow: boolean }>();
+  const removedRuns = new Map<string, TestRun[]>();
   const removedHooks: Array<{ key: string; line: number; value: string }> = [];
   const addedHooks = new Map<string, { line: number; value: string }>();
   const addedTests: string[] = [];
-  const found: Array<{ line: number; kind: Kind }> = [];
+  const found: Finding[] = [];
+  // The other scripts of the file are not known here, so `npm run <name>` counts by its name.
+  const runOf = testRunReader(null);
 
   for (const hunk of hunks) {
     for (const entry of hunk.removed) {
@@ -816,6 +803,9 @@ function diffLineFindings(
         for (const kind of read.now) kinds.now.add(kind);
         for (const kind of read.old) kinds.old.add(kind);
         removedKinds.set(script.key, kinds);
+        const runs = removedRuns.get(script.key) ?? [];
+        runs.push(runOf(script.value));
+        removedRuns.set(script.key, runs);
         const scope = scriptCoverage(script.value);
         if (carriesCoverage(scope.merged)) {
           const readings = removedCoverage.get(script.key) ?? { scopes: new Map(), overflow: false };
@@ -841,11 +831,18 @@ function diffLineFindings(
       if (script.key === "test") addedTests.push(script.value);
       const before = removedKinds.get(script.key);
       const readings = kindsOf(script.value, tests, before !== undefined);
+      let statusLost = false;
       for (const kind of readings.now) {
         if (!reported(kind, readings, before ?? NO_KINDS())) continue;
         if (kind === "pass-with-no-tests" && noTestFiles) continue;
         found.push({ line: entry.line, kind });
+        if (STATUS_KINDS.includes(kind)) statusLost = true;
       }
+      const run = runOf(script.value);
+      const lost = new Set((removedRuns.get(script.key) ?? []).map((base) => lostRun(base, run)));
+      // A key that stands on several removed lines may be another object's: the milder reading counts.
+      const kind = lost.size === 1 ? [...lost][0] : lost.size > 1 ? "runner-unknown" : null;
+      if (!statusLost && kind != null) found.push(lostRunFinding(entry.line, kind, script.key));
       const reading = removedCoverage.get(script.key);
       if (reading !== undefined) {
         const head = scriptCoverage(script.value);

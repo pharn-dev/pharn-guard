@@ -1,0 +1,8 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "run-s lint test:unit",
+    "lint": "eslint .",
+    "test:unit": "vitest run"
+  }
+}

@@ -308,7 +308,9 @@ and the tests cite them.
     (`docs/LIMITS.md` section 8). TI10 and TI13 match each kept line with a hand-written left-to-right scan or an anchored
     pattern with no nested quantifier, so the time is linear in the line, and at most 20 signals are given per file.
     TI10's quote reading of a `package.json` script value (CORE-591) is one more left-to-right pass over the value, with
-    no backtracking (`packages/core/test/ti10-pipe-quote-growth.test.ts` checks that its time grows linearly). It reads
+    no backtracking (`packages/core/test/ti10-pipe-quote-growth.test.ts` checks that its time grows linearly). The reading of
+    what a script runs follows other scripts of the same file at most eight levels deep and reads each once per level
+    (`packages/core/src/signals/ti10TestRun.ts`, `packages/core/test/ti10-test-run.test.ts`). It reads
     POSIX `sh` quoting only and fails closed: a value whose quotes do not balance, or that holds a backslash outside
     quotes, a backslash followed by the letter u, `$'`, `$(`, `${`, `$[`, a backtick, a here-document or a comment, is
     read the old way, where every pipe counts; the gap for scripts run by `cmd.exe`, another `script-shell` or yarn 2
