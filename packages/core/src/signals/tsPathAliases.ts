@@ -333,9 +333,10 @@ function resolveAliasUncached(specifier: string, aliases: TsPathAliases): { path
   }
   if (substituted === undefined) {
     // A pattern that matches wins even when its target is missing: only an unmatched name is looked up under `baseUrl`.
-    // The regex holds names with a scheme (`node:fs`, `data:…`, `https://…`), which never load a file under `baseUrl`, and
-    // Node's deprecated internals (`_http_agent`, `_stream_wrap`), which it still loads.
-    if (!aliases.bare || /^([^/]*:|_(http|stream|tls)_)/.test(specifier) || NODE_BUILTIN_MODULES.has(specifier))
+    // The regex holds names with a scheme (`node:fs`, `data:…`, `https://…`), which never load a file under `baseUrl`,
+    // Node's deprecated internals (`_http_agent`, `_stream_wrap`), which it still loads, and names with a backslash:
+    // TypeScript reads `.\cart` as relative to the importing file, and Node reads no backslash as a separator.
+    if (!aliases.bare || /^([^/]*:|_(http|stream|tls)_)|\\/.test(specifier) || NODE_BUILTIN_MODULES.has(specifier))
       return null;
     substituted = specifier;
   }

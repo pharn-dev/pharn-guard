@@ -304,6 +304,12 @@ describe("aliasPath through baseUrl", () => {
     expect(aliasPath("node:fs", mapped)).toEqual({ path: "src/node/fs", directory: false });
   });
 
+  it("never maps a specifier with a backslash through baseUrl", () => {
+    const parsed = parse({ baseUrl: "./src" })!;
+    for (const name of [".\\cart", "..\\cart", "lib\\cart"]) expect(aliasPath(name, parsed), name).toBeNull();
+    expect(aliasPath("cart", parsed)).toEqual({ path: "src/cart", directory: false });
+  });
+
   it("never maps a specifier with a scheme through baseUrl", () => {
     const parsed = parse({ baseUrl: "./src" })!;
     for (const url of [
