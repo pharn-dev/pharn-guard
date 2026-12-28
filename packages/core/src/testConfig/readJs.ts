@@ -96,6 +96,8 @@ class JsConfigReader {
   private spent = 0;
   /** The line of each key read. Finding one scans the comments before it, and a key is read again at each use of its const. */
   private readonly lines = new Map<ts.Node, number>();
+  /** What each function body returns. Finding it reads every statement, and a function is read again at each use of its name. */
+  private readonly returns = new Map<ts.Block, ts.Node | null>();
   /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
   private readonly known = new Map<ts.Node, Map<number, { value: ConfigValue; cost: number }>>();
 
@@ -226,9 +228,13 @@ class JsConfigReader {
 
   /** The single top-level `return` expression of a block body, or null. */
   private returned(body: ts.Block): ts.Node | null {
-    const returns = body.statements.filter(ts.isReturnStatement);
-    const only = returns.length === 1 ? returns[0] : undefined;
-    return only?.expression ?? null;
+    let returned = this.returns.get(body);
+    if (returned === undefined) {
+      const returns = body.statements.filter(ts.isReturnStatement);
+      returned = (returns.length === 1 ? returns[0]?.expression : undefined) ?? null;
+      this.returns.set(body, returned);
+    }
+    return returned;
   }
 
   /** The value the config expression unwraps to. */

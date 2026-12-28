@@ -36510,6 +36510,8 @@ var JsConfigReader = class {
   spent = 0;
   /** The line of each key read. Finding one scans the comments before it, and a key is read again at each use of its const. */
   lines = /* @__PURE__ */ new Map();
+  /** What each function body returns. Finding it reads every statement, and a function is read again at each use of its name. */
+  returns = /* @__PURE__ */ new Map();
   /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
   known = /* @__PURE__ */ new Map();
   /** Counts `chars` read, at least 1, against `MAX_CONFIG_EXPANDED_CHARS`, before anything that size is kept. */
@@ -36569,8 +36571,12 @@ var JsConfigReader = class {
   }
   /** The single top-level `return` expression of a block body, or null. */
   returned(body) {
-    let returns = body.statements.filter(ts.isReturnStatement);
-    return (returns.length === 1 ? returns[0] : void 0)?.expression ?? null;
+    let returned = this.returns.get(body);
+    if (returned === void 0) {
+      let returns = body.statements.filter(ts.isReturnStatement);
+      returned = (returns.length === 1 ? returns[0]?.expression : void 0) ?? null, this.returns.set(body, returned);
+    }
+    return returned;
   }
   /** The value the config expression unwraps to. */
   resolve(expression, depth) {

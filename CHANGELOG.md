@@ -118,6 +118,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `--collect-only`, and `--sw-reset`, which turns on `--sw`.
 - A small vitest, jest or playwright config whose `const` names stand for billions of values, or a very long pytest `addopts`, no
   longer runs the check out of memory. Such a JS or TS config is refused as `too-large`, which TI09 reports at the mode's level.
+- A vitest, jest or playwright config that uses one long function many times no longer slows the check down: 20 KB of it took
+  about 19 seconds, and a larger file could hang the job. The function's `return` is now looked for once.
 - A new config, or one that had no test settings before, no longer hides the settings it adds by being nested too deep to read:
   TI09 reported only a warning. A JS or TS config is now refused past 200 levels, not at a depth that differed from run to run.
 - The check that no directory of a `--swap-report`, `swap-report` or `--task-contract` path is a symbolic link no longer skips
