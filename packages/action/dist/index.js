@@ -46205,18 +46205,18 @@ def may_stop(node):
     return bool(getattr(node, "handlers", None)) or isinstance(node, (ast.With, ast.AsyncWith))
 
 
-def branch(test):
-    """The truth of an if test as the file is imported by pytest: __name__ == "__main__" is false then."""
-    if isinstance(test, ast.Compare) and dotted(test.left) == "__name__" and len(test.ops) == 1:
-        if isinstance(test.ops[0], ast.Eq) and is_string(test.comparators[0]) and test.comparators[0].value == "__main__":
-            return False
-    return value_truth(test)
+def is_main(test):
+    """Whether a test asks if the file is run as a program, which it is not when pytest imports it."""
+    if not isinstance(test, ast.Compare) or dotted(test.left) != "__name__" or len(test.ops) != 1:
+        return False
+    asked = test.comparators[0]
+    return isinstance(test.ops[0], ast.Eq) and is_string(asked) and asked.value == "__main__"
 
 
-def settle(statements, effect, hops=0):
+def settle(statements, effect, branch, hops=0):
     """What a statement list leaves each key of stores at: ON, or a state as flow gives. effect(key, value, plain) says what one
     store does: "on", "off", "maybe", or None when it says nothing. Read once for all keys. As in flow, only a plain statement
-    of the list itself can undo an earlier one."""
+    of the list itself can undo an earlier one. branch(test) gives the truth of an if test."""
     states = {}
     for node in statements:
         for key, value, sure in stores(node):
@@ -46249,16 +46249,18 @@ def settle(statements, effect, hops=0):
             parts = [(block, False) for block in inner_blocks(node)]
         else:
             parts = [(node.body[:1], True), (node.body[1:], not may_stop(node))]
-            parts.extend((getattr(node, field, None) or (), True) for field in ("orelse", "finalbody"))
+            # An else runs only when nothing was caught.
+            parts.append((getattr(node, "orelse", None) or (), not may_stop(node)))
+            parts.append((getattr(node, "finalbody", None) or (), True))
             parts.extend((handler.body, False) for handler in getattr(node, "handlers", None) or ())
         for block, runs in parts:
-            for key, state in settle(block, effect, hops + 1).items():
+            for key, state in settle(block, effect, branch, hops + 1).items():
                 states[key] = stronger(states.get(key), state if runs else weakened(state))
     return states
 
 
 # The most nodes read of a value bound to a test. One with more is not known.
-MAX_VALUE_NODES = 2000
+MAX_VALUE_NODES = 500
 
 
 def parts_of(value):
@@ -46346,9 +46348,11 @@ def getattr_effect(value, names):
         return "maybe"
     nodes = list(ast.walk(value))
     raises = any(isinstance(inner, ast.Raise) for inner in nodes)
-    if raises and not any(is_string(inner) and inner.value == "__test__" for inner in nodes):
-        return "on"
     values = [inner.value for inner in nodes if isinstance(inner, ast.Return)]
+    named = any(is_string(inner) and inner.value == "__test__" for inner in nodes)
+    if raises and not named and not any(value is None or value_truth(value) is False for value in values):
+        # It answers for names of its own and raises for the rest.
+        return "on"
     if raises or len(value.body) > 1 or len(values) > 1:
         return "maybe"
     known = value_truth(values[0]) if values and values[0] is not None else False
@@ -46372,7 +46376,7 @@ class Collection:
             if isinstance(node, FUNCTIONS + (ast.ClassDef,)) and len(node.name) <= MAX_NAME
         }
         self.later = {}
-        self.outside = settle(tree.body, self.outside_effect)
+        self.outside = settle(tree.body, self.outside_effect, self.branch)
         for name, node in self.tops.items():
             self.note(node, [self.outside.get(name + end) for end in KEY_ENDS])
             if isinstance(node, ast.ClassDef):
@@ -46392,6 +46396,8 @@ class Collection:
         self.stands = {}
         self.made = {}
         self.metas = {}
+        self.firsts = {}
+        self.cases = {}
         self.elsewhere = {}
         self.known = {}
         self.states = {}
@@ -46399,21 +46405,28 @@ class Collection:
         self.children = {}
         tops = [node for node in tree.body if isinstance(node, ast.ClassDef)]
         for node in tops:
-            for parent in self.parents(node)[0]:
+            for parent in self.parents(node)[0] + self.parents(node)[3]:
                 self.children.setdefault(id(parent), []).append(node)
+
+    def branch(self, test):
+        """The truth of an if test as pytest imports the file."""
+        return False if is_main(test) and not self.names.own("__name__") else value_truth(test)
 
     def patch(self, statements, sure, hops=0):
         """Collects what the lines of a list set on the classes of the file (patched)."""
         for node in statements:
             for key, value, certain in stores(node):
                 owner, _, name = key.rpartition(".")
+                if isinstance(value, ast.AST) and once(value, "known_dotted", dotted) == key:
+                    # Set to itself.
+                    continue
                 if owner in self.tops and (name == "__test__" or name in CONSTRUCTORS + CASE_RUNNERS):
                     how = "perhaps" if not (sure and certain) else "sure" if hops else "plain"
                     self.patched.setdefault((owner, name), []).append((value, node.lineno, how))
             if hops > MAX_HOPS or isinstance(node, FUNCTIONS + (ast.ClassDef,)):
                 continue
             if isinstance(node, ast.If):
-                runs = branch(node.test)
+                runs = self.branch(node.test)
                 blocks = [(node.body, runs is True)] if runs is not False else []
                 blocks += [(node.orelse, runs is False)] if runs is not True else []
             elif isinstance(node, (ast.With, ast.AsyncWith)) or hasattr(node, "handlers"):
@@ -46487,7 +46500,8 @@ class Collection:
             # Another list of marks takes the place of the first one; a mark put beside it does not.
             return state or ("on" if last == "pytestmark" else None)
         if last == "__unittest_skip__":
-            return None if value == "deleted" else "off" if test_effect(value, self.names) == "on" else "maybe"
+            kind = "off" if value == "deleted" else test_effect(value, self.names)
+            return {"on": "off", "off": None, "maybe": "maybe"}[kind]
         if last == "__code__":
             return replaced(value, key)
         if len(parts) == 2 and isinstance(top, ast.ClassDef) and last.startswith("test"):
@@ -46501,16 +46515,19 @@ class Collection:
             value = values[0] if len(values) == 1 else value
         if not isinstance(value, ast.AST):
             return None
-        marks = list(value.elts) if isinstance(value, (ast.List, ast.Tuple)) else [value]
-        mods = once(value, "known_marks", lambda _: decorator_modifiers(marks, self.aliases))
+        mods = once(value, "known_marks", self.read_marks)
         return "off" if "skip" in mods else "maybe" if "skipIf" in mods else None
+
+    def read_marks(self, value):
+        return decorator_modifiers(list(value.elts) if isinstance(value, (ast.List, ast.Tuple)) else [value], self.aliases)
 
     def rebound(self, value, key):
         """replaced, which also knows a skip mark called with the test and a name that stands for the test."""
         if isinstance(value, ast.Call) and len(value.args) == 1 and dotted(value.args[0]) == key:
-            return self.marks(value.func)
+            made = value.func.func if isinstance(value.func, ast.Call) else value.func
+            return "off" if canonical(dotted(made), FIXTURES, self.aliases) is not None else self.marks(value.func)
         if isinstance(value, ast.Name) and any(
-            isinstance(kept, ast.AST) and dotted(kept) == key for kept in self.names.values(value.id)[:MAX_HOPS]
+            isinstance(kept, ast.AST) and once(kept, "known_dotted", dotted) == key for kept in self.names.values(value.id)[:MAX_HOPS]
         ):
             return None
         return replaced(value, key)
@@ -46527,26 +46544,48 @@ class Collection:
                 return "on"
             return self.rebound(value, key)
 
-        for key, state in settle(node.body, effect).items():
+        for key, state in settle(node.body, effect, self.branch).items():
             if key in own:
                 self.note(own[key], [state])
 
     def runner_replaced(self, node):
         """The state of a unittest.TestCase that gets a run or a __call__, its own or of a base of this file."""
-        family = self.family(node) or [node]
         found = None
         for name in CASE_RUNNERS:
-            for at in family:
-                state = self.state(at, name, run_effect)
-                if state is not None:
-                    found = stronger(found, state)
-                    break
+            found = stronger(found, self.first_runner(node, name))
         if found is None or found is ON:
             return None
-        names = [dotted(base) for at in family for base in at.bases if self.local(base) is None]
-        if any(canonical(name, TEST_CASES, self.aliases) is not None for name in names):
+        cases = [self.case_bases(at) for at in self.family(node, True) or [node]]
+        if any(sure for sure, _ in cases):
             return found
-        return weakened(found) if any((name or "").endswith("TestCase") for name in names) else None
+        return weakened(found) if any(named for _, named in cases) else None
+
+    def first_runner(self, node, name, hops=0):
+        """What the run or __call__ does that Python finds first on a class: ON for one from elsewhere, as TestCase has; None when
+        neither the class nor its bases have one."""
+        key = (id(node), name)
+        if key not in self.firsts:
+            self.firsts[key] = ON
+            state = self.state(node, name, run_effect)
+            if state is None and hops <= MAX_HOPS:
+                for base in node.bases:
+                    parent = self.local(base)
+                    if parent is not None:
+                        state = self.first_runner(parent, name, hops + 1)
+                    elif canonical(dotted(base), PLAIN_BASES, self.aliases) is None:
+                        state = ON
+                    if state is not None:
+                        break
+            self.firsts[key] = state
+        return self.firsts[key]
+
+    def case_bases(self, node):
+        """Whether a class has unittest.TestCase as a base, and whether it has one from elsewhere that is named so."""
+        if id(node) not in self.cases:
+            names = [dotted(base) or "" for base in node.bases if self.local(base) is None]
+            sure = any(canonical(name, TEST_CASES, self.aliases) is not None for name in names)
+            self.cases[id(node)] = (sure, any(name.endswith("TestCase") for name in names))
+        return self.cases[id(node)]
 
     def metaclass(self, family):
         """The state of a __test__ that a metaclass of this file gives the class, when the class and its bases have none."""
@@ -46556,7 +46595,8 @@ class Collection:
                 self.metas[id(at)] = self.local(given[0]) if given else None
             meta = self.metas[id(at)]
             if meta is not None:
-                state = self.state(meta, "__test__", test_effect)
+                states = [self.state(one, "__test__", test_effect) for one in self.family(meta) or [meta]]
+                state = next((one for one in states if one is not None), None)
                 return None if state is None or state is ON else (state[0], at.lineno)
         return None
 
@@ -46593,24 +46633,27 @@ class Collection:
 
     def parents(self, node):
         """The bases of a class that are classes of this file, each once; whether its other bases are all known not to be a
-        unittest.TestCase; whether one of those brings a constructor; and whether a base is only guessed."""
+        unittest.TestCase; whether one of those brings a constructor; and the classes of this file a base may only stand for, as
+        its name is bound to something else too."""
         if id(node) not in self.known:
             found = {}
             plain = True
             built = False
-            guessed = False
+            guessed = {}
             for base in node.bases:
                 parent = self.local(base)
-                if parent is None and isinstance(base, ast.Name):
+                if parent is not None:
+                    found[id(parent)] = parent
+                    continue
+                if isinstance(base, ast.Name):
                     # The name of a class of this file that something else is bound to as well.
                     if base.id not in self.made:
                         made = [value for value in self.names.values(base.id) if isinstance(value, ast.ClassDef)]
                         self.made[base.id] = made[-1] if made else None
                     parent = self.made[base.id]
-                    guessed = guessed or parent is not None
-                if parent is not None:
-                    found[id(parent)] = parent
-                    continue
+                    if parent is not None:
+                        guessed[id(parent)] = parent
+                        continue
                 name = dotted(base.value if isinstance(base, ast.Subscript) else base)
                 if name in BUILT_BASES and not self.names.values(name):
                     built = True
@@ -46618,15 +46661,17 @@ class Collection:
                     continue
                 elif canonical(name, PLAIN_BASES[1:], self.aliases) is None:
                     plain = False
-            self.known[id(node)] = (list(found.values()), plain, built, guessed)
+            self.known[id(node)] = (list(found.values()), plain, built, list(guessed.values()))
         return self.known[id(node)]
 
-    def family(self, node):
-        """The class and its bases of this file, nearest first; None when there are more than MAX_HOPS."""
+    def family(self, node, wide=False):
+        """The class and its bases of this file, nearest first; None when there are more than MAX_HOPS. With wide the bases that
+        are only guessed are in it."""
         found = [node]
         seen = {id(node)}
         for at in found:
-            for parent in self.parents(at)[0]:
+            known = self.parents(at)
+            for parent in known[0] + known[3] if wide else known[0]:
                 if id(parent) not in seen:
                     if len(found) > MAX_HOPS:
                         return None
@@ -46695,6 +46740,11 @@ class Collection:
                 queue.append(child)
         return False
 
+    def only_off(self, node):
+        """Whether everything the class itself may set __test__ to is false."""
+        values = self.scope(node).own("__test__") + [value for value, _, _ in self.patched.get((node.name, "__test__"), ())]
+        return all(value == "deleted" or test_effect(value, self.names) == "off" for value in values)
+
     def inherited_test(self, node, family):
         """The state of the __test__ a class gets from its bases of this file. It is only "maybe" when which base comes
         first is not worked out (one has several), when the class may set its own, or when a base, a decorator, a metaclass
@@ -46711,7 +46761,7 @@ class Collection:
         sure = states[0][0] == "off" and all(len(self.parents(at)[0]) < 2 for at in family)
         later = self.patched.get((node.name, "__test__"), ())
         undone = bool(later) and later[-1][0] == "deleted" and later[-1][2] == "plain"
-        if not undone and (later or self.scope(node).own("__test__")):
+        if not undone and not self.only_off(node):
             sure = False
         for at in family:
             if at.decorator_list or at.keywords or self.scope(at).own("__init_subclass__"):
@@ -46728,19 +46778,27 @@ class Collection:
         if own is not None and own[0] == "off":
             return own
         family = self.family(node)
-        if family is None:
+        wide = self.family(node, True)
+        if family is None or wide is None:
             return None if own is ON else own
         self.local(ast.Name(id=node.name))
-        guessed = any(self.parents(at)[3] for at in family)
-        state = self.inherited_test(node, family) if own is None and len(family) > 1 else None if own is ON else own
-        if own is None and all(self.state(at, "__test__", test_effect) is None for at in family):
-            state = self.metaclass(family)
-        if own is None and guessed:
+        state = self.made_state(node, own, family, all(self.parents(at)[1] and not self.parents(at)[3] for at in family))
+        if len(wide) > len(family):
             # Another class or value may stand for a base by the time the class is made.
-            state = weakened(state)
+            state = stronger(state, weakened(self.made_state(node, own, wide, all(self.parents(at)[1] for at in wide))))
+        return state
+
+    def made_state(self, node, own, family, plain):
+        """of_class for one reading of the bases; plain says that no other base can make the class a unittest.TestCase."""
+        state = None if own is ON else own
+        if own is None or (own is not ON and self.only_off(node)):
+            if len(family) > 1:
+                state = stronger(state, self.inherited_test(node, family))
+            if own is None and all(self.state(at, "__test__", test_effect) is None for at in family):
+                state = self.metaclass(family)
         if state is not None and state[0] == "off":
             return state
-        if not all(self.parents(at)[1] for at in family):
+        if not plain:
             return state
         built = None
         for name in CONSTRUCTORS:
@@ -46756,7 +46814,7 @@ class Collection:
             built = stronger(built, ("off", node.lineno))
         if built is not None and built[0] == "off" and self.runs_as_unittest(node):
             built = weakened(built)
-        return stronger(state, weakened(built) if guessed else built)
+        return stronger(state, built)
 
 
 def is_false(node):

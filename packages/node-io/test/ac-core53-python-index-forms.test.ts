@@ -518,6 +518,14 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["try:\n    import x\n    def test_a(): pass\nexcept ImportError:\n    pass", "maybe", 5],
           ["try:\n    pass\nexcept ValueError as test_a:\n    pass", "maybe", 3],
           ["if __name__ == '__main__':\n    del test_a", null],
+          ["__name__ = '__main__'\nif __name__ == '__main__':\n    del test_a", "maybe", 5],
+          ["try:\n    import x\nexcept ImportError:\n    x = None\nelse:\n    def test_a(): pass", "maybe", 8],
+          ["import pytest\ntest_a = pytest.fixture(test_a)", "off", 4],
+          ["test_a.__unittest_skip__ = False", null],
+          [
+            "def __getattr__(name):\n    if name.startswith('__te'):\n        return False\n    raise AttributeError(name)",
+            "maybe",
+          ],
           [
             `${Array.from({ length: 24 }, (_, i) => `${" ".repeat(i)}if True:\n`).join("")}${" ".repeat(24)}test_a = None`,
             "maybe",
@@ -551,6 +559,7 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["TestUser = None", "off"],
           ["TestUser = tag(TestUser)", null],
           ["TestUser.helper = 1", null],
+          ["TestUser.__init__ = TestUser.__init__", null],
           ["if False:\n    TestUser.__init__ = f", null],
           ["import unittest\nunittest.skip('x')(TestUser)", "off", 5],
         ] as const
@@ -599,6 +608,24 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           "off",
           3,
         ],
+        // Python takes run from the first base that has one, and TestCase has.
+        [
+          cls("import unittest\nclass Cli:\n    def run(self): make()\nclass TestUser(unittest.TestCase, Cli):"),
+          null,
+          null,
+        ],
+        [
+          cls(
+            "import unittest\nclass Cli:\n    def run(self): make()\nclass Mine(unittest.TestCase): pass\nclass TestUser(Mine, Cli):",
+          ),
+          null,
+          null,
+        ],
+        [
+          cls("import unittest\nclass Cli:\n    def run(self): make()\nclass TestUser(Cli, unittest.TestCase):"),
+          "off",
+          3,
+        ],
         // It hands itself or the result on, so the tests may run.
         [
           cls(
@@ -625,6 +652,21 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           "maybe",
           5,
         ],
+        // What does not come through the guessed base stays sure.
+        [cls("class Base:\n    __test__ = False\nclass X: pass\nX = X\nclass TestUser(Base, X):"), "off", 2],
+        [cls("class Base: pass\nclass X: pass\nX = X\nclass TestUser(Base, X):"), null, null],
+        // Off by its base, whether or not a later line sets a false value too.
+        [
+          cls("class Base:\n    __test__ = False\nclass TestUser(Base):", "", "if x:\n    TestUser.__test__ = None\n"),
+          "off",
+          2,
+        ],
+        [
+          cls("class Base:\n    __test__ = False\nclass TestUser(Base):", "", "if x:\n    TestUser.__test__ = True\n"),
+          "maybe",
+          2,
+        ],
+        [cls("class N(type):\n    __test__ = False\nclass M(N): pass\nclass TestUser(metaclass=M):"), "off", 4],
         // A constructor is sure, whatever a later line may do to __test__.
         [cls("class TestUser:", "    def __init__(self): pass\n", "TestUser.__test__ = f()\n"), "off", 2],
         [cls("class TestUser:", "    __test__ = f()\n    def __init__(self): pass\n"), "off", 3],

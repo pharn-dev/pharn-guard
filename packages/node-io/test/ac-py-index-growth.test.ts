@@ -50,6 +50,12 @@ const manyKeywords = (n: number) =>
 const chains = (n: number) => `${TEST_A}${repeat(n / 1000, () => `test_a = x${".b".repeat(490)}\n`)}`;
 const longName = (n: number) =>
   `class Test${"x".repeat(Math.floor(n / 2))}:\n${repeat(n / 60, (i) => `    def test_${i}(self): pass\n`)}`;
+const keptChains = (n: number) =>
+  `${TEST_A}${repeat(20, () => `x = y${".b".repeat(490)}\n`)}${"test_a = x\n".repeat(Math.floor(n / 12))}`;
+const runBases = (n: number) =>
+  `class B(${repeat(n / 12, (i) => `b${i}.c, `)}):\n    def run(self, r): pass\n${repeat(n / 60, (i) => `class Test${i}(B): pass\n`)}`;
+const markList = (n: number) =>
+  `${TEST_A}test_a.pytestmark = ${"test_a.pytestmark = ".repeat(Math.floor(n / 60))}[${"m, ".repeat(Math.floor(n / 6))}]\n`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
 
 /**
@@ -79,6 +85,9 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
   ["a class with many keywords below many classes", manyKeywords, 120_000],
   ["long attribute chains bound to a test", chains, 120_000],
   ["a long class name with many tests", longName, 120_000],
+  ["a name bound to long chains and then to a test", keptChains, 120_000],
+  ["a run in a class with many bases below many classes", runBases, 120_000],
+  ["one long list of marks for many tests", markList, 120_000],
 ];
 
 describe("indexPythonTests: growth from quarter to full size", () => {
