@@ -1,0 +1,9 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 1111111..2222222 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -15,0 +16,4 @@
++
++
++kept, TestUser.run = TestUser.run, quiet
++TestUser.run = kept

@@ -119,7 +119,7 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   attribute; `__test__` or a constructor set on a class or its base from outside; `__test__ = False` in a metaclass of the file, or set by a
   decorator of the file; a module `__getattr__` that answers for it; a `run` in a `TestCase` that runs nothing; and
   `raise pytest.skip.Exception(…)`. It follows a base class whose name is used again, `setattr` and `globals()` under another name, and marks kept in a
-  name. `self.skipTest()` is read wherever `pytest.skip()` is: in a `setUp`, and as a warning in a new test. A pull request that does one of these can now fail. `docs/LIMITS.md` lists what is a warning
+  name or put around a `unittest.skip`. `self.skipTest()` is read wherever `pytest.skip()` is: in a `setUp`, and as a warning in a new test. A pull request that does one of these can now fail. `docs/LIMITS.md` lists what is a warning
   and what is still missed.
 - TI03 only warns when a test class gains an `__init__` and a `TestCase` of the same file that inherits it has a `__test__` that may be
   true (`TestDb.__test__ = HAS_DB`, or `__test__ = True` in its body): the tests may still run there. `del test_x.__test__` undoes an

@@ -46,6 +46,10 @@ In `block-testcase-run-override` pytest calls the `TestCase` with the result, wh
 name stands for later, and `builtins.setattr` is `setattr`. `pass-base-constructor-put-back` leaves the class with `object`'s constructor.
 In `warn-base-chosen-under-condition` pytest runs the tests when the class is made from `Modern`, and none when it is made from `Legacy`.
 
+In `block-test-skip-inside-mark` the name holds what `unittest.skip` returns, which raises `SkipTest`, and the mark around it does not change that. In
+`block-skip-name-used-again` the name is pytest's mark, which marks the function it is given. `block-base-test-false-in-with` is form 9, and
+`pass-run-swapped-and-put-back` runs as before: the right side of an assignment is read before anything is bound.
+
 Forms 9 and 10 were written later, also without running pytest. `pass-class-init-with-base`,
 `pass-module-test-false-at-base` and `pass-module-test-true` are their must-not-trigger cases.
 

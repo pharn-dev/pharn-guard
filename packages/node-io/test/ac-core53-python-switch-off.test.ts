@@ -200,6 +200,13 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
       "block-class-test-false-imported-setattr",
       "setattr(TestUser",
     ],
+    [
+      "a test replaced by what `unittest.skip` makes of it, inside another mark",
+      "block-test-skip-inside-mark",
+      "test_full_name = ",
+    ],
+    ["a skip mark under the name of an import", "block-skip-name-used-again", "skip(test_full_name)"],
+    ["a base defined again in a `with`, with `__test__ = False`", "block-base-test-false-in-with", "__test__ = False"],
     ["`__test__` turned off in a `try` whose handler turns it on", "block-module-test-in-try", "__test__ = not True"],
     ["an `__init__` bound by an assignment", "block-class-init-assigned", "__init__ = lambda self: None"],
     [
@@ -356,6 +363,7 @@ describe("CORE-53: what is already there at base, or is not a switch-off, gives 
     ["a test bound again to itself with a mark", "pass-test-wrapped-again"],
     ["a TestCase `run` that goes on to the one it replaces", "pass-testcase-run-super"],
     ["a constructor of a base replaced and put back", "pass-base-constructor-put-back"],
+    ["a `run` kept and replaced in one line, and put back", "pass-run-swapped-and-put-back"],
   ])(
     "%s gives none",
     async (_label, name) => {

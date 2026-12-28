@@ -63,6 +63,10 @@ const sameName = (n: number) =>
 const sharedCall = (n: number) =>
   `import unittest\nclass B(unittest.TestCase):\n def run(s, r): pass\n def __call__(s, *a): return super().__call__(*a)\n${"B.__call__=a.__call__\n".repeat(Math.floor(n / 44))}${repeat(n / 46, (i) => `class Test${i}(B):pass\n`)}`;
 const nameChain = (n: number) => `class B: pass\n${repeat(n / 40, (i) => `if x: B = B\nclass Test${i}(B): pass\n`)}`;
+const guessedBases = (n: number) =>
+  `class G: pass\n${repeat(20, () => `if x:\n class G: pass\n${" class G(G): pass\n".repeat(18)}`)}class C(G): __test__ = 0\n${"class C(C, G): pass\n".repeat(18)}${"class Test(C): pass\n".repeat(Math.floor(n / 24))}`;
+const reboundMark = (n: number) =>
+  `from unittest import skip\n${TEST_A}${"skip = a.b\nskip(test_a)\n".repeat(Math.floor(n / 30))}`;
 const longImport = (n: number) =>
   `${TEST_A}def f(): return vars\nfrom builtins import (${repeat(n / 8, (i) => `p${i}, `)})\n`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
@@ -102,6 +106,8 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
   ["a `__call__` set many times on a base of many classes", sharedCall, 120_000],
   ["a base bound to itself under many conditions", nameChain, 120_000],
   ["one import of many names", longImport, 60_000],
+  ["many classes below bases that may each be one of many", guessedBases, 120_000],
+  ["a mark called many times by a name bound again each time", reboundMark, 120_000],
 ];
 
 describe("indexPythonTests: growth from quarter to full size", () => {

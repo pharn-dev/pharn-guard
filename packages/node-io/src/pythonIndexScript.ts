@@ -623,6 +623,12 @@ def place(node):
     return (node.lineno, node.col_offset)
 
 
+def moment(node, value, called):
+    """When a statement does something with a value, to compare: its expressions run in the order of the source, and only then
+    does it bind anything."""
+    return place(node) + ((0,) + (place(value) if isinstance(value, ast.AST) else (0, 0)) if called else (1,))
+
+
 def live_blocks(node, main=True):
     """The (block, sure) pairs of the statement lists of a statement that may run, in source order: one under a condition that
     is known to be false is left out, and with main the one under a test for the file being run as a program."""
@@ -879,7 +885,10 @@ class Names:
         # may bind.
         self.placed = {}
         self.loose = set()
+        # The places of the lines that run unless entering a with or an error that is caught stops them.
+        self.likely = set()
         self.kinds = {}
+        self.starts = {}
 
     def own(self, name):
         """Every value the scope itself binds the name to, in source order, but for lines that never run."""
@@ -893,10 +902,14 @@ class Names:
         self.bound = {}
         self.placed = {}
         self.loose = set()
+        self.likely = set()
         left = False
-        stack = [(node, True) for node in reversed(self.body)]
+        # Each entry: a statement, whether it surely runs, whether it is likely, and whether an error in it may be caught.
+        stack = [(node, True, True, False) for node in reversed(self.body)]
         while stack:
-            node, plain = stack.pop()
+            node, plain, likely, caught = stack.pop()
+            if likely and not plain:
+                self.likely.add(place(node))
             for key, value, sure in bindings(node):
                 self.bound.setdefault(key, []).append(value)
                 self.placed.setdefault(key, []).append((place(node), value, plain and sure))
@@ -909,13 +922,47 @@ class Names:
                             self.loose.add(key)
             left = left or (main and isinstance(node, ast.If) and is_main(node.test))
             for block, runs in reversed(live_blocks(node, main)):
-                stack.extend((inner, plain and runs) for inner in reversed(block))
+                first = near = runs
+                if isinstance(node, (ast.With, ast.AsyncWith)) or hasattr(node, "handlers"):
+                    # As patch reads them.
+                    first = starts(node, caught) if block is node.body else block is getattr(node, "finalbody", None)
+                    near = first and not (block is node.body and may_stop(node))
+                stack.extend(
+                    (inner, plain and runs, likely and (near if i else first), caught or may_stop(node))
+                    for i, inner in reversed(list(enumerate(block)))
+                )
         return left
 
     def lines(self, name):
         """The (place, value, sure) of each line of the scope that binds the name."""
         self.own(name)
         return self.placed.get(name, [])
+
+    def above(self, name, node):
+        """What the name may stand for in an expression, by the lines above it: from the last one back to one that surely runs. None is
+        for an import or a del, and constants are left out."""
+        scope = self
+        while scope.outer is not None and not scope.own(name):
+            scope = scope.outer
+        if name in scope.loose:
+            # A function may bind it at any time.
+            return [value if isinstance(value, ast.AST) else None for value in scope.values(name)[:MAX_HOPS]] + [None]
+        if name not in scope.starts:
+            scope.starts[name] = [line[0] for line in scope.lines(name)]
+        lines = scope.lines(name)
+        i = bisect.bisect_left(scope.starts[name], place(node)) - 1
+        if i >= 0 and isinstance(lines[i][1], ast.expr) and place(node) < (lines[i][1].end_lineno, lines[i][1].end_col_offset):
+            # skip = skip("slow"): the expression is a part of the value.
+            i -= 1
+        found = []
+        while i >= 0 and len(found) < MAX_HOPS:
+            value = lines[i][1]
+            if not isinstance(value, ast.Constant):
+                found.append(value if isinstance(value, ast.AST) else None)
+            if lines[i][2]:
+                break
+            i -= 1
+        return found
 
     def values(self, name):
         return self.own(name) or (self.outer.values(name) if self.outer is not None else [])
@@ -1142,6 +1189,10 @@ def settle(statements, effect, branch, renews, hops=0, caught=False):
                     states[key] = ON
             elif kind is not None:
                 found = (kind if sure else "maybe", node.lineno)
+                if key.rpartition(".")[2].startswith("test") and isinstance(value, ast.expr):
+                    # test_a = skipIf(...)(test_a) is made from the test as it was.
+                    parts = once(value, "known_parts", parts_of)
+                    adds = parts is not None and key in parts[0]
                 # A mark beside others takes none of them away.
                 states[key] = found if plain and not adds else stronger(states.get(key), found)
                 if adds or key.endswith(".pytestmark"):
@@ -1209,6 +1260,35 @@ def parts_of(value):
         call = call or isinstance(node, ast.Call)
         stack.extend(ast.iter_child_nodes(node))
     return (names, call)
+
+
+def chain_of(value):
+    """The calls an expression goes through that are each given one thing, the next call or in the end a name, and that name."""
+    calls = []
+    while True:
+        if isinstance(value, ast.Call) and len(value.args) == 1:
+            calls.append(value)
+            value = value.args[0]
+        elif isinstance(value, ast.NamedExpr):
+            value = value.value
+        elif isinstance(value, ast.IfExp) and value_truth(value.test) is not None:
+            value = value.body if value_truth(value.test) else value.orelse
+        else:
+            return calls, dotted(value)
+
+
+def calls_with_one(value):
+    """The calls in an expression that are given one name and nothing else, by that name, the first few of each."""
+    made = {}
+    left = MAX_VALUE_NODES
+    for node in ast.walk(value):
+        left -= 1
+        if left < 0:
+            break
+        name = dotted(node.args[0]) if isinstance(node, ast.Call) and len(node.args) == 1 else None
+        if name is not None and len(made.setdefault(name, [])) < MAX_HOPS:
+            made[name].append(node)
+    return made
 
 
 def replaced(value, key):
@@ -1397,7 +1477,7 @@ class Collection:
         self.mains = {}
         self.stood = {}
         # What later lines at the top of the file set on a class: its __test__, a constructor or a runner, as (value, line, how)
-        # in order by the id of the class, with how "plain", "sure" (in a block that runs) or "perhaps", and the place of the line.
+        # in order by the id of the class, with how "plain", "sure" (in a block that runs) or "perhaps", and its moment.
         self.patched = {}
         self.patch(tree.body, True)
         self.replaced = {}
@@ -1416,6 +1496,7 @@ class Collection:
                     self.classes.add(name)
         self.passing = {}
         self.reached = {}
+        self.turning = {}
         self.metas = {}
         self.cases = {}
         self.offs = {}
@@ -1437,6 +1518,7 @@ class Collection:
     def patch(self, statements, sure, hops=0, caught=False):
         """Collects what the lines of a list set on the classes of the file (patched)."""
         for node in statements:
+            bound = {id(value) for _, value in assignments(node)}
             for key, value, certain in stores(node, caught):
                 owner, _, name = key.rpartition(".")
                 if isinstance(value, ast.AST) and once(value, "known_dotted", dotted) == key:
@@ -1446,9 +1528,12 @@ class Collection:
                     # The class the name stands for at this line, or each of those it may stand for.
                     first, others = self.stand(ast.Name(id=owner), node)[:2]
                     found = ([first] if first is not None else []) + others
-                    how = "perhaps" if not (sure and certain) or len(found) > 1 else "sure" if hops else "plain"
+                    near = len(found) == 1 or self.follow(ast.Name(id=owner), node)[2]
+                    when = moment(node, value, id(value) not in bound and not isinstance(node, ast.Delete))
                     for one in found:
-                        self.patched.setdefault((id(one), name), []).append((value, node.lineno, how, place(node)))
+                        # The likely class is only a base where the name does stand for it here.
+                        how = "perhaps" if not (sure and certain and near and one is found[0]) else "sure" if hops else "plain"
+                        self.patched.setdefault((id(one), name), []).append((value, node.lineno, how, when))
             if hops > MAX_HOPS or isinstance(node, FUNCTIONS + (ast.ClassDef,)):
                 continue
             if isinstance(node, ast.If):
@@ -1491,7 +1576,7 @@ class Collection:
             if saved is not None:
                 # Base.run = kept, below kept = Base.run: what it was at that line comes back.
                 if how != "perhaps":
-                    before = bisect.bisect_right(lines, saved)
+                    before = bisect.bisect_left(lines, saved)
                     state = past[before] if before < len(past) else state
                     if state is None:
                         # The name kept what a base gave the class.
@@ -1519,13 +1604,13 @@ class Collection:
         return state
 
     def saved(self, value, node, name, where):
-        """The place of the line that kept this attribute of the class in the name that value is at a place, else None."""
+        """The moment this attribute of the class was read for the name that value is at another moment, else None."""
         lines = self.names.lines(value.id) if isinstance(value, ast.Name) and value.id not in self.names.loose else ()
         if not lines:
             return None
         if value.id not in self.places:
             self.places[value.id] = [line[0] for line in lines]
-        last = bisect.bisect_left(self.places[value.id], where)
+        last = bisect.bisect_left(self.places[value.id], where[:2])
         at, kept, sure = lines[last - 1] if last else (None, None, False)
         if not sure:
             return None
@@ -1535,10 +1620,10 @@ class Collection:
             owner, attribute = kept.args[0], named_by(kept.args[1])
         else:
             return None
-        return at if attribute == name and self.local(owner, at) is node else None
+        return at + (0,) + place(kept) if attribute == name and self.local(owner, at) is node else None
 
     def given(self, node, name, effect, where):
-        """The state of an attribute that a class had from its bases at a place of the file; None when it does not say."""
+        """The state of an attribute that a class had from its bases at a moment; None when it does not say."""
         family = self.family(node)
         if family is None or self.nested > MAX_HOPS:
             return ("maybe", node.lineno)
@@ -1547,7 +1632,7 @@ class Collection:
         for at in family[1:]:
             state = self.state(at, name, effect)
             lines, past = self.histories.get((id(at), name), ((), ()))
-            before = bisect.bisect_right(lines, where)
+            before = bisect.bisect_left(lines, where)
             states.append(past[before] if before < len(past) else state)
         self.nested -= 1
         states = [state for state in states if state is not None]
@@ -1615,17 +1700,19 @@ class Collection:
         mods = self.read_marks(value, names)[0] if isinstance(value, ast.AST) else ()
         return "off" if "skip" in mods else "maybe" if "skipIf" in mods else None
 
-    def wraps(self, value, names):
+    def wraps(self, value, names, hops=0):
         """Whether a mark is one of unittest, which leaves the function it is given as it is and returns another."""
-        for _ in range(MAX_HOPS):
-            head, dot, rest = (dotted(value.func if isinstance(value, ast.Call) else value) or "").partition(".")
-            if (self.aliases.get(head, head) + dot + rest).startswith("unittest."):
-                return True
-            values = names.values(value.id) if isinstance(value, ast.Name) else ()
-            if len(values) != 1 or not isinstance(values[0], ast.AST):
-                return False
-            value = values[0]
-        return False
+        value = value.func if isinstance(value, ast.Call) else value
+        if hasattr(value, "known_wraps"):
+            return value.known_wraps
+        # Not known while it is being read, as in read_marks.
+        value.known_wraps = False
+        head, dot, rest = (dotted(value) or "").partition(".")
+        ours = (self.aliases.get(head, head) + dot + rest).startswith("unittest.")
+        # The file may give the name another value above the mark.
+        found = names.above(head, value) if isinstance(value, ast.Name) and hops <= MAX_HOPS else ()
+        value.known_wraps = all(ours if one is None else self.wraps(one, names, hops + 1) for one in found) if found else ours
+        return value.known_wraps
 
     def read_marks(self, value, names, hops=0):
         """The skip modifiers of a mark or a list of marks, names followed, and whether every mark in it is known."""
@@ -1633,9 +1720,17 @@ class Collection:
             return value.known_marks
         # Not known while it is being read: a name may lead back to itself.
         value.known_marks = ((), False)
-        mods = decorator_modifiers([value], self.aliases)
         called = dotted(value.func if isinstance(value, ast.Call) else value) or ""
         head, dot, rest = called.partition(".")
+        mods = decorator_modifiers([value], self.aliases)
+        # A name that the file binds above the mark is read by what it is bound to there.
+        bound = names.above(head, value) if head and not dot and hops <= MAX_HOPS else ()
+        if any(one is not None for one in bound):
+            parts = [(mods, False) if one is None else self.read_marks(one, names, hops + 1) for one in bound]
+            skips = ["skip" in part[0] for part in parts]
+            mods = ("skip",) if all(skips) else ("skipIf",) if any(skips) or any("skipIf" in part[0] for part in parts) else ()
+            value.known_marks = (mods, all(part[1] for part in parts))
+            return value.known_marks
         called = self.aliases.get(head, head) + dot + rest
         # xfail(run=False) and an empty parametrize run nothing either.
         known = called.startswith("pytest.mark.") and called not in ("pytest.mark.xfail", "pytest.mark.parametrize")
@@ -1651,14 +1746,6 @@ class Collection:
             if parts is not None:
                 mods = [mod for part in parts for mod in part[0]]
                 known = all(part[1] for part in parts)
-            elif isinstance(value, ast.Name):
-                bound = names.values(value.id)
-                parts = [self.read_marks(item, names, hops + 1) for item in bound[:MAX_HOPS] if isinstance(item, ast.AST)]
-                known = bool(parts) and len(parts) == len(bound) and all(part[1] for part in parts)
-                if parts and len(parts) == len(bound) and all("skip" in part[0] for part in parts):
-                    mods = ["skip"]
-                elif any("skip" in part[0] or "skipIf" in part[0] for part in parts):
-                    mods = ["skipIf"]
         value.known_marks = (tuple(sorted(set(mods))), known)
         return value.known_marks
 
@@ -1692,14 +1779,31 @@ class Collection:
 
     def rebound(self, value, key, names):
         """replaced, which also knows a skip mark called with the test and a name that stands for the test."""
-        if isinstance(value, ast.Call) and len(value.args) == 1 and dotted(value.args[0]) == key:
-            made = value.func.func if isinstance(value.func, ast.Call) else value.func
-            return "off" if canonical(dotted(made), FIXTURES, self.aliases) is not None else self.marks(value.func, names)
+        if isinstance(value, (ast.Call, ast.IfExp, ast.NamedExpr)):
+            # test_a = slow(unittest.skip("r")(test_a)) too.
+            calls, name = once(value, "known_chain", chain_of)
+            if calls and name == key:
+                if not hasattr(value, "known_result"):
+                    found = [self.made_by(call, names) for call in calls]
+                    value.known_result = "off" if "off" in found else "maybe" if "maybe" in found else None
+                return value.known_result
         if isinstance(value, ast.Name) and any(
             isinstance(kept, ast.AST) and once(kept, "known_dotted", dotted) == key for kept in names.values(value.id)[:MAX_HOPS]
         ):
             return None
-        return replaced(value, key)
+        kind = replaced(value, key)
+        if kind is None and isinstance(value, ast.expr) and any(
+            self.made_by(call, names) is not None and self.wraps(call.func, names)
+            for call in once(value, "known_calls", calls_with_one).get(key, ())
+        ):
+            # test_a = unittest.skip("r")(test_a) if x else test_a
+            return "maybe"
+        return kind
+
+    def made_by(self, call, names):
+        """The state of what a call makes of the test it is given."""
+        made = call.func.func if isinstance(call.func, ast.Call) else call.func
+        return "off" if canonical(dotted(made), FIXTURES, self.aliases) is not None else self.marks(call.func, names)
 
     def inside(self, node):
         """What the body of a class does to its tests after their def: a name bound again by something else than a def of the
@@ -1906,7 +2010,7 @@ class Collection:
     def pick(self, name, at):
         """What a name of the module stands for at a node or a place: a class or another name, bound by the last line before it, else
         None; the (value, place) pairs of the classes and names it may stand for beside that; whether the first is sure; whether it
-        surely is one of them all; and a key of the answer."""
+        surely is one of them all; a key of the answer; and whether the first is likely (Names)."""
         if name not in self.stands:
             lines = self.names.lines(name)
             # For each line the last one up to it that gives a class or a name.
@@ -1918,7 +2022,7 @@ class Collection:
         lines, places, near = self.stands[name]
         last = bisect.bisect_left(places, at if isinstance(at, tuple) else place(at))
         if last == 0:
-            return None, (), False, False, None
+            return None, (), False, False, None, False
         key = (name, last)
         if key not in self.picks:
             i = last - 1
@@ -1926,6 +2030,7 @@ class Collection:
             first = (lines[i][1], places[i]) if closed else None
             # The only line that binds it ran, or the file would have stopped here.
             sure = closed and (lines[i][2] or i == 0)
+            likely = sure or (closed and places[i] in self.names.likely)
             rest = []
             if closed:
                 i -= 1
@@ -1941,33 +2046,33 @@ class Collection:
                 if len(rest) >= MAX_HOPS:
                     closed = False
                     break
-            self.picks[key] = (first, rest, sure, closed, key)
+            self.picks[key] = (first, rest, sure, closed, key, likely)
         return self.picks[key]
 
     def follow(self, base, at):
         """The class of this file that a base names at a node or a place, through other names of the file, by the last line before
-        each that binds it; and whether that is sure."""
+        each that binds it; whether that is sure; and whether it is likely (Names)."""
         # Kept for each name on the way, so that a long chain of names is walked once. Each line is above the one before.
         way = []
-        found = (None, False)
+        found = (None, False, False)
         while True:
             if isinstance(base, ast.Subscript):
                 base = base.value
             if not isinstance(base, ast.Name):
                 break
-            first, _, sure, _, key = self.pick(base.id, at)
+            first, _, sure, _, key, likely = self.pick(base.id, at)
             if key in self.mains:
                 found = self.mains[key]
                 break
             if first is None:
                 break
-            way.append((key, sure))
+            way.append((key, sure, likely))
             base, at = first
             if isinstance(base, ast.ClassDef):
-                found = (base, True)
+                found = (base, True, True)
                 break
-        for key, sure in reversed(way):
-            found = (found[0], found[1] and sure)
+        for key, sure, likely in reversed(way):
+            found = (found[0], found[1] and sure, found[2] and likely)
             self.mains[key] = found
         return found
 
@@ -1977,7 +2082,7 @@ class Collection:
     def stand(self, base, at):
         """The class of local; the other classes of this file that the name may stand for, as it is bound to something else too, or
         by a line that may not run; whether the first is sure; and whether it surely is one of them all."""
-        main, sure = self.follow(base, at)
+        main, sure, _ = self.follow(base, at)
         way = []
         known = ([], True)
         while True:
@@ -1985,7 +2090,7 @@ class Collection:
                 base = base.value
             if not isinstance(base, ast.Name):
                 break
-            first, rest, _, closed, key = self.pick(base.id, at)
+            first, rest, _, closed, key, _ = self.pick(base.id, at)
             if key in self.stood:
                 known = self.stood[key]
                 break
@@ -1999,7 +2104,7 @@ class Collection:
             others, whole = known
             found = {id(one): one for one in others}
             for one, where in rest:
-                one, known_one = (one, True) if isinstance(one, ast.ClassDef) else self.follow(one, where)
+                one, known_one = (one, True) if isinstance(one, ast.ClassDef) else self.follow(one, where)[:2]
                 closed = closed and known_one
                 if one is not None and one is not main:
                     if len(found) < MAX_HOPS:
@@ -2020,8 +2125,9 @@ class Collection:
     def parents(self, node):
         """The bases of a class that are classes of this file, each once; whether its other bases are all known not to be a
         unittest.TestCase; whether one of those brings a constructor; the classes of this file a base may only stand for, as its
-        name is bound to something else too, or by a line that may not run; lists of those, each of which surely holds one base; and
-        whether a base may be none of them."""
+        name is bound to something else too, or by a line that may not run; lists of those, each of which holds one base; whether a
+        base may be none of them; the classes of the first list with the likely ones (Names) among the guessed, in order; and the
+        guessed classes beside those."""
         if id(node) not in self.known:
             found = {}
             plain = True
@@ -2029,16 +2135,23 @@ class Collection:
             guessed = {}
             slots = []
             loose = False
+            likely = {}
+            doubts = {}
             for base in node.bases:
                 parent, others, sure, closed = self.stand(base, node)
                 if sure:
-                    found[id(parent)] = parent
+                    found[id(parent)] = likely[id(parent)] = parent
                     continue
                 others = ([parent] if parent is not None else []) + others
                 if others:
                     guessed.update((id(other), other) for other in others)
-                    if closed:
-                        slots.append(others)
+                    if parent is not None and self.follow(base, node)[2]:
+                        likely[id(parent)] = parent
+                        slots.append([parent])
+                    else:
+                        doubts.update((id(other), other) for other in others)
+                        if closed:
+                            slots.append(others)
                     loose = loose or not closed
                     continue
                 name = dotted(base.value if isinstance(base, ast.Subscript) else base)
@@ -2048,17 +2161,19 @@ class Collection:
                     continue
                 elif canonical(name, PLAIN_BASES[1:], self.aliases) is None:
                     plain = False
-            self.known[id(node)] = (list(found.values()), plain, built, list(guessed.values()), slots, loose)
+            self.known[id(node)] = (
+                list(found.values()), plain, built, list(guessed.values()), slots, loose, list(likely.values()), list(doubts.values()),
+            )
         return self.known[id(node)]
 
-    def family(self, node, wide=False):
+    def family(self, node, wide=False, likely=False):
         """The class and its bases of this file, nearest first; None when there are more than MAX_HOPS beside those the
-        class names itself. With wide the bases that are only guessed are in it."""
+        class names itself. With wide the bases that are only guessed are in it, with likely those of them that are likely."""
         found = [node]
         seen = {id(node)}
         for at in found:
             known = self.parents(at)
-            for parent in known[0] + known[3] if wide else known[0]:
+            for parent in known[0] + known[3] if wide else known[6] if likely else known[0]:
                 if id(parent) not in seen:
                     if len(found) > MAX_HOPS + len(node.bases):
                         return None
@@ -2136,15 +2251,24 @@ class Collection:
             self.offs[id(node)] = all(read)
         return self.offs[id(node)]
 
-    def inherited_test(self, node, family):
+    def may_turn_on(self, node):
+        """Whether a class or a base of it has a __test__ that is not surely false. Read once for each class."""
+        if id(node) not in self.turning:
+            states = [self.state(one, "__test__", test_effect) for one in self.family(node) or [node]]
+            self.turning[id(node)] = any(state is not None and state[0] != "off" for state in states)
+        return self.turning[id(node)]
+
+    def inherited_test(self, node, family, likely=False):
         """The state of the __test__ a class gets from its bases of this file. It is only "maybe" when which base comes
         first is not worked out (one has several, and not all are false), when the class may set its own, or when a base, a decorator, a metaclass
-        or a later line may set it for the class."""
+        or a later line may set it for the class. With likely the family is the likely one."""
+        # The bases of a class that are in the family, and the ones that are only guessed.
+        near, far = (6, 7) if likely else (0, 3)
         states = [self.state(at, "__test__", test_effect) for at in family[1:]]
         states = [state for state in states if state is not None]
         if all(state is ON for state in states):
             return None
-        single = all(len(self.parents(at)[0]) + len(self.parents(at)[3]) < 2 for at in family)
+        single = all(len(self.parents(at)[near]) + len(self.parents(at)[far]) < 2 for at in family)
         if single and states[0] is ON:
             return None
         found = None
@@ -2152,11 +2276,8 @@ class Collection:
             found = stronger(found, state)
         # With one base each the first state counts; when all are false it does not matter which.
         sure = all(state[0] == "off" for state in states) or (states[0][0] == "off" and single)
-        if sure and any(
-            state is not None and state[0] != "off"
-            for at in family for one in self.parents(at)[3] if one not in family
-            for state in (self.state(kin, "__test__", test_effect) for kin in self.family(one) or [one])
-        ):
+        inside = {id(at) for at in family}
+        if sure and any(self.may_turn_on(one) for at in family for one in self.parents(at)[far] if id(one) not in inside):
             # A base that is only guessed may turn it on.
             sure = False
         later = self.patched.get((id(node), "__test__"), ())
@@ -2184,6 +2305,11 @@ class Collection:
         # Whether no base can make the class a unittest.TestCase, whichever a guessed one is.
         plain = all(self.parents(at)[1] and (not self.parents(at)[3] if wide is None else not self.parents(at)[5]) for at in wide or family)
         state = self.made_state(node, own, family, plain)
+        near = self.family(node, likely=True)
+        if near is not None and len(near) > len(family) and (state is None or state[0] != "off"):
+            # The bases as they are unless an error is caught: only a class that is off so is taken for it.
+            likely = self.made_state(node, own, near, plain, True)
+            state = likely if likely is not None and likely[0] == "off" else state
         for slot in self.parents(node)[4] if len(self.parents(node)[4]) <= MAX_SLOTS else ():
             if (state is None or state[0] != "off") and len(slot) <= MAX_SLOTS:
                 # The base is one of these: it is sure when each of them switches the class off.
@@ -2222,12 +2348,12 @@ class Collection:
         found = self.above(node, "built", built)
         return state if found is None or found is ON or found[1] == "" else stronger(state, found)
 
-    def made_state(self, node, own, family, plain):
+    def made_state(self, node, own, family, plain, likely=False):
         """of_class for one reading of the bases; plain says that no other base can make the class a unittest.TestCase."""
         state = None if own is ON else own
         if own is None or (own is not ON and self.only_off(node)):
             if len(family) > 1:
-                state = stronger(state, self.inherited_test(node, family))
+                state = stronger(state, self.inherited_test(node, family, likely))
             if own is None and all(self.state(at, "__test__", test_effect) is None for at in family):
                 state = self.metaclass(family)
         if state is not None and state[0] == "off":

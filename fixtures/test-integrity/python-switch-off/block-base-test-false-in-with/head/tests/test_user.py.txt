@@ -1,0 +1,21 @@
+import contextlib
+
+from user import full_name
+
+
+class Base:
+    pass
+
+
+with contextlib.nullcontext():
+
+    class Base:
+        __test__ = False
+
+
+class TestUser(Base):
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

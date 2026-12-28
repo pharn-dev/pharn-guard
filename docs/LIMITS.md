@@ -957,7 +957,8 @@ Both readings give one finding per line, the stronger one kept.
   `__test__`, and a `run` or `__call__` in a `TestCase` that never goes on to the one it replaces. It is a `warn` where the line may not
   run (under a condition, in the `else` of a `try`, after the first line of a `try` or a `with`, or in a `with` that a `try` or another `with` is around), where a call or an import gives the new value, where a `run`
   hands the test or the result to something else, where a class made before keeps the tests, and when a base is a name that a line which may
-  not run, an import or a call binds above the class, unless each class it may be switches the tests off. `test_x = slow(test_x)` gives nothing, since the test may still run, and neither does a line under
+  not run, an import or a call binds above the class, unless each class it may be switches the tests off, or the last of those lines is the first in a `with` or a `try`, or in a `finally`, and binds one that does.
+  `test_x = slow(test_x)` gives nothing, since the test may still run, unless `unittest.skip(…)` or a fixture is called with the test inside it; neither does a line under
   `if __name__ == "__main__":`. A class keeps the base it was made from, whatever a later line binds its name to. `setattr`, `delattr`, `globals()`,
   `vars()` and `locals()` are read under another name too (`put = setattr`, `builtins.setattr`, `type.__setattr__`), and `globals()` in the body of
   a class; where the file may give such a name another value the finding is a `warn`, and below a `def` or a literal of that name there is none. A

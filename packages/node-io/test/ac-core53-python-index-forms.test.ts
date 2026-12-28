@@ -1260,6 +1260,86 @@ describe("what the module or a class does to its own collection (`uncollected`)"
         ] as const
       ).map(([rest, state]) => [cls("class TestUser:", "    def __init__(self): pass\n", rest), state, 2]),
     ],
+    [
+      "a test replaced by a call around a skip of it",
+      (
+        [
+          ["test_a = pytest.mark.slow(unittest.skip('slow')(test_a))", "off"],
+          ["test_a = same(unittest.skip('slow')(test_a))", "off"],
+          ["test_a = pytest.mark.slow(pytest.fixture(test_a))", "off"],
+          ["test_a = pytest.mark.slow(unittest.skipIf(x, 'slow')(test_a))", "maybe"],
+          ["test_a = unittest.skip('slow')(pytest.mark.db(test_a))", "off"],
+          ["test_a = unittest.skip('slow')(test_a) if True else test_a", "off"],
+          // The second is made from what the first left.
+          ["test_a = unittest.skip('slow')(test_a); test_a = unittest.skipIf(x, 'slow')(test_a)", "off"],
+          // It may still be the test.
+          ["test_a = unittest.skip('slow')(test_a) if x else test_a", "maybe"],
+          ["other = pytest.mark.slow(unittest.skip('slow')(test_a))", null],
+          ["test_a = pytest.mark.slow(pytest.mark.db(test_a))", null],
+        ] as const
+      ).map(([line, state]) => [`import pytest, unittest\n${TEST}${line}\n`, state, state === null ? null : 4]),
+    ],
+    [
+      "a mark under a name that an import had, or that is called for a reason",
+      (
+        [
+          ["skip = pytest.mark.skip", "skip(test_a)", "off"],
+          ["skip = pytest.mark.skip", "skip(reason='slow')(test_a)", "off"],
+          ["later = pytest.mark.skip", "later(reason='slow')(test_a)", "off"],
+          ["skip = pytest.mark.slow", "skip(test_a)", null],
+          ["later = skip", "later('slow')(test_a)", null],
+          ["skip = skip('slow')", "test_a = skip(test_a)", "off"],
+          ["if x: skip = pytest.mark.slow", "skip(test_a)", "maybe"],
+          // Only the lines above count.
+          ["", "skip('slow')(test_a); skip = pytest.mark.skip", null],
+          ["pytest = pytest", "pytest.mark.skip(test_a)", "off"],
+          // Without pytest the file has no marks at all.
+          ["if not pytest: pytest = None", "pytest.mark.skip(test_a)", "off"],
+          ["pytest = None", "test_a.pytestmark = pytest.mark.skip", "off"],
+          ["", "skip('slow')(test_a)", null],
+        ] as const
+      ).map(([bound, line, state]) => [
+        `import pytest\nfrom unittest import skip\n${bound}\n${TEST}${line}\n`,
+        state,
+        state === null ? null : 6,
+      ]),
+    ],
+    [
+      "a base that a line in a with or a try binds",
+      (
+        [
+          ["with x:\n    class Base:\n        __test__ = False", "off", 5],
+          ["try:\n    class Base:\n        __test__ = False\nfinally:\n    pass", "off", 5],
+          ["try:\n    pass\nfinally:\n    class Base:\n        __test__ = False", "off", 7],
+          ["with x:\n    Base = Off", "off", 1],
+          // What comes before may have failed.
+          ["with x:\n    y()\n    class Base:\n        __test__ = False", "maybe", 6],
+          ["try:\n    y()\nexcept E:\n    class Base:\n        __test__ = False", "maybe", 7],
+          // The class it had before may still be the base.
+          ["Base = Off\nwith x:\n    class Base: pass", "maybe", 1],
+        ] as const
+      ).map(([lines, state, at]) => [
+        cls(`class Off: __test__ = False\nclass Base: pass\n${lines}\nclass TestUser(Base):`),
+        state,
+        at,
+      ]),
+    ],
+    [
+      "an attribute kept and replaced in one statement",
+      (
+        [
+          ["kept, TestUser.run = TestUser.run, f\nTestUser.run = kept", null],
+          ["kept, _ = TestUser.run, setattr(TestUser, 'run', f)\nTestUser.run = kept", null],
+          // It kept the new one.
+          ["_, kept = setattr(TestUser, 'run', f), TestUser.run\nTestUser.run = kept", "off"],
+          ["kept, TestUser.run = TestUser.run, f\nTestUser.run, kept = kept, TestUser.run\nTestUser.run = kept", "off"],
+        ] as const
+      ).map(([lines, state]) => [
+        cls("import unittest\ndef f(self, result=None): pass\nclass TestUser(unittest.TestCase):", "", `${lines}\n`),
+        state,
+        state === null ? null : 6,
+      ]),
+    ],
   ])(
     "%s",
     async (_label, cases) => {
