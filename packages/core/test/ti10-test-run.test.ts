@@ -284,6 +284,8 @@ describe("the reader on hostile scripts", () => {
     ["comment signs inside one word", (n) => ({ test: "a#".repeat(n) })],
     ["redirections", (n) => ({ test: `a ${">&".repeat(n)}` })],
     ["a script that runs itself many times", (n) => ({ test: "npm run a", a: "npm run a && ".repeat(n / 13) })],
+    ["one long list of targets", (n) => ({ test: `nx run-many --targets=${"a,".repeat(n / 2)}` })],
+    ["conditions in a row", (n) => ({ test: "[ a ] && vitest run && ".repeat(n / 23) })],
     ["quoted blanks", (n) => ({ test: `sh -c '${"a ".repeat(n)}'` })],
     ["wrappers around wrappers", (n) => ({ test: "c8 ".repeat(n) })],
     ["launchers", (n) => ({ test: "npx ".repeat(n) })],

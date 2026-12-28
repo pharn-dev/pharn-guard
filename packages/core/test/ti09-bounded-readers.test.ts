@@ -161,6 +161,35 @@ describe("a deep or commented JS config", () => {
   }, 60_000);
 });
 
+describe("a JS config that uses one function many times", () => {
+  it("looks for what the function returns once, not at each use", async () => {
+    // Ten times the uses of one long function: a scan at each use would grow about as much.
+    const config = (uses: number) => {
+      const text = [
+        `const f = () => {${";".repeat(40_000)} return {}; };`,
+        `const m = mergeConfig(${times(uses, "f")}, m);`,
+        "export default m;",
+        "",
+      ].join("\n");
+      return () => readJs("vitest.config.ts", text);
+    };
+    expect(config(10)()).toMatchObject({ ok: true, root: { type: "object" } });
+    const growth = await measureGrowth(config(10), config(100));
+    expect(growth.ratio, growth.detail).toBeLessThan(4);
+  }, 60_000);
+
+  it("reads no single return as opaque each time", () => {
+    const root = (body: string) => {
+      const read = readJs("vitest.config.ts", `const f = () => {${body}};\nexport default mergeConfig(f, f);\n`);
+      return read.ok ? read.root?.type : read.reason;
+    };
+    expect(root(" return { test: {} }; ")).toBe("object");
+    for (const body of ["", " return; ", " if (a) return {}; ", " return {}; return {}; "]) {
+      expect(root(body), body).toBe("opaque");
+    }
+  });
+});
+
 describe("a long pytest addopts", () => {
   const options = (count: number) => Array.from({ length: count }, (_, i) => `-k a${i}`).join(" ");
   const compare = (count: number) => () => {

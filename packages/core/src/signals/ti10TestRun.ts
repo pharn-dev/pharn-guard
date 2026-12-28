@@ -493,7 +493,7 @@ class Reader {
       else if (TARGET_FLAGS.has(word))
         while (parts[at + 1] !== undefined && !isFlag(parts[at + 1])) targets.push(parts[++at] as string);
       else if (equals !== -1 && TARGET_FLAGS.has(word.slice(0, equals)))
-        targets.push(...word.slice(equals + 1).split(","));
+        for (const target of word.slice(equals + 1).split(",")) targets.push(target);
       else if (TASK_VALUE_FLAGS.has(word)) at += 1;
     }
     const first = names[0];
