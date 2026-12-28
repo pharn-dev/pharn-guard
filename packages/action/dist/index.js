@@ -36510,9 +36510,25 @@ var JsConfigReader = class {
   spent = 0;
   /** The line of each key read. Finding one scans the comments before it, and a key is read again at each use of its const. */
   lines = /* @__PURE__ */ new Map();
+  /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
+  known = /* @__PURE__ */ new Map();
   /** Counts `chars` read, at least 1, against `MAX_CONFIG_EXPANDED_CHARS`, before anything that size is kept. */
   spend(chars = 1) {
     if (this.spent += Math.max(1, chars), this.spent > MAX_CONFIG_EXPANDED_CHARS) throw new ConfigTooLarge();
+  }
+  /**
+   * `read()`, run once per node, depth and hops: a name used again gives the same value and spends the same again, so the
+   * bound counts every use while a few hundred bytes of nested names take no time to refuse. Values are never changed
+   * once read, so the uses can share one.
+   */
+  once(node, depth, hops, read2) {
+    let key = depth * (MAX_CONFIG_IDENT_HOPS + 1) + hops, reads = this.known.get(node) ?? /* @__PURE__ */ new Map();
+    this.known.set(node, reads);
+    let known2 = reads.get(key);
+    if (known2 !== void 0)
+      return this.spend(known2.cost), known2.value;
+    let before = this.spent, value = read2();
+    return reads.set(key, { value, cost: this.spent - before }), value;
   }
   /** The text of a node read as opaque. */
   opaqueText(node) {
@@ -36527,7 +36543,7 @@ var JsConfigReader = class {
   }
   identifier(node, depth, hops) {
     let init = this.consts.get(node.text);
-    return init === void 0 || hops >= MAX_CONFIG_IDENT_HOPS ? this.opaque(node) : this.value(init, depth, hops + 1);
+    return init === void 0 || hops >= MAX_CONFIG_IDENT_HOPS ? this.opaque(node) : this.once(init, depth, hops + 1, () => this.value(init, depth, hops + 1));
   }
   /** A value: a literal as itself, a top-level `const` name as what it holds, anything else opaque. */
   value(expression, depth, hops) {
@@ -36575,7 +36591,11 @@ var JsConfigReader = class {
           node = first;
           continue;
         }
-        return name === "mergeConfig" ? this.merge(node, depth + 1) : this.opaque(node);
+        if (name === "mergeConfig") {
+          let call = node;
+          return this.once(call, depth + 1, 0, () => this.merge(call, depth + 1));
+        }
+        return this.opaque(node);
       }
       if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) {
         let body = node.body;

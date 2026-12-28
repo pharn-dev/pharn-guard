@@ -22,9 +22,7 @@ const nested = (first: string, each: (name: string) => string, use: string) =>
   ].join("\n");
 const times = (width: number, name: string) => Array(width).fill(name).join(", ");
 
-// The reader stops at its own bound, after about a second of work. Coverage and a slow CI runner make that more than the
-// default 5 s of a test.
-describe("a JS config whose names stand for more than the reader keeps", { timeout: 60_000 }, () => {
+describe("a JS config whose names stand for more than the reader keeps", () => {
   it.each([
     ["arrays", nested('["x"]', (name) => `[${times(12, name)}]`, "{ test: { exclude: a8 } }")],
     [
@@ -142,13 +140,14 @@ describe("a deep or commented JS config", () => {
   });
 
   it("scans the comment before a key once, not at each use of its const", async () => {
-    const config = (length: number) => {
+    // 100 times the uses of one key behind a long comment: a scan at each use would grow about as much.
+    const config = (uses: number) => {
       const text = [
         "",
         "",
-        `const a0 = {/*${"c".repeat(length)}*/ k: 1 };`,
-        `const a1 = [${times(150, "a0")}];`,
-        `export default { test: { exclude: [${times(150, "a1")}] } };`,
+        `const a0 = {/*${"c".repeat(100_000)}*/ k: 1 };`,
+        `const a1 = [${times(uses, "a0")}];`,
+        `export default { test: { exclude: [${times(uses, "a1")}] } };`,
         "",
       ].join("\n");
       return () => readJs("vitest.config.ts", text);
@@ -157,7 +156,7 @@ describe("a deep or commented JS config", () => {
     expect(read.ok && JSON.stringify([...(read.root as { entries: Map<string, unknown> }).entries.keys()])).toBe(
       '["test"]',
     );
-    const growth = await measureGrowth(config(50_000), config(400_000));
+    const growth = await measureGrowth(config(15), config(150));
     expect(growth.ratio, growth.detail).toBeLessThan(4);
   }, 60_000);
 });

@@ -96,6 +96,8 @@ class JsConfigReader {
   private spent = 0;
   /** The line of each key read. Finding one scans the comments before it, and a key is read again at each use of its const. */
   private readonly lines = new Map<ts.Node, number>();
+  /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
+  private readonly known = new Map<ts.Node, Map<number, { value: ConfigValue; cost: number }>>();
 
   constructor(private readonly sourceFile: ts.SourceFile) {
     for (const statement of sourceFile.statements) {
@@ -113,6 +115,26 @@ class JsConfigReader {
   private spend(chars = 1): void {
     this.spent += Math.max(1, chars);
     if (this.spent > MAX_CONFIG_EXPANDED_CHARS) throw new ConfigTooLarge();
+  }
+
+  /**
+   * `read()`, run once per node, depth and hops: a name used again gives the same value and spends the same again, so the
+   * bound counts every use while a few hundred bytes of nested names take no time to refuse. Values are never changed
+   * once read, so the uses can share one.
+   */
+  private once(node: ts.Node, depth: number, hops: number, read: () => ConfigValue): ConfigValue {
+    const key = depth * (MAX_CONFIG_IDENT_HOPS + 1) + hops;
+    const reads = this.known.get(node) ?? new Map<number, { value: ConfigValue; cost: number }>();
+    this.known.set(node, reads);
+    const known = reads.get(key);
+    if (known !== undefined) {
+      this.spend(known.cost);
+      return known.value;
+    }
+    const before = this.spent;
+    const value = read();
+    reads.set(key, { value, cost: this.spent - before });
+    return value;
   }
 
   /** The text of a node read as opaque. */
@@ -137,7 +159,7 @@ class JsConfigReader {
   private identifier(node: ts.Identifier, depth: number, hops: number): ConfigValue {
     const init = this.consts.get(node.text);
     if (init === undefined || hops >= MAX_CONFIG_IDENT_HOPS) return this.opaque(node);
-    return this.value(init, depth, hops + 1);
+    return this.once(init, depth, hops + 1, () => this.value(init, depth, hops + 1));
   }
 
   /** A value: a literal as itself, a top-level `const` name as what it holds, anything else opaque. */
@@ -237,7 +259,11 @@ class JsConfigReader {
           node = first;
           continue;
         }
-        if (name === "mergeConfig") return this.merge(node, depth + 1);
+        if (name === "mergeConfig") {
+          const call = node;
+          // No hops: a `const` read by `identifier` has at least one, so the two never share a key.
+          return this.once(call, depth + 1, 0, () => this.merge(call, depth + 1));
+        }
         return this.opaque(node);
       }
       if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) {
