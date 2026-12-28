@@ -46299,10 +46299,12 @@ def settle(statements, effect, branch, hops=0, caught=False):
                 # A new def or class has nothing of what was set on the one before.
                 for old in held.pop(owner, ()):
                     states.pop(old, None)
-            elif plain and key.endswith(".pytestmark"):
+            adds = key.endswith("." + MARKED)
+            if plain and key.endswith(".pytestmark"):
                 # Another list takes the place of the marks put on the test before, unless it is made from them.
                 beside = key[:-len("pytestmark")] + MARKED
                 kept = "off" if value == "deleted" else replaced(value, key)
+                adds = kept is None
                 if kept is not None and beside in states:
                     states[beside] = ON if kept == "off" else weakened(states[beside])
             kind = effect(key, value, plain)
@@ -46313,7 +46315,8 @@ def settle(statements, effect, branch, hops=0, caught=False):
                     states[key] = ON
             elif kind is not None:
                 found = (kind if sure else "maybe", node.lineno)
-                states[key] = found if plain else stronger(states.get(key), found)
+                # A mark beside others takes none of them away.
+                states[key] = found if plain and not adds else stronger(states.get(key), found)
         if not inner_blocks(node):
             continue
         if hops > MAX_HOPS:

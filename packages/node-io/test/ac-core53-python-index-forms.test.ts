@@ -550,6 +550,23 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["import pytest\npytest.mark.skip(test_a)\ntest_a.pytestmark = marks()", "maybe", 4],
           ["import pytest\npytest.mark.skip(test_a)\ntest_a.pytestmark += [pytest.mark.slow]", "off", 4],
           ["import pytest\ntest_a.pytestmark = [pytest.mark.skip]\ntest_a.pytestmark += [pytest.mark.slow]", "off", 4],
+          // A weaker mark beside a skip leaves the skip.
+          [
+            "import pytest\npytest.mark.skip(test_a)\ntest_a.pytestmark += [pytest.mark.skipif(False, reason='r')]",
+            "off",
+            4,
+          ],
+          ["import pytest\npytest.mark.skip(test_a)\npytest.mark.skipif(x, reason='r')(test_a)", "off", 4],
+          [
+            "import pytest\ntest_a.pytestmark = [pytest.mark.skip]\ntest_a.pytestmark = test_a.pytestmark + [pytest.mark.skipif(x, reason='r')]",
+            "off",
+            4,
+          ],
+          [
+            "import pytest\ntest_a.pytestmark = [pytest.mark.skip]\ntest_a.pytestmark = [pytest.mark.skipif(x, reason='r')]",
+            "maybe",
+            5,
+          ],
           // Entering the with may fail, and the handler goes on.
           ["try:\n    with cm():\n        test_a = None\nexcept ValueError:\n    pass", "maybe", 5],
           ["with cm():\n    test_a = None", "off", 4],
