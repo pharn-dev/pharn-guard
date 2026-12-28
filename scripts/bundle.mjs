@@ -6,6 +6,10 @@
 // is aliased to that loader, and `typescript5`'s lib/typescript.js is copied byte for byte beside the outfile as
 // typescript.js, for the loader to read (packages/action/src/vendored-typescript.ts). A package without the field is
 // bundled exactly as before, with the parser inlined.
+//
+// `undici` is bundled through a small entry of our own (UNDICI_ENTRY below) instead of its index.js. That index.js is
+// CommonJS and requires every feature, so esbuild cannot drop the unused ones (WebSocket, EventSource, mocks, cookies,
+// the cache); our dependencies use `fetch` and `ProxyAgent` only. Any other use of undici fails the build.
 
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -67,6 +71,77 @@ const banner = [
   .filter(Boolean)
   .join("\n");
 
+/** What the bundled dependencies may take from undici: the exports of the entry below. */
+const UNDICI_EXPORTS = ["ProxyAgent", "fetch"];
+
+/**
+ * The parts of undici's index.js behind UNDICI_EXPORTS, copied from it. The Object.assign is needed: ProxyAgent opens its
+ * tunnel with Dispatcher.prototype.connect, which only that line adds.
+ */
+const UNDICI_ENTRY = `
+import Dispatcher from "./lib/dispatcher/dispatcher.js";
+import ProxyAgent from "./lib/dispatcher/proxy-agent.js";
+import api from "./lib/api/index.js";
+import { fetch as fetchImpl } from "./lib/web/fetch/index.js";
+
+Object.assign(Dispatcher.prototype, api);
+
+export { ProxyAgent };
+export async function fetch(init, options = undefined) {
+  try {
+    return await fetchImpl(init, options);
+  } catch (err) {
+    if (err && typeof err === "object") {
+      Error.captureStackTrace(err);
+    }
+    throw err;
+  }
+}
+`;
+
+/**
+ * Why `importer` cannot use the entry, or undefined. esbuild itself refuses an ESM import of a name the entry does not
+ * export, and `import-is-undefined` below makes it refuse a read of one through `import * as undici`.
+ */
+function undiciMisuse(kind, importer) {
+  if (kind === "import-statement") return undefined;
+  if (kind !== "require-call") return `${kind} of undici`;
+  const used = [...readFileSync(importer, "utf8").matchAll(/\bundici(?:_\d+)?\.(\w+)/g)].map((match) => match[1]);
+  if (used.length === 0) return "a require of undici whose used exports cannot be read";
+  const other = used.filter((name) => !UNDICI_EXPORTS.includes(name));
+  return other.length > 0 ? `undici.${other.join(", undici.")}` : undefined;
+}
+
+const undiciEntry = {
+  name: "undici-entry",
+  setup(pluginBuild) {
+    pluginBuild.onResolve({ filter: /^undici$/ }, async ({ importer, kind, resolveDir, pluginData }) => {
+      if (pluginData?.realUndici) return undefined;
+      const misuse = undiciMisuse(kind, importer);
+      if (misuse) {
+        return {
+          errors: [{ text: `${importer}: ${misuse}; scripts/bundle.mjs bundles only ${UNDICI_EXPORTS.join(", ")}` }],
+        };
+      }
+      const real = await pluginBuild.resolve("undici", {
+        importer,
+        kind,
+        resolveDir,
+        pluginData: { realUndici: true },
+      });
+      if (real.errors.length > 0) return { errors: real.errors };
+      const dir = dirname(real.path);
+      const { version: undiciVersion } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+      // The path ends up in a comment of the bundle, so it names the version and no directory of this machine.
+      return { path: `undici@${undiciVersion}`, namespace: "undici-entry", pluginData: { dir } };
+    });
+    pluginBuild.onLoad({ filter: /.*/, namespace: "undici-entry" }, ({ pluginData }) => ({
+      contents: UNDICI_ENTRY,
+      resolveDir: pluginData.dir,
+    }));
+  },
+};
+
 await build({
   entryPoints: [entry],
   outfile,
@@ -79,6 +154,8 @@ await build({
   ...(pharnBundle ? { alias: { typescript5: pharnBundle.typescript5 } } : {}),
   define: { __PHARN_VERSION__: JSON.stringify(version) },
   banner: { js: banner },
+  plugins: [undiciEntry],
+  logOverride: { "import-is-undefined": "error" },
   legalComments: "eof",
   logLevel: "warning",
 });
