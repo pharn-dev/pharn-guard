@@ -134,8 +134,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The check that no directory of a `--swap-report`, `swap-report` or `--task-contract` path is a symbolic link no longer skips
   a path whose first directory has a name that starts with two dots, such as `..reports/`.
 - TI17 no longer blocks a test file that moves to Vitest's own way to add fixtures, `import { test as base } from "vitest"` and
-  `const test = base.extend({ … })` (CORE-1647). `base.extend({ … }).skip`, `base.skip` and any other value still block, and so does
-  a chained `.extend(…).extend(…)`. The fixtures passed to `extend` are not read (`docs/LIMITS.md`, What TI17 misses).
+  `const test = base.extend({ … })` (CORE-1647). In the change that does so, `base.extend({ … }).skip`, `base.skip` and any other
+  value still block, and so do a chained `.extend(…).extend(…)` and a file that declares `base` again. The fixtures passed to
+  `extend` are not read (`docs/LIMITS.md`, What TI17 misses).
 
 ## [0.18.0] - 2026-12-23
 

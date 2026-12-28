@@ -206,9 +206,48 @@ function runnerModuleValue(initializer: ts.Expression | undefined): { module: st
 /** Vitest's test function under its two exported names; `extend` on either gives a test function of the same kind. */
 const VITEST_TEST_NAMES: ReadonlySet<string> = new Set(["test", "it"]);
 
+/** Whether a node declares a name that can bind at run time: an import, a variable, a function, a class, an enum or a namespace. */
+function declaresName(node: ts.Node): node is ts.NamedDeclaration {
+  return (
+    ts.isImportClause(node) ||
+    ts.isNamespaceImport(node) ||
+    ts.isImportSpecifier(node) ||
+    ts.isImportEqualsDeclaration(node) ||
+    ts.isVariableDeclaration(node) ||
+    ts.isBindingElement(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isClassDeclaration(node) ||
+    ts.isEnumDeclaration(node) ||
+    ts.isModuleDeclaration(node)
+  );
+}
+
 /**
- * The local names of the named, not type-only imports of `test` or `it` from `vitest` (`import { test as base }`). Reads
- * the file's top-level statements, the only place an import stands: one may stand below the binding that uses it.
+ * Takes out of `names` every name the file declares more than once outside its functions, in any block. Vitest runs a
+ * TypeScript file that imports `test as base` and declares `base` again, and a call of `base` there reaches the local
+ * declaration, not Vitest. Function bodies and parameters are not entered: a name bound there is another name. An
+ * explicit stack, so a deep file cannot overflow the call stack; every node is visited at most once.
+ */
+function dropRedeclared(sourceFile: ts.SourceFile, names: Set<string>): void {
+  const seen = new Set<string>();
+  const stack: ts.Node[] = [sourceFile];
+  for (let node = stack.pop(); node !== undefined && names.size > 0; node = stack.pop()) {
+    if (declaresName(node) && node.name !== undefined && ts.isIdentifier(node.name) && names.has(node.name.text)) {
+      if (seen.has(node.name.text)) names.delete(node.name.text);
+      seen.add(node.name.text);
+    }
+    if (!ts.isFunctionLike(node)) {
+      ts.forEachChild(node, (child) => {
+        stack.push(child);
+      });
+    }
+  }
+}
+
+/**
+ * The local names of the named, not type-only imports of `test` or `it` from `vitest` (`import { test as base }`), but
+ * none the file declares again (`dropRedeclared`). Reads the file's top-level statements, the only place an import
+ * stands: one may stand below the binding that uses it.
  */
 function vitestTestImports(sourceFile: ts.SourceFile): ReadonlySet<string> {
   const names = new Set<string>();
@@ -226,13 +265,14 @@ function vitestTestImports(sourceFile: ts.SourceFile): ReadonlySet<string> {
       }
     }
   }
+  dropRedeclared(sourceFile, names);
   return names;
 }
 
 /**
  * Whether a declarator is Vitest's documented way to add fixtures (CORE-1647): a top-level `const` named `test` or `it`
  * whose value, parentheses and type-only wrappers taken off, is exactly `<base>.extend(...)`, where the file imports
- * `<base>` as Vitest's own `test` or `it` (`vitestTestImports`). That call gives a new test function with no modifier, so
+ * `<base>` as Vitest's own `test` or `it` and declares it nowhere else (`vitestTestImports`). That call gives a new test function with no modifier, so
  * the name is still the runner. Anything more or less is a shadow: `base.skip`, `base.extend(...).skip`, a second
  * `.extend(...)`, an optional call, `let` or `var`, a binding inside a function or a block, another module's `test`. The
  * argument of `extend` is not read.

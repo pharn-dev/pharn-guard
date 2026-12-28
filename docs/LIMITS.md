@@ -2404,9 +2404,10 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
   are shadows. Vitest's own test extended with fixtures is the runner too: a `const` named `test` or `it`, in a statement
   at the top level of the file, whose value is exactly `<base>.extend(…)` (type arguments allowed; parentheses, `as`,
   `satisfies` and `!` taken off), where the file imports `<base>` as `test` or `it` from `vitest` by name and not
-  type-only (`import { test as base } from "vitest"`). `base.skip`, `base.extend(…).skip`, a wrapper function, a `let` or
-  `var`, a binding inside a function or a block, and a `base` from another module or a namespace import are shadows. A
-  binding touches the change when a line from its declaration's first token to its name is an added
+  type-only (`import { test as base } from "vitest"`), and declares `<base>` nowhere else outside a function (Vitest runs a
+  TypeScript file that does, and the call then reaches the local declaration). `base.skip`, `base.extend(…).skip`, a
+  wrapper function, a `let` or `var`, a binding inside a function or a block, and a `base` from another module or a
+  namespace import are shadows. A binding touches the change when a line from its declaration's first token to its name is an added
   line, counting lines as git does, at `\n` only (TypeScript's own line map also breaks at a lone carriage return,
   U+2028 and U+2029). When the merge base has no exact
   reading, every binding that touches the change is reported. When it is read exactly too, the bindings of each name and
@@ -2461,9 +2462,14 @@ pytest `always-true-matcher-any`, and the `warn-*` fixtures in `fixtures/test-in
     `require` is bound. Vitest's in-source `import.meta.vitest` is not taken as the runner (a file can assign it), so
     `const { expect } = import.meta.vitest` added to a compared test file is reported.
   - The argument of Vitest's `<base>.extend(…)` is not read. A fixture with `{ auto: true }` that calls the context's
-    `skip()` skips every test that uses the new name, and gives no finding. Nor does a fixture named `expect`; Vitest
-    5.1.2 does not use it in place of its own but fails the test that takes `expect` from the context. An assignment to
-    `base.extend` earlier in the file, which can make the new name run nothing, is not read either.
+    `skip()` skips every test that uses the new name, and one that sets `task.fails = true` makes Vitest report a failing
+    test as passed; neither gives a finding. Nor does a fixture named `expect`; Vitest 5.1.2 does not use it in place of
+    its own but fails the test that takes `expect` from the context. A replaced `base.extend`, by an assignment or
+    `Object.defineProperty`, in the file or in a module it imports, can make the new name run nothing and is not read
+    either.
+  - A test file whose `test` is already `const test = base.extend(…)` at the merge base takes no `test` from its runner:
+    the name is a local one there. So a later change that turns the value into `base.extend(…).skip` or a function that
+    runs nothing gives no TI17 finding. The same values are reported in the change that brings in the pattern.
   - A chained `base.extend(…).extend(…)` keeps every test as strong and is still reported, and so is a single
     `base.extend(…)` in a head that is not read exactly, whose added lines are read without the file's imports.
   - The match ignores scope: a `const test = cases[0]` in a helper of a file that calls the global `test(` is reported, and

@@ -15549,6 +15549,16 @@ function runnerModuleValue(initializer) {
   return null;
 }
 var VITEST_TEST_NAMES = /* @__PURE__ */ new Set(["test", "it"]);
+function declaresName(node) {
+  return ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node);
+}
+function dropRedeclared(sourceFile, names2) {
+  let seen = /* @__PURE__ */ new Set(), stack = [sourceFile];
+  for (let node = stack.pop(); node !== void 0 && names2.size > 0; node = stack.pop())
+    declaresName(node) && node.name !== void 0 && ts.isIdentifier(node.name) && names2.has(node.name.text) && (seen.has(node.name.text) && names2.delete(node.name.text), seen.add(node.name.text)), ts.isFunctionLike(node) || ts.forEachChild(node, (child) => {
+      stack.push(child);
+    });
+}
 function vitestTestImports(sourceFile) {
   let names2 = /* @__PURE__ */ new Set();
   for (let statement of sourceFile.statements) {
@@ -15560,7 +15570,7 @@ function vitestTestImports(sourceFile) {
       for (let element of bindings.elements)
         !element.isTypeOnly && VITEST_TEST_NAMES.has((element.propertyName ?? element.name).text) && names2.add(element.name.text);
   }
-  return names2;
+  return dropRedeclared(sourceFile, names2), names2;
 }
 function isVitestExtend(declaration, list2, context3) {
   let { name, initializer } = declaration;
@@ -33185,7 +33195,7 @@ function exportsName(sourceFile, name) {
     }
   return !1;
 }
-function declaresName(statement, name) {
+function declaresName2(statement, name) {
   if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement) || ts.isModuleDeclaration(statement) || ts.isImportEqualsDeclaration(statement)) {
     let own = statement.name;
     return own !== void 0 && ts.isIdentifier(own) && own.text === name;
@@ -33222,7 +33232,7 @@ function assignsCommonJs(statement) {
 }
 function stillOffersName(sourceFile, name) {
   for (let statement of sourceFile.statements) {
-    if (declaresName(statement, name)) return !0;
+    if (declaresName2(statement, name)) return !0;
     if (ts.isExportDeclaration(statement)) {
       let clause = statement.exportClause;
       if (clause === void 0 || !ts.isNamedExports(clause) || clause.elements.some((element) => element.name.text === name)) return !0;
