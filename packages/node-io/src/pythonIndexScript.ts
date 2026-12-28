@@ -585,6 +585,12 @@ def namespace_name(target):
     return None
 
 
+# What stores may set on a test, behind the key of the test.
+KEY_ENDS = ("", ".__code__", ".pytestmark", ".__unittest_skip__", ".<marked>", ".__test__")
+# The last part of a key of stores for a mark put on a test beside the ones it has.
+MARKED = "<marked>"
+
+
 def stores(node):
     """The (key, value, sure) triples of what one statement binds, attributes included: bindings with its names as keys, and
     "TestUser.test_a" for an attribute of a name, bound by an assignment, a del, a loop, a with, setattr or delattr."""
@@ -598,7 +604,12 @@ def stores(node):
         wholes = [item.optional_vars for item in node.items if item.optional_vars is not None]
         pairs = [(target, None, False) for whole in wholes for target, _ in assigned(whole, None)]
     found.extend((dotted(target), value, sure) for target, value, sure in pairs if isinstance(target, ast.Attribute))
+    if isinstance(node, ast.AugAssign) and (dotted(node.target) or "").endswith(".pytestmark"):
+        found.append((dotted(node.target)[:-len("pytestmark")] + MARKED, node.value, True))
     call = node.value if isinstance(node, ast.Expr) else None
+    if isinstance(call, ast.Call) and len(call.args) == 1 and dotted(call.args[0]) is not None:
+        # pytest.mark.skip(test_a) marks the test it is given, also when nothing takes the result.
+        found.append((dotted(call.args[0]) + "." + MARKED, call.func, True))
     if isinstance(call, ast.Call) and not call.keywords and len(call.args) > 1 and is_string(call.args[1]):
         owner = dotted(call.args[0])
         name = dotted(call.func)
@@ -630,6 +641,8 @@ def bindings(node):
         loose = [item.optional_vars for item in node.items if item.optional_vars is not None]
     for whole in loose:
         found.extend((target.id, None, False) for target, _ in assigned(whole, None) if isinstance(target, ast.Name))
+    # A handler that runs unbinds its name when it ends.
+    found.extend((part.name, None, False) for part in getattr(node, "handlers", None) or () if part.name)
     alone = node.value if isinstance(node, ast.Expr) else None
     for field, value in ast.iter_fields(node):
         if field in BODY_FIELDS:
@@ -853,6 +866,19 @@ def flow(statements, name, effect, names, hops=0):
     return state
 
 
+def may_stop(node):
+    """Whether the body of a with or a try may end early and the file go on: after an error that is caught."""
+    return bool(getattr(node, "handlers", None)) or isinstance(node, (ast.With, ast.AsyncWith))
+
+
+def branch(test):
+    """The truth of an if test as the file is imported by pytest: __name__ == "__main__" is false then."""
+    if isinstance(test, ast.Compare) and dotted(test.left) == "__name__" and len(test.ops) == 1:
+        if isinstance(test.ops[0], ast.Eq) and is_string(test.comparators[0]) and test.comparators[0].value == "__main__":
+            return False
+    return value_truth(test)
+
+
 def settle(statements, effect, hops=0):
     """What a statement list leaves each key of stores at: ON, or a state as flow gives. effect(key, value, plain) says what one
     store does: "on", "off", "maybe", or None when it says nothing. Read once for all keys. As in flow, only a plain statement
@@ -868,12 +894,19 @@ def settle(statements, effect, hops=0):
             elif kind is not None:
                 found = (kind if sure else "maybe", node.lineno)
                 states[key] = found if plain else stronger(states.get(key), found)
-        if hops > MAX_HOPS or not inner_blocks(node):
+        if not inner_blocks(node):
+            continue
+        if hops > MAX_HOPS:
+            for inner in ast.walk(node):
+                if inner is not node and isinstance(inner, ast.stmt):
+                    for key, value, _ in stores(inner):
+                        if effect(key, value, False) not in (None, "on"):
+                            states[key] = stronger(states.get(key), ("maybe", inner.lineno))
             continue
         kind = type(node).__name__
         parts = []
         if kind == "If":
-            runs = value_truth(node.test)
+            runs = branch(node.test)
             if runs is not False:
                 parts.append((node.body, runs is True))
             if runs is not True:
@@ -881,7 +914,8 @@ def settle(statements, effect, hops=0):
         elif kind in ("While", "For", "AsyncFor", "Match"):
             parts = [(block, False) for block in inner_blocks(node)]
         else:
-            parts = [(getattr(node, field, None) or (), True) for field in ("body", "orelse", "finalbody")]
+            parts = [(node.body[:1], True), (node.body[1:], not may_stop(node))]
+            parts.extend((getattr(node, field, None) or (), True) for field in ("orelse", "finalbody"))
             parts.extend((handler.body, False) for handler in getattr(node, "handlers", None) or ())
         for block, runs in parts:
             for key, state in settle(block, effect, hops + 1).items():
@@ -889,13 +923,36 @@ def settle(statements, effect, hops=0):
     return states
 
 
-def names_in(value):
-    """The dotted names an expression holds."""
-    return frozenset(dotted(inner) for inner in ast.walk(value) if isinstance(inner, (ast.Name, ast.Attribute)))
+# The most nodes read of a value bound to a test. One with more is not known.
+MAX_VALUE_NODES = 2000
 
 
-def holds_call(value):
-    return any(isinstance(inner, ast.Call) for inner in ast.walk(value))
+def parts_of(value):
+    """The dotted names an expression holds, up to four parts of each, and whether it holds a call; None for a long one."""
+    names = set()
+    call = False
+    stack = [value]
+    left = MAX_VALUE_NODES
+    while stack:
+        node = stack.pop()
+        left -= 1
+        attributes = []
+        while isinstance(node, ast.Attribute):
+            attributes.append(node.attr)
+            node = node.value
+            left -= 1
+        if left < 0:
+            return None
+        if isinstance(node, ast.Name):
+            name = node.id
+            names.add(name)
+            for attribute in attributes[:-4:-1]:
+                name += "." + attribute
+                names.add(name)
+            continue
+        call = call or isinstance(node, ast.Call)
+        stack.extend(ast.iter_child_nodes(node))
+    return (names, call)
 
 
 def replaced(value, key):
@@ -907,26 +964,61 @@ def replaced(value, key):
         return "maybe"
     if isinstance(value, FUNCTIONS + (ast.ClassDef,)):
         return "off"
-    if key in once(value, "known_names", names_in):
+    parts = once(value, "known_parts", parts_of)
+    if parts is None:
+        return "maybe"
+    if key in parts[0]:
         # test_a = slow(test_a): the test may still run.
         return None
-    return "maybe" if once(value, "known_call", holds_call) else "off"
+    return "maybe" if parts[1] else "off"
 
 
 # Methods of unittest.TestCase that run its tests.
 CASE_RUNNERS = ("run", "__call__")
 
 
-def runs_nothing(value):
-    """Whether a run or __call__ put in a unittest.TestCase never goes on to the one it replaces."""
+def run_effect(value, names):
+    """What a run or a __call__ of a unittest.TestCase does to its tests: "off" when it runs nothing, "maybe" when it hands
+    itself or the result to something else, "on" when it goes on to the one it replaces or is not read."""
     if not isinstance(value, FUNCTIONS + (ast.Lambda,)) or getattr(value, "decorator_list", None):
-        return False
-    for inner in ast.walk(value):
+        return "on"
+    return once(value, "known_run", read_run)
+
+
+def read_run(function):
+    args = function.args
+    given = {arg.arg for arg in getattr(args, "posonlyargs", []) + args.args + args.kwonlyargs + [args.vararg, args.kwarg] if arg}
+    handed = False
+    stack = [(child, False) for child in ast.iter_child_nodes(function)]
+    while stack:
+        inner, called = stack.pop()
         if isinstance(inner, ast.Attribute) and inner.attr in CASE_RUNNERS + ("debug",):
-            return False
-        if isinstance(inner, ast.Name) and inner.id in ("super", "getattr"):
-            return False
-    return True
+            return "on"
+        if isinstance(inner, ast.Name):
+            if inner.id in ("super", "getattr"):
+                return "on"
+            handed = handed or (called and inner.id in given)
+        called = called or isinstance(inner, ast.Call)
+        stack.extend((child, called) for child in ast.iter_child_nodes(inner))
+    return "maybe" if handed else "off"
+
+
+def getattr_effect(value, names):
+    """What a module __getattr__ answers when pytest asks the module for __test__."""
+    if isinstance(value, ast.Lambda):
+        known = value_truth(value.body)
+        return "maybe" if known is None else "on" if known else "off"
+    if not isinstance(value, FUNCTIONS) or value.decorator_list:
+        return "maybe"
+    nodes = list(ast.walk(value))
+    raises = any(isinstance(inner, ast.Raise) for inner in nodes)
+    if raises and not any(is_string(inner) and inner.value == "__test__" for inner in nodes):
+        return "on"
+    values = [inner.value for inner in nodes if isinstance(inner, ast.Return)]
+    if raises or len(value.body) > 1 or len(values) > 1:
+        return "maybe"
+    known = value_truth(values[0]) if values and values[0] is not None else False
+    return "maybe" if known is None else "on" if known else "off"
 
 
 class Collection:
@@ -937,20 +1029,22 @@ class Collection:
         self.aliases = aliases
         self.module = flow(tree.body, "__test__", test_effect, self.names)
         if self.module is None:
-            self.module = self.module_getattr(tree.body)
+            self.module = flow(tree.body, "__getattr__", getattr_effect, self.names)
         removed, perhaps = removals(tree.body, self.names)
         self.removed = set(removed)
         # The last def or class of each name at the top of the file, and what later lines do to it from outside.
-        self.tops = {node.name: node for node in tree.body if isinstance(node, FUNCTIONS + (ast.ClassDef,))}
+        self.tops = {
+            node.name: node for node in tree.body
+            if isinstance(node, FUNCTIONS + (ast.ClassDef,)) and len(node.name) <= MAX_NAME
+        }
         self.later = {}
         self.outside = settle(tree.body, self.outside_effect)
         for name, node in self.tops.items():
-            self.note(node, [self.outside.get(name + end) for end in ("", ".__code__", ".pytestmark", ".__test__")])
+            self.note(node, [self.outside.get(name + end) for end in KEY_ENDS])
             if isinstance(node, ast.ClassDef):
                 for inner in node.body:
                     if isinstance(inner, FUNCTIONS) and inner.name.startswith("test"):
-                        ends = ("", ".__code__", ".pytestmark", ".__test__")
-                        self.note(inner, [self.outside.get(name + "." + inner.name + end) for end in ends])
+                        self.note(inner, [self.outside.get(name + "." + inner.name + end) for end in KEY_ENDS])
         self.gone = set(removed) | {key for key, state in perhaps.items() if state[0] == "off"}
         # What later lines at the top of the file set on a class: its __test__, a constructor or a runner, as (value, line, how)
         # in order, with how "plain", "sure" (in a block that runs) or "perhaps".
@@ -963,6 +1057,8 @@ class Collection:
                 self.replaced.setdefault(owner, set()).add(name)
         self.stands = {}
         self.made = {}
+        self.metas = {}
+        self.elsewhere = {}
         self.known = {}
         self.states = {}
         self.runners = {}
@@ -982,20 +1078,28 @@ class Collection:
                     self.patched.setdefault((owner, name), []).append((value, node.lineno, how))
             if hops > MAX_HOPS or isinstance(node, FUNCTIONS + (ast.ClassDef,)):
                 continue
-            for block in inner_blocks(node):
-                runs = isinstance(node, (ast.With, ast.Try)) and block is node.body
-                if isinstance(node, ast.If):
-                    runs = value_truth(node.test) is (block is node.body)
+            if isinstance(node, ast.If):
+                runs = branch(node.test)
+                blocks = [(node.body, runs is True)] if runs is not False else []
+                blocks += [(node.orelse, runs is False)] if runs is not True else []
+            elif isinstance(node, (ast.With, ast.AsyncWith)) or hasattr(node, "handlers"):
+                blocks = [(node.body[:1], True), (node.body[1:], not may_stop(node))]
+                blocks += [(block, False) for block in inner_blocks(node) if block is not node.body]
+            else:
+                blocks = [(block, False) for block in inner_blocks(node)]
+            for block, runs in blocks:
                 self.patch(block, sure and runs, hops + 1)
 
     def base_elsewhere(self, node):
         """Whether a class has a base that is neither of this file nor one known to say nothing about __test__."""
-        for base in node.bases:
-            name = dotted(base.value if isinstance(base, ast.Subscript) else base)
-            if self.local(base) is None and name not in BUILT_BASES + ("object",):
-                if canonical(name, PLAIN_BASES[1:] + TEST_CASES, self.aliases) is None:
-                    return True
-        return False
+        if id(node) not in self.elsewhere:
+            found = False
+            for base in node.bases:
+                name = dotted(base.value if isinstance(base, ast.Subscript) else base)
+                if self.local(base) is None and name not in BUILT_BASES + ("object",):
+                    found = found or canonical(name, PLAIN_BASES[1:] + TEST_CASES, self.aliases) is None
+            self.elsewhere[id(node)] = found
+        return self.elsewhere[id(node)]
 
     def patched_state(self, node, name, effect, state):
         """The state the body of a class leaves a name at, after what later lines set on the class."""
@@ -1012,8 +1116,9 @@ class Collection:
             if kind == "on":
                 state = ON if how == "plain" else state
             else:
+                # A value that cannot be read never makes less of one that is surely off.
                 found = ("maybe" if how == "perhaps" else kind, line)
-                state = found if how == "plain" else stronger(state, found)
+                state = found if how == "plain" and kind == "off" else stronger(state, found)
         return state
 
     def note(self, node, states):
@@ -1034,7 +1139,7 @@ class Collection:
                 # The def itself; a later one, or a del, is read by removals.
                 return "on"
             tested = isinstance(top, ast.ClassDef) or top.name.startswith("test")
-            return replaced(value, key) if tested else None
+            return self.rebound(value, key) if tested else None
         if last == "__test__":
             if isinstance(top, ast.ClassDef) and len(parts) == 2:
                 # Read with the body of the class (state).
@@ -1043,15 +1148,38 @@ class Collection:
                 # On a def of the file, "test_a.__test__ = False" is a skip already (removals).
                 return "on" if len(parts) == 2 and id(top) in self.removed else "off"
             return "on" if value == "deleted" else test_effect(value, self.names)
-        if last == "pytestmark" and isinstance(value, ast.AST):
-            marks = list(value.elts) if isinstance(value, (ast.List, ast.Tuple)) else [value]
-            mods = once(value, "known_marks", lambda _: decorator_modifiers(marks, self.aliases))
-            return "off" if "skip" in mods else "maybe" if "skipIf" in mods else "on"
+        if last in ("pytestmark", MARKED):
+            state = self.marks(value)
+            # Another list of marks takes the place of the first one; a mark put beside it does not.
+            return state or ("on" if last == "pytestmark" else None)
+        if last == "__unittest_skip__":
+            return None if value == "deleted" else "off" if test_effect(value, self.names) == "on" else "maybe"
         if last == "__code__":
             return replaced(value, key)
         if len(parts) == 2 and isinstance(top, ast.ClassDef) and last.startswith("test"):
-            return replaced(value, key)
+            return self.rebound(value, key)
         return None
+
+    def marks(self, value):
+        """The state of a test with these marks: one, a list of them, or the name of one."""
+        if isinstance(value, ast.Name):
+            values = self.names.values(value.id)
+            value = values[0] if len(values) == 1 else value
+        if not isinstance(value, ast.AST):
+            return None
+        marks = list(value.elts) if isinstance(value, (ast.List, ast.Tuple)) else [value]
+        mods = once(value, "known_marks", lambda _: decorator_modifiers(marks, self.aliases))
+        return "off" if "skip" in mods else "maybe" if "skipIf" in mods else None
+
+    def rebound(self, value, key):
+        """replaced, which also knows a skip mark called with the test and a name that stands for the test."""
+        if isinstance(value, ast.Call) and len(value.args) == 1 and dotted(value.args[0]) == key:
+            return self.marks(value.func)
+        if isinstance(value, ast.Name) and any(
+            isinstance(kept, ast.AST) and dotted(kept) == key for kept in self.names.values(value.id)[:MAX_HOPS]
+        ):
+            return None
+        return replaced(value, key)
 
     def inside(self, node):
         """What the body of a class does to its tests after their def: a name bound again by something else than a def of the
@@ -1063,45 +1191,39 @@ class Collection:
                 return None
             if plain and (isinstance(value, FUNCTIONS) or value == "deleted"):
                 return "on"
-            return replaced(value, key)
+            return self.rebound(value, key)
 
         for key, state in settle(node.body, effect).items():
             if key in own:
                 self.note(own[key], [state])
 
-    def module_getattr(self, body):
-        """pytest asks the module for __test__, and a __getattr__ of the module answers when nothing binds it."""
-        for node in body:
-            if isinstance(node, FUNCTIONS) and node.name == "__getattr__":
-                values = [inner.value for inner in ast.walk(node) if isinstance(inner, ast.Return)]
-                if values:
-                    only = len(node.body) == 1 and values[0] is not None and value_truth(values[0]) is False
-                    return ("off" if only else "maybe", node.lineno)
-        return None
-
     def runner_replaced(self, node):
-        """Whether a unittest.TestCase gets a run or a __call__ that runs nothing."""
-        if all(self.parents(at)[1] for at in self.family(node) or [node]):
-            return None
-        bound = []
+        """The state of a unittest.TestCase that gets a run or a __call__, its own or of a base of this file."""
+        family = self.family(node) or [node]
+        found = None
         for name in CASE_RUNNERS:
-            bound.extend((inner, inner.lineno) for inner in node.body if isinstance(inner, FUNCTIONS) and inner.name == name)
-            for value, line, _ in self.patched.get((node.name, name), ()) if self.tops.get(node.name) is node else ():
-                bound.append((value, line))
-        for value, line in bound:
-            if isinstance(value, ast.AST) and once(value, "known_idle", runs_nothing):
-                sure = any(canonical(dotted(base), TEST_CASES, self.aliases) is not None for base in node.bases)
-                return ("off" if sure else "maybe", line)
-        return None
+            for at in family:
+                state = self.state(at, name, run_effect)
+                if state is not None:
+                    found = stronger(found, state)
+                    break
+        if found is None or found is ON:
+            return None
+        names = [dotted(base) for at in family for base in at.bases if self.local(base) is None]
+        if any(canonical(name, TEST_CASES, self.aliases) is not None for name in names):
+            return found
+        return weakened(found) if any((name or "").endswith("TestCase") for name in names) else None
 
     def metaclass(self, family):
         """The state of a __test__ that a metaclass of this file gives the class, when the class and its bases have none."""
         for at in family:
-            for keyword in at.keywords:
-                meta = self.local(keyword.value) if keyword.arg == "metaclass" else None
-                if meta is not None:
-                    state = self.state(meta, "__test__", test_effect)
-                    return None if state is None or state is ON else (state[0], at.lineno)
+            if id(at) not in self.metas:
+                given = [keyword.value for keyword in at.keywords if keyword.arg == "metaclass"]
+                self.metas[id(at)] = self.local(given[0]) if given else None
+            meta = self.metas[id(at)]
+            if meta is not None:
+                state = self.state(meta, "__test__", test_effect)
+                return None if state is None or state is ON else (state[0], at.lineno)
         return None
 
     def decorated(self, node):
@@ -1111,8 +1233,9 @@ class Collection:
             if isinstance(maker, FUNCTIONS):
                 if not hasattr(maker, "sets_test"):
                     maker.sets_test = any(
-                        key.endswith(".__test__") for inner in ast.walk(maker) if isinstance(inner, ast.stmt)
-                        for key, _, _ in stores(inner)
+                        key.endswith(".__test__") and value != "deleted" and test_effect(value, self.names) != "on"
+                        for inner in ast.walk(maker) if isinstance(inner, ast.stmt)
+                        for key, value, _ in stores(inner)
                     )
                 if maker.sets_test:
                     return ("maybe", node.lineno)
@@ -1182,7 +1305,7 @@ class Collection:
         key = (id(node), name)
         if key not in self.states:
             state = flow(node.body, name, effect, self.scope(node))
-            if name == "__test__":
+            if name == "__test__" or name in CASE_RUNNERS:
                 state = self.patched_state(node, name, effect, state)
             self.states[key] = state
         return self.states[key]
@@ -1268,15 +1391,19 @@ class Collection:
         if id(node) in self.removed:
             # A later "TestUser.__test__ = False" is a skip already (removals).
             own = flow(node.body, "__test__", test_effect, self.scope(node))
-        if own is not None and own is not ON:
+        if own is not None and own[0] == "off":
             return own
         family = self.family(node)
         if family is None:
-            return None
+            return None if own is ON else own
         self.local(ast.Name(id=node.name))
-        state = self.inherited_test(node, family) if own is None and len(family) > 1 else None
+        guessed = any(self.parents(at)[3] for at in family)
+        state = self.inherited_test(node, family) if own is None and len(family) > 1 else None if own is ON else own
         if own is None and all(self.state(at, "__test__", test_effect) is None for at in family):
             state = self.metaclass(family)
+        if own is None and guessed:
+            # Another class or value may stand for a base by the time the class is made.
+            state = weakened(state)
         if state is not None and state[0] == "off":
             return state
         if not all(self.parents(at)[1] for at in family):
@@ -1295,8 +1422,7 @@ class Collection:
             built = stronger(built, ("off", node.lineno))
         if built is not None and built[0] == "off" and self.runs_as_unittest(node):
             built = weakened(built)
-        # Another class or value may stand for a base by the time the class is made.
-        return stronger(state, weakened(built) if any(self.parents(at)[3] for at in family) else built)
+        return stronger(state, weakened(built) if guessed else built)
 
 
 def is_false(node):
@@ -1635,6 +1761,8 @@ def build(text):
                 )
                 switch_off(entry, ctx, removed.get(id(node)))
                 later = stronger(perhaps.get(id(node)), collection.later.get(id(node)))
+                if kind == "test":
+                    later = stronger(later, collection.decorated(node))
                 uncollected(entry, later, collection.module if scope == 0 else None)
                 entry["empty_table"] = empty_table(node.decorator_list, aliases)
                 entry["table_rows"] = table_rows(node.decorator_list, aliases)
@@ -1657,7 +1785,11 @@ def build(text):
                 entry = new_block(source, node, "describe", chain, mods)
                 switch_off(entry, ctx, removed.get(id(node)) or class_test_off(node.body))
                 state = stronger(collection.of_class(node), collection.module if scope == 0 else None)
-                for more in (collection.later.get(id(node)), collection.runner_replaced(node), collection.decorated(node)):
+                later = collection.later.get(id(node))
+                if collection.children.get(id(node)):
+                    # A class made from this one before keeps its tests.
+                    later = weakened(later)
+                for more in (later, collection.runner_replaced(node), collection.decorated(node)):
                     state = stronger(state, more)
                 collection.inside(node)
                 uncollected(entry, perhaps.get(id(node)), state)

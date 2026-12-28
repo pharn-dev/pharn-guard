@@ -1,0 +1,12 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 1111111..2222222 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -4,0 +5,3 @@
++    def __init__(self):
++        self.seed = 1
++
+@@ -6,0 +10,3 @@
++
++
++TestUser.__test__ = bool(1)

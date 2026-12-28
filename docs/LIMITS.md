@@ -951,18 +951,24 @@ Both readings give one finding per line, the stronger one kept.
   in: the `del`, `__test__` or later `def` line, the raise line, the module skip's line, else the test's `def` line.
   What a later line of the file does to a test counts too: a test function, or a test of a class, that is bound to something else
   or deleted (`test_x = None`, `TestUser.test_x = …`, `del TestUser.test_x`, `setattr(TestUser, "test_x", …)`), a `def` of the same
-  name under a later `if`, a skip mark set as an attribute (`test_x.pytestmark = …`) and another `__code__`. So does a `__test__` or a
-  constructor set on a class or a base of the same file from outside, a metaclass or a decorator of the same file that sets
-  `__test__`, a module `__getattr__` that may answer for `__test__`, and a `run` or `__call__` in a `TestCase` that never goes on to
-  the one it replaces. It is a `warn` where the line may not run, where a call or an import gives the new value, and when a base is a
-  name bound more than once. `test_x = slow(test_x)` gives nothing, since the test may still run.
+  name under a later `if`, a skip mark set as an attribute or by a call (`test_x.pytestmark = …`, `pytest.mark.skip(test_x)`) and
+  another `__code__`. So does a `__test__` or a constructor set on a class or a base of the same file from outside, `__test__ = False` in
+  the body of a metaclass of the same file, a decorator of the same file that sets `__test__`, a module `__getattr__` that may answer for
+  `__test__`, and a `run` or `__call__` in a `TestCase` that never goes on to the one it replaces. It is a `warn` where the line may not
+  run (under a condition, or after the first line of a `try` or a `with`), where a call or an import gives the new value, where a `run`
+  hands the test or the result to something else, where a class made before keeps the tests, and when a base is a name bound more than
+  once. `test_x = slow(test_x)` gives nothing, since the test may still run, and neither does a line under
+  `if __name__ == "__main__":`. False blocks: a constructor set to itself (`TestUser.__init__ = TestUser.__init__`).
   Still missed: an `__init__` or `__new__` in a test class with a base from another file (which may be a `unittest.TestCase`,
   collected all the same; `abc.ABC`, `typing.Generic` and `typing.Protocol` are known not to be), or made by a decorator such as
   `@dataclass`, a metaclass or a builtin base under another name (`B = dict`); a base from another file named like a
-  `TestCase` that is not one (the `__init__` finding is then a `warn`); a name or an attribute set in a way that does not show it
-  (`exec`, `test_x.__dict__[…] = …`, a computed name in `setattr`), in a function, or in another file; a star import below a test
-  that binds its name; an assertion method of a `TestCase` replaced by one that checks nothing; a test turned into a coroutine or a
-  generator, which some pytest versions do not run; a parametrize table that is a name, a call or a comprehension that turns
+  `TestCase` that is not one (the `__init__` finding is then a `warn`); a `def` moved under `while`, `for`, `try`, `with` or `match` (only
+  `if` is read), and a later line that changes a test whose `def` stands in such a block; a test of a class inside another class
+  changed from outside it; a name or an attribute set in a way that does not show it (`exec`, `test_x.__dict__[…] = …`, a method of
+  `globals()`, a computed name in `setattr`), in a function or class of its own, or in another file; what a metaclass, an
+  `__init_subclass__` or a class factory does as it runs; a star import below a test that binds its name; an assertion method of a
+  `TestCase` replaced by one that checks nothing; a test turned into a coroutine or a generator, which some pytest versions do not run;
+  a parametrize table that is a name, a call or a comprehension that turns
   out empty (only the `[]` and `()` literals are read); `pytest.importorskip` inside a test body or inside a function;
   a subclass of `unittest.SkipTest`; a module skip in `conftest.py`. A `def` added above an existing test of the same
   name is the one pytest never collects, but tests of one name are paired in line order, so it is reported as a skip of

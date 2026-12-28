@@ -506,6 +506,30 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["test_a = slow(test_a)", null],
           ["test_a.slow = True", null],
           ["test_b = None", null],
+          // Marks put on the test by a call, by a name, or added to the ones it has.
+          ["import pytest\ntest_a = pytest.mark.skip(test_a)", "off", 4],
+          ["import pytest\npytest.mark.skip(reason='x')(test_a)", "off", 4],
+          ["import pytest\ntest_a = pytest.mark.skipif(x, reason='r')(test_a)", "maybe", 4],
+          ["import pytest\ns = pytest.mark.skip\ntest_a.pytestmark = s", "off", 5],
+          ["import pytest\ntest_a.pytestmark = []\ntest_a.pytestmark += [pytest.mark.skip]", "off", 5],
+          ["test_a.__unittest_skip__ = True", "off"],
+          ["register(test_a)", null],
+          ["check = test_a\ntest_a = check", null],
+          ["try:\n    import x\n    def test_a(): pass\nexcept ImportError:\n    pass", "maybe", 5],
+          ["try:\n    pass\nexcept ValueError as test_a:\n    pass", "maybe", 3],
+          ["if __name__ == '__main__':\n    del test_a", null],
+          [
+            `${Array.from({ length: 24 }, (_, i) => `${" ".repeat(i)}if True:\n`).join("")}${" ".repeat(24)}test_a = None`,
+            "maybe",
+            27,
+          ],
+          ["__getattr__ = lambda name: False", "off"],
+          ["def __getattr__(name):\n    pass", "off"],
+          ["def __getattr__(name):\n    if name == 'old':\n        return 1\n    raise AttributeError(name)", null],
+          [
+            "def __getattr__(name):\n    if name == '__test__':\n        return 0\n    raise AttributeError(name)",
+            "maybe",
+          ],
           ["def f():\n    test_a = None", null],
           ["if False:\n    test_a = None", null],
           ["def __getattr__(name):\n    return False", "off"],
@@ -527,6 +551,8 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["TestUser = None", "off"],
           ["TestUser = tag(TestUser)", null],
           ["TestUser.helper = 1", null],
+          ["if False:\n    TestUser.__init__ = f", null],
+          ["import unittest\nunittest.skip('x')(TestUser)", "off", 5],
         ] as const
       ).map(([line, state, at]) => [`${cls("class TestUser:")}${line}\n`, state, state === null ? null : (at ?? 4)]),
     ],
@@ -550,6 +576,8 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           null,
         ],
         [cls("class M(type): pass\nclass TestUser(metaclass=M):"), null, null],
+        // A class made from this one before keeps its tests.
+        [cls("class TestUser:", "", "class TestMore(TestUser): pass\nTestUser = None\n"), "maybe", 5],
         [cls("def off(c):\n    c.__test__ = False\n    return c\n@off\nclass TestUser:"), "maybe", 5],
         [cls("def tag(c):\n    c.tag = 1\n    return c\n@tag\nclass TestUser:"), null, null],
         [
@@ -557,7 +585,49 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           "off",
           3,
         ],
-        [cls("class TestUser(ApiCase):", "    def run(self, result=None): pass\n"), "maybe", 2],
+        [cls("class TestUser(ApiTestCase):", "    def run(self, result=None): pass\n"), "maybe", 2],
+        [cls("class TestUser(ApiCase):", "    def run(self, result=None): pass\n"), null, null],
+        [
+          cls("import unittest\nclass TestUser(unittest.TestCase):", "    run = lambda self, result=None: None\n"),
+          "off",
+          3,
+        ],
+        [
+          cls(
+            "import unittest\nclass Quiet(unittest.TestCase):\n    def run(self, result=None): pass\nclass TestUser(Quiet):",
+          ),
+          "off",
+          3,
+        ],
+        // It hands itself or the result on, so the tests may run.
+        [
+          cls(
+            "import unittest\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): self._go(result)\n",
+          ),
+          "maybe",
+          3,
+        ],
+        [
+          cls(
+            "import unittest\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): limited(self, result)\n",
+          ),
+          "maybe",
+          3,
+        ],
+        [cls("def on(c):\n    c.__test__ = True\n    return c\n@on\nclass TestUser:"), null, null],
+        // A base that another class may stand for.
+        [
+          cls(
+            "try:\n    from ext import Api\nexcept ImportError:\n    class Api:\n        __test__ = False\nclass TestUser(Api):",
+          ),
+          "maybe",
+          5,
+        ],
+        // A constructor is sure, whatever a later line may do to __test__.
+        [cls("class TestUser:", "    def __init__(self): pass\n", "TestUser.__test__ = f()\n"), "off", 2],
+        [cls("class TestUser:", "    __test__ = f()\n    def __init__(self): pass\n"), "off", 3],
         [cls("class TestUser(ApiCase):", "    def run(self, result=None): return super().run(result)\n"), null, null],
         [cls("class TestUser:", "    def run(self): pass\n"), null, null],
         [cls("class TestUser:", "    vars()['__init__'] = f\n"), "off", 2],

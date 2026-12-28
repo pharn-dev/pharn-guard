@@ -181,6 +181,11 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
     ["a test method deleted from outside its class", "block-class-test-deleted-later", "del TestUser.test_full_name"],
     ["a test defined again under `if True:`", "block-test-redefined-in-if", "def test_full_name(*args)"],
     ["a TestCase whose `run` runs nothing", "block-testcase-run-override", "def run(self"],
+    [
+      "an `__init__` beside a `__test__` that cannot be read",
+      "block-class-init-beside-unknown-test",
+      "def __init__(self):",
+    ],
     ["a metaclass with `__test__ = False`", "block-metaclass-test-false", "class TestUser(metaclass=Quiet):"],
     ["a module `__getattr__` that answers False", "block-module-getattr", "def __getattr__(name):"],
     ["a skip mark set as an attribute", "block-test-mark-attribute", "test_full_name.pytestmark ="],

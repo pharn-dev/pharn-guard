@@ -39,6 +39,17 @@ const named = (n: number) =>
 const TEST_CLASS = "class TestA:\n    def test_a(self):\n        assert 1\n";
 const boundBases = (n: number) =>
   `class B: pass\n${"B = 1\n".repeat(Math.floor(n / 12))}${Array.from({ length: Math.floor(n / 40) }, (_, i) => `class T${i}(B): pass\n`).join("")}${TEST_CLASS}`;
+const repeat = (count: number, make: (i: number) => string) =>
+  Array.from({ length: Math.floor(count) }, (_, i) => make(i)).join("");
+const manyBases = (n: number) =>
+  `class TestA(${repeat(n / 6, (i) => `b${i % 9}.c, `)}): pass\n${"TestA.__test__=0;del TestA.__test__\n".repeat(Math.floor(n / 70))}`;
+const walruses = (n: number) =>
+  `${TEST_A}x = ${"(test_a := ".repeat(80)}[${"1, ".repeat(Math.floor(n / 4))}]${")".repeat(80)}\n`;
+const manyKeywords = (n: number) =>
+  `class B(${repeat(n / 20, (i) => `k${i}=1, `)}): pass\n${repeat(n / 40, (i) => `class Test${i}(B): pass\n`)}`;
+const chains = (n: number) => `${TEST_A}${repeat(n / 1000, () => `test_a = x${".b".repeat(490)}\n`)}`;
+const longName = (n: number) =>
+  `class Test${"x".repeat(Math.floor(n / 2))}:\n${repeat(n / 60, (i) => `    def test_${i}(self): pass\n`)}`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
 
 /**
@@ -63,6 +74,11 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
   ["one long value for many `test_a` targets", chained(() => "test_a = ", TEST_A), 120_000],
   ["one long value for many `TestA.test_a` targets", chained(() => "TestA.test_a = ", TEST_CLASS), 120_000],
   ["a base bound many times below many classes", boundBases, 120_000],
+  ["a class with many bases that later lines change", manyBases, 120_000],
+  ["one value inside many walruses", walruses, 120_000],
+  ["a class with many keywords below many classes", manyKeywords, 120_000],
+  ["long attribute chains bound to a test", chains, 120_000],
+  ["a long class name with many tests", longName, 120_000],
 ];
 
 describe("indexPythonTests: growth from quarter to full size", () => {
