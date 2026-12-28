@@ -56,6 +56,8 @@ const runBases = (n: number) =>
   `class B(${repeat(n / 12, (i) => `b${i}.c, `)}):\n    def run(self, r): pass\n${repeat(n / 60, (i) => `class Test${i}(B): pass\n`)}`;
 const markList = (n: number) =>
   `${TEST_A}test_a.pytestmark = ${"test_a.pytestmark = ".repeat(Math.floor(n / 60))}[${"m, ".repeat(Math.floor(n / 6))}]\n`;
+const sameBase = (n: number) =>
+  `class B: pass\n${"class B(B): pass\nclass TestA(B): pass\n".repeat(Math.floor(n / 40))}`;
 const sameName = (n: number) =>
   `class B: pass\n${"class TestA(B): pass\n".repeat(Math.floor(n / 44))}${"TestA.__test__ = []\n".repeat(Math.floor(n / 42))}`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
@@ -90,6 +92,7 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
   ["a name bound to long chains and then to a test", keptChains, 120_000],
   ["a run in a class with many bases below many classes", runBases, 120_000],
   ["one long list of marks for many tests", markList, 120_000],
+  ["many classes named as their base", sameBase, 120_000],
   ["many classes of one name and many lines that change it", sameName, 120_000],
 ];
 

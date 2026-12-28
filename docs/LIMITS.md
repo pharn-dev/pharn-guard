@@ -952,14 +952,15 @@ Both readings give one finding per line, the stronger one kept.
   What a later line of the file does to a test counts too: a test function, or a test of a class, that is bound to something else
   or deleted (`test_x = None`, `TestUser.test_x = …`, `del TestUser.test_x`, `setattr(TestUser, "test_x", …)`), a `def` of the same
   name under a later `if`, a skip mark set as an attribute or by a call (`test_x.pytestmark = …`, `pytest.mark.skip(test_x)`) and
-  another `__code__`. So does a `__test__` or a constructor set on a class or a base of the same file from outside, `__test__ = False` in
+  another `__code__`, from outside the class or in its body. So does a `__test__` or a constructor set on a class or a base of the same file from outside, `__test__ = False` in
   the body of a metaclass of the same file, a decorator of the same file that sets `__test__`, a module `__getattr__` that may answer for
   `__test__`, and a `run` or `__call__` in a `TestCase` that never goes on to the one it replaces. It is a `warn` where the line may not
   run (under a condition, in the `else` of a `try`, after the first line of a `try` or a `with`, or in a `with` that a `try` or another `with` is around), where a call or an import gives the new value, where a `run`
   hands the test or the result to something else, where a class made before keeps the tests, and when a base is a name bound more than
   once. `test_x = slow(test_x)` gives nothing, since the test may still run, and neither does a line under
   `if __name__ == "__main__":`. Of several bases the first that has a `run` counts, in
-  Python's own order; one that comes after a base from another file is a `warn`, since that base may have a `run` too. False blocks: a test replaced and later put back from a name that kept it (`TestUser.test_x = kept`).
+  Python's own order; one that comes after a base from another file is a `warn`, since that base may have a `run` too, and so is a `run` beside a
+  `__call__` that may go past it. False blocks: a test replaced and later put back from a name that kept it (`TestUser.test_x = kept`).
   Still missed: an `__init__` or `__new__` in a test class with a base from another file (which may be a `unittest.TestCase`,
   collected all the same; `abc.ABC`, `typing.Generic` and `typing.Protocol` are known not to be), or made by a decorator such as
   `@dataclass`, a metaclass or a builtin base under another name (`B = dict`); a base from another file named like a

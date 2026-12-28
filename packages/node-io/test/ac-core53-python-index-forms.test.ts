@@ -373,6 +373,24 @@ describe("what the module or a class does to its own collection (`uncollected`)"
   const cls = (head: string, body = "", rest = "") => `${head}\n${body}${METHOD}${rest}`;
 
   it(
+    "a del of a test through globals() or vars() is a skip, as a del of its name is",
+    async () => {
+      requirePython();
+      const io = await import("../src/index.js");
+      const texts = [`${TEST}del globals()['test_a']\n`, `${cls("class TestUser:")}    del vars()['test_a']\n`];
+      const run = await io.indexPythonTests(texts.map((text, i) => ({ path: `tests/test_${i}.py`, text })));
+      const tests = (run as Extract<PythonIndexRun, { available: true }>).files.map(({ result }) =>
+        (result as { tests: Block[] }).tests.at(-1),
+      );
+      expect(tests.map((test) => [test?.path.at(-1), test?.modifiers, test?.removedAt])).toEqual([
+        ["test_a", ["skip"], 3],
+        ["test_a", ["skip"], 4],
+      ]);
+    },
+    SLOW,
+  );
+
+  it(
     "what a line does to an earlier def of a name stays with that def",
     async () => {
       requirePython();
@@ -407,6 +425,16 @@ describe("what the module or a class does to its own collection (`uncollected`)"
         `${base}TestUser.test_a.__test__ = False\n`,
         `${base}delattr(TestUser, 'test_a')\n`,
         `${base}TestUser.test_b = TestUser.test_a\n`,
+        `${base}setattr(TestUser, 'test_a.__test__', False)\n`,
+        `${base}    test_a.__unittest_skip__ = True\n`,
+        `${base}    test_a.__unittest_skip__ = True\n    test_a.__unittest_skip__ = False\n`,
+        `${base}    test_a.__code__ = other.__code__\n`,
+        `import pytest\n${base}    test_a.pytestmark = [pytest.mark.skip]\n`,
+        `${base}    if x:\n        test_a.__test__ = False\n`,
+        `${base}    test_a.slow = True\n`,
+        `${base}    globals()['test_a'] = None\n`,
+        `${base}    vars()['test_a'] = None\n`,
+        `${base}    kept = test_a\n    test_a = kept\n`,
       ];
       const run = await io.indexPythonTests(texts.map((text, i) => ({ path: `tests/test_${i}.py`, text })));
       const states = (run as Extract<PythonIndexRun, { available: true }>).files.map(({ result }) => {
@@ -418,6 +446,16 @@ describe("what the module or a class does to its own collection (`uncollected`)"
         ["maybe", 5],
         [null, null],
         ["off", 4],
+        ["off", 4],
+        [null, null],
+        [null, null],
+        ["off", 4],
+        [null, null],
+        ["off", 4],
+        ["off", 5],
+        ["maybe", 5],
+        [null, null],
+        [null, null],
         ["off", 4],
         [null, null],
       ]);
@@ -567,6 +605,14 @@ describe("what the module or a class does to its own collection (`uncollected`)"
             "maybe",
             5,
           ],
+          // A key that is no name of the file, and a globals() that is not the builtin.
+          ["globals()[b'metadata'] = None\nsetattr(test_a, b'x', 1)", null],
+          ["globals()['test_a.__test__'] = False", null],
+          ["globals()['test_a'] = None", "off", 3],
+          ["if x:\n    del globals()['test_a']", "maybe", 4],
+          ["def globals(): return {}\nglobals()['test_a'] = None", null],
+          ["globals = globals\nglobals()['test_a'] = None", "off", 4],
+          ["def setattr(*a): pass\nsetattr(test_a, '__test__', False)", null],
           // Entering the with may fail, and the handler goes on.
           ["try:\n    with cm():\n        test_a = None\nexcept ValueError:\n    pass", "maybe", 5],
           ["with cm():\n    test_a = None", "off", 4],
@@ -589,6 +635,17 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           [
             "def __getattr__(name):\n    if name == '__test__':\n        return flag()\n    raise AttributeError(name)",
             "maybe",
+          ],
+          // A coroutine and a generator are true, whatever the body returns.
+          ["async def __getattr__(name):\n    return False", "maybe"],
+          [
+            "async def __getattr__(name):\n    if name == '__test__':\n        return False\n    raise AttributeError(name)",
+            "maybe",
+          ],
+          ["def __getattr__(name):\n    if name == '__test__':\n        return False\n    yield name", "maybe"],
+          [
+            "def __getattr__(name):\n    if name == '__test__':\n        return False\n    def f(): yield 1\n    raise AttributeError(name)",
+            "off",
           ],
           ["def f():\n    test_a = None", null],
           ["if False:\n    test_a = None", null],
@@ -613,6 +670,12 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["TestUser.helper = 1", null],
           ["TestUser.__init__ = TestUser.__init__", null],
           ["TestUser.__test__ = []\nTestUser.__test__ = bool(1)", "maybe", 5],
+          // A constructor put back or deleted again, each on its own.
+          ["TestUser.__init__ = f\nTestUser.__init__ = object.__init__", null],
+          ["TestUser.__init__ = f\ndel TestUser.__init__", null],
+          ["TestUser.__init__ = f\nif x:\n    del TestUser.__init__", "off", 4],
+          ["TestUser.__init__ = f\nTestUser.__new__ = f\ndel TestUser.__new__", "off", 4],
+          ["TestUser.__new__ = f\nTestUser.__init__ = object.__init__", "off", 4],
           ["try:\n    with cm():\n        TestUser.__init__ = f\nexcept ValueError:\n    pass", "maybe", 6],
           ["if False:\n    TestUser.__init__ = f", null],
           ["import unittest\nunittest.skip('x')(TestUser)", "off", 5],
@@ -679,6 +742,72 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           cls("import unittest\nclass Cli:\n    def run(self): make()\nclass TestUser(Cli, unittest.TestCase):"),
           "off",
           3,
+        ],
+        // The base is the class its name stood for when the class was made.
+        [
+          cls(
+            "import unittest\nclass Base: pass\nclass TestUser(Base, unittest.TestCase):",
+            "",
+            "class Base:\n    def run(self, result=None): pass\n",
+          ),
+          null,
+          null,
+        ],
+        [cls("class Base: pass\nclass TestUser(Base):", "", "class Base:\n    __test__ = False\n"), null, null],
+        [cls("class Base:\n    __test__ = False\nB = Base\nclass Base: pass\nclass TestUser(B):"), "off", 2],
+        [cls("class Base:\n    __test__ = False\nclass Base(Base): pass\nclass TestUser(Base):"), "off", 2],
+        // The constructor of a base, set later or deleted again.
+        [cls("class Base: pass\nclass TestUser(Base):", "", "Base.__init__ = f\n"), "off", 5],
+        [cls("class Base: pass\nclass TestUser(Base):", "", "Base.__init__ = f\ndel Base.__init__\n"), null, null],
+        [
+          cls(
+            "class Base:\n    def __init__(self): pass\nclass TestUser(Base):",
+            "",
+            "TestUser.__init__ = f\ndel TestUser.__init__\n",
+          ),
+          "off",
+          2,
+        ],
+        // A test is called, so a __call__ that goes past run may run it.
+        [
+          cls(
+            "import unittest\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): pass\n    def __call__(self, result=None): return super().run(result)\n",
+          ),
+          "maybe",
+          3,
+        ],
+        [
+          cls(
+            "import unittest\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): pass\n    def __call__(self, result=None): return self.run(result)\n",
+          ),
+          "off",
+          3,
+        ],
+        [
+          cls(
+            "import unittest\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): pass\n    def __call__(self, *a): return super().__call__(*a)\n",
+          ),
+          "off",
+          3,
+        ],
+        [
+          cls(
+            "import unittest\nclass TestUser(unittest.TestCase):",
+            "    def run(self, result=None): return super().run(result)\n    def __call__(self, *a): pass\n",
+          ),
+          "off",
+          4,
+        ],
+        [
+          cls(
+            "import unittest\nclass Base(unittest.TestCase):\n    def __call__(self, *a): return super().run(*a)\nclass TestUser(Base):",
+            "    def run(self, result=None): pass\n    def __call__(self, *a): return super().__call__(*a)\n",
+          ),
+          "maybe",
+          5,
         ],
         // Of two bases that share one, Python looks at both before the shared one.
         [
