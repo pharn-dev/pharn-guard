@@ -529,6 +529,8 @@ def is_falsy_literal(node):
 MAX_HOPS = 20
 # The most subclasses looked at for one class.
 MAX_CHILDREN = 200
+# The most classes that a base may stand for which are each read as the base.
+MAX_SLOTS = 4
 ON = ("on", None)
 EMPTY_CALLS = ("bool", "bytes", "dict", "float", "frozenset", "int", "list", "set", "str", "tuple")
 # Bases that a class pytest collects by name can have without being a unittest.TestCase, and builtin ones among them that
@@ -632,23 +634,24 @@ def live_blocks(node, main=True):
     return sorted(blocks, key=lambda pair: place(pair[0][0])) if len(blocks) > 1 else blocks
 
 
-def read_builtins(tree, aliases):
+def read_builtins(tree):
     """Notes on each call in the module and in the bodies of its classes which of NAMESPACES and SETTERS it calls (builtin_of):
     the file may give the name another value above the call, or give the builtin another name. One that cannot be read
     may still be the builtin. What globals() in the body of a class binds is kept on the class (bindings)."""
-    whole = NAMESPACES + SETTERS
+    whole = NAMESPACES + SETTERS + ("type", "object")
 
     def read(value, layers):
         name = dotted(value)
         if name is None:
             return None
-        for layer in reversed(layers):
-            if name in layer:
-                return layer[name]
-        head, dot, rest = name.partition(".")
-        if aliases.get(head) == "builtins" and rest in whole:
-            return (rest, True)
-        return (SETTER_NAMES[name], True) if name in SETTER_NAMES else None
+        head, _, rest = name.partition(".")
+        found = next((layer[head] for layer in reversed(layers) if head in layer), None)
+        if found is None or not rest or found[0] is None:
+            return found
+        full = found[0] + "." + rest
+        if found[0] == "builtins":
+            return (rest, found[1]) if rest in whole else None
+        return (SETTER_NAMES[full], found[1]) if full in SETTER_NAMES else None
 
     # Each entry: a statement, the names known in its scopes, whether it surely runs in its scope, the class at the top of the
     # file it is in, and whether it surely runs when that one is made.
@@ -678,12 +681,15 @@ def read_builtins(tree, aliases):
                         top.outer = []
                     top.outer.append((key[0], value, key[1] and certain))
         names = layers[-1]
+        given = {}
+        if isinstance(node, ast.ImportFrom) and node.module == "builtins" and not node.level:
+            given = {item.asname or item.name: item.name for item in node.names if item.name in whole}
+        elif isinstance(node, ast.Import):
+            given = {item.asname or item.name: item.name for item in node.names if item.name == "builtins"}
         for key, value, sure in bindings(node):
             found = None
-            if isinstance(node, ast.ImportFrom):
-                given = [item.name for item in node.names if (item.asname or item.name) == key]
-                if node.module == "builtins" and not node.level and given[-1] in whole:
-                    found = (given[-1], True)
+            if key in given:
+                found = (given[key], True)
             elif isinstance(value, (ast.Name, ast.Attribute)):
                 found = read(value, layers)
             old = next((layer[key] for layer in reversed(layers) if key in layer), None)
@@ -706,7 +712,8 @@ def read_builtins(tree, aliases):
                     if key in layers[0]:
                         layers[0][key] = (layers[0][key][0], False)
         elif isinstance(node, ast.ClassDef):
-            inside = layers + [{}]
+            # The body of a class does not see the names of a class around it.
+            inside = [layers[0], {}]
             stack.extend((inner, inside, True, top or node, top is None or certain) for inner in reversed(node.body))
         else:
             for block, runs in reversed(live_blocks(node)):
@@ -719,38 +726,60 @@ KEY_ENDS = ("", ".__code__", ".pytestmark", ".__unittest_skip__", ".<marked>", "
 MARKED = "<marked>"
 
 
-def calls_in(node):
-    """The (call, sure) pairs of the calls in the expressions of a statement, its body left out, in source order; sure is false
-    for one that may not run when the statement does. A lambda runs later, if at all."""
+def calls_in(node, caught):
+    """The (call, sure) pairs of the calls in the expressions of a statement, its body left out, in the order Python runs them;
+    sure is false for one that may not run when the statement does, and with caught, when an error in the statement may be
+    caught, for one behind something that may fail. A lambda runs later, if at all."""
     calls = []
     stack = []
     for field, value in ast.iter_fields(node):
         if field not in BODY_FIELDS:
-            stack.extend((child, field != "msg") for child in (value if isinstance(value, list) else [value]))
+            stack.extend((child, field != "msg", None) for child in (value if isinstance(value, list) else [value]))
     stack.reverse()
+    # How many things that may fail came before.
+    risks = 0
     while stack:
-        inner, sure = stack.pop()
+        inner, sure, ends = stack.pop()
+        if ends is not None:
+            # The arguments of a call are done, or what it calls is: then ends holds the count from before the call.
+            if len(ends) == 1:
+                ends.append(risks)
+                continue
+            calls.append((inner, sure and not (caught and (ends[0] > 0 or risks > ends[1]))))
+            risks += 1
+            continue
         if not isinstance(inner, ast.AST) or isinstance(inner, ast.Lambda):
             continue
         if isinstance(inner, ast.Call):
-            calls.append((inner, sure))
-        if isinstance(inner, ast.BoolOp):
-            parts = [(value, sure and i == 0) for i, value in enumerate(inner.values)]
+            ends = [risks]
+            parts = [(inner.func, sure, None), (inner, sure, ends)]
+            parts += [(child, sure, None) for child in inner.args + inner.keywords] + [(inner, sure, ends)]
+        elif isinstance(inner, ast.BoolOp):
+            parts = []
+            for value in inner.values:
+                parts.append((value, sure, None))
+                known = value_truth(value)
+                if known is isinstance(inner.op, ast.Or):
+                    # It decides, and the rest never runs.
+                    break
+                sure = sure and known is not None
         elif isinstance(inner, ast.IfExp):
             runs = value_truth(inner.test)
-            parts = [(inner.test, sure)]
-            parts += [(inner.body, sure and runs is True)] if runs is not False else []
-            parts += [(inner.orelse, sure and runs is False)] if runs is not True else []
+            parts = [(inner.test, sure, None)]
+            parts += [(inner.body, sure and runs is True, None)] if runs is not False else []
+            parts += [(inner.orelse, sure and runs is False, None)] if runs is not True else []
         else:
+            risks += isinstance(inner, (ast.Subscript, ast.BinOp))
             sure = sure and not isinstance(inner, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
-            parts = [(child, sure) for child in ast.iter_child_nodes(inner)]
+            parts = [(child, sure, None) for child in ast.iter_child_nodes(inner)]
         stack.extend(reversed(parts))
     return calls
 
 
-def stores(node):
+def stores(node, caught=False):
     """The (key, value, sure) triples of what one statement binds, attributes included: bindings with its names as keys, and
-    "TestUser.test_a" for an attribute of a name, bound by an assignment, a del, a loop, a with, setattr or delattr."""
+    "TestUser.test_a" for an attribute of a name, bound by an assignment, a del, a loop, a with, setattr or delattr. With caught
+    an error in the statement may be caught, and the file goes on."""
     found = bindings(node)
     pairs = [(target, value, True) for target, value in assignments(node)]
     if isinstance(node, ast.Delete):
@@ -765,20 +794,22 @@ def stores(node):
         # It adds to the marks there are.
         found = [item for item in found if item[0] != dotted(node.target)]
         found.append((dotted(node.target)[:-len("pytestmark")] + MARKED, node.value, True))
-    for call, sure in calls_in(node):
+    called = []
+    for call, sure in calls_in(node, caught):
         owner = dotted(call.args[0]) if call.args and not call.keywords else None
         if owner is None:
             continue
         if len(call.args) == 1:
             # pytest.mark.skip(test_a) marks the test it is given, whatever takes the result.
-            found.append((owner + "." + MARKED, call.func, sure))
+            called.append((owner + "." + MARKED, call.func, sure))
             continue
         setter = builtin_of(call)
         attribute = named_by(call.args[1])
         if setter is not None and attribute is not None and (setter[0], len(call.args)) in (("setattr", 3), ("delattr", 2)):
             value = call.args[2] if setter[0] == "setattr" else "deleted"
-            found.append((owner + "." + attribute, value, sure and setter[1]))
-    return [item for item in found if item[0] is not None]
+            called.append((owner + "." + attribute, value, sure and setter[1]))
+    # The calls of a statement run before it binds anything.
+    return called + [item for item in found if item[0] is not None]
 
 
 def bindings(node):
@@ -844,8 +875,10 @@ class Names:
         self.body = body
         self.outer = outer
         self.bound = None
-        # The ids of the values that a line which may not run binds.
-        self.deep = set()
+        # For each name (place of the line, value, whether the line surely runs), in source order; and the names that a function
+        # may bind.
+        self.placed = {}
+        self.loose = set()
         self.kinds = {}
 
     def own(self, name):
@@ -858,25 +891,31 @@ class Names:
     def read(self, main):
         """Reads the scope; whether it left out lines that run only when the file is run as a program."""
         self.bound = {}
-        self.deep = set()
+        self.placed = {}
+        self.loose = set()
         left = False
         stack = [(node, True) for node in reversed(self.body)]
         while stack:
             node, plain = stack.pop()
             for key, value, sure in bindings(node):
                 self.bound.setdefault(key, []).append(value)
-                if not (plain and sure):
-                    self.deep.add(id(value))
+                self.placed.setdefault(key, []).append((place(node), value, plain and sure))
             if self.outer is None and isinstance(node, FUNCTIONS + (ast.ClassDef,)):
                 # A function may bind the module's names when it is called.
                 for inner in ast.walk(node):
                     if isinstance(inner, ast.Global):
                         for key in inner.names:
                             self.bound.setdefault(key, []).append(None)
+                            self.loose.add(key)
             left = left or (main and isinstance(node, ast.If) and is_main(node.test))
             for block, runs in reversed(live_blocks(node, main)):
                 stack.extend((inner, plain and runs) for inner in reversed(block))
         return left
+
+    def lines(self, name):
+        """The (place, value, sure) of each line of the scope that binds the name."""
+        self.own(name)
+        return self.placed.get(name, [])
 
     def values(self, name):
         return self.own(name) or (self.outer.values(name) if self.outer is not None else [])
@@ -1074,8 +1113,10 @@ def settle(statements, effect, branch, renews, hops=0, caught=False):
     states = {}
     # The keys of states that say something of an attribute, by the name they start with.
     held = {}
+    # The strongest state each list of marks ever had: a name may have kept it.
+    ever = {}
     for node in statements:
-        for key, value, sure in stores(node):
+        for key, value, sure in stores(node, caught):
             plain = sure and hops == 0
             owner, _, last = key.partition(".")
             if plain and not last and isinstance(value, FUNCTIONS + (ast.ClassDef,)):
@@ -1088,7 +1129,9 @@ def settle(statements, effect, branch, renews, hops=0, caught=False):
                 beside = key[:-len("pytestmark")] + MARKED
                 left = renews(key, value)
                 adds = left != "none"
-                for old in (beside, key) if left != "all" else ():
+                if left == "kept" and stronger(ever.get(key), ever.get(beside)) is not None:
+                    states[key] = stronger(states.get(key), weakened(stronger(ever.get(key), ever.get(beside))))
+                for old in (beside, key) if left in ("none", "some") else ():
                     if old in states:
                         states[old] = weakened(states[old]) if adds else ON
             kind = effect(key, value, plain)
@@ -1101,6 +1144,8 @@ def settle(statements, effect, branch, renews, hops=0, caught=False):
                 found = (kind if sure else "maybe", node.lineno)
                 # A mark beside others takes none of them away.
                 states[key] = found if plain and not adds else stronger(states.get(key), found)
+                if adds or key.endswith(".pytestmark"):
+                    ever[key] = stronger(ever.get(key), found)
         if not inner_blocks(node):
             continue
         if hops > MAX_HOPS:
@@ -1191,9 +1236,17 @@ CASE_RUNNERS = ("run", "__call__")
 def run_effect(value, names):
     """What a run or a __call__ of a unittest.TestCase does to its tests: "off" when it runs nothing, "maybe" when it hands
     itself or the result to something else, "on" when it goes on to the one it replaces or is not read."""
+    if isinstance(value, ast.Name):
+        # run = noop
+        values = names.values(value.id)
+        value = values[0] if len(values) == 1 else value
     if not isinstance(value, FUNCTIONS + (ast.Lambda,)) or getattr(value, "decorator_list", None):
         return "on"
     return once(value, "known_run", read_run)
+
+
+# The most rounds in which passes_run follows names of a function.
+MAX_WAYS = 6
 
 
 def passes_run(value, classes):
@@ -1206,8 +1259,8 @@ def passes_run(value, classes):
     # Parents before their children.
     nodes = list(ast.walk(value))
     ways = {"super", "type"}
-    leads = set()
-    for _ in range(2):
+    for _ in range(MAX_WAYS):
+        leads = set()
         for inner in reversed(nodes):
             if isinstance(inner, ast.Name):
                 found = inner.id in ways or inner.id in classes or inner.id.endswith("TestCase")
@@ -1216,11 +1269,17 @@ def passes_run(value, classes):
             if found or any(id(child) in leads for child in ast.iter_child_nodes(inner)):
                 leads.add(id(inner))
         # base = super()
-        ways.update(
+        more = {
             target.id for inner in nodes if isinstance(inner, (ast.Assign, ast.AnnAssign, ast.NamedExpr))
             if inner.value is not None and id(inner.value) in leads
             for target in (inner.targets if isinstance(inner, ast.Assign) else [inner.target]) if isinstance(target, ast.Name)
-        )
+        }
+        if more <= ways:
+            break
+        ways |= more
+    else:
+        # Too many names to follow.
+        return True
     for inner in nodes:
         if isinstance(inner, ast.Attribute) and inner.attr in ("run", "debug"):
             at, name = inner.value, inner.attr
@@ -1331,11 +1390,14 @@ class Collection:
                         self.note(inner, [self.outside.get(name + "." + inner.name + end) for end in KEY_ENDS])
         self.gone = set(removed) | {key for key, state in perhaps.items() if state[0] == "off"}
         self.stands = {}
+        self.places = {}
+        self.histories = {}
+        self.nested = 0
         self.picks = {}
         self.mains = {}
         self.stood = {}
         # What later lines at the top of the file set on a class: its __test__, a constructor or a runner, as (value, line, how)
-        # in order by the id of the class, with how "plain", "sure" (in a block that runs) or "perhaps".
+        # in order by the id of the class, with how "plain", "sure" (in a block that runs) or "perhaps", and the place of the line.
         self.patched = {}
         self.patch(tree.body, True)
         self.replaced = {}
@@ -1343,7 +1405,15 @@ class Collection:
             owner, _, name = key.rpartition(".")
             if name.startswith("test") and state is not ON:
                 self.replaced.setdefault(owner, set()).add(name)
+        # The names that may stand for a TestCase or a class of the file.
         self.classes = {name for name, node in self.tops.items() if isinstance(node, ast.ClassDef)}
+        self.classes.update(name for name, target in aliases.items() if target.endswith("TestCase"))
+        self.names.own("")
+        for name, lines in self.names.placed.items():
+            for _, value, _ in lines:
+                given = value.attr if isinstance(value, ast.Attribute) else value.id if isinstance(value, ast.Name) else ""
+                if given.endswith("TestCase") or given in self.classes:
+                    self.classes.add(name)
         self.passing = {}
         self.reached = {}
         self.metas = {}
@@ -1367,18 +1437,18 @@ class Collection:
     def patch(self, statements, sure, hops=0, caught=False):
         """Collects what the lines of a list set on the classes of the file (patched)."""
         for node in statements:
-            for key, value, certain in stores(node):
+            for key, value, certain in stores(node, caught):
                 owner, _, name = key.rpartition(".")
                 if isinstance(value, ast.AST) and once(value, "known_dotted", dotted) == key:
                     # Set to itself.
                     continue
                 if owner and "." not in owner and (name == "__test__" or name in CONSTRUCTORS + CASE_RUNNERS):
                     # The class the name stands for at this line, or each of those it may stand for.
-                    first, others = self.stand(ast.Name(id=owner), node)
+                    first, others = self.stand(ast.Name(id=owner), node)[:2]
                     found = ([first] if first is not None else []) + others
                     how = "perhaps" if not (sure and certain) or len(found) > 1 else "sure" if hops else "plain"
                     for one in found:
-                        self.patched.setdefault((id(one), name), []).append((value, node.lineno, how))
+                        self.patched.setdefault((id(one), name), []).append((value, node.lineno, how, place(node)))
             if hops > MAX_HOPS or isinstance(node, FUNCTIONS + (ast.ClassDef,)):
                 continue
             if isinstance(node, ast.If):
@@ -1387,7 +1457,8 @@ class Collection:
                 blocks += [(node.orelse, runs is False)] if runs is not True else []
             elif isinstance(node, (ast.With, ast.AsyncWith)) or hasattr(node, "handlers"):
                 blocks = [(node.body[:1], starts(node, caught)), (node.body[1:], not may_stop(node))]
-                blocks += [(block, False) for block, _ in live_blocks(node) if block is not node.body]
+                last = getattr(node, "finalbody", None)
+                blocks += [(block, block is last) for block, _ in live_blocks(node) if block is not node.body]
             else:
                 blocks = live_blocks(node)
             for block, runs in blocks:
@@ -1411,16 +1482,21 @@ class Collection:
         # The lines that set it, and what it was before each.
         lines = []
         past = []
-        for value, line, how in self.patched.get((id(node), name), ()):
-            if not lines or line > lines[-1]:
-                lines.append(line)
+        self.histories[(id(node), name)] = (lines, past)
+        for value, line, how, where in self.patched.get((id(node), name), ()):
+            if not lines or where > lines[-1]:
+                lines.append(where)
                 past.append(state)
-            saved = self.saved(value, node, name)
+            saved = self.saved(value, node, name, where)
             if saved is not None:
                 # Base.run = kept, below kept = Base.run: what it was at that line comes back.
-                if how == "plain":
+                if how != "perhaps":
                     before = bisect.bisect_right(lines, saved)
-                    state = kept = past[before] if before < len(past) else state
+                    state = past[before] if before < len(past) else state
+                    if state is None:
+                        # The name kept what a base gave the class.
+                        state = self.given(node, name, effect, saved)
+                    kept = state
                 continue
             if value == "deleted":
                 # The class gets the value of its bases back, which one from another file does not show.
@@ -1442,15 +1518,50 @@ class Collection:
                 state = stronger(state, found)
         return state
 
-    def saved(self, value, node, name):
-        """The line that kept this attribute of the class in the name that value is, else None."""
-        if not isinstance(value, ast.Name):
+    def saved(self, value, node, name, where):
+        """The place of the line that kept this attribute of the class in the name that value is at a place, else None."""
+        lines = self.names.lines(value.id) if isinstance(value, ast.Name) and value.id not in self.names.loose else ()
+        if not lines:
             return None
-        values = self.names.values(value.id)
-        kept = values[0] if len(values) == 1 else None
-        if not isinstance(kept, ast.Attribute) or kept.attr != name or id(kept) in self.names.deep:
+        if value.id not in self.places:
+            self.places[value.id] = [line[0] for line in lines]
+        last = bisect.bisect_left(self.places[value.id], where)
+        at, kept, sure = lines[last - 1] if last else (None, None, False)
+        if not sure:
             return None
-        return kept.lineno if self.local(kept.value, kept) is node else None
+        if isinstance(kept, ast.Attribute):
+            owner, attribute = kept.value, kept.attr
+        elif isinstance(kept, ast.Call) and dotted(kept.func) == "getattr" and len(kept.args) == 2:
+            owner, attribute = kept.args[0], named_by(kept.args[1])
+        else:
+            return None
+        return at if attribute == name and self.local(owner, at) is node else None
+
+    def given(self, node, name, effect, where):
+        """The state of an attribute that a class had from its bases at a place of the file; None when it does not say."""
+        family = self.family(node)
+        if family is None or self.nested > MAX_HOPS:
+            return ("maybe", node.lineno)
+        self.nested += 1
+        states = []
+        for at in family[1:]:
+            state = self.state(at, name, effect)
+            lines, past = self.histories.get((id(at), name), ((), ()))
+            before = bisect.bisect_right(lines, where)
+            states.append(past[before] if before < len(past) else state)
+        self.nested -= 1
+        states = [state for state in states if state is not None]
+        found = None
+        for state in states:
+            found = stronger(found, state)
+        guessed = any(self.parents(at)[3] for at in family)
+        if found is None or found is ON:
+            # What it kept was there before any line of this file changed it.
+            return None if guessed or any(self.base_elsewhere(at) for at in family) else ON
+        single = all(len(self.parents(at)[0]) < 2 for at in family)
+        if not guessed and (all(state[0] == "off" for state in states) or (single and states[0] is not ON)):
+            return states[0]
+        return ON if single and not guessed else weakened(found)
 
     def note(self, node, states):
         """Keeps what later lines do to a test or a class."""
@@ -1479,6 +1590,8 @@ class Collection:
                 # On a def of the file, "test_a.__test__ = False" is a skip already (removals).
                 return "on" if len(parts) == 2 and id(top) in self.removed else "off"
             return "on" if value == "deleted" else test_effect(value, self.names)
+        if last == MARKED and not (len(parts) == 2 and isinstance(top, ast.ClassDef)) and self.wraps(value, self.names):
+            return None
         kind = self.attribute_effect(last, value, key, self.names)
         if kind is not None:
             return kind
@@ -1502,6 +1615,18 @@ class Collection:
         mods = self.read_marks(value, names)[0] if isinstance(value, ast.AST) else ()
         return "off" if "skip" in mods else "maybe" if "skipIf" in mods else None
 
+    def wraps(self, value, names):
+        """Whether a mark is one of unittest, which leaves the function it is given as it is and returns another."""
+        for _ in range(MAX_HOPS):
+            head, dot, rest = (dotted(value.func if isinstance(value, ast.Call) else value) or "").partition(".")
+            if (self.aliases.get(head, head) + dot + rest).startswith("unittest."):
+                return True
+            values = names.values(value.id) if isinstance(value, ast.Name) else ()
+            if len(values) != 1 or not isinstance(values[0], ast.AST):
+                return False
+            value = values[0]
+        return False
+
     def read_marks(self, value, names, hops=0):
         """The skip modifiers of a mark or a list of marks, names followed, and whether every mark in it is known."""
         if hasattr(value, "known_marks"):
@@ -1511,7 +1636,9 @@ class Collection:
         mods = decorator_modifiers([value], self.aliases)
         called = dotted(value.func if isinstance(value, ast.Call) else value) or ""
         head, dot, rest = called.partition(".")
-        known = (self.aliases.get(head, head) + dot + rest).startswith("pytest.mark.")
+        called = self.aliases.get(head, head) + dot + rest
+        # xfail(run=False) and an empty parametrize run nothing either.
+        known = called.startswith("pytest.mark.") and called not in ("pytest.mark.xfail", "pytest.mark.parametrize")
         if not mods and not known and hops <= MAX_HOPS:
             if isinstance(value, (ast.List, ast.Tuple)):
                 parts = [self.read_marks(item, names, hops + 1) for item in value.elts]
@@ -1537,7 +1664,7 @@ class Collection:
 
     def renews(self, key, value, names):
         """What is left of the marks of a test when its pytestmark is set to this value: "none" for a list of marks that are all
-        known, "all" when the list is made from the one it had, else "some"."""
+        known, "all" when the list is made from the one it had, "kept" when it is through a name that kept one, else "some"."""
         if value == "deleted":
             return "none"
         if not isinstance(value, ast.AST):
@@ -1558,7 +1685,10 @@ class Collection:
                             seen.add(id(kept))
                             queue.append(kept)
             value.known_names = found
-        return "all" if key in value.known_names else "some"
+        parts = once(value, "known_parts", parts_of)
+        if parts is not None and key in parts[0]:
+            return "all"
+        return "kept" if key in value.known_names else "some"
 
     def rebound(self, value, key, names):
         """replaced, which also knows a skip mark called with the test and a name that stands for the test."""
@@ -1587,7 +1717,7 @@ class Collection:
                 # A plain line of the body is read by removals.
                 return None if plain and kind != "on" else kind
             if last:
-                return self.attribute_effect(last, value, key, scope)
+                return None if last == MARKED and self.wraps(value, scope) else self.attribute_effect(last, value, key, scope)
             if plain and (isinstance(value, FUNCTIONS) or value == "deleted"):
                 return "on"
             return self.rebound(value, key, scope)
@@ -1595,7 +1725,7 @@ class Collection:
         for key, state in settle(node.body, effect, self.branch, lambda key, value: self.renews(key, value, scope)).items():
             self.note(own[key.partition(".")[0]], [state])
 
-    def runner_replaced(self, node):
+    def runner_replaced(self, node, hops=0):
         """The state of a unittest.TestCase that gets a run or a __call__, its own or of a base of this file."""
         call, by = self.first_runner(node, "__call__")
         found, _ = self.first_runner(node, "run")
@@ -1604,10 +1734,28 @@ class Collection:
             if call[0] == "maybe" or self.above(by, "passes", self.passes) is not None:
                 found = weakened(found)
         found = stronger(found, call)
+        if (found is None or found[0] != "off") and self.state(node, "run", run_effect) is None:
+            found = stronger(found, self.guessed_runner(node, hops))
         if found is None or found is ON:
             return None
         case = self.above(node, "case", self.case_bases)
         return None if case is None else found if case[0] == "off" else weakened(found)
+
+    def guessed_runner(self, node, hops):
+        """What the run or __call__ of a base that is only guessed does: "off" when each class it may be replaces them."""
+        line = self.order(node) or ["?"]
+        line = line[:line.index(TEST_CASES[0])] if TEST_CASES[0] in line else line
+        if not any(isinstance(one, str) and one.startswith("?") for one in line):
+            return None
+        if hops < MAX_SLOTS and self.state(node, "__call__", run_effect) is None and len(line) == 2:
+            for slot in self.parents(node)[4]:
+                states = [self.runner_replaced(one, hops + 1) for one in slot[:MAX_SLOTS + 1]]
+                if len(slot) <= MAX_SLOTS and all(state is not None and state[0] == "off" for state in states):
+                    return states[0]
+        found = None
+        for name in CASE_RUNNERS:
+            found = stronger(found, weakened(self.above(node, name, lambda at: self.state(at, name, run_effect))))
+        return found
 
     def above(self, node, name, read):
         """What read(class) says most strongly of a class and all its bases of this file, the guessed ones too, however many."""
@@ -1632,7 +1780,7 @@ class Collection:
     def passes(self, node):
         """A state when a __call__ that the class itself has may go past its run, else None. Read once for each class."""
         if id(node) not in self.passing:
-            values = [value for value, _, _ in self.patched.get((id(node), "__call__"), ())]
+            values = [line[0] for line in self.patched.get((id(node), "__call__"), ())]
             self.passing[id(node)] = ("maybe", node.lineno) if any(
                 not isinstance(value, ast.AST) or once(value, "known_pass", lambda one: passes_run(one, self.classes))
                 for value in self.scope(node).own("__call__") + values
@@ -1650,8 +1798,15 @@ class Collection:
         lists = []
         direct = []
         for base in node.bases:
-            parent = self.local(base, node)
-            if parent is None:
+            parent, others, sure, _ = self.stand(base, node)
+            if not sure and (parent is not None or others):
+                # A name that may stand for several classes.
+                line = ["?" + base.id if isinstance(base, ast.Name) else "?"]
+                if not any(one[0] == TEST_CASES[0] for one in lists) and any(
+                    self.above(one, "case", self.case_bases) is not None for one in others + ([parent] if parent is not None else [])
+                ):
+                    line.append(TEST_CASES[0])
+            elif parent is None:
                 name = dotted(base.value if isinstance(base, ast.Subscript) else base) or "?"
                 if canonical(name, PLAIN_BASES, self.aliases) is not None:
                     continue
@@ -1722,12 +1877,15 @@ class Collection:
         for at in family:
             if id(at) not in self.metas:
                 given = [keyword.value for keyword in at.keywords if keyword.arg == "metaclass"]
-                self.metas[id(at)] = self.local(given[0], at) if given else None
-            meta = self.metas[id(at)]
-            if meta is not None:
+                self.metas[id(at)] = self.stand(given[0], at)[:3] if given else (None, [], False)
+            first, others, sure = self.metas[id(at)]
+            found = None
+            for meta in ([first] if first is not None else []) + others:
                 states = [self.state(one, "__test__", test_effect) for one in self.family(meta) or [meta]]
-                state = next((one for one in states if one is not None), None)
-                return None if state is None or state is ON else (state[0], at.lineno)
+                found = stronger(found, next((one for one in states if one is not None), None))
+            if first is not None or others:
+                found = found if sure else weakened(found)
+                return None if found is None or found is ON else (found[0], at.lineno)
         return None
 
     def decorated(self, node):
@@ -1746,102 +1904,142 @@ class Collection:
         return None
 
     def pick(self, name, at):
-        """What a name of the module stands for at a node: the value of the last line before it, None when that is not known; the
-        classes, or names of one, that lines which may run give it beside that; and a key of the answer."""
+        """What a name of the module stands for at a node or a place: a class or another name, bound by the last line before it, else
+        None; the (value, place) pairs of the classes and names it may stand for beside that; whether the first is sure; whether it
+        surely is one of them all; and a key of the answer."""
         if name not in self.stands:
-            values = self.names.values(name)
-            nodes = sorted((value for value in values if isinstance(value, ast.AST)), key=place)
-            # For each value the last class or name up to it, and how many are neither.
-            near, other = [], []
-            for i, value in enumerate(nodes):
-                named = isinstance(value, (ast.ClassDef, ast.Name))
+            lines = self.names.lines(name)
+            # For each line the last one up to it that gives a class or a name.
+            near = []
+            for i, line in enumerate(lines):
+                named = isinstance(line[1], (ast.ClassDef, ast.Name, ast.Subscript))
                 near.append(i if named else near[-1] if near else -1)
-                other.append((other[-1] if other else 0) + (not named))
-            self.stands[name] = (nodes, [place(value) for value in nodes], len(nodes) < len(values), near, other)
-        nodes, places, loose, near, other = self.stands[name]
-        alone = len(nodes) == 1 and not loose
-        last = len(nodes) if alone else bisect.bisect_left(places, place(at))
+            self.stands[name] = (lines, [line[0] for line in lines], near)
+        lines, places, near = self.stands[name]
+        last = bisect.bisect_left(places, at if isinstance(at, tuple) else place(at))
         if last == 0:
-            return None, (), None
-        if (name, last) not in self.picks:
-            first = nodes[last - 1] if alone or (not loose and other[last - 1] == 0) else None
+            return None, (), False, False, None
+        key = (name, last)
+        if key not in self.picks:
+            i = last - 1
+            closed = near[i] == i and name not in self.names.loose
+            first = (lines[i][1], places[i]) if closed else None
+            # The only line that binds it ran, or the file would have stopped here.
+            sure = closed and (lines[i][2] or i == 0)
             rest = []
-            i = near[last - 1]
-            if first is not None:
-                i = i - 1 if id(first) in self.names.deep else -1
-            while i >= 0 and near[i] >= 0 and len(rest) < MAX_HOPS:
-                rest.append(nodes[near[i]])
-                i = near[i] - 1 if id(rest[-1]) in self.names.deep else -1
-            self.picks[(name, last)] = (first, rest, (name, last))
-        return self.picks[(name, last)]
+            if closed:
+                i -= 1
+            while not sure and i >= 0:
+                closed = closed and near[i] == i
+                i = near[i]
+                if i < 0:
+                    break
+                rest.append((lines[i][1], places[i]))
+                if lines[i][2]:
+                    break
+                i -= 1
+                if len(rest) >= MAX_HOPS:
+                    closed = False
+                    break
+            self.picks[key] = (first, rest, sure, closed, key)
+        return self.picks[key]
 
-    def local(self, base, at):
-        """The class of this file that a base names at a node, through other names of the file, when nothing else is bound to them.
-        Of several classes of the name it is the last one before the node, which had to have it."""
-        # Kept for each name on the way, so that a long chain of names is walked once.
-        way = {}
+    def follow(self, base, at):
+        """The class of this file that a base names at a node or a place, through other names of the file, by the last line before
+        each that binds it; and whether that is sure."""
+        # Kept for each name on the way, so that a long chain of names is walked once. Each line is above the one before.
+        way = []
+        found = (None, False)
         while True:
             if isinstance(base, ast.Subscript):
                 base = base.value
             if not isinstance(base, ast.Name):
                 break
-            value, _, key = self.pick(base.id, at)
-            if key is None or key in way or key in self.mains:
-                value = self.mains.get(key)
+            first, _, sure, _, key = self.pick(base.id, at)
+            if key in self.mains:
+                found = self.mains[key]
                 break
-            way[key] = value
-            if value is None or isinstance(value, ast.ClassDef):
+            if first is None:
                 break
-            base = at = value
-        found = value if isinstance(base, ast.Name) else None
-        self.mains.update((key, found) for key in way)
+            way.append((key, sure))
+            base, at = first
+            if isinstance(base, ast.ClassDef):
+                found = (base, True)
+                break
+        for key, sure in reversed(way):
+            found = (found[0], found[1] and sure)
+            self.mains[key] = found
         return found
 
+    def local(self, base, at):
+        return self.follow(base, at)[0]
+
     def stand(self, base, at):
-        """local, and the other classes of this file that the name may stand for: it is bound to something else too, or by a line
-        that may not run."""
-        main = self.local(base, at)
-        way = {}
-        others = []
+        """The class of local; the other classes of this file that the name may stand for, as it is bound to something else too, or
+        by a line that may not run; whether the first is sure; and whether it surely is one of them all."""
+        main, sure = self.follow(base, at)
+        way = []
+        known = ([], True)
         while True:
             if isinstance(base, ast.Subscript):
                 base = base.value
             if not isinstance(base, ast.Name):
                 break
-            value, rest, key = self.pick(base.id, at)
-            if key is None or key in way or key in self.stood:
-                others = self.stood.get(key, [])
+            first, rest, _, closed, key = self.pick(base.id, at)
+            if key in self.stood:
+                known = self.stood[key]
                 break
-            way[key] = rest
-            if value is None or isinstance(value, ast.ClassDef):
+            if key is None:
                 break
-            base = at = value
-        for key, rest in reversed(list(way.items())):
+            way.append((key, rest, closed))
+            if first is None or isinstance(first[0], ast.ClassDef):
+                break
+            base, at = first
+        for key, rest, closed in reversed(way):
+            others, whole = known
             found = {id(one): one for one in others}
-            for one in rest:
-                one = one if isinstance(one, ast.ClassDef) else self.local(one, one)
-                if one is not None and one is not main and len(found) < MAX_HOPS:
-                    found[id(one)] = one
+            for one, where in rest:
+                one, known_one = (one, True) if isinstance(one, ast.ClassDef) else self.follow(one, where)
+                closed = closed and known_one
+                if one is not None and one is not main:
+                    if len(found) < MAX_HOPS:
+                        found[id(one)] = one
+                    else:
+                        closed = closed and id(one) in found
             # The same list again for a name that adds nothing.
-            others = list(found.values()) if len(found) > len(others) else others
-            self.stood[key] = others
-        return main, others
+            known = (list(found.values()) if len(found) > len(others) else others, whole and closed)
+            self.stood[key] = known
+        closed = main is not None and (sure or known[1])
+        return main, known[0], sure or (closed and not known[0]), closed
+
+    def sure_base(self, base, at):
+        """The class of this file that a base surely names, else None."""
+        main, _, sure, _ = self.stand(base, at)
+        return main if sure else None
 
     def parents(self, node):
         """The bases of a class that are classes of this file, each once; whether its other bases are all known not to be a
-        unittest.TestCase; whether one of those brings a constructor; and the classes of this file a base may only stand for, as
-        its name is bound to something else too."""
+        unittest.TestCase; whether one of those brings a constructor; the classes of this file a base may only stand for, as its
+        name is bound to something else too, or by a line that may not run; lists of those, each of which surely holds one base; and
+        whether a base may be none of them."""
         if id(node) not in self.known:
             found = {}
             plain = True
             built = False
             guessed = {}
+            slots = []
+            loose = False
             for base in node.bases:
-                parent, others = self.stand(base, node)
-                guessed.update((id(other), other) for other in others)
-                if parent is not None:
+                parent, others, sure, closed = self.stand(base, node)
+                if sure:
                     found[id(parent)] = parent
-                if parent is not None or others:
+                    continue
+                others = ([parent] if parent is not None else []) + others
+                if others:
+                    guessed.update((id(other), other) for other in others)
+                    if closed:
+                        slots.append(others)
+                    loose = loose or not closed
                     continue
                 name = dotted(base.value if isinstance(base, ast.Subscript) else base)
                 if name in BUILT_BASES and not self.names.values(name):
@@ -1850,7 +2048,7 @@ class Collection:
                     continue
                 elif canonical(name, PLAIN_BASES[1:], self.aliases) is None:
                     plain = False
-            self.known[id(node)] = (list(found.values()), plain, built, list(guessed.values()))
+            self.known[id(node)] = (list(found.values()), plain, built, list(guessed.values()), slots, loose)
         return self.known[id(node)]
 
     def family(self, node, wide=False):
@@ -1934,7 +2132,7 @@ class Collection:
         if id(node) not in self.offs:
             read = [value == "deleted" or test_effect(value, self.scope(node)) == "off" for value in self.scope(node).own("__test__")]
             later = self.patched.get((id(node), "__test__"), ())
-            read.extend(value == "deleted" or test_effect(value, self.names) == "off" for value, _, _ in later)
+            read.extend(line[0] == "deleted" or test_effect(line[0], self.names) == "off" for line in later)
             self.offs[id(node)] = all(read)
         return self.offs[id(node)]
 
@@ -1946,15 +2144,21 @@ class Collection:
         states = [state for state in states if state is not None]
         if all(state is ON for state in states):
             return None
-        if all(len(self.parents(at)[0]) < 2 for at in family) and states[0] is ON:
+        single = all(len(self.parents(at)[0]) + len(self.parents(at)[3]) < 2 for at in family)
+        if single and states[0] is ON:
             return None
         found = None
         for state in states:
             found = stronger(found, state)
         # With one base each the first state counts; when all are false it does not matter which.
-        sure = all(state[0] == "off" for state in states) or (
-            states[0][0] == "off" and all(len(self.parents(at)[0]) < 2 for at in family)
-        )
+        sure = all(state[0] == "off" for state in states) or (states[0][0] == "off" and single)
+        if sure and any(
+            state is not None and state[0] != "off"
+            for at in family for one in self.parents(at)[3] if one not in family
+            for state in (self.state(kin, "__test__", test_effect) for kin in self.family(one) or [one])
+        ):
+            # A base that is only guessed may turn it on.
+            sure = False
         later = self.patched.get((id(node), "__test__"), ())
         undone = bool(later) and later[-1][0] == "deleted" and later[-1][2] == "plain"
         if not undone and not self.only_off(node):
@@ -1977,7 +2181,18 @@ class Collection:
         wide = self.family(node, True)
         if family is None:
             return self.crowded(node, None if own is ON else own, own is None)
-        state = self.made_state(node, own, family, all(self.parents(at)[1] and not self.parents(at)[3] for at in family))
+        # Whether no base can make the class a unittest.TestCase, whichever a guessed one is.
+        plain = all(self.parents(at)[1] and (not self.parents(at)[3] if wide is None else not self.parents(at)[5]) for at in wide or family)
+        state = self.made_state(node, own, family, plain)
+        for slot in self.parents(node)[4] if len(self.parents(node)[4]) <= MAX_SLOTS else ():
+            if (state is None or state[0] != "off") and len(slot) <= MAX_SLOTS:
+                # The base is one of these: it is sure when each of them switches the class off.
+                states = []
+                for one in slot:
+                    more = [kin for kin in self.family(one) or [one] if kin not in family]
+                    states.append(self.made_state(node, own, family + more, plain))
+                if all(one is not None and one[0] == "off" for one in states):
+                    state = states[0]
         if wide is not None and len(wide) > len(family):
             # Another class or value may stand for a base by the time the class is made.
             state = stronger(state, weakened(self.made_state(node, own, wide, all(self.parents(at)[1] for at in wide))))
@@ -2076,12 +2291,15 @@ def removals(statements, names):
         for target in statement.targets if plain else ():
             if isinstance(target, ast.Attribute) and target.attr == "__test__" and isinstance(target.value, ast.Name):
                 gone.append(target.value.id)
-        for target, value in () if plain else assignments(statement):
-            if isinstance(target, ast.Attribute) and target.attr == "__test__" and isinstance(target.value, ast.Name):
-                node = bound.get(target.value.id)
-                if node is not None:
-                    effect = test_effect(value, names)
-                    perhaps[id(node)] = ON if effect == "on" else (effect, statement.lineno)
+        for key, value, sure in () if plain or isinstance(statement, ast.Delete) else stores(statement):
+            # setattr(test_a, "__test__", ...) too.
+            owner, _, last = key.partition(".")
+            node = bound.get(owner) if last == "__test__" and sure else None
+            if node is not None and value == "deleted":
+                perhaps.pop(id(node), None)
+            elif node is not None:
+                effect = test_effect(value, names)
+                perhaps[id(node)] = ON if effect == "on" else (effect, statement.lineno)
         for name in gone:
             node = bound.pop(name, None)
             if node is not None:
@@ -2347,7 +2565,7 @@ def build(text):
     perhaps = {}
     module_skips = []
     if any(name in text for name in NAMESPACES + SETTERS):
-        read_builtins(tree, aliases)
+        read_builtins(tree)
     collection = Collection(tree, aliases)
     stack = [(tree, (None, 0, (), None, False, False, False, False, False, False))]
     while stack:

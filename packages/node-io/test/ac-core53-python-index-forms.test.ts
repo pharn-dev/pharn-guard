@@ -413,6 +413,32 @@ describe("what the module or a class does to its own collection (`uncollected`)"
   );
 
   it(
+    "a class inside a class, and a `setattr` in the body of a class",
+    async () => {
+      requirePython();
+      const io = await import("../src/index.js");
+      const inner = "    class TestIn:\n        def test_a(self): pass\n        vars()['__test__'] = False\n";
+      const texts = [
+        `class TestUser:\n    vars = None\n${inner}`,
+        `${cls("class TestUser:")}    setattr(test_a, '__test__', False)\n`,
+        `${cls("class TestUser:")}    setattr(test_a, '__test__', False)\n    setattr(test_a, '__test__', True)\n`,
+        `${cls("class TestUser:")}    setattr(test_a, '__test__', False)\n    delattr(test_a, '__test__')\n`,
+      ];
+      const run = await io.indexPythonTests(texts.map((text, i) => ({ path: `tests/test_${i}.py`, text })));
+      const states = (run as Extract<PythonIndexRun, { available: true }>).files.map(({ result }) =>
+        (result as { tests: Block[] }).tests.map((b) => b.uncollected ?? null),
+      );
+      expect(states).toEqual([
+        [null, "off", null],
+        [null, "off"],
+        [null, null],
+        [null, null],
+      ]);
+    },
+    SLOW,
+  );
+
+  it(
     "a test method bound again inside its class or from outside",
     async () => {
       requirePython();
@@ -978,7 +1004,6 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["put = setattr\n", "put(TestUser, '__test__', False)", "off", 5],
           ["", "type.__setattr__(TestUser, '__test__', False)", "off", 4],
           ["", "_ = setattr(TestUser, '__test__', False)", "off", 4],
-          ["", "x and setattr(TestUser, '__test__', False)", "maybe", 4],
           ["", "later = lambda: setattr(TestUser, '__test__', False)", null],
           ["", "globals()['__test__'] = False\nglobals = None", "off", 4],
           ["if False:\n    setattr = None\n", "setattr(TestUser, '__test__', False)", "off", 6],
@@ -987,6 +1012,18 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           ["setattr = make()\n", "setattr(TestUser, '__test__', False)", "maybe", 5],
           ["def f():\n    global setattr\n    setattr = None\n", "setattr(TestUser, '__test__', False)", "maybe", 7],
           ["def setattr(*a): pass\n", "setattr(TestUser, '__test__', False)", null],
+          // A class of the file named as the owner of the builtin.
+          ["class type:\n    def __setattr__(*a): pass\n", "type.__setattr__(TestUser, '__test__', False)", null],
+          ["import builtins as b\nb = make()\n", "b.setattr(TestUser, '__test__', False)", "maybe", 6],
+          ["", "x and setattr(TestUser, '__test__', False)", "maybe", 4],
+          ["", "False and setattr(TestUser, '__test__', False)", null],
+          ["", "True and setattr(TestUser, '__test__', False)", "off", 4],
+          // The inner call runs first.
+          ["", "setattr(TestUser, '__test__', setattr(TestUser, '__test__', True))", "maybe", 4],
+          // What comes before it may fail, and the handler goes on.
+          ["", "try:\n    f(g(), setattr(TestUser, '__test__', False))\nexcept ValueError:\n    pass", "maybe", 5],
+          ["", "try:\n    x = setattr(TestUser, '__test__', False)\nexcept ValueError:\n    pass", "off", 5],
+          ["", "f(g(), setattr(TestUser, '__test__', False))", "off", 4],
           ["def setattr(*a): pass\ndel setattr\n", "setattr(TestUser, '__test__', False)", "off", 6],
         ] as const
       ).map(([before, line, state, at]) => [cls(`${before}class TestUser:`, "", `${line}\n`), state, at ?? null]),
@@ -1065,6 +1102,143 @@ describe("what the module or a class does to its own collection (`uncollected`)"
         state,
         state === null ? null : 4,
       ]),
+    ],
+    [
+      "a base that a line which may not run chooses",
+      (
+        [
+          ["Base = Real\nif x:\n    Base = Skipped", "maybe"],
+          ["if x:\n    Base = Real\nelse:\n    Base = Skipped", "maybe"],
+          ["if x:\n    Base = Real\nelse:\n    Base = Skipped\nB = Base\nBase = B", "maybe"],
+          ["Base = object\nif x:\n    Base = Skipped", "maybe"],
+          ["try:\n    Base = Real\nexcept ImportError:\n    Base = Skipped", "maybe"],
+          ["Base = Real\nfor _ in ():\n    Base = Skipped", "maybe"],
+          ["if x:\n    class Base: pass\nelse:\n    class Base(Skipped): pass", "maybe"],
+          ["Base = Real\nBase = Skipped", "off"],
+          ["Base = Skipped\nBase = Real", null],
+          // Whichever it is, it is off.
+          ["if x:\n    Base = Skipped\nelse:\n    class Base(Skipped): pass", "off"],
+          ["if x:\n    Base = Skipped", "off"],
+          // The two names change places in one line.
+          ["A = Skipped\nA, Base = Real, A", "off"],
+          // A later line does not change what the class was made from.
+          ["Base = Skipped", "off", "del Base\nfor Base in (): pass\n"],
+        ] as const
+      ).map(([lines, state, rest]) => [
+        cls(`class Skipped:\n    __test__ = False\nclass Real: pass\n${lines}\nclass TestUser(Base):`, "", rest ?? ""),
+        state,
+        state === null ? null : 2,
+      ]),
+    ],
+    [
+      "a run of a base that a line which may not run chooses",
+      (
+        [
+          ["Base = Quiet\nif x:\n    Base = unittest.TestCase", "maybe"],
+          ["Base = Loud\nif x:\n    Base = Quiet", "maybe"],
+          ["if x:\n    Base = Quiet\nelse:\n    class Base(Quiet): pass", "off"],
+          ["Base = Loud", null],
+        ] as const
+      ).map(([lines, state]) => [
+        cls(
+          `import unittest\nclass Quiet(unittest.TestCase):\n    def run(self, result=None): pass\nclass Loud(unittest.TestCase): pass\n${lines}\nclass TestUser(Base):`,
+        ),
+        state,
+        state === null ? null : 3,
+      ]),
+    ],
+    [
+      "a constructor beside a base that is one of two empty classes",
+      [
+        [
+          cls("class Base: pass\nif x:\n    class Base: pass\nclass TestUser(Base):", "    def __init__(self): pass\n"),
+          "off",
+          5,
+        ],
+      ],
+    ],
+    [
+      "a constructor kept in a name and put back",
+      (
+        [
+          ["kept = TestUser.__init__\nTestUser.__init__ = f\nTestUser.__init__ = kept\ndel kept", null],
+          ["kept = TestUser.__init__; TestUser.__init__ = f; TestUser.__init__ = kept", null],
+          ["kept = getattr(TestUser, '__init__')\nTestUser.__init__ = f\nTestUser.__init__ = kept", null],
+          ["kept = TestUser.__init__\ntry:\n    TestUser.__init__ = f\nfinally:\n    TestUser.__init__ = kept", null],
+          // It kept one that is there.
+          [
+            "TestUser.__init__ = f; kept = TestUser.__init__; del TestUser.__init__; TestUser.__init__ = kept",
+            "off",
+            6,
+          ],
+          ["Base.__init__ = f\nkept = TestUser.__init__\ndel Base.__init__\nTestUser.__init__ = kept", "off", 6],
+          // The class keeps what the base gave it before.
+          ["kept = TestUser.__init__\nBase.__init__ = f\nTestUser.__init__ = kept", null],
+        ] as const
+      ).map(([lines, state, at]) => [
+        cls("class Base: pass\nclass TestUser(Base):", "", `f = len\n${lines}\n`),
+        state,
+        at ?? null,
+      ]),
+    ],
+    [
+      "a constructor of a base kept in a name, and set on the class",
+      [
+        [
+          cls(
+            "class Base:\n    def __init__(self): pass\nclass TestUser(Base):",
+            "",
+            "kept = TestUser.__init__\ndel Base.__init__\nTestUser.__init__ = kept\n",
+          ),
+          "off",
+          2,
+        ],
+      ],
+    ],
+    [
+      "marks put back, and marks that leave the function alone",
+      (
+        [
+          ["pytest.mark.skip(test_a)\nm = test_a.pytestmark\ntest_a.pytestmark = []\ntest_a.pytestmark = m", "maybe"],
+          ["pytest.mark.skip(test_a)\nm = test_a.pytestmark\ndel test_a.pytestmark\ntest_a.pytestmark = m", "maybe"],
+          ["pytest.mark.skip(test_a)\ntest_a.pytestmark = [pytest.mark.xfail(run=False)]", "maybe"],
+          ["slow = unittest.skip('slow')(test_a)", null],
+          ["unittest.skipIf(x, 'slow')(test_a)", null],
+          ["later = unittest.skip('slow')\nlater(test_a)", null],
+          ["test_a = unittest.skip('slow')(test_a)", "off"],
+        ] as const
+      ).map(([lines, state]) => [`import pytest, unittest\n${TEST}${lines}\n`, state, state === null ? null : 4]),
+    ],
+    [
+      "a __call__ that takes run from another name of the TestCase, and a run bound to a function",
+      [
+        ...(
+          [
+            ["from unittest import TestCase as Case", "return Case.run(self, *a)"],
+            ["Case = unittest.TestCase", "return Case.run(self, *a)"],
+            ["", "a = super(); b = a; c = b; return c.run()"],
+          ] as const
+        ).map(([before, body]): [string, "maybe", number] => [
+          cls(
+            `import unittest\n${before}\nclass TestUser(unittest.TestCase):`,
+            `    def run(self, result=None): pass\n    def __call__(self, *a): ${body}\n`,
+          ),
+          "maybe",
+          4,
+        ]),
+        [
+          cls(
+            "import unittest\ndef noop(self, result=None): pass\nclass TestUser(unittest.TestCase):",
+            "    run = noop\n",
+          ),
+          "off",
+          4,
+        ],
+      ],
+    ],
+    [
+      "a class inside another class sees the builtins, not the names around it",
+      [["class TestUser:\n    vars = None\n    class TestIn:\n        vars()['x'] = 1\n", null, null]],
     ],
     [
       "a constructor in a mixin, by what the TestCase that inherits it says of itself",

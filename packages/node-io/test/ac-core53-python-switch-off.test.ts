@@ -221,6 +221,7 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
     ["an imported name bound to `__test__`", "warn-module-test-imported", "from settings import RUN as __test__"],
     ["a base with `__test__ = False` that may set it for its classes", "warn-class-base-test-false", "class TestUser("],
     ["an `__init__` beside a base whose name is bound twice", "warn-base-name-bound-again", "def __init__(self):"],
+    ["a base chosen under a condition, one of them off", "warn-base-chosen-under-condition", "class TestUser(Base):"],
     ["another name imported over a test", "warn-test-imported-over", "from helpers import noop"],
     [
       "an `__init__` in a mixin of a TestCase with a test of its own",
