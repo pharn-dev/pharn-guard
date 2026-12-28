@@ -110,8 +110,8 @@ export interface WalkResult {
    * Every binding of a runner name (`expect`, `assert`, `it`, `test`, `describe`) that binds when the code runs, in
    * pre-order: a `const`, `let`, `var` or `using` declarator (any binding pattern, any place a declaration list stands),
    * a function declaration with a body or a class declaration, never in an ambient context, and never a declarator whose
-   * value is the runner module itself (`collectRunnerBindings`). Only TI17's shadow form reads it, where the file is read
-   * exactly.
+   * value is the runner module itself or Vitest's own test extended with fixtures (`collectRunnerBindings`). Only TI17's
+   * shadow form reads it, where the file is read exactly.
    */
   runnerBindings: RunnerBinding[];
 }

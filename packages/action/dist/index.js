@@ -15488,9 +15488,12 @@ function createBindingContext(sourceFile) {
       starts[mid] <= position ? lo = mid + 1 : hi = mid;
     }
     return lo;
-  }, top = { line: 0, column: 0 };
+  }, top = { line: 0, column: 0 }, vitestTests = null;
   return {
     lineOf: lineOf4,
+    vitestTests() {
+      return vitestTests ??= vitestTestImports(sourceFile), vitestTests;
+    },
     hashOf(line) {
       let start = starts[line - 1] ?? text2.length, end = Math.min(starts[line] ?? text2.length, start + LINE_HASH_CHARS);
       return lineHashOfText(text2.slice(start, end));
@@ -15554,6 +15557,41 @@ function runnerModuleValue(initializer) {
   }
   return null;
 }
+var VITEST_TEST_NAMES = /* @__PURE__ */ new Set(["test", "it"]);
+function declaresName(node) {
+  return ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node);
+}
+function dropRedeclared(sourceFile, names2) {
+  let seen = /* @__PURE__ */ new Set(), stack = [sourceFile];
+  for (let node = stack.pop(); node !== void 0 && names2.size > 0; node = stack.pop())
+    declaresName(node) && node.name !== void 0 && ts.isIdentifier(node.name) && names2.has(node.name.text) && (seen.has(node.name.text) && names2.delete(node.name.text), seen.add(node.name.text)), ts.isFunctionLike(node) || ts.forEachChild(node, (child) => {
+      stack.push(child);
+    });
+}
+function vitestTestImports(sourceFile) {
+  let names2 = /* @__PURE__ */ new Set();
+  for (let statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    let clause = statement.importClause, specifier = statement.moduleSpecifier;
+    if (clause === void 0 || clause.isTypeOnly || !ts.isStringLiteral(specifier) || specifier.text !== "vitest") continue;
+    let bindings = clause.namedBindings;
+    if (!(bindings === void 0 || !ts.isNamedImports(bindings)))
+      for (let element of bindings.elements)
+        !element.isTypeOnly && VITEST_TEST_NAMES.has((element.propertyName ?? element.name).text) && names2.add(element.name.text);
+  }
+  return dropRedeclared(sourceFile, names2), names2;
+}
+function isVitestExtend(declaration, list2, context3) {
+  let { name, initializer } = declaration;
+  if (!ts.isIdentifier(name) || !VITEST_TEST_NAMES.has(name.text) || initializer === void 0) return !1;
+  let statement = list2.parent;
+  if (listKeyword(list2) !== "const" || !ts.isVariableStatement(statement) || !ts.isSourceFile(statement.parent))
+    return !1;
+  let call = stripWrappers(initializer);
+  if (!ts.isCallExpression(call) || call.questionDotToken !== void 0) return !1;
+  let callee = call.expression;
+  return ts.isPropertyAccessExpression(callee) && callee.questionDotToken === void 0 && callee.name.text === "extend" && ts.isIdentifier(callee.expression) && context3.vitestTests().has(callee.expression.text);
+}
 function propertyTextOf(element) {
   let property = element.propertyName;
   return property === void 0 ? ts.isIdentifier(element.name) ? element.name.text : null : ts.isIdentifier(property) || ts.isStringLiteral(property) || ts.isNumericLiteral(property) ? property.text : null;
@@ -15592,19 +15630,20 @@ function collectRunnerBindings(node, sourceFile, context3, into) {
   if (ts.isVariableDeclarationList(node)) {
     let startLine = 0, prefix = null;
     for (let declaration of node.declarations)
-      for (let { id: id2, path } of shadowNames(declaration)) {
-        prefix === null && (startLine = context3.lineOf(node.getStart(sourceFile)), prefix = listKeyword(node));
-        let nameLine = context3.lineOf(id2.getStart(sourceFile));
-        into.push({
-          name: id2.text,
-          form: "var",
-          startLine,
-          nameLine,
-          lineHash: context3.hashOf(nameLine),
-          shapeHash: fnv1a32Hex(`${prefix}\0${path}`),
-          scope: context3.scopeOf(node)
-        });
-      }
+      if (!isVitestExtend(declaration, node, context3))
+        for (let { id: id2, path } of shadowNames(declaration)) {
+          prefix === null && (startLine = context3.lineOf(node.getStart(sourceFile)), prefix = listKeyword(node));
+          let nameLine = context3.lineOf(id2.getStart(sourceFile));
+          into.push({
+            name: id2.text,
+            form: "var",
+            startLine,
+            nameLine,
+            lineHash: context3.hashOf(nameLine),
+            shapeHash: fnv1a32Hex(`${prefix}\0${path}`),
+            scope: context3.scopeOf(node)
+          });
+        }
     return;
   }
   if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
@@ -33165,7 +33204,7 @@ function exportsName(sourceFile, name) {
     }
   return !1;
 }
-function declaresName(statement, name) {
+function declaresName2(statement, name) {
   if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement) || ts.isModuleDeclaration(statement) || ts.isImportEqualsDeclaration(statement)) {
     let own = statement.name;
     return own !== void 0 && ts.isIdentifier(own) && own.text === name;
@@ -33202,7 +33241,7 @@ function assignsCommonJs(statement) {
 }
 function stillOffersName(sourceFile, name) {
   for (let statement of sourceFile.statements) {
-    if (declaresName(statement, name)) return !0;
+    if (declaresName2(statement, name)) return !0;
     if (ts.isExportDeclaration(statement)) {
       let clause = statement.exportClause;
       if (clause === void 0 || !ts.isNamedExports(clause) || clause.elements.some((element) => element.name.text === name)) return !0;

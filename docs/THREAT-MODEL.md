@@ -712,7 +712,11 @@ and the tests cite them.
     the runner of that name, the module's own value or `default` (`assert` from node:assert and its forms, also
     `.strict`; `test` from node:test); any longer path (`.it.skip`), another property (`{ skip: test }`, node:test's
     `default` as `assert`), a default value, a nested or array pattern is a shadow, on the parse and on the line reader
-    alike. Binding lines are counted at `\n` only, as the diff counts them, so a lone
+    alike. A top-level `const test` or `const it` that is exactly `<base>.extend(…)`, `<base>` being Vitest's own `test` or
+    `it` imported by name in the same file and declared nowhere else outside a function, is the runner too (CORE-1647), on
+    the parse only. The argument of `extend` is not read, nor is a replaced `base.extend`, so a PR author can put an `auto`
+    fixture there that skips every test or reports a failing one as passed; and once the pattern is at the merge base, a
+    later change of its value is not read (`docs/LIMITS.md`, "What TI17 misses"). Binding lines are counted at `\n` only, as the diff counts them, so a lone
     carriage return, U+2028 or U+2029 above a binding cannot move it off the added lines. A PR author who rebinds `require` itself can still pass that off (`docs/LIMITS.md`, "What TI17 misses"). A head with a syntax error or `<!--`/`-->` is read
     both from its parse and from its added lines, so adding `// -->` to a file does not hand it back to the line
     reader; what remains is a binding TypeScript reads inside a template or comment that Node, reading `<!--` as a

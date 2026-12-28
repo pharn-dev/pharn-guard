@@ -1,0 +1,8 @@
+import { expect, test as base } from "vitest";
+import { add } from "./cart";
+
+const test = base.skip; // shadow
+
+test("adds", () => {
+  expect(add(1, 2)).toBe(3);
+});
