@@ -203,6 +203,11 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
       "def __init__(",
     ],
     ["an `__init__` in a mixin a TestCase of the file inherits", "warn-class-init-mixin", "def __init__(self, *args"],
+    [
+      "an `__init__` in a mixin of a TestCase whose `__test__` is imported",
+      "warn-class-init-mixin-flagged",
+      "def __init__(self, *args",
+    ],
   ])(
     "%s gives one warn TI03 at its line, in mode block: the tests may still run",
     async (_label, name, start) => {

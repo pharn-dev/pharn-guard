@@ -46013,13 +46013,20 @@ def truth(node, hops=0):
     return None
 
 
+def value_truth(value):
+    """truth of a bound value, worked out once: one long value may be bound to thousands of targets (a = b = ... = value)."""
+    if not hasattr(value, "known_truth"):
+        value.known_truth = truth(value)
+    return value.known_truth
+
+
 def test_effect(value, names, hops=0):
     """What binding __test__ to this value does to collection: "on", "off", or "maybe" when that is not known. A name is
     read only to say "off", when nothing but false values are bound to it and no star import may bind it too: that it is
     true cannot be told."""
     if value is None or value == "deleted" or hops > MAX_HOPS:
         return "maybe"
-    known = truth(value)
+    known = value_truth(value)
     if known is not None:
         return "on" if known else "off"
     kind = "maybe"
@@ -46045,7 +46052,7 @@ def test_effect(value, names, hops=0):
 def constructor_effect(value, names):
     """What binding __init__ or __new__ to this value in a class does to collection: anything but object's own stops it."""
     if isinstance(value, ast.AST):
-        if truth(value) is False:
+        if value_truth(value) is False:
             return "on"
         if dotted(value) in ("object.__init__", "object.__new__") and not names.values("object"):
             return "on"
@@ -46134,7 +46141,7 @@ class Collection:
         self.aliases = aliases
         self.module = flow(tree.body, "__test__", test_effect, self.names)
         removed, perhaps = removals(tree.body, self.names)
-        self.gone = set(removed) | {key for key, state in perhaps.items() if state is not ON}
+        self.gone = set(removed) | {key for key, state in perhaps.items() if state[0] == "off"}
         self.patched = {}
         self.stands = {}
         self.known = {}
@@ -46216,11 +46223,12 @@ class Collection:
         return self.states[key]
 
     def runner(self, node):
-        """How a class at the top of this file can run the tests it inherits: None when it has a decorator or a __test__ of
-        its own, or is taken out again; else the names of its own tests, and whether it has a unittest.TestCase base, or
-        one from elsewhere that is named so."""
+        """How a class at the top of this file can run the tests it inherits: None when it has a decorator, or is taken out
+        by a later line or by its own __test__ (one that only may be false leaves the tests a way to run); else the names
+        of its own tests, and whether it has a unittest.TestCase base, or one from elsewhere that is named so."""
         if id(node) not in self.runners:
-            if id(node) in self.gone or node.decorator_list or self.scope(node).own("__test__"):
+            own = self.state(node, "__test__", test_effect)
+            if id(node) in self.gone or node.decorator_list or (own is not None and own[0] == "off"):
                 self.runners[id(node)] = None
             else:
                 case = any(
@@ -46330,7 +46338,8 @@ def removals(statements, names):
     """The defs and classes of one statement list that a later statement of the same list takes out of collection: a
     def or class of the same name (the name now binds the later one), a del of the name, or name.__test__ = a false
     constant. Maps id(node) to the line of that statement. The second map holds the state of the ones whose __test__ is set
-    in another spelling: it goes with uncollected, since a skip read from a guess could hide another finding."""
+    in another spelling, until a del of it: it goes with uncollected, since a skip read from a guess could hide another
+    finding."""
     removed = {}
     perhaps = {}
     bound = {}
@@ -46340,7 +46349,16 @@ def removals(statements, names):
             gone = [statement.name]
         elif isinstance(statement, ast.Delete):
             for whole in statement.targets:
-                gone.extend(target.id for target, _ in assigned(whole, None) if isinstance(target, ast.Name))
+                for target, _ in assigned(whole, None):
+                    if isinstance(target, ast.Name):
+                        gone.append(target.id)
+                    elif isinstance(target, ast.Attribute) and target.attr == "__test__":
+                        node = bound.get(target.value.id) if isinstance(target.value, ast.Name) else None
+                        # A class with bases gets theirs back, which may be false.
+                        if id(node) in perhaps and perhaps[id(node)] is not ON and getattr(node, "bases", None):
+                            perhaps[id(node)] = weakened(perhaps[id(node)])
+                        else:
+                            perhaps.pop(id(node), None)
         plain = isinstance(statement, ast.Assign) and is_false(statement.value)
         for target in statement.targets if plain else ():
             if isinstance(target, ast.Attribute) and target.attr == "__test__" and isinstance(target.value, ast.Name):

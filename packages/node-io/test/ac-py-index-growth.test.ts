@@ -28,6 +28,14 @@ const parens = (n: number) => `def test_deep():\n    x = ${"(".repeat(n)}1${")".
 const ifs = (n: number) =>
   `def test_deep():\n${Array.from({ length: n }, (_, k) => `${" ".repeat(k + 1)}if x:\n`).join("")}${" ".repeat(n + 1)}pass\n`;
 const attributes = (n: number) => `def test_deep():\n    y = x${".a".repeat(n - 1)}\n`;
+/** One value that is slow to read, bound to many targets at once: reading it for each of them was quadratic. */
+const chained = (target: (i: number) => string, before: string) => (n: number) => {
+  const targets = Array.from({ length: Math.floor(n / 60) }, (_, i) => target(i)).join("");
+  return `${before}${targets}${"a or ".repeat(Math.floor(n / 10))}a\n`;
+};
+const TEST_A = "def test_a():\n    assert 1\n";
+const named = (n: number) =>
+  `${chained((i) => `n${i} = `, TEST_A)(n)}${Array.from({ length: Math.floor(n / 60) }, (_, i) => `test_a.__test__ = n${i}\n`).join("")}`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
 
 /**
@@ -41,6 +49,14 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
   ["1000 nested if blocks", ifs, 1000],
   ["an attribute chain of 100,000 parts", attributes, 100_000],
   ["a not chain of 50,000 operators", nots, 50_000],
+  ["one long value for many `test_a.__test__` targets", chained(() => "test_a.__test__ = ", TEST_A), 120_000],
+  ["one long value for many `__test__` targets", chained(() => "__test__ = ", TEST_A), 120_000],
+  [
+    "one long value for many `__init__` targets of a class",
+    chained(() => "__init__ = ", "class TestA:\n    "),
+    120_000,
+  ],
+  ["one long value for many names that `__test__` is then set to", named, 120_000],
 ];
 
 describe("indexPythonTests: growth from quarter to full size", () => {

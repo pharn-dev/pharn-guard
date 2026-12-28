@@ -942,7 +942,7 @@ Both readings give one finding per line, the stronger one kept.
   conditional skip (`warn`). Only a plain statement of the same module or class body turns collection back on: `__test__ =
   True` inside a `try`, a `with`, a loop or an `if` after `__test__ = False` does not, so the finding stays when that line
   does run. The tests may still run, and the finding is a `warn`, when a `TestCase` class of the same file inherits a class
-  with an `__init__` and replaces none of its tests, and when the base that sets `__test__ = False` has an
+  with an `__init__` and replaces none of its tests, unless its own `__test__` is known to be false, and when the base that sets `__test__ = False` has an
   `__init_subclass__`, a metaclass or a decorator. False blocks: a mixin with an `__init__` that only another
   file inherits; `__test__ = {}` filled later (`__test__["doc"] = …`); a base with `__test__ = False` whose classes a later loop
   turns back on (`for c in …: c.__test__ = True`). A module-level `pytest.importorskip(…)` or `pytest.skip(…,

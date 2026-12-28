@@ -114,6 +114,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   to a test class with no base, which pytest then does not collect. Both passed before; the same `__test__` line in a class blocked.
   Other spellings count too: `__test__ = []`, a tuple, `:=`, `__init__ = …`, an `if` or `try` around the line, or a base class of the
   same file. One whose value cannot be read, or where the tests may still run in another class, is a warning.
+- TI03 only warns when a test class gains an `__init__` and a `TestCase` of the same file that inherits it has a `__test__` that may be
+  true (`TestDb.__test__ = HAS_DB`, or `__test__ = True` in its body): the tests may still run there. `del test_x.__test__` undoes an
+  earlier `test_x.__test__ = []`. A Python file that binds one long value to thousands of names is read in seconds; it reached the
+  30 s limit, and the check then failed without comparing any Python test file.
 - TI09 now reports pytest `addopts` options that run no test, such as `--setup-plan`, `--fixtures` and `--version`, as it does
   `--collect-only`, and `--sw-reset`, which turns on `--sw`.
 - A small vitest, jest or playwright config whose `const` names stand for billions of values, or a very long pytest `addopts`, no

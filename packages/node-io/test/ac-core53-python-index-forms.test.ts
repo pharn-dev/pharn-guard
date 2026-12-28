@@ -395,6 +395,13 @@ describe("what the module or a class does to its own collection (`uncollected`)"
         [`${TEST}test_a.__test__ = flag()\n`, "maybe", 3],
         [`${TEST}test_a.__test__ = []\n`, "off", 3],
         [`${TEST}test_a.__test__ = []\ntest_a.__test__ = True\n`, null, null],
+        [`${TEST}test_a.__test__ = []\ndel test_a.__test__\n`, null, null],
+        [`${TEST}test_a.__test__ = flag()\ndel (x, test_a.__test__)\n`, null, null],
+        [`${TEST}test_a.__test__ = []\nif x:\n    del test_a.__test__\n`, "off", 3],
+        [`${TEST}test_a.__test__ = []\ndel test_a.other\n`, "off", 3],
+        [`${TEST}del test_a.__test__\ntest_a.__test__ = []\n`, "off", 4],
+        // A class gets the value of its bases back, and that one may be false.
+        [cls("class TestUser(Base):", "", "TestUser.__test__ = []\ndel TestUser.__test__\n"), "maybe", 4],
         [`OFF = False\nfrom x import *\n__test__ = OFF\n${TEST}`, "maybe", 3],
         [`OFF = False\ndef f():\n    global OFF\n    OFF = 1\n__test__ = OFF\n${TEST}`, "maybe", 5],
       ],
@@ -446,6 +453,26 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           2,
         ],
       ],
+    ],
+    [
+      "a constructor in a mixin, by what the TestCase that inherits it says of itself",
+      (
+        [
+          ["class Real(TestUser, TestCase): pass\n", "maybe"],
+          ["class Real(TestUser, TestCase): pass\nReal.__test__ = HAS_DB\n", "maybe"],
+          ["class Real(TestUser, TestCase): pass\nReal.__test__ = True\n", "maybe"],
+          ["class Real(TestUser, TestCase): pass\nReal.__test__ = []\ndel Real.__test__\n", "maybe"],
+          ["class Real(TestUser, TestCase):\n    __test__ = True\n", "maybe"],
+          ["class Real(TestUser, TestCase):\n    __test__ = HAS_DB\n", "maybe"],
+          ["class Real(TestUser, TestCase):\n    if HAS_DB:\n        __test__ = False\n", "maybe"],
+          // It never runs them: the finding stays at its full level.
+          ["class Real(TestUser, TestCase):\n    __test__ = False\n", "off"],
+          ["class Real(TestUser, TestCase):\n    __test__ = []\n", "off"],
+          ["class Real(TestUser, TestCase): pass\nReal.__test__ = False\n", "off"],
+          ["class Real(TestUser, TestCase): pass\nReal.__test__ = []\n", "off"],
+          ["class Real(TestUser, TestCase): pass\ndel Real\n", "off"],
+        ] as const
+      ).map(([rest, state]) => [cls("class TestUser:", "    def __init__(self): pass\n", rest), state, 2]),
     ],
   ])(
     "%s",
