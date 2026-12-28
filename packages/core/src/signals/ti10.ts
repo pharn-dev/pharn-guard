@@ -505,11 +505,14 @@ interface Finding {
   unsure?: boolean;
 }
 
-/** A lost run as a finding: sure only for a script that said it tests, not for a `test:types` or a `test:lint`. */
-const lostRunFinding = (line: number | null, kind: Kind, key: string): Finding => ({
+/**
+ * A lost run as a finding: sure only for a script that said it tests, not for a `test:types` or a `test:lint`. A base that
+ * only may have run tests (`node test/index.js`) is sure enough for the `test` script itself, not for a `test:server`.
+ */
+const lostRunFinding = (line: number | null, kind: Kind, key: string, base: TestRun): Finding => ({
   line,
   kind,
-  unsure: kind === "runner-unknown" || namesOtherCheck(key),
+  unsure: kind === "runner-unknown" || namesOtherCheck(key) || (base === "maybe" && key !== "test"),
 });
 
 const NO_KINDS = (): KindReadings => ({ now: new Set(), old: new Set() });
@@ -744,7 +747,7 @@ function scriptsObjectFindings(
     // npm and pnpm run a `pre` and a `post` script with this one: tests that moved there may still run. Read once a key.
     let hooks: boolean | undefined;
     const runsBeside = () => {
-      hooks ??= [`pre${key}`, `post${key}`].some((hook) => headRun(head.values.get(hook) ?? "") === "runs");
+      hooks ??= headRun.beside(key);
       return hooks;
     };
     headCopies.forEach(({ value, line }, index) => {
@@ -765,8 +768,13 @@ function scriptsObjectFindings(
         const run = headRun(value);
         const now = run === "none" && runsBeside() ? "maybe" : run;
         for (const at of roles) {
-          const lost = lostRun(baseRuns[at] as TestRun, now);
-          if (lost !== null) found.set(`${line}\0${lost}`, lostRunFinding(line, lost, key));
+          const was = baseRuns[at] as TestRun;
+          const lost = lostRun(was, now);
+          if (lost === null) continue;
+          // Several scripts can stand on one line: an unsure finding never replaces a sure one.
+          const id = `${line}\0${lost}`;
+          const known = found.get(id);
+          if (known === undefined || known.unsure === true) found.set(id, lostRunFinding(line, lost, key, was));
         }
       }
       const scope = scriptCoverage(value);
@@ -793,7 +801,7 @@ const MAX_COVERAGE_READINGS = 16;
 function diffLineFindings(hunks: NonNullable<DiffFile["hunks"]>, noTestFiles: boolean, tests: TestFiles): Finding[] {
   const removedKinds = new Map<string, KindReadings>();
   const removedCoverage = new Map<string, { scopes: Map<string, ScriptCoverage>; overflow: boolean }>();
-  const removedRuns = new Map<string, TestRun[]>();
+  const removedRuns = new Map<string, Set<TestRun>>();
   const removedHooks: Array<{ key: string; line: number; value: string }> = [];
   const addedHooks = new Map<string, { line: number; value: string }>();
   const addedTests: string[] = [];
@@ -811,8 +819,8 @@ function diffLineFindings(hunks: NonNullable<DiffFile["hunks"]>, noTestFiles: bo
         for (const kind of read.now) kinds.now.add(kind);
         for (const kind of read.old) kinds.old.add(kind);
         removedKinds.set(script.key, kinds);
-        const runs = removedRuns.get(script.key) ?? [];
-        runs.push(runOf(script.value));
+        const runs = removedRuns.get(script.key) ?? new Set();
+        runs.add(runOf(script.value));
         removedRuns.set(script.key, runs);
         const scope = scriptCoverage(script.value);
         if (carriesCoverage(scope.merged)) {
@@ -847,10 +855,14 @@ function diffLineFindings(hunks: NonNullable<DiffFile["hunks"]>, noTestFiles: bo
         if (STATUS_KINDS.includes(kind)) statusLost = true;
       }
       const run = runOf(script.value);
-      const lost = new Set((removedRuns.get(script.key) ?? []).map((base) => lostRun(base, run)));
+      const bases = [...(removedRuns.get(script.key) ?? [])];
+      const lost = new Set(bases.map((base) => lostRun(base, run)));
       // A key that stands on several removed lines may be another object's: the milder reading counts.
       const kind = lost.size === 1 ? [...lost][0] : lost.size > 1 ? "runner-unknown" : null;
-      if (!statusLost && kind != null) found.push(lostRunFinding(entry.line, kind, script.key));
+      if (!statusLost && kind != null) {
+        const base = bases.includes("maybe") ? "maybe" : "runs";
+        found.push(lostRunFinding(entry.line, kind, script.key, base));
+      }
       const reading = removedCoverage.get(script.key);
       if (reading !== undefined) {
         const head = scriptCoverage(script.value);

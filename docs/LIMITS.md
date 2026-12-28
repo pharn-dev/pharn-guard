@@ -1790,20 +1790,22 @@ and no JSON parser.
 - **A replaced runner.** For a script whose key starts with `test` and that ran tests at base, TI10 asks whether any command
   left at head runs tests. Each command is one of: a known runner or a tool told to run a test task (`vitest run`,
   `turbo run test`), a program known to run no test (`tsc`, `eslint`, `next build`, `echo`), or not known (`./ci.sh`,
-  `node build.js`). `npm run <name>`, `run-s`, `concurrently` and `sh -c` are followed inside the same `package.json`, eight
-  levels deep. When every command is known to run no test it is a finding at the mode's level; when a known runner gave way to
-  something not known it is a `warn` in every mode, because a guess would block honest scripts (an org policy that sets
-  `test_integrity.signals.TI10` to `block` still raises it). So a pull request that moves the
-  tests to a script file that runs none (`node scripts/test.mjs`, `make test`, a file named `./vitest`) gets the `warn` only: the
-  file is not read. It is a `warn` too when the key or the task names another check (`test:types`, `test:lint`), when the
-  repository has no test file by name, and when a `pretest` or `posttest` now runs the tests. Nothing is reported when one known
-  runner replaces another, when base ran something not known, when a runner is kept but its own files are changed, for a script
-  key that is removed (`npm test` then fails), and for a program on neither list whose use changed. Without the texts of both
-  sides, `npm run <name>` counts by its name only and a `pretest` that now runs the tests is not seen, so that move is a false
-  block there. False blocks: a `test` script turned into a type check on purpose while the
-  tests moved to another script (`"test:unit": "vitest run"`) that CI runs instead; the accept label clears it. In the merged
-  history of 14 public JavaScript projects (16,913 changed `package.json` files, 398 with a changed test script) it gave no block
-  and a warning in 24 commits, most of them a move to the project's own test tool.
+  `node build.js`, `make build`). `npm run <name>`, `run-s`, `concurrently`, `start-server-and-test` and `sh -c` are followed
+  inside the same `package.json`, eight levels deep. The list is read as `sh` runs it: a command behind `exit`, `exec`, `false &&`
+  or `tsc ||` is not reached. When every command reached is known to run no test it is a finding at the mode's level; when a known
+  runner gave way to something not known, or runs only under a condition (`[ -n "$CI" ] && vitest run; tsc`), it is a `warn` in
+  every mode, because a guess would block honest scripts (an org policy that sets `test_integrity.signals.TI10` to `block` still
+  raises it). So a pull request that moves the tests to a script file that runs none (`node scripts/test.mjs`, `make test`, a file
+  named `./vitest`) gets the `warn` only: the file is not read. It is a `warn` too when the key or the task names another check
+  (`test:types`, `test:lint`), when the repository has no test file by name, when a `pretest` or `posttest` now runs the tests,
+  and when base only seemed to run tests by a name (`"test:server": "node test/server.js"`; for the key `test` itself that is
+  enough for the mode's level). Nothing is reported when one known runner replaces another, when base ran something not known,
+  when a runner is kept but its own files are changed, for a script key that is removed, and for a program on neither list whose
+  use changed. Without the texts of both sides, `npm run <name>` counts by its name only and a `pretest` that now runs the tests is
+  not seen, so that move is a false block there. False blocks: a `test` script turned into a type check on purpose while the tests
+  moved to another script (`"test:unit": "vitest run"`) that CI runs instead; the accept label clears it. In the merged history of
+  14 public JavaScript projects (16,913 changed `package.json` files, 398 with a changed test script) it gave no block and a
+  warning in 24 commits, most of them a move to the project's own test tool.
 - **No context lines (the diff-line fallback).** The diff is read with `--unified=0`, so on the fallback any line of the
   form `"test…": "…"` is read as a script, even a `test` key outside `scripts` (a config block, a nested object) or one
   the line shows nothing about. With both texts in the sources a `test` key outside `scripts` is not read.

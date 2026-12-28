@@ -1,0 +1,6 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "exec tsc --noEmit; vitest run"
+  }
+}

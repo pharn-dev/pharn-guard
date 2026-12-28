@@ -1,0 +1,6 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "start-server-and-test 'vite preview' 4173 'playwright test'"
+  }
+}

@@ -1,0 +1,7 @@
+diff --git a/package.json b/package.json
+index 1111111..2222222 100644
+--- a/package.json
++++ b/package.json
+@@ -4 +4 @@
+-    "test": "playwright test"
++    "test": "start-server-and-test 'vite preview' 4173 'playwright test'"
