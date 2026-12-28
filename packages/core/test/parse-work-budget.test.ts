@@ -4,8 +4,8 @@ import { indexTestFile } from "../src/testIndex/indexTestFile.js";
 import { ParserWorkExceeded, parseTestFile } from "../src/testIndex/parse.js";
 import { checkTree, modifiedFile, signalsOf } from "./tree-fixtures.js";
 
-// TypeScript's parser reads some nestings again at every level, so a few hundred bytes would keep it busy for minutes. A
-// parse is stopped once it has made more syntax nodes than its text accounts for.
+// TypeScript's parser reads some nestings again at every level and looks ahead over long runs, so a few hundred bytes, or
+// one long run, would keep it busy for minutes. A parse is stopped once it has read far more than its text accounts for.
 
 /** Enough levels to pass the budget many times over, and few enough that a parse with no budget ends within seconds. */
 const asyncCalls = (levels: number) => `x = ${"async(a=".repeat(levels)}1${")".repeat(levels)};`;
@@ -14,15 +14,19 @@ const HOSTILE: ReadonlyArray<[label: string, text: string]> = [
   ["async calls with type parameters", `x = ${"async<T>(a=".repeat(16)}1${")".repeat(16)};`],
   ["comparisons with object keys", `x = ${"a<{[".repeat(11)}1;`],
   ["comparisons with parameters", `x = ${"(a=a<".repeat(11)}1;`],
+  ["a run of modifiers", "export\n".repeat(5_000)],
+  [
+    "a long comment read again at every level",
+    `x = ${"async(a=".repeat(8)}/*${"c".repeat(20_000)}*/1${")".repeat(8)};`,
+  ],
 ];
 
-describe("a text the parser would read again at every level", () => {
+describe("a text the parser would read over and over", () => {
   it.each(HOSTILE)("is refused as too-large: %s", (_label, text) => {
-    expect(text.length).toBeLessThan(400);
     const parsed = parseTestFile("ts", text);
     expect(!parsed.ok && parsed.threw).toBeInstanceOf(ParserWorkExceeded);
     expect(indexTestFile("test/a.test.ts", text)).toEqual({ parsed: false, reason: "too-large" });
-    expect(readJs("vitest.config.ts", `${text}\nexport default {};\n`)).toEqual({ ok: false, reason: "too-large" });
+    expect(readJs("vitest.config.ts", `export default {};\n${text}\n`)).toEqual({ ok: false, reason: "too-large" });
   });
 
   it("fails the check in a modified test file and in a changed config", () => {
@@ -51,6 +55,7 @@ describe("a text that only looks like one", () => {
     ["nested generic calls", nest("f<A, B<C>>(", "1", ")", 40)],
     ["the densest text", "a+".repeat(200_000).concat("a")],
     ["the densest statements", "a;".repeat(200_000)],
+    ["calls of a function named async", nest("async(function () {", "g(1, 2, 3);\n".repeat(1_000), "});", 4)],
   ])("is read: %s", (_label, text) => {
     expect(parseTestFile("ts", text)).toMatchObject({ ok: true, syntaxErrors: 0 });
   });

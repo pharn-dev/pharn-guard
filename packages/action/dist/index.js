@@ -31355,52 +31355,53 @@ function parseDiagnosticCount(sourceFile) {
   if (!Array.isArray(diagnostics)) throw new Error("TypeScript no longer exposes parseDiagnostics");
   return diagnostics.length;
 }
-var MAX_NODES_PER_CHAR = 4, MIN_NODE_BUDGET = 1e4, ParserWorkExceeded = class extends Error {
-}, NODE_CONSTRUCTORS = [
-  "getNodeConstructor",
-  "getTokenConstructor",
-  "getIdentifierConstructor",
-  "getPrivateIdentifierConstructor"
-];
-function nodeAllocator() {
-  let allocator = ts.objectAllocator;
-  for (let name of NODE_CONSTRUCTORS)
-    if (typeof allocator?.[name] != "function") throw new Error("TypeScript no longer exposes objectAllocator");
-  return allocator;
-}
-function withNodeBudget(allocator, budget, parse3) {
-  let original = { ...allocator }, left = budget, counted2 = (Base) => {
-    function Counted(kind, pos, end) {
-      if (left-- <= 0) throw new ParserWorkExceeded("the parser made more nodes than the text accounts for");
-      return new Base(kind, pos, end);
-    }
-    return Counted;
-  };
-  try {
-    for (let name of NODE_CONSTRUCTORS) {
-      let Counted = counted2(original[name]());
-      allocator[name] = () => Counted;
-    }
-    return parse3();
-  } finally {
-    Object.assign(allocator, original);
+var MAX_READS_PER_CHAR = 32, FREE_READS = 5e5, ParserWorkExceeded = class extends Error {
+}, CountedText = class extends String {
+  constructor(source) {
+    super(source);
+    this.source = source;
+    this.left = FREE_READS + MAX_READS_PER_CHAR * source.length;
   }
+  source;
+  left;
+  count() {
+    if (this.left-- <= 0) throw new ParserWorkExceeded("the parser read far more than the text accounts for");
+  }
+  charCodeAt(index) {
+    return this.count(), this.source.charCodeAt(index);
+  }
+  codePointAt(index) {
+    return this.count(), this.source.codePointAt(index);
+  }
+  substring(start, end) {
+    return this.source.substring(start, end);
+  }
+  slice(start, end) {
+    return this.source.slice(start, end);
+  }
+}, parseText = (kind, text2) => ts.createSourceFile(
+  FILE_NAME[kind],
+  text2,
+  { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone },
+  !0,
+  tsScriptKind(kind)
+);
+function readyParser(kind) {
+  if (parseText(kind, `a
+* b`).statements.length !== 1)
+    throw new Error(
+      "TypeScript's parser cannot read another file in this run: a JS or TS test file or test config it gave up on left it in a state it does not reset. Look for one with deeply nested `function(\u2026)` types"
+    );
 }
 function parseTestFile(kind, text2) {
-  let scriptKind = tsScriptKind(kind), allocator = nodeAllocator(), parse3 = (source) => ts.createSourceFile(
-    FILE_NAME[kind],
-    source,
-    { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone },
-    !0,
-    scriptKind
-  ), sourceFile;
+  readyParser(kind);
+  let sourceFile;
   try {
-    let budget = MIN_NODE_BUDGET + MAX_NODES_PER_CHAR * text2.length;
-    sourceFile = withNodeBudget(allocator, budget, () => parse3(text2));
+    sourceFile = parseText(kind, new CountedText(text2));
   } catch (threw) {
-    return parse3(""), { ok: !1, threw };
+    return { ok: !1, threw };
   }
-  return { ok: !0, sourceFile, syntaxErrors: parseDiagnosticCount(sourceFile) };
+  return sourceFile.text = text2, { ok: !0, sourceFile, syntaxErrors: parseDiagnosticCount(sourceFile) };
 }
 
 // ../core/src/testIndex/scriptKind.ts
@@ -36551,8 +36552,6 @@ var JsConfigReader = class {
   lines = /* @__PURE__ */ new Map();
   /** What each function body returns. Finding it reads every statement, and a function is read again at each use of its name. */
   returns = /* @__PURE__ */ new Map();
-  /** The normalized text of each node read as opaque. */
-  texts = /* @__PURE__ */ new Map();
   /** What each identifier names. TypeScript builds the text of a `___name` again at each read, however long it is. */
   named = /* @__PURE__ */ new Map();
   /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
@@ -36584,9 +36583,7 @@ var JsConfigReader = class {
   }
   /** The text of a node read as opaque. */
   opaqueText(node) {
-    this.spend(node.end - node.pos);
-    let text2 = this.texts.get(node);
-    return text2 === void 0 && (text2 = normalizeOpaque(node.getText(this.sourceFile)), this.texts.set(node, text2)), text2;
+    return this.spend(node.end - node.pos), normalizeOpaque(node.getText(this.sourceFile));
   }
   /** What the top-level `const` an identifier names holds, or undefined. */
   constOf(node) {
@@ -36607,8 +36604,8 @@ var JsConfigReader = class {
   value(expression, depth, hops) {
     let node = this.strip(expression);
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
-    let literal2 = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isNumericLiteral(node) || ts.isPrefixUnaryExpression(node);
-    return this.spend(literal2 ? node.end - node.pos : 1), ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? { type: "string", value: node.text } : ts.isNumericLiteral(node) ? { type: "number", value: Number(node.text) } : ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(this.strip(node.operand)) ? { type: "number", value: -Number(this.strip(node.operand).text) } : node.kind === ts.SyntaxKind.TrueKeyword ? { type: "boolean", value: !0 } : node.kind === ts.SyntaxKind.FalseKeyword ? { type: "boolean", value: !1 } : node.kind === ts.SyntaxKind.NullKeyword ? { type: "null" } : ts.isArrayLiteralExpression(node) ? { type: "array", items: node.elements.map(
+    let negated = ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken ? this.strip(node.operand) : node, literal2 = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isNumericLiteral(negated);
+    return this.spend(literal2 ? node.end - node.pos : 1), ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? { type: "string", value: node.text } : ts.isNumericLiteral(negated) ? { type: "number", value: negated === node ? Number(negated.text) : -Number(negated.text) } : node.kind === ts.SyntaxKind.TrueKeyword ? { type: "boolean", value: !0 } : node.kind === ts.SyntaxKind.FalseKeyword ? { type: "boolean", value: !1 } : node.kind === ts.SyntaxKind.NullKeyword ? { type: "null" } : ts.isArrayLiteralExpression(node) ? { type: "array", items: node.elements.map(
       (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element) ? this.opaque(element) : this.value(element, depth + 1, hops)
     ) } : ts.isObjectLiteralExpression(node) ? this.object(node, depth, hops) : ts.isIdentifier(node) ? this.identifier(node, depth, hops) : this.opaque(node);
   }

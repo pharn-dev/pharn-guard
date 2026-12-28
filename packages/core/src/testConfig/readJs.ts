@@ -79,8 +79,6 @@ class JsConfigReader {
   private readonly lines = new Map<ts.Node, number>();
   /** What each function body returns. Finding it reads every statement, and a function is read again at each use of its name. */
   private readonly returns = new Map<ts.Block, ts.Node | null>();
-  /** The normalized text of each node read as opaque. */
-  private readonly texts = new Map<ts.Node, string>();
   /** What each identifier names. TypeScript builds the text of a `___name` again at each read, however long it is. */
   private readonly named = new Map<ts.Identifier, ts.Node | undefined>();
   /** What each `const` value and `mergeConfig` call reads as, by its depth and hops, with what reading it spent. */
@@ -147,12 +145,7 @@ class JsConfigReader {
   /** The text of a node read as opaque. */
   private opaqueText(node: ts.Node): string {
     this.spend(node.end - node.pos);
-    let text = this.texts.get(node);
-    if (text === undefined) {
-      text = normalizeOpaque(node.getText(this.sourceFile));
-      this.texts.set(node, text);
-    }
-    return text;
+    return normalizeOpaque(node.getText(this.sourceFile));
   }
 
   /** What the top-level `const` an identifier names holds, or undefined. */
@@ -184,21 +177,16 @@ class JsConfigReader {
   private value(expression: ts.Node, depth: number, hops: number): ConfigValue {
     const node = this.strip(expression);
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
+    const negated =
+      ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken ? this.strip(node.operand) : node;
+    // A literal counts its length; an opaque value counts its own when its text is made.
     const literal =
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isNumericLiteral(node) ||
-      ts.isPrefixUnaryExpression(node);
+      ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isNumericLiteral(negated);
     this.spend(literal ? node.end - node.pos : 1);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
       return { type: "string", value: node.text };
-    if (ts.isNumericLiteral(node)) return { type: "number", value: Number(node.text) };
-    if (
-      ts.isPrefixUnaryExpression(node) &&
-      node.operator === ts.SyntaxKind.MinusToken &&
-      ts.isNumericLiteral(this.strip(node.operand))
-    ) {
-      return { type: "number", value: -Number((this.strip(node.operand) as ts.NumericLiteral).text) };
+    if (ts.isNumericLiteral(negated)) {
+      return { type: "number", value: negated === node ? Number(negated.text) : -Number(negated.text) };
     }
     if (node.kind === ts.SyntaxKind.TrueKeyword) return { type: "boolean", value: true };
     if (node.kind === ts.SyntaxKind.FalseKeyword) return { type: "boolean", value: false };

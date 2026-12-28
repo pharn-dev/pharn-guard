@@ -216,6 +216,26 @@ describe("a JS config with long names and texts", () => {
     expect(signalsOf(report, "TI09")).toEqual([expect.stringMatching(/^block vitest\.config\.ts:\S+ \(config\)/)]);
   });
 
+  it.each([
+    ["the parentheses around a value", `${"(".repeat(60)}1${")".repeat(60)}`],
+    ["the digits of a number", `1${"0".repeat(60)}`],
+    ["the digits of a negative number", `-1${"0".repeat(60)}`],
+  ])("counts %s at each use", (_label, value) => {
+    const config = (uses: number) =>
+      `const a = ${value};\nconst b = [${times(200, "a")}];\nexport default { test: { exclude: [${times(uses, "b")}] } };\n`;
+    expect(readJs("vitest.config.ts", config(100)).ok).toBe(true);
+    expect(readJs("vitest.config.ts", config(200))).toEqual({ ok: false, reason: "too-large" });
+  });
+
+  it("counts the text of an opaque value once, a negated one too", () => {
+    // Together the calls are most of the bound, so counting any of them twice would pass it.
+    const call = `f("${"a".repeat(400_000)}")`;
+    for (const value of [call, `!${call}`, `-${call}`]) {
+      const text = `const o = ${value};\nexport default { test: { exclude: [${times(4, "o")}] } };\n`;
+      expect(readJs("vitest.config.ts", text).ok, value.slice(0, 5)).toBe(true);
+    }
+  });
+
   it("writes a long threshold key once, not for each finding below it", async () => {
     const head = (keys: number, length: number): ConfigValue => {
       const on = object([["autoUpdate", { type: "boolean", value: true }]]);
