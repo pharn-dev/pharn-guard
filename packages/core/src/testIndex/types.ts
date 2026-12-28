@@ -1,4 +1,7 @@
-/** The longest test file text (in UTF-16 code units) the test index parses; longer text is refused as `too-large`. */
+/**
+ * The longest test file text (in UTF-16 code units) the test index parses; longer text is refused as `too-large`, and so is
+ * a text the parser needs far more work for than its length accounts for (`ParserWorkExceeded`).
+ */
 export const MAX_TEST_INDEX_CHARS = 524_288;
 /** The most syntax errors the test index tolerates; more are refused as `syntax-error-heavy`. */
 export const MAX_TEST_INDEX_SYNTAX_ERRORS = 10;

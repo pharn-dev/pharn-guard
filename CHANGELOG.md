@@ -122,6 +122,17 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   `--collect-only`, and `--sw-reset`, which turns on `--sw`.
 - A small vitest, jest or playwright config whose `const` names stand for billions of values, or a very long pytest `addopts`, no
   longer runs the check out of memory. Such a JS or TS config is refused as `too-large`, which TI09 reports at the mode's level.
+- A vitest, jest or playwright config that uses one long function many times no longer slows the check down: 20 KB of it took
+  about 19 seconds, and a larger file could hang the job. The function's `return` is now looked for once.
+- A JavaScript or TypeScript test file or test config of a few hundred bytes, such as `async(a=async(a=…`, no longer keeps
+  TypeScript's parser busy for minutes, and neither does a long run such as `export export …`. A file the parser would read over
+  and over is now refused as `too-large`, which fails the check in mode `block` for a modified test file or a changed config.
+- A test file or config that TypeScript's parser gives up on no longer makes the reading of the next file wrong, which could hide a
+  finding there, a TI09 block included. In one case the parser cannot be used again, after a deeply nested `function(…)` type: the
+  run then fails with an error when another such file is still to be read (`docs/LIMITS.md`).
+- Five more crafted vitest, jest or playwright configs no longer end the run with an error or take from 4 seconds to over 20: a long
+  shorthand property name, a long key under `coverage.thresholds`, a long name that starts with `___`, a long run of `{` in a list
+  entry, and a long function call.
 - A new config, or one that had no test settings before, no longer hides the settings it adds by being nested too deep to read:
   TI09 reported only a warning. A JS or TS config is now refused past 200 levels, not at a depth that differed from run to run.
 - The check that no directory of a `--swap-report`, `swap-report` or `--task-contract` path is a symbolic link no longer skips

@@ -232,7 +232,9 @@ function toMilliseconds(value: ConfigValue): number | null {
 function thresholdFindings(ctx: Context, key: KeyRule, jest: boolean): RuleFinding[] {
   const out: RuleFinding[] = [];
   const root = key.path;
-  const named = (path: readonly string[]) => keyText([...ctx.family.prefix, ...path]);
+  // One map for every key written here: a config can give tens of thousands of findings below one long key.
+  const segments = new Map<string, string>();
+  const named = (path: readonly string[]) => keyText([...ctx.family.prefix, ...path], segments);
   const rootText = named(root);
   const baseSub = ctx.base === null ? "unset" : lookup(ctx.base, root);
   const headSub = lookup(ctx.head, root);

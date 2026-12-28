@@ -2,7 +2,7 @@ import { byCodeUnit } from "../text.js";
 import { readConstAliases } from "./constAliases.js";
 import type { FocusMove, TestFocus } from "./focus.js";
 import { fnv1a32Hex } from "./hash.js";
-import { parseTestFile } from "./parse.js";
+import { ParserWorkExceeded, parseTestFile } from "./parse.js";
 import type { RunnerBinding } from "./runnerBindings.js";
 import type { RunnerNames } from "./runnerNames.js";
 import { scriptKindOf } from "./scriptKind.js";
@@ -27,6 +27,12 @@ function refuse(reason: TestIndexRefusalReason): TestIndexResult {
 /** The parser ran out of stack: a deeply nested file, not a bug. */
 function isStackOverflow(error: unknown): boolean {
   return error instanceof RangeError && /call stack/i.test(error.message);
+}
+
+/** Why a file the parser threw on is refused. */
+function refusalOf(threw: unknown): TestIndexRefusalReason {
+  if (threw instanceof ParserWorkExceeded) return "too-large";
+  return isStackOverflow(threw) ? "too-deep" : "parser-threw";
 }
 
 /** Turns the walk's drafts into blocks, normalizing the whole file once for the bodies. */
@@ -101,7 +107,7 @@ export function indexTestFileWithImports(
   if (typeof path !== "string" || typeof text !== "string") return { result: refuse("parser-threw"), imports: [] };
   if (text.length > MAX_TEST_INDEX_CHARS) return { result: refuse("too-large"), imports: [] };
   const parsed = parseTestFile(scriptKindOf(path), text);
-  if (!parsed.ok) return { result: refuse(isStackOverflow(parsed.threw) ? "too-deep" : "parser-threw"), imports: [] };
+  if (!parsed.ok) return { result: refuse(refusalOf(parsed.threw)), imports: [] };
   const { sourceFile, syntaxErrors } = parsed;
   if (syntaxErrors > MAX_TEST_INDEX_SYNTAX_ERRORS) return { result: refuse("syntax-error-heavy"), imports: [] };
   const aliases = readConstAliases(sourceFile);

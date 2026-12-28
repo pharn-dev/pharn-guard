@@ -1657,7 +1657,8 @@ the text and never runs or imports it.
   config nested deeper than 200 (a long `+` or chain of calls is one level, while its syntax tree
   is at most 1000 deep), is
   not read (`too-large`, `too-deep`) and is named in `TEST_INTEGRITY_INDEX_UNAVAILABLE`. So is a JS or TS config that reads as
-  more than 2097152 characters once its `const` names are followed, each counted as often as it is used (`too-large`). When such a head (or any
+  more than 2097152 characters once its `const` names are followed, each counted as often as it is used, or that the
+  parser would read over and over (`too-large`). When such a head (or any
   head that cannot be read or was dropped) follows a base whose settings were read, it also gives one `(config)`
   finding at the mode's level, so padding the config past a cap does not dodge TI09. A head refused as `too-large` or
   `too-deep` gives it too when the config is new or had no test settings at base. Any other refusal there (a syntax error, a
@@ -4398,7 +4399,9 @@ that added it. What those numbers cannot tell:
   how it fails.
 - **A bug in Pharn Guard's own code fails the run.** Only the call to a third-party function that can fail on the
   input (TypeScript's `createSourceFile`, `JSON.parse`) is wrapped in a `try`; a file the parser throws on is refused
-  as before (`too-deep`, `parser-threw`, `syntax-error`, `invalid-json`). An exception from Pharn Guard's own test-file
+  as before (`too-deep`, `too-large`, `parser-threw`, `syntax-error`, `invalid-json`). One such throw ends the run too: inside a
+  deeply nested `function(…)` type it leaves TypeScript's parser unable to read a later file correctly, so when another JS or
+  TS test file or test config is still to be read, the run fails with an error that says so. An exception from Pharn Guard's own test-file
   walk, test-config readers, Python output mapping or policy validator is not caught: it escapes `check()` (or the
   step that runs before it), so the Action step fails and the CLI exits 2, and that run's report, comment and upload
   are lost. That is the accepted trade: a failed run, not a gate that passes or an index reported unavailable because
