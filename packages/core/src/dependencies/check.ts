@@ -49,7 +49,7 @@ import {
 import { asShown, isCatalogSpec, samePackage, shownChanges, shownFor } from "./pnpmCatalogs.js";
 import { parsePnpmLock } from "./pnpmLock.js";
 import { parsePythonLock } from "./pythonLock.js";
-import { BUILD_REQUIRES_SECTION, indexIdentity, parsePyproject, parseRequirements } from "./pythonManifest.js";
+import { indexIdentity, parsePyproject, parseRequirements, UNLOCKED_PYTHON_SECTIONS } from "./pythonManifest.js";
 import { requirementGraph } from "./requirementIncludes.js";
 import type { ResolvedDependencySettings } from "./settings.js";
 import { catalogLookup, parseWorkspaceExtensions, parseYarnCatalogs } from "./settingsFiles.js";
@@ -715,7 +715,10 @@ function analyze(
     // lockfiles are still read for the names the lookups leave out (CORE-1248), so a peer dependency the workspace root
     // lockfile resolves from a private host is not looked up; such a read names no unreadable lockfile in `unread`.
     const installed = (deps: ManifestDependency[]) =>
-      deps.filter((dep) => !["peerDependencies", BUILD_REQUIRES_SECTION, PACKAGE_EXTENSIONS].includes(dep.section));
+      deps.filter(
+        ({ section }) =>
+          section !== "peerDependencies" && section !== PACKAGE_EXTENSIONS && !UNLOCKED_PYTHON_SECTIONS.has(section),
+      );
     const declared = installed([...changes.added, ...changes.changed]);
     const judged = declared.length > 0 || installed(changes.removed).length > 0;
     // The lockfile to compare with is the one the settings name, which is not read.
@@ -870,7 +873,7 @@ function analyze(
       (dep) =>
         dep.named &&
         dep.kind === "registry" &&
-        dep.section !== BUILD_REQUIRES_SECTION &&
+        !UNLOCKED_PYTHON_SECTIONS.has(dep.section) &&
         moved.delete(normalizePypiName(dep.name)),
     );
   }
@@ -1036,7 +1039,7 @@ function analyze(
     const { ecosystem, dep } = added;
     const asked = newLookupNames(added);
     // An alias and a URL ask a registry by name, and no lockfile records a build requirement.
-    if (asked.length !== 1 || asked[0]?.from !== "own" || dep.section === BUILD_REQUIRES_SECTION) return false;
+    if (asked.length !== 1 || asked[0]?.from !== "own" || UNLOCKED_PYTHON_SECTIONS.has(dep.section)) return false;
     const name = asked[0].name;
     const targets = new Set<string>();
     for (const { head, base } of locks) {

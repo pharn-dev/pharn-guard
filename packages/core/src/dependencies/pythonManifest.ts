@@ -883,10 +883,16 @@ export function setuptoolsIncludes(text: string): RequirementInclude[] | null {
 /** What tells two includes of a requirements file apart: the path as written, and which kind it is. */
 export const includeIdentity = (include: RequirementInclude) => `${include.include}:${include.file}`;
 
-/** The requirement strings of a TOML array, each with its line. */
+/**
+ * The requirement strings of a TOML array, each with its line; an item may be a table with the string under
+ * `requirement`, as uv's `extra-build-dependencies` allows.
+ */
 function requirementStrings(value: TomlValue | undefined): Array<{ text: string; line: number }> {
   if (value === undefined || value.type !== "array") return [];
-  return value.items.flatMap((item) => (item.type === "string" ? [{ text: item.value, line: item.line }] : []));
+  return value.items.flatMap((item) => {
+    const text = item.type === "table" ? item.entries.get("requirement") : item;
+    return text?.type === "string" ? [{ text: text.value, line: text.line }] : [];
+  });
 }
 
 /**
@@ -958,8 +964,39 @@ function tableAt(root: TomlTableValue, path: readonly string[]): TomlTableValue 
   return value?.type === "table" ? value : null;
 }
 
-/** The section of the build requirements: installed and run at build time, recorded by no lockfile (so D04 skips it). */
-export const BUILD_REQUIRES_SECTION = "build-system.requires";
+const UV_OVERRIDES = "tool.uv.override-dependencies";
+const UV_CONSTRAINTS = "tool.uv.constraint-dependencies";
+const UV_BUILD_CONSTRAINTS = "tool.uv.build-constraint-dependencies";
+const UV_EXTRA_BUILD = "tool.uv.extra-build-dependencies";
+const UV_PIP_EXTRA_BUILD = "tool.uv.pip.extra-build-dependencies";
+const POETRY_BUILD_CONSTRAINTS = "tool.poetry.build-constraints";
+const POETRY_PLUGINS = "tool.poetry.requires-plugins";
+
+/**
+ * The sections whose entries no lockfile lists as a package of their own, so D04 never asks for them: what is installed
+ * and run at build time or into poetry itself, and uv's overrides and constraints, which may name a package the project
+ * does not have. D05 judges them like every other section.
+ */
+export const UNLOCKED_PYTHON_SECTIONS: ReadonlySet<string> = new Set([
+  "build-system.requires",
+  UV_OVERRIDES,
+  UV_CONSTRAINTS,
+  UV_BUILD_CONSTRAINTS,
+  UV_EXTRA_BUILD,
+  UV_PIP_EXTRA_BUILD,
+  POETRY_BUILD_CONSTRAINTS,
+  POETRY_PLUGINS,
+]);
+
+/** Whether an entry of `section` only limits or replaces a package another one asks for, and installs none by itself. */
+export function isPythonLimitSection(section: string): boolean {
+  return (
+    section === UV_OVERRIDES ||
+    section === UV_CONSTRAINTS ||
+    section === UV_BUILD_CONSTRAINTS ||
+    section === POETRY_BUILD_CONSTRAINTS
+  );
+}
 
 /**
  * The dependencies and package indexes of a pyproject.toml, read from the nested TOML document, so a table written as a
@@ -967,7 +1004,9 @@ export const BUILD_REQUIRES_SECTION = "build-system.requires";
  * `[tool.poetry.dependencies.name]` is the inline table it equals). Dependencies: `[build-system] requires`,
  * `[project] dependencies`, `[project.optional-dependencies]`, `[dependency-groups]`, poetry's
  * `[tool.poetry.dependencies]`, `[tool.poetry.dev-dependencies]` and `[tool.poetry.group.<name>.dependencies]` (not
- * `python`), and uv's `[tool.uv.sources]`, in file order. Indexes: the `url` of each `[[tool.poetry.source]]` and
+ * `python`), poetry's `[tool.poetry.requires-plugins]` and `[tool.poetry.build-constraints]`, uv's `[tool.uv.sources]`, and in `[tool.uv]` the
+ * `dev-dependencies`, `override-dependencies`, `constraint-dependencies`, `build-constraint-dependencies` and
+ * `extra-build-dependencies` (this one in `[tool.uv.pip]` too), in file order. Indexes: the `url` of each `[[tool.poetry.source]]` and
  * `[[tool.uv.index]]` (whatever their `priority`, `explicit` or `default`), and uv's `index-url`, `extra-index-url` and
  * `find-links` in `[tool.uv]` and `[tool.uv.pip]`. Null when the TOML cannot be read.
  */
@@ -992,7 +1031,7 @@ export function parsePyproject(text: string): ParsedManifest | null {
     }
   };
 
-  requirements(valueAt(root, ["build-system", "requires"]), BUILD_REQUIRES_SECTION);
+  requirements(valueAt(root, ["build-system", "requires"]), "build-system.requires");
   requirements(valueAt(root, ["project", "dependencies"]), "project.dependencies");
   for (const path of [["project", "optional-dependencies"], ["dependency-groups"]]) {
     for (const [group, value] of tableAt(root, path)?.entries ?? []) requirements(value, `${path.join(".")}.${group}`);
@@ -1002,7 +1041,24 @@ export function parsePyproject(text: string): ParsedManifest | null {
   for (const group of tableAt(root, ["tool", "poetry", "group"])?.entries.keys() ?? []) {
     dependencyTable(["tool", "poetry", "group", group, "dependencies"]);
   }
+  dependencyTable(["tool", "poetry", "requires-plugins"]);
   dependencyTable(["tool", "uv", "sources"]);
+  const uv = tableAt(root, ["tool", "uv"]);
+  requirements(uv?.entries.get("dev-dependencies"), "tool.uv.dev-dependencies");
+  requirements(uv?.entries.get("override-dependencies"), UV_OVERRIDES);
+  requirements(uv?.entries.get("constraint-dependencies"), UV_CONSTRAINTS);
+  requirements(uv?.entries.get("build-constraint-dependencies"), UV_BUILD_CONSTRAINTS);
+  for (const [path, section] of [
+    [["tool", "uv", "extra-build-dependencies"], UV_EXTRA_BUILD],
+    [["tool", "uv", "pip", "extra-build-dependencies"], UV_PIP_EXTRA_BUILD],
+  ] as const) {
+    for (const value of tableAt(root, path)?.entries.values() ?? []) requirements(value, section);
+  }
+  // One table of constraints per package whose build they limit.
+  for (const value of tableAt(root, ["tool", "poetry", "build-constraints"])?.entries.values() ?? []) {
+    if (value.type !== "table") continue;
+    for (const [name, limit] of value.entries) deps.push(...tableDependencies(name, limit, POETRY_BUILD_CONSTRAINTS));
+  }
 
   const indexes: IndexOption[] = [];
   const index = (value: TomlValue | undefined, table: string) => {

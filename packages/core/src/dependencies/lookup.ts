@@ -4,6 +4,7 @@ import { byCodeUnit } from "../text.js";
 import { isReportableNpmName, isReportablePypiName, isScopedNpmName, normalizePypiName } from "./names.js";
 import { isOverrideSection } from "./npmManifest.js";
 import { isRuntimeSpec } from "./pnpmTools.js";
+import { isPythonLimitSection } from "./pythonManifest.js";
 import {
   isVersionLike,
   isWorkspaceSpec,
@@ -112,7 +113,8 @@ export function lookupNames(
   locks: readonly GoverningLock[] = [],
 ): LookupName[] {
   const asked = specNames(ecosystem, dep, locks).flatMap((found) => {
-    if (found.from === "own" && (!dep.named || isOverrideSection(dep.section))) return [];
+    if (found.from === "own" && (!dep.named || isOverrideSection(dep.section) || isPythonLimitSection(dep.section)))
+      return [];
     if (ecosystem === "pypi") {
       return isReportablePypiName(found.name) ? [{ ...found, name: normalizePypiName(found.name) }] : [];
     }

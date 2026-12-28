@@ -110,15 +110,47 @@ async function spellings(path: string): Promise<string[]> {
   return out.map((p) => p.split(sep).join("/"));
 }
 
+/** The signals that end a run early: Ctrl-C, a cancelled CI job or `kill`, and a closed terminal. */
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/** A signal stopped the swap check: the base run is stopped and its tree removed, and there is no result. */
+export class SwapCheckStopped extends Error {
+  constructor(readonly signal: NodeJS.Signals) {
+    super(`stopped by ${signal}`);
+  }
+}
+
+/**
+ * Runs the swap check (`swapCheck`). While it runs, SIGINT, SIGTERM and SIGHUP do not end this process: they stop the
+ * base run, whose process group is its own and would outlive this process, and once the tree is removed and the head
+ * JUnit restored this rejects with `SwapCheckStopped`. A signal that comes during the cleanup does not cut it short.
+ */
+export async function runSwapCheck(deps: CliDeps, options: SwapCheckOptions): Promise<SwapCheck> {
+  const stop = new AbortController();
+  const onSignal = (signal: NodeJS.Signals) => stop.abort(new SwapCheckStopped(signal));
+  for (const signal of STOP_SIGNALS) process.on(signal, onSignal);
+  try {
+    const check = await swapCheck(deps, options, stop.signal);
+    stop.signal.throwIfAborted();
+    return check;
+  } catch (err) {
+    // A step that failed because the signal reached its git call too is the stop, not a failure of its own.
+    stop.signal.throwIfAborted();
+    throw err;
+  } finally {
+    for (const signal of STOP_SIGNALS) process.off(signal, onSignal);
+  }
+}
+
 /**
  * The swap check: plans it in core from the committed change and the head cases, and when a base run is needed makes the
  * base tree, writes the changed test and support files into it from HEAD's blobs, links the head's installed
  * dependencies, removes any file the `--junit` patterns match there, runs the command with the changed test files
  * appended (with the base tree's directories first on `PYTHONPATH` for pytest), reads the base JUnit and lets core
- * decide. The tree is removed, with git's record of it and no other worktree's, in a `finally`, whatever happened. Never
- * rejects: a step that fails is a `no-proof` reason.
+ * decide. The tree is removed, with git's record of it and no other worktree's, in a `finally`, whatever happened. A step
+ * on the base tree that fails is a `no-proof` reason. `stop` ends the base run early.
  */
-export async function runSwapCheck(deps: CliDeps, options: SwapCheckOptions): Promise<SwapCheck> {
+async function swapCheck(deps: CliDeps, options: SwapCheckOptions, stop: AbortSignal): Promise<SwapCheck> {
   const { repoRoot, prefix, mergeBase } = options;
   const headRoots = await spellings(repoRoot);
   const plan = planSwapCheck({
@@ -165,6 +197,7 @@ export async function runSwapCheck(deps: CliDeps, options: SwapCheckOptions): Pr
       const end = await runSwapCommand(baseCwd, program ?? "", [...args, ...run.args], {
         env,
         timeoutMs: options.timeoutMs,
+        stop,
       });
       ended = true;
       baseRun = end.timedOut ? { failure: "base-timeout" } : { cases: [] };

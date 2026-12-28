@@ -158,15 +158,40 @@ const LONG_TAKING_VALUE: ReadonlySet<string> = new Set([
 ]);
 /** The ini key whose `-o` override narrows the collected tests by name. */
 const NARROWING_OVERRIDE = "python_functions=";
-/** The long options that narrow the run without a value, as the canonical spelling each one is counted under. */
+/**
+ * The long options that narrow the run without a value, as the canonical spelling each one is counted under. From
+ * `--co` to `--version` they run no test at all: pytest lists or sets up what it finds, or prints something, and exits 0.
+ */
 const LONG_FLAGS: ReadonlyMap<string, string> = new Map([
   ["--co", "--co"],
   ["--collect-only", "--co"],
+  ["--collectonly", "--co"],
+  ["--setup-only", "--setup-only"],
+  ["--setuponly", "--setup-only"],
+  ["--setup-plan", "--setup-plan"],
+  ["--setupplan", "--setup-plan"],
+  ["--fixtures", "--fixtures"],
+  ["--funcargs", "--fixtures"],
+  ["--fixtures-per-test", "--fixtures-per-test"],
+  ["--markers", "--markers"],
+  ["--cache-show", "--cache-show"],
+  ["--help", "--help"],
+  ["--version", "--version"],
   ["--exitfirst", "-x"],
   ["--lf", "--lf"],
   ["--last-failed", "--lf"],
   ["--sw", "--sw"],
   ["--stepwise", "--sw"],
+  ["--sw-skip", "--sw"],
+  ["--stepwise-skip", "--sw"],
+  ["--sw-reset", "--sw"],
+  ["--stepwise-reset", "--sw"],
+]);
+/** The short flags that narrow the run without a value, as the spelling each one is counted under. */
+const SHORT_FLAGS: ReadonlyMap<string, string> = new Map([
+  ["x", "-x"],
+  ["h", "--help"],
+  ["V", "--version"],
 ]);
 
 /** Splits a command line like a shell: whitespace separates, quotes group, a backslash escapes outside single quotes. */
@@ -223,7 +248,7 @@ export interface AddoptsReading {
  * The narrowing options and the positional paths of a token list, in one walk.
  *
  * `pairs`: the deselection options `-k`, `-m`, `--deselect`, `--ignore`, `--ignore-glob`, `-p no:<x>` with `<x>` other
- * than `cacheprovider`, `--co`/`--collect-only`, `-x`/`--exitfirst`, `--maxfail`, `--lf`/`--last-failed` and
+ * than `cacheprovider`, `--co`/`--collect-only` and the other options that run no test (`LONG_FLAGS`), `-x`/`--exitfirst`, `--maxfail`, `--lf`/`--last-failed` and
  * `--sw`/`--stepwise` (kind `deselect`), and `-o python_functions=<patterns>` (kind `narrow`; spaced `-o x`, joined
  * `-ox`, inside a short cluster, `--override-ini x` and `--override-ini=x`). Joined (`-knot`), spaced (`-k x`) and `=`
  * (`--maxfail=1`) forms are read; a short cluster such as `-xvs` is read flag by flag until a flag that takes a value.
@@ -251,7 +276,7 @@ export function readAddopts(tokens: readonly string[]): AddoptsReading {
       } else {
         const flag = LONG_FLAGS.get(name);
         if (flag !== undefined) pairs.push({ flag, value: null, kind: "deselect" });
-        else if (equals === -1 && LONG_TAKING_VALUE.has(name) && !(tokens[i + 1] ?? "-").startsWith("-")) i++;
+        if (equals === -1 && LONG_TAKING_VALUE.has(name) && !(tokens[i + 1] ?? "-").startsWith("-")) i++;
       }
     } else if (token.length > 1 && token.startsWith("-")) {
       const cluster = token.slice(1);
@@ -267,7 +292,8 @@ export function readAddopts(tokens: readonly string[]): AddoptsReading {
             pairs.push({ flag: "-o", value, kind: "narrow" });
           break;
         }
-        if (letter === "x") pairs.push({ flag: "-x", value: null, kind: "deselect" });
+        const flag = SHORT_FLAGS.get(letter);
+        if (flag !== undefined) pairs.push({ flag, value: null, kind: "deselect" });
       }
     } else if (token !== "-") {
       paths.push(token);

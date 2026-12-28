@@ -90,8 +90,38 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   that keeps its name. So a rename that only edits an expected literal is now TI07's: it can fail a run that TI02 did not fail, under an
   org policy that sets TI02 to `warn` or `off`, and it gives no finding under one that sets TI07 to `off`. Seen on a pull request outside this repository, which `test-integrity: block` failed. Python is
   unchanged. `docs/LIMITS.md` says what still blocks and what passes.
+- A path that git writes in quotes and that holds an emoji or another character outside the Basic Multilingual Plane no longer
+  stops the run with `URIError: URI malformed`. It needs `core.quotePath=false` and a quote, a backslash or a control character
+  in the same path.
+- Ctrl-C, SIGTERM or SIGHUP during the base run of `pharn-guard test --swap-check` now ends that run, removes its temporary
+  worktree and git's record of it, and exits 128 + the signal's number with no swap report. The base run went on before, and the
+  worktree stayed (`docs/cli.md`).
+- The Python test index gets its script on stdin, not on the command line, where its 60 KB were past the 32,767 characters Windows
+  allows. Python test files could not be indexed there, which is an error in mode `block`. Windows is still not tested
+  (`docs/LIMITS.md`).
 
 ### Security
+
+- A pull request can no longer turn the `DEPENDENCY_CHECK_INCOMPLETE` error into a warning with lockfiles near the 32 MiB cap on
+  both sides. git's output for the two sides went past a 64 MiB buffer, every manifest and lockfile then counted as `unavailable`,
+  and a change that D04 or D05 blocks could pass. The buffer now follows from the caps (`docs/THREAT-MODEL.md` row C9).
+- D05 now reads the dependency tables of `[tool.uv]` (`dev-dependencies`, `override-dependencies`, `constraint-dependencies`,
+  `build-constraint-dependencies`, `extra-build-dependencies`), the last one also in `[tool.uv.pip]`,
+  `[tool.poetry.requires-plugins]` and `[tool.poetry.build-constraints]`. A git or URL dependency there gave
+  nothing, where the same line under `[dependency-groups]` blocks. `dev-dependencies` is also compared with `uv.lock` (D04). A pull
+  request that changes one of these tables can now fail (`docs/LIMITS.md`, What dependency safety does not read).
+- TI03 now reports `__test__ = False` at module level, which switches off a whole Python test file, and an `__init__` or `__new__` added
+  to a test class with no base, which pytest then does not collect. Both passed before; the same `__test__` line in a class blocked.
+  Other spellings count too: `__test__ = []`, a tuple, `:=`, `__init__ = …`, an `if` or `try` around the line, or a base class of the
+  same file. One whose value cannot be read, or where the tests may still run in another class, is a warning.
+- TI09 now reports pytest `addopts` options that run no test, such as `--setup-plan`, `--fixtures` and `--version`, as it does
+  `--collect-only`, and `--sw-reset`, which turns on `--sw`.
+- A small vitest, jest or playwright config whose `const` names stand for billions of values, or a very long pytest `addopts`, no
+  longer runs the check out of memory. Such a JS or TS config is refused as `too-large`, which TI09 reports at the mode's level.
+- A new config, or one that had no test settings before, no longer hides the settings it adds by being nested too deep to read:
+  TI09 reported only a warning. A JS or TS config is now refused past 200 levels, not at a depth that differed from run to run.
+- The check that no directory of a `--swap-report`, `swap-report` or `--task-contract` path is a symbolic link no longer skips
+  a path whose first directory has a name that starts with two dots, such as `..reports/`.
 
 ## [0.18.0] - 2026-12-23
 

@@ -1,0 +1,16 @@
+from user import full_name
+
+
+class BaseTests:
+    __test__ = False
+
+    def __init_subclass__(cls, **kwargs):
+        cls.__test__ = True
+
+
+class TestUser(BaseTests):
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

@@ -1,6 +1,11 @@
 import { execFile, spawn } from "node:child_process";
 import { open, readdir, readFile as readFileText } from "node:fs/promises";
-import type { DirEntry } from "@pharn-guard/core";
+import {
+  DEPENDENCY_BESIDE_LIMITS,
+  DEPENDENCY_SOURCE_LIMITS,
+  type DirEntry,
+  REQUIREMENT_FILE_LIMITS,
+} from "@pharn-guard/core";
 
 /** A git call is killed after this long, so a hung git cannot hang the CLI or stall the job until its own timeout. */
 export const GIT_TIMEOUT_MS = 120_000;
@@ -228,8 +233,16 @@ export function runGit(cwd: string, gitArgs: string[], timeoutMs: number = GIT_T
   });
 }
 
-/** The most git's stdout may hold in `runGitBatch`: two sides of 16 MiB of text, their headers, and room to spare. */
-const GIT_BATCH_MAX_BUFFER = 64 * 1024 * 1024;
+/**
+ * The most git's stdout may hold in `runGitBatch`: the largest read plan one `cat-file --batch` call serves, which is
+ * two sides of the dependency sources (or of the files requirements files include) and the files read beside them, with
+ * 16 MiB for the header lines. It follows from the plans' caps, so a change within them can never overflow it: an
+ * overflow loses every file of the call, and the dependency check then only warns.
+ */
+const GIT_BATCH_MAX_BUFFER =
+  2 * Math.max(DEPENDENCY_SOURCE_LIMITS.totalBytes, REQUIREMENT_FILE_LIMITS.totalBytes) +
+  DEPENDENCY_BESIDE_LIMITS.totalBytes +
+  16 * 1024 * 1024;
 
 /**
  * Runs git with `input` written to its stdin and resolves its whole stdout as bytes (for `cat-file --batch`, whose

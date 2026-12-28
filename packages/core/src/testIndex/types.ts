@@ -121,6 +121,15 @@ export interface TestBlock {
    */
   removedAt?: number;
   /**
+   * Python: what the module or the class does to the collection of this def or class beyond `removedAt` (a `__test__` in
+   * another spelling, at module level or from a base class, an `__init__` in a class): `"off"`, or `"maybe"` when the line
+   * may not take effect or the tests may run elsewhere. No modifier goes with it, so only TI03 reads it as a skip, and it
+   * can add a finding but never hide one.
+   */
+  uncollected?: "off" | "maybe";
+  /** Python: the line that sets `uncollected`. Present with it only. */
+  uncollectedAt?: number;
+  /**
    * JS/TS test blocks only: the line of an unconditional skip call at the top of the callback body (`ctx.skip()` on the
    * first parameter, or `this.skip()` in a `function` callback). Present only when it holds; the Python index never
    * sets it.

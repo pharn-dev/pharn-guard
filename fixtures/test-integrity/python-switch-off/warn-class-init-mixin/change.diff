@@ -1,0 +1,8 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index f3c98e1..31f7816 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -6,0 +7,3 @@ class TestMixin:
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++

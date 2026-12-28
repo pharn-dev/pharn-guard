@@ -1,0 +1,9 @@
+[project]
+name = "app"
+version = "1.0.0"
+dependencies = ["requests>=2"]
+
+[tool.uv]
+dev-dependencies = ["pytest>=8"]
+override-dependencies = ["requests==2.32.0"]
+extra-build-dependencies = { requests = ["setuptools"] }

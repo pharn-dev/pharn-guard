@@ -1,0 +1,7 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index a5bd8d5..2871af5 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -16,0 +17,2 @@ class TestUser(BaseTests):
++
++    del test_full_name

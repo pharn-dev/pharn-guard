@@ -3,7 +3,7 @@ import { PYTHON_INDEX_MAX_STDOUT_BYTES, type PythonSourceIndexResult } from "@ph
 import { describe, expect, it } from "vitest";
 import { MAX_PYTHON_RAW_ARRAY } from "../../core/src/testIndex/pythonTypes.js";
 import { indexPythonTests } from "../src/pythonIndex.js";
-import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT } from "../src/pythonIndexScript.js";
+import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT, pythonProgramInput } from "../src/pythonIndexScript.js";
 
 // CORE-643: the real script on source text, read through core's strict check. It needs python3 3.9 or newer on PATH;
 // without it each test fails with that reason, none is skipped.
@@ -166,8 +166,8 @@ describe("the Python index script on changed source files", () => {
 
   it("returns the test entries byte for byte whether or not sources ride along", () => {
     requirePython();
-    const stdin = (items: unknown[]) => JSON.stringify(items);
-    const args = ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT];
+    const stdin = (items: unknown[]) => pythonProgramInput(PYTHON_INDEX_SCRIPT, JSON.stringify(items));
+    const args = ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP];
     const run = (items: unknown[]) => {
       const out = spawnSync("python3", args, { input: stdin(items), timeout: 60_000 });
       expect(out.status, out.stderr.toString()).toBe(0);

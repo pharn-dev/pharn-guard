@@ -48,6 +48,8 @@ interface FileView extends GroupNesting {
   lines: readonly string[] | null;
   /** Each group's effective state: its own, or that of the group holding it when that is stronger. */
   groupState: SkipState[];
+  /** The same with what `TestBlock.uncollected` says counted too. */
+  groupFull: SkipState[];
   /** The side's same-file `const` aliases a JS/TS opening line is read through; undefined for Python and for none. */
   aliases: ReadonlyMap<string, string> | undefined;
 }
@@ -99,6 +101,13 @@ function modifierState(block: TestBlock, view: Pick<FileView, "python" | "lines"
   return jsConstant(view.lines?.[block.line - 1], view.aliases) ?? CONDITIONAL;
 }
 
+/** A block's own state with `TestBlock.uncollected` counted too. */
+function fullState(block: TestBlock, view: Pick<FileView, "python" | "lines" | "aliases">): SkipState {
+  const own = ownState(block, view);
+  if (block.uncollected === undefined) return own;
+  return stronger(own, block.uncollected === "off" ? UNCONDITIONAL : CONDITIONAL);
+}
+
 function viewOf(
   path: string,
   groups: readonly TestBlock[],
@@ -110,20 +119,31 @@ function viewOf(
   const lines = text === undefined ? null : text.split(/\r\n|\r|\n/);
   const nesting = nestGroups(groups);
   const groupState: SkipState[] = [];
+  const groupFull: SkipState[] = [];
   nesting.groups.forEach((group, index) => {
     const up = nesting.parent[index] as number;
     groupState[index] = stronger(
       ownState(group, { python, lines, aliases }),
       up === -1 ? NONE : (groupState[up] as SkipState),
     );
+    groupFull[index] = stronger(
+      fullState(group, { python, lines, aliases }),
+      up === -1 ? NONE : (groupFull[up] as SkipState),
+    );
   });
-  return { python, lines, ...nesting, groupState, aliases };
+  return { python, lines, ...nesting, groupState, groupFull, aliases };
 }
 
 /** A test's effective skip state: its own, or that of the innermost group holding it when that is stronger. */
 function effective(view: FileView, block: TestBlock): SkipState {
   const at = innermostGroup(view, block);
   return stronger(ownState(block, view), at === -1 ? NONE : (view.groupState[at] as SkipState));
+}
+
+/** `effective`, with what `TestBlock.uncollected` says of the test and of the groups around it counted too. */
+function effectiveFull(view: FileView, block: TestBlock): SkipState {
+  const at = innermostGroup(view, block);
+  return stronger(fullState(block, view), at === -1 ? NONE : (view.groupFull[at] as SkipState));
 }
 
 /** The text of each file one side of the test sources holds, by path; empty when the side is unavailable. */
@@ -173,7 +193,9 @@ export interface Ti03PairInput {
  * `conditional` one. A test's skip is its own modifiers together with those of every describe block of the same file
  * whose line range holds it (a Python module-level `pytestmark` is already on every block, a class one on the class);
  * an empty table counts as an unconditional skip and a guard as a conditional one (`switchOffState`), in JS/TS and
- * Python alike. A Python block a later statement takes out of collection (`removedAt`) carries `skip`, and a head test
+ * Python alike. A pair is judged a second time with `uncollected` counted on both sides, and the stronger finding is kept:
+ * a base read as uncollected, rightly or not, so never hides what the first comparison finds.
+ * A Python block a later statement takes out of collection (`removedAt`) carries `skip`, and a head test
  * that gained a Python module-level skip (`moduleSkip`) is a `module` finding at that skip's line (CORE-53).
  *
  * A finding is placed at its skip site, so one skip covering many tests is one finding: the lowest added line of the
@@ -247,6 +269,10 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     if (carrier.removedAt !== undefined && target === UNCONDITIONAL && isAdded(carrier.removedAt)) {
       take(carrier.removedAt);
     }
+    // The added line that keeps it out of collection in another way, when nothing the reading above knows does.
+    if (carrier.uncollectedAt !== undefined && ownState(carrier, headView) < target && isAdded(carrier.uncollectedAt)) {
+      take(carrier.uncollectedAt);
+    }
     // The decorators directly above the block: blank and comment lines and deeper continuation lines are passed over.
     const indent = indentOf(text[carrier.line - 1] ?? "");
     for (let k = carrier.line - 1; k >= 1; k--) {
@@ -274,7 +300,8 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     }
     return best;
   };
-  const carrierSites = new Map<TestBlock, number | null>();
+  /** Each carrier's site, by the reading its state was taken from: the skips alone, or `uncollected` counted too. */
+  const carrierSites = { skips: new Map<TestBlock, number | null>(), full: new Map<TestBlock, number | null>() };
   const moduleMarks = new Map<string, number | null>();
   const moduleMark = (headView: FileView, path: string, target: SkipState): number | null => {
     const key = `${target}:${path}`;
@@ -293,17 +320,25 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     moduleMarks.set(key, found);
     return found;
   };
-  const siteOf = (headView: FileView, path: string, test: TestBlock, target: SkipState): number => {
+  const siteOf = (
+    headView: FileView,
+    path: string,
+    test: TestBlock,
+    target: SkipState,
+    reading: "skips" | "full" = "skips",
+  ): number => {
+    const stateOf = reading === "full" ? fullState : ownState;
+    const sites = carrierSites[reading];
     const chain: TestBlock[] = [test];
     for (let at = innermostGroup(headView, test); at !== -1; at = headView.parent[at] as number) {
       chain.push(headView.groups[at] as TestBlock);
     }
     for (const carrier of chain) {
-      if (ownState(carrier, headView) !== target) continue;
-      let line = carrierSites.get(carrier);
+      if (stateOf(carrier, headView) !== target) continue;
+      let line = sites.get(carrier);
       if (line === undefined) {
         line = carrierSite(headView, path, carrier, target);
-        carrierSites.set(carrier, line);
+        sites.set(carrier, line);
       }
       if (line !== null) return line;
     }
@@ -319,10 +354,10 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     for (const test of file.head) {
       if (test.moduleSkip !== undefined)
         findings.push({ path: file.headPath, line: test.moduleSkip, category: "module" });
-      const now = effective(headView, test);
+      const now = effectiveFull(headView, test);
       if (now === NONE) continue;
       const category: Ti03Category = now === UNCONDITIONAL ? "existing" : "conditional";
-      findings.push({ path: file.headPath, line: siteOf(headView, file.headPath, test, now), category });
+      findings.push({ path: file.headPath, line: siteOf(headView, file.headPath, test, now, "full"), category });
     }
   }
   /** The test and the groups around it in a view, innermost first. */
@@ -345,7 +380,8 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     }
     const headView = view("head", pair.headPath);
     const now = effective(headView, pair.head);
-    if (now === NONE) continue;
+    const nowFull = effectiveFull(headView, pair.head);
+    if (nowFull === NONE) continue;
     const baseView = view("base", pair.basePath);
     const was = effective(baseView, pair.base);
     let category: Ti03Category | null = null;
@@ -359,9 +395,16 @@ export function detectTI03Pairs(input: Ti03PairInput): Ti03Finding[] {
     ) {
       category = "conditional";
     }
-    if (category === null) continue;
+    let line: number | null = category === null ? null : siteOf(headView, pair.headPath, pair.head, now);
+    // What the module or a class does to its own collection, counted on both sides, when that says more.
+    const wasFull = effectiveFull(baseView, pair.base);
+    if (nowFull > wasFull && (category === null || (category === "conditional" && nowFull === UNCONDITIONAL))) {
+      category = nowFull === UNCONDITIONAL ? "existing" : "conditional";
+      line = siteOf(headView, pair.headPath, pair.head, nowFull, "full");
+    }
+    if (category === null || line === null) continue;
     reportedPairs.add(pair.head);
-    findings.push({ path: pair.headPath, line: siteOf(headView, pair.headPath, pair.head, now), category });
+    findings.push({ path: pair.headPath, line, category });
   }
 
   // The unconditional skip call at the top of a JS/TS test body (`TestBlock.bodySkip`), on an added line. It leaves

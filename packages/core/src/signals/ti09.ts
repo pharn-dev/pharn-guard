@@ -20,7 +20,7 @@ import { evaluateRules, type RuleFinding } from "../testConfig/rules.js";
 import type { TestSources } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { compareRootCoverage } from "./ti09Effective.js";
-import { lookupOf, lostAtHead, sideText, signalOf, type UnreadConfigFile } from "./ti09Shared.js";
+import { hiddenAtHead, lookupOf, lostAtHead, sideText, signalOf, type UnreadConfigFile } from "./ti09Shared.js";
 
 export type { UnreadConfigFile } from "./ti09Shared.js";
 
@@ -95,7 +95,8 @@ type CoverageSide = { settings: CoverageSettings } | { refused: string };
  * A config that cannot be read is listed in `unavailable` (the first reason per path); it gives no signal, except that
  * a modified or renamed config whose settings were read at base and that is not found or not read at head gives one
  * `(config)` signal at the mode's severity (at most one per path, from either pass), so that an opaque wrapper or a
- * padded head cannot turn a block into a warn. A head the test sources dropped (any drop reason, `binary` included) is
+ * padded head cannot turn a block into a warn. A head refused as `too-large` or `too-deep` gives one too when the base
+ * was readable and had no settings, or the file is new (`hiddenAtHead`). A head the test sources dropped (any drop reason, `binary` included) is
  * a head that could not be read. When a side of the sources is unavailable, nothing is read and `notRun` says why if a
  * dedicated config (`.coveragerc` included) is touched, if a root coverage.py file leaves the root (deleted, or renamed
  * away), or if a `.coveragerc.toml` arrives (`rootCoverageNotRunTrigger`). A modified or added root `setup.cfg`,
@@ -204,6 +205,14 @@ export function detectTI09(
         // The head's coverage settings could not be read after a base that was read: the same (config) finding, once
         // per path, so a PR cannot hide a loosened scope behind an unreadable file.
         findings = [...findings, lostAtHead(mode, "could not be read")];
+      }
+    }
+    // After a base with no test settings (a new file, or one with no `test` key) only a refusal no honest config meets
+    // counts, and only when no pass said more. A .coveragerc never holds test settings.
+    if (kind !== "coveragerc" && "refused" in head && (base === null || !("refused" in base))) {
+      const hidden = hiddenAtHead(mode, head.refused);
+      if (hidden !== null && findings.every((found) => !found.detail.startsWith("(config)"))) {
+        findings = [...findings, hidden];
       }
     }
     for (const found of findings) signals.push(signalOf(candidate.path, found));

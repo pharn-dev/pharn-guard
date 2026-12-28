@@ -1,0 +1,12 @@
+from user import full_name
+
+
+class TestUser(UserCase):
+    def __init__(self, *args):
+        super().__init__(*args)
+
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

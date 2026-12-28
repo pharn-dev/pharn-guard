@@ -104,6 +104,15 @@ describe("parseUnifiedDiff", () => {
     ]);
   });
 
+  it("reads quoted paths with characters outside the BMP, as git writes them with core.quotePath=false", () => {
+    expect(
+      parseUnifiedDiff(fixture("diff/quoted-astral.diff")).map((f) => [f.path, f.oldPath, f.status, f.addedLines]),
+    ).toEqual([
+      ['src/say "hi" 🚀.ts', 'src/say "hi" 🚀.ts', "modified", [2]],
+      ["src/tab\t𝒳.ts", "src/tab\t𝒳.ts", "added", [1]],
+    ]);
+  });
+
   it("parses plain unified diffs without git headers", () => {
     const text = "--- a/x.ts\n+++ b/x.ts\n@@ -1 +1,2 @@\n-a\n+b\n+c\n--- a/y.ts\n+++ b/y.ts\n@@ -0,0 +5 @@\n+z\n";
     expect(parseUnifiedDiff(text).map((f) => [f.path, f.addedLines])).toEqual([
@@ -126,5 +135,17 @@ describe("unquote", () => {
   it("decodes C escapes and octal UTF-8", () => {
     expect(unquote('"a/tab\\there\\"q\\\\"')).toBe('a/tab\there"q\\');
     expect(unquote('"\\346\\227\\245.ts"')).toBe("日.ts");
+  });
+
+  it("keeps a character outside the BMP that git leaves as it is in a quoted path (core.quotePath=false)", () => {
+    expect(unquote('"src/say \\"hi\\" 🚀.ts"')).toBe('src/say "hi" 🚀.ts');
+    expect(unquote('"𝒳\\t🚀🚀\\\\é.ts"')).toBe("𝒳\t🚀🚀\\é.ts");
+    // The same character as octal bytes, git's default spelling, gives the same path.
+    expect(unquote('"src/say \\"hi\\" \\360\\237\\232\\200.ts"')).toBe('src/say "hi" 🚀.ts');
+  });
+
+  it("never throws: a lone surrogate becomes U+FFFD", () => {
+    expect(unquote('"a\\t\ud83d.ts"')).toBe("a\t\ufffd.ts");
+    expect(unquote('"a\\t\ude80\ud83d"')).toBe("a\t\ufffd\ufffd");
   });
 });

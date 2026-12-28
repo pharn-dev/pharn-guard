@@ -1,0 +1,19 @@
+diff --git a/dev-dependency/pyproject.toml b/dev-dependency/pyproject.toml
+index 282aafc..68d87c0 100644
+--- a/dev-dependency/pyproject.toml
++++ b/dev-dependency/pyproject.toml
+@@ -4,0 +5,3 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++dev-dependencies = ["pytest>=8"]
+diff --git a/limits/pyproject.toml b/limits/pyproject.toml
+index 282aafc..4727bf6 100644
+--- a/limits/pyproject.toml
++++ b/limits/pyproject.toml
+@@ -4,0 +5,6 @@ dependencies = ["requests>=2"]
++
++[tool.uv]
++override-dependencies = ["urllib3==2.2.0"]
++constraint-dependencies = ["idna<4"]
++build-constraint-dependencies = ["setuptools<80"]
++extra-build-dependencies = { requests = ["wheel"] }

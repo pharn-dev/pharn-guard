@@ -71,7 +71,31 @@ describe("TI09: pytest addopts deselection", () => {
     expect(maxfail.some((s) => s.detail.includes("--maxfail"))).toBe(true);
     expect(maxfail.some((s) => s.detail.includes("--lf"))).toBe(true);
 
+    for (const [option, named] of [
+      ["--setup-plan", "--setup-plan"],
+      ["--setuponly", "--setup-only"],
+      ["--fixtures", "--fixtures"],
+      ["--fixtures-per-test", "--fixtures-per-test"],
+      ["--markers", "--markers"],
+      ["--cache-show", "--cache-show"],
+      ["--cache-show=x*", "--cache-show"],
+      ["--version", "--version"],
+      ["-V", "--version"],
+      ["--help", "--help"],
+      ["-vh", "--help"],
+      ["--collectonly", "--co"],
+      ["--stepwise-skip", "--sw"],
+      ["--sw-reset", "--sw"],
+      ["--stepwise-reset", "--sw"],
+    ] as const) {
+      const [signal, ...more] = await run(ini("-q"), ini(`-q ${option}`));
+      expect(more, `${option}: one TI09 signal`).toEqual([]);
+      expect([signal?.severity, signal?.detail]).toEqual(["block", expect.stringContaining(`addopts gains ${named}.`)]);
+      expect(await run(ini(`-q ${option}`), ini(`${option} -q`)), `${option} at base: no TI09 signal`).toEqual([]);
+    }
+
     for (const [base, head] of [
+      ["-q --setup-show", "-q --setup-show --trace-config"],
       ["-q", "-q -p no:cacheprovider"],
       ["-q", "-q -v"],
       ["-q --tb=short", "--tb=short -q"],

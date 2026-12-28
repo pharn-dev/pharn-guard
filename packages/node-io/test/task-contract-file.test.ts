@@ -50,6 +50,19 @@ describe("readTaskContractFile", () => {
     expect(await read("linked/contract.json")).toEqual(unusable({ reason: "not-a-file" }));
   });
 
+  it("refuses a linked directory whose name starts with two dots, and reads through a real one", async () => {
+    const { dir, read } = workspace();
+    const elsewhere = workspace();
+    writeFileSync(join(elsewhere.dir, "contract.json"), WHOLE);
+    symlinkSync(elsewhere.dir, join(dir, "..linked"));
+    mkdirSync(join(dir, "..real"));
+    writeFileSync(join(dir, "..real", "contract.json"), WHOLE);
+    expect(await read("..linked/contract.json")).toEqual(unusable({ reason: "not-a-file" }));
+    expect((await read("..real/contract.json")).source).toBe("file");
+    // A path that really leaves the working directory is the caller's choice and is not walked.
+    expect((await read(join(elsewhere.dir, "contract.json"))).source).toBe("file");
+  });
+
   it("caps the file at 32 KiB and names what is wrong with its text", async () => {
     const { dir, read } = workspace();
     writeFileSync(join(dir, "full.json"), WHOLE.padEnd(32_768, " "));

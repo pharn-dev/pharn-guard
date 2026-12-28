@@ -16,7 +16,7 @@ import {
   pythonRunOutcome,
   type TestIndexResult,
 } from "@pharn-guard/core";
-import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT } from "./pythonIndexScript.js";
+import { PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT, pythonProgramInput } from "./pythonIndexScript.js";
 
 /** The options every interpreter run gets. */
 export interface PythonSpawnOptions {
@@ -159,8 +159,8 @@ export async function indexPythonTests(
   const interpreters = deps.interpreters ?? DEFAULT_INTERPRETERS;
   const spawn = deps.spawn ?? spawnPython;
   const sourcePlan = planPythonSources(changed, plan.send.length);
-  const stdin = pythonIndexStdin([...plan.send, ...sourcePlan.send]);
-  const args = ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP, PYTHON_INDEX_SCRIPT];
+  const stdin = pythonProgramInput(PYTHON_INDEX_SCRIPT, pythonIndexStdin([...plan.send, ...sourcePlan.send]));
+  const args = ["-I", "-S", "-B", "-c", PYTHON_BOOTSTRAP];
   const options = spawnOptions();
 
   let outcome: ReturnType<typeof pythonRunOutcome> | null = null;

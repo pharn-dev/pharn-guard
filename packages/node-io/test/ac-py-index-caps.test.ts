@@ -12,7 +12,12 @@ const SLOW = 60_000;
 /** A fake spawn that records every stdin it receives and answers each sent entry with a parser-threw refusal. */
 function recordingSpawn() {
   const stdins: string[] = [];
-  const spawn: Spawn = async (_command, _args, _options, stdin) => {
+  const spawn: Spawn = async (_command, _args, _options, input) => {
+    // The files follow the program: its length in bytes on the first line, then the program.
+    const { PYTHON_INDEX_SCRIPT, pythonProgramInput } = await import("../src/pythonIndexScript.js");
+    const program = pythonProgramInput(PYTHON_INDEX_SCRIPT, "");
+    expect(input.startsWith(program)).toBe(true);
+    const stdin = input.slice(program.length);
     stdins.push(stdin);
     const sent = JSON.parse(stdin) as { id: number; text: string }[];
     const stdout = JSON.stringify(sent.map((e) => ({ id: e.id, parsed: false, reason: "parser-threw" })));

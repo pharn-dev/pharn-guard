@@ -6,7 +6,9 @@ import {
   type ConfigEntry,
   type ConfigValue,
   MAX_CONFIG_CHARS,
+  MAX_CONFIG_EXPANDED_CHARS,
   MAX_CONFIG_IDENT_HOPS,
+  MAX_CONFIG_TREE_DEPTH,
   MAX_CONFIG_VALUE_DEPTH,
   normalizeOpaque,
   type ReadResult,
@@ -17,14 +19,26 @@ type ObjectValue = Extract<ConfigValue, { type: "object" }>;
 const WRAPPERS_STEP_LIMIT = 64;
 const DEFINE_CALLS: ReadonlySet<string> = new Set(["defineConfig", "defineProject", "defineWorkspace"]);
 
-/** Whether the syntax tree is deeper than the bound, found with an explicit stack so no recursion can overflow. */
+/** Whether `child` is the left side the parser reads in a loop: of a binary operator, or of a call or member chain. */
+function continuesChain(node: ts.Node, child: ts.Node): boolean {
+  if (ts.isBinaryExpression(node)) return node.left === child && node.operatorToken.kind !== ts.SyntaxKind.EqualsToken;
+  return (
+    (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+    node.expression === child
+  );
+}
+
+/**
+ * Whether the syntax tree nests deeper than the bound, or, its chains counted too, deeper than any test file may. Found
+ * with an explicit stack so no recursion can overflow.
+ */
 function tooDeep(sourceFile: ts.SourceFile): boolean {
-  const stack: Array<{ node: ts.Node; depth: number }> = [{ node: sourceFile, depth: 0 }];
+  const stack: Array<{ node: ts.Node; depth: number; nested: number }> = [{ node: sourceFile, depth: 0, nested: 0 }];
   while (stack.length > 0) {
-    const { node, depth } = stack.pop() as { node: ts.Node; depth: number };
-    if (depth > MAX_TEST_INDEX_DEPTH) return true;
+    const { node, depth, nested } = stack.pop() as { node: ts.Node; depth: number; nested: number };
+    if (nested > MAX_CONFIG_TREE_DEPTH || depth > MAX_TEST_INDEX_DEPTH) return true;
     ts.forEachChild(node, (child) => {
-      stack.push({ node: child, depth: depth + 1 });
+      stack.push({ node: child, depth: depth + 1, nested: continuesChain(node, child) ? nested : nested + 1 });
     });
   }
   return false;
@@ -56,13 +70,20 @@ function propertyKey(name: ts.PropertyName): string | null {
   return null;
 }
 
-/** An object that is `a` with the keys of `b` laid over it, nested objects merged the same way; always open. */
-function mergeObjects(a: ObjectValue, b: ObjectValue): ObjectValue {
+/** The config reads as more than `MAX_CONFIG_EXPANDED_CHARS`. */
+class ConfigTooLarge extends Error {}
+
+/**
+ * An object that is `a` with the keys of `b` laid over it, nested objects merged the same way; always open. `spend` is
+ * told how many keys each merge copies.
+ */
+function mergeObjects(a: ObjectValue, b: ObjectValue, spend: (count: number) => void): ObjectValue {
+  spend(a.entries.size + b.entries.size + a.extras.length + b.extras.length);
   const entries = new Map(a.entries);
   for (const [key, entry] of b.entries) {
     const existing = entries.get(key);
     if (existing !== undefined && existing.value.type === "object" && entry.value.type === "object") {
-      entries.set(key, { value: mergeObjects(existing.value, entry.value), line: entry.line });
+      entries.set(key, { value: mergeObjects(existing.value, entry.value, spend), line: entry.line });
     } else {
       entries.set(key, entry);
     }
@@ -72,6 +93,9 @@ function mergeObjects(a: ObjectValue, b: ObjectValue): ObjectValue {
 
 class JsConfigReader {
   private readonly consts = new Map<string, ts.Node>();
+  private spent = 0;
+  /** The line of each key read. Finding one scans the comments before it, and a key is read again at each use of its const. */
+  private readonly lines = new Map<ts.Node, number>();
 
   constructor(private readonly sourceFile: ts.SourceFile) {
     for (const statement of sourceFile.statements) {
@@ -85,12 +109,29 @@ class JsConfigReader {
     }
   }
 
+  /** Counts `chars` read, at least 1, against `MAX_CONFIG_EXPANDED_CHARS`, before anything that size is kept. */
+  private spend(chars = 1): void {
+    this.spent += Math.max(1, chars);
+    if (this.spent > MAX_CONFIG_EXPANDED_CHARS) throw new ConfigTooLarge();
+  }
+
+  /** The text of a node read as opaque. */
+  private opaqueText(node: ts.Node): string {
+    this.spend(node.end - node.pos);
+    return normalizeOpaque(node.getText(this.sourceFile));
+  }
+
   private line(node: ts.Node): number {
-    return this.sourceFile.getLineAndCharacterOfPosition(node.getStart(this.sourceFile)).line + 1;
+    let line = this.lines.get(node);
+    if (line === undefined) {
+      line = this.sourceFile.getLineAndCharacterOfPosition(node.getStart(this.sourceFile)).line + 1;
+      this.lines.set(node, line);
+    }
+    return line;
   }
 
   private opaque(node: ts.Node): ConfigValue {
-    return { type: "opaque", text: normalizeOpaque(node.getText(this.sourceFile)) };
+    return { type: "opaque", text: this.opaqueText(node) };
   }
 
   private identifier(node: ts.Identifier, depth: number, hops: number): ConfigValue {
@@ -103,6 +144,7 @@ class JsConfigReader {
   private value(expression: ts.Node, depth: number, hops: number): ConfigValue {
     const node = strip(expression);
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
+    this.spend(ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.end - node.pos : 1);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
       return { type: "string", value: node.text };
     if (ts.isNumericLiteral(node)) return { type: "number", value: Number(node.text) };
@@ -138,8 +180,9 @@ class JsConfigReader {
         const key = propertyKey(property.name);
         if (key === null) {
           open = true;
-          extras.push(normalizeOpaque(property.getText(this.sourceFile)));
+          extras.push(this.opaqueText(property));
         } else {
+          this.spend(key.length);
           entries.set(key, {
             value: this.value(property.initializer, depth + 1, hops),
             line: this.line(property.name),
@@ -153,7 +196,7 @@ class JsConfigReader {
         });
       } else {
         open = true;
-        extras.push(normalizeOpaque(property.getText(this.sourceFile)));
+        extras.push(this.opaqueText(property));
       }
     }
     return { type: "object", entries, open, extras };
@@ -172,6 +215,7 @@ class JsConfigReader {
     let hops = 0;
     if (depth > MAX_CONFIG_VALUE_DEPTH) return this.opaque(node);
     for (let step = 0; step < WRAPPERS_STEP_LIMIT; step++) {
+      this.spend();
       node = strip(node);
       if (ts.isIdentifier(node)) {
         const init = this.consts.get(node.text);
@@ -219,7 +263,7 @@ class JsConfigReader {
     for (const argument of call.arguments) {
       const value = this.resolve(argument, depth);
       if (value.type !== "object") continue;
-      merged = merged === null ? { ...value, open: true } : mergeObjects(merged, value);
+      merged = merged === null ? { ...value, open: true } : mergeObjects(merged, value, (count) => this.spend(count));
     }
     return merged ?? this.opaque(call);
   }
@@ -259,7 +303,8 @@ class JsConfigReader {
 /**
  * Reads a JS or TS test-runner config: the config object behind the first default export or the last CommonJS export
  * assignment. Syntax only; nothing is evaluated, imported or resolved outside the file. Refuses a text that is too
- * large, has a syntax error or is nested too deep, or that the parser threw on. It throws only when Pharn Guard's own
+ * large, or that reads as too much once its names are followed, has a syntax error or is nested too deep, or that the
+ * parser threw on. It throws only when Pharn Guard's own
  * code fails, so a bug of ours is never reported as a refusal of the config.
  */
 export function readJs(path: string, text: string): ReadResult {
@@ -269,5 +314,10 @@ export function readJs(path: string, text: string): ReadResult {
   const { sourceFile, syntaxErrors } = parsed;
   if (syntaxErrors > 0) return { ok: false, reason: "syntax-error" };
   if (tooDeep(sourceFile)) return { ok: false, reason: "too-deep" };
-  return { ok: true, root: new JsConfigReader(sourceFile).root() };
+  try {
+    return { ok: true, root: new JsConfigReader(sourceFile).root() };
+  } catch (error) {
+    if (error instanceof ConfigTooLarge) return { ok: false, reason: "too-large" };
+    throw error;
+  }
 }

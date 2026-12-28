@@ -344,12 +344,15 @@ function addoptsFindings(ctx: Context, key: KeyRule, b: Lookup, h: Lookup, keyNa
   const isNew = ctx.base === null;
   const before = baseValue === null ? { pairs: [], paths: [] } : readAddopts(splitAddopts(baseValue));
   const after = readAddopts(splitAddopts(headValue));
-  const out = gainedPairs(before.pairs, after.pairs).map((pair) => {
-    const text = `${keyName} gains ${pairText(pair)}.`;
-    return isNew && pair.kind === "narrow"
-      ? finding("warn", lineOf(h), text, foundValue(b), foundValue(h))
-      : compared(ctx, key, text, b, h);
-  });
+  // The two values are printed once, not per option: a long `addopts` can gain as many options as it has words.
+  const gained = compared(ctx, key, "", b, h);
+  const out = gainedPairs(before.pairs, after.pairs).map(
+    (pair): RuleFinding => ({
+      ...gained,
+      severity: isNew && pair.kind === "narrow" ? "warn" : gained.severity,
+      detail: cutDetail(`${keyName} gains ${pairText(pair)}.`),
+    }),
+  );
   if (isNew) {
     if (after.paths.length > 0) {
       out.push(

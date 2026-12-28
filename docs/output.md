@@ -133,7 +133,8 @@ narrows (a gained negated entry included), and, in `.coveragerc` and in the cove
 and `pyproject.toml`, a widened `[run] omit`, a narrowed `[run] source` and a lowered or removed `[report] fail_under`.
 A raised retry count or timeout, a narrowing key set in a config that is new at head, and a value that is not a
 literal, are `warn`; a modified config read at the merge base that cannot be read or found at HEAD is one `(config)`
-finding at the mode's level. Two more cases are `warn` and say "cannot be compared": a coverage.py `omit` or `source`
+finding at the mode's level, and so is a config with no test settings at the merge base, or a new one, that is too large or
+nested too deep to read at HEAD. Two more cases are `warn` and say "cannot be compared": a coverage.py `omit` or `source`
 entry that holds `$`, `[`, `]`, `{` or `}` was gained or dropped with no other entry deciding, and a `.coveragerc` or
 `.coveragerc.toml` was added beside a `setup.cfg`, `tox.ini` or `pyproject.toml` already in the repository while the
 settings at the merge base cannot be compared (coverage.py then reads only the added file). The same `warn` says "cannot
