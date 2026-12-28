@@ -223,6 +223,11 @@ git commit -m "chore: rebuild dist"
 git push
 ```
 
+The bundle holds only the `fetch` and `ProxyAgent` of undici, which `@actions/*` bring in. If an update uses
+another undici export, `pnpm build` fails and names it: add it to `UNDICI_EXPORTS` and `UNDICI_ENTRY` in
+`scripts/bundle.mjs`, copied from undici's `index.js`. An undici update can also change that `index.js`, so compare it with
+`UNDICI_ENTRY`.
+
 ## Conduct and security
 
 - This project follows the [Code of Conduct](./CODE_OF_CONDUCT.md). By participating you are

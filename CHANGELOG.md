@@ -24,6 +24,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - The fix hint and the message of TI09 name the coverage config: "coverage counts the same files" and "coverage counts fewer files".
   What TI09 finds does not change. `docs/LIMITS.md` now names two harmless `omit` changes that still block, a first coverage
   config that omits `*/migrations/*` and an `omit` for third-party code the same change copies in, and says why.
+- The Action's `packages/action/dist/index.js` shrinks from about 2.89 MB to about 2.66 MB: it no longer carries the parts of
+  undici that nothing uses (WebSocket, EventSource, mocks, cookies, the cache). GitHub API requests go out as before, also
+  through a proxy. Nothing a run reports changes (`scripts/bundle.mjs`).
 
 ### Fixed
 
