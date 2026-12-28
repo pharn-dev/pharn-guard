@@ -12,7 +12,7 @@ export interface ScriptSplit {
   operators: string[];
   /** A `` ` `` or `$(` outside single quotes: a command substitution. */
   substitution: boolean;
-  /** The commands again, each with the operator before it. */
+  /** The commands again, each as written (a line feed inside quotes is kept) and with the operator before it. */
   steps: ScriptStep[];
 }
 
@@ -37,10 +37,11 @@ export function splitScript(value: string): ScriptSplit {
     last = text.charAt(text.length - 1);
   };
   const end = (operator: string) => {
-    const command = current.trim().replace(/\s+/g, " ");
+    const text = current.trim();
+    const command = text.replace(/\s+/g, " ");
     if (command !== "") {
       commands.push(command);
-      steps.push({ command, after });
+      steps.push({ command: text, after });
     }
     // A line feed after an operator is a line break: the operator still stands before the next command.
     if (command !== "" || operator !== "\n") after = operator;

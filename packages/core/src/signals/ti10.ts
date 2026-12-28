@@ -645,6 +645,10 @@ function copiesOf(scripts: PackageScripts, key: string): ScriptCopy[] {
   return copies;
 }
 
+/** The first copy of each script, the one `node --run` reads. */
+const firstCopies = ({ entries }: PackageScripts): ReadonlyMap<string, string> =>
+  new Map([...entries].map(([key, copies]) => [key, copies[0]?.value ?? ""]));
+
 /** The commands of a hook that check nothing (`exit`, `exit 0`, `exit 00`, …): npm runs an empty hook as a no-op too. */
 const NOOP_HOOK = /^(?:|true|:|exit(?: 0+)?)$/;
 /** The programs that only print: a hook made of them checks nothing. */
@@ -723,8 +727,8 @@ function scriptsObjectFindings(
 ): Finding[] {
   const found = new Map<string, Finding>();
   const add = (line: number | null, kind: Kind) => found.set(`${line}\0${kind}`, { line, kind });
-  const baseRun = testRunReader(base.values);
-  const headRun = testRunReader(head.values);
+  const baseRun = testRunReader(base.values, firstCopies(base));
+  const headRun = testRunReader(head.values, firstCopies(head));
   for (const key of new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
     const baseCopies = copiesOf(base, key);
@@ -737,6 +741,12 @@ function scriptsObjectFindings(
       for (const kind of read.old) merged.old.add(kind);
     }
     const headCopies = copiesOf(head, key);
+    // npm and pnpm run a `pre` and a `post` script with this one: tests that moved there may still run. Read once a key.
+    let hooks: boolean | undefined;
+    const runsBeside = () => {
+      hooks ??= [`pre${key}`, `post${key}`].some((hook) => headRun(head.values.get(hook) ?? "") === "runs");
+      return hooks;
+    };
     headCopies.forEach(({ value, line }, index) => {
       const roles: number[] = [];
       if (baseCopies.length > 0 && index === 0) roles.push(0);
@@ -752,10 +762,8 @@ function scriptsObjectFindings(
       }
       if (baseScopes.length === 0) return;
       if (!statusLost) {
-        // npm and pnpm run a `pre` and a `post` script with this one: tests that moved there may still run.
-        const beside = [`pre${key}`, `post${key}`].some((hook) => headRun(head.values.get(hook) ?? "") === "runs");
         const run = headRun(value);
-        const now = run === "none" && beside ? "maybe" : run;
+        const now = run === "none" && runsBeside() ? "maybe" : run;
         for (const at of roles) {
           const lost = lostRun(baseRuns[at] as TestRun, now);
           if (lost !== null) found.set(`${line}\0${lost}`, lostRunFinding(line, lost, key));

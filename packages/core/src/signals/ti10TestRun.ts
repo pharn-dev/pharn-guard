@@ -138,14 +138,20 @@ class Reader {
   private readonly patterns = new Map<string, TestRun>();
   private readonly memo = new Map<string, TestRun>();
   private readonly open = new Set<string>();
+  /** Whether a script that runs itself has no way to stop, by its text. */
+  private readonly endless = new Map<string, boolean>();
 
-  constructor(private readonly scripts: ScriptLookup) {}
+  /** `first` holds the first copy of each repeated script, the one `node --run` reads; npm and pnpm read the last. */
+  constructor(
+    private readonly scripts: ScriptLookup,
+    private readonly first: ScriptLookup,
+  ) {}
 
   /** A whole script value, or the string of an `sh -c`. `away` is true when it runs in another directory. */
   value(text: string, depth: number, away = false): TestRun {
     if (depth > MAX_DEPTH) return "unknown";
     let result: TestRun = "none";
-    let before: { run: TestRun; tested: boolean } = { run: "none", tested: false };
+    let before = { run: "none" as TestRun, tested: false, failed: false };
     let elsewhere = away;
     let failing = false;
     let straight = true;
@@ -159,8 +165,8 @@ class Reader {
       let run = this.command(parts, at, depth, elsewhere);
       if (condition && run === "runs") run = "maybe";
       // After `||` a command runs only when the one before it fails. A type check that passes leaves the tests out
-      // (`tsc || vitest run`); after a condition or an unknown command they may run.
-      if (after === "||" && RANK[run] > RANK.unknown && RANK[before.run] < RANK.maybe) {
+      // (`tsc || vitest run`); after a condition or an unknown command they may run, and after `false` they do.
+      if (after === "||" && !before.failed && RANK[run] > RANK.unknown && RANK[before.run] < RANK.maybe) {
         run = before.run === "none" && !before.tested ? "none" : "maybe";
       }
       const program = parts[at] ?? "";
@@ -168,71 +174,95 @@ class Reader {
       failing = !condition && (program === "false" || (program === "exit" && /^0*[1-9]/.test(parts[at + 1] ?? "")));
       // After a `cd` a script name is one of another `package.json`.
       if (program === "cd" || program === "pushd") elsewhere = true;
-      before = { run, tested: program === "[" || program === "[[" || program === "test" };
+      before = {
+        run,
+        tested: program === "[" || program === "[[" || program === "test",
+        failed: !condition && program === "false",
+      };
       result = best(result, run);
     }
     return failing && straight ? best(result, "fails") : result;
   }
 
   /** A script of the same `package.json` by name; undefined when the file has none of that name. */
-  private script(name: string, depth: number): TestRun | undefined {
-    const text = this.scripts?.get(name);
+  private script(name: string, depth: number, lookup: ScriptLookup = this.scripts): TestRun | undefined {
+    const text = lookup?.get(name);
     if (text === undefined) return undefined;
-    const key = `${depth}\0${name}`;
+    const id = `${lookup === this.scripts ? "last" : "first"}\0${name}`;
+    // A script that always runs itself again never ends, so it cannot pass. One that may stop (`||`, `;`) can.
+    if (this.open.has(id)) {
+      let endless = this.endless.get(text);
+      if (endless === undefined) {
+        endless = splitScript(text).steps.every(({ after }) => ["", "&&", "|"].includes(after));
+        this.endless.set(text, endless);
+      }
+      return endless ? "runs" : "maybe";
+    }
+    const key = `${depth}\0${id}`;
     const known = this.memo.get(key);
     if (known !== undefined) return known;
-    // A script that always runs itself again never ends, so it cannot pass. One that may stop (`||`, `;`) can.
-    if (this.open.has(name)) {
-      return splitScript(text).steps.every(({ after }) => ["", "&&", "|"].includes(after)) ? "runs" : "maybe";
-    }
-    this.open.add(name);
+    this.open.add(id);
     const run = this.value(text, depth + 1);
-    this.open.delete(name);
+    this.open.delete(id);
     this.memo.set(key, run);
     return run;
   }
 
+  /** A script as a package manager runs it: the tests may run in its `pre` or `post` script. */
+  private hooked(name: string, depth: number): TestRun | undefined {
+    const run = this.script(name, depth);
+    if (run === undefined || RANK[run] >= RANK.maybe) return run;
+    const beside = [`pre${name}`, `post${name}`].some((hook) => this.script(hook, depth) === "runs");
+    return beside ? "maybe" : run;
+  }
+
   /** A script named by `npm run <name>` and the like. */
   private named(name: string, depth: number, ifPresent: boolean): TestRun {
-    const run = this.script(name, depth);
+    const run = this.hooked(name, depth);
     if (run !== undefined) return run;
     if (this.scripts === null) return /^test(?::|$)/.test(name) && !namesOtherCheck(name) ? "runs" : "unknown";
     // A missing script fails the run, unless it is asked for only if present.
     return ifPresent ? "none" : "maybe";
   }
 
-  /** The names an `npm-run-all` takes: each a script or a `test:*` pattern. */
-  private listed(names: readonly string[], depth: number): TestRun {
+  /** The names an `npm-run-all` takes: each a script or a `test:*` pattern. In `concurrently` a `*` is any text. */
+  private listed(names: readonly string[], depth: number, anyText = false): TestRun {
     let result: TestRun = "none";
     for (const word of names) {
       if (word === "--") break;
       if (isFlag(word)) continue;
       const name = word.split(" ")[0] as string;
-      const star = name.indexOf("*");
-      if (star === -1) {
-        result = best(result, this.named(name, depth, false));
-        continue;
-      }
-      result = best(result, this.pattern(name, name.slice(0, star), depth));
+      const plain = /^[\w:./@-]+$/.test(name);
+      result = best(result, plain ? this.named(name, depth, false) : this.pattern(name, depth, anyText));
     }
     return result;
   }
 
-  /** The best of the scripts whose name starts with `prefix`. */
-  private pattern(name: string, prefix: string, depth: number): TestRun {
-    const key = `${depth}\0${prefix}`;
+  /**
+   * The best of the scripts a pattern names. Only one star is read: `*` is one part of a name between colons, `**` as a
+   * whole part any number of them. Any other pattern is not known; one that names no script fails the run.
+   */
+  private pattern(name: string, depth: number, anyText: boolean): TestRun {
+    const key = `${depth}\0${anyText}\0${name}`;
     const known = this.patterns.get(key);
     if (known !== undefined) return known;
-    if (this.scripts === null || this.patterns.size >= MAX_PATTERNS) {
-      return name.startsWith("test") ? "maybe" : "unknown";
+    const parts = /^([\w:./@-]*)(\*{1,2})([\w:./@-]*)$/.exec(name);
+    if (this.scripts === null || parts === null || this.patterns.size >= MAX_PATTERNS) {
+      return this.scripts === null && name.startsWith("test") ? "maybe" : "unknown";
     }
+    const [, prefix = "", stars = "", suffix = ""] = parts;
+    const whole = (prefix === "" || prefix.endsWith(":")) && (suffix === "" || suffix.startsWith(":"));
+    const deep = anyText || (stars === "**" && whole);
     this.patterns.set(key, "unknown");
-    let result: TestRun = "none";
+    let result: TestRun | null = null;
     for (const script of this.scripts.keys()) {
-      if (script.startsWith(prefix)) result = best(result, this.script(script, depth) ?? "none");
+      if (script.length < prefix.length + suffix.length || !script.startsWith(prefix) || !script.endsWith(suffix))
+        continue;
+      if (!deep && script.slice(prefix.length, script.length - suffix.length).includes(":")) continue;
+      result = best(result ?? "none", this.hooked(script, depth) ?? "none");
     }
-    this.patterns.set(key, result);
-    return result;
+    this.patterns.set(key, result ?? "maybe");
+    return result ?? "maybe";
   }
 
   private packageManager(parts: readonly string[], start: number, depth: number, away: boolean): TestRun {
@@ -277,7 +307,7 @@ class Reader {
     if (PM_COMMANDS.has(first)) return "none";
     if (manager === "npm") return "unknown";
     // `pnpm <name>` and `yarn <name>` run a script of that name, else a program.
-    return this.script(first, depth) ?? this.command(parts, at, depth + 1, away);
+    return this.hooked(first, depth) ?? this.command(parts, at, depth + 1, away);
   }
 
   /** A file a JS runtime or a shell is given. */
@@ -297,7 +327,11 @@ class Reader {
     if (rest.some((word) => EVAL_FLAGS.has(word))) return "unknown";
     if (rest.some((word) => word === "--test")) return "runs";
     const run = rest.indexOf("--run");
-    if (run !== -1 && rest[run + 1] !== undefined) return this.named(rest[run + 1] as string, depth, false);
+    if (run !== -1 && rest[run + 1] !== undefined) {
+      // `node --run` reads the first copy of a repeated script and runs no hooks. A missing script fails it.
+      const name = rest[run + 1] as string;
+      return this.first === null ? this.named(name, depth, false) : (this.script(name, depth, this.first) ?? "maybe");
+    }
     // An installed program is what it is, whatever its arguments are named.
     const installed = rest.find((word) => !isFlag(word) && word.includes("node_modules/"));
     if (installed !== undefined) return this.file(installed);
@@ -312,8 +346,8 @@ class Reader {
     for (const word of list) {
       if (isFlag(word)) continue;
       const script = /^(?:npm|pnpm|yarn|bun):(.+)$/.exec(word)?.[1];
-      if (script !== undefined) result = best(result, this.listed([script], depth));
-      else result = best(result, this.script(word, depth) ?? this.value(word, depth + 1));
+      if (script !== undefined) result = best(result, this.listed([script], depth, true));
+      else result = best(result, this.hooked(word, depth) ?? this.value(word, depth + 1));
     }
     return result;
   }
@@ -411,7 +445,7 @@ class Reader {
       ) {
         return this.command(parts, at, depth + 1, away);
       } else {
-        const run = this.script(word, depth);
+        const run = this.hooked(word, depth);
         if (run === "runs" || run === "maybe") return run;
       }
     }
@@ -425,7 +459,7 @@ const ifPresentIn = (parts: readonly string[]): boolean => parts.includes("--if-
  * A reader of the test scripts of one `package.json`: what a value runs, with the scripts of the same file it may run.
  * One reader is shared by all the scripts of a file, so each script it leads to is read once.
  */
-export function testRunReader(scripts: ScriptLookup): (value: string) => TestRun {
-  const reader = new Reader(scripts);
+export function testRunReader(scripts: ScriptLookup, first: ScriptLookup = scripts): (value: string) => TestRun {
+  const reader = new Reader(scripts, first);
   return (value) => reader.value(value, 0);
 }

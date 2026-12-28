@@ -309,7 +309,8 @@ and the tests cite them.
     pattern with no nested quantifier, so the time is linear in the line, and at most 20 signals are given per file.
     TI10's quote reading of a `package.json` script value (CORE-591) is one more left-to-right pass over the value, with
     no backtracking (`packages/core/test/ti10-pipe-quote-growth.test.ts` checks that its time grows linearly). The reading of
-    what a script runs follows other scripts of the same file at most eight levels deep and reads each once per level
+    what a script runs follows other scripts of the same file at most eight levels deep, reads each at most once per level and a
+    pattern of names (at most 64 of them) once
     (`packages/core/src/signals/ti10TestRun.ts`, `packages/core/test/ti10-test-run.test.ts`). It reads
     POSIX `sh` quoting only and fails closed: a value whose quotes do not balance, or that holds a backslash outside
     quotes, a backslash followed by the letter u, `$'`, `$(`, `${`, `$[`, a backtick, a here-document or a comment, is

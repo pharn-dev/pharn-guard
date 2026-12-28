@@ -16746,8 +16746,8 @@ function splitScript(value) {
   let commands = [], operators = [], steps = [], substitution = !1, current = "", last = "", quote = "", after = "", add = (text2) => {
     current += text2, last = text2.charAt(text2.length - 1);
   }, end = (operator) => {
-    let command = current.trim().replace(/\s+/g, " ");
-    command !== "" && (commands.push(command), steps.push({ command, after })), (command !== "" || operator !== `
+    let text2 = current.trim(), command = text2.replace(/\s+/g, " ");
+    command !== "" && (commands.push(command), steps.push({ command: text2, after })), (command !== "" || operator !== `
 `) && (after = operator), operators.push(operator), current = "", last = "";
   };
   for (let i = 0; i < value.length; i++) {
@@ -17338,72 +17338,90 @@ function programOf(word) {
   return (at === -1 ? name : name.slice(0, at)).replace(/\.(?:[cm]?js|cmd|exe)$/, "");
 }
 var isProjectFile = (word) => word.includes("/") && !word.includes("node_modules/") && !/^\/(?:usr\/)?(?:local\/)?bin\//.test(word), isFlag = (word) => word?.startsWith("-") === !0, Reader = class {
-  constructor(scripts) {
+  /** `first` holds the first copy of each repeated script, the one `node --run` reads; npm and pnpm read the last. */
+  constructor(scripts, first) {
     this.scripts = scripts;
+    this.first = first;
   }
   scripts;
+  first;
   patterns = /* @__PURE__ */ new Map();
   memo = /* @__PURE__ */ new Map();
   open = /* @__PURE__ */ new Set();
+  /** Whether a script that runs itself has no way to stop, by its text. */
+  endless = /* @__PURE__ */ new Map();
   /** A whole script value, or the string of an `sh -c`. `away` is true when it runs in another directory. */
   value(text2, depth, away = !1) {
     if (depth > MAX_DEPTH) return "unknown";
-    let result = "none", before = { run: "none", tested: !1 }, elsewhere = away, failing = !1, straight = !0;
+    let result = "none", before = { run: "none", tested: !1, failed: !1 }, elsewhere = away, failing = !1, straight = !0;
     for (let { command, after } of splitScript(text2).steps) {
       let parts = commandWords(command), at = 0, condition = !1;
       for (; PREFIX_WORDS.has(parts[at] ?? "") || CONDITION_WORDS.has(parts[at] ?? ""); at++)
         condition ||= CONDITION_WORDS.has(parts[at]);
       let run2 = this.command(parts, at, depth, elsewhere);
-      condition && run2 === "runs" && (run2 = "maybe"), after === "||" && RANK2[run2] > RANK2.unknown && RANK2[before.run] < RANK2.maybe && (run2 = before.run === "none" && !before.tested ? "none" : "maybe");
+      condition && run2 === "runs" && (run2 = "maybe"), after === "||" && !before.failed && RANK2[run2] > RANK2.unknown && RANK2[before.run] < RANK2.maybe && (run2 = before.run === "none" && !before.tested ? "none" : "maybe");
       let program = parts[at] ?? "";
       straight &&= after === "" || after === "&&" || after === ";" || after === `
-`, failing = !condition && (program === "false" || program === "exit" && /^0*[1-9]/.test(parts[at + 1] ?? "")), (program === "cd" || program === "pushd") && (elsewhere = !0), before = { run: run2, tested: program === "[" || program === "[[" || program === "test" }, result = best(result, run2);
+`, failing = !condition && (program === "false" || program === "exit" && /^0*[1-9]/.test(parts[at + 1] ?? "")), (program === "cd" || program === "pushd") && (elsewhere = !0), before = {
+        run: run2,
+        tested: program === "[" || program === "[[" || program === "test",
+        failed: !condition && program === "false"
+      }, result = best(result, run2);
     }
     return failing && straight ? best(result, "fails") : result;
   }
   /** A script of the same `package.json` by name; undefined when the file has none of that name. */
-  script(name, depth) {
-    let text2 = this.scripts?.get(name);
+  script(name, depth, lookup2 = this.scripts) {
+    let text2 = lookup2?.get(name);
     if (text2 === void 0) return;
-    let key = `${depth}\0${name}`, known2 = this.memo.get(key);
+    let id2 = `${lookup2 === this.scripts ? "last" : "first"}\0${name}`;
+    if (this.open.has(id2)) {
+      let endless = this.endless.get(text2);
+      return endless === void 0 && (endless = splitScript(text2).steps.every(({ after }) => ["", "&&", "|"].includes(after)), this.endless.set(text2, endless)), endless ? "runs" : "maybe";
+    }
+    let key = `${depth}\0${id2}`, known2 = this.memo.get(key);
     if (known2 !== void 0) return known2;
-    if (this.open.has(name))
-      return splitScript(text2).steps.every(({ after }) => ["", "&&", "|"].includes(after)) ? "runs" : "maybe";
-    this.open.add(name);
+    this.open.add(id2);
     let run2 = this.value(text2, depth + 1);
-    return this.open.delete(name), this.memo.set(key, run2), run2;
+    return this.open.delete(id2), this.memo.set(key, run2), run2;
+  }
+  /** A script as a package manager runs it: the tests may run in its `pre` or `post` script. */
+  hooked(name, depth) {
+    let run2 = this.script(name, depth);
+    return run2 === void 0 || RANK2[run2] >= RANK2.maybe ? run2 : [`pre${name}`, `post${name}`].some((hook2) => this.script(hook2, depth) === "runs") ? "maybe" : run2;
   }
   /** A script named by `npm run <name>` and the like. */
   named(name, depth, ifPresent) {
-    let run2 = this.script(name, depth);
+    let run2 = this.hooked(name, depth);
     return run2 !== void 0 ? run2 : this.scripts === null ? /^test(?::|$)/.test(name) && !namesOtherCheck(name) ? "runs" : "unknown" : ifPresent ? "none" : "maybe";
   }
-  /** The names an `npm-run-all` takes: each a script or a `test:*` pattern. */
-  listed(names2, depth) {
+  /** The names an `npm-run-all` takes: each a script or a `test:*` pattern. In `concurrently` a `*` is any text. */
+  listed(names2, depth, anyText = !1) {
     let result = "none";
     for (let word of names2) {
       if (word === "--") break;
       if (isFlag(word)) continue;
-      let name = word.split(" ")[0], star = name.indexOf("*");
-      if (star === -1) {
-        result = best(result, this.named(name, depth, !1));
-        continue;
-      }
-      result = best(result, this.pattern(name, name.slice(0, star), depth));
+      let name = word.split(" ")[0], plain2 = /^[\w:./@-]+$/.test(name);
+      result = best(result, plain2 ? this.named(name, depth, !1) : this.pattern(name, depth, anyText));
     }
     return result;
   }
-  /** The best of the scripts whose name starts with `prefix`. */
-  pattern(name, prefix, depth) {
-    let key = `${depth}\0${prefix}`, known2 = this.patterns.get(key);
+  /**
+   * The best of the scripts a pattern names. Only one star is read: `*` is one part of a name between colons, `**` as a
+   * whole part any number of them. Any other pattern is not known; one that names no script fails the run.
+   */
+  pattern(name, depth, anyText) {
+    let key = `${depth}\0${anyText}\0${name}`, known2 = this.patterns.get(key);
     if (known2 !== void 0) return known2;
-    if (this.scripts === null || this.patterns.size >= MAX_PATTERNS)
-      return name.startsWith("test") ? "maybe" : "unknown";
+    let parts = /^([\w:./@-]*)(\*{1,2})([\w:./@-]*)$/.exec(name);
+    if (this.scripts === null || parts === null || this.patterns.size >= MAX_PATTERNS)
+      return this.scripts === null && name.startsWith("test") ? "maybe" : "unknown";
+    let [, prefix = "", stars = "", suffix = ""] = parts, whole = (prefix === "" || prefix.endsWith(":")) && (suffix === "" || suffix.startsWith(":")), deep = anyText || stars === "**" && whole;
     this.patterns.set(key, "unknown");
-    let result = "none";
+    let result = null;
     for (let script of this.scripts.keys())
-      script.startsWith(prefix) && (result = best(result, this.script(script, depth) ?? "none"));
-    return this.patterns.set(key, result), result;
+      script.length < prefix.length + suffix.length || !script.startsWith(prefix) || !script.endsWith(suffix) || !deep && script.slice(prefix.length, script.length - suffix.length).includes(":") || (result = best(result ?? "none", this.hooked(script, depth) ?? "none"));
+    return this.patterns.set(key, result ?? "maybe"), result ?? "maybe";
   }
   packageManager(parts, start, depth, away) {
     let manager = programOf(parts[start]), at = start + 1, elsewhere = away;
@@ -17432,7 +17450,7 @@ var isProjectFile = (word) => word.includes("/") && !word.includes("node_modules
       let name = parts[at];
       return name === void 0 ? "none" : manager === "bun" && this.scripts?.has(name) !== !0 && /[./]/.test(name) ? this.file(name) : this.named(name, depth, ifPresent);
     }
-    return manager === "bun" ? first === "test" ? "runs" : this.file(first) : first === "test" || manager === "npm" && (first === "t" || first === "tst") ? this.named("test", depth, ifPresent) : PM_COMMANDS.has(first) ? "none" : manager === "npm" ? "unknown" : this.script(first, depth) ?? this.command(parts, at, depth + 1, away);
+    return manager === "bun" ? first === "test" ? "runs" : this.file(first) : first === "test" || manager === "npm" && (first === "t" || first === "tst") ? this.named("test", depth, ifPresent) : PM_COMMANDS.has(first) ? "none" : manager === "npm" ? "unknown" : this.hooked(first, depth) ?? this.command(parts, at, depth + 1, away);
   }
   /** A file a JS runtime or a shell is given. */
   file(path) {
@@ -17448,7 +17466,10 @@ var isProjectFile = (word) => word.includes("/") && !word.includes("node_modules
     if (rest.some((word) => EVAL_FLAGS.has(word))) return "unknown";
     if (rest.some((word) => word === "--test")) return "runs";
     let run2 = rest.indexOf("--run");
-    if (run2 !== -1 && rest[run2 + 1] !== void 0) return this.named(rest[run2 + 1], depth, !1);
+    if (run2 !== -1 && rest[run2 + 1] !== void 0) {
+      let name = rest[run2 + 1];
+      return this.first === null ? this.named(name, depth, !1) : this.script(name, depth, this.first) ?? "maybe";
+    }
     let installed = rest.find((word) => !isFlag(word) && word.includes("node_modules/"));
     if (installed !== void 0) return this.file(installed);
     let result = "unknown";
@@ -17461,7 +17482,7 @@ var isProjectFile = (word) => word.includes("/") && !word.includes("node_modules
     for (let word of list2) {
       if (isFlag(word)) continue;
       let script = /^(?:npm|pnpm|yarn|bun):(.+)$/.exec(word)?.[1];
-      script !== void 0 ? result = best(result, this.listed([script], depth)) : result = best(result, this.script(word, depth) ?? this.value(word, depth + 1));
+      script !== void 0 ? result = best(result, this.listed([script], depth, !0)) : result = best(result, this.hooked(word, depth) ?? this.value(word, depth + 1));
     }
     return result;
   }
@@ -17528,7 +17549,7 @@ var isProjectFile = (word) => word.includes("/") && !word.includes("node_modules
         if (RUNNERS3.has(program) || PACKAGE_MANAGERS2.has(program) || JS_RUNTIMES.has(program) || SCRIPT_LISTS.has(program) || SHELLS.has(program) || WRAPPERS.has(program) || program === "npx" || ENV_WORDS.has(word))
           return this.command(parts, at, depth + 1, away);
         {
-          let run2 = this.script(word, depth);
+          let run2 = this.hooked(word, depth);
           if (run2 === "runs" || run2 === "maybe") return run2;
         }
       }
@@ -17536,8 +17557,8 @@ var isProjectFile = (word) => word.includes("/") && !word.includes("node_modules
     return "unknown";
   }
 }, ifPresentIn = (parts) => parts.includes("--if-present");
-function testRunReader(scripts) {
-  let reader = new Reader(scripts);
+function testRunReader(scripts, first = scripts) {
+  let reader = new Reader(scripts, first);
   return (value) => reader.value(value, 0);
 }
 
@@ -17786,7 +17807,7 @@ function copiesOf(scripts, key) {
   let copies = [...scripts.entries.get(key) ?? []], last = scripts.values.get(key);
   return last !== void 0 && copies[copies.length - 1]?.value !== last && copies.push({ value: last, line: scripts.lines.get(key) ?? null }), copies;
 }
-var NOOP_HOOK = /^(?:|true|:|exit(?: 0+)?)$/, PRINT_ONLY = /* @__PURE__ */ new Set(["echo", "printf"]), HOOK_WEAKENING = ["or-true", "echo", "exit-0", "status-lost"];
+var firstCopies = ({ entries }) => new Map([...entries].map(([key, copies]) => [key, copies[0]?.value ?? ""])), NOOP_HOOK = /^(?:|true|:|exit(?: 0+)?)$/, PRINT_ONLY = /* @__PURE__ */ new Set(["echo", "printf"]), HOOK_WEAKENING = ["or-true", "echo", "exit-0", "status-lost"];
 function hookCommands(value) {
   return splitScript(value).commands;
 }
@@ -17813,7 +17834,7 @@ function hookLost(base, head, headTest) {
   return head !== void 0 && !isNoopHook(head) ? hookWeakened(base, head) : !hookMovedIntoTest(base, headTest);
 }
 function scriptsObjectFindings(base, head, noTestFiles, tests2) {
-  let found2 = /* @__PURE__ */ new Map(), add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind }), baseRun = testRunReader(base.values), headRun = testRunReader(head.values);
+  let found2 = /* @__PURE__ */ new Map(), add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind }), baseRun = testRunReader(base.values, firstCopies(base)), headRun = testRunReader(head.values, firstCopies(head));
   for (let key of /* @__PURE__ */ new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
     let baseCopies = copiesOf(base, key), baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests2, !0)), baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value)), baseRuns = baseCopies.map((copy) => baseRun(copy.value)), merged = NO_KINDS();
@@ -17821,7 +17842,7 @@ function scriptsObjectFindings(base, head, noTestFiles, tests2) {
       for (let kind of read2.now) merged.now.add(kind);
       for (let kind of read2.old) merged.old.add(kind);
     }
-    let headCopies = copiesOf(head, key);
+    let headCopies = copiesOf(head, key), hooks, runsBeside = () => (hooks ??= [`pre${key}`, `post${key}`].some((hook2) => headRun(head.values.get(hook2) ?? "") === "runs"), hooks);
     headCopies.forEach(({ value, line }, index) => {
       let roles = [];
       baseCopies.length > 0 && index === 0 && roles.push(0), baseCopies.length > 0 && index === headCopies.length - 1 && roles.push(baseCopies.length - 1);
@@ -17830,7 +17851,7 @@ function scriptsObjectFindings(base, head, noTestFiles, tests2) {
         befores.some((before) => reported(kind, now, before)) && (kind === "pass-with-no-tests" && noTestFiles || (add(line, kind), STATUS_KINDS.includes(kind) && (statusLost = !0)));
       if (baseScopes.length === 0) return;
       if (!statusLost) {
-        let beside = [`pre${key}`, `post${key}`].some((hook2) => headRun(head.values.get(hook2) ?? "") === "runs"), run2 = headRun(value), now2 = run2 === "none" && beside ? "maybe" : run2;
+        let run2 = headRun(value), now2 = run2 === "none" && runsBeside() ? "maybe" : run2;
         for (let at of roles) {
           let lost = lostRun(baseRuns[at], now2);
           lost !== null && found2.set(`${line}\0${lost}`, lostRunFinding(line, lost, key));

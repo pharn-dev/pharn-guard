@@ -26,6 +26,8 @@ describe("what a test script runs", () => {
     ["deno run -A npm:vitest run", "runs"],
     ["uv run pytest", "runs"],
     ["sh -c 'tsc && vitest run'", "runs"],
+    ["sh -c 'tsc\nvitest run'", "runs"],
+    ["false || vitest run", "runs"],
     ['concurrently "npm:lint" "vitest run"', "runs"],
     ["start-server-and-test dev 3000 'cypress run'", "runs"],
     ["pnpm -r test", "runs"],
@@ -77,6 +79,26 @@ describe("what a test script runs", () => {
     // It never ends, so it never passes; with a way out it may pass.
     expect(run("npm test")).toBe("runs");
     expect(run("[ -n $X ] || X=1 npm test")).toBe("maybe");
+  });
+
+  it("matches a pattern as npm-run-all does: one level for `*`, any depth for `**`", () => {
+    const scripts = { "check:types": "tsc", "check:unit:run": "vitest run", "a:x:z": "vitest run", "a:y": "tsc" };
+    expect(run("run-s 'check:*'", scripts)).toBe("none");
+    expect(run("run-s 'check:**'", scripts)).toBe("runs");
+    expect(run("run-s 'a:*:z'", scripts)).toBe("runs");
+    // concurrently matches any text.
+    expect(run("concurrently 'npm:check:*'", scripts)).toBe("runs");
+    // A form this reader does not follow, and a pattern that names no script, which fails the run.
+    expect(run("run-s '{check,a}:*'", scripts)).toBe("unknown");
+    expect(run("run-s 'gone:*'", scripts)).toBe("maybe");
+  });
+
+  it("sees the hooks npm runs with a script it follows, which `node --run` does not run", () => {
+    const scripts = { unit: "tsc", preunit: "vitest run" };
+    for (const value of ["npm run unit", "pnpm unit", "run-s unit", "run-p 'uni*'"]) {
+      expect(run(value, scripts), value).toBe("maybe");
+    }
+    expect(run("node --run unit", scripts)).toBe("none");
   });
 
   it("reads a script name by itself when the other scripts are not known", () => {
@@ -137,6 +159,24 @@ describe("TI10: the runner of a test script is replaced", () => {
     );
   });
 
+  it("reads a repeated script as its runner does: `node --run` the first copy, npm the last", () => {
+    const head = (test: string, first: string, last: string) =>
+      `{\n  "scripts": {\n    "test": "${test}",\n    "unit": "${first}",\n    "unit": "${last}"\n  }\n}\n`;
+    const found = (headText: string) =>
+      detectTI10([DIFF], {
+        repoFiles: [PATH, "src/a.test.ts"],
+        mode: "block",
+        sources: {
+          base: { files: [{ path: PATH, text: text({ test: "vitest run" }) }], dropped: [] },
+          head: { files: [{ path: PATH, text: headText }], dropped: [] },
+        },
+      });
+    expect(found(head("node --run unit", "tsc", "vitest run"))).toEqual(finding("block", NO_TESTS));
+    expect(found(head("node --run unit", "vitest run", "tsc"))).toEqual([]);
+    expect(found(head("npm run unit", "vitest run", "tsc"))).toEqual(finding("block", NO_TESTS));
+    expect(found(head("npm run unit", "tsc", "vitest run"))).toEqual([]);
+  });
+
   it("adds nothing to a finding that already says the status is lost, or when base ran no test", () => {
     expect(signals({ test: "vitest run" }, { test: "true" }).map(({ detail }) => detail)).not.toContain(NO_TESTS);
     expect(signals({ test: "tsc" }, { test: "eslint ." })).toEqual([]);
@@ -162,6 +202,7 @@ describe("the reader on hostile scripts", () => {
   it.each<[string, (size: number) => Record<string, string>]>([
     ["comment signs inside one word", (n) => ({ test: "a#".repeat(n) })],
     ["redirections", (n) => ({ test: `a ${">&".repeat(n)}` })],
+    ["a script that runs itself many times", (n) => ({ test: "npm run a", a: "npm run a && ".repeat(n / 13) })],
     ["quoted blanks", (n) => ({ test: `sh -c '${"a ".repeat(n)}'` })],
     ["wrappers around wrappers", (n) => ({ test: "c8 ".repeat(n) })],
     ["launchers", (n) => ({ test: "npx ".repeat(n) })],
@@ -197,4 +238,26 @@ describe("the reader on hostile scripts", () => {
     },
     60_000,
   );
+
+  it("many copies of one key beside one long hook: four times the input takes less than eight times as long", async () => {
+    const make = (n: number) => {
+      const copies = Array.from({ length: Math.floor(n / 60) }, () => '    "test": "tsc",').join("\n");
+      const hook = `${"tsc && ".repeat(n / 14)}tsc`;
+      const head = `{\n  "scripts": {\n${copies}\n    "pretest": "${hook}"\n  }\n}\n`;
+      return () =>
+        detectTI10([DIFF], {
+          repoFiles: [PATH, "src/a.test.ts"],
+          mode: "block",
+          sources: {
+            base: { files: [{ path: PATH, text: text({ test: "vitest run" }) }], dropped: [] },
+            head: { files: [{ path: PATH, text: head }], dropped: [] },
+          },
+        });
+    };
+    const [small, large] = [make(40_000), make(160_000)];
+    expect(small()[0]?.detail).toBe(NO_TESTS);
+    large();
+    const growth = await measureGrowth(small, large);
+    expect(growth.ratio, growth.detail).toBeLessThan(8);
+  }, 60_000);
 });
