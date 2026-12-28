@@ -47723,7 +47723,8 @@ function resolveAliasUncached(specifier, aliases) {
     }
   }
   if (substituted === void 0) {
-    if (!aliases.bare || NODE_BUILTIN_MODULES.has(specifier)) return null;
+    if (!aliases.bare || /^(node:|_(http|stream|tls)_)/.test(specifier) || NODE_BUILTIN_MODULES.has(specifier))
+      return null;
     substituted = specifier;
   }
   const normalized = substituted.replaceAll("\\", "/");

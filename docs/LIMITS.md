@@ -1448,11 +1448,12 @@ to a later line or appear where none was given before. Everything the lookup can
   or root-escaping targets, or keys/targets over 1,000 code units are skipped. When no pattern matches, or the config
   has no `paths`, a specifier is a path under the config's own `baseUrl`, as TypeScript reads it (`src/cart` with
   `baseUrl: "."`; CORE-1648), and counts only when a file is there. A pattern that matches wins even when its target is
-  missing. The names of Node's built-in modules (`path`, `fs/promises`) never resolve through `baseUrl`, and a skipped
+  missing. The names of Node's built-in modules (`path`, `fs/promises`, `_http_agent`, `node:fs`) never resolve through `baseUrl`, and a skipped
   entry turns `baseUrl` off, because it might have matched. A package with the same name as a file under `baseUrl` is
   read as that file, as TypeScript does, though the test runner may load the package. Still missed: nested or per-package
   `tsconfig.json` files, `jsconfig.json`, `extends` chains; runner aliases (`vitest.config` `resolve.alias`, jest
-  `moduleNameMapper`), `#` subpath imports and workspace packages; substitutions after the first (only the first
+  `moduleNameMapper`), `#` subpath imports and workspace packages (such a name is only ever a path under
+  `baseUrl`, when a file is there); substitutions after the first (only the first
   substitution of the winning pattern is tried); a `tsconfig.json` the change itself adds, and an alias the change
   adds or repoints in an existing one (its mocks resolve through the merge-base mapping, so a repointed alias can name
   a file the head config no longer maps, or miss the one it does).
@@ -2133,8 +2134,9 @@ fail a pull request that names an incident it fixes, through rule P15 ([What P15
   evidence only where that copy is sure to be in force, so none counts when the change touches the root `tsconfig.json`,
   or for a test file with a `tsconfig.json` or `jsconfig.json` in a directory of its own below the root, though that file
   may extend the root one, nor when the change deletes such a file or renames it away. If the test runner maps the same name elsewhere, the check follows `tsconfig.json`. `#` subpath
-  imports, workspace packages (`@scope/pkg`) and absolute paths are not resolved, so a test that imports its subject
-  through one of them does not count; a monorepo whose tests import their package by name sees the warning for every
+  imports and workspace packages (`@scope/pkg`) are not looked up in a `package.json`, and absolute paths are not resolved,
+  so a test that imports its subject through one of them does not count (with a `baseUrl`, a changed file at that very path
+  under it still does); a monorepo whose tests import their package by name sees the warning for every
   changed file.
 - **Which imports count.** Static imports (side-effect imports included), `export … from`, `import x = require(…)`,
   `require` with one string literal and dynamic `import` of a string literal count. Type-only imports and exports

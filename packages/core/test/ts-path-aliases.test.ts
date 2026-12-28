@@ -1,11 +1,6 @@
 import { builtinModules } from "node:module";
 import { describe, expect, it } from "vitest";
-import {
-  aliasPath,
-  diffHasJsTsTestFile,
-  NODE_BUILTIN_MODULES,
-  parseTsPathAliases,
-} from "../src/signals/tsPathAliases.js";
+import { aliasPath, diffHasJsTsTestFile, parseTsPathAliases } from "../src/signals/tsPathAliases.js";
 
 describe("parseTsPathAliases", () => {
   it("returns null for absent, invalid, or wrong-typed configs", () => {
@@ -296,9 +291,17 @@ describe("aliasPath through baseUrl", () => {
     expect(aliasPath("path", mapped)).toEqual({ path: "src/path", directory: false });
   });
 
-  it("knows every built-in of the running Node that needs no node: prefix, its _internals aside", () => {
-    const missing = builtinModules.filter((name) => !/^(node:|_)/.test(name) && !NODE_BUILTIN_MODULES.has(name));
-    expect(missing).toEqual([]);
+  it("never maps any built-in of the running Node, its _internals and node: names included", () => {
+    const parsed = parse({ baseUrl: "./src" })!;
+    expect(builtinModules).toContain("_http_agent");
+    const names = builtinModules.flatMap((name) => [name, `node:${name.replace(/^node:/, "")}`]);
+    expect(names.filter((name) => aliasPath(name, parsed) !== null)).toEqual([]);
+    // Names that only look like them are still paths, and a paths pattern still comes first.
+    expect(aliasPath("_shared/cart", parsed)).toEqual({ path: "src/_shared/cart", directory: false });
+    expect(aliasPath("node/cart", parsed)).toEqual({ path: "src/node/cart", directory: false });
+    const mapped = parse({ baseUrl: "./src", paths: { _http_agent: ["./agent.ts"], "node:*": ["./node/*"] } })!;
+    expect(aliasPath("_http_agent", mapped)).toEqual({ path: "src/agent.ts", directory: false });
+    expect(aliasPath("node:fs", mapped)).toEqual({ path: "src/node/fs", directory: false });
   });
 });
 

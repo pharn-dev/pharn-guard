@@ -13,11 +13,11 @@ const MAX_LOOKUP_CACHE = 10_000;
 const DRIVE_LETTER = /^[A-Za-z]:/;
 
 /**
- * The module names Node builds in that need no `node:` prefix (`builtinModules` of Node 24, without its deprecated
- * internals such as `_http_agent`). An import of one loads the built-in whatever `baseUrl` says, so it never names a file
+ * The module names Node builds in that need no `node:` prefix (`builtinModules` of Node 24; its deprecated internals such
+ * as `_http_agent` are left to `resolveAliasUncached`). An import of one loads the built-in whatever `baseUrl` says, so it never names a file
  * of that name, such as a `src/path.ts` under `baseUrl: "src"`. One string, not a list, to keep the Action's bundle small.
  */
-export const NODE_BUILTIN_MODULES: ReadonlySet<string> = new Set(
+const NODE_BUILTIN_MODULES: ReadonlySet<string> = new Set(
   "assert assert/strict async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns dns/promises domain events fs fs/promises http http2 https inspector inspector/promises module net os path path/posix path/win32 perf_hooks process punycode querystring readline readline/promises repl stream stream/consumers stream/promises stream/web string_decoder sys timers timers/promises tls trace_events tty url util util/types v8 vm wasi worker_threads zlib".split(
     " ",
   ),
@@ -333,7 +333,9 @@ function resolveAliasUncached(specifier: string, aliases: TsPathAliases): { path
   }
   if (substituted === undefined) {
     // A pattern that matches wins even when its target is missing: only an unmatched name is looked up under `baseUrl`.
-    if (!aliases.bare || NODE_BUILTIN_MODULES.has(specifier)) return null;
+    // The regex holds `node:` names and Node's deprecated internals (`_http_agent`, `_stream_wrap`), which it still loads.
+    if (!aliases.bare || /^(node:|_(http|stream|tls)_)/.test(specifier) || NODE_BUILTIN_MODULES.has(specifier))
+      return null;
     substituted = specifier;
   }
   const normalized = substituted.replaceAll("\\", "/");
@@ -349,7 +351,7 @@ function resolveAliasUncached(specifier: string, aliases: TsPathAliases): { path
  * `null` when the specifier is relative or rooted (`/x`, `\x`, `C:x`, which TypeScript never maps through `paths`),
  * unmatched, or its substitution is absolute or climbs out of the root.
  * Exact keys win first; otherwise the wildcard with the longest prefix (ties in file order). With `bare`, a specifier no
- * pattern matches is a path under `baseDir`, unless Node builds a module of that name in (`NODE_BUILTIN_MODULES`). The
+ * pattern matches is a path under `baseDir`, unless Node builds a module of that name in. The
  * path need not exist: a package name gives one too, and the caller counts it only when it names a file it knows.
  */
 export function aliasPath(specifier: string, aliases: TsPathAliases): { path: string; directory: boolean } | null {
