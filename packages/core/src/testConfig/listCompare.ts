@@ -84,24 +84,26 @@ export function entriesOf(value: ConfigValue, splitWhitespace: boolean): ListEnt
 /** Single-level `{a,b}` brace expansion, at most 64 alternatives; past that, or without a group, the entry itself. */
 export function expandBraces(entry: string): string[] {
   let alternatives = [""];
-  let expanded = false;
-  let i = 0;
-  while (i < entry.length) {
-    const ch = entry[i] as string;
-    const close = ch === "{" ? entry.indexOf("}", i) : -1;
-    const inner = close === -1 ? "" : entry.slice(i + 1, close);
-    if (close !== -1 && inner.includes(",") && !inner.includes("{")) {
+  /** Where the text not yet added to the alternatives starts. */
+  let start = 0;
+  let close = -1;
+  let open = entry.indexOf("{");
+  // Each search goes on from where the last one ended, so a run of `{` costs its length once.
+  while (open !== -1) {
+    if (close < open) close = entry.indexOf("}", open);
+    if (close === -1) break;
+    const next = entry.indexOf("{", open + 1);
+    const inner = next !== -1 && next < close ? "" : entry.slice(open + 1, close);
+    if (inner.includes(",")) {
       const parts = inner.split(",");
       if (alternatives.length * parts.length > MAX_BRACE_ALTERNATIVES) return [entry];
-      alternatives = alternatives.flatMap((prefix) => parts.map((part) => prefix + part));
-      expanded = true;
-      i = close + 1;
-    } else {
-      alternatives = alternatives.map((prefix) => prefix + ch);
-      i++;
+      const literal = entry.slice(start, open);
+      alternatives = alternatives.flatMap((prefix) => parts.map((part) => prefix + literal + part));
+      start = close + 1;
     }
+    open = next;
   }
-  return expanded ? alternatives : [entry];
+  return start === 0 ? [entry] : alternatives.map((prefix) => prefix + entry.slice(start));
 }
 
 function normalizePath(text: string): string {
