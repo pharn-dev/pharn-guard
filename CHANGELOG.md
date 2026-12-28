@@ -33,8 +33,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 - TI10 now reports a test script whose runner was replaced. `"test": "vitest run"` changed to `"test": "tsc --noEmit"` switched
   the tests off with no finding. A script that ran tests and now runs only commands that run none (a type check, a linter, a
   build, also through `npm run <name>`) is a finding at the mode's level, so a pull request that does this can now fail. One that
-  starts a command the check does not know is a warning. An honest change can be reported too; the accept label clears it
-  (`docs/LIMITS.md`, What TI10 misses).
+  starts a command the check does not know, or can read in more than one way, is a warning. An honest change can be reported too;
+  the accept label turns the block into a warning, and the finding stays in the report (`docs/LIMITS.md`, What TI10 misses).
 - TI11 sees more ways to stop CI from running the tests while the test command keeps its words (CORE-1607). An honest
   workflow change can now be reported where v0.18.0 said nothing; the accept label clears it, and `docs/LIMITS.md` lists what is
   still missed.

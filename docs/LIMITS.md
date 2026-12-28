@@ -1793,7 +1793,8 @@ and no JSON parser.
   `node build.js`, `make build`). `npm run <name>`, `run-s`, `concurrently`, `start-server-and-test` and `sh -c` are followed
   inside the same `package.json`, eight levels deep. A script is read with the
   words it is given (`pnpm with-env vitest run`). A command that can be read in more than one way counts as not known: the command of
-  a wrapper behind its flags (`xvfb-run -a tsc`), or a script of another package. The list is read as `sh` runs it: a command behind `exit`, `exec`, `false &&`
+  a wrapper behind its flags (`xvfb-run -a tsc`), or a script of another package, unless its name is that of a program known to run no test
+  (`pnpm --filter web eslint`). The list is read as `sh` runs it: a command behind `exit`, `exec`, `false &&`
   or `tsc ||` is not reached. When every command reached is known to run no test it is a finding at the mode's level; when a known
   runner gave way to something not known, or runs only under a condition (`[ -n "$CI" ] && vitest run; tsc`), it is a `warn` in
   every mode, because a guess would block honest scripts (an org policy that sets `test_integrity.signals.TI10` to `block` still
@@ -1807,7 +1808,9 @@ and no JSON parser.
   here-document, a `trap`, an `eval`, an option of a tool that makes it print and run nothing, or a runner whose result a later
   command replaces can still read as a test run, and so can weakening moved into a script whose key does not start with `test`. Without the texts of both sides, `npm run <name>` counts by its name only and a `pretest` that now runs the tests is
   not seen, so that move is a false block there. False blocks: a `test` script turned into a type check on purpose while the tests
-  moved to another script (`"test:unit": "vitest run"`) that CI runs instead; the accept label clears it. In the merged history of
+  moved to another script (`"test:unit": "vitest run"`) that CI runs instead; tests started by an option of a build tool
+  (`tsup --onSuccess "vitest run"`) or by `npx --call="…"`; and a `-h` that is a host given to a script (`pnpm test:e2e -h 0.0.0.0`). The
+  accept label turns the block into a warning. In the merged history of
   14 public JavaScript projects (16,913 changed `package.json` files, 398 with a changed test script) it gave no block and a
   warning in 24 commits, most of them a move to the project's own test tool.
 - **No context lines (the diff-line fallback).** The diff is read with `--unified=0`, so on the fallback any line of the

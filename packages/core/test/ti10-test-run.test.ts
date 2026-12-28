@@ -192,6 +192,8 @@ describe("what a test script runs", () => {
       expect(run(value, scripts), value).toBe("runs");
     }
     expect(run("npm run j -- --version", scripts)).toBe("none");
+    expect(run("npm run j -- --help", scripts)).toBe("none");
+    expect(run("npm run j -- --coverage", scripts)).toBe("runs");
     expect(run("pnpm dotenv tsc --noEmit", scripts)).toBe("none");
     // A script of another package: its name says too little.
     for (const value of ["pnpm --filter e2e cypress", "yarn workspace e2e cypress", "npm run cypress -w e2e"]) {
@@ -278,6 +280,9 @@ describe("what a test script runs", () => {
       expect(run(value, scripts), value).toBe("maybe");
     }
     expect(run("node --run unit", scripts)).toBe("none");
+    // The status of the hook has to count.
+    expect(run("npm run unit", { unit: "tsc", postunit: "vitest run" })).toBe("maybe");
+    expect(run("npm run unit", { unit: "tsc", preunit: "vitest run || true" })).toBe("none");
   });
 
   it("reads a script name by itself when the other scripts are not known", () => {
