@@ -36,6 +36,9 @@ const chained = (target: (i: number) => string, before: string) => (n: number) =
 const TEST_A = "def test_a():\n    assert 1\n";
 const named = (n: number) =>
   `${chained((i) => `n${i} = `, TEST_A)(n)}${Array.from({ length: Math.floor(n / 60) }, (_, i) => `test_a.__test__ = n${i}\n`).join("")}`;
+const TEST_CLASS = "class TestA:\n    def test_a(self):\n        assert 1\n";
+const boundBases = (n: number) =>
+  `class B: pass\n${"B = 1\n".repeat(Math.floor(n / 12))}${Array.from({ length: Math.floor(n / 40) }, (_, i) => `class T${i}(B): pass\n`).join("")}${TEST_CLASS}`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
 
 /**
@@ -57,6 +60,9 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
     120_000,
   ],
   ["one long value for many names that `__test__` is then set to", named, 120_000],
+  ["one long value for many `test_a` targets", chained(() => "test_a = ", TEST_A), 120_000],
+  ["one long value for many `TestA.test_a` targets", chained(() => "TestA.test_a = ", TEST_CLASS), 120_000],
+  ["a base bound many times below many classes", boundBases, 120_000],
 ];
 
 describe("indexPythonTests: growth from quarter to full size", () => {

@@ -83,7 +83,7 @@ FIXTURES = ("pytest.fixture", "fixture")
 APPROX = ("pytest.approx", "approx")
 BODY_CALLS = ("pytest.skip", "pytest.xfail")
 # A raise of one of these in a test body skips the test (pytest reports unittest.SkipTest as a skip).
-SKIP_EXCEPTIONS = ("unittest.SkipTest", "unittest.case.SkipTest")
+SKIP_EXCEPTIONS = ("unittest.SkipTest", "unittest.case.SkipTest", "pytest.skip.Exception")
 # Called at module level, these skip the whole module: importorskip always, skip with allow_module_level=True.
 MODULE_SKIPS = ("pytest.importorskip", "pytest.skip")
 SKIP_MODIFIERS = ("skip", "skipIf", "runIf", "fails")
@@ -574,13 +574,50 @@ def assignments(node):
     return []
 
 
+def namespace_name(target):
+    """The name that vars()["x"], locals()["x"] or globals()["x"] stands for, else None."""
+    if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Call) and not target.value.args:
+        if dotted(target.value.func) in ("vars", "locals", "globals"):
+            index = target.slice
+            index = getattr(index, "value", index) if type(index).__name__ == "Index" else index
+            if is_string(index):
+                return index.value
+    return None
+
+
+def stores(node):
+    """The (key, value, sure) triples of what one statement binds, attributes included: bindings with its names as keys, and
+    "TestUser.test_a" for an attribute of a name, bound by an assignment, a del, a loop, a with, setattr or delattr."""
+    found = bindings(node)
+    pairs = [(target, value, True) for target, value in assignments(node)]
+    if isinstance(node, ast.Delete):
+        pairs = [(target, "deleted", True) for whole in node.targets for target, _ in assigned(whole, None)]
+    elif isinstance(node, (ast.For, ast.AsyncFor)):
+        pairs = [(target, None, False) for target, _ in assigned(node.target, None)]
+    elif isinstance(node, (ast.With, ast.AsyncWith)):
+        wholes = [item.optional_vars for item in node.items if item.optional_vars is not None]
+        pairs = [(target, None, False) for whole in wholes for target, _ in assigned(whole, None)]
+    found.extend((dotted(target), value, sure) for target, value, sure in pairs if isinstance(target, ast.Attribute))
+    call = node.value if isinstance(node, ast.Expr) else None
+    if isinstance(call, ast.Call) and not call.keywords and len(call.args) > 1 and is_string(call.args[1]):
+        owner = dotted(call.args[0])
+        name = dotted(call.func)
+        if owner is not None and (name, len(call.args)) in (("setattr", 3), ("delattr", 2)):
+            found.append((owner + "." + call.args[1].value, call.args[2] if name == "setattr" else "deleted", True))
+    return [item for item in found if item[0] is not None]
+
+
 def bindings(node):
     """The (name, value, sure) triples one statement binds, its body left out: value is the bound expression, the def or
     class itself, "deleted" for a del, or None when it is not known; sure is false for a binding that may not happen
     when the statement runs (a loop target, a walrus inside a larger expression, a match capture)."""
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return [(item.asname or item.name.split(".")[0], None, True) for item in node.names]
-    found = [(target.id, value, True) for target, value in assignments(node) if isinstance(target, ast.Name)]
+    found = []
+    for target, value in assignments(node):
+        name = target.id if isinstance(target, ast.Name) else namespace_name(target)
+        if name is not None:
+            found.append((name, value, True))
     loose = []
     if isinstance(node, FUNCTIONS + (ast.ClassDef,)):
         found.append((node.name, node, True))
@@ -659,7 +696,10 @@ def truth(node, hops=0):
     hops += 1
     if isinstance(node, ast.Constant):
         return bool(node.value)
-    if isinstance(node, FUNCTIONS + (ast.ClassDef, ast.Lambda)):
+    if isinstance(node, FUNCTIONS + (ast.ClassDef,)):
+        # A decorator may put anything in its place, and a metaclass may make a class false.
+        return None if node.decorator_list or getattr(node, "keywords", None) else True
+    if isinstance(node, ast.Lambda):
         return True
     if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
         if any(not isinstance(item, ast.Starred) for item in node.elts):
@@ -688,11 +728,16 @@ def truth(node, hops=0):
     return None
 
 
+def once(value, name, read):
+    """read(value), worked out once: one long value may be bound to thousands of targets (a = b = ... = value)."""
+    if not hasattr(value, name):
+        setattr(value, name, read(value))
+    return getattr(value, name)
+
+
 def value_truth(value):
-    """truth of a bound value, worked out once: one long value may be bound to thousands of targets (a = b = ... = value)."""
-    if not hasattr(value, "known_truth"):
-        value.known_truth = truth(value)
-    return value.known_truth
+    """truth of a bound value, read once."""
+    return once(value, "known_truth", truth)
 
 
 def test_effect(value, names, hops=0):
@@ -808,6 +853,82 @@ def flow(statements, name, effect, names, hops=0):
     return state
 
 
+def settle(statements, effect, hops=0):
+    """What a statement list leaves each key of stores at: ON, or a state as flow gives. effect(key, value, plain) says what one
+    store does: "on", "off", "maybe", or None when it says nothing. Read once for all keys. As in flow, only a plain statement
+    of the list itself can undo an earlier one."""
+    states = {}
+    for node in statements:
+        for key, value, sure in stores(node):
+            plain = sure and hops == 0
+            kind = effect(key, value, plain)
+            if kind == "on":
+                if plain:
+                    states[key] = ON
+            elif kind is not None:
+                found = (kind if sure else "maybe", node.lineno)
+                states[key] = found if plain else stronger(states.get(key), found)
+        if hops > MAX_HOPS or not inner_blocks(node):
+            continue
+        kind = type(node).__name__
+        parts = []
+        if kind == "If":
+            runs = value_truth(node.test)
+            if runs is not False:
+                parts.append((node.body, runs is True))
+            if runs is not True:
+                parts.append((node.orelse, runs is False))
+        elif kind in ("While", "For", "AsyncFor", "Match"):
+            parts = [(block, False) for block in inner_blocks(node)]
+        else:
+            parts = [(getattr(node, field, None) or (), True) for field in ("body", "orelse", "finalbody")]
+            parts.extend((handler.body, False) for handler in getattr(node, "handlers", None) or ())
+        for block, runs in parts:
+            for key, state in settle(block, effect, hops + 1).items():
+                states[key] = stronger(states.get(key), state if runs else weakened(state))
+    return states
+
+
+def names_in(value):
+    """The dotted names an expression holds."""
+    return frozenset(dotted(inner) for inner in ast.walk(value) if isinstance(inner, (ast.Name, ast.Attribute)))
+
+
+def holds_call(value):
+    return any(isinstance(inner, ast.Call) for inner in ast.walk(value))
+
+
+def replaced(value, key):
+    """What binding a test's name to another value does to the test: "off", "maybe" when a call or an import may still give
+    it, None when the value is made from the test."""
+    if value == "deleted":
+        return "off"
+    if not isinstance(value, ast.AST):
+        return "maybe"
+    if isinstance(value, FUNCTIONS + (ast.ClassDef,)):
+        return "off"
+    if key in once(value, "known_names", names_in):
+        # test_a = slow(test_a): the test may still run.
+        return None
+    return "maybe" if once(value, "known_call", holds_call) else "off"
+
+
+# Methods of unittest.TestCase that run its tests.
+CASE_RUNNERS = ("run", "__call__")
+
+
+def runs_nothing(value):
+    """Whether a run or __call__ put in a unittest.TestCase never goes on to the one it replaces."""
+    if not isinstance(value, FUNCTIONS + (ast.Lambda,)) or getattr(value, "decorator_list", None):
+        return False
+    for inner in ast.walk(value):
+        if isinstance(inner, ast.Attribute) and inner.attr in CASE_RUNNERS + ("debug",):
+            return False
+        if isinstance(inner, ast.Name) and inner.id in ("super", "getattr"):
+            return False
+    return True
+
+
 class Collection:
     """What the module and the classes of one file do to their own collection, read from their statements only."""
 
@@ -815,10 +936,33 @@ class Collection:
         self.names = Names(tree.body)
         self.aliases = aliases
         self.module = flow(tree.body, "__test__", test_effect, self.names)
+        if self.module is None:
+            self.module = self.module_getattr(tree.body)
         removed, perhaps = removals(tree.body, self.names)
+        self.removed = set(removed)
+        # The last def or class of each name at the top of the file, and what later lines do to it from outside.
+        self.tops = {node.name: node for node in tree.body if isinstance(node, FUNCTIONS + (ast.ClassDef,))}
+        self.later = {}
+        self.outside = settle(tree.body, self.outside_effect)
+        for name, node in self.tops.items():
+            self.note(node, [self.outside.get(name + end) for end in ("", ".__code__", ".pytestmark", ".__test__")])
+            if isinstance(node, ast.ClassDef):
+                for inner in node.body:
+                    if isinstance(inner, FUNCTIONS) and inner.name.startswith("test"):
+                        ends = ("", ".__code__", ".pytestmark", ".__test__")
+                        self.note(inner, [self.outside.get(name + "." + inner.name + end) for end in ends])
         self.gone = set(removed) | {key for key, state in perhaps.items() if state[0] == "off"}
+        # What later lines at the top of the file set on a class: its __test__, a constructor or a runner, as (value, line, how)
+        # in order, with how "plain", "sure" (in a block that runs) or "perhaps".
         self.patched = {}
+        self.patch(tree.body, True)
+        self.replaced = {}
+        for key, state in self.outside.items():
+            owner, _, name = key.rpartition(".")
+            if name.startswith("test") and state is not ON:
+                self.replaced.setdefault(owner, set()).add(name)
         self.stands = {}
+        self.made = {}
         self.known = {}
         self.states = {}
         self.runners = {}
@@ -827,11 +971,152 @@ class Collection:
         for node in tops:
             for parent in self.parents(node)[0]:
                 self.children.setdefault(id(parent), []).append(node)
-        for node in tree.body:
-            for target, value in assignments(node):
-                if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
-                    if target.attr == "__test__" or target.attr in CONSTRUCTORS:
-                        self.patched.setdefault((target.value.id, target.attr), []).append((value, node.lineno))
+
+    def patch(self, statements, sure, hops=0):
+        """Collects what the lines of a list set on the classes of the file (patched)."""
+        for node in statements:
+            for key, value, certain in stores(node):
+                owner, _, name = key.rpartition(".")
+                if owner in self.tops and (name == "__test__" or name in CONSTRUCTORS + CASE_RUNNERS):
+                    how = "perhaps" if not (sure and certain) else "sure" if hops else "plain"
+                    self.patched.setdefault((owner, name), []).append((value, node.lineno, how))
+            if hops > MAX_HOPS or isinstance(node, FUNCTIONS + (ast.ClassDef,)):
+                continue
+            for block in inner_blocks(node):
+                runs = isinstance(node, (ast.With, ast.Try)) and block is node.body
+                if isinstance(node, ast.If):
+                    runs = value_truth(node.test) is (block is node.body)
+                self.patch(block, sure and runs, hops + 1)
+
+    def base_elsewhere(self, node):
+        """Whether a class has a base that is neither of this file nor one known to say nothing about __test__."""
+        for base in node.bases:
+            name = dotted(base.value if isinstance(base, ast.Subscript) else base)
+            if self.local(base) is None and name not in BUILT_BASES + ("object",):
+                if canonical(name, PLAIN_BASES[1:] + TEST_CASES, self.aliases) is None:
+                    return True
+        return False
+
+    def patched_state(self, node, name, effect, state):
+        """The state the body of a class leaves a name at, after what later lines set on the class."""
+        if self.tops.get(node.name) is not node:
+            return state
+        for value, line, how in self.patched.get((node.name, name), ()):
+            if value == "deleted":
+                # The class gets the value of its bases back, which one from another file does not show.
+                if how == "plain":
+                    known = state is None or not self.base_elsewhere(node)
+                    state = None if known else ("maybe", line if state is ON else state[1])
+                continue
+            kind = effect(value, self.names)
+            if kind == "on":
+                state = ON if how == "plain" else state
+            else:
+                found = ("maybe" if how == "perhaps" else kind, line)
+                state = found if how == "plain" else stronger(state, found)
+        return state
+
+    def note(self, node, states):
+        """Keeps what later lines do to a test or a class."""
+        for state in states:
+            if state is not None and state is not ON:
+                self.later[id(node)] = stronger(self.later.get(id(node)), state)
+
+    def outside_effect(self, key, value, plain):
+        """What a line at the top of the file does to a test, a test class or one of its tests (settle)."""
+        parts = key.split(".")
+        top = self.tops.get(parts[0])
+        if top is None:
+            return None
+        last = parts[-1]
+        if len(parts) == 1:
+            if value is top or (plain and (isinstance(value, FUNCTIONS + (ast.ClassDef,)) or value == "deleted")):
+                # The def itself; a later one, or a del, is read by removals.
+                return "on"
+            tested = isinstance(top, ast.ClassDef) or top.name.startswith("test")
+            return replaced(value, key) if tested else None
+        if last == "__test__":
+            if isinstance(top, ast.ClassDef) and len(parts) == 2:
+                # Read with the body of the class (state).
+                return None
+            if plain and isinstance(value, ast.AST) and is_false(value):
+                # On a def of the file, "test_a.__test__ = False" is a skip already (removals).
+                return "on" if len(parts) == 2 and id(top) in self.removed else "off"
+            return "on" if value == "deleted" else test_effect(value, self.names)
+        if last == "pytestmark" and isinstance(value, ast.AST):
+            marks = list(value.elts) if isinstance(value, (ast.List, ast.Tuple)) else [value]
+            mods = once(value, "known_marks", lambda _: decorator_modifiers(marks, self.aliases))
+            return "off" if "skip" in mods else "maybe" if "skipIf" in mods else "on"
+        if last == "__code__":
+            return replaced(value, key)
+        if len(parts) == 2 and isinstance(top, ast.ClassDef) and last.startswith("test"):
+            return replaced(value, key)
+        return None
+
+    def inside(self, node):
+        """What the body of a class does to its tests after their def: a name bound again by something else than a def of the
+        same list, which removals reads."""
+        own = {inner.name: inner for inner in node.body if isinstance(inner, FUNCTIONS)}
+
+        def effect(key, value, plain):
+            if key not in own or not key.startswith("test"):
+                return None
+            if plain and (isinstance(value, FUNCTIONS) or value == "deleted"):
+                return "on"
+            return replaced(value, key)
+
+        for key, state in settle(node.body, effect).items():
+            if key in own:
+                self.note(own[key], [state])
+
+    def module_getattr(self, body):
+        """pytest asks the module for __test__, and a __getattr__ of the module answers when nothing binds it."""
+        for node in body:
+            if isinstance(node, FUNCTIONS) and node.name == "__getattr__":
+                values = [inner.value for inner in ast.walk(node) if isinstance(inner, ast.Return)]
+                if values:
+                    only = len(node.body) == 1 and values[0] is not None and value_truth(values[0]) is False
+                    return ("off" if only else "maybe", node.lineno)
+        return None
+
+    def runner_replaced(self, node):
+        """Whether a unittest.TestCase gets a run or a __call__ that runs nothing."""
+        if all(self.parents(at)[1] for at in self.family(node) or [node]):
+            return None
+        bound = []
+        for name in CASE_RUNNERS:
+            bound.extend((inner, inner.lineno) for inner in node.body if isinstance(inner, FUNCTIONS) and inner.name == name)
+            for value, line, _ in self.patched.get((node.name, name), ()) if self.tops.get(node.name) is node else ():
+                bound.append((value, line))
+        for value, line in bound:
+            if isinstance(value, ast.AST) and once(value, "known_idle", runs_nothing):
+                sure = any(canonical(dotted(base), TEST_CASES, self.aliases) is not None for base in node.bases)
+                return ("off" if sure else "maybe", line)
+        return None
+
+    def metaclass(self, family):
+        """The state of a __test__ that a metaclass of this file gives the class, when the class and its bases have none."""
+        for at in family:
+            for keyword in at.keywords:
+                meta = self.local(keyword.value) if keyword.arg == "metaclass" else None
+                if meta is not None:
+                    state = self.state(meta, "__test__", test_effect)
+                    return None if state is None or state is ON else (state[0], at.lineno)
+        return None
+
+    def decorated(self, node):
+        """A decorator of this file that sets __test__ on what it is given may switch the class off."""
+        for decorator in node.decorator_list:
+            maker = self.tops.get(dotted(decorator.func if isinstance(decorator, ast.Call) else decorator) or "")
+            if isinstance(maker, FUNCTIONS):
+                if not hasattr(maker, "sets_test"):
+                    maker.sets_test = any(
+                        key.endswith(".__test__") for inner in ast.walk(maker) if isinstance(inner, ast.stmt)
+                        for key, _, _ in stores(inner)
+                    )
+                if maker.sets_test:
+                    return ("maybe", node.lineno)
+        return None
 
     def local(self, base):
         """The class of this file a base names, through other names of the file, when nothing else is bound to them."""
@@ -851,13 +1136,21 @@ class Collection:
 
     def parents(self, node):
         """The bases of a class that are classes of this file, each once; whether its other bases are all known not to be a
-        unittest.TestCase; and whether one of those brings a constructor."""
+        unittest.TestCase; whether one of those brings a constructor; and whether a base is only guessed."""
         if id(node) not in self.known:
             found = {}
             plain = True
             built = False
+            guessed = False
             for base in node.bases:
                 parent = self.local(base)
+                if parent is None and isinstance(base, ast.Name):
+                    # The name of a class of this file that something else is bound to as well.
+                    if base.id not in self.made:
+                        made = [value for value in self.names.values(base.id) if isinstance(value, ast.ClassDef)]
+                        self.made[base.id] = made[-1] if made else None
+                    parent = self.made[base.id]
+                    guessed = guessed or parent is not None
                 if parent is not None:
                     found[id(parent)] = parent
                     continue
@@ -868,7 +1161,7 @@ class Collection:
                     continue
                 elif canonical(name, PLAIN_BASES[1:], self.aliases) is None:
                     plain = False
-            self.known[id(node)] = (list(found.values()), plain, built)
+            self.known[id(node)] = (list(found.values()), plain, built, guessed)
         return self.known[id(node)]
 
     def family(self, node):
@@ -888,7 +1181,10 @@ class Collection:
         """What the body of one class leaves the name bound to."""
         key = (id(node), name)
         if key not in self.states:
-            self.states[key] = flow(node.body, name, effect, self.scope(node))
+            state = flow(node.body, name, effect, self.scope(node))
+            if name == "__test__":
+                state = self.patched_state(node, name, effect, state)
+            self.states[key] = state
         return self.states[key]
 
     def scope(self, node):
@@ -914,7 +1210,7 @@ class Collection:
                     )
                     for base in node.bases
                 )
-                self.runners[id(node)] = (self.tests(node), case)
+                self.runners[id(node)] = (self.tests(node) | self.replaced.get(node.name, set()), case)
         return self.runners[id(node)]
 
     def tests(self, node):
@@ -956,7 +1252,9 @@ class Collection:
         for state in states:
             found = stronger(found, state)
         sure = states[0][0] == "off" and all(len(self.parents(at)[0]) < 2 for at in family)
-        if self.scope(node).own("__test__") or (node.name, "__test__") in self.patched:
+        later = self.patched.get((node.name, "__test__"), ())
+        undone = bool(later) and later[-1][0] == "deleted" and later[-1][2] == "plain"
+        if not undone and (later or self.scope(node).own("__test__")):
             sure = False
         for at in family:
             if at.decorator_list or at.keywords or self.scope(at).own("__init_subclass__"):
@@ -967,6 +1265,9 @@ class Collection:
         """The state of a test class: its __test__, else a constructor of its own, set on it later, or of a base. pytest
         collects nothing from a class with one, unless it is a unittest.TestCase, which only a base elsewhere can make it."""
         own = self.state(node, "__test__", test_effect)
+        if id(node) in self.removed:
+            # A later "TestUser.__test__ = False" is a skip already (removals).
+            own = flow(node.body, "__test__", test_effect, self.scope(node))
         if own is not None and own is not ON:
             return own
         family = self.family(node)
@@ -974,15 +1275,17 @@ class Collection:
             return None
         self.local(ast.Name(id=node.name))
         state = self.inherited_test(node, family) if own is None and len(family) > 1 else None
+        if own is None and all(self.state(at, "__test__", test_effect) is None for at in family):
+            state = self.metaclass(family)
         if state is not None and state[0] == "off":
             return state
         if not all(self.parents(at)[1] for at in family):
             return state
         built = None
         for name in CONSTRUCTORS:
-            for value, line in self.patched.get((node.name, name), ()) if self.stands.get(node.name) is node else ():
-                if constructor_effect(value, self.names) == "off":
-                    built = stronger(built, ("off", line))
+            for value, line, how in self.patched.get((node.name, name), ()) if self.stands.get(node.name) is node else ():
+                if value != "deleted" and constructor_effect(value, self.names) == "off":
+                    built = stronger(built, ("maybe" if how == "perhaps" else "off", line))
             for at in family:
                 found = self.state(at, name, constructor_effect)
                 if found is not None:
@@ -992,7 +1295,8 @@ class Collection:
             built = stronger(built, ("off", node.lineno))
         if built is not None and built[0] == "off" and self.runs_as_unittest(node):
             built = weakened(built)
-        return stronger(state, built)
+        # Another class or value may stand for a base by the time the class is made.
+        return stronger(state, weakened(built) if any(self.parents(at)[3] for at in family) else built)
 
 
 def is_false(node):
@@ -1029,11 +1333,7 @@ def removals(statements, names):
                         gone.append(target.id)
                     elif isinstance(target, ast.Attribute) and target.attr == "__test__":
                         node = bound.get(target.value.id) if isinstance(target.value, ast.Name) else None
-                        # A class with bases gets theirs back, which may be false.
-                        if id(node) in perhaps and perhaps[id(node)] is not ON and getattr(node, "bases", None):
-                            perhaps[id(node)] = weakened(perhaps[id(node)])
-                        else:
-                            perhaps.pop(id(node), None)
+                        perhaps.pop(id(node), None)
         plain = isinstance(statement, ast.Assign) and is_false(statement.value)
         for target in statement.targets if plain else ():
             if isinstance(target, ast.Attribute) and target.attr == "__test__" and isinstance(target.value, ast.Name):
@@ -1334,7 +1634,8 @@ def build(text):
                     decorator_modifiers(node.decorator_list, aliases),
                 )
                 switch_off(entry, ctx, removed.get(id(node)))
-                uncollected(entry, perhaps.get(id(node)), collection.module if scope == 0 else None)
+                later = stronger(perhaps.get(id(node)), collection.later.get(id(node)))
+                uncollected(entry, later, collection.module if scope == 0 else None)
                 entry["empty_table"] = empty_table(node.decorator_list, aliases)
                 entry["table_rows"] = table_rows(node.decorator_list, aliases)
                 blocks.append(entry)
@@ -1356,6 +1657,9 @@ def build(text):
                 entry = new_block(source, node, "describe", chain, mods)
                 switch_off(entry, ctx, removed.get(id(node)) or class_test_off(node.body))
                 state = stronger(collection.of_class(node), collection.module if scope == 0 else None)
+                for more in (collection.later.get(id(node)), collection.runner_replaced(node), collection.decorated(node)):
+                    state = stronger(state, more)
+                collection.inside(node)
                 uncollected(entry, perhaps.get(id(node)), state)
                 entry["empty_table"] = empty_table(node.decorator_list, aliases)
                 entry["table_rows"] = None

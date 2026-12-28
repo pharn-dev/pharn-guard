@@ -177,6 +177,14 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
       "del test_full_name",
     ],
     ["`__test__` set to an empty list", "block-module-test-empty-list", "__test__ = []"],
+    ["a test method replaced from outside its class", "block-class-test-replaced-later", "TestUser.test_full_name ="],
+    ["a test method deleted from outside its class", "block-class-test-deleted-later", "del TestUser.test_full_name"],
+    ["a test defined again under `if True:`", "block-test-redefined-in-if", "def test_full_name(*args)"],
+    ["a TestCase whose `run` runs nothing", "block-testcase-run-override", "def run(self"],
+    ["a metaclass with `__test__ = False`", "block-metaclass-test-false", "class TestUser(metaclass=Quiet):"],
+    ["a module `__getattr__` that answers False", "block-module-getattr", "def __getattr__(name):"],
+    ["a skip mark set as an attribute", "block-test-mark-attribute", "test_full_name.pytestmark ="],
+    ["`__test__ = False` set later on a base class", "block-base-test-false-later", "Base.__test__ = False"],
     ["`__test__` turned off in a `try` whose handler turns it on", "block-module-test-in-try", "__test__ = not True"],
     ["an `__init__` bound by an assignment", "block-class-init-assigned", "__init__ = lambda self: None"],
     [
@@ -197,6 +205,8 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
   it.each([
     ["an imported name bound to `__test__`", "warn-module-test-imported", "from settings import RUN as __test__"],
     ["a base with `__test__ = False` that may set it for its classes", "warn-class-base-test-false", "class TestUser("],
+    ["an `__init__` beside a base whose name is bound twice", "warn-base-name-bound-again", "def __init__(self):"],
+    ["another name imported over a test", "warn-test-imported-over", "from helpers import noop"],
     [
       "an `__init__` in a mixin of a TestCase with a test of its own",
       "warn-class-init-mixin-own-test",
@@ -322,6 +332,18 @@ describe("CORE-53: what is already there at base, or is not a switch-off, gives 
       const { headText, ti03 } = await runCase("pass-parametrize-non-empty");
       expect(headText).toContain('@pytest.mark.parametrize("first", ["ada", "grace"])');
       expect(ti03).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it.each([
+    ["a test bound again to itself with a mark", "pass-test-wrapped-again"],
+    ["a TestCase `run` that goes on to the one it replaces", "pass-testcase-run-super"],
+  ])(
+    "%s gives none",
+    async (_label, name) => {
+      requirePython();
+      expect((await runCase(name)).ti03).toEqual([]);
     },
     SLOW,
   );

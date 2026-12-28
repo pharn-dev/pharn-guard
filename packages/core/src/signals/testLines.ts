@@ -211,9 +211,18 @@ const PYTHON_DECORATORS: ReadonlyMap<string, "always" | "never" | "by-argument">
  * The Python calls in a test body that stop or fail the test they sit in, and `pytest.importorskip`, which skips the
  * test or, at module level, the whole module where the import fails.
  */
-const PYTHON_CALLS: ReadonlySet<string> = new Set(["pytest.skip", "pytest.xfail", "pytest.importorskip"]);
+const PYTHON_CALLS: ReadonlySet<string> = new Set([
+  "pytest.skip",
+  "pytest.xfail",
+  "pytest.importorskip",
+  "self.skipTest",
+]);
 /** The exceptions whose `raise X(` in a test body skips the test (CORE-53). */
-const PYTHON_RAISES: ReadonlySet<string> = new Set(["unittest.SkipTest", "unittest.case.SkipTest"]);
+const PYTHON_RAISES: ReadonlySet<string> = new Set([
+  "unittest.SkipTest",
+  "unittest.case.SkipTest",
+  "pytest.skip.Exception",
+]);
 const RAISE = "raise ";
 
 /** The marks a `pytestmark = …` line is read for: the pytest skip decorators, without the `@`. */

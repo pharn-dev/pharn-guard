@@ -372,6 +372,37 @@ describe("what the module or a class does to its own collection (`uncollected`)"
   const METHOD = "    def test_a(self):\n        assert 1\n";
   const cls = (head: string, body = "", rest = "") => `${head}\n${body}${METHOD}${rest}`;
 
+  it(
+    "a test method bound again inside its class or from outside",
+    async () => {
+      requirePython();
+      const io = await import("../src/index.js");
+      const base = cls("class TestUser:");
+      const texts = [
+        `${base}    test_a = None\n`,
+        `${base}    if x:\n        def test_a(self): pass\n`,
+        `${base}    test_a = slow(test_a)\n`,
+        `${base}TestUser.test_a.__test__ = False\n`,
+        `${base}delattr(TestUser, 'test_a')\n`,
+        `${base}TestUser.test_b = TestUser.test_a\n`,
+      ];
+      const run = await io.indexPythonTests(texts.map((text, i) => ({ path: `tests/test_${i}.py`, text })));
+      const states = (run as Extract<PythonIndexRun, { available: true }>).files.map(({ result }) => {
+        const test = (result as { tests: Block[] }).tests.find((b) => b.path.join(".") === "TestUser.test_a");
+        return [test?.uncollected ?? null, test?.uncollectedAt ?? null];
+      });
+      expect(states).toEqual([
+        ["off", 4],
+        ["maybe", 5],
+        [null, null],
+        ["off", 4],
+        ["off", 4],
+        [null, null],
+      ]);
+    },
+    SLOW,
+  );
+
   it.each<[string, Array<[string, "off" | "maybe" | null, number | null]>]>([
     [
       "module level",
@@ -452,6 +483,84 @@ describe("what the module or a class does to its own collection (`uncollected`)"
           "off",
           2,
         ],
+      ],
+    ],
+    [
+      "what later lines do to a test function",
+      (
+        [
+          ["test_a = None", "off"],
+          ["test_a = lambda: None", "off"],
+          ["test_a = make()", "maybe"],
+          ["from x import f as test_a", "maybe"],
+          ["globals()['test_a'] = None", "off"],
+          ["if True:\n    test_a = None", "off", 4],
+          ["if x:\n    test_a = None", "maybe", 4],
+          ["for test_a.__test__ in (False,):\n    pass", "maybe"],
+          ["setattr(test_a, '__test__', False)", "off"],
+          ["test_a.__code__ = (lambda: None).__code__", "off"],
+          ["test_a.__code__ = other.__code__", "off"],
+          ["import pytest\ntest_a.pytestmark = pytest.mark.skip", "off", 4],
+          ["import pytest\ntest_a.pytestmark = [pytest.mark.skipif(x, reason='r')]", "maybe", 4],
+          ["import pytest\ntest_a.pytestmark = [pytest.mark.slow]", null],
+          ["test_a = slow(test_a)", null],
+          ["test_a.slow = True", null],
+          ["test_b = None", null],
+          ["def f():\n    test_a = None", null],
+          ["if False:\n    test_a = None", null],
+          ["def __getattr__(name):\n    return False", "off"],
+          ["def __getattr__(name):\n    return table[name]", "maybe"],
+          ["def __getattr__(name):\n    raise AttributeError(name)", null],
+        ] as const
+      ).map(([line, state, at]) => [`${TEST}${line}\n`, state, state === null ? null : (at ?? 3)]),
+    ],
+    [
+      "what later lines do to a test class",
+      (
+        [
+          ["setattr(TestUser, '__test__', False)", "off"],
+          ["setattr(TestUser, '__init__', f)", "off"],
+          ["if True:\n    TestUser.__init__ = f", "off", 5],
+          ["if x:\n    TestUser.__init__ = f", "maybe", 5],
+          ["TestUser.__test__ = []\nTestUser.__test__ = True", null],
+          ["import pytest\nTestUser.pytestmark = pytest.mark.skip", "off", 5],
+          ["TestUser = None", "off"],
+          ["TestUser = tag(TestUser)", null],
+          ["TestUser.helper = 1", null],
+        ] as const
+      ).map(([line, state, at]) => [`${cls("class TestUser:")}${line}\n`, state, state === null ? null : (at ?? 4)]),
+    ],
+    [
+      "a base, a metaclass or a decorator of the same file",
+      [
+        [cls("class Base: pass\nclass TestUser(Base):", "", "Base.__test__ = False\n"), "off", 5],
+        [
+          cls(
+            "class Base:\n    __test__ = False\nclass TestUser(Base):",
+            "    __test__ = True\n",
+            "del TestUser.__test__\n",
+          ),
+          "off",
+          2,
+        ],
+        [cls("class M(type):\n    __test__ = False\nclass TestUser(metaclass=M):"), "off", 3],
+        [
+          cls("class M(type):\n    __test__ = False\nclass TestUser(metaclass=M):", "    __test__ = True\n"),
+          null,
+          null,
+        ],
+        [cls("class M(type): pass\nclass TestUser(metaclass=M):"), null, null],
+        [cls("def off(c):\n    c.__test__ = False\n    return c\n@off\nclass TestUser:"), "maybe", 5],
+        [cls("def tag(c):\n    c.tag = 1\n    return c\n@tag\nclass TestUser:"), null, null],
+        [
+          cls("import unittest\nclass TestUser(unittest.TestCase):", "    def run(self, result=None): pass\n"),
+          "off",
+          3,
+        ],
+        [cls("class TestUser(ApiCase):", "    def run(self, result=None): pass\n"), "maybe", 2],
+        [cls("class TestUser(ApiCase):", "    def run(self, result=None): return super().run(result)\n"), null, null],
+        [cls("class TestUser:", "    def run(self): pass\n"), null, null],
+        [cls("class TestUser:", "    vars()['__init__'] = f\n"), "off", 2],
       ],
     ],
     [

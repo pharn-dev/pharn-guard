@@ -35,6 +35,13 @@ a constructor other than `object`'s, not how either was bound. The same holds fo
 `__init_subclass__` turns the class back on, so pytest runs its tests. In `warn-class-init-mixin`, `warn-class-init-mixin-own-test` and `warn-class-init-mixin-flagged` (when `HAS_DB` is true) pytest does not collect the mixin itself, but
 runs its tests in the `unittest.TestCase` that inherits it.
 
+`block-class-test-replaced-later`, `block-class-test-deleted-later`, `block-test-redefined-in-if` and `warn-test-imported-over` need no
+rule of pytest: when it collects the file, the name no longer holds the test. `block-metaclass-test-false`, `block-module-getattr`,
+`block-base-test-false-later` are form 9: pytest asks `getattr(obj, "__test__", True)`, which a metaclass, a module `__getattr__` or a
+base answers. `block-test-mark-attribute` sets the attribute in which pytest keeps the marks of a function (`_pytest/mark/structures.py`).
+In `block-testcase-run-override` pytest calls the `TestCase` with the result, which is its `run`. `warn-base-name-bound-again` is form
+10 with a base that is only guessed. `pass-test-wrapped-again` and `pass-testcase-run-super` run as before.
+
 Forms 9 and 10 were written later, also without running pytest. `pass-class-init-with-base`,
 `pass-module-test-false-at-base` and `pass-module-test-true` are their must-not-trigger cases.
 
