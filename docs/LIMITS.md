@@ -958,8 +958,8 @@ Both readings give one finding per line, the stronger one kept.
   run (under a condition, in the `else` of a `try`, or after the first line of a `try` or a `with`), where a call or an import gives the new value, where a `run`
   hands the test or the result to something else, where a class made before keeps the tests, and when a base is a name bound more than
   once. `test_x = slow(test_x)` gives nothing, since the test may still run, and neither does a line under
-  `if __name__ == "__main__":`. Of several bases the first that has a `run` counts, as Python
-  reads them. False blocks: a test replaced and later put back from a name that kept it (`TestUser.test_x = kept`).
+  `if __name__ == "__main__":`. Of several bases the first that has a `run` counts, read
+  depth first; Python's own order differs where two bases share one. False blocks: a test replaced and later put back from a name that kept it (`TestUser.test_x = kept`).
   Still missed: an `__init__` or `__new__` in a test class with a base from another file (which may be a `unittest.TestCase`,
   collected all the same; `abc.ABC`, `typing.Generic` and `typing.Protocol` are known not to be), or made by a decorator such as
   `@dataclass`, a metaclass or a builtin base under another name (`B = dict`); a base from another file named like a
