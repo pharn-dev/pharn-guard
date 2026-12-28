@@ -120,9 +120,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   longer runs the check out of memory. Such a JS or TS config is refused as `too-large`, which TI09 reports at the mode's level.
 - A vitest, jest or playwright config that uses one long function many times no longer slows the check down: 20 KB of it took
   about 19 seconds, and a larger file could hang the job. The function's `return` is now looked for once.
-- A JavaScript or TypeScript test file or test config can no longer keep TypeScript's parser busy for minutes, which a few hundred
-  bytes such as `async(a=async(a=…` could, or one long run such as `export export …`. A file the parser would read over and over is
-  now refused as `too-large`, which fails the check in mode `block` for a modified test file or a changed config.
+- A JavaScript or TypeScript test file or test config of a few hundred bytes, such as `async(a=async(a=…`, no longer keeps
+  TypeScript's parser busy for minutes, and neither does a long run such as `export export …`. A file the parser would read over
+  and over is now refused as `too-large`, which fails the check in mode `block` for a modified test file or a changed config.
 - A test file or config that TypeScript's parser gives up on no longer makes the reading of the next file wrong, which could hide a
   finding there, a TI09 block included. In one case the parser cannot be used again, after a deeply nested `function(…)` type: the
   run then fails with an error when another such file is still to be read (`docs/LIMITS.md`).

@@ -368,7 +368,7 @@ and the tests cite them.
     (`ac-ts-index-size.test.ts › AC-8: refuses one character over the cap as too-large`). So is a text the parser would
     read over and over: it reads some nestings again at every level and looks ahead over long runs, so a few hundred bytes
     could keep it busy for minutes. The characters one parse reads are counted, and past 500,000 and 32 for each code unit the
-    parse is stopped; 31,000 real files were read 3.8 times at most (`parse-work-budget.test.ts`). The parser keeps state
+    parse is stopped; 31,000 real files were read under 4 times (`parse-work-budget.test.ts`). The parser keeps state
     outside a parse, and one that throws does not reset it, so the next file could be misread and a finding there hidden. A
     short text is therefore parsed before each file, which resets all of that state but one counter of the scanner. When that
     counter was left raised, by a throw inside a `function(…)` type, no later file is read and the run fails: the Action step

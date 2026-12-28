@@ -36,7 +36,7 @@ function parseDiagnosticCount(sourceFile: ts.SourceFile): number {
 /**
  * The most characters one parse may read: this many times the text, and a fixed number more. TypeScript's parser reads
  * some nestings again at every level (`async(a=async(a=…`, `a<{[a<{[…`) and looks ahead over long runs (`export export …`),
- * so 280 bytes, or one file under the size cap, could keep it busy for minutes. 31,000 real files were read 3.8 times at most.
+ * so 280 bytes, or one file under the size cap, could keep it busy for minutes. 31,000 real files were read under 4 times.
  */
 const MAX_READS_PER_CHAR = 32;
 const FREE_READS = 500_000;

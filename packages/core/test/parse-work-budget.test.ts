@@ -43,6 +43,14 @@ describe("a text the parser would read over and over", () => {
   });
 });
 
+describe("a text that was read", () => {
+  it("is on the tree as the plain string it was, not as the counted one", () => {
+    const text = 'it("adds", () => {});\n';
+    const parsed = parseTestFile("ts", text);
+    expect(parsed.ok && parsed.sourceFile.text).toBe(text);
+  });
+});
+
 describe("a text that only looks like one", () => {
   const nest = (open: string, middle: string, close: string, levels: number) =>
     `${open.repeat(levels)}${middle}${close.repeat(levels)}`;
