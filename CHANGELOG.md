@@ -28,6 +28,41 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   undici that nothing uses (WebSocket, EventSource, mocks, cookies, the cache). GitHub API requests go out as before, also
   through a proxy. Nothing a run reports changes (`scripts/bundle.mjs`).
 
+- **The `policy` input is `never` by default** (it was `auto`), because the pharn.dev app is closed (CORE-1927). `policy: auto` still
+  works, means `never` and gives a notice; `policy: required` now fails the step, also with `fail-on-verdict: false`. For a policy of
+  your own set `policy: file:<path>`; what a policy file does is unchanged, but for the points under Removed.
+- Policy rule P10 is no longer emitted, and its default level is `none`: it reported a policy that could not be fetched
+  (CORE-1927). `policy.rules.P10` stays valid.
+- A `block` for SC02 and SC03 binds only a task contract that a reviewer approved with the label `pharn/contract-approved`
+  (CORE-1927). It also bound a contract the pharn.dev app served.
+- `pharn-guard test` always exits with the command's own code (CORE-1927). The Flaky section lists the failed tests and has no
+  quarantine counts.
+
+### Removed
+
+- **Everything that called the pharn.dev app, which is closed (CORE-1927).** Releases up to 0.19.0 sent the job's OIDC token to that
+  domain, and uploaded the redacted report there, whenever the job granted `id-token: write`. Now nothing is sent and no OIDC token
+  is asked for. Remove `id-token: write` from the job if no other step uses it. On 0.19.0 and older set `policy: never` and
+  `upload: never` ([Security](./SECURITY.md#releases-up-to-0190)). This is the one exception to the rule that no input, output or
+  flag is removed before 1.0 ([Releasing](./docs/RELEASING.md#inputs-outputs-and-message-codes)).
+  - The inputs `upload`, `upload-codeowners` and `app-url`. A workflow that still sets one runs and gets one notice; remove them. To
+    keep a report, store the file at `report-path` with `actions/upload-artifact`.
+  - The output `run-url`. It reads as an empty string.
+  - The org policy the app served, and with it what only that policy could do: lower or switch off a rule or signal, replace
+    `coverage.exclude` or `coverage.root`, name another accept label, allow registry hosts, exempt paths from the prompt-injection
+    scan. The inputs `exclude`, `coverage-root`, `accept-label` and `dependency-allowed-hosts` cover four of these. Nothing replaces
+    a lower rule or signal, or the exempt paths.
+  - The task contract the app served. Put the whole contract in the pull request description: a block with only a task id gives no
+    contract and one warning.
+  - The hold on unattended fixes (`agents.unattended_fixes`) and the `Pharn-Fix-Task` trailer. The policy key stays valid and does
+    nothing; `agents.protected_paths`, `agents.max_files` and P15 still apply to agent pull requests.
+  - The quarantine list, the app's and the CLI's `--quarantine-file` of `check` and `test`, which is now an unknown option (exit
+    `2`). A failed test no longer turns into exit `0`; skip or fix a flaky test in your runner. The policy key `flaky.quarantine`
+    stays valid and does nothing, and a pull request that loosens it is no longer told so in `POLICY_OVERRIDE_IGNORED`.
+  - The schemas `schema/upload-meta.v1.json` and `schema/fix-task.v1.json`.
+  - The message codes `POLICY_UNAVAILABLE`, `POLICY_KEYS_UNKNOWN`, `UPLOAD_TOO_LARGE`, `UPLOAD_CHANGES_OMITTED` and
+    `FLAKY_QUARANTINED_FAILURES` stay valid and are not emitted any more. The fields of Report v2 do not change.
+
 ### Fixed
 
 - TI10 now reports a test script whose runner was replaced. `"test": "vitest run"` changed to `"test": "tsc --noEmit"` switched

@@ -18,7 +18,7 @@ git objects, in the CLI and the Action, with or without an org policy.
 
 **Private registries.** A team that runs its own npm or PyPI registry (Artifactory, Nexus, a private index) names its
 host once, and D05 stops flagging URLs on it. Give the host in the `dependency-allowed-hosts` input (comma or newline
-separated), the CLI's repeatable `--dependency-allowed-host` flag, or an app policy's `dependencies.allowed_hosts`. Each
+separated) or the CLI's repeatable `--dependency-allowed-host` flag. Each
 entry is an exact host name, matched case-insensitively: the letters A-Z and a-z, digits, `.` and `-`, 1 to 253
 characters, with no scheme, path, port, user name or wildcard (`npm.corp.example`, not `https://npm.corp.example/` or
 `*.corp.example`), and at most 50 entries; an entry that is not a host name fails the step (exit `2` in the CLI). The
@@ -31,12 +31,9 @@ from an allowed host is not looked up in a public registry (the lookups skip it,
 source), whether the pull request added that lockfile entry or it was already there (a transitive package the pull
 request now declares directly), unless the same lockfile also installs the name from an explicit public registry URL
 (see Lookups below), and the Action never calls the allowed host. `.pharn/ci.yml` cannot set the list (the change under
-review can edit that file): a `dependencies.allowed_hosts` key there is refused with an error that names the input. An
-app policy's list **replaces** the input's, so an input host the policy does not name is ignored and named, by setting
-and layer only, in `POLICY_OVERRIDE_IGNORED`; a `file:` policy may not allow a host (its list is recorded and not
-applied). An app policy whose `dependencies` key holds only `allowed_hosts` still requires the check, like any
-`dependencies` key. A workflow edit in the pull request changes the input like every other input; the app policy is the
-control that a pull request cannot move (docs/THREAT-MODEL.md, row D8 and residual 43).
+review can edit that file): a `dependencies.allowed_hosts` key there is refused with an error that names the input. A
+policy file may not allow a host either (its list is recorded in `POLICY_OVERRIDE_IGNORED` and not applied). A workflow edit in
+the pull request changes the input like every other input (docs/THREAT-MODEL.md, row D8 and residual 43).
 
 A mirror that pnpm downloads Node.js from (`node-mirror:release` in `.npmrc`, or the `nodeDownloadMirrors` setting) is
 recorded in `pnpm-lock.yaml` and is D05 until its host is allowed in the same way.
@@ -196,10 +193,8 @@ ask it, so a directory called `https:` in the repository can take the place of P
 **Who decides.** The `dependencies` input is the base. `.pharn/ci.yml` is carried by the pull request, so it may only
 tighten: `lookup: true` turns lookups on over `auto` but never over the workflow's `never` (a file the pull request
 carries must not make the job send names to a registry the workflow owner refused), and `min_age_days` and
-`min_weekly_downloads` only raise the defaults. An app policy with a `dependencies` key requires the check (`never`
-becomes `auto`, recorded in `POLICY_OVERRIDE_IGNORED`), its `lookup: true` turns lookups on, its minimums replace the
-defaults (lower layers can still raise them) and its `registries` narrow the ecosystems looked up. A `file:` policy is
-treated like `.pharn/ci.yml`: its `registries` and its `allowed_hosts` are not allowed.
+`min_weekly_downloads` only raise the defaults. A policy file is carried by the pull request too and
+does the same; its `registries` and its `allowed_hosts` are not allowed (`POLICY_OVERRIDE_IGNORED` names them).
 
 **How a block fails the check.** Each signal id adds one `DEPENDENCY_D01` to `DEPENDENCY_D05` message whose level follows
 its findings' severity, the way the agent config secret check and the prompt-injection scan do: `block` is an `error`

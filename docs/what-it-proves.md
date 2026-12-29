@@ -74,8 +74,8 @@ code. Pharn Guard never makes one a required check, and no input, `.pharn/ci.yml
   [agent PR](output.md#agent-prs). A commit can do that too, such as a bot's, or one that names a known agent as co-author,
   as GitHub does when you commit its suggestion. Being an agent PR changes the verdict only under an
   [org policy](policy.md).
-- **So is the description.** When a run reads the [task contract](checks/spec.md) (off by default) and pharn.dev gives none
-  for the task, the one in the description is read as it stands, whoever edited it. Once a reviewer has approved it, an
+- **So is the description.** When a run reads the [task contract](checks/spec.md) (off by default), the
+  one in the description is read as it stands, whoever edited it. Once a reviewer has approved it, an
   edit that changes or removes it fails the check if an org policy sets SC02 or SC03 to `block`.
 - **A person's sign-off does change the outcome.** A reviewer who is not the author can lower test-integrity blocks with the
   [accept label](action.md#accept-label), or [approve a task contract](checks/spec.md#a-reviewers-approval) so that an org
@@ -86,7 +86,7 @@ code. Pharn Guard never makes one a required check, and no input, `.pharn/ci.yml
 
 ## Policy mode: agent instruction files
 
-Under an org policy with P07 in effect (`policy: auto`, `required` or `file:<path>`, and the CLI's `--policy-file`),
+Under an org policy with P07 in effect (`policy: file:<path>`, and the CLI's `--policy-file`),
 Pharn Guard reads the committed text of the agent instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursor/rules`,
 `.claude/rules`, `.github/copilot-instructions.md` and the other instruction kinds of the inventory) in directories that
 hold at least two of them. It reads them at `HEAD` (`git cat-file`), never the working tree and never a file a symlink
@@ -98,7 +98,7 @@ P07 takes only the package managers (`npm`, `pnpm`, `yarn`, `bun`) and the test 
 inline code span or a shell block, and reports when two files of one directory name different ones. It does not compare
 `AGENTS.md` with the `AGENTS.override.md` beside it: Codex reads the override in its place, and no other tool reads the
 override, so the two are never read together. Nothing it reads is
-uploaded or printed: the report holds the rule id, the path, the line number and the tools as fixed words. P07 is a
+printed: the report holds the rule id, the path, the line number and the tools as fixed words. P07 is a
 heuristic at `warn`: prose is never read, and what it misses is in [`docs/LIMITS.md`](LIMITS.md). The Action reads
 the files only when its checkout is the head under review: a diff from the local checkout, or a run with no diff to
 measure because the base is `HEAD` or there is none. PR-number mode and a compare-API diff read nothing.

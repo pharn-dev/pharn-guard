@@ -23,7 +23,6 @@ on:
 permissions:
   contents: read
   pull-requests: write # read is enough without the comment
-  id-token: write # only to ask pharn.dev for a task that started there
 
 # in the job's steps
 - uses: pharn-dev/pharn-guard@<tag or commit SHA>
@@ -42,18 +41,15 @@ workflow's `types`.
 
 | `spec.source` | What it is |
 | ------------- | ---------- |
-| `app` | pharn.dev's own contract for the task the description names |
 | `description` | The block in the pull request description. It is the author's own statement |
 | `file` | The file the CLI's caller names. It is the caller's own statement |
 | `none` | No contract is in use; `spec.reason` says why |
 
 Pharn Guard never looks for a contract in the repository. A committed file that holds one is not read.
 
-**pharn.dev's answer wins.** Every block names a task id. When the job has an OIDC token and `policy` is `auto` or
-`required`, the Action asks pharn.dev for that id, also when the block holds a whole contract. If the app has a contract for
-it in this repository, that one is used and the rest of the block is ignored, so the description cannot widen it. The
-request sends the token, the repository name and the task id, and nothing else. Otherwise a whole contract is used as it
-stands, and the comment says why it is not the app's; a block with only an id gives no contract and one warning.
+**A block with only a task id gives no contract.** Releases up to 0.19.0 could ask the pharn.dev app for the contract of that
+task. The app is closed and nobody is asked, so such a block is one `TASK_CONTRACT_UNAVAILABLE` warning. Put the whole contract
+in the description.
 
 ## SC02: the tests of the criteria
 
@@ -66,7 +62,6 @@ your own test run. Each test that does not hold gives one SC02 finding with the 
 | `missing` | No test with this id is in the results: it was renamed, removed, not run, or ran in another job |
 | `failed` | It failed or ended in an error. When the results hold the id more than once, every one has to pass |
 | `skipped` | It was skipped, or it is a `todo`, which never runs. Some reporters (jest-junit) write a `todo` like a pass, so the JS/TS test files the change touches are read for it, also with `test-integrity: off`. That needs a checkout that holds the base (`fetch-depth: 0`) |
-| `quarantined` | It is on the org's quarantine list, so its result proves nothing, a pass included |
 
 **Not checked is said, never silent.** When results were left out (a refused file, a cap) and no named test failed in the rest,
 the same note says that a pass is not certain. A file that is XML of another kind, a coverage report say, or that the
@@ -113,19 +108,15 @@ The [org policy](../policy.md) sets each one, and nothing else does:
 
 | Contract from | `block` in the policy |
 | ------------- | --------------------- |
-| `app` | Fails the check |
 | `description`, approved by a reviewer ([below](#a-reviewers-approval)) | Fails the check |
 | `description` without an approval that stands | Warns: the contract is the author's own statement. The report says that the block was not applied |
 | `file` | Warns: it is the caller's own statement, and the CLI knows no reviewer |
 
 Where a `block` applies, a run that cannot tell fails too, because a pull request can take the evidence away: for SC02 a run
 without usable JUnit results, or with some that were not read, when a criterion names a test; for SC03 a run without a diff,
-when the contract has path lists. A description that cannot be read fails under any policy's `block`.
+when the contract has path lists. A description that cannot be read fails under a `block` too.
 
-When pharn.dev gives no usable answer to the request, though, or does not know the id, no contract of the app is
-in use; an outage of pharn.dev does not fail your pull requests, but for an agent's that names only an id under P16 at `block`. An app policy may also set `info` or `off`. A `file:` policy can
-only raise a level. pharn.dev is not asked under one, so there a `block` applies only to a contract a reviewer approved. The
-accept label lifts neither SC02 nor SC03.
+A policy file can only raise a level. The accept label lifts neither SC02 nor SC03.
 
 ## A reviewer's approval
 
@@ -148,7 +139,7 @@ tests) and path lists. The order of a list does not count, nor do `unassigned_te
 
 | `spec.approval.reason` | Meaning |
 | ---------------------- | ------- |
-| `changed` | The contract the reviewer approved was edited, exchanged for another task's or deleted. Also when pharn.dev's contract is in use |
+| `changed` | The contract the reviewer approved was edited, exchanged for another task's or deleted |
 | `no-contract` | The description held no usable contract when the label was applied |
 | `unreadable` | The labeling events or the earlier versions of the description could not be read, or do not tell. GitHub keeps the first and the 99 newest versions, and a version can be deleted; more than 1,000 events are not read |
 
@@ -183,14 +174,6 @@ agent or a tool can write it:
   "allowed_paths": ["src/auth/**", "src/auth.test.ts"],
   "protected_paths": [".github/**"]
 }
-```
-````
-
-For a task that started on pharn.dev, the id is enough:
-
-````markdown
-```pharn-task-contract
-{ "schema": "task-contract.v1", "task": { "id": "tsk_8f2c1a" } }
 ```
 ````
 
@@ -243,8 +226,8 @@ anywhere is refused, and so is a key given twice.
 | `allowed_paths` | Optional, 1 to 100 distinct globs: the only paths the change may touch |
 | `protected_paths` | Optional, 1 to 100 distinct globs: paths it must not touch. A path in both lists is protected |
 
-- A document with `criteria` is a whole contract. One with only `schema`, `task` and only `id` in `task` names a task on
-  pharn.dev. Nothing else is valid.
+- A document with `criteria` is a whole contract. One with only `schema`, `task` and only `id` in `task` names a
+  task and [gives no contract](#where-the-contract-comes-from). Nothing else is valid.
 - **Lengths** are in UTF-16 code units. No string holds a control, invisible or bidirectional character. That includes the
   variation selector in some emoji (`U+FE0F`).
 - **A test id** is spelled as Pharn Guard writes it from JUnit results ([`flaky`](../output.md)): most often
@@ -253,18 +236,18 @@ anywhere is refused, and so is a key given twice.
   root, at most 256 characters, with no leading `./`. `[` and `]` are refused, so write a route file with `?`:
   `app/?id?/page.tsx`.
 
-The CLI's file is the bare JSON of a whole contract under the same field rules, at most 32 KiB, and no symbolic link. The
-CLI makes no network call, so a file with only an id gives no contract and one warning.
+The CLI's file is the bare JSON of a whole contract under the same field rules, at most 32 KiB, and no symbolic link. A
+file with only an id gives no contract and one warning.
 
 ## What the report says
 
-The report's `spec` ([Report v2](../output.md#task-contract)) holds the source, the task id, what pharn.dev said, and the
+The report's `spec` ([Report v2](../output.md#task-contract)) holds the source, the task id and the
 number of criteria, tests and paths, then SC02's outcome in `testResults`, SC03's in `scope`, what became of an approval in
 `approval`, and the findings in `signals` (at most 200 together; the comment's Spec section lists 20 of each). An SC02 finding
-holds the ids of the criterion and the test, which the contract's author wrote, and an SC03 finding a path of the change;
-the upload redacts them like every other text. `approval` and the comment name the reviewer, in a code span, so nobody is
-notified. No criterion's text and no glob of the contract is in the report, the comment,
-the summary or the upload, and no criterion, test id, changed path or login is in the log or in the text of these messages. A message about a broken block
+holds the ids of the criterion and the test, which the contract's author wrote, and an SC03 finding a path of the change.
+`approval` and the comment name the reviewer, in a code span, so nobody is
+notified. No criterion's text and no glob of the contract is in the report, the comment
+or the summary, and no criterion, test id, changed path or login is in the log or in the text of these messages. A message about a broken block
 names the position of the first bad field, such as `criteria[3].tests[0]`, and never its text.
 
 ## What it does not prove
@@ -275,8 +258,7 @@ names the position of the first bad field, such as `criteria[3].tests[0]`, and n
 - **A path inside the scope says nothing about the change to it,** and a wide glob (`**`) allows everything.
 - **Leaving the contract out avoids SC02 and SC03,** also a `block`: without a block that names the task there is nothing to
   check, unless the org policy sets [P16](../policy.md#p16-an-agent-pr-must-carry-a-task-contract), which asks an agent pull request for one.
-- **The task id is the author's claim.** It can be left out, invented, or be the id of another task of the same repository.
-  `app` means the contract is pharn.dev's, not that it is this pull request's.
+- **The task id is the author's claim.** It can be left out, invented, or be the id of another task.
 - A contract in the description is the author's own statement, and the author can change it at any time. Once a reviewer approved
   it, a change is reported.
 

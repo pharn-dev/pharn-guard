@@ -76,10 +76,9 @@ PI03 also skips `**/test/**` and locale files (`**/{locales,messages,i18n,lang}/
 accepts the directional marks and the soft hyphen; inside an agent directory (`.claude/rules/test/x.md`) neither applies.
 A phrase PI02 reports is not reported by PI03 again, unless a policy gives PI03 the higher severity.
 
-An app policy can add exemptions (`injection.exempt`), add phrases (`injection.phrases`, reported as `PX01`, `PX02`, ...) and set each signal's
-severity (`injection.signals`, `off` included). A `file:` policy is carried by the pull request, so it can only
-tighten: its phrases apply, its severities only raise, and its exemptions are never applied (`POLICY_OVERRIDE_IGNORED`
-says so). When the pull request edits the policy file and its copy at the base commit can be read (a local diff; not with a
+A policy file can add phrases (`injection.phrases`, reported as `PX01`, `PX02`, ...) and raise each signal's severity
+(`injection.signals`). The pull request carries the file, so it can only tighten: a lower severity and an exemption
+(`injection.exempt`) are never applied (`POLICY_OVERRIDE_IGNORED` says so). When the pull request edits the policy file and its copy at the base commit can be read (a local diff; not with a
 compare-API diff or in PR-number mode), that copy also counts: its phrases are
 scanned first, so added phrases cannot push them past the 100-phrase cap, and its raised severities still apply. No workflow input and no `.pharn/ci.yml` key changes the scan.
 
@@ -108,8 +107,7 @@ the reverse to UTF-16 text: git prints it, with a NUL character next to every le
 and a checkout with Git LFS puts other text in their place. When one of these happens to a Markdown file (`.mdown` and
 `.mkd` included) or an agent instruction file the change adds, edits or renames with an edit, the run reports
 `INJECTION_TEXT_UNSCANNED`. Its level is the highest severity among the signals that would have read the file (PI01 to
-PI04, not PI05, which reads the path): `error` (verdict `fail`) by default. An app policy that lowers PI01 lowers it
-too, and one that switches those signals off or exempts the file leaves it out; a `file:` policy can do neither. Neither
+PI04, not PI05, which reads the path): `error` (verdict `fail`). A policy file cannot lower it. Neither
 the test-integrity mode nor the accept label lowers it. It does not matter who set the attribute: one that is already on
 the base branch fails every change that edits the file, because one pull request could add it and the next one use it.
 To fix it, remove the attribute in the same pull request and commit the file as UTF-8 text, not as a pointer. A file you

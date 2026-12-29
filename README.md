@@ -87,13 +87,11 @@ jobs:
   `coverage.xml`, ...). Workflows for vitest, jest, pytest, .NET and cargo are in
   [`examples/workflows/`](examples/workflows/).
 
-To use an [org policy](docs/policy.md) or the [upload to pharn.dev](docs/upload.md), also grant the job `id-token: write`.
-
 Every choice above is explained in [Quick start](docs/quick-start.md); other runners and monorepos are in
 [Coverage](docs/coverage.md). Working with Claude Code? The `pharn-guard-install` skill can do this setup for you; see
 [Agent skills](docs/agent-skills.md).
 
-**Status:** pre-1.0; the latest release is `v0.18.0`, the first that reads a pull request's task contract (SC02, SC03 and org policy rule P16) and holds an unattended fix to its fix task ([changelog](CHANGELOG.md)), and the [versioning policy](docs/RELEASING.md#inputs-outputs-and-message-codes) says what may change before 1.0.
+**Status:** pre-1.0; the latest release is `v0.18.0`, the first that reads a pull request's task contract (SC02, SC03 and org policy rule P16) ([changelog](CHANGELOG.md)), and the [versioning policy](docs/RELEASING.md#inputs-outputs-and-message-codes) says what may change before 1.0.
 
 ## The PR comment
 
@@ -162,8 +160,7 @@ check (what it misses is in [`docs/LIMITS.md`](docs/LIMITS.md#what-test-integrit
 - Invisible Unicode, hidden Markdown and known injection phrases in the added lines: [Prompt-injection scan](docs/checks/prompt-injection.md).
 - JUnit results listed from `junit-paths`: [Flaky tests and JUnit results](docs/checks/flaky-tests.md). They change the verdict only when a [task contract](docs/checks/spec.md) (off by default) names a test that did not pass.
 - Added or changed npm and Python dependencies, checked for lockfile drift and sources outside the public registries: [Dependency safety](docs/checks/dependencies.md).
-- One gate for every repository of an organization, which a pull request cannot loosen: [Org policy](docs/policy.md). It can hold a pull request an automation opened for a production error to its incident's fix task: [Unattended fixes](docs/unattended-fixes.md).
-- Upload of the redacted report to pharn.dev, opt-in with `id-token: write`: [Upload to pharn.dev](docs/upload.md).
+- A policy file in the repository that tightens the checks, and that a pull request cannot loosen for its own run: [Org policy](docs/policy.md).
 - The `CLAUDE.md`, `AGENTS.md`, `.cursor/rules` and MCP files the repo carries, listed as the agent setup inventory: [How Pharn Guard works](docs/how-it-works.md#what-pharn-guard-is).
 
 ## Inputs
@@ -179,8 +176,7 @@ The most-used inputs. Every input and output, with its default and rules, is in 
 | `test-integrity` | `warn`          | `block`, `warn` or `off`: how strictly to treat weakened tests                                 |
 | `dependencies`   | `auto`          | `auto` runs the offline checks, `lookup` also asks the public registries, `never` runs nothing |
 | `junit-paths`    | none            | JUnit XML files the test step wrote, for the Flaky section                                     |
-| `policy`         | `auto`          | Where the org policy comes from: `auto`, `never`, `required` or `file:<path>`                  |
-| `upload`         | `auto`          | `auto` uploads the redacted run to pharn.dev when allowed, `never` turns it off                |
+| `policy`         | `never`         | `file:<path>` applies the org policy file at that path; `never` applies none                   |
 | `comment`        | `true`          | Post or update one sticky PR comment per workflow and job                                      |
 | `fail-on-verdict`| `true`          | Fail the step when the verdict is `fail`                                                       |
 
@@ -195,22 +191,18 @@ script that repeats an agent until the check passes.
 
 ## What leaves the job
 
-No backend of its own, no telemetry, and no network calls except these, all made by the Action (the CLI makes none):
-the GitHub API; only with `policy` set to `auto` or `required` and an OIDC token granted, one `GET` of the pharn.dev
-policy endpoint that sends the OIDC token and the repository name and, only with `spec: on` (off by default) or a policy that asks for it, one `GET` of
-its task contract endpoint that also sends the task id the pull request description names, and, only under a policy with `agents.unattended_fixes`, one `GET` of its
-fix task endpoint that also sends the fix task id the pull request's commits name; with `upload` not set to `never` and an OIDC token
-granted, the redacted `report.json` and `meta.json` of the run to pharn.dev, where the report includes
-the paths of the changed files and the positions of their added lines, as numbers; and only with the `dependencies`
-mode `lookup` (the input, `dependencies.lookup: true` in `.pharn/ci.yml`, or an org policy), one `GET` per added
-unscoped package to `registry.npmjs.org/<name>`, `api.npmjs.org/downloads/point/last-week/<name>` or
-`pypi.org/pypi/<name>/json`, which sends the package name in the path and nothing else: no token, no repository name.
-No other host is called. Never file contents, the text of a diff, coverage files or logs, except, with
-`upload-codeowners: true` (off by default), the path patterns and owners of the default branch's
-[CODEOWNERS](docs/upload.md#codeowners-rules). What a changed line's
-number can and cannot be tied to is in [Changed lines](docs/LIMITS.md#changed-lines).
+No backend, no telemetry, and no network calls except these, both made by the Action (the CLI makes none): the GitHub
+API; and only with the `dependencies` mode `lookup` (the input, `dependencies.lookup: true` in `.pharn/ci.yml`, or an
+org policy), one `GET` per added unscoped package to `registry.npmjs.org/<name>`,
+`api.npmjs.org/downloads/point/last-week/<name>` or `pypi.org/pypi/<name>/json`, which sends the package name in the
+path and nothing else: no token, no repository name. No other host is called, and the job needs no `id-token: write`.
+The report stays in the job: its paths and line numbers go into the job summary, the pull request comment and
+`report.json`. What a changed line's number can and cannot be tied to is in
+[Changed lines](docs/LIMITS.md#changed-lines).
 
-Without `id-token: write` nothing is sent to pharn.dev. What Pharn Guard reads, sends and stores is listed in
+Releases up to 0.19.0 also called an app at pharn.dev, which is closed, when the job granted `id-token: write`. On one of
+those releases remove that permission, or set `policy: never` and `upload: never`
+([Security](SECURITY.md#releases-up-to-0190)). What Pharn Guard reads, sends and stores is listed in
 [Data handling](SECURITY.md#data-handling); the [Safety model](docs/safety.md) and
 [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) map each claim to the test that enforces it. What Pharn Guard does not
 measure is in [What it proves, and what it does not](docs/what-it-proves.md) and [`docs/LIMITS.md`](docs/LIMITS.md).
@@ -219,7 +211,7 @@ measure is in [What it proves, and what it does not](docs/what-it-proves.md) and
 
 | Project                                               | What it does                                                                                                                     |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| [pharn-loop](https://github.com/pharn-dev/pharn-loop) | The agent-agnostic delivery loop (planned; not yet released): a task in, a green branch out, gated by your checks and Pharn Guard.  |
+| [pharn-loop](https://github.com/pharn-dev/pharn-loop) | The agent-agnostic delivery loop, on npm as `pharn-loop`: a task in, a green branch out, gated by your checks and Pharn Guard.     |
 | **Pharn Guard**                                        | The CI check: diff coverage and agent setup on every PR, whatever wrote the code.                                                |
 | [skills](https://github.com/pharn-dev/skills)         | Agent skills that set up Pharn Guard, explain its verdicts, cover untested lines and act on its fix hints.                          |
 
@@ -228,10 +220,7 @@ tool's plans, task files or run records in your repository. It is useful on its 
 Cobertura-producing test run.
 
 **Pharn Guard is free, and stays free.** It is the free part of Pharn: Apache-2.0, with no account,
-license key, usage limit or paid tier, and nothing in it phones home unless the job grants `id-token: write`:
-then it fetches your org policy and uploads the redacted report to pharn.dev (`policy: never` and `upload: never` turn
-each off). Pharn's paid product is
-separate; Pharn Guard never needs it and is never restricted to push you towards it.
+license key, usage limit or paid tier, and nothing in it phones home.
 
 **pharn-guard checks Pharn Guard.** This repository's own `ci` job runs the Action from source on every
 PR with an 80% diff-coverage threshold, so every change here passes the same gate it ships.
@@ -239,8 +228,6 @@ PR with an 80% diff-coverage threshold, so every change here passes the same gat
 ## Roadmap
 
 - More coverage formats (Clover, JaCoCo native XML)
-- Flaky test detection across runs on pharn.dev (the Action already sends the JUnit results and applies the app's
-  quarantine list; see [Flaky tests and JUnit results](docs/checks/flaky-tests.md))
 - Test-integrity signals for the cases still missed, such as a hard-coded answer in source (see
   [Test integrity](#test-integrity))
 

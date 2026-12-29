@@ -228,10 +228,9 @@ The table names each signal's main case; the levels of the other cases (a condit
 retry count) are in the signal table above, and a block in any row can be signed off with the accept label.
 
 To raise TI06, TI12, PI02 and PI03 to `block`, use the policy in
-[`examples/policy-strict.json`](../../examples/policy-strict.json): set the same keys in your organization's policy on
-pharn.dev, or commit the file (for example as `.pharn/policy.json`) and set `policy: file:.pharn/policy.json` on the
-Action. A `file:` policy replaces the app's, can only raise a level, and a pull request that edits it fails with P09
-by design ([Org policy](../policy.md)). The CORE-618 precision run measured TI07 at a 0.2 % false-block rate (2 of 1,200
+[`examples/policy-strict.json`](../../examples/policy-strict.json): commit the file (for example as `.pharn/policy.json`)
+and set `policy: file:.pharn/policy.json` on the Action. It can only raise a level, and a pull request that edits it fails
+with P09 by design ([Org policy](../policy.md)). The CORE-618 precision run measured TI07 at a 0.2 % false-block rate (2 of 1,200
 PRs) and TI17 at 0.0 % (no finding), so both block by default. TI07 at `block` stops about 1 PR in 110 (11 of 1,200,
 0.9 %), 8 of its 9 true blocks being deliberate behaviour changes that a reviewer signs off with the accept label. TI06
 and TI12 stay `warn` because every finding they produced was false; see

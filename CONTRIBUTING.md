@@ -150,15 +150,12 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
   `packages/core/src/spec/report.ts`: when a test proves a criterion of the task contract (SC02), which changed paths are outside
   its scope (SC03), whose contract a `block` binds, what fails closed, and when an org policy turns the read of a contract on.
 - `packages/core/src/spec/approval.ts` and `packages/action/src/task-contract.ts`: when a reviewer's approval of a contract stands.
-- `packages/core/src/spec/fixTask.ts` and `packages/action/src/fix-task.ts`: which fix task an unattended fix is held to, and what
-  fails without one (when it is held is in `packages/core/src/policy/unattended.ts`).
-- `packages/core/src/signals/exercise.ts`: which files an unattended fix needs a test for, and which test counts (P15).
-- `packages/core/src/codeowners.ts`: the CODEOWNERS reader rule P13 compares with; the upload uses it too.
+- `packages/core/src/signals/exercise.ts`: which files a fix needs a test for, and which test counts (P15).
+- `packages/core/src/codeowners.ts`: the CODEOWNERS reader rule P13 compares with.
 - Any change elsewhere that lowers a level: a `block` finding or an `error` message that becomes a warning, a note or
   nothing, or a check that stops running.
 
-**(b) Precedence**: workflow inputs beat `.pharn/ci.yml`, an org policy beats both, and `.pharn/ci.yml` can only
-tighten.
+**(b) Precedence**: workflow inputs beat `.pharn/ci.yml`, and `.pharn/ci.yml` and an org policy can only tighten.
 
 - `packages/core/src/inputs.ts` (`resolveInputs`) and `packages/core/src/config.ts` (what `.pharn/ci.yml` can set).
 - `packages/core/src/testIntegrityMode.ts`, `packages/core/src/dependencies/settings.ts`,
@@ -169,20 +166,18 @@ tighten.
 - `packages/node-io/src/configFile.ts` and `packages/node-io/src/policyFile.ts`: which revision the config and a
   `file:` policy are read from.
 
-**(c) What leaves the job**: every network call and everything an upload holds.
+**(c) What leaves the job**: every network call, and everything the report holds.
 
-- `packages/action/src/**`: the GitHub API calls (`api.ts`, `request-policy.ts`), the policy fetch (`policy-fetch.ts`,
-  `policy-source.ts`, `app-client.ts`), the upload (`upload.ts`, `upload-input.ts`, `run-meta.ts`), the dependency
-  lookup (`registry-lookup.ts`) and the wiring in `index.ts` and `run.ts`. The Action is inputs, network calls and an
-  exit code, so all of it counts.
-- `packages/core/src/upload/**` and `schema/upload-meta.v1.json`: what the upload holds.
+- `packages/action/src/**`: the GitHub API calls (`api.ts`, `request-policy.ts`), the dependency lookup
+  (`registry-lookup.ts`), what is still said about the closed pharn.dev app (`removed-inputs.ts`) and the wiring in `index.ts`
+  and `run.ts`. The Action is inputs, network calls and an exit code, so all of it counts.
 - `packages/core/src/changes.ts` (the changed-lines list in the report) and `packages/core/src/secrets/redact.ts`
-  (how secrets are redacted before the upload).
+  (the secret shapes and how one is redacted).
 - `packages/core/src/dependencies/registry.ts` and `packages/core/src/dependencies/lookup.ts`: the hosts a lookup may
   call and what it sends.
 - The task contract: `packages/core/src/spec/**` (which block counts as visible, and what `spec` holds),
-  `packages/node-io/src/taskContractFile.ts` and `schema/task-contract.v1.json`; its request is in `packages/action/src/**`.
-- `packages/node-io/src/httpBody.ts`: how the Action reads the app's and the registries' answers.
+  `packages/node-io/src/taskContractFile.ts` and `schema/task-contract.v1.json`.
+- `packages/node-io/src/httpBody.ts`: how the Action reads the registries' answers.
 - The swap check: `packages/core/src/swap/**` (what `swapCheck` holds and the `proof` the org policy reads; it leaves
   the job in `report.json`), `packages/node-io/src/swapReport.ts` (how its file is read), and
   `packages/node-io/src/swapTree.ts` with `packages/cli/src/swapCheck.ts` (where pull request code runs a second time,

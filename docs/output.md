@@ -8,9 +8,9 @@ except `schemaVersion` (the string `"1"` in v1) keeps its name, type and meaning
 message `code`s, not on text. This table is the list of codes the schema's `code` description points to: new codes may
 be added within v2, so a consumer must tolerate one it does not know, and no code is removed or renamed within v2.
 
-`tool.name` names the tool that wrote the report, and `meta.json`'s `tool.name` the tool that wrote an upload:
+`tool.name` names the tool that wrote the report:
 `pharn-ci` through v0.13.0, `pharn-gate` in v0.14.0 to v0.15.0, and `pharn-guard` from v0.16.0 (CORE-1223). It is
-one tool under three names, and both schemas accept all three. A consumer that reads `tool.name` treats the three as
+one tool under three names, and the schema accepts all three. A consumer that reads `tool.name` treats the three as
 one tool and does not refuse a name it knew before.
 
 | Code                            | Meaning                                                        |
@@ -74,33 +74,33 @@ one tool and does not refuse a name it knew before.
 | `AGENT_CONFIG_SECRET_S10`       | A secret-like value sits under a secret-named key in an agent config file (`warn`) |
 | `AGENT_CONFIG_SECRET_S11`       | A literal value sits under a secret-named key in a file that loads its other secrets from the environment (`info`) |
 | `AGENT_CONFIG_SECRET_UNSCANNED` | Agent config files were not scanned for secrets: the sources were unavailable (`warn`), or a file was dropped as too large, over a cap or at an unsafe path (`error`), or as binary or missing (`warn`). The text names the files with a reason code each |
-| `POLICY_UNAVAILABLE`            | The [org policy](policy.md) could not be fetched or used, so the check ran with the workflow inputs and `.pharn/ci.yml` (`warn`; `error` with `policy: required`, which fails the check). The text names the reason, the HTTP status when there is one and the request id the app sent |
+| `POLICY_UNAVAILABLE`            | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported an [org policy](policy.md) that could not be fetched from the app (`warn`; `error` with `policy: required`) |
 | `POLICY_OVERRIDE_IGNORED`       | Settings looser than the org policy, or not allowed from a policy file, were not applied; the policy's value applies (`warn`). For a `file:` policy this includes a setting the pull request's copy has looser than the copy at the base commit (a lower value, a deleted key or object, a list that lost an entry), which the stricter base value overrides. The text names each setting, and not the layer that gave it (up to 20, then a count), with both numbers for a coverage threshold and never a pattern, root or label |
-| `POLICY_KEYS_UNKNOWN`           | The [org policy](policy.md) the app served holds keys or ids this version of Pharn Guard does not know (a newer signal, rule, response key or agent tool), so they were skipped and the rest of the policy applies (`warn`, at most once). The text names up to 20 of them as code spans, sorted, each cut to 64 characters, and counts the rest. Only an app policy: a `file:` policy with an unknown key still fails the run |
-| `UPLOAD_TOO_LARGE`              | The run was not [uploaded to pharn.dev](upload.md) because its report is larger than the upload limit (`warn`; the check ran in full). The text names the limit in bytes when the app gave one |
-| `UPLOAD_CHANGES_OMITTED`        | The run was [uploaded to pharn.dev](upload.md) without its [changed-files list](#changed-files) (`changes`), because with the list the report is over the upload limit (`info`; the verdict does not move, and the job's `report.json` keeps the list). The report the job writes and the uploaded one both carry the message |
+| `POLICY_KEYS_UNKNOWN`           | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported keys of the app's policy that the pinned version did not know (`warn`). An unknown key in a policy file fails the run |
+| `UPLOAD_TOO_LARGE`              | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported a run that was not uploaded because its report was over the upload limit (`warn`) |
+| `UPLOAD_CHANGES_OMITTED`        | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported a run that was uploaded without its [changed-files list](#changed-files) (`info`) |
 | `POLICY_P08` | Tracked files match a forbidden file pattern of the [org policy](policy.md) (`error`, or the level the policy sets for P08). The text names up to 20 paths and the count |
 | `POLICY_P09` | The change edits a file the org policy guards: the policy file, the config while it sets a value looser than the policy, a workflow while a workflow input is looser than the policy, or an agent settings or MCP file (`error` when the file fails P02 to P06 or could not be checked, `warn` when it only warns or when the files were not read; an edited file that complies or supplies a required deny rule or hook is no finding). The text names up to 20 paths; each reason is in `policy.violations` |
 | `POLICY_P11` | An agent pull request changes a path that the org policy's `agents.protected_paths` lists, or could not be checked because the diff, or the policy file at the base commit, could not be read (`error`; `warn` when the policy sets the mode or the rule to `warn`). The text names up to 20 paths and the evidence as fixed words, never a pattern, label or login. A CLI run with `--agent-pr` names the evidence as a declaration by the caller |
 | `POLICY_P07` | Agent instruction files in the same directory name different package managers or JavaScript test runners, or some of them could not be compared (`warn` by default; `error` when the policy sets `setup.consistency` or the rule to `block`; `info` when it sets `info` or the files could not be read). The text names up to 20 files; each violation has a path, a line and the tools as fixed words, never the file's text |
-| `POLICY_P13` | An agent pull request widens what an agent may do in an agent settings file, an MCP config, a workflow or CODEOWNERS, changes one that could not be read or parsed at the merge base and at HEAD, or could not be checked because the diff is unavailable (`error`, or the level an app policy sets for P13). The text names up to 20 paths and the evidence as fixed words; each violation names the kinds of widening as fixed words, never a rule, server, secret, owner or command. A CLI run with `--agent-pr` names the evidence as a declaration by the caller. For an [unattended fix](unattended-fixes.md) it is always `error` |
+| `POLICY_P13` | An agent pull request widens what an agent may do in an agent settings file, an MCP config, a workflow or CODEOWNERS, changes one that could not be read or parsed at the merge base and at HEAD, or could not be checked because the diff is unavailable (`error`). The text names up to 20 paths and the evidence as fixed words; each violation names the kinds of widening as fixed words, never a rule, server, secret, owner or command. A CLI run with `--agent-pr` names the evidence as a declaration by the caller. |
 | `AGENT_PR_DETECTION_INCOMPLETE` | The pull request counts as an agent PR because its evidence could not be read in full, and the org policy protects paths (`warn`). The text names the reason as one fixed word |
 | `POLICY_P02` | The committed agent settings break org policy rule P02: an allow rule overlaps a forbidden permission, `defaultMode` is `bypassPermissions` or `auto`, or `additionalDirectories` is set (`error`; `warn` for `additionalDirectories`, or the level the policy sets). The text names up to 20 locations as path and line, and the count |
 | `POLICY_P03` | A settings directory lacks a deny rule the org policy requires (`error`, or the level the policy sets for P03). The text names up to 20 locations and the count |
 | `POLICY_P04` | An MCP server is not on the org policy's allowlist, or `enableAllProjectMcpServers` is set (`error`, or the level the policy sets for P04). The text names up to 20 locations and the count |
 | `POLICY_P05` | An MCP server matches an entry the org policy forbids, by name, command or URL (`error`, or the level the policy sets for P05). The text names up to 20 locations and the count |
 | `POLICY_P06` | A settings directory lacks a command hook the org policy requires, or `disableAllHooks` is set (`error`, or the level the policy sets for P06). The text names up to 20 locations and the count |
-| `POLICY_SETTINGS_INVALID` | P02 to P06 could not fully use an agent settings or MCP file, or did not run: the files were not read, a file was dropped, unparseable or has an entry the grammar does not know (`warn`; `error` for a file Pharn Guard could not read, a problem a required list depends on, or settings not read at all under a required app policy or a policy that sets `forbidden_permissions`, `required_permissions_deny`, `allowed_mcp_servers`, `forbidden_mcp_servers` or `required_hooks` with its rule at block). The text names up to 20 problems as path, line and reason, never file text |
-| `POLICY_P14` | An agent pull request changes more files or lines than the org policy's `agents.max_files` or `agents.max_changed_lines` allow, not counting lockfiles, snapshots, `*.generated.*` files and `coverage.exclude` paths, or could not be checked because the diff, or the policy file at the base commit, could not be read (`error`, or the level the policy sets for P14). The text names the counts, the caps, up to 10 top-level directories and the evidence as fixed words, never file text. A CLI run with `--agent-pr` names the evidence as a declaration by the caller. For an [unattended fix](unattended-fixes.md) it is always `error`, counts every file but a lockfile its fix task lists by its own path, has a cap of 25 files or 800 lines where the policy sets none, and also stands for an edited `.gitattributes` next to a file git shows as binary, whose lines may be hidden |
-| `POLICY_P15` | A pull request that names an incident it fixes ([`meta.fixes`](#incidents-a-pull-request-fixes)) changes a source file that no test file it adds or modifies imports directly while keeping or raising its assertion count, or whose [swap check](#swap-check) result is `tests-do-not-detect-change` (a `proof` satisfies P15 for the whole pull request), or could not be checked because the diff or its test files could not be read, and, next to such a finding, says when P15 was judged at its strictest level because the pull request edits the policy file whose copy at the base commit could not be read ([org policy](policy.md#p15-a-fix-must-change-a-test-that-exercises-it) rule P15, off unless the policy sets `policy.rules.P15`; `warn`, or `info` when the policy sets it: this release applies a `block` as `warn` and the text says so). The text names up to 20 paths and the count, never an incident id. For an [unattended fix](unattended-fixes.md) it is always `error`, asks about generated, vendored, excluded and removal-only files too, and a change with no source file to ask about needs a line of code added to a test file |
-| `POLICY_P16` | An agent pull request carries no usable [task contract](checks/spec.md): its description holds no block, one that cannot be used, or only a task id pharn.dev gave no contract for or was not asked about, or the description could not be read ([org policy](policy.md#p16-an-agent-pr-must-carry-a-task-contract) rule P16, off unless the policy sets `agents.task_contract` or `policy.rules.P16`; `error`, `warn` or `info` as the policy sets it). The text says which of these it is and gives the evidence as fixed words, never a task id, glob, label or login. A CLI run with `--agent-pr` and `--task-contract` names the evidence as a declaration by the caller. For an [unattended fix](unattended-fixes.md) it is always `error` and means that no fix task from pharn.dev is in use; the text says why, never with an id or a branch. Under the same policy key it is also an `error` for an agent pull request whose commits could not be read, because whether it names an incident is then unknown |
-| `INJECTION_PI01` | An added line carries an invisible or bidirectional Unicode character ([Prompt-injection scan](checks/prompt-injection.md)) (`error`, which fails the check; or the level an app policy sets). The text names up to 5 paths and lines; each signal names the character and its code point, never file text |
+| `POLICY_SETTINGS_INVALID` | P02 to P06 could not fully use an agent settings or MCP file, or did not run: the files were not read, a file was dropped, unparseable or has an entry the grammar does not know (`warn`; `error` for a file Pharn Guard could not read, a problem a required list depends on, or settings not read at all under a policy that sets `forbidden_permissions`, `required_permissions_deny`, `allowed_mcp_servers`, `forbidden_mcp_servers` or `required_hooks` with its rule at block). The text names up to 20 problems as path, line and reason, never file text |
+| `POLICY_P14` | An agent pull request changes more files or lines than the org policy's `agents.max_files` or `agents.max_changed_lines` allow, not counting lockfiles, snapshots, `*.generated.*` files and `coverage.exclude` paths, or could not be checked because the diff, or the policy file at the base commit, could not be read (`error`, or the level the policy sets for P14). The text names the counts, the caps, up to 10 top-level directories and the evidence as fixed words, never file text. A CLI run with `--agent-pr` names the evidence as a declaration by the caller. |
+| `POLICY_P15` | A pull request that names an incident it fixes ([`meta.fixes`](#incidents-a-pull-request-fixes)) changes a source file that no test file it adds or modifies imports directly while keeping or raising its assertion count, or whose [swap check](#swap-check) result is `tests-do-not-detect-change` (a `proof` satisfies P15 for the whole pull request), or could not be checked because the diff or its test files could not be read, and, next to such a finding, says when P15 was judged at its strictest level because the pull request edits the policy file whose copy at the base commit could not be read ([org policy](policy.md#p15-a-fix-must-change-a-test-that-exercises-it) rule P15, off unless the policy sets `policy.rules.P15`; `warn`, or `info` when the policy sets it: this release applies a `block` as `warn` and the text says so). The text names up to 20 paths and the count, never an incident id. |
+| `POLICY_P16` | An agent pull request carries no usable [task contract](checks/spec.md): its description holds no block, one that cannot be used, or one with only a task id, or the description could not be read ([org policy](policy.md#p16-an-agent-pr-must-carry-a-task-contract) rule P16, off unless the policy sets `agents.task_contract` or `policy.rules.P16`; `error`, `warn` or `info` as the policy sets it). The text says which of these it is and gives the evidence as fixed words, never a task id, glob, label or login. A CLI run with `--agent-pr` and `--task-contract` names the evidence as a declaration by the caller. |
+| `INJECTION_PI01` | An added line carries an invisible or bidirectional Unicode character ([Prompt-injection scan](checks/prompt-injection.md)) (`error`, which fails the check). The text names up to 5 paths and lines; each signal names the character and its code point, never file text |
 | `INJECTION_PI02` | An HTML comment, reference definition or link title added to a Markdown or agent instruction file holds a phrase that addresses an agent (`warn`, or the level the policy sets). Each signal names the phrase id and the kind of hidden text |
 | `INJECTION_PI03` | An added line holds a known prompt-injection phrase, or one of the org policy's `injection.phrases` (`warn`, or the level the policy sets). Each signal names the phrase id |
 | `INJECTION_PI04` | A line added to an agent instruction file holds a base64 or hex run of more than 200 characters (`warn`, or the level the policy sets). Each signal names the run's kind and length |
 | `INJECTION_PI05` | An agent instruction file is added inside a vendored directory (`warn`, or the level the policy sets). Each signal names the file's kind and the directory |
 | `INJECTION_TEXT_TRUNCATED` | A file had more added text than the scan reads (50,000 lines, or past its budget of 8,000,000 characters across the diff: one budget for agent instruction files, Markdown files and `.gitattributes`, one for all other files), so a finding past the cut is not seen (`error` when a file of the first kind was cut, `warn` otherwise). The text names up to 5 files and which budget they count against |
-| `INJECTION_TEXT_UNSCANNED` | The scan could not read text the change adds to an agent instruction or Markdown file: the diff shows the file as binary (a `-diff` or `binary` attribute in `.gitattributes`, or non-text content), an added line holds a NUL character (UTF-16 text), the file does not start as UTF-8, or it is a Git LFS pointer, which a checkout with Git LFS replaces with other text. Or the text is not in the diff: a symbolic link to text the scan does not read as instructions, a submodule, a file renamed from outside the scan's scope whose text could not be read, or a `working-tree-encoding` attribute that may reach such a file (the `.gitattributes` is named) ([Prompt-injection scan](checks/prompt-injection.md)). The level is the highest one set for the signals that would have read the file: `error`, which fails the check, unless an app policy changes it. It also names a file that is neither Markdown nor an agent instruction file that the diff shows as binary when its committed text could not be read for the scan (over a cap of the read, an unsafe path, git could not read it, the `git diff --text` of such files failed or did not show it, or the diff came from the compare API or PR-number mode; a copy with a NUL byte in its first 8,000 bytes is not named), at the same level as above, and at `warn` at most when the merge base's own attributes already mark the file binary and the read's shared 200-file or 16 MiB budget did not push it out, or the diff did not come from local git (CORE-1347). The text names up to 5 files and each reason found |
+| `INJECTION_TEXT_UNSCANNED` | The scan could not read text the change adds to an agent instruction or Markdown file: the diff shows the file as binary (a `-diff` or `binary` attribute in `.gitattributes`, or non-text content), an added line holds a NUL character (UTF-16 text), the file does not start as UTF-8, or it is a Git LFS pointer, which a checkout with Git LFS replaces with other text. Or the text is not in the diff: a symbolic link to text the scan does not read as instructions, a submodule, a file renamed from outside the scan's scope whose text could not be read, or a `working-tree-encoding` attribute that may reach such a file (the `.gitattributes` is named) ([Prompt-injection scan](checks/prompt-injection.md)). The level is the highest one set for the signals that would have read the file: `error`, which fails the check. It also names a file that is neither Markdown nor an agent instruction file that the diff shows as binary when its committed text could not be read for the scan (over a cap of the read, an unsafe path, git could not read it, the `git diff --text` of such files failed or did not show it, or the diff came from the compare API or PR-number mode; a copy with a NUL byte in its first 8,000 bytes is not named), at the same level as above, and at `warn` at most when the merge base's own attributes already mark the file binary and the read's shared 200-file or 16 MiB budget did not push it out, or the diff did not come from local git (CORE-1347). The text names up to 5 files and each reason found |
 | `DEPENDENCY_D01` | An added npm or PyPI package the Action looked up does not exist in the registry ([Dependency safety](checks/dependencies.md)) (`error`). One message per code; the text names counts, thresholds and up to 10 `path:line` locations, never a package name or file text, and the findings are in `dependencies.signals` |
 | `DEPENDENCY_D02` | An added package was first published fewer than `dependencies.min_age_days` days before the head commit (`warn`) |
 | `DEPENDENCY_D03` | An added unscoped npm package was downloaded fewer than `dependencies.min_weekly_downloads` times last week (`warn`) |
@@ -108,18 +108,18 @@ one tool and does not refuse a name it knew before.
 | `DEPENDENCY_D05` | An added or changed dependency (a `package.json` override included) or lockfile entry comes from a git repository, a URL outside the allowed registries or a local file, or a requirements file or `pyproject.toml` adds a package index outside them, or a requirements file includes a list from a URL outside them or from outside the repository, or a requirement holds an environment variable or a build backend's field that can decide what is installed, or a committed path is named like a URL (`error`) |
 | `DEPENDENCY_LOOKUP_UNAVAILABLE` | Registry lookups did not complete for some added packages (no usable answer, or over the limit of 50 lookups per run), so D01 to D03 were not checked for them (`warn`) |
 | `DEPENDENCY_CHECK_INCOMPLETE` | A manifest or lockfile the change touches could not be read or parsed, so dependency safety did not check it; the files are in `dependencies.unread` (`error` when the pull request can be the cause: a file that is not valid, over a cap, binary, missing at its revision or at an unsafe path; `warn` only when git could not read that side at all). A `.yarnrc.yml` is named when it gives yarn's lockfile a name the check does not read, or holds a catalog it cannot read, and a manifest, lockfile or `pnpm-workspace.yaml` that is a symbolic link when the change makes it one or edits what it leads to. The text names each file, its reason and the cap it went past |
-| `FLAKY_QUARANTINED_FAILURES` | Failed tests of the JUnit results are on the org's quarantine list ([Flaky tests and JUnit results](checks/flaky-tests.md)) (`info`). The text gives the counts, never a test name; the ids are in `flaky.quarantined` |
+| `FLAKY_QUARANTINED_FAILURES` | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported how many failed tests were on a quarantine list (`info`) |
 | `JUNIT_INVALID` | A JUnit XML file was refused whole: a DOCTYPE or other `<!` declaration (`doctype`), broken nesting (`malformed`), no `testsuites` or `testsuite` root (`not-junit`) or nesting deeper than 256 (`too-deep`) (`warn`). The text names up to 10 paths with the reason |
 | `JUNIT_NOT_FOUND` | JUnit paths were set and no file matched them (`warn`) |
 | `JUNIT_TOO_LARGE` | The JUnit results went over the limits of one run (50 files, 25 MiB, 20,000 test cases) or the file search stopped at its limit; what is over is left out (`warn`) |
 | `SWAP_CHECK_RESULT` | The [swap check](#swap-check) ran and its file was read (`pharn-guard check --swap-report`, the Action's `swap-report` input): the text gives the result, for `proof` how many changed tests failed on the base by a failed assertion and how many by an exception from the repository's source, for `no-proof` and `not-applicable` the reason, and whether the mode was base-only or a lockfile changed (`info`). It never changes the verdict |
 | `SWAP_REPORT_UNUSABLE` | A swap report was named and could not be used: the file does not exist, is not a regular file (a symbolic link is refused), is over 1 MiB, is not JSON, is not a swap check, or its result does not follow from its own cases; the report then has no `swapCheck` (`warn`) |
 | `TASK_CONTRACT_UNUSABLE` | The [task contract](checks/spec.md) block of the pull request description, or the CLI's `--task-contract` file, cannot be used, and the text says why in fixed words: more than one block or a fence that looks like it, text above it that may hide it, a place in a list or a quote, a fence never closed, an escaped or invisible character, over 32 KiB, not JSON, a key given twice, a rule of the schema broken (with the position of the field), or a file that is missing, no regular file or unreadable. No contract is in use (`warn`; `error` when org policy rule P16 blocks the pull request for it) |
-| `TASK_CONTRACT_UNAVAILABLE` | A task contract was asked for and could not be had: the pull request description could not be read, or it names only the id of a task and pharn.dev has no contract for it in this repository, was not asked or gave no usable answer, or the CLI's file holds only an id (`warn`; an unreadable description is an `error` when the org policy sets SC02 or SC03 to `block`). In the CLI also: an org policy sets rule P16, the caller passed `--agent-pr` and no contract was given, so P16 was not judged (`info`) |
-| `TASK_CONTRACT_SC02` | [SC02](checks/spec.md#sc02-the-tests-of-the-criteria): tests that the criteria of the task contract name did not run or did not pass (`warn`, or the level the org policy sets; `error` only for a contract from pharn.dev or one a reviewer approved). The text gives the counts per result, never an id; the findings are in `spec.signals` |
-| `TASK_CONTRACT_TESTS_NOT_CHECKED` | The tests the task contract's criteria name were not looked up: no JUnit paths, no usable JUnit file, no criterion that names a test, some results that were not read while no named test failed in the rest, or, in the CLI, an org policy that asks for SC02 and no contract (`info`; `error` without JUnit results, or with some unread, when the policy sets SC02 to `block` and the contract is from pharn.dev or approved by a reviewer) |
-| `TASK_CONTRACT_SC03` | [SC03](checks/spec.md#sc03-the-changed-paths): the change touches paths outside the allowed paths of the task contract, or protected ones (`warn`, or the level the org policy sets; `error` only for a contract from pharn.dev or one a reviewer approved). The text gives counts and where the contract is from, never a path; the findings are in `spec.signals`. For an [unattended fix](unattended-fixes.md) there is one more such message, always `error`, for the paths outside its fix task's `allowed_paths`, which are in `spec.fixTask.signals` |
-| `TASK_CONTRACT_SCOPE_NOT_CHECKED` | The changed paths were not compared with the task contract: it has no path lists, there is no diff, or, in the CLI, an org policy asks for SC03 and no contract was given (`info`; `error` without a diff when the policy sets SC03 to `block`, the contract has path lists and is from pharn.dev or approved by a reviewer). For an [unattended fix](unattended-fixes.md) (`error`): its fix task names no allowed paths, or there is no diff |
+| `TASK_CONTRACT_UNAVAILABLE` | A task contract was asked for and could not be had: the pull request description could not be read, or its block, or the CLI's file, holds only the id of a task (`warn`; an unreadable description is an `error` when the org policy sets SC02 or SC03 to `block`). In the CLI also: an org policy sets rule P16, the caller passed `--agent-pr` and no contract was given, so P16 was not judged (`info`) |
+| `TASK_CONTRACT_SC02` | [SC02](checks/spec.md#sc02-the-tests-of-the-criteria): tests that the criteria of the task contract name did not run or did not pass (`warn`, or the level the org policy sets; `error` only for a contract a reviewer approved). The text gives the counts per result, never an id; the findings are in `spec.signals` |
+| `TASK_CONTRACT_TESTS_NOT_CHECKED` | The tests the task contract's criteria name were not looked up: no JUnit paths, no usable JUnit file, no criterion that names a test, some results that were not read while no named test failed in the rest, or, in the CLI, an org policy that asks for SC02 and no contract (`info`; `error` without JUnit results, or with some unread, when the policy sets SC02 to `block` and a reviewer approved the contract) |
+| `TASK_CONTRACT_SC03` | [SC03](checks/spec.md#sc03-the-changed-paths): the change touches paths outside the allowed paths of the task contract, or protected ones (`warn`, or the level the org policy sets; `error` only for a contract a reviewer approved). The text gives counts and where the contract is from, never a path; the findings are in `spec.signals`. |
+| `TASK_CONTRACT_SCOPE_NOT_CHECKED` | The changed paths were not compared with the task contract: it has no path lists, there is no diff, or, in the CLI, an org policy asks for SC03 and no contract was given (`info`; `error` without a diff when the policy sets SC03 to `block`, the contract has path lists and a reviewer approved it). |
 | `TASK_CONTRACT_APPROVAL_UNUSABLE` | A reviewer applied `pharn/contract-approved`, and the description no longer holds the contract they approved, held none at that time, or that cannot be told ([approval](checks/spec.md#a-reviewers-approval); `warn`, `error` when the org policy sets SC02 or SC03 to `block`) |
 | `TASK_CONTRACT_APPROVAL_IGNORED` | The label `pharn/contract-approved` is on the pull request, and only its author or a bot applied it, or a reviewer had removed it before (`info`) |
 
@@ -144,22 +144,20 @@ file the change did not touch. The finding sits at the head path and the head li
 The text names every file and says how many findings the cap of 20 per file left out; the listed findings are in
 `testIntegrity.signals`.
 
-The optional `flaky` object (since 0.8.0) holds `uploaded`, `testCount`, `failed`, `quarantined` (up to 200 ids),
-`quarantinedFailures` and `unquarantinedFailures`, and `unquarantined` (up to 200 ids of the other failed tests, absent
-when there are none); it is present when at least one JUnit file was parsed.
+The optional `flaky` object (since 0.8.0) holds `testCount`, `failed`, `unquarantinedFailures` (every failure) and
+`unquarantined` (up to 200 ids of failed tests, absent when there are none); it is present when at least one JUnit file was
+parsed. `uploaded` (`false`), `quarantined` (empty) and `quarantinedFailures` (`0`) are left from the upload and the quarantine
+list that releases up to 0.19.0 had.
 
 ### Setup messages per source
 
 `NO_AGENT_SETUP_FILES` and `AGENT_SETUP_EXPECTED_MISSING` report two sources apart (CORE-1251). A message with no
 `rule` reports what the run's own settings require (the inputs or flags and `.pharn/ci.yml`), at the settings' level. A
 message with `rule: "P01"` reports what the org policy's `setup.require` and `setup.expect` require, at P01's level from
-`policy.rules` (`error` by default). P01's level applies to the policy's requirement only: an app policy that runs P01 at
-`warn` or `info` never lowers what the workflow requires. A requirement both sources make is in the unmarked message
-too when the settings' level is higher, so a report can carry either code twice, the unmarked message first. The
-settings' level of an expected tool counts the policy's `setup.require`, which `applyPolicy` folds into the settings:
-while the policy requires setup, a missing tool the inputs or `.pharn/ci.yml` expect is an unmarked `error` whatever
-P01's level, beside P01's own message when the policy expects that tool too ([`docs/LIMITS.md`](LIMITS.md) "What P01
-misses"). A consumer that wants one level per code takes the strongest, as the verdict does. A report with no P01
+`policy.rules`, which is always `error`: a policy file cannot lower a rule. A requirement both sources make is in the
+unmarked message too when the settings' level is higher, so a report can carry either code twice, the unmarked message first.
+The settings' level of an expected tool counts the policy's `setup.require`, which `applyPolicy` folds into the settings
+([`docs/LIMITS.md`](LIMITS.md) "What P01 misses"). A consumer that wants one level per code takes the strongest, as the verdict does. A report with no P01
 finding has no `rule` on any message and is unchanged.
 
 In the PR comment and the job summary the Policy section lists each P01 finding with its hint, and the Messages section
@@ -209,18 +207,12 @@ a different object from `testIntegrity.changes`, the summary of changed tests.
 - **Numbers past 2^53 - 1.** A line number or a hunk header number that is not a safe integer cannot be written exactly.
   A header with such a number ends that file's `hunks` (it and every later header are not listed), and such a line
   number is not listed in `addedLines`. Neither is marked. No diff from git or GitHub holds one.
-- **Not rendered.** The pull request comment and the job summary never show it; it is in `report.json` and in the
-  uploaded report, except that the uploaded report lacks it when it was left out to fit the upload limit
-  (`UPLOAD_CHANGES_OMITTED`, below).
+- **Not rendered.** The pull request comment and the job summary never show it; it is in `report.json`
+  only.
 - **Size.** The 2 MiB budget is measured on `changes` on its own. `report.json` holds the object one level deeper, where
   each of its lines gains two spaces, so at its cap `changes` can take about 2.3 MiB of `report.json`. The cap bounds
   `changes`, not the report: the rest of the report has no byte cap (`diffCoverage.files[].uncoveredLines` is never
-  cut). A run whose report is over about 2.6 MiB without `changes` can therefore cross the 5 MiB (5,242,880 bytes)
-  upload limit; the exact point depends on how many short lines `changes` holds. Such a run is then
-  [uploaded](upload.md) without `changes`, and both the uploaded report and the job's report carry
-  `UPLOAD_CHANGES_OMITTED`, an `info` message that does not move the verdict; the job's `report.json` keeps `changes`.
-  Only a report that is still over the limit without `changes` is not uploaded: it gets `UPLOAD_TOO_LARGE`, a warning
-  that moves a passing verdict to warn, where the same run uploaded before 0.13.0. The check itself runs in full.
+  cut).
 
 ## Validate a report
 
@@ -267,8 +259,7 @@ id differ only in `target`.
 
 An agent may act on `fix.kind`, and should still read the `hint` and the rest of the report: you can apply the changes
 by hand or in an interactive agent session with the `pharn-guard-fix` skill ([Agent skills](agent-skills.md)) and re-run
-the check, and an unattended fix run through `npx pharn-loop fix`
-([pharn-loop](https://github.com/pharn-dev/pharn-loop), planned) will build a fix with a failing regression test first.
+the check.
 Each code has one advice
 text: the `Hint:` line in the PR comment and the job summary is the same sentence as `fix.hint`; for the
 test-integrity codes whose findings the accept label can lower, a clause at its end names the label. No kind or hint lowers a gate: none says to
@@ -314,7 +305,7 @@ adds to the lists; `.pharn/ci.yml` and the inputs cannot change them. See
 
 ## Incidents a pull request fixes
 
-In the Action, `meta.fixes` lists the incidents a pull request names, so pharn.dev can tie the run to an incident
+In the Action, `meta.fixes` lists the incidents a pull request names, so a reader of the report can tie the run to an incident
 without reading the pull request. A pull request names one with a commit trailer in any of its commits, or with a label:
 
 ```text
@@ -329,18 +320,17 @@ the label ids are kept first and the trailer ids fill what room is left, each gr
 ([`docs/LIMITS.md`](LIMITS.md) §9):
 
 ```json
-"meta": { "event": "pull_request", "prNumber": 7, "fixes": ["INC-108", "INC-42"], "upload": { "status": "ok" } }
+"meta": { "event": "pull_request", "prNumber": 7, "fixes": ["INC-108", "INC-42"], "upload": { "status": "skipped" } }
 ```
 
 It is read only on a `pull_request` run or a pr-number run, from the commits and labels the agent PR detection reads,
 with the same bounds (50 trailers and 65,536 code units of a message). A push, `merge_group` or `pull_request_target`
-run sets no `meta.fixes`, even when a commit carries the trailer, and the CLI never sets it. The upload's `meta.json`
-carries the same list ([`docs/upload.md`](upload.md)). The ids appear nowhere else: not in the log, the PR comment, the
+run sets no `meta.fixes`, even when a commit carries the trailer, and the CLI never sets it. The ids appear nowhere else: not in the log, the PR comment, the
 job summary or an output. A claim is not proof: on its own it changes no verdict, message or exit code (see
 [`docs/LIMITS.md`](LIMITS.md) §9 and [`docs/THREAT-MODEL.md`](THREAT-MODEL.md), A5). The one exception is policy rule
 [P15](policy.md#p15-a-fix-must-change-a-test-that-exercises-it), off unless a policy turns it on: it judges only a pull
 request that names an incident, so a claim can make the check stricter, never looser, and `POLICY_P15` never names the
-id. A `Pharn-Fix-Task:` trailer is read only for an [unattended fix](unattended-fixes.md), whose task id is in `spec.fixTask`.
+id. `meta.upload` is always `skipped`: releases up to 0.19.0 could upload the run.
 
 ## Swap check
 
@@ -442,7 +432,7 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, `spec
 "spec": {
   "source": "description",
   "taskId": "CORE-1234",
-  "app": "unknown",
+  "app": "not-asked",
   "counts": { "criteria": 1, "tests": 1, "allowedPaths": 2, "protectedPaths": 1 },
   "testResults": { "checked": true, "passed": 0, "notPassed": 1 },
   "scope": { "checked": true, "paths": 12, "outside": 1, "protected": 0 },
@@ -456,7 +446,7 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, `spec
       "result": "failed",
       "fix": {
         "kind": "add-test",
-        "hint": "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count."
+        "hint": "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped test does not count."
       }
     },
     {
@@ -467,27 +457,28 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, `spec
       "fix": {
         "kind": "split-pr",
         "target": "src/billing/pay.ts",
-        "hint": "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected, or in a fix held to its fix task."
+        "hint": "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected."
       }
     }
   ]
 }
 ```
 
-- `source`: `app` (pharn.dev), `description` (the block in the pull request description), `file` (the CLI's file) or `none`.
+- `source`: `description` (the block in the pull request description), `file` (the CLI's file) or `none`. `app` was the
+  contract of the pharn.dev app in releases up to 0.19.0.
 - `taskId`: the task's id. With `none`, the id of a task that led to no contract, or `null`.
 - `reason`, only with `none`: `no-pull-request` (the run is not for a pull request, so nothing was read), `no-block`,
-  `description-unreadable`, `unusable` or `reference-only` (only an id, and no contract from pharn.dev). The last three come
+  `description-unreadable`, `unusable` or `reference-only` (only an id). The last three come
   with a `TASK_CONTRACT_*` warning.
-- `app`: what pharn.dev said about the id: `found`, `unknown`, `not-asked` or `no-answer`. Absent when no usable block was
-  read, and for the CLI.
+- `app`: always `not-asked`, for a usable block of a description. Releases up to 0.19.0 could ask the pharn.dev app about the
+  id and wrote `found`, `unknown` or `no-answer` too. Absent when no usable block was read, and for the CLI.
 - `counts`, only with a contract in use. `tests` counts the distinct test ids the criteria name.
 - `testResults`, only with a contract in use, is the outcome of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria).
   `checked` says whether the tests were looked up in the JUnit results. With `false`, `reason` is `no-junit`, `no-results`,
   `no-tests` or `policy-off`. With `true`, `passed` and `notPassed` count distinct test ids; beside `incomplete`, `passed` means passed in the results that were read, not that every run of the test passed. Present only when they apply:
   `criteriaWithoutTests` (a count), `incomplete` (`true`: a JUnit file or case of this run was refused or left out), `committedFiles` (how many JUnit files prove no pass because the
   repository holds them) and `limitedBySource`
-  (`true`: the org policy's `block` was applied as `warn`, because the contract is not from pharn.dev and not approved by a reviewer).
+  (`true`: the org policy's `block` was applied as `warn`, because no reviewer approved the contract).
 - `scope`, only with a contract in use, is the outcome of [SC03](checks/spec.md#sc03-the-changed-paths). `checked` says whether the
   changed paths were compared with the contract's lists, which are always from the document `source` names. With `false`,
   `reason` is `no-scope`, `no-diff` or `policy-off`. With `true`, `paths` counts the distinct changed paths, `outside` those not in the
@@ -498,16 +489,12 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, `spec
   `by`), `not-counted` or `unusable` (with `reason`: `changed`, `no-contract` or `unreadable`). See
   [approval](checks/spec.md#a-reviewers-approval).
 - `signals`: the findings, at most 200 together, each with `id`, `severity` and `fix`. `SC02` has `criterion`, `test` and `result`
-  (`missing`, `failed`, `skipped` or `quarantined`); `SC03` has `path` and `rule` (`outside-allowed` or `protected`). SC02's come first,
+  (`missing`, `failed` or `skipped`); `SC03` has `path` and `rule` (`outside-allowed` or `protected`). SC02's come first,
   and with many of both each keeps at least 100. `signalsOmitted` counts what the cap left out.
-- `fixTask`, only for an [unattended fix](unattended-fixes.md): the fix task it is held to, beside the contract and apart from it.
-  `taskId` is the id its commits name (`null` for none or several) and `inUse` whether pharn.dev's task could be used; when not, the
-  P16 violation says why. With a task in use, `allowedPaths` counts the paths it allows and `scope` holds `checked` with `paths` and
-  `outside`, or `reason` (`no-scope` or `no-diff`). Its `signals` are SC03 findings, one per changed path outside, always `block` and
-  `outside-allowed`, at most 200; `signalsOmitted` counts the rest. When only the fix task was asked for, `source` is `none` and
-  there is no `reason`.
+- `fixTask` and the `quarantined` result of `SC02` are not written any more: they belonged to the fix task and the quarantine
+  list that releases up to 0.19.0 took from the pharn.dev app.
 
-It holds no text and no glob of the contract, and no path or text of the fix task. Without the input, the flag or a policy that asks for it, it is absent, and the report is byte for
+It holds no text and no glob of the contract. Without the input, the flag or a policy that asks for it, it is absent, and the report is byte for
 byte the report it was before.
 
 Within v2, as within v1, fields are only added and codes are never renamed or removed.

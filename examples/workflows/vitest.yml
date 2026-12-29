@@ -10,8 +10,8 @@
 #   - a dependency change the lockfile does not record, or a locked version whose integrity hash changed (D04);
 #   - a run error, such as an invalid input.
 # Add `with: threshold: 80` for the diff-coverage gate: the step then also fails when diff coverage is below 80%
-# or cannot be measured. An org policy, which can add more failures, is opt-in: it needs id-token: write, which
-# this workflow does not grant (docs/policy.md).
+# or cannot be measured. An org policy, which can add more failures, is opt-in: commit a policy file and
+# name it with policy: file:<path> (docs/policy.md).
 name: pharn-guard
 on:
   pull_request:

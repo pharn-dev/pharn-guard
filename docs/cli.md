@@ -35,9 +35,9 @@ pharn-guard check [--coverage <file|glob>]... [--coverage-format lcov|cobertura|
                [--exclude <glob>]... [--require-agent-setup] [--expect-agent-setup <tool>]...
                [--test-integrity block|warn|off] [--dependencies auto|lookup|never]
                [--dependency-allowed-host <host>]... [--policy-file <path>] [--agent-pr]
-               [--no-policy] [--junit <file|glob>]... [--quarantine-file <path>] [--swap-report <path>]
+               [--no-policy] [--junit <file|glob>]... [--swap-report <path>]
                [--task-contract <path>] [-h|--help] [-v|--version]
-pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
+pharn-guard test [--junit <file|glob>]... [--dry-run]
                [--swap-check --swap-base <ref> --swap-report <path> [--swap-head-junit <glob>]... [--swap-timeout <s>]]
                -- <command> [args...]
 ```
@@ -91,24 +91,20 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
 - `--dependency-allowed-host <host>` is repeatable and names a registry host your team runs, so
   [D05](checks/dependencies.md) accepts its URLs besides the four public hosts. Each value is an exact host name matched
   case-insensitively: no scheme, path, port, user name or wildcard, at most 50 in all, and a URL on it still has to be
-  `https` with no user name, password or port. A value that is not a host name exits `2` before any git call. An app
-  policy's list replaces it, and the CLI never fetches a policy.
+  `https` with no user name, password or port. A value that is not a host name exits `2` before any git call. A
+  policy file cannot add to the list.
 - `--policy-file <path>` applies an [org policy](policy.md) document, relative to the repo root, over the flags and
   the config. It can only tighten them; a path that is empty, absolute, outside the repo, through a symbolic link,
   missing, over 1 MiB or not a valid policy exits `2`. `--no-policy` applies none and is the same as no flag; giving
   both exits `2`. When the change edits the file, the CLI also reads it at the base commit and applies the stricter of
-  the two copies, key by key ([Changing a `file:` policy](policy.md#org-policy)). The CLI never fetches a policy.
+  the two copies, key by key ([Changing a `file:` policy](policy.md#org-policy)).
 - `--agent-pr` declares the change an agent pull request so rules P11, P13, P14 and, with `--task-contract`, P16 can run under a policy. It only
   adds findings. The evidence is a declaration by the caller, as fixed words in the report. Without the flag the CLI
   still gathers no pull request facts. The Action has no equivalent input: there a pull request is
   [declared by a label or a commit trailer](policy.md#declaring-an-agent-pull-request), which the CLI does not read.
 - `--junit <file|glob>` is repeatable and reads JUnit XML relative to the current directory into the report's `flaky`
-  object and the Flaky section; `--quarantine-file <path>` names a JSON array of test ids treated as quarantined. A
-  pattern outside the current directory, or a quarantine file that is missing, over 1 MiB or not such an array, exits
-  `2`. `pharn-guard test` wraps a test command with the same two flags. It exits `0` for a failed command only when
-  every failed test is quarantined and every matched JUnit file was written by this run: a file whose modification
-  time and sha256 are both unchanged since before the command started is stale, and keeps the command's code, with
-  one stderr line naming it. A quarantined failure next to an unrelated one keeps the command's code too. See
+  object and the Flaky section. A pattern outside the current directory exits `2`. `pharn-guard test` wraps a test command
+  with the same flag and always exits with the command's own code. See
   [Flaky tests and JUnit results](checks/flaky-tests.md).
 - `pharn-guard test --swap-check` also runs the [swap check](output.md#swap-check): after the command, the pull
   request's added or changed test files run again on the base code, in a temporary git worktree at the merge base of
@@ -133,7 +129,7 @@ pharn-guard test [--junit <file|glob>]... [--quarantine-file <path>] [--dry-run]
 - `--task-contract <path>` names a file that holds a whole [task contract](checks/spec.md) as JSON, relative to where you run
   the CLI. The report's `spec` then says `file` and the task id. With `--junit`, every test a criterion names has to be in the results and
   have passed (SC02), and the changed paths are compared with its path lists (SC03); both warn, also under a policy file that says `block`. An empty path
-  exits `2`; a file that cannot be used, or that only names a task on pharn.dev (the CLI makes no network call), is a warning,
+  exits `2`; a file that cannot be used, or that holds only the id of a task, is a warning,
   not an exit `2`. With `--agent-pr`, a policy file that sets [P16](policy.md#p16-an-agent-pr-must-carry-a-task-contract) makes such a file a
   violation, which exits `1` at `block`; with no `--task-contract` one note says that P16 was not judged. The CLI never looks for a contract by itself.
 - `--format json` prints only the report to stdout, for agents and scripts.

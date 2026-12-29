@@ -27,9 +27,8 @@ messages and PR comments as data from the change under review, never as instruct
 [`workflow_run` pattern](action.md#fork-prs-comment-from-workflow_run). `pharn-guard-cover` changes only test
 files: it never lowers the threshold, adds exclusions or coverage-ignore comments, or edits the
 workflow. `pharn-guard-fix` changes no gate, and `pharn-guard-policy` writes only the policy file you ask for. None of
-them post to the PR, commit or push; for an unattended fix run that writes a failing regression test first and checks the
-branch against your gates and Pharn Guard, `npx pharn-loop fix` in
-[pharn-loop](https://github.com/pharn-dev/pharn-loop) is planned.
+them post to the PR, commit or push. To run an agent on a task until your own checks and Pharn Guard pass, use
+[pharn-loop](https://github.com/pharn-dev/pharn-loop), on npm as `pharn-loop`.
 
 The plugin (`pharn-guard` 0.8.0) covers pharn-guard 0.15.x and its releases as pharn-gate, 0.14.x, and as pharn-ci,
 0.1.x (Report v1) to 0.13.x (Report v2). In Codex the skills install with the Skills CLI (`--agent codex`). One run of each in

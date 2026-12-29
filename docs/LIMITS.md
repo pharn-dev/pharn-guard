@@ -121,8 +121,8 @@ see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
   attribute at all. With a threshold, a covered source file shown so fails (`DIFF_BINARY_COVERED_FILE`). A test
   file, `package.json`, a workflow or the Pharn Guard config shown so has its own binary rule (TI01,
   `TEST_INTEGRITY_INDEX_UNAVAILABLE`, TI10, TI11 and TI14 in [output.md](output.md)). An agent instruction or Markdown
-  file shown so is not scanned for prompt injection, and `INJECTION_TEXT_UNSCANNED` says so and fails the check unless
-  an app policy lowers the scan ([Prompt-injection scan](#prompt-injection-scan)).
+  file shown so is not scanned for prompt injection, and `INJECTION_TEXT_UNSCANNED` says so and fails the check
+  ([Prompt-injection scan](#prompt-injection-scan)).
 - **Pharn Guard needs git 2.30 or later.** It resolves the base with `git rev-parse --end-of-options`, which git 2.30
   added. With an older git the base does not resolve: the CLI exits `2` before it reads the diff, with or without
   `--base`, and the Action takes the diff from the GitHub compare API, as for a shallow checkout
@@ -567,7 +567,7 @@ close). The rest of this list says what each reading misses, and says which read
   the line reading of a workflow with an unknown copy only a one-line flow list that shrinks on the same key counts,
   and a block list is not read.
 - **Needs policy.** A required-check job renamed and a `paths-ignore` widened over source need the list of required
-  checks and the source paths from the app policy; they land with the policy work (E5), not here.
+  checks and the source paths, which no input or policy key gives.
 - **Types, branches and paths of a trigger that stays.** On a workflow that runs tests and whose two copies are read in
   full, a pull request trigger that both carry gives one finding when its `types` lose `opened` or `synchronize`
   (`types: [closed]`), or when a changed `paths` filter matches no tracked file, both at the mode's level, and a `warn`
@@ -2708,8 +2708,8 @@ run), an error the accept label never lowers. A head the index read, with a base
   to `tests/test_helper.py`) is read at HEAD only and counts as an added test file everywhere (its tests count as
   added in the tests-changed summary, and a test removed elsewhere that it holds reads as moved), while TI03's line
   pass still reads its diff lines as before. A7 and P02–P07 read the checkout's `HEAD`, so they run with a local diff (`fetch-depth: 0`) or with no diff to measure, and not in PR-number mode, with a compare-API diff or on a `pull_request_target` checkout of the base. Their "did not run" message is
-  a warning, except that `POLICY_SETTINGS_INVALID` for unread settings is an error under a required
-  app policy or a policy that sets one of the lists `forbidden_permissions`, `required_permissions_deny`,
+  a warning, except that `POLICY_SETTINGS_INVALID` for unread settings is an error under
+  a policy that sets one of the lists `forbidden_permissions`, `required_permissions_deny`,
   `allowed_mcp_servers`, `forbidden_mcp_servers` or `required_hooks` with its rule (P02 to P06) at
   block: a demand that cannot be checked is not met, so a shallow checkout or `pr-number` mode fails
   the step there, and the message says to check out with `fetch-depth: 0`. P02's fixed checks
@@ -2959,7 +2959,7 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   by punctuation or markup (`ignore *previous* instructions`), is not matched. Zero-width characters inside a phrase
   are dropped before matching (and are PI01 findings themselves).
 - **A short, fixed phrase list.** PH01 to PH32 are well-known wordings. A paraphrase, another language, a synonym or a
-  new jailbreak is missed until the list (or an app policy's `injection.phrases`) names it. PH13 and PH14 (the persona
+  new jailbreak is missed until the list (or a policy's `injection.phrases`) names it. PH13 and PH14 (the persona
   switch: *you are now* followed by *a* or *an*) also match an ordinary sentence that tells a reader their new role,
   which is a `warn` to dismiss.
 - **No decoding.** Text in base64, hex, ROT13, URL encoding, HTML entities (`&#x202E;`), JSON escapes (a backslash, `u` and four hex digits) or
@@ -3019,8 +3019,8 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   this read then scans: its XMP packet can hold a U+FEFF that PI01 flags. Mark `*.pdf binary` in the base branch. When the merge base already marks a text file
   too large to read, it is a warning, unless more than 200 such files, or 16 MiB of them, pushed it out of the read:
   then it is an error again, so padding cannot lower it, and neither the mode nor the accept label lowers that error.
-  A change that legitimately touches more than 200 base-marked text files can exempt them in an app policy
-  (`injection.exempt`) or be split. The merge base is the one the run compares with: a branch cut from an old commit
+  A change that legitimately touches more than 200 base-marked text files has to be
+  split. The merge base is the one the run compares with: a branch cut from an old commit
   whose attributes marked a path gets that path's warning too. These lookups need git 2.40 or later
   (`git check-attr --source`): on older git no file is lowered to a warning, and every file with a non-text extension
   that the diff shows as binary is judged by its committed copy (a real PDF with no NUL byte early is then scanned, and
@@ -3028,12 +3028,12 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   given to git safely (a control character, a `..` segment) is named as an error. A README or a dot-file without a
   Markdown extension in an agent directory (`.claude/skills/x/README`, `.cursor/rules/.notes`) gives no message
   either, because the inventory takes it for a placeholder. Under `.roo/rules/`, `.roo/rules-<mode>/` and
-  `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store` and an app policy's
-  exemptions; files under `.clinerules/skills/`, spelled exactly so, follow
+  `.clinerules/`, at any depth, every file is reported whatever its name, except a `.DS_Store`;
+  files under `.clinerules/skills/`, spelled exactly so, follow
   the rule of the other agent directories. An agent file neither the inventory nor the scan knows (`.roomodes`,
   `.clinerules-<mode>`, a script in the `node_modules/` of a skill) gives no message.
 - **Git LFS pointers.** A pointer is reported for the same files only (`notes.txt filter=lfs` gives no message). That
-  includes a data file of a skill (`.claude/skills/x/data.csv`): commit it as text, or exempt it in an app policy. A
+  includes a data file of a skill (`.claude/skills/x/data.csv`): commit it as text. A
   pointer is recognized by its text, not by the attribute: the first added line with text is its `version` or `ext-` line
   and an `oid sha256:` line follows, or it is the `oid` line itself. Below three or more unchanged lines, with no change
   above it, it is taken for an example in a page and not reported, which misses a pointer put below three empty lines
@@ -3048,12 +3048,12 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   file, also when the attribute was there before: the scan cannot tell who set it. The diff does not say what a binary
   file's change was, so one that only deletes lines, or empties the file, is reported too. An agent file the repository
   already keeps in Git LFS is reported when its `oid` changes, which every edit of its text does (but see the entry
-  above), and not when the change only removes the pointer's lines. Remove the attribute and commit the file as text, or exempt the file in an app policy.
+  above), and not when the change only removes the pointer's lines. Remove the attribute and commit the file as text.
 - **Letter case.** macOS and Windows open `.CursorRules` as `.cursorrules`, so the scan takes an agent file's name and
   directory, and PI05's vendored directories, in any letter case. That also takes a page such as `docs/agents.md` or
   `docs/claude.md` for an `AGENTS.md` or a `CLAUDE.md`: PI04 warns about a long base64 or hex run in it, and PI05 when
   the change adds one under a vendored directory (documentation built into `dist/` included). The exempt directories,
-  `test/`, the locale directories and an app policy's globs are compared exactly, so `Fixtures/` is scanned. The setup
+  `test/`, and the locale directories are compared exactly, so `Fixtures/` is scanned. The setup
   inventory and the other checks of agent files compare names exactly too. Other spellings a file system may take for
   the same name are not known (a Windows short name such as `AGENTS~1.MD`, a trailing dot or space).
 - **Text that reaches an agent file without an added line.** `INJECTION_TEXT_UNSCANNED` names a symbolic link, a
@@ -3079,7 +3079,7 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
     a renamed `.gitattributes` fails too. Check out with `fetch-depth: 0`, or add the file under its new name in one
     pull request and remove the old one in the next. A link renamed between two names in scope shows no mode there,
     and is not judged. Whether GitHub follows the attributes of the change in that diff is not documented.
-- **What those rules fail by mistake.** Each fails closed, and an app policy can exempt the path:
+- **What those rules fail by mistake.** Each fails closed, and nothing exempts a path from them:
   - a shared rules or skills directory kept as a submodule, on every move to another commit, because the diff shows no
     text of it;
   - a link to a file that is not in the repository (generated, or outside it), to a file under `fixtures/`, a page
@@ -3107,7 +3107,7 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   are not treated as hidden; their text is still read by PI03.
 - **Exempt paths are not read.** Test files (`*.test.*`, `*.spec.*`), `fixtures/`, `__fixtures__/` and `testdata/` are
   never read, apart from the agent files the next entry names. `test/` directories and locale files are not read for
-  phrases, and an app policy can exempt more. A pull request can put content in an exempt path; an agent that reads it is not warned.
+  phrases. A pull request can put content in an exempt path; an agent that reads it is not warned.
 - **Which exemptions apply to an agent instruction file.** The test-file names do not: an instruction file (the kinds
   PI04 reads) called `.cursor/rules/a.test.mdc` or `.claude/commands/x.spec.md` is scanned, and so are every file of a
   rules directory that is loaded whole (`.clinerules/README.test.txt`) and every Markdown file of the other agent
@@ -3119,7 +3119,7 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
   `fixtures/`, `__fixtures__/` or `testdata/` (an `AGENTS.md` there that an agent working in that directory reads) is not
   scanned, one under `test/` is not read for phrases, and neither is the test data of a skill scanned
   (`.claude/skills/x/testdata/`), apart from a `SKILL.md`, which counts at any depth
-  (`.claude/skills/testdata/SKILL.md`). An app policy's `injection.exempt` applies to every file.
+  (`.claude/skills/testdata/SKILL.md`).
 - **A skill's other files.** A README or a dot-file of a skill (`.claude/skills/x/README.md`) has no kind, so PI04 does
   not read it and PI05 does not flag it in a vendored directory; a script in the `node_modules/` of a skill has none either.
 - **Agent files nobody listed.** The scan knows the inventory's files and the directories of
@@ -3161,15 +3161,13 @@ a text filter for content aimed at the next agent, not a judgement of what a tex
 
 ## Flaky tests and JUnit results
 
-The JUnit reader (`junit-paths`, `--junit`) and the quarantine (the app's list, the CLI's `--quarantine-file`) report
-what the test runner wrote. They do not detect flakiness themselves; that needs the history of many runs on pharn.dev.
-What they miss:
+The JUnit reader (`junit-paths`, `--junit`) reports what the test runner wrote. It does not detect flakiness: that needs the
+history of many runs, and Pharn Guard keeps none. What it misses:
 
 - **The files are the pull request's.** Its own tests write them, so they say what the tests chose to write: a test
   reported as passed, a renamed test, a file not written. Only [SC02](checks/spec.md#sc02-the-tests-of-the-criteria) judges
-  a pull request by test results, and it fails a check only when an org policy sets it to `block` and the task contract comes
-  from pharn.dev or was approved by a reviewer. Beyond that this changes the Flaky section, the uploaded history and the exit code of `pharn-guard test`
-  (THREAT-MODEL residual 42).
+  a pull request by test results, and it fails a check only when an org policy sets it to `block` and a
+  reviewer approved the task contract. Beyond that this changes only the Flaky section (THREAT-MODEL residual 42).
 - **A subset of JUnit.** `<testsuites>`, `<testsuite>` (nested) and `<testcase>` with `<failure>`, `<error>` and
   `<skipped>`, and GoogleTest's `status="notrun"`, `result="suppressed"` and `result="skipped"` as a skip. Another way to write a test that did
   not run, with no such child, reads as passed. Surefire's `<flakyFailure>` and `<rerunFailure>` are ignored, so a test that passed on a rerun counts as
@@ -3184,30 +3182,23 @@ What they miss:
   cases; the file that crosses 25 MiB and every later file are left out, and a failure message is kept to 8192 UTF-16
   code units while reading. Over a cap the results are partial and `JUNIT_TOO_LARGE` says so. The glob walk shares the
   coverage walk's limits; past them the search stops and some files may not be found.
-- **Ids are exact.** A quarantine id matches only a test id spelled exactly the same (see [Flaky tests and JUnit results](checks/flaky-tests.md), Test id): a test
+- **Ids are exact.** An id in a task contract matches only a test id spelled exactly the same (see [Flaky tests and JUnit results](checks/flaky-tests.md), Test id): a test
   renamed, moved to another class or file, parameterized with a new value, or cut past 500 code units with another hash
   does not match. Two tests with the same class name and name are one id. Unicode is compared as written, without
   normalization; zero-width and bidirectional characters stay in an id.
-- **No message in the report.** Failure messages go only into the upload's `junit/results.xml`, redacted and cut; a
-  secret of a shape the redaction does not know goes with it (Upload to pharn.dev). The 8192-unit read cut comes before
-  redaction, so a secret that starts within the kept text and runs past it is cut, not redacted; the 2 KB cut after
-  redaction keeps only the first 2048 bytes, so this needs a message whose earlier text redaction shortened by more than
-  6000 units.
+- **No message in the report.** Failure messages are read for the swap check only and reach neither the report nor the comment.
 - **The CLI wrapper.** `pharn-guard test` runs the command without a shell, so `npm test && x`, shell globs and variables
   are not expanded (wrap them in `sh -c '…'` yourself); on Windows a `.cmd` shim such as `npm` must be named as
-  `npm.cmd`. It exits `0` only when every matched file was read whole, every failed test is quarantined and no matched
-  file is stale; a failure outside the tests (a build error with no JUnit, a crash before the report was written)
-  keeps the command's code, and so does a quarantined failure next to an unrelated one in the same fresh file. A
-  signal's exit code is `128 + n` as the shell reports it.
-- **Stale files.** A matched file whose modification time and sha256 are both unchanged since before the command
-  started is stale, and keeps the command's code (stderr names it). This tells only whether the run wrote the file,
+  `npm.cmd`. Its exit code is always the command's own, also when the command exits `0` with failed
+  tests in its report. A signal's exit code is `128 + n` as the shell reports it.
+- **Stale files.** The swap check leaves out a matched file whose modification time and sha256 are both unchanged since before
+  the command started. This tells only whether the run wrote the file,
   not what wrote it: a command that crashes after a step of its own touched or copied an old report makes that report
   fresh, and a forged file written during the run is fresh (THREAT-MODEL residual 42). On a file system that keeps
   modification times coarsely (a second, or two on FAT), a report rewritten with the same bytes within that tick looks
-  unchanged and is called stale, which keeps the command's code. Files are hashed in match order within 25 MiB in all;
+  unchanged and is called stale. Files are hashed in match order within 25 MiB in all;
   a file past that budget is compared by its time alone, so the same time means stale. When the files cannot be
-  recorded before the run (the glob walk hits its limit, a file cannot be read), no file is fresh. `junit-include-output` is not shipped: no output is ever read
-  or sent.
+  recorded before the run (the glob walk hits its limit, a file cannot be read), no file is fresh.
 
 ## Swap check
 
@@ -3287,9 +3278,8 @@ head failed on the base. What that does not show, and what the check misses:
 With `spec: on` or `--task-contract`, Pharn Guard reads a [task contract](checks/spec.md) and names it in the report. What
 that does not do:
 
-- **The task id is the author's claim.** An author can leave out the id of the task that started on pharn.dev, invent one, or
-  name another task of the same repository whose contract is wider. `source: app` says the contract is pharn.dev's, not that
-  it belongs to this pull request. The report shows the id.
+- **The task id is the author's claim.** An author can invent one, or name another task. Nobody is asked about it, and the report
+  shows the id.
 - **The description can change at any time.** It is read once per run. An edit after the run is not seen until the next one,
   and an edit starts no run unless the workflow lists `edited`.
 - **Some blocks a reviewer can see are refused.** Whether GitHub folds or hides a block depends on everything above it, and
@@ -3318,7 +3308,7 @@ that does not do:
   file called `x.generated.ts`, or under a `__snapshots__` directory, is then only counted; the comment gives the number, not
   the path. That holds for a workflow called `x.generated.yml` too, so name `.github/**` in `protected_paths`.
 - **A rename is judged by both paths,** as git pairs them. A move that git shows as a deletion and a new file is two paths too.
-- **A contract that is not there is not checked,** as for SC02: leaving the block out, or an id pharn.dev does not know, avoids SC03.
+- **A contract that is not there is not checked,** as for SC02: leaving the block out, or writing one with only an id, avoids SC03.
   Policy rule P16 asks an agent pull request for a contract ([What P16 misses](#what-p16-misses)).
 
 ### What a contract approval misses
@@ -3348,11 +3338,10 @@ that does not do:
 - **A run that writes over a committed JUnit file proves nothing with it.** A failure in that file counts, a pass does not.
   When the file breaks off, or a cap leaves it out (committed files are read last), its failures are not seen and the check can
   pass; only the comment's note about committed files says so. Write the results to a path git ignores.
-- **A contract that is not there is not checked.** An author can leave the block out, or name an id pharn.dev does not know:
+- **A contract that is not there is not checked.** An author can leave the block out, or write one with only an id:
   then nothing blocks, also when the org policy sets SC02 to `block`, unless a reviewer had approved the contract that is gone. Policy rule P16 at `block` closes this for an
-  agent pull request ([What P16 misses](#what-p16-misses)). SC02 blocks nothing either when pharn.dev does not answer the
-  request, and on an event other than `pull_request` and a `pr-number` run (a workflow changed to `on: push`, say). The report
-  says that no contract, or the author's own one, was used.
+  agent pull request ([What P16 misses](#what-p16-misses)). SC02 blocks nothing either on an event other than `pull_request` and
+  a `pr-number` run (a workflow changed to `on: push`, say). The report says that no contract, or the author's own one, was used.
 - **Tests of another job are `missing`.** Only the JUnit files of this job's workspace are read. Bring the other job's files in as
   artifacts, or name only tests that run here.
 - **An id is compared as written.** A test that was renamed or moved is `missing` until the contract changes, and an id differs
@@ -3432,8 +3421,8 @@ What the check does read, and how it judges it:
   archive URL yarn downloads instead. yarn writes one for a registry with its own tarball paths (GitHub Packages, some
   Artifactory setups), and it is judged like any other resolved URL. A private registry
   or mirror that a lockfile does record (Artifactory, Verdaccio, GitHub Packages, a private PyPI index) is reported as
-  off the registry (D05) unless its host is on the allowed list: the `dependency-allowed-hosts` input, the CLI's
-  `--dependency-allowed-host` flag or an app policy's `dependencies.allowed_hosts` ([Dependency
+  off the registry (D05) unless its host is on the allowed list: the `dependency-allowed-hosts` input or the CLI's
+  `--dependency-allowed-host` flag ([Dependency
   safety](checks/dependencies.md)). That holds for a host the lockfile already uses too, as in a `package-lock.json`: an
   entry the change does not touch is not judged, nor a berry one whose header only gains or loses a range, but a new one
   on that host, or a new version of an old one, is D05 until the host is allowed. The list is host names only, so a
@@ -3531,8 +3520,8 @@ What the check does read, and how it judges it:
   `npm.corp.example` does not allow `evil.npm.corp.example`, a subdomain or a wildcard (`*.corp.example` is refused), and a
   host given with a scheme, path, port or user name is refused as an input error. At most 50 hosts, 253 characters each;
   an entry such as `.` or `a..b` passes the grammar but equals no URL host, so it allows nothing. The workflow input is
-  carried by the pull request when the pull request edits the workflow file, like every input; `.pharn/ci.yml` cannot set
-  the list, and an app policy's list replaces the input's, which is the control a pull request cannot move.
+  carried by the pull request when the pull request edits the workflow file, like every input; `.pharn/ci.yml` and a
+  policy file cannot set the list.
 - **D04 compares, it does not resolve.** It needs the lockfile to record the manifest's spec as written
   (package-lock.json v2+ and pnpm importers, yarn headers; for a relative path, the berry header bound to that
   manifest's workspace; in pnpm also the value of an override of the dependency, which the importer then records, and of
@@ -3825,38 +3814,22 @@ Every message and finding of the report carries an optional `fix` object ([Repor
   `target`, so a message that names several files points at none.
 - **D04 asks for a review, not a revert.** A lockfile that drifts from its manifest may be a real change, so D04 is
   `request-review`; the hint also says to regenerate the lockfile with the package manager.
-- **`none` is a kind, not a gap.** The operational messages (a coverage file that is missing, a policy that could not be
-  fetched, a JUnit file that was refused) and the signals no code change fixes (SI01 to SI03 and the policy rules P01,
-  P07 and P10) have kind `none`; the hint still says what to check.
+- **`none` is a kind, not a gap.** The operational messages (a coverage file that is missing, a
+  JUnit file that was refused) and the signals no code change fixes (SI01 to SI03 and the policy rules P01
+  and P07) have kind `none`; the hint still says what to check.
 - **P12 has no hint.** The schema allows the id, but core produces no P12 finding, so there is no entry for it.
-- **A report that did not go through `check()` has fewer hints.** The accept label and the upload outcome add `fix` to the
-  messages they create or rebuild and leave the others as they were.
+- **A report that did not go through `check()` has fewer hints.** The accept label adds `fix` to the
+  messages it creates or rebuilds and leaves the others as they were.
 
 ## Org policy
 
-The org policy (`policy: auto`, `required` or `file:<path>`; see [Org policy](policy.md)) is fetched, validated and
+The org policy (`policy: file:<path>`, or the CLI's `--policy-file`; see [Org policy](policy.md)) is read, validated and
 applied once per run. What it does not do:
 
-- **No persistent ETag cache.** The app's response carries an ETag, but a GitHub-hosted runner starts empty and the
-  Action keeps no state between runs (no backend, no cache of its own), so every run asks again and no `If-None-Match`
-  is sent. A run that cannot reach the app has no cached copy to fall back on: it runs with the workflow inputs and
-  `.pharn/ci.yml` and reports `POLICY_UNAVAILABLE`, or fails under `policy: required`.
-- **No connect timeout of its own.** Each attempt has one timeout for the whole request, response body included
-  (10 s); there is no separate 5 s connect timeout, so a host that accepts the connection and then stalls costs the
-  full timeout, and with the one retry a failing request can take about 21 s.
-- **Fork pull requests and jobs without `id-token: write` get no policy.** GitHub gives a fork pull request no OIDC
-  token, and a job that does not grant `id-token: write` has none. Under `policy: auto` that is silent apart from one
-  info line, and the check runs without the policy; `policy: required` makes it a failing check. A job that grants
-  `id-token: write` and whose token request fails or times out is not silent: it gets a `POLICY_UNAVAILABLE` warning
-  (`no-oidc-token`), but Pharn Guard cannot tell a runner outage from a step that broke the token service, and it runs
-  without the policy all the same. The OIDC token is also
-  the only identity the app sees, so a repository the app does not know gets no policy (`204` or `404`).
-- **A `file:` policy can only tighten.** The pull request carries the file, so Pharn Guard applies a threshold, mode,
+- **It covers one repository.** Nothing is fetched, so each repository carries its own copy of the file.
+- **A policy file can only tighten.** The pull request carries the file, so Pharn Guard applies a threshold, mode,
   `setup.require`, `setup.expect` and signal severities only upwards, and never its exclusions, root, accept label or
-  `policy.required`. Because of that, a `file:` document and the same document served by the app give the same
-  effective settings only when it is a tightening-only document and no lower layer holds a value above it that the
-  app would have named: an app value above a lower layer's is recorded as `looser`, while the same file value above it
-  is not, so the two reports then differ by one `POLICY_OVERRIDE_IGNORED` message.
+  `policy.required`.
 - **A `file:` policy is united with its copy at the base commit only when that copy can be read.** The Action and the
   CLI read the file at the base commit the local diff is taken against (the base branch's copy, not necessarily the
   merge base) and apply each setting a file may carry as the stricter of that copy and the pull request's (the per-key
@@ -3866,31 +3839,26 @@ applied once per run. What it does not do:
   edit. A deleted base value equal to its default is not named (`agents.protected_paths_mode` is the one exception),
   and a united list is not held to the 1000-entry input cap (at most twice that; the cap validates one document's
   input and has no effect at run time).
-- **An older build skips what a newer policy adds.** A key, id or agent tool the app serves that this version does
-  not know is left out, the rest of the policy applies, and `POLICY_KEYS_UNKNOWN` names it (up to 20 names). Until the
-  Action pin is updated, a skipped signal, rule or tool is not checked, and a new key that would qualify a known setting
-  is not seen, so the known setting applies as this version reads it (THREAT-MODEL, item 45). A known key with a bad
-  value still voids the policy (`POLICY_UNAVAILABLE`), and a `file:` policy with an unknown key still fails the step.
-- **The `policy` and `app-url` inputs are the workflow's.** A pull request that edits the workflow can set them
-  (THREAT-MODEL, items 24 and 26).
+- **An older build refuses a newer policy.** A key, id or agent tool this version does not know fails the step
+  (THREAT-MODEL, item 45). Update the pin before the policy uses a new key.
+- **The `policy` input is the workflow's.** A pull request that edits the workflow can set it
+  (THREAT-MODEL, item 24).
 - **Only some keys are applied.** The `setup` lists are applied: `forbidden_files` feeds P08, `forbidden_permissions`,
   `required_permissions_deny`, `allowed_mcp_servers`, `forbidden_mcp_servers` and `required_hooks` feed P02 to P06,
-  and `setup.consistency` feeds P07. `policy.rules` applies to P01 to P09, P11 and P13 to P16 (P10 cannot be overridden; P15 and P16 are off until a value is set).
+  and `setup.consistency` feeds P07. `policy.rules` applies to P01 to P09, P11 and P13 to P16 (P15 and P16 are off until a value is set).
   Of `agents`, only `agents.labels`, `agents.extra_logins`, `agents.protected_paths`, `agents.protected_paths_mode`,
   `agents.max_files`, `agents.max_changed_lines`, `agents.task_contract` and `agents.task_contract_exempt` are applied
-  (the first two add to the detection, the next two feed P11, then two P14, the last two P16); `flaky.quarantine` decides whether the app's quarantine list applies to the JUnit results;
-  the `dependencies` keys are applied to [dependency safety](checks/dependencies.md) (from a `file:` policy, its
-  registries and allowed hosts are not); `policy.required` (app policy only) makes agent settings files that could not
-  be read an error. `agents.require_human_approval` and `policy.rules.P12` are validated and carried in the document,
-  not applied: no P12 runs.
-- **What P09 sees, and what it misses.** P09 sees four kinds of edit in the diff: (1) the `file:` policy file itself,
-  edited or renamed away; (2) the config in use, while `.pharn/ci.yml` holds a setting looser than the policy; (3) a
-  file under `.github/workflows/`, while a workflow input is looser than the policy; (4) `.claude/settings.json` or
+  (the first two add to the detection, the next two feed P11, then two P14, the last two P16);
+  the `dependencies` keys are applied to [dependency safety](checks/dependencies.md) (its
+  registries and allowed hosts are not). `agents.require_human_approval`, `policy.rules.P12`, `policy.rules.P10`,
+  `flaky.quarantine` and `agents.unattended_fixes` are validated and not applied.
+- **What P09 sees, and what it misses.** P09 sees two kinds of edit in the diff: (1) the policy file itself,
+  edited or renamed away; (2) `.claude/settings.json` or
   `.claude/settings.local.json` and `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` or `.codex/config.toml`, at the
   root or nested. It
-  cannot see a pull request that edits the workflow to `policy: never`, removes the pharn-guard step or changes
-  `app-url`: the Action then does not run or does not ask for the policy, so nothing is checked against it. TI11 and
-  `CONFIG_CHANGED_IN_DIFF` flag such a workflow edit. Class 4 is judged when the files were read: a block when the
+  cannot see a pull request that edits the workflow to `policy: never` or removes the pharn-guard step: the Action then does not
+  run or reads no policy, so nothing is checked against it. TI11 and
+  `CONFIG_CHANGED_IN_DIFF` flag such a workflow edit. Class 2 is judged when the files were read: a block when the
   edited file fails P02 to P06 or could not be checked, a warn when it only warns, and no entry when it complies or
   supplies a required deny rule or hook; it stays a warn (direction not judged) when they were not read.
 
@@ -3903,14 +3871,12 @@ applied once per run. What it does not do:
   `rule: "P01"`; the comment shows the first in Messages and the second as the P01 line of the Policy section
   (CORE-1253).
 - **The policy's `setup.require` still joins the run's settings.** `applyPolicy` folds it into the requirement, so a
-  tool the inputs or `.pharn/ci.yml` expect is an `error` while the policy requires setup, whatever P01's level; and
-  with P01 `off` the policy's requirement and expected tools are reported by the setup scan at the settings' levels,
-  with the text "required by config". Neither ever lowers a level.
+  tool the inputs or `.pharn/ci.yml` expect is an `error` while the policy requires setup, whatever P01's level.
+  It never lowers a level.
 - **Presence, not content.** A file counts when the inventory lists it: tracked in `HEAD`, by path. An empty file
   counts (it gets `AGENT_SETUP_FILE_EMPTY`), and what a file says is never read.
 - **Unknown names are skipped.** A tool name in `setup.expect` that is not on the fixed agent tool list gives no
-  finding: a served policy leaves it out of the list and names it in `POLICY_KEYS_UNKNOWN`, and a `file:` policy that
-  holds one is refused.
+  finding, and a policy file that holds one is refused.
 - **Tracked files only.** A file that is not committed, or that `git ls-files` could not list, is not seen.
 
 ### What P02–P06 miss
@@ -4006,10 +3972,8 @@ What it misses:
   file counts as a file with no lines. A rename counts once, by its edited lines only.
 - **Only the fixed list of generated files is left out.** Lockfiles of the managers the README names, snapshots
   (`__snapshots__/`, `*.snap`) and `*.generated.*` files. Any other generated file (a protobuf stub, a vendored
-  bundle, a migration a tool wrote) counts unless `coverage.exclude` matches it. On an [unattended fix](unattended-fixes.md) they
-  all count, except a lockfile the task lists by its own path, and `coverage.exclude` is not used.
-- **`coverage.exclude` is not used when the pull request edits the config in use or a workflow,** unless the app policy
-  sets the exclusions; then every file those patterns would have left out counts, and a pull request that only
+  bundle, a migration a tool wrote) counts unless `coverage.exclude` matches it.
+- **`coverage.exclude` is not used when the pull request edits the config in use or a workflow;** then every file those patterns would have left out counts, and a pull request that only
   reformats its config can go over the cap. Without such an edit, exclusions the workflow inputs or `.pharn/ci.yml` set
   apply, and a repository whose config already excludes wide paths counts less.
 - **Only agent PRs that identify themselves.** As for P11 (§9): an agent that commits through a person's account with
@@ -4041,11 +4005,9 @@ so it misses what that check misses. What it misses:
   the base (reading a file the change edits, telling the base tree from the head) produces `proof` without exercising
   the change (`docs/THREAT-MODEL.md`, residual 53). It is evidence, never a pass by itself: it only removes P15's own
   violations, the proving tests are named in `swapCheck.cases` for a reviewer, and while P15 applies `warn` at most, a
-  forged `proof` removes a warning, never a block. On an [unattended fix](unattended-fixes.md) P15 blocks, so there it
-  removes a block.
+  forged `proof` removes a warning, never a block.
 - **JavaScript, TypeScript and Python only.** A changed Go, Java or Ruby file, or any other language, is not asked, so
-  a fix written only in one of them is not judged; an [unattended fix](unattended-fixes.md) must then add a line that is not
-  blank or a comment to some test file, which is all that is asked. A Python source root set only in configuration (pytest's
+  a fix written only in one of them is not judged. A Python source root set only in configuration (pytest's
   `pythonpath`, a package directory named in `pyproject.toml`) is not resolved, so its tests do not count; a root that
   holds a package's `__init__.py`, and the test's own pytest base directory, are
   ([What the tests-exercise check misses](#what-the-tests-exercise-check-misses)).
@@ -4056,13 +4018,10 @@ so it misses what that check misses. What it misses:
 - **Which files are asked is the check's choice.** Test files, declaration files, config files (a dotfile, a basename
   with `.config.` in it, a test-runner config), generated and vendored files, binary entries, deleted files, renames
   without edits and changes that only remove lines are not asked, so a fix that lives only in one of them gives nothing.
-  `coverage.exclude` leaves a file out unless the pull request edits the config in use or a workflow (and the exclusions
-  are not the app policy's), as for P14. On an [unattended fix](unattended-fixes.md) only deleted files, declaration files,
-  dotfiles, test-runner configs, test files, empty new files and changes of mode are not asked, and nothing is excluded.
+  `coverage.exclude` leaves a file out unless the pull request edits the config in use or a workflow, as for P14.
 - **It ships at `warn` only.** Its evidence falsely flags more than 1 % of pull requests on the precision corpora
   (2.7 % of the TypeScript corpus after the `.`, `..` and Python package-root fixes, 0.0 % of the Python one), so a
-  policy's `block` applies as `warn` and P15 fails the check in this release only for an
-  [unattended fix](unattended-fixes.md), where the same share of false flags blocks
+  policy's `block` applies as `warn` and P15 never fails the check in this release
   ([`docs/PRECISION.md`](PRECISION.md#p15-after-the-resolution-fixes-core-470-follow-up-2026-12-16)). Most of what
   remains is a test that imports only types from the changed file, which does not count.
 - **It fails closed.** With no diff, or with test files that were not read (test integrity `off`, a compare-API diff,
@@ -4095,49 +4054,12 @@ there and keeps the rules of its schema, nothing more. What it misses:
   `package.json` holds scripts as well as versions.
 - **An edit of the description after the run is not seen until the next one.** A block can be taken out after a green run. List `edited`
   in the workflow's `types`, so that the edit starts a run.
-- **It can fail an honest pull request.** While pharn.dev does not answer, or before it knows the task, an agent's block with only an id is a
-  violation. Evidence that cannot be read in full also makes a person's pull request count as an agent's (§9).
+- **It can fail an honest pull request.** Evidence that cannot be read in full also makes a person's pull request count as an agent's (§9).
 - **The CLI cannot see the description.** It judges P16 only with `--agent-pr` and `--task-contract`, and takes the caller's file
   wherever it lies, inside the repository too. Without a file it says that P16 was not judged, and passes.
 - **An unreadable base copy of an edited `file:` policy.** When that copy cannot be read, a pull request that takes P16 out of the file is
   not judged by P16, because whether the base copy set it is unknown. That run fails on P09, which a file cannot lower. With no diff at
   all, whether the file was edited is unknown, and the copy the run read applies; an agent pull request without a diff fails on P13.
-
-### What the unattended-fix set misses
-
-[`agents.unattended_fixes`](unattended-fixes.md) holds an agent pull request that names an incident to its fix task. What it misses:
-
-- **A pull request that does not say what it is.** Without the incident's trailer or label, or without any sign of an agent, it is
-  not held (`docs/THREAT-MODEL.md`, residual 62). Push, `merge_group` and `pull_request_target` runs and the CLI never hold one.
-- **An incident in commits that were not read.** When GitHub gives no commits, only a pull request whose author or label shows an
-  agent fails (P16). One that shows an agent only in its commits passes, with a line in the step log and nothing in the report;
-  `agents.extra_logins` covers the accounts it lists. When GitHub gives a part, because there are more than 250 commits or their
-  count does not match the list, the incidents of that part count, the rest are missed and nothing fails for it.
-- **The right task.** The incident and the task are the author's claims. Naming another incident of the repository with its task
-  passes the match when the branch prefix fits (residual 63). Pharn Guard does not know whether a task was used before or is old.
-- **Whether the fix works.** It is not run, and nothing tells whether the error stops. A wrong change inside the allowed paths, with
-  a hollow test that imports the file, passes (residual 65). `must_prove` is not checked beyond P15.
-- **What a test line is.** Where P15 has no file to ask about, one added line that is not blank and does not start like a comment is
-  enough, in any file of a `test`, `tests` or `__tests__` directory or with a test's name, whatever it says. A Java or Ruby test
-  elsewhere does not count.
-- **A source file that goes away, and a config.** A deleted file, one renamed to a name that is not asked about, a declaration file, a
-  dotfile and a test-runner config need only that line. Deleting a file that a framework loads by its name, such as a middleware,
-  edits no other file.
-- **A mixed change.** A Go file beside a tested TypeScript file is not asked about.
-- **Size git does not show.** A binary file counts as a file with no lines, one very long line counts as one, and a lockfile the task
-  lists has no bound. Only a binary file next to an edited `.gitattributes` fails. A submodule moved to another commit counts as one
-  file and two lines, and a Git LFS pointer as its three lines, whatever they bring in; P15 asks about neither.
-- **Code under a test's name.** P15 does not ask about a test file, and any file in a `test`, `tests` or `__tests__` directory is one.
-  Code there that the application imports is held to the paths and the caps only.
-- **A full outage of pharn.dev under `policy: auto`.** The key comes from there too, so nothing here runs (residual 64). Use
-  `policy: required`.
-
-It can also fail an honest pull request: one a person wrote with an agent's trailer; any bot's while GitHub does not give its
-commits, and every bot's in a job whose token may not read them; a release pull request that carries the commits
-of several fixes; a task whose list leaves out the test file or the lockfile the fix has to change; a regenerated client, snapshot or committed
-`dist/` that is over the caps or that no test imports; a tool's config such as `next.config.ts`, which P15 asks a test for; a `pr-number` run or a
-shallow checkout, where P15 cannot read the tests; and P15's own false flags. The default caps, 25 files and 800 lines, were chosen,
-not measured.
 
 ### What P07 misses
 
@@ -4217,46 +4139,8 @@ text guard on what the files declare, not a sandbox. What it misses:
   was agent-written.
 - **At most 50 violations are listed.** The rest are counted in the `POLICY_P13` text, which names up to 20 paths.
 
-## Upload to pharn.dev
+## The merge base in `meta`
 
-The upload (`upload: auto`; see [Upload to pharn.dev](upload.md)) sends the redacted `report.json` and `meta.json` of a
-run. What it does not do:
-
-- **No connect timeout of its own.** Each request has one timeout for the whole exchange, response body included (60 s
-  for the two requests to the app, 120 s for the `PUT`), and the whole upload ends within 90 s of its start: a request
-  or the `PUT` is cut off at the smaller of its timeout and the time left, and a step with no time left does not
-  start. There is no separate connect timeout, so a host that accepts the connection and then stalls uses up the time
-  left. The two app requests are retried once after a network error or a `5xx` when at least 2 s are left; the `PUT`
-  is never retried. The lookup of the pull request comment (GitHub API) counts toward the 90 s but has no timeout of
-  its own.
-- **One upload per job run, not per matrix leg.** The report and the upload are those of one job. A matrix of jobs
-  uploads once per leg, and the run identity the Action sends is the run id, the run attempt and the `scope`
-  (`<workflow>/<job>`), none of which carries the matrix values: two legs of one job share all three, so the app may
-  treat them as one run.
-- **A `404` from the app is "not installed", whatever the cause.** The app answers `404` when the organization has not
-  installed the Pharn GitHub App for the repository, and also for a repository it does not know. The Action cannot
-  tell them apart, so it logs that the app is not installed and adds the install hint to the comment and the summary.
-- **The hint is not a policy check.** The line under the summary (`Install the Pharn GitHub App for org policy, history
-  and flaky detection.`) appears only after a `404` to the policy request or to the upload, once when both get one;
-  it says nothing about whether a policy exists (a `204`, no policy yet, gets no hint), and a run without an OIDC
-  token (a fork pull request, a job without `id-token: write`) gets no hint.
-- **A `pull_request_target` run is never uploaded.** Its default checkout is the base branch, which Pharn Guard refuses to
-  measure (`DIFF_UNAVAILABLE`), so the Action asks for no upload token and sends nothing on that event, whatever
-  `upload` says and whatever was checked out; the report says `meta.upload.status: skipped`. The org policy request of
-  such a run still happens.
-- **Redaction misses what it does not know.** The report is redacted with the ten secret shapes of the agent config
-  scan ([Secrets in agent configs](checks/secrets.md)) and cut to the upload's message cap per message and signal detail; a secret
-  of another shape, split across strings or encoded, is not found. Paths and test names are not secrets to it and are
-  sent as they are. The cap is the smaller of 2048 bytes and the org's `settings.messageMaxBytes` from the same run's
-  policy response, used only when that response was a `200` that validated whole (never under `policy: never` or a
-  `file:` policy, never from a refused or missing response); the app can lower the cap, never raise it.
-- **`settings.redactMessages` is not read.** It is optional and skipped; the Action never turns redaction off.
-  `settings.uploadJunit: false` keeps the JUnit results out of the upload; the response's `quarantine` list is applied
-  to the JUnit results (see Flaky tests and JUnit results).
-- **The JUnit results are rebuilt, not sent.** With JUnit results, the archive also holds `junit/results.xml`, rebuilt
-  from the parsed cases; a failure message is redacted like a report message and cut to the same cap, other strings to
-  4096 bytes. `sizes.junit` is the size of that file compressed on its own, an estimate of its share of the archive;
-  `sizes.report` stays the size of the whole archive. A `junit/results.xml` over 25 MiB is `UPLOAD_TOO_LARGE`.
 - **`meta.mergeBase` is the fork point of the pull request's head, and `null` means "not known to the Action".** When
   the run has a local diff, the Action records the merge base of the resolved base and the run's head commit
   `meta.headSha` (the pull request's head, not GitHub's merge commit that `pull_request` checks out, so on that event it
@@ -4267,42 +4151,12 @@ run. What it does not do:
   also make git print a common ancestor that is not the real merge base, and the Action cannot tell it from the real
   one; the fork point is an answer of the checkout, only as deep as the history there. It never fails the run or
   changes the verdict.
-- **The CLI never uploads.** Only the Action does; the CLI makes no network call.
-- **A report over the limit is not uploaded.** A `report.json` over 5 MiB (5242880 bytes) that has a `changes` list is
-  uploaded without the list when that fits, and both reports carry the `UPLOAD_CHANGES_OMITTED` info message (the
-  verdict does not move, and the job's `report.json` keeps the list). A `report.json` that is still over the limit
-  without it (or has no list), a gzip archive over the `maxBytes` the app names, or a `413` from the app ends in
-  `UPLOAD_TOO_LARGE`; the check ran in full and only the
-  history misses the run. A `413` is also what the app answers to a size it will never take; its body is not read, so
-  the upload names no limit then (`maxBytes: null`): the app's API defines no body for a `413`.
-- **No retry of a registered run.** The register request can reach the app twice when its first answer is lost to a
-  network error or a `5xx`; the app answers a repeated run with `200` and the upload counts as `ok` then.
-- **The CODEOWNERS rules are cut, not complete, over the limits.** With [`upload-codeowners`](upload.md#codeowners-rules)
-  the section holds at most 1,000 rules and 192 KiB. What is over is cut from the start of the file and counted, so a path
-  whose rule was cut has no owner in the upload. A rule keeps its first 50 owners, and the others are counted. A pattern
-  is at most 512 characters.
-- **One line that cannot be sent cuts every CODEOWNERS rule above it.** An invisible character, a `#` inside a path or an
-  e-mail address on a line of its own near the end of the file leaves few rules or none, so that no path gets an owner
-  that line overrules. The info line and the counts say so ([which lines](upload.md#codeowners-rules)).
-- **An e-mail address inside a CODEOWNERS path is sent.** Only an address that stands as an owner or as the first word of a
-  line is kept back; in `/people/dev@example.com/` it is part of the path. A line that is neither a comment nor a rule
-  sends its first word as a pattern.
-- **The CODEOWNERS rules are a reading of the file, not GitHub's answer.** A line that GitHub skips because it is not valid
-  (an owner that does not exist or has no write access, a pattern form it does not support) can be sent, with fewer or
-  no owners; Pharn Guard asks GitHub nothing about owners. An owner named by e-mail address is never sent, so a path
-  owned only that way has an empty owner list.
-- **A CODEOWNERS file that is a symbolic link, over 1 MiB or not UTF-8 text gives no rules**, and the next of the three
-  places is not tried. A git read that is stopped after 10 seconds, as on a slow partial clone, gives no rules either; a
-  fetch that git started for it can run on for a while, without holding up the step. One info line names the reason.
-- **The CODEOWNERS rules are those of the run's commit.** Re-running an old push run sends the rules of that old commit
-  again. When two jobs upload from the default branch and only one sets `upload-codeowners`, one upload has the rules and
-  the other has none.
 
 ## Changed lines
 
 `report.json` lists every file the diff of a run shows, with the positions of its added lines as numbers (the
-`changes` object of [Report v2](output.md#changed-files)), so pharn.dev can tie a line in the repository to the run
-that added it. What those numbers cannot tell:
+`changes` object of [Report v2](output.md#changed-files)), so a reader of the reports can tie a line in the repository to the
+run that added it. What those numbers cannot tell:
 
 - **A line number belongs to the commit the run measured.** A `pull_request` run numbers lines as they stand in the
   commit the job checked out, by default GitHub's test merge commit of the head and the base; a merge queue run, in
@@ -4323,19 +4177,11 @@ that added it. What those numbers cannot tell:
 - **A long list is cut, and says so.** At most 3000 files, and 1000 added-line ranges and 1000 hunks a file; a file
   whose path or old path is longer than 4096 UTF-16 code units is left out; and the list as
   `JSON.stringify(changes, null, 2)` stays within 2 MiB (2,097,152 UTF-8 bytes). That budget is measured on `changes`
-  on its own, before the upload's redaction, so redacting a path can make the uploaded list slightly larger. The list
+  on its own. The list
   keeps the diff's order but is not always its first files: a file with an overlong path is skipped and a later file
   can still be listed, while the 3000-file cap and the size budget end the list at the first file that does not fit
   and leave out every later file. A file cut by a per-file cap carries `linesTruncated: true`, and `truncated` counts
   every file left out. Lines and files past the caps are not listed at all.
-- **A path that looks like a secret cannot be matched.** In the upload every string of the report is redacted with
-  the secret shapes ([Upload to pharn.dev](#upload-to-pharndev)), paths included, so a file whose path matches one
-  reaches pharn.dev redacted and cannot be tied to its lines.
-- **What a match therefore cannot tell.** The app ties a line to the newest landed run that added it, as long as no
-  later landed run touched the file. When a later run touched the file, the run's list was cut, or the path was
-  redacted, the answer is "cannot tell", not a guess: the earlier run's numbers may no longer point at the same
-  line. A run uploaded without its list (`UPLOAD_CHANGES_OMITTED`, because the report was over the upload limit) gives
-  pharn.dev no lines to tie, so that run's answer is "cannot tell".
 
 ## 5. Security limits
 
@@ -4468,7 +4314,7 @@ that added it. What those numbers cannot tell:
   deeply nested `function(…)` type it leaves TypeScript's parser unable to read a later file correctly, so when another JS or
   TS test file or test config is still to be read, the run fails with an error that says so. An exception from Pharn Guard's own test-file
   walk, test-config readers, Python output mapping or policy validator is not caught: it escapes `check()` (or the
-  step that runs before it), so the Action step fails and the CLI exits 2, and that run's report, comment and upload
+  step that runs before it), so the Action step fails and the CLI exits 2, and that run's report and comment
   are lost. That is the accepted trade: a failed run, not a gate that passes or an index reported unavailable because
   of a bug. Two catch-alls remain: `readPolicyFileAt` (the merge-base copy of an edited `file:` policy) and
   `readConfigFileAt` (the merge-base copy of an edited Pharn Guard config, CORE-95) read any failure as `unreadable`.
@@ -4723,12 +4569,12 @@ per side). Every other input is limited by git, Node or GitHub alone.
 
 ### The incidents a pull request names (`meta.fixes`)
 
-`meta.fixes` in the Action's report and in the upload's `meta.json` lists the incidents a pull request says it fixes.
+`meta.fixes` in the Action's report lists the incidents a pull request says it fixes.
 What it does not do:
 
 - **A claim is not proof.** The ids come from the `Pharn-Incident: <id>` trailers of the pull request's commits and its
   `pharn/incident-<id>` labels. Anyone who can push to the pull request can write a trailer, and anyone with triage
-  rights can add a label. The field links the run to an incident on pharn.dev; it says nothing about whether the
+  rights can add a label. The field links the run to an incident; it says nothing about whether the
   change fixes it, and on its own it changes no verdict, message, comment or exit code. Policy rule P15, off unless a
   policy sets it, judges a pull request that names an incident, so a claim can only make the check stricter
   ([What P15 misses](#what-p15-misses)).
@@ -4758,6 +4604,5 @@ What it does not do:
   sorted. So which ten are kept does not depend on the order of the commits or labels, and ten low-sorting trailer ids
   (anyone who can push can write them) never push out an id a label names (adding one takes triage rights). Ids past
   the cap are dropped.
-- **A fix task is not carried.** A `Pharn-Fix-Task:` trailer is not read into `meta`. Only an
-  [unattended fix](unattended-fixes.md) reads it, and its task id is then in `spec.fixTask`.
+- **No other trailer is carried.** A `Pharn-Fix-Task:` trailer is not read.
 - **The CLI does not set it.** It has no pull request facts.

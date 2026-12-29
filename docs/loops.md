@@ -3,7 +3,7 @@
 If you run your own agent loop, `pharn-guard check` can decide when it stops: run the agent, commit, run the tests, run
 the check, and repeat until the check exits `0`. A fixed rule decides, not a model.
 
-[pharn-loop](https://github.com/pharn-dev/pharn-loop) (planned; not yet released) is the full version of the same idea.
+[pharn-loop](https://github.com/pharn-dev/pharn-loop) (on npm as `pharn-loop`) is the full version of the same idea.
 The script below is the short one.
 
 It is a stop condition, not a sandbox. Keep the Pharn Guard check on the pull request.
