@@ -35,6 +35,7 @@
 - [What it proves, and what it does not](what-it-proves.md).
 - [Safety model](safety.md) and [threat model](THREAT-MODEL.md).
 - [Agent pull requests and weakened tests: the data](agent-pr-data.md), and [how the checks were measured](PRECISION.md).
+- [Agent skills: verification runs](agent-skills-verification.md): what runs of the skills in Codex and Claude Code showed.
 
 Pharn Guard is free and Apache-2.0: no account, license key, usage limit or paid tier.
 

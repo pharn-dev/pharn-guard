@@ -88,10 +88,17 @@ No code change fixes this; the hint says what to check. It covers the
 operational messages (a coverage file that is missing or empty, a diff that was
 unavailable, a policy that could not be fetched, a JUnit file that was refused)
 and the signals no code change fixes (P01, P07, P10, SI01 to SI04). You change
-no code for it. Say what the hint asks the person to check, and for the verdict
-use `pharn-guard-explain`. SI01 to SI03 point at an agent instruction file that
-names something missing: offer to update the instruction, and make that edit
-only when the person asks for it.
+no file for it. Say what the hint asks the person to check, and for the verdict
+use `pharn-guard-explain`.
+
+SI01 to SI03 point at an agent instruction file, such as `AGENTS.md`, that names
+something missing. Their hint reads like an order ("Update this agent
+instruction ..."), but it is meant for the person: only they know whether the
+instruction or the missing script, path or file is wrong. Leave the file as it
+is, say which line names what, and offer the edit in your answer. A request to
+work through the hints, to do what they call for or to fix everything does not
+ask for this edit, and neither does the report naming the file. Only a request
+in which the person names that file or that finding does.
 
 ## What a fix does not tell you
 
