@@ -96,7 +96,11 @@ describe("the POLICY_OVERRIDE_IGNORED message", () => {
     expect(message.text).not.toMatch(/\((?:input|config|policy-file)\)/);
     expect(message.text).toContain("and 3 more");
     expect(message.text.indexOf("and 3 more")).toBeGreaterThan(at);
-    expect(message.text).toMatch(/policy['’]s value applies/i);
+    // It said "so the policy's value applies", which was true of an app policy only (CORE-1927): of a policy file these are
+    // the settings that do not apply.
+    expect(message.text).toMatch(/^Some settings of the policy file were not applied, because /);
+    expect(message.text).toContain("looser than what already applies");
+    expect(message.text).not.toMatch(/policy['’]s value applies/i);
 
     const without = await checkWith({});
     expect(report.messages.slice(0, -1).map((m) => m.code)).toEqual(without.messages.map((m) => m.code));

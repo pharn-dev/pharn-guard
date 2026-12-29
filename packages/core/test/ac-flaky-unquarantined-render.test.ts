@@ -97,4 +97,16 @@ describe("the failed tests of the Flaky section", () => {
     );
     expect(few).not.toContain("more not shown");
   });
+
+  it("says so when the report lists fewer failed tests than there were failures", async () => {
+    const { renderMarkdown } = await import("../src/index.js");
+    // The report keeps 200 ids of the 250 failures.
+    const listed = withUnquarantined(
+      await baseReport(),
+      Array.from({ length: 200 }, (_, i) => `a.mod::t${i}`),
+    );
+    const report = { ...listed, flaky: { ...listed.flaky, failed: 250, unquarantinedFailures: 250 } } as Report;
+    const section = flakySection(renderMarkdown(report)).join("\n");
+    expect(section).toContain("<details><summary>200 failed tests listed, of 250 failures</summary>");
+  });
 });

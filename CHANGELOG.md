@@ -35,8 +35,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   (CORE-1927). `policy.rules.P10` stays valid.
 - A `block` for SC02 and SC03 binds only a task contract that a reviewer approved with the label `pharn/contract-approved`
   (CORE-1927). It also bound a contract the pharn.dev app served.
+- The text and the fix hint of `POLICY_OVERRIDE_IGNORED` say that settings of the policy file were not applied (CORE-1927). They
+  said that the policy's value applied and to check the workflow inputs, which was the app policy's case. When the message appears
+  does not change.
 - `pharn-guard test` always exits with the command's own code (CORE-1927). The Flaky section lists the failed tests and has no
-  quarantine counts.
+  quarantine counts; when the report holds fewer tests than there were failures (it keeps 200), the list says so.
 
 ### Removed
 

@@ -313,7 +313,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   POLICY_OVERRIDE_IGNORED: {
     kind: "none",
-    hint: "Check that the workflow inputs and the config only make the org policy stricter.",
+    hint: "Check the settings this message names in the policy file: it can only make the check stricter, and it may not set every key.",
   },
   UPLOAD_TOO_LARGE: {
     kind: "none",

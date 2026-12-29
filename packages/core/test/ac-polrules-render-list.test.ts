@@ -39,7 +39,7 @@ const ICONS: Record<string, string> = { block: "❌", warn: "⚠️", info: "ℹ
 const IGNORED: Message = {
   level: "warn",
   code: "POLICY_OVERRIDE_IGNORED",
-  text: "Some settings were looser than the org policy, or are not allowed from a policy file, so the policy's value applies: policy.rules.P01 (policy-file).",
+  text: "Some settings of the policy file were not applied, because a policy file may not set them or they are looser than what already applies: policy.rules.P01 (policy-file).",
 };
 
 /** The lines of the Policy section, from its heading to the next `### ` heading (exclusive). */

@@ -365,7 +365,8 @@ function policyViolationHint(violation: ReportPolicyViolation, label: string): s
 }
 
 /**
- * The Policy section after the Test integrity section: where the policy came from, then each violation (blocks first) with its hint, and the ignored-settings line.
+ * The Policy section after the Test integrity section: where the policy came from, then each violation (blocks first) with
+ * its hint, and the ignored-settings line.
  */
 function policyLines(report: Report, maxRows: number): string[] {
   const label = acceptLabelOf(report);
@@ -816,7 +817,10 @@ function flakyLines(report: Report): string[] {
   const lines: string[] = ["### 🧫 Flaky", "", `${tests} · ${failed}`, ""];
   const open = flaky.unquarantined ?? [];
   if (open.length > 0) {
-    lines.push(`<details><summary>${countOf(open.length, "failed test", "failed tests")}</summary>`, "");
+    // The report lists each failed test once and at most 200 of them, so the block can name fewer than failed.
+    const listed = countOf(open.length, "failed test", "failed tests");
+    const all = open.length === flaky.failed ? "" : ` listed, of ${countOf(flaky.failed, "failure", "failures")}`;
+    lines.push(`<details><summary>${listed}${all}</summary>`, "");
     for (const id of open.slice(0, FAILED_TEST_ROWS)) lines.push(`- ${code(id)}`);
     if (open.length > FAILED_TEST_ROWS) {
       lines.push(`- _…and ${open.length - FAILED_TEST_ROWS} more not shown; report.json lists them._`);

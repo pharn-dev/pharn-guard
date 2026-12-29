@@ -13370,7 +13370,7 @@ var REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses 
   },
   POLICY_OVERRIDE_IGNORED: {
     kind: "none",
-    hint: "Check that the workflow inputs and the config only make the org policy stricter."
+    hint: "Check the settings this message names in the policy file: it can only make the check stricter, and it may not set every key."
   },
   UPLOAD_TOO_LARGE: {
     kind: "none",
@@ -27511,7 +27511,7 @@ function policyOverrideIgnoredMessage(ignored) {
   return {
     level: "warn",
     code: "POLICY_OVERRIDE_IGNORED",
-    text: `Some settings were looser than the org policy, or are not allowed from a policy file, so the policy's value applies: ${more > 0 ? `${named.join(", ")}, and ${String(more)} more` : named.join(", ")}.`
+    text: `Some settings of the policy file were not applied, because a policy file may not set them or they are looser than what already applies: ${more > 0 ? `${named.join(", ")}, and ${String(more)} more` : named.join(", ")}.`
   };
 }
 
@@ -42590,7 +42590,8 @@ function flakyLines(report) {
   if (flaky2 === null) return [];
   let tests2 = countOf(flaky2.testCount, "test", "tests"), failed = flaky2.failed === 0 ? "none failed" : `${flaky2.failed} failed`, lines = ["### \u{1F9EB} Flaky", "", `${tests2} \xB7 ${failed}`, ""], open3 = flaky2.unquarantined ?? [];
   if (open3.length > 0) {
-    lines.push(`<details><summary>${countOf(open3.length, "failed test", "failed tests")}</summary>`, "");
+    let listed2 = countOf(open3.length, "failed test", "failed tests"), all = open3.length === flaky2.failed ? "" : ` listed, of ${countOf(flaky2.failed, "failure", "failures")}`;
+    lines.push(`<details><summary>${listed2}${all}</summary>`, "");
     for (let id of open3.slice(0, FAILED_TEST_ROWS)) lines.push(`- ${code(id)}`);
     open3.length > FAILED_TEST_ROWS && lines.push(`- _\u2026and ${open3.length - FAILED_TEST_ROWS} more not shown; report.json lists them._`), lines.push("", "</details>", "");
   }

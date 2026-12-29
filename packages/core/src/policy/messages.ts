@@ -20,10 +20,9 @@ export function agentPrIncompleteMessage(reason: AgentPrIncomplete): Message {
 }
 
 /**
- * The POLICY_OVERRIDE_IGNORED message: the policy-file settings that were not applied. One
- * warning for the whole list, sorted by setting in code-unit order, each setting once, at most 20 named and the rest
- * counted. It names the setting and no layer (CORE-123). A threshold names both numbers; no pattern, root or label is
- * ever named.
+ * The POLICY_OVERRIDE_IGNORED message: the policy-file settings that were not applied. One warning for the whole list,
+ * sorted by setting in code-unit order, each setting once, at most 20 named and the rest counted. A threshold names both
+ * numbers, the policy file's and the one that applies; no pattern, root or label is ever named.
  */
 export function policyOverrideIgnoredMessage(ignored: readonly IgnoredSetting[]): Message {
   const seen = new Set<string>();
@@ -45,6 +44,6 @@ export function policyOverrideIgnoredMessage(ignored: readonly IgnoredSetting[])
   return {
     level: "warn",
     code: "POLICY_OVERRIDE_IGNORED",
-    text: `Some settings were looser than the org policy, or are not allowed from a policy file, so the policy's value applies: ${list}.`,
+    text: `Some settings of the policy file were not applied, because a policy file may not set them or they are looser than what already applies: ${list}.`,
   };
 }
