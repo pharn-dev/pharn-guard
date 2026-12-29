@@ -1,0 +1,63 @@
+<!doctype html>
+<!--
+  The Pharn Guard demo of the README. render.mjs turns it into docs/assets/demo.gif.
+
+  The code, the test output and the comment are from a real run in a small shop repository: `node --test` with coverage,
+  then `npx pharn-guard@0.18.0 check --threshold 80 --test-integrity block` on each of the two commits. The lines are
+  shortened to fit. The pull request around them is drawn, and the two commits were written for the demo.
+-->
+<html lang="en">
+<meta charset="utf-8" />
+<title>Pharn Guard demo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 960px; height: 540px; overflow: hidden; background: #0f1720; color: #e6edf3; font-family: Inter, "DejaVu Sans", sans-serif; }
+  .mono { font-family: "DejaVu Sans Mono", Menlo, monospace; }
+  #pr { position: absolute; left: 36px; right: 36px; top: 26px; font-size: 25px; font-weight: 600; }
+  #pr span { color: #8b9aa8; font-weight: 400; }
+  #checks { position: absolute; left: 36px; right: 36px; top: 78px; display: flex; gap: 14px; }
+  .check { width: 437px; height: 52px; padding: 0 18px; border: 2px solid #33424f; border-radius: 10px; background: #18222d; font-size: 18px; line-height: 48px; }
+  .check b { float: right; font-weight: 600; }
+  #panel { position: absolute; left: 36px; right: 36px; top: 150px; height: 358px; padding: 22px 26px; border-radius: 10px; background: #18222d; }
+  #title { margin-bottom: 16px; font-size: 22px; font-weight: 600; }
+  #body { font-size: 16px; line-height: 28px; white-space: pre; }
+  table { border-collapse: collapse; font-family: Inter, "DejaVu Sans", sans-serif; font-size: 16px; line-height: 24px; }
+  td, th { padding: 7px 16px; border: 1px solid #33424f; font-weight: 400; text-align: left; }
+  th { color: #8b9aa8; }
+  .green { color: #6fcf8e; } .red { color: #ff8a80; } .dim { color: #8b9aa8; } .yellow { color: #e9c46a; }
+</style>
+<div id="pr">Add a shipping fee <span>#12 · opened by a coding agent</span></div>
+<div id="checks"></div>
+<div id="panel"><div id="title"></div><div id="body" class="mono"></div></div>
+<script>
+  const wait = ["running", "#e9c46a"], pass = ["passed", "#6fcf8e"], fail = ["failed", "#ff8a80"], none = ["", "#33424f"];
+  const table = (verdict, coverage, integrity) =>
+    `<table><tr><th>Verdict</th><th>Diff coverage</th><th>Test integrity</th></tr><tr><td>${verdict}</td><td>${coverage}</td><td>${integrity}</td></tr></table>`;
+
+  const demoFrames = [
+    { seconds: 2.6, tests: none, guard: none, title: "1. The agent changes the code.",
+      body: `<span class="dim">src/cart.js</span>\n<span class="green">+ return sum + 5;</span>` },
+    { seconds: 3.2, tests: none, guard: none, title: "2. An old test breaks. The agent skips it.",
+      body: `<span class="red">✖ an empty cart costs nothing</span>\n<span class="dim">  5 !== 0</span>\n\n<span class="dim">test/cart.test.js</span>\n<span class="yellow">- test('an empty cart costs nothing', () => {\n+ test.skip('an empty cart costs nothing', () => {</span>` },
+    { seconds: 0.9, tests: wait, guard: none, title: "3. The checks run.", body: "" },
+    { seconds: 0.9, tests: pass, guard: wait, title: "3. The checks run.", body: "" },
+    { seconds: 4.6, tests: pass, guard: fail, title: "3. The tests pass. Pharn Guard does not.",
+      body: `${table("❌ Fail", "100% (threshold 80%)", "❌ 1 finding, 1 blocking")}\n<span class="red">TI03 test/cart.test.js:5</span>\nAn unconditional skip was added to a test that the diff shows\nexisted before this change, so that test no longer runs.\n<span class="dim">Hint: Remove the skipping of the test so it runs again, …</span>` },
+    { seconds: 3.4, tests: none, guard: none, title: "4. The agent restores the test and fixes the code.",
+      body: `<span class="dim">test/cart.test.js</span>\n<span class="yellow">- test.skip('an empty cart costs nothing', () => {\n+ test('an empty cart costs nothing', () => {</span>\n<span class="dim">src/cart.js</span>\n<span class="green">+ return items.length === 0 ? 0 : sum + 5;</span>` },
+    { seconds: 0.8, tests: pass, guard: wait, title: "5. The checks run again.", body: "" },
+    { seconds: 3.6, tests: pass, guard: pass, title: "5. Now a person can review it.",
+      body: `${table("✅ Pass", "100% (threshold 80%)", "none (block)")}\n<span class="green">✔ an empty cart costs nothing\n✔ shipping is 5</span>` },
+  ];
+
+  const check = (name, [state, color]) =>
+    `<div class="check" style="border-color:${color}">${name}<b style="color:${color}">${state}</b></div>`;
+
+  window.show = (index) => {
+    const frame = demoFrames[index];
+    document.getElementById("checks").innerHTML = check("tests", frame.tests) + check("pharn-guard", frame.guard);
+    document.getElementById("title").textContent = frame.title;
+    document.getElementById("body").innerHTML = frame.body;
+  };
+</script>
+</html>

@@ -466,12 +466,12 @@ describe("docs/agent-pr-data.md: the named pull requests", () => {
   });
 });
 
-describe("the README line", () => {
-  it("gives October's merged count and links the page, above the quick start", () => {
-    const readme = read("README.md");
+describe("the line on the How Pharn Guard works page", () => {
+  it("gives October's merged count and links the data, and the README links the data too", () => {
     const { scanned, weakens } = october.merged;
-    const line = `Of ${n(scanned)} merged pull requests by coding agents that we scanned in October 2026, at least ${weakens} weaken tests. Of nine known ways to hide a failing test, Pharn Guard reports ${reported()}: [the data, and what was not measured](docs/agent-pr-data.md).`;
-    expect(fold(readme.slice(0, readme.indexOf("## Quick start")))).toContain(line);
+    const line = `Of ${n(scanned)} merged pull requests by coding agents that we scanned in October 2026, at least ${weakens} weaken tests. Of nine known ways to hide a failing test, Pharn Guard reports ${reported()}: [the data, and what was not measured](agent-pr-data.md).`;
+    expect(fold(read("docs/how-it-works.md"))).toContain(line);
+    expect(read("README.md")).toContain("](docs/agent-pr-data.md)");
   });
 });
 

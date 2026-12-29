@@ -4,6 +4,23 @@ What Pharn Guard does **not** guarantee, stated plainly. Pharn Guard is pre-1.0 
 These are the design's inherent limits and the known gaps in what is built. For the security design
 see [`THREAT-MODEL.md`](./THREAT-MODEL.md).
 
+## In short
+
+- **Coverage is not test quality.** A covered line ran. Nothing says that a test checked its result.
+- **A file that the coverage report leaves out is not measured.**
+  [Make untested files count](coverage.md#make-untested-files-count).
+- **Test integrity stops lazy weakening, not a determined author.** A mock in a setup file, a test moved where the runner
+  no longer collects it, or an answer written into the source gets through.
+- **Some weakening only warns.** A weaker matcher and a mocked module under test do not fail the check unless a policy
+  raises them. [Which cheat fails and which warns](checks/test-integrity.md#what-fails-in-the-quick-start).
+- **It blocks honest changes too.** A test that is deleted or rewritten on purpose is reported the same way. A reviewer who
+  is not the author accepts it with a label.
+- **It trusts the reports the job writes.** Tests that a pull request changes can write a favorable coverage or JUnit file.
+- **Prompt-injection checks read text, not meaning.** A reworded instruction gets through.
+- **It is no reviewer.** It does not say whether the change is correct.
+
+The rest of this page is the reference: every known gap, by check.
+
 ## 1. What diff coverage measures
 
 - **Coverage is not test quality.** A covered line was executed by some test; nothing says a test

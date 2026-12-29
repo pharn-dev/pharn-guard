@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// readme-merge-gate-no-id-token-2 (CORE-417), AC-1. The README, the example workflows and the policy page are read
+// readme-merge-gate-no-id-token-2 (CORE-417), AC-1. The README, the quick start, the example workflows and the policy page are read
 // as text inside the test body, CRLF folded to LF; nothing the build adds is loaded while this file loads. Since CORE-1927
 // nothing needs `id-token: write`: the org policy is a file of the repository, and the upload is gone.
 
@@ -68,14 +68,19 @@ function headerComment(lines: readonly string[]): string {
 }
 
 describe("a first run grants no id-token: write; the org policy is opt-in", () => {
-  it("AC-1: no first-run snippet has an id-token: write line, the example headers name the opt-in, the README links docs/policy.md, and that page shows a complete workflow with a policy file", () => {
-    const readme = linesOf("README.md");
-    const quickStart = sectionOf(readme, (line) => line.startsWith("## Quick start"), "README.md ## Quick start");
-    const fence = firstYamlFence(quickStart, "README.md ## Quick start");
+  it("AC-1: no first-run snippet has an id-token: write line, the example headers name the opt-in, the docs index links policy.md, and that page shows a complete workflow with a policy file", () => {
+    const firstRun = [
+      ["README.md", "## Start"],
+      ["docs/quick-start.md", "## The workflow"],
+    ] as const;
 
     // (1) No first-run snippet has an `id-token: write` key line (a comment that names it is allowed).
-    const readmeKeys = fence.body.filter((line) => ID_TOKEN_KEY.test(line));
-    expect(readmeKeys, "README.md quick start: id-token: write key lines").toEqual([]);
+    for (const [path, heading] of firstRun) {
+      const section = sectionOf(linesOf(path), (line) => line === heading, `${path} ${heading}`);
+      const fence = firstYamlFence(section, `${path} ${heading}`);
+      const keys = fence.body.filter((line) => ID_TOKEN_KEY.test(line));
+      expect(keys, `${path}: id-token: write key lines`).toEqual([]);
+    }
     for (const name of EXAMPLES) {
       const example = linesOf(`examples/workflows/${name}.yml`);
       const keys = example.filter((line) => ID_TOKEN_KEY.test(line));
@@ -88,8 +93,9 @@ describe("a first run grants no id-token: write; the org policy is opt-in", () =
       expect(header, `examples/workflows/${name}.yml header names docs/policy.md`).toContain("docs/policy.md");
     }
 
-    // (3) The README links the policy page.
-    expect(readme.some((line) => line.includes("](docs/policy.md)"))).toBe(true);
+    // (3) The README links the docs index, and the index links the policy page.
+    expect(linesOf("README.md").some((line) => line.includes("](docs/README.md)"))).toBe(true);
+    expect(linesOf("docs/README.md").some((line) => line.includes("](policy.md)"))).toBe(true);
 
     // (4) docs/policy.md holds a complete workflow that names a policy file and grants nothing more.
     const fences = yamlFences(linesOf("docs/policy.md"));
