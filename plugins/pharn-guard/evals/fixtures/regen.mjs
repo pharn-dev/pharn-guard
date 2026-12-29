@@ -5,8 +5,8 @@
 // repository now named pharn-dev/pharn-guard), and each case names the version it was generated with.
 // Node core only.
 //
-//   node plugins/pharn-guard/evals/fixtures/regen.mjs --check --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.16.0=<checkout>
-//   node plugins/pharn-guard/evals/fixtures/regen.mjs --write --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.16.0=<checkout>
+//   node plugins/pharn-guard/evals/fixtures/regen.mjs --check --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.18.0=<checkout>
+//   node plugins/pharn-guard/evals/fixtures/regen.mjs --write --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.18.0=<checkout>
 //
 // Pass one checkout per version in manifest.pharnGuard, each at its pinned commit and built first:
 // pnpm install --frozen-lockfile && pnpm --filter @pharn-guard/cli... build (@pharn-ci/cli... before 0.14.0,

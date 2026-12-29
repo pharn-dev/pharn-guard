@@ -1,6 +1,6 @@
 ---
 name: pharn-guard-install
-description: Add or update the Pharn Guard pull request check (the pharn-dev/pharn-guard GitHub Action from 0.15.0, named pharn-dev/pharn-gate in 0.14.x and pharn-dev/pharn-ci before) - coverage output from the project's tests, checked locally, a .pharn/ci.yml threshold and a workflow pinned to a full commit SHA. Writes pharn-guard 0.16.0; recognises an existing pharn-ci 0.1.x to 0.13.x, pharn-gate 0.14.x or pharn-guard 0.15.x to 0.16.x setup. Use when asked to set up, add, install, update or wire in pharn-guard, pharn-gate or pharn-ci, a diff coverage gate or test integrity. Not for explaining a result (pharn-guard-explain), covering lines (pharn-guard-cover) or an org policy (pharn-guard-policy).
+description: Add or update the Pharn Guard pull request check (the pharn-dev/pharn-guard GitHub Action from 0.15.0, named pharn-dev/pharn-gate in 0.14.x and pharn-dev/pharn-ci before) - coverage output from the project's tests, checked locally, a .pharn/ci.yml threshold and a workflow pinned to a full commit SHA. Writes pharn-guard 0.18.0; recognises an existing pharn-ci 0.1.x to 0.13.x, pharn-gate 0.14.x or pharn-guard 0.15.x to 0.18.x setup. Use when asked to set up, add, install, update or wire in pharn-guard, pharn-gate or pharn-ci, a diff coverage gate or test integrity. Not for explaining a result (pharn-guard-explain), covering lines (pharn-guard-cover) or an org policy (pharn-guard-policy).
 compatibility: Node.js >=22 for scripts/check-coverage.mjs; git optional; the project's own test runner.
 ---
 
@@ -10,8 +10,8 @@ Sets Pharn Guard up so its first pull request measures something: coverage the
 check can read, settings in one place, and a workflow that runs safely on pull
 requests and on pushes to the default branch (cancelling in-progress runs on
 pull requests only, so every commit that lands on the default branch keeps its
-run). Writes pharn-guard 0.16.0, pinned to its release commit
-`94ef53047465529255121bdc5ed6c1c597a6c2e4` (tag `v0.16.0`) as
+run). Writes pharn-guard 0.18.0, pinned to its release commit
+`6a6d6d3b686580321a73ba6cee9551fb56d09805` (tag `v0.18.0`) as
 `pharn-dev/pharn-guard`. The tool was renamed twice and its commits are the
 same under every name: releases 0.1.0 to 0.13.0 came out as pharn-ci (the
 Action `pharn-dev/pharn-ci`, the CLI `pharn-ci`), 0.14.x as pharn-gate
@@ -26,14 +26,17 @@ and all three passed. That is one run, not a guarantee GitHub gives, so this
 skill still moves an old line to `pharn-dev/pharn-guard`.
 pharn-ci 0.1.x (release commit `a88e62a8febf5cd9a77b8e0252cd060c3b94782c`,
 Report v1) has no test integrity and no `test-integrity` input; 0.2.x to
-0.16.x write Report v2 (`schemaVersion` 2), whose `tool.name` is `pharn-ci`
+0.18.x write Report v2 (`schemaVersion` 2), whose `tool.name` is `pharn-ci`
 up to 0.13.x, `pharn-gate` from 0.14.0 to 0.15.x and `pharn-guard` from 0.16.0. Since 0.8.0 the check also looks
 at the dependencies a pull request adds or changes, on by default (the
 `dependencies` input, step 5),
 and since 0.10.0 it takes a private registry's host as an allow-list (the
 `dependency-allowed-hosts` input).
+0.18.0 also has the `spec` input (a pull request's task contract) and, since
+0.17.0, `swap-report`; write either only when the person asks
+([references/workflows.md](references/workflows.md#task-contract-and-swap-check-only-when-asked)).
 The default templates stay small: no `policy` input and no `id-token: write`,
-as in pharn-guard 0.16.0's own quick start, so a run makes no call to
+as in pharn-guard 0.18.0's own quick start, so a run makes no call to
 pharn.dev. The hosted app there is closed (2026-12-28). Never add
 `id-token: write` for Pharn Guard: releases up to 0.18.0 then send the token to
 pharn.dev, and later ones do not use it. When an existing Pharn Guard job grants
@@ -77,16 +80,16 @@ something, and point it out to the person.
     before offering or changing anything, as
     [Upgrading an existing setup](references/workflows.md#upgrading-an-existing-setup)
     says:
-    - Equal (`0.16.0`) under `pharn-dev/pharn-guard`: say the pin is current
+    - Equal (`0.18.0`) under `pharn-dev/pharn-guard`: say the pin is current
       and change no file. If Pharn Guard does not run on pushes to the
       default branch, or cancels on every event, propose the change the
       reference shows, with the repository's default branch.
-    - Equal (`0.16.0`) under an old name (`pharn-dev/pharn-gate` or
+    - Equal (`0.18.0`) under an old name (`pharn-dev/pharn-gate` or
       `pharn-dev/pharn-ci`): say the release is current but the name is an
       old one. The old paths still resolved in run 49548574949, but GitHub
       documents no guarantee. The update changes only the name to
-      `pharn-guard` in that line, SHA and comment kept; a tag ref (`@v0.16.0`)
-      becomes this skill's full SHA and `# v0.16.0` comment. Offer it or make
+      `pharn-guard` in that line, SHA and comment kept; a tag ref (`@v0.18.0`)
+      becomes this skill's full SHA and `# v0.18.0` comment. Offer it or make
       it as for an older pin.
     - Newer: say the setup is ahead of what this version of the skill
       describes, change nothing, offer no older pin, and name an update of
@@ -95,7 +98,7 @@ something, and point it out to the person.
       which release it is, and change nothing.
     - Older: say what the update changes for the versions it crosses — the
       behaviour changes of 0.6.0, 0.7.0, 0.8.0, 0.11.0, 0.12.0, 0.13.0,
-      0.14.0 and 0.14.1 (some pull requests that passed now warn or fail), the
+      0.14.0, 0.14.1, 0.17.0 and 0.18.0 (some pull requests that passed now warn or fail), the
       `fail-on-threshold` rename, for a `pharn-dev/pharn-ci` or
       `pharn-dev/pharn-gate` line the new name `pharn-dev/pharn-guard`, and
       the names 0.16.0 writes (`report.json` says `tool.name: "pharn-guard"`,
@@ -111,7 +114,7 @@ something, and point it out to the person.
       pin. If they asked to **update or upgrade** it, edit **only** the
       `uses: pharn-dev/pharn-ci@`, `uses: pharn-dev/pharn-gate@` or
       `uses: pharn-dev/pharn-guard@` line(s) to this skill's pin
-      (`pharn-dev/pharn-guard@<sha> # v0.16.0`), skip steps 2 to 5 and
+      (`pharn-dev/pharn-guard@<sha> # v0.18.0`), skip steps 2 to 5 and
       report. Keep the file name, `name:`, job and step ids, artifact
       names and concurrency group as they are, even when they say `pharn-ci`:
       a job rename changes the required check's name, and a comment workflow's
@@ -126,7 +129,7 @@ something, and point it out to the person.
       `pharn-guard`, `pharn-gate` and `pharn-ci` commands until 1.0, so a
       script that calls one keeps working. Name the package manager's command
       that swaps it (`npm uninstall pharn-gate && npm install -D
-      pharn-guard@0.16.0`, with `pharn-ci` or that manager's equivalent as
+      pharn-guard@0.18.0`, with `pharn-ci` or that manager's equivalent as
       needed); run it only after the person's yes, and never edit the
       manifest or the lockfile by hand. Whatever the pin, this is an offer.
   - a job on `pull_request` that runs the tests: note its triggers (`push`
@@ -303,9 +306,14 @@ From [references/workflows.md](references/workflows.md):
   comment workflow follows it and reads the label through `pr-number`.
 - `junit-paths` goes on the Pharn Guard step only when the person asks or
   step 1 found that the repository already produces JUnit XML, with the path
-  its test step writes. It never changes the verdict.
+  its test step writes. It never changes the verdict by itself (with `spec:
+  on`, SC02 reads it against the task contract).
   [JUnit results](references/workflows.md#junit-results-only-when-asked-or-already-there)
   has the snippet and the limits. Leave it out everywhere else.
+- **`spec` and `swap-report`** (0.18.0 and 0.17.0): only when the person asks
+  for the task contract check or the swap check, as
+  [Task contract and swap check](references/workflows.md#task-contract-and-swap-check-only-when-asked)
+  shows. No template carries them.
 - **The `dependencies` input.** The templates carry no `dependencies` line, so
   it is `auto`. Explain all three values in your answer, one short paragraph
   each, from
@@ -330,13 +338,14 @@ From [references/workflows.md](references/workflows.md):
   updates.
 - CODEOWNERS for `.pharn/ci.yml` and `.github/workflows/`, so a change cannot
   quietly move its own gate (the threshold, the `test-integrity` mode, the
-  `accept-label` name, the `dependencies` input); it needs the person's owner
-  names.
+  `accept-label` name, the `dependencies`, `spec` and `swap-report` inputs); it
+  needs the person's owner names.
 - With `test-integrity: block`, the accept label, from the reference's
   [Test integrity](references/workflows.md#test-integrity-and-the-accept-label)
   section. Tell the person:
   - what it does: a reviewer who is **not the PR author** applies
-    `pharn/accepted`, and the next run turns that PR's block findings into
+    `pharn/accepted` (never `pharn/contract-approved`, which approves a task
+    contract and which `accept-label` refuses), and the next run turns that PR's block findings into
     warnings, naming the reviewer. The author's or a bot's label is ignored.
     It never touches diff coverage. From 0.13.0 it counts only for the
     commits it was applied to: after a push it is stale, the Action removes
@@ -357,8 +366,8 @@ From [references/workflows.md](references/workflows.md):
   Its `--quarantine-file` flag is gone after 0.18.0; the reference's
   [`pharn-guard test`](references/workflows.md#pharn-guard-test-optional-never-written-by-default)
   section says what to tell a person who asks.
-- Running the check locally before a push: `npx pharn-guard@0.16.0 check`
-  (it downloads the CLI from npm), or `npm install -D pharn-guard@0.16.0`
+- Running the check locally before a push: `npx pharn-guard@0.18.0 check`
+  (it downloads the CLI from npm), or `npm install -D pharn-guard@0.18.0`
   once and then `npx pharn-guard check`. Name the commands and let the person
   run them, or run one only after their yes. The `pharn-guard` package also
   installs `pharn-gate` and `pharn-ci` commands until 1.0, so a script that
@@ -426,8 +435,8 @@ Your answer names:
   the CLI: `pharn-guard` is on npm from 0.15.0, `pharn-gate` 0.14.0 and
   `pharn-ci` 0.13.0 under the old names), `npm install -D pharn-guard`, or
   install, download, build or upgrade anything without asking. Name the command; the person runs it or says yes.
-- Creating, applying, removing or asking for the accept label through `gh`, the API
-  or any other tool. Done with the person's token, applying it would record
+- Creating, applying, removing or asking for the accept label, or the label
+  `pharn/contract-approved`, through `gh`, the API or any other tool. Done with the person's token, applying it would record
   them as signing off. They create the label and their reviewers apply it.
 - Write `test-integrity: off`, or `test_integrity` or `dependencies` in
   `.pharn/ci.yml`.

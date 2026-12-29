@@ -67,8 +67,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pharn-dev/pharn-guard
-          ref: 94ef53047465529255121bdc5ed6c1c597a6c2e4 # v0.16.0
-          path: .cache/pharn-guard-0.16.0
+          ref: 6a6d6d3b686580321a73ba6cee9551fb56d09805 # v0.18.0
+          path: .cache/pharn-guard-0.18.0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -109,7 +109,7 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm --filter @pharn-gate/cli... build
       # From 0.16.0 the workspace packages are @pharn-guard/*.
       - name: Build pharn-guard 0.16.0
-        working-directory: .cache/pharn-guard-0.16.0
+        working-directory: .cache/pharn-guard-0.18.0
         run: pnpm install --frozen-lockfile && pnpm --filter @pharn-guard/cli... build
       # The eval scaffolds embed pharn-guard output (pharn-ci and pharn-gate for older pins) and whole-file graders; regenerate them
       # from the pinned versions and fail on any difference.
@@ -122,4 +122,4 @@ jobs:
           --pharn-guard 0.9.0=.cache/pharn-guard-0.9.0
           --pharn-guard 0.13.0=.cache/pharn-guard-0.13.0
           --pharn-guard 0.14.0=.cache/pharn-guard-0.14.0
-          --pharn-guard 0.16.0=.cache/pharn-guard-0.16.0
+          --pharn-guard 0.18.0=.cache/pharn-guard-0.18.0

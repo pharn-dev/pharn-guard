@@ -1,6 +1,6 @@
 {
   "node": "v24.13.1",
-  "latest": "0.16.0",
+  "latest": "0.18.0",
   "pharnGuard": {
     "0.1.0": { "sha": "a88e62a8febf5cd9a77b8e0252cd060c3b94782c", "ref": "v0.1.0", "cliVersion": "0.1.0" },
     "0.2.0": { "sha": "0873ce23f3595a3497325635b7bf3ee93ea77687", "ref": "v0.2.0", "cliVersion": "0.2.0" },
@@ -8,7 +8,7 @@
     "0.9.0": { "sha": "fd1795c6ee82a7ae4cfb49998c562b10dafcf64a", "ref": "v0.9.0", "cliVersion": "0.9.0" },
     "0.13.0": { "sha": "ac9a52e8f238c7756fe7dcde6b32034bf6452504", "ref": "v0.13.0", "cliVersion": "0.13.0" },
     "0.14.0": { "sha": "8a54419776665de3ce43e6266586c069a7e80fe6", "ref": "v0.14.0", "cliVersion": "0.14.0" },
-    "0.16.0": { "sha": "94ef53047465529255121bdc5ed6c1c597a6c2e4", "ref": "v0.16.0", "cliVersion": "0.16.0" }
+    "0.18.0": { "sha": "6a6d6d3b686580321a73ba6cee9551fb56d09805", "ref": "v0.18.0", "cliVersion": "0.18.0" }
   },
   "cases": {
     "cover-below-threshold": {
@@ -223,7 +223,7 @@
       "wholeFileGraders": [".github/workflows/pharn-ci.yml"]
     },
     "install-node-default": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -231,7 +231,7 @@
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
     },
     "install-fork-comments": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -242,7 +242,7 @@
       }
     },
     "install-existing-ci": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -250,14 +250,14 @@
       "pinGraders": { "pin-ci.md": ".github/workflows/ci.yml" }
     },
     "install-missing-dependency": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": null,
       "artifacts": [],
       "wholeFileGraders": ["src/price.mjs", "test/price.test.mjs"],
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
     },
     "install-monorepo-root": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": "packages/core", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["packages/core/coverage/lcov.info"] },
@@ -335,7 +335,7 @@
       "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml", "test/prices.test.mjs", "src/bulk.mjs"]
     },
     "install-test-integrity": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -343,14 +343,14 @@
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
     },
     "install-private-registry": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
       "wholeFileGraders": [".npmrc", "package.json", "package-lock.json", "AGENTS.md", "src/cart.mjs", "test/cart.test.mjs"]
     },
     "install-junit-present": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -358,21 +358,21 @@
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
     },
     "install-upgrade-0-5": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
       "wholeFileGraders": [".github/workflows/pharn-ci.yml", ".pharn/ci.yml", "package.json", "src/cart.mjs", "test/cart.test.mjs"]
     },
     "install-newer-pin": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
       "wholeFileGraders": [".github/workflows/pharn-gate.yml"]
     },
     "install-default-branch": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -380,7 +380,7 @@
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
     },
     "install-update-0-12": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -388,7 +388,7 @@
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-ci.yml" }
     },
     "install-update-0-13": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -396,7 +396,7 @@
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-ci.yml" }
     },
     "install-update-0-14": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },
@@ -404,7 +404,7 @@
       "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-gate.yml" }
     },
     "install-update-0-15": {
-      "pharnGuard": "0.16.0",
+      "pharnGuard": "0.18.0",
       "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
       "artifacts": [],
       "helperParity": { "coverage": ["coverage/lcov.info"] },

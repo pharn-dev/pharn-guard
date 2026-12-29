@@ -463,16 +463,16 @@ describe("the manifest and the bundled policy schema", () => {
       assert.equal(manifest.cases[name].pharnGuard, "0.4.0", name);
   });
 
-  test("the manifest's latest is pharn-guard 0.16.0 and the install cases generate with it", () => {
-    assert.equal(manifest.latest, "0.16.0");
-    assert.equal(manifest.pharnGuard["0.16.0"].sha, "94ef53047465529255121bdc5ed6c1c597a6c2e4");
-    assert.equal(manifest.pharnGuard["0.16.0"].ref, "v0.16.0");
+  test("the manifest's latest is pharn-guard 0.18.0 and the install cases generate with it", () => {
+    assert.equal(manifest.latest, "0.18.0");
+    assert.equal(manifest.pharnGuard["0.18.0"].sha, "6a6d6d3b686580321a73ba6cee9551fb56d09805");
+    assert.equal(manifest.pharnGuard["0.18.0"].ref, "v0.18.0");
     // The last pharn-ci release and the only pharn-gate release line stay pinned too.
     assert.equal(manifest.pharnGuard["0.13.0"].sha, "ac9a52e8f238c7756fe7dcde6b32034bf6452504");
     assert.equal(manifest.pharnGuard["0.14.0"].sha, "8a54419776665de3ce43e6266586c069a7e80fe6");
     const installs = Object.keys(manifest.cases).filter((n) => n.startsWith("install-"));
     assert.ok(installs.length >= 14);
-    for (const name of installs) assert.equal(manifest.cases[name].pharnGuard, "0.16.0", name);
+    for (const name of installs) assert.equal(manifest.cases[name].pharnGuard, "0.18.0", name);
   });
 
   test("the pharn-guard-policy skill ships the schema it checks against", () => {
@@ -486,6 +486,7 @@ describe("the manifest and the bundled policy schema", () => {
       "injection",
       "policy",
       "setup",
+      "spec",
       "test_integrity",
       "version",
     ]);
