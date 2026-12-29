@@ -23,8 +23,8 @@ every change here passes the same gate it ships.
 ## Roadmap
 
 - More coverage formats (Clover, JaCoCo native XML)
-- Test-integrity signals for the cases still missed, such as a hard-coded answer in source
-  ([what it misses](LIMITS.md#what-test-integrity-does-not-catch))
+- Test-integrity signals for some of the cases still missed
+  ([what it misses](LIMITS.md#what-test-integrity-does-not-catch)). None is planned for a hard-coded answer in source
 
 ## Rules
 

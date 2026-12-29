@@ -16,28 +16,31 @@ const out = resolve(process.argv[2] ?? "demo.gif");
 const page = fileURLToPath(new URL("./demo.html", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "demo-"));
 
-const browser = await chromium.launch();
 try {
-  const tab = await browser.newPage({ viewport: { width: 960, height: 540 } });
-  await tab.goto(pathToFileURL(page).href);
-  const seconds = await tab.evaluate("demoFrames.map((frame) => frame.seconds)");
-  const list = [];
-  for (const [i, duration] of seconds.entries()) {
-    await tab.evaluate(`show(${i})`);
-    await tab.screenshot({ path: join(dir, `${i}.png`) });
-    list.push(`file '${i}.png'`, `duration ${duration}`);
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    await tab.goto(pathToFileURL(page).href);
+    const seconds = await tab.evaluate("demoFrames.map((frame) => frame.seconds)");
+    const list = [];
+    for (const [i, duration] of seconds.entries()) {
+      await tab.evaluate(`show(${i})`);
+      await tab.screenshot({ path: join(dir, `${i}.png`) });
+      list.push(`file '${i}.png'`, `duration ${duration}`);
+    }
+    // ffmpeg's concat reader drops the last duration unless the last file is named once more.
+    writeFileSync(join(dir, "frames.txt"), `${[...list, `file '${seconds.length - 1}.png'`].join("\n")}\n`);
+    const filter =
+      "fps=20,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle";
+    execFileSync(
+      "ffmpeg",
+      ["-y", "-loglevel", "error", "-f", "concat", "-i", "frames.txt", "-vf", filter, "-loop", "0", out],
+      { cwd: dir, stdio: "inherit" },
+    );
+    console.log(`${out}: ${seconds.length} frames, ${seconds.reduce((sum, s) => sum + s, 0).toFixed(1)} s`);
+  } finally {
+    await browser.close();
   }
-  // ffmpeg's concat reader drops the last duration unless the last file is named once more.
-  writeFileSync(join(dir, "frames.txt"), `${[...list, `file '${seconds.length - 1}.png'`].join("\n")}\n`);
-  const filter =
-    "fps=20,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle";
-  execFileSync(
-    "ffmpeg",
-    ["-y", "-loglevel", "error", "-f", "concat", "-i", "frames.txt", "-vf", filter, "-loop", "0", out],
-    { cwd: dir, stdio: "inherit" },
-  );
-  console.log(`${out}: ${seconds.length} frames, ${seconds.reduce((sum, s) => sum + s, 0).toFixed(1)} s`);
 } finally {
-  await browser.close();
   rmSync(dir, { recursive: true });
 }

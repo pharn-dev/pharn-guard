@@ -7,8 +7,9 @@ npx vitest run --coverage --coverage.reporter=lcov
 npx pharn-guard@<version> check --coverage coverage/lcov.info --threshold 80
 ```
 
-`npx pharn-guard check` runs the latest version. `<version>` pins one: any from 0.15.0, the first release published to
-npm as `pharn-guard`. The CLI needs Node 24 or later and git 2.30 or later (it resolves the base with
+`npx pharn-guard check` runs the copy installed in your project, or the latest version when there is none.
+`npx pharn-guard@latest check` always runs the latest. `<version>` pins one: any from 0.15.0, the first release
+published to npm as `pharn-guard`. The CLI needs Node 24 or later and git 2.30 or later (it resolves the base with
 `git rev-parse --end-of-options`, which git 2.30 added). `npx` fetches the package from the npm registry, which is
 npm's request, not the CLI's: the CLI itself makes no network call. `npm audit signatures` checks only the packages
 installed in the project it runs in, so to verify a copy, install the same version in a project
