@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 2,
+  "tool": {
+    "name": "pharn-gate",
+    "version": "0.14.0"
+  },
+  "verdict": "fail",
+  "diffCoverage": {
+    "format": "lcov",
+    "percent": 50,
+    "threshold": 80,
+    "coveredLines": 3,
+    "coverableLines": 6,
+    "files": [
+      {
+        "path": "src/cart.mjs",
+        "percent": 50,
+        "coveredLines": 3,
+        "coverableLines": 6,
+        "uncoveredLines": [
+          9,
+          10,
+          12
+        ]
+      }
+    ]
+  },
+  "agentSetup": {
+    "files": [],
+    "summary": {
+      "byKind": {},
+      "tools": []
+    }
+  },
+  "messages": [
+    {
+      "level": "error",
+      "code": "DIFF_COVERAGE_BELOW_THRESHOLD",
+      "text": "Diff coverage 50% is below the threshold of 80%.",
+      "fix": {
+        "kind": "add-test",
+        "hint": "Add tests that run the changed lines listed in the report."
+      }
+    },
+    {
+      "level": "error",
+      "code": "TEST_INTEGRITY_TI03",
+      "text": "This change skips tests or marks them as expected to fail: `test/cart.test.mjs`. Check that each skip was meant.",
+      "fix": {
+        "kind": "restore-test",
+        "hint": "Remove the skipping of the test so it runs again, or say in the PR why it must stay, for example a test that fails in CI."
+      }
+    },
+    {
+      "level": "info",
+      "code": "NO_AGENT_SETUP_FILES",
+      "text": "No agent setup files (CLAUDE.md, AGENTS.md, .cursor/rules, ...) were found.",
+      "fix": {
+        "kind": "none",
+        "hint": "Check whether the repository should have an agent instruction file, such as AGENTS.md or CLAUDE.md at its root, that tells agents how to build and test."
+      }
+    }
+  ],
+  "testIntegrity": {
+    "mode": "block",
+    "source": "input",
+    "verdict": "fail",
+    "signals": [
+      {
+        "id": "TI03",
+        "severity": "block",
+        "path": "test/cart.test.mjs",
+        "line": 9,
+        "detail": "An unconditional skip was added to a test that the diff shows existed before this change, so that test no longer runs.",
+        "fix": {
+          "kind": "restore-test",
+          "target": "test/cart.test.mjs:9",
+          "hint": "Remove the skipping of the test so it runs again, or say in the PR why it must stay, for example a test that fails in CI."
+        }
+      }
+    ],
+    "languages": [
+      "js"
+    ],
+    "changes": {
+      "totals": {
+        "added": 1,
+        "removed": 0,
+        "modified": 1,
+        "renamed": 0
+      },
+      "files": [
+        {
+          "path": "test/cart.test.mjs",
+          "language": "js",
+          "added": 1,
+          "removed": 0,
+          "modified": 1,
+          "renamed": 0
+        }
+      ],
+      "added": [
+        {
+          "path": "test/cart.test.mjs",
+          "name": "HALF halves the amount",
+          "line": 13
+        }
+      ],
+      "removed": [],
+      "modified": [
+        {
+          "path": "test/cart.test.mjs",
+          "name": "total of an empty cart is zero",
+          "line": 9
+        }
+      ],
+      "renamed": []
+    }
+  },
+  "changes": {
+    "files": [
+      {
+        "path": "src/cart.mjs",
+        "status": "modified",
+        "addedLines": [
+          [
+            4,
+            13
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 0,
+            "newStart": 4,
+            "newLines": 10
+          }
+        ]
+      },
+      {
+        "path": "test/cart.test.mjs",
+        "status": "modified",
+        "addedLines": [
+          [
+            3,
+            3
+          ],
+          [
+            9,
+            9
+          ],
+          [
+            12,
+            15
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 1,
+            "newStart": 3,
+            "newLines": 1
+          },
+          {
+            "oldStart": 9,
+            "oldLines": 1,
+            "newStart": 9,
+            "newLines": 1
+          },
+          {
+            "oldStart": 11,
+            "oldLines": 0,
+            "newStart": 12,
+            "newLines": 4
+          }
+        ]
+      }
+    ]
+  }
+}

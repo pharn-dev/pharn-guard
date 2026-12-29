@@ -1,0 +1,646 @@
+{
+  "schemaVersion": 2,
+  "tool": {
+    "name": "pharn-gate",
+    "version": "0.14.0"
+  },
+  "verdict": "pass",
+  "diffCoverage": {
+    "format": "lcov",
+    "percent": null,
+    "threshold": 80,
+    "coveredLines": 0,
+    "coverableLines": 0,
+    "files": []
+  },
+  "agentSetup": {
+    "files": [
+      {
+        "path": ".claude/skills/phargus-diagnose",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/phargus-memory",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/phargus-rules",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/phargus-setup",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/phargus-verify",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/pharn-ci-cover",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/pharn-ci-explain",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/pharn-ci-fix",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/pharn-ci-install",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/pharn-ci-policy",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/pharn-cli",
+        "kind": "claude-skill"
+      },
+      {
+        "path": ".claude/skills/security-audit",
+        "kind": "claude-skill"
+      },
+      {
+        "path": "AGENTS.md",
+        "kind": "agents-md"
+      },
+      {
+        "path": "CLAUDE.md",
+        "kind": "claude-md"
+      }
+    ],
+    "summary": {
+      "byKind": {
+        "agents-md": 1,
+        "claude-md": 1,
+        "claude-skill": 12
+      },
+      "tools": [
+        "amp",
+        "claude-code",
+        "codex",
+        "copilot",
+        "cursor",
+        "jules",
+        "opencode",
+        "zed"
+      ]
+    }
+  },
+  "messages": [
+    {
+      "level": "info",
+      "code": "NO_COVERABLE_CHANGES",
+      "text": "No added lines are tracked by the coverage report; nothing to measure.",
+      "fix": {
+        "kind": "none",
+        "hint": "Check that the coverage report tracks the source files this change edits."
+      }
+    },
+    {
+      "level": "info",
+      "code": "TEST_INTEGRITY_VENDORED_SKIPPED",
+      "text": "No test-integrity signal read `packages/action/dist/index.js`: the root `.gitattributes` at the merge base marks it `linguist-vendored`. Check it by hand if it is not generated or third-party code.",
+      "fix": {
+        "kind": "none",
+        "hint": "Check the named files by hand if they are not generated or third-party code; the base branch's `.gitattributes` marks them vendored, so a pull request cannot mark its own files."
+      }
+    }
+  ],
+  "testIntegrity": {
+    "mode": "block",
+    "source": "policy",
+    "verdict": "pass",
+    "signals": [],
+    "languages": [
+      "ts"
+    ],
+    "changes": {
+      "totals": {
+        "added": 0,
+        "removed": 0,
+        "modified": 1,
+        "renamed": 3
+      },
+      "files": [
+        {
+          "path": "packages/core/test/ac-ti04idx-docs.test.ts",
+          "language": "ts",
+          "added": 0,
+          "removed": 0,
+          "modified": 0,
+          "renamed": 1
+        },
+        {
+          "path": "packages/core/test/ac-ti11pw-docs.test.ts",
+          "language": "ts",
+          "added": 0,
+          "removed": 0,
+          "modified": 1,
+          "renamed": 0
+        },
+        {
+          "path": "packages/core/test/ac-ti13src-docs.test.ts",
+          "language": "ts",
+          "added": 0,
+          "removed": 0,
+          "modified": 0,
+          "renamed": 1
+        },
+        {
+          "path": "packages/core/test/ac-ti14-copies-docs.test.ts",
+          "language": "ts",
+          "added": 0,
+          "removed": 0,
+          "modified": 0,
+          "renamed": 1
+        }
+      ],
+      "added": [],
+      "removed": [],
+      "modified": [
+        {
+          "path": "packages/core/test/ac-ti11pw-docs.test.ts",
+          "name": "CORE-426 TI11 parsed copies: the docs › AC-21: residual 14 of docs/THREAT-MODEL.md describes the parsed copies, and CHA…",
+          "line": 111
+        }
+      ],
+      "renamed": [
+        {
+          "path": "packages/core/test/ac-ti04idx-docs.test.ts",
+          "name": "CORE-426: the docs say TI04 decides from the test index › AC-15: CHANGELOG.md holds exactly one 0.14.0 entry under Adde…",
+          "line": 84
+        },
+        {
+          "path": "packages/core/test/ac-ti13src-docs.test.ts",
+          "name": "CORE-426: the docs say what TI13 reads from the source copies › AC-17: CHANGELOG.md's 0.14.0 section has one entry nami…",
+          "line": 170
+        },
+        {
+          "path": "packages/core/test/ac-ti14-copies-docs.test.ts",
+          "name": "CORE-426: the docs say TI14 compares the config's committed copies › AC-9: LIMITS, THREAT-MODEL row C10 and the 0.14.0 …",
+          "line": 62
+        }
+      ]
+    }
+  },
+  "changes": {
+    "files": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            10,
+            17
+          ],
+          [
+            22,
+            23
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 9,
+            "oldLines": 0,
+            "newStart": 10,
+            "newLines": 8
+          },
+          {
+            "oldStart": 14,
+            "oldLines": 2,
+            "newStart": 22,
+            "newLines": 2
+          }
+        ]
+      },
+      {
+        "path": "README.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            58,
+            58
+          ],
+          [
+            93,
+            93
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 58,
+            "oldLines": 1,
+            "newStart": 58,
+            "newLines": 1
+          },
+          {
+            "oldStart": 93,
+            "oldLines": 1,
+            "newStart": 93,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "docs/action.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            127,
+            127
+          ],
+          [
+            179,
+            179
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 127,
+            "oldLines": 1,
+            "newStart": 127,
+            "newLines": 1
+          },
+          {
+            "oldStart": 179,
+            "oldLines": 1,
+            "newStart": 179,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "docs/checks/stale-instructions.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            18,
+            18
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 18,
+            "oldLines": 1,
+            "newStart": 18,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "docs/policy.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            52,
+            52
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 52,
+            "oldLines": 1,
+            "newStart": 52,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "docs/upload.md",
+        "status": "modified",
+        "addedLines": [
+          [
+            40,
+            40
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 40,
+            "oldLines": 1,
+            "newStart": 40,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "package.json",
+        "status": "modified",
+        "addedLines": [
+          [
+            3,
+            3
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 1,
+            "newStart": 3,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/action/dist/index.js",
+        "status": "modified",
+        "addedLines": [
+          [
+            54266,
+            54266
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 54266,
+            "oldLines": 1,
+            "newStart": 54266,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/action/package.json",
+        "status": "modified",
+        "addedLines": [
+          [
+            3,
+            3
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 1,
+            "newStart": 3,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/cli/package.json",
+        "status": "modified",
+        "addedLines": [
+          [
+            3,
+            3
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 1,
+            "newStart": 3,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/core/package.json",
+        "status": "modified",
+        "addedLines": [
+          [
+            3,
+            3
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 1,
+            "newStart": 3,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/core/test/ac-ti04idx-docs.test.ts",
+        "status": "modified",
+        "addedLines": [
+          [
+            84,
+            84
+          ],
+          [
+            88,
+            88
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 84,
+            "oldLines": 1,
+            "newStart": 84,
+            "newLines": 1
+          },
+          {
+            "oldStart": 88,
+            "oldLines": 1,
+            "newStart": 88,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/core/test/ac-ti11pw-docs.test.ts",
+        "status": "modified",
+        "addedLines": [
+          [
+            6,
+            6
+          ],
+          [
+            124,
+            124
+          ],
+          [
+            144,
+            144
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 6,
+            "oldLines": 1,
+            "newStart": 6,
+            "newLines": 1
+          },
+          {
+            "oldStart": 124,
+            "oldLines": 1,
+            "newStart": 124,
+            "newLines": 1
+          },
+          {
+            "oldStart": 144,
+            "oldLines": 1,
+            "newStart": 144,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/core/test/ac-ti13src-docs.test.ts",
+        "status": "modified",
+        "addedLines": [
+          [
+            69,
+            69
+          ],
+          [
+            72,
+            73
+          ],
+          [
+            170,
+            170
+          ],
+          [
+            172,
+            172
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 69,
+            "oldLines": 1,
+            "newStart": 69,
+            "newLines": 1
+          },
+          {
+            "oldStart": 72,
+            "oldLines": 2,
+            "newStart": 72,
+            "newLines": 2
+          },
+          {
+            "oldStart": 170,
+            "oldLines": 1,
+            "newStart": 170,
+            "newLines": 1
+          },
+          {
+            "oldStart": 172,
+            "oldLines": 1,
+            "newStart": 172,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/core/test/ac-ti14-copies-docs.test.ts",
+        "status": "modified",
+        "addedLines": [
+          [
+            32,
+            32
+          ],
+          [
+            37,
+            38
+          ],
+          [
+            62,
+            62
+          ],
+          [
+            87,
+            87
+          ],
+          [
+            92,
+            92
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 32,
+            "oldLines": 1,
+            "newStart": 32,
+            "newLines": 1
+          },
+          {
+            "oldStart": 37,
+            "oldLines": 2,
+            "newStart": 37,
+            "newLines": 2
+          },
+          {
+            "oldStart": 62,
+            "oldLines": 1,
+            "newStart": 62,
+            "newLines": 1
+          },
+          {
+            "oldStart": 87,
+            "oldLines": 1,
+            "newStart": 87,
+            "newLines": 1
+          },
+          {
+            "oldStart": 92,
+            "oldLines": 1,
+            "newStart": 92,
+            "newLines": 1
+          }
+        ]
+      },
+      {
+        "path": "packages/node-io/package.json",
+        "status": "modified",
+        "addedLines": [
+          [
+            3,
+            3
+          ]
+        ],
+        "hunks": [
+          {
+            "oldStart": 3,
+            "oldLines": 1,
+            "newStart": 3,
+            "newLines": 1
+          }
+        ]
+      }
+    ]
+  },
+  "policy": {
+    "source": "input",
+    "version": null,
+    "violations": []
+  },
+  "dependencies": {
+    "checked": 0,
+    "lookups": "off",
+    "signals": []
+  },
+  "meta": {
+    "event": "pull_request",
+    "repository": "pharn-dev/pharn-gate",
+    "repositoryId": 1415506954,
+    "prNumber": 379,
+    "headSha": "aa306207a43fb191abebc4449a6cbdef414927bb",
+    "baseSha": "38bc3c0033d3ead73306148776a2f308f32591dd",
+    "mergeBase": "38bc3c0033d3ead73306148776a2f308f32591dd",
+    "scope": "CI/ci",
+    "runId": 49283869662,
+    "runAttempt": 1,
+    "actor": "example-user",
+    "upload": {
+      "status": "skipped"
+    },
+    "isAgentPr": true,
+    "prAuthor": {
+      "login": "example-user",
+      "type": "User"
+    },
+    "prLabels": [],
+    "coAuthors": [],
+    "agentHint": "claude-code"
+  }
+}
