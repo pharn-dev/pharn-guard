@@ -34,10 +34,12 @@ The plugin (`pharn-guard` 0.8.0) covers pharn-guard 0.15.x and its releases as p
 0.1.x (Report v1) to 0.13.x (Report v2). In Codex the skills install with the Skills CLI (`--agent codex`). One run of each in
 Codex CLI 0.170.0, made under the old `pharn-ci-*` names, verified `pharn-guard-explain`, `pharn-guard-cover`
 and `pharn-guard-policy`. `pharn-guard-install` is not verified: when it cannot read the repository's
-visibility, it writes the fork-safe two-workflow pattern. `pharn-guard-fix` is not verified: it changed
-`AGENTS.md` for a `none` hint in 3 of 6 runs, which the skill forbids. Codex's default sandbox has no network,
+visibility, it writes the fork-safe two-workflow pattern. `pharn-guard-fix`, with the text in this repository's
+`.agents/skills/`, is verified in Codex CLI 0.179.0: it left `AGENTS.md` alone for a `none` hint in 6 of 6 runs. The
+text before that, which the released plugin still has, changed it in 2 of 4
+([the runs](agent-skills-verification.md)). Codex's default sandbox has no network,
 so the skills' optional `gh` steps fail there and the skills read local git or ask you instead; the
 [verification record](https://github.com/pharn-dev/skills/blob/main/plugins/pharn-guard/VERIFICATION.md) has
-the runs. Tested combinations and limits are in the skills repo's
+the runs of the other skills. Tested combinations and limits are in the skills repo's
 [LIMITS.md](https://github.com/pharn-dev/skills/blob/main/LIMITS.md). The skills are instructions, not a
 sandbox: your agent client's permissions decide what an agent can do.

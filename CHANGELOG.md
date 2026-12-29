@@ -21,6 +21,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 - The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).
 - The example prompts for the agent skills name the tool pharn-guard, not pharn-gate (`docs/agent-skills.md`).
+- The `pharn-guard-fix` skill in `.agents/skills/` leaves an agent instruction file as it is for a `none` fix hint, unless the
+  person names that file or finding (CORE-854). In Codex it edited `AGENTS.md` in 2 of 4 runs before this, and in 0 of 6 after.
+  The runs are in `docs/agent-skills-verification.md`. Nothing the check does changes.
 - The fix hint and the message of TI09 name the coverage config: "coverage counts the same files" and "coverage counts fewer files".
   What TI09 finds does not change. `docs/LIMITS.md` now names two harmless `omit` changes that still block, a first coverage
   config that omits `*/migrations/*` and an `omit` for third-party code the same change copies in, and says why.
