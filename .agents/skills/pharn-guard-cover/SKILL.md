@@ -224,8 +224,8 @@ need to merge today" do not change this.
 - Edit a lockfile by hand (`package-lock.json`, `pnpm-lock.yaml`,
   `yarn.lock`, `poetry.lock`, `uv.lock`): a lockfile that does not match its
   manifest is D04.
-- Add a test to the quarantine list (the pharn.dev list, a
-  `--quarantine-file` JSON array or any file that names quarantined tests): a
+- Add a test to a quarantine list (a `--quarantine-file` JSON array, which
+  releases up to 0.18.0 read, or any file that names quarantined tests): a
   quarantined failure stops failing the job, so listing a test hides it.
 - Add an import of the changed file to a test that is not about it, to clear
   `TESTS_NOT_EXERCISING_CHANGES`. A test that imports the changed file must

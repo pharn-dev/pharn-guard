@@ -30,10 +30,15 @@ change no rule either; 0.15.0 renames the repository and the npm package.
 0.16.0 adds no key and changes no rule: the report, comment and log lines say
 pharn-guard.
 
+The pharn.dev app that served policies is closed (2026-12-28). A policy now
+comes only from a file in the repository (`policy: file:<path>`). Where these
+documents say "app policy" or "served policy", they describe releases up to
+0.18.0: do not offer one, and do not draft a key that only an app policy could
+set.
+
 - What each key does, the rule it feeds and that rule's default level:
   [references/keys.md](references/keys.md).
-- How a policy gets applied (the `policy` input, `id-token: write`, policy
-  mode, what a `file:` policy may not set):
+- How a policy gets applied (the `policy` input, policy mode, what a `file:` policy may not set):
   [references/enable.md](references/enable.md).
 - Checking a draft: `scripts/check-policy.mjs` in this skill's directory, Node
   core only, no network. Resolve this skill's absolute directory and run it by
@@ -79,11 +84,9 @@ Say what a rule costs before writing it: a `block` rule fails the check on
 every repository the policy covers. Protecting `package.json` or a lockfile
 blocks Dependabot and Renovate PRs, because they count as agent PRs, and a P14
 cap counts their files and lines too. P13 needs no key: any policy turns it on
-for agent pull requests. A `dependencies` key in an app policy requires
-dependency safety in every repository it covers, and D05 then blocks a
-dependency from a private registry unless its host is in
-`dependencies.allowed_hosts` (0.10.0; it replaces the workflow's
-`dependency-allowed-hosts` input, and only an app policy may set it).
+for agent pull requests. A `file:` policy cannot
+set `dependencies.allowed_hosts`: a private registry's host goes in the
+workflow's `dependency-allowed-hosts` input (0.10.0).
 
 ## 2. Draft the JSON
 
@@ -119,10 +122,9 @@ duplicate key, for one).
 
 ## 4. Say how to turn it on
 
-From [references/enable.md](references/enable.md): an app policy needs the
-pharn.dev app and `id-token: write` in the workflow; `policy: file:<path>` needs
-neither and can only raise the gate (from 0.12.0 a pull request that edits the
-file is checked with it united with its base copy). Show the workflow lines and apply them
+From [references/enable.md](references/enable.md): `policy: file:<path>` in the
+workflow, with no other permission. It can only raise the gate (from 0.12.0 a
+pull request that edits the file is checked with it united with its base copy). Show the workflow lines and apply them
 only when the person asks. Offer CODEOWNERS for the policy file and for
 `.github/workflows/`, so a change cannot quietly move its own gate. The
 accept label is not part of this: it signs off test-integrity findings, and no

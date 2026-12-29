@@ -79,8 +79,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  # The org policy and the upload to pharn.dev are opt-in: each needs the id-token
-  # permission (write) on this job. See pharn-guard's docs/policy.md and docs/upload.md.
+  # No id-token permission: Pharn Guard does not need it.
 
 # One run per PR at a time, so pushes do not race on the sticky comment. On push and
 # merge_group each commit gets its own group and cancel-in-progress is false, so a
@@ -120,17 +119,14 @@ jobs:
   checkout falls back to the API and can end in `DIFF_UNAVAILABLE`, and from
   0.13.0 a pull request that edits `.pharn/ci.yml` on it fails with
   `CONFIG_BASE_UNREADABLE` in every mode.
-- The comment under `permissions:` says how the org policy and the upload are
-  turned on; the template grants no `id-token: write` (see
+- The template grants no `id-token: write`: nothing in Pharn Guard needs it (see
   [Org policy](#org-policy-only-when-asked)).
 - Replace `main` in `push.branches` with the repository's default branch, read
   as the skill's step 1 says (never the checked-out branch); when it cannot be
   read, keep `main` and say so in your answer.
 - The `push` run matches pharn-guard 0.16.0's own quick start and `docs/action.md`
   ("Runs on the default branch"): it diffs the pushed commits against the
-  previous head (`before`), posts no PR comment, reads no accept label, and
-  (with opt-in `id-token: write`) uploads the run with `event: push` and
-  `prNumber: null` so pharn.dev records what landed. An initial push or a force
+  previous head (`before`), posts no PR comment and reads no accept label. An initial push or a force
   push with no reachable previous commit reports `DIFF_UNAVAILABLE`, which
   fails the run under a threshold (every template sets one): say so.
 - `concurrency.group` falls back to `github.sha` (not `github.ref`) and
@@ -442,8 +438,7 @@ coverage is never affected. For it to work:
 ## JUnit results (only when asked or already there)
 
 `junit-paths` (0.8.0) reads the JUnit XML the test step writes, fills the
-report's `flaky` object and a **🧫 Flaky** comment section and applies the
-org's quarantine list from pharn.dev. Test results never change the verdict.
+report's `flaky` object and a **🧫 Flaky** comment section. Test results never change the verdict.
 Write it only when the person asks, or when the repository already produces
 JUnit XML: a JUnit reporter in the test script or runner config (`jest-junit`,
 vitest's `junit` reporter, `pytest --junitxml`, ...) or a `junit.xml` the CI
@@ -470,10 +465,6 @@ input out.
 - The `if: ${{ !cancelled() }}` line is the README's example for reporting
   after a failed test step. Add it only with the person's yes: it changes
   when the step runs.
-- With an upload (`id-token: write`, see Org policy below) a normalised copy
-  of the results goes to pharn.dev, with test names, status, time and failure
-  messages redacted and cut, never `system-out` or `system-err`. Say so before
-  writing `junit-paths` into a workflow that has `id-token: write`.
 
 ## Dependency safety (the `dependencies` input)
 
@@ -556,9 +547,7 @@ no workflow written yet:
 1. `dependency-allowed-hosts` with the host you found (the first option). The
    person confirms the host name or names the right one: write only a host
    they confirmed, and say that its URLs must be `https` with no credentials or
-   port. An org on pharn.dev can put the same host in its app policy instead
-   (`dependencies.allowed_hosts`; drafting it is the `pharn-guard-policy` skill's
-   job).
+   port.
 2. `dependencies: auto` as it is (write no line). D05 then blocks every PR
    that adds or changes a dependency a lockfile records from the private
    host; D04 keeps running.
@@ -677,7 +666,7 @@ Name only the rows the pin crosses (a `# v0.5.0` pin crosses all ten, a
 the 0.14.0 to 0.16.0 rows, a `# v0.14.0` pin the 0.14.1, 0.15.0 and 0.16.0
 rows, a `# v0.14.1` pin the 0.15.0 and 0.16.0 rows, a `# v0.15.0` pin only the
 0.16.0 row). A pin older than 0.5.0 crosses all ten as well; for what 0.2.0 to 0.4.0
-added (test integrity, the secret scan, the opt-in org policy and upload), see
+added (test integrity, the secret scan, the opt-in org policy), see
 the Test integrity and Org policy sections.
 
 Also, from the 0.5.0 summary: the input `fail-on-threshold` is renamed
@@ -687,19 +676,13 @@ and rename it only when they say yes; a new file never carries the old name.
 
 ## `pharn-guard test` (optional, never written by default)
 
-For a team that wants a failure caused only by quarantined flaky tests not to
-fail the job, the CLI can wrap the test command:
+The CLI can wrap the test command: `pharn-guard test -- npx vitest run` runs it
+without a shell and makes no network call. `--dry-run` prints what would run.
 
-```bash
-pharn-guard test --junit 'reports/*.xml' --quarantine-file quarantine.json -- npx vitest run
-```
-
-It runs the command without a shell, reads the JUnit files and exits `0` when
-the command failed, the results show at least one failed test, every failed
-test is on the `--quarantine-file` list (a JSON array of test ids,
-`<classname>::<name>`) and every matched file was read whole; otherwise it
-exits with the command's own code. `--dry-run` prints what would run. It makes
-no network call.
+Up to 0.18.0, `--quarantine-file` made it exit `0` when every failed test was on
+a list. Later releases have no such flag: they exit `2` on it, and otherwise
+always exit with the command's own code. Do not write the flag into a workflow,
+and offer to remove it from one that has it.
 
 - From 0.15.0 the CLI is on npm as `pharn-guard` (`npm install -D
   pharn-guard@0.16.0`), and the package also installs `pharn-gate` and
@@ -709,11 +692,8 @@ no network call.
   0.12.x and earlier are built from source (`pnpm install && pnpm build`).
   `npx pharn-guard` (or `npx pharn-gate`, `npx pharn-ci`) downloads and runs
   it, so never run it, and install or build nothing, without asking.
-- A quarantine file the pull request can edit lets the pull request quarantine
-  its own failures; keep it where the pull request cannot change it.
-- This skill does not write the wrapper, the quarantine file or a changed
-  test command unless the person asks for it. It changes what makes the job
-  fail, so say so, and note that replacing `npm test` shows up as
+- This skill does not write the wrapper or a changed test command
+  unless the person asks for it. Note that replacing `npm test` shows up as
   `TEST_INTEGRITY_TI11` on the setup PR.
 
 ## Dependabot
@@ -738,40 +718,18 @@ no `id-token: write`, and a repository without a policy runs exactly as before.
 The policy document itself, its keys and its rules are the
 `pharn-guard-policy` skill's business.
 
-The `policy` input of the Pharn Guard step takes four values:
+Write one of two values of the `policy` input:
 
-- `auto` (the default): fetch the org policy from the pharn.dev app, only when
-  the job grants `id-token: write`. A repository with no app policy, or a job
-  with no OIDC token, is silent and runs with the workflow inputs and
-  `.pharn/ci.yml`.
-- `never`: use no policy.
-- `required`: fail the check with `POLICY_UNAVAILABLE` when no policy can be
-  fetched.
-- `file:<path>`: read a policy document from the workspace (see below).
+- `file:<path>`: read a policy document from the repository. The path is a
+  repository-relative JSON file, and nothing is fetched. The pull request
+  carries that file, so it can only raise the gate, never lower it.
+- `never`: use no policy. The default does the same in a job without
+  `id-token: write`, so leave the line out.
 
-An app policy needs `permissions: id-token: write` on the job, and the step
-needs no other input:
-
-```yaml
-permissions:
-  contents: read
-  pull-requests: write
-  id-token: write # an app policy; also see upload below
-```
-
-`id-token: write` also lets `upload: auto` (the default) upload the redacted
-run (`report.json` and `meta.json`) to pharn.dev when the org installed the
-Pharn GitHub App. Only the OIDC token and those two files leave the job, and a
-failed upload never fails the check. From 0.13.0 the uploaded report also
-holds the paths of the changed files and the positions of their added lines,
-as numbers (`changes`), never their text. Say so before adding `id-token: write`,
-and write `upload: never` in the step when the person does not want the run
-uploaded. A fork pull request never gets the token, so it runs without an app
-policy and without an upload.
-
-`policy: file:<path>` is for a team with no pharn.dev account (or no app
-policy yet): the path is a repository-relative JSON file, nothing is fetched,
-and `id-token: write` is not needed for it. The pull request carries that file,
-so it can only raise the gate, never lower it. For an app policy leave the
-`policy` input out or write `auto`, and keep `required` for a person who wants
-a missing policy to fail the check.
+Do not write `auto` or `required`. They fetched a policy from the pharn.dev app,
+which is closed. After 0.18.0 `auto` means `never`, with a notice, and
+`required` fails the step; the inputs `upload` and `app-url` are gone. Never add
+`id-token: write` for Pharn Guard: with it, releases up to 0.18.0 send the
+job's OIDC token, and by default the redacted report, to pharn.dev. For an
+existing workflow that has it, offer to remove the permission (unless another
+step of the job needs it) or to set `policy: never` and `upload: never`.

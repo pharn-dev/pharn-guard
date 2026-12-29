@@ -33,8 +33,11 @@ at the dependencies a pull request adds or changes, on by default (the
 and since 0.10.0 it takes a private registry's host as an allow-list (the
 `dependency-allowed-hosts` input).
 The default templates stay small: no `policy` input and no `id-token: write`,
-as in pharn-guard 0.16.0's own quick start, so a first run makes no call to
-pharn.dev. The org policy and the upload to pharn.dev are opt-in (step 6).
+as in pharn-guard 0.16.0's own quick start, so a run makes no call to
+pharn.dev. The hosted app there is closed (2026-12-28). Never add
+`id-token: write` for Pharn Guard: releases up to 0.18.0 then send the token to
+pharn.dev, and later ones do not use it. When an existing Pharn Guard job grants
+it, say so and offer to remove it, unless another step of the job needs it.
 
 - Workflow and config templates, with every pin, the `dependencies` input, the
   private-registry question, what an upgrade changes and `pharn-guard test`:
@@ -102,7 +105,7 @@ something, and point it out to the person.
       check and Report v2, whose `schemaVersion` is the number 2, so a tool
       that validates `report.json` against the v1 schema must switch on it; on
       a `# v0.2.0` or `# v0.3.0` pin, the later test-integrity signals, the
-      secret scan of agent configs, and the opt-in org policy and upload. If
+      secret scan of agent configs, and the opt-in org policy. If
       the person asked to **add or set up** Pharn Guard, pharn-gate or pharn-ci (not
       knowing it was already there), change no file and offer to update the
       pin. If they asked to **update or upgrade** it, edit **only** the
@@ -335,16 +338,10 @@ From [references/workflows.md](references/workflows.md):
     report only.
   The token permission it needs (`pull-requests: read` or `issues: read`) is
   already in the templates.
-- `pharn-guard test -- <command>`, only as an option, for a team that wants a
-  test failure caused only by quarantined flaky tests not to fail the job. It
-  needs the CLI (on npm as `pharn-guard` from 0.15.0, installed with
-  `npm install -D pharn-guard@0.16.0`, which also gives `pharn-gate` and
-  `pharn-ci` commands until 1.0; `pharn-gate` 0.14.0 and `pharn-ci` 0.13.0
-  are the last releases under those npm names, both deprecated, 0.14.1 is not
-  on npm, and 0.12.x and earlier are built from source) and a quarantine file
-  the pull request cannot edit, and it changes what fails the job; the reference's
+- `pharn-guard test -- <command>`: do not offer it as a way past flaky tests.
+  Its `--quarantine-file` flag is gone after 0.18.0; the reference's
   [`pharn-guard test`](references/workflows.md#pharn-guard-test-optional-never-written-by-default)
-  section has what to tell them. Write nothing for it unless they ask.
+  section says what to tell a person who asks.
 - Running the check locally before a push: `npx pharn-guard@0.16.0 check`
   (it downloads the CLI from npm), or `npm install -D pharn-guard@0.16.0`
   once and then `npx pharn-guard check`. Name the commands and let the person
@@ -356,15 +353,11 @@ From [references/workflows.md](references/workflows.md):
 - An org policy, only when the person asks for one (the reference's
   [Org policy](references/workflows.md#org-policy-only-when-asked) section).
   Tell them:
-  - the `policy` input is `auto` by default, so nothing changes without an
-    app policy; `file:<path>` is for a team with no pharn.dev account;
-  - an app policy needs `id-token: write`, which also lets `upload: auto`
-    upload the redacted run when the org installed the Pharn GitHub App;
-    from 0.13.0 the uploaded report also holds the paths of the changed
-    files and the positions of their added lines, as numbers, never their
-    text. The permission is the opt-in step: the templates leave it out;
+  - `policy: file:<path>` names a JSON file in the repository, and is the only
+    way to apply one: the pharn.dev app that served policies is closed;
+  - it needs no `id-token: write`, and it can only raise the gate;
   - drafting the policy document is the `pharn-guard-policy` skill's job.
-  Add `policy:` or `id-token: write` to a workflow only after they say yes.
+  Add `policy:` to a workflow only after they say yes.
 
 ## 7. Report
 
