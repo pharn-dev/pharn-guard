@@ -1,5 +1,5 @@
 /**
- * The inputs and `policy` values of the closed pharn.dev app, up to 0.19.0. A workflow that still sets one keeps running:
+ * The inputs and `policy` values of the closed pharn.dev app, up to 0.18.0. A workflow that still sets one keeps running:
  * the runner passes an input that `action.yml` no longer declares through, so it is looked at once, for a notice. No text
  * here repeats a value. This is the only source file that names pharn.dev, and nothing here is a URL.
  */

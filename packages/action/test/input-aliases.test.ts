@@ -58,7 +58,7 @@ const SHIPPED_INPUTS = [
   "spec",
 ];
 const SHIPPED_OUTPUTS = ["report-path", "verdict", "diff-coverage"];
-/** Shipped up to 0.19.0 and removed: a workflow that still sets one gets a notice (src/removed-inputs.ts). */
+/** Shipped up to 0.18.0 and removed: a workflow that still sets one gets a notice (src/removed-inputs.ts). */
 const REMOVED = { inputs: ["app-url", "upload", "upload-codeowners"], outputs: ["run-url"] };
 
 function deps(inputs: Record<string, string>) {

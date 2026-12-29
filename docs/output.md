@@ -74,11 +74,11 @@ one tool and does not refuse a name it knew before.
 | `AGENT_CONFIG_SECRET_S10`       | A secret-like value sits under a secret-named key in an agent config file (`warn`) |
 | `AGENT_CONFIG_SECRET_S11`       | A literal value sits under a secret-named key in a file that loads its other secrets from the environment (`info`) |
 | `AGENT_CONFIG_SECRET_UNSCANNED` | Agent config files were not scanned for secrets: the sources were unavailable (`warn`), or a file was dropped as too large, over a cap or at an unsafe path (`error`), or as binary or missing (`warn`). The text names the files with a reason code each |
-| `POLICY_UNAVAILABLE`            | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported an [org policy](policy.md) that could not be fetched from the app (`warn`; `error` with `policy: required`) |
+| `POLICY_UNAVAILABLE`            | Not emitted since the pharn.dev app closed (the release after v0.18.0); the code stays valid, so an older report that holds it still validates. It reported an [org policy](policy.md) that could not be fetched from the app (`warn`; `error` with `policy: required`) |
 | `POLICY_OVERRIDE_IGNORED`       | Settings of the policy file that were not applied: a key a policy file may not set, or a value looser than what the inputs, the config or the default already give; the stricter value applies (`warn`). It includes a setting the pull request's copy has looser than the copy at the base commit (a lower value, a deleted key or object, a list that lost an entry), which the stricter base value overrides. The text names each setting (up to 20, then a count), with both numbers for a coverage threshold and never a pattern, root or label |
-| `POLICY_KEYS_UNKNOWN`           | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported keys of the app's policy that the pinned version did not know (`warn`). An unknown key in a policy file fails the run |
-| `UPLOAD_TOO_LARGE`              | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported a run that was not uploaded because its report was over the upload limit (`warn`) |
-| `UPLOAD_CHANGES_OMITTED`        | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported a run that was uploaded without its [changed-files list](#changed-files) (`info`) |
+| `POLICY_KEYS_UNKNOWN`           | Not emitted since the pharn.dev app closed (the release after v0.18.0); the code stays valid, so an older report that holds it still validates. It reported keys of the app's policy that the pinned version did not know (`warn`). An unknown key in a policy file fails the run |
+| `UPLOAD_TOO_LARGE`              | Not emitted since the pharn.dev app closed (the release after v0.18.0); the code stays valid, so an older report that holds it still validates. It reported a run that was not uploaded because its report was over the upload limit (`warn`) |
+| `UPLOAD_CHANGES_OMITTED`        | Not emitted since the pharn.dev app closed (the release after v0.18.0); the code stays valid, so an older report that holds it still validates. It reported a run that was uploaded without its [changed-files list](#changed-files) (`info`) |
 | `POLICY_P08` | Tracked files match a forbidden file pattern of the [org policy](policy.md) (`error`, or the level the policy sets for P08). The text names up to 20 paths and the count |
 | `POLICY_P09` | The change edits a file the org policy guards: the policy file, the config while it sets a value looser than the policy, a workflow while a workflow input is looser than the policy, or an agent settings or MCP file (`error` when the file fails P02 to P06 or could not be checked, `warn` when it only warns or when the files were not read; an edited file that complies or supplies a required deny rule or hook is no finding). The text names up to 20 paths; each reason is in `policy.violations` |
 | `POLICY_P11` | An agent pull request changes a path that the org policy's `agents.protected_paths` lists, or could not be checked because the diff, or the policy file at the base commit, could not be read (`error`; `warn` when the policy sets the mode or the rule to `warn`). The text names up to 20 paths and the evidence as fixed words, never a pattern, label or login. A CLI run with `--agent-pr` names the evidence as a declaration by the caller |
@@ -108,7 +108,7 @@ one tool and does not refuse a name it knew before.
 | `DEPENDENCY_D05` | An added or changed dependency (a `package.json` override included) or lockfile entry comes from a git repository, a URL outside the allowed registries or a local file, or a requirements file or `pyproject.toml` adds a package index outside them, or a requirements file includes a list from a URL outside them or from outside the repository, or a requirement holds an environment variable or a build backend's field that can decide what is installed, or a committed path is named like a URL (`error`) |
 | `DEPENDENCY_LOOKUP_UNAVAILABLE` | Registry lookups did not complete for some added packages (no usable answer, or over the limit of 50 lookups per run), so D01 to D03 were not checked for them (`warn`) |
 | `DEPENDENCY_CHECK_INCOMPLETE` | A manifest or lockfile the change touches could not be read or parsed, so dependency safety did not check it; the files are in `dependencies.unread` (`error` when the pull request can be the cause: a file that is not valid, over a cap, binary, missing at its revision or at an unsafe path; `warn` only when git could not read that side at all). A `.yarnrc.yml` is named when it gives yarn's lockfile a name the check does not read, or holds a catalog it cannot read, and a manifest, lockfile or `pnpm-workspace.yaml` that is a symbolic link when the change makes it one or edits what it leads to. The text names each file, its reason and the cap it went past |
-| `FLAKY_QUARANTINED_FAILURES` | Not emitted since the pharn.dev app closed (the release after v0.19.0); the code stays valid, so an older report that holds it still validates. It reported how many failed tests were on a quarantine list (`info`) |
+| `FLAKY_QUARANTINED_FAILURES` | Not emitted since the pharn.dev app closed (the release after v0.18.0); the code stays valid, so an older report that holds it still validates. It reported how many failed tests were on a quarantine list (`info`) |
 | `JUNIT_INVALID` | A JUnit XML file was refused whole: a DOCTYPE or other `<!` declaration (`doctype`), broken nesting (`malformed`), no `testsuites` or `testsuite` root (`not-junit`) or nesting deeper than 256 (`too-deep`) (`warn`). The text names up to 10 paths with the reason |
 | `JUNIT_NOT_FOUND` | JUnit paths were set and no file matched them (`warn`) |
 | `JUNIT_TOO_LARGE` | The JUnit results went over the limits of one run (50 files, 25 MiB, 20,000 test cases) or the file search stopped at its limit; what is over is left out (`warn`) |
@@ -147,7 +147,7 @@ The text names every file and says how many findings the cap of 20 per file left
 The optional `flaky` object (since 0.8.0) holds `testCount`, `failed`, `unquarantinedFailures` (every failure) and
 `unquarantined` (up to 200 ids of failed tests, absent when there are none); it is present when at least one JUnit file was
 parsed. `uploaded` (`false`), `quarantined` (empty) and `quarantinedFailures` (`0`) are left from the upload and the quarantine
-list that releases up to 0.19.0 had.
+list that releases up to 0.18.0 had.
 
 ### Setup messages per source
 
@@ -330,7 +330,7 @@ job summary or an output. A claim is not proof: on its own it changes no verdict
 [`docs/LIMITS.md`](LIMITS.md) §9 and [`docs/THREAT-MODEL.md`](THREAT-MODEL.md), A5). The one exception is policy rule
 [P15](policy.md#p15-a-fix-must-change-a-test-that-exercises-it), off unless a policy turns it on: it judges only a pull
 request that names an incident, so a claim can make the check stricter, never looser, and `POLICY_P15` never names the
-id. `meta.upload` is always `skipped`: releases up to 0.19.0 could upload the run.
+id. `meta.upload` is always `skipped`: releases up to 0.18.0 could upload the run.
 
 ## Swap check
 
@@ -465,12 +465,12 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, `spec
 ```
 
 - `source`: `description` (the block in the pull request description), `file` (the CLI's file) or `none`. `app` was the
-  contract of the pharn.dev app in releases up to 0.19.0.
+  contract of the pharn.dev app in releases up to 0.18.0.
 - `taskId`: the task's id. With `none`, the id of a task that led to no contract, or `null`.
 - `reason`, only with `none`: `no-pull-request` (the run is not for a pull request, so nothing was read), `no-block`,
   `description-unreadable`, `unusable` or `reference-only` (only an id). The last three come
   with a `TASK_CONTRACT_*` warning.
-- `app`: always `not-asked`, for a usable block of a description. Releases up to 0.19.0 could ask the pharn.dev app about the
+- `app`: always `not-asked`, for a usable block of a description. Releases up to 0.18.0 could ask the pharn.dev app about the
   id and wrote `found`, `unknown` or `no-answer` too. Absent when no usable block was read, and for the CLI.
 - `counts`, only with a contract in use. `tests` counts the distinct test ids the criteria name.
 - `testResults`, only with a contract in use, is the outcome of [SC02](checks/spec.md#sc02-the-tests-of-the-criteria).
@@ -492,7 +492,7 @@ With the Action's `spec: on`, an org policy that sets `spec.signals.SC02`, `spec
   (`missing`, `failed` or `skipped`); `SC03` has `path` and `rule` (`outside-allowed` or `protected`). SC02's come first,
   and with many of both each keeps at least 100. `signalsOmitted` counts what the cap left out.
 - `fixTask` and the `quarantined` result of `SC02` are not written any more: they belonged to the fix task and the quarantine
-  list that releases up to 0.19.0 took from the pharn.dev app.
+  list that releases up to 0.18.0 took from the pharn.dev app.
 
 It holds no text and no glob of the contract. Without the input, the flag or a policy that asks for it, it is absent, and the report is byte for
 byte the report it was before.

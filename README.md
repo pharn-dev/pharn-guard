@@ -200,9 +200,9 @@ The report stays in the job: its paths and line numbers go into the job summary,
 `report.json`. What a changed line's number can and cannot be tied to is in
 [Changed lines](docs/LIMITS.md#changed-lines).
 
-Releases up to 0.19.0 also called an app at pharn.dev, which is closed, when the job granted `id-token: write`. On one of
+Releases up to 0.18.0 also called an app at pharn.dev, which is closed, when the job granted `id-token: write`. On one of
 those releases remove that permission, or set `policy: never` and `upload: never`
-([Security](SECURITY.md#releases-up-to-0190)). What Pharn Guard reads, sends and stores is listed in
+([Security](SECURITY.md#releases-up-to-0180)). What Pharn Guard reads, sends and stores is listed in
 [Data handling](SECURITY.md#data-handling); the [Safety model](docs/safety.md) and
 [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) map each claim to the test that enforces it. What Pharn Guard does not
 measure is in [What it proves, and what it does not](docs/what-it-proves.md) and [`docs/LIMITS.md`](docs/LIMITS.md).

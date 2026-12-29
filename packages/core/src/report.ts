@@ -67,13 +67,13 @@ export interface Report {
 
 /** The `spec` object of the report. */
 export interface ReportSpec {
-  /** Where the contract in use came from; `none` when there is none, and `reason` then says why. `app`: up to 0.19.0. */
+  /** Where the contract in use came from; `none` when there is none, and `reason` then says why. `app`: up to 0.18.0. */
   source: "app" | "description" | "file" | "none";
   /** The task's id. With `none`, the id of a block that holds no contract, else null. */
   taskId: string | null;
   reason?: "no-pull-request" | "no-block" | "description-unreadable" | "unusable" | "reference-only";
   /**
-   * `not-asked`, or absent when no usable block was read and for the CLI's file. Up to 0.19.0 it said what the hosted app
+   * `not-asked`, or absent when no usable block was read and for the CLI's file. Up to 0.18.0 it said what the hosted app
    * answered about the id a block names.
    */
   app?: "found" | "unknown" | "not-asked" | "no-answer";
@@ -89,11 +89,11 @@ export interface ReportSpec {
   signals: ReportSpecSignal[];
   /** How many findings the 200-entry cap left out of `signals`; absent when none were. */
   signalsOmitted?: number;
-  /** The fix task of an unattended fix. No longer written: only releases up to 0.19.0 did, under a hosted policy. */
+  /** The fix task of an unattended fix. No longer written: only releases up to 0.18.0 did, under a hosted policy. */
   fixTask?: ReportSpecFixTask;
 }
 
-/** The incident's fix task and SC03's findings against its `allowed_paths`, up to 0.19.0. */
+/** The incident's fix task and SC03's findings against its `allowed_paths`, up to 0.18.0. */
 export interface ReportSpecFixTask {
   /** The task the pull request's commits name; null when they name none, or several. */
   taskId: string | null;
@@ -172,7 +172,7 @@ export interface ReportSpecTestSignal {
   severity: "block" | "warn" | "info";
   criterion: string;
   test: string;
-  /** `quarantined` (the test was on the org's quarantine list) is no longer written: only releases up to 0.19.0 did. */
+  /** `quarantined` (the test was on the org's quarantine list) is no longer written: only releases up to 0.18.0 did. */
   result: "missing" | "quarantined" | "failed" | "skipped";
   /** How to fix it; set by `buildReport`. */
   fix?: FixHint;
@@ -235,7 +235,7 @@ export interface ReportInjection {
 /**
  * The `flaky` object of the report: the run's JUnit results. `unquarantined` holds the distinct ids of the failed tests,
  * sorted in code-unit order, at most 200; it is absent when none failed. There is no quarantine list and no upload since
- * the release after 0.19.0, so `quarantined` is always empty, `quarantinedFailures` 0 and `uploaded` false.
+ * the release after 0.18.0, so `quarantined` is always empty, `quarantinedFailures` 0 and `uploaded` false.
  */
 export interface ReportFlaky {
   uploaded: boolean;
@@ -262,7 +262,7 @@ export interface ReportPolicyViolation {
 export interface ReportPolicy {
   /**
    * `input`: a policy file. `config` is reserved by the schema and never produced. `app` and `none`, with `version` and
-   * `fetchedAt`, are of the hosted policy, which only releases up to 0.19.0 fetched.
+   * `fetchedAt`, are of the hosted policy, which only releases up to 0.18.0 fetched.
    */
   source: "app" | "input" | "config" | "none";
   version: number | null;

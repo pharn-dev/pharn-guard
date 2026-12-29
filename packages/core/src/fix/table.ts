@@ -309,7 +309,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   POLICY_UNAVAILABLE: {
     kind: "none",
-    hint: "Update Pharn Guard: only releases up to 0.19.0 fetched an org policy. Name a policy file of the repository in the `policy` input instead.",
+    hint: "Update Pharn Guard: only releases up to 0.18.0 fetched an org policy. Name a policy file of the repository in the `policy` input instead.",
   },
   POLICY_OVERRIDE_IGNORED: {
     kind: "none",
@@ -379,7 +379,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   FLAKY_QUARANTINED_FAILURES: {
     kind: "none",
-    hint: "Update Pharn Guard: only releases up to 0.19.0 had a quarantine list.",
+    hint: "Update Pharn Guard: only releases up to 0.18.0 had a quarantine list.",
   },
   SWAP_CHECK_RESULT: {
     kind: "none",

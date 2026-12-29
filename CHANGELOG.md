@@ -43,10 +43,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Removed
 
-- **Everything that called the pharn.dev app, which is closed (CORE-1927).** Releases up to 0.19.0 sent the job's OIDC token to that
+- **Everything that called the pharn.dev app, which is closed (CORE-1927).** Releases up to 0.18.0 sent the job's OIDC token to that
   domain, and uploaded the redacted report there, whenever the job granted `id-token: write`. Now nothing is sent and no OIDC token
-  is asked for. Remove `id-token: write` from the job if no other step uses it. On 0.19.0 and older set `policy: never` and
-  `upload: never` ([Security](./SECURITY.md#releases-up-to-0190)). This is the one exception to the rule that no input, output or
+  is asked for. Remove `id-token: write` from the job if no other step uses it. On 0.18.0 and older set `policy: never` and
+  `upload: never` ([Security](./SECURITY.md#releases-up-to-0180)). This is the one exception to the rule that no input, output or
   flag is removed before 1.0 ([Releasing](./docs/RELEASING.md#inputs-outputs-and-message-codes)).
   - The inputs `upload`, `upload-codeowners` and `app-url`. A workflow that still sets one runs and gets one notice; remove them. To
     keep a report, store the file at `report-path` with `actions/upload-artifact`.

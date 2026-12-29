@@ -42,7 +42,7 @@ that worked on the previous release. Before 1.0 the rules are:
   one disappears from `action.yml`; message codes are held by `schema/report.v1.json`,
   `schema/report.v2.json`, the append-only `fixtures/release/codes.txt` and the golden tests.
 - **One exception, by the owner's decision of 2026-12-28 (CORE-1927).** The pharn.dev app is closed, so what only called it
-  was removed after v0.19.0, not switched off: the inputs `upload`, `upload-codeowners` and `app-url`, the output `run-url`, the
+  was removed after v0.18.0, not switched off: the inputs `upload`, `upload-codeowners` and `app-url`, the output `run-url`, the
   `policy` values `auto` (still read as `never`, with a notice) and `required` (fails the step), the CLI flag
   `--quarantine-file`, and the schemas `upload-meta.v1.json` and `fix-task.v1.json`. A workflow that sets a removed input still
   runs and gets a notice ([Removed inputs](action.md#removed-inputs-and-values)). No message code was removed.

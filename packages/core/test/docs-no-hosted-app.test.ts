@@ -51,7 +51,7 @@ describe("the documents after the hosted app", () => {
     // The badge that links to the site and the contact address name the domain, not the app.
     const named = (passage: string) =>
       /pharn\.dev/.test(passage.replaceAll(/\]\(https:\/\/pharn\.dev\)|@pharn\.dev/g, ""));
-    expect(found((passage) => named(passage) && !/closed|0\.19\.0/.test(passage))).toEqual([]);
+    expect(found((passage) => named(passage) && !/closed|0\.18\.0/.test(passage))).toEqual([]);
   });
 
   it("no link leads to a document that went with it", () => {

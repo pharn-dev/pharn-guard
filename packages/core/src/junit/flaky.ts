@@ -34,7 +34,7 @@ function namedPaths(paths: readonly string[]): string {
 
 /**
  * The report's `flaky` object and the JUnit messages of a run. `flaky` is present when at least one file was parsed. Its
- * fields of the quarantine list and the upload, which releases up to 0.19.0 had, keep their empty values, because
+ * fields of the quarantine list and the upload, which releases up to 0.18.0 had, keep their empty values, because
  * Report v2 requires them. The messages: JUNIT_NOT_FOUND (warn) when no file matched, JUNIT_INVALID (warn) naming the
  * refused files with a reason word each, and JUNIT_TOO_LARGE (warn) when a cap or the walk limit left something out. They
  * hold counts, fixed words and paths, never a test name or file text, and none of them is an error: Pharn Guard never

@@ -31,7 +31,7 @@ hex digits of the 32-bit FNV-1a hash of the whole id. A task contract names a te
 
 **What the report holds.** The section gives the number of tests and of failures, and lists the failed tests in a collapsed
 block, at most 20 ids and then a count of the rest. The report's `flaky` object holds the counts and up to 200 ids of failed
-tests (`flaky.unquarantined`). Its other fields belong to the quarantine list and the upload that releases up to 0.19.0 had:
+tests (`flaky.unquarantined`). Its other fields belong to the quarantine list and the upload that releases up to 0.18.0 had:
 `quarantined` is always empty, `quarantinedFailures` is `0`, `uploaded` is `false`, and every failure counts in
 `unquarantinedFailures`. The policy key `flaky.quarantine` is still valid and changes nothing.
 

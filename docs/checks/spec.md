@@ -47,7 +47,7 @@ workflow's `types`.
 
 Pharn Guard never looks for a contract in the repository. A committed file that holds one is not read.
 
-**A block with only a task id gives no contract.** Releases up to 0.19.0 could ask the pharn.dev app for the contract of that
+**A block with only a task id gives no contract.** Releases up to 0.18.0 could ask the pharn.dev app for the contract of that
 task. The app is closed and nobody is asked, so such a block is one `TASK_CONTRACT_UNAVAILABLE` warning. Put the whole contract
 in the description.
 

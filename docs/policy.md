@@ -48,7 +48,7 @@ jobs:
 A pull request can also edit the workflow that names the file, so protect `.github/workflows/` and the policy file with
 CODEOWNERS and required reviews.
 
-Releases up to 0.19.0 could also fetch a policy from the pharn.dev app, with `policy: auto` or `required`. The app is closed:
+Releases up to 0.18.0 could also fetch a policy from the pharn.dev app, with `policy: auto` or `required`. The app is closed:
 `auto` now means `never` and gives a notice, and `required` fails the step
 ([Removed inputs](action.md#removed-inputs-and-values)).
 

@@ -90,9 +90,9 @@ The security design, with each mitigation tied to the test that enforces it, is 
 [`docs/THREAT-MODEL.md`](./docs/THREAT-MODEL.md); what Pharn Guard does not guarantee is in
 [`docs/LIMITS.md`](./docs/LIMITS.md).
 
-## Releases up to 0.19.0
+## Releases up to 0.18.0
 
-Releases up to 0.19.0 called an app at `pharn.dev` when the job granted `id-token: write`, by default: they sent the job's
+Releases up to 0.18.0 called an app at `pharn.dev` when the job granted `id-token: write`, by default: they sent the job's
 OIDC token and the repository name to fetch an org policy, and uploaded the redacted report. That app is closed, and
 whoever holds the domain gets those requests. On one of those releases do one of these:
 
@@ -198,7 +198,7 @@ unless you ask to remain anonymous.
 1. **Pin the Action to a commit SHA**, not only to a tag (release tags are not signed), and keep
    `permissions:` minimal (`contents: read`, plus `pull-requests: write` only if you want the PR
    comment). Pharn Guard needs no `id-token: write`; remove it if no other step uses it
-   ([Releases up to 0.19.0](#releases-up-to-0190)). A same-repository pull request can edit the workflow, so protect
+   ([Releases up to 0.18.0](#releases-up-to-0180)). A same-repository pull request can edit the workflow, so protect
    `.github/workflows/` with CODEOWNERS and required reviews (docs/THREAT-MODEL.md, residual 24).
 2. **Do not run it on `pull_request_target`.** That event runs in the base repository's context with a
    write token. Its default checkout is the base branch, so the PR cannot be measured, and checking

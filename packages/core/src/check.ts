@@ -945,7 +945,7 @@ export function check(input: CheckInput): Report {
     ]),
   ];
   // The report's `policy` object: for a policy file, not for a bare `none`. Its source is spelled `input`, and its
-  // `version` was the hosted app's, up to 0.19.0.
+  // `version` was the hosted app's, up to 0.18.0.
   const reportPolicy: ReportPolicy | undefined =
     input.policy?.source !== "file" || policyEvaluation === null
       ? undefined

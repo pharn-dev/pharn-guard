@@ -70,7 +70,7 @@ export type TaskContractInput = TaskContractSource & {
   approval?: ContractApproval;
 };
 
-/** `app` is the report's `spec.app`: releases up to 0.19.0 asked a hosted app about the id, and now nobody is asked. */
+/** `app` is the report's `spec.app`: releases up to 0.18.0 asked a hosted app about the id, and now nobody is asked. */
 type TaskContractSource =
   | { source: "description"; contract: TaskContract; app: "not-asked" }
   | { source: "file"; contract: TaskContract }
