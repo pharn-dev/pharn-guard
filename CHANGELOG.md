@@ -19,6 +19,9 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Changed
 
+- The README is short: what the check does, a recording of it, the workflow to copy and three facts. Its detail moved to the docs:
+  what the inputs do and what the comment looks like to `docs/quick-start.md`, the list of checks to `docs/checks/README.md`, and
+  the index `docs/README.md` links every page. Nothing a run does changes.
 - The README title says Pharn Guard; it still said Pharn Gate, the name through v0.15.0. Nothing a run does changes (`README.md`).
 - The example prompts for the agent skills name the tool pharn-guard, not pharn-gate (`docs/agent-skills.md`).
 - The fix hint and the message of TI09 name the coverage config: "coverage counts the same files" and "coverage counts fewer files".

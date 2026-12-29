@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         pharn-guard stays AI-agnostic and stateless: no backend, no telemetry, no network calls except the GitHub API inside the Action. Proposals that need any of those are unlikely to land.
-        The planned work is listed under Roadmap in the [README](https://github.com/pharn-dev/pharn-guard#roadmap).
+        The planned work is listed under Roadmap in the [development page](https://github.com/pharn-dev/pharn-guard/blob/main/docs/development.md#roadmap).
   - type: textarea
     id: problem
     attributes:

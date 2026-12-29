@@ -195,7 +195,7 @@ case-by-case table is in [docs/PRECISION.md](../PRECISION.md#3-skylos-nine-what-
 
 ## What fails in the quick start
 
-The README quick start sets `test-integrity: block` and no policy. In that configuration a cheat fails the check only
+The [quick start](../quick-start.md) sets `test-integrity: block` and no policy. In that configuration a cheat fails the check only
 when its signal reports it at `block`; the rest are shown in the comment and the report and never fail the check. With
 the default `warn`, none of them fails the check.
 

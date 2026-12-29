@@ -5,7 +5,7 @@ import { fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
 
 // readme-merge-gate-no-id-token-2 (CORE-416), AC-3. check() and renderMarkdown() are loaded, and the fixtures and the
-// README are read, inside the test body: the fixture and the README example are written by the build, so nothing they
+// quick start are read, inside the test body: the fixture and the page's example are written by the build, so nothing they
 // hold may be read while this file loads.
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -32,8 +32,8 @@ function renderedTop(markdown: string): string[] {
   return lines.slice(start, blank);
 }
 
-describe("the README's PR comment example is rendered from a fixture", () => {
-  it("AC-3: the fixture's comment reports a diff-coverage failure and a TI03 finding, and the README example between its markers equals the top of that comment quoted line by line", async () => {
+describe("the quick start's PR comment example is rendered from a fixture", () => {
+  it("AC-3: the fixture's comment reports a diff-coverage failure and a TI03 finding, and the quick start's example between its markers equals the top of that comment quoted line by line", async () => {
     const { check } = await import("./text-coverage.js");
     const { renderMarkdown } = await import("@pharn-guard/core");
 
@@ -81,23 +81,23 @@ describe("the README's PR comment example is rendered from a fixture", () => {
       "the rendered top holds the TI03 finding",
     ).toBe(true);
 
-    const readme = readFileSync(`${ROOT}README.md`, "utf8").replace(/\r\n/g, "\n").split("\n");
-    const section = readme.findIndex((line) => line.startsWith("## The PR comment"));
-    expect(section, "README.md: the ## The PR comment section").toBeGreaterThanOrEqual(0);
+    const page = readFileSync(`${ROOT}docs/quick-start.md`, "utf8").replace(/\r\n/g, "\n").split("\n");
+    const section = page.findIndex((line) => line.startsWith("## The PR comment"));
+    expect(section, "docs/quick-start.md: the ## The PR comment section").toBeGreaterThanOrEqual(0);
     expect(
-      readme.filter((line) => line === START),
-      `README.md: ${START} lines`,
+      page.filter((line) => line === START),
+      `docs/quick-start.md: ${START} lines`,
     ).toHaveLength(1);
     expect(
-      readme.filter((line) => line === END),
-      `README.md: ${END} lines`,
+      page.filter((line) => line === END),
+      `docs/quick-start.md: ${END} lines`,
     ).toHaveLength(1);
-    const start = readme.indexOf(START);
-    const end = readme.indexOf(END);
-    expect(start, `README.md: ${START} after ## The PR comment`).toBeGreaterThan(section);
-    expect(end, `README.md: ${END} after ${START}`).toBeGreaterThan(start);
+    const start = page.indexOf(START);
+    const end = page.indexOf(END);
+    expect(start, `docs/quick-start.md: ${START} after ## The PR comment`).toBeGreaterThan(section);
+    expect(end, `docs/quick-start.md: ${END} after ${START}`).toBeGreaterThan(start);
 
     const expected = top.map((line) => (line === "" ? ">" : `> ${line}`));
-    expect(readme.slice(start + 1, end), "the README example equals the rendered top, quoted").toEqual(expected);
+    expect(page.slice(start + 1, end), "the example equals the rendered top, quoted").toEqual(expected);
   });
 });

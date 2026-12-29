@@ -13,7 +13,7 @@ Pharn Guard runs in your CI on every pull request and reports:
   and Gemini CLI; see the table below), with a summary of how many there are and which tools they
   configure.
 - **Test integrity, secrets, stale instructions, prompt injection, dependencies and org policy**: see the
-  [Checks](README.md#checks) pages.
+  [Checks](checks/README.md) pages.
 
 | Kind                          | Matches                                                                                        | Tools                                             |
 | ----------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -70,6 +70,9 @@ The output is one sticky PR comment, the job summary, a pass/warn/fail verdict, 
 with a published schema that agents and scripts can read.
 
 ## Why it exists
+
+Of 1,966 merged pull requests by coding agents that we scanned in October 2026, at least 3 weaken tests. Of nine known
+ways to hide a failing test, Pharn Guard reports 8: [the data, and what was not measured](agent-pr-data.md).
 
 Agents write diffs faster than people can review them. Review time does not scale with them, so
 the cheap, mechanical questions should be answered before a person opens the PR:

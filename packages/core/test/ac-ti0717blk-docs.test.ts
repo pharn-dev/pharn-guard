@@ -126,9 +126,9 @@ describe("docs/checks/test-integrity.md states the new levels", () => {
   });
 });
 
-describe("README.md states the new levels", () => {
+describe("docs/quick-start.md states the new levels", () => {
   it("AC-10: the quick-start bullet about test-integrity: block no longer says TI07 or TI17 only warn in block, and still says TI06, TI12, PI02 and PI03 only warn in block unless the strict policy raises them", () => {
-    const items = listItems(read("README.md").split("\n")).filter((item) =>
+    const items = listItems(read("docs/quick-start.md").split("\n")).filter((item) =>
       item.startsWith("- `test-integrity: block`"),
     );
     expect(items, "one quick-start bullet about test-integrity: block").toHaveLength(1);

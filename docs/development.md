@@ -17,4 +17,15 @@ pnpm pharn-guard check   # run the built CLI on this repo
 | `packages/action`  | Thin Action wrapper: inputs, PR diff, sticky comment, job summary, exit code.          |
 | `packages/node-io` | Private Node I/O shared by cli and action: git, file reads, directory listing, coverage-file reading, the `python3` subprocess that indexes Python test files, and the command `pharn-guard test` wraps. `gatherSources()` decides once what the checks read from git: the test, config, manifest and agent files at the merge base and `HEAD`. Bundled into their dists. |
 
+This repository's own `ci` job runs the Action from source on every pull request with an 80% diff-coverage threshold, so
+every change here passes the same gate it ships.
+
+## Roadmap
+
+- More coverage formats (Clover, JaCoCo native XML)
+- Test-integrity signals for some of the cases still missed
+  ([what it misses](LIMITS.md#what-test-integrity-does-not-catch)). None is planned for a hard-coded answer in source
+
+## Rules
+
 The rules every change follows are in [`AGENTS.md`](../AGENTS.md).
