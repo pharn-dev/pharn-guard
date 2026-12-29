@@ -349,6 +349,18 @@ contract.
    The same PR copies the release's outputs from its tag into `fixtures/released-outputs/` (its README says how), or adds
    the tag to the rows of `manifest.txt` whose blobs did not change. `contract.test.ts` accepts only the newest release
    as missing there.
+   The same PR moves the agent skills (`plugins/pharn-guard/`) to the release. The message codes, fix kinds and policy
+   keys are already described, since the plugin's tests fail without them; what is left is the version:
+
+   - `evals/fixtures/manifest.json`: replace the previous release with this one (its tag's commit SHA), in `pharnGuard`,
+     `latest` and the cases that name it; then the same in `.github/workflows/skills-fixtures.yml`, and in
+     `tests/pins.test.mjs`, which names the latest release and its SHA.
+   - `pharn-guard-install`: the SHA and `# vX.Y.Z` pin in `SKILL.md` and `references/workflows.md`, the row of its
+     upgrade table for what this release changes, and the `answer.md` graders that name the current release.
+   - The version ranges (`0.18.x`) in the skills' descriptions, references and script comments, the notes marked "after
+     X.Y.Z" that this release covers, `version` in `.claude-plugin/plugin.json`, and `docs/agent-skills.md`.
+   - Then run `evals/fixtures/regen.mjs --write` with one built checkout per pinned release, as
+     [CONTRIBUTING.md](../CONTRIBUTING.md#agent-skills) shows. Record no eval or Codex run that did not happen.
 
 ## Verify the release
 

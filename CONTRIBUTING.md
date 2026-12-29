@@ -101,6 +101,11 @@ and their evals replay reports, comments and CLI output generated with Pharn Gua
 the comment layout, coverage discovery or path mapping can make them stale: **change the code and the skill in the same
 pull request**, and say which release the new behaviour is in ("after" the latest one while it is unreleased).
 
+The plugin's tests read [`docs/output.md`](./docs/output.md) and the schemas of this repository, so a new message code,
+fix kind or policy key fails them until the skill that explains it names it. `pharn-guard-policy` carries a copy of
+[`schema/policy.v1.json`](./schema/policy.v1.json): after changing the schema, copy it to
+`plugins/pharn-guard/skills/pharn-guard-policy/scripts/policy.v1.json`.
+
 `pnpm test:skills` runs the tests of the skill scripts and eval helpers; the `ci` job runs it too, and a separate job runs
 it on Node 22.18.0, since the scripts promise Node 22 or later.
 
@@ -112,7 +117,7 @@ run that locally, make one checkout per pinned version, each at its release tag 
 `@pharn-ci/cli...` before 0.14.0), and use the Node version the manifest pins:
 
 ```bash
-node plugins/pharn-guard/evals/fixtures/regen.mjs --check --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.16.0=<checkout>
+node plugins/pharn-guard/evals/fixtures/regen.mjs --check --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.18.0=<checkout>
 ```
 
 It exits 0 when the fixtures match those releases, 1 with a diff when they do not, and 2 when an argument, a checkout, its
