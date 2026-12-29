@@ -128,9 +128,9 @@ rendering that drops detail.
      `accept label ignored: <author|not-user|no-event|unreadable>` (from 0.13.0
      also `stale`, followed by `accept label removed: stale` when the Action
      removed it) says what the Action made of the accept label. From 0.4.x, lines that start with
-     `pharn-guard:` (`pharn-gate:`, `pharn-ci:`) also say that the org policy request failed (with the request
-     id the app sent), that the run was or was not uploaded to pharn.dev, and
-     that the Pharn GitHub App comments on the pull request for this run. A
+     `pharn-guard:` (`pharn-gate:`, `pharn-ci:`) also say, up to 0.18.0,
+     what became of the org policy request and the upload to the pharn.dev app,
+     which is closed (later releases make neither). A
      step that failed before it built a
      report (a config error, an ambiguous coverage file, a missing base-ref)
      appears **only** here.
@@ -193,7 +193,8 @@ rendering that drops detail.
   dependency): the D01 to D05 findings with `path:line`, the lookup state and
   any unread manifest or lockfile. In the report's `dependencies` object.
 - `### 🧫 Flaky` (0.8.0, when JUnit results were read): the test and failure
-  counts and the failed tests on the org's quarantine list. From 0.13.0 it also
+  counts and, up to 0.18.0, the failed tests on a quarantine list from the
+  pharn.dev app, which is closed. From 0.13.0 it also
   lists, by id in a collapsed block, up to 20 failed tests that are not
   quarantined. In `flaky`.
 - `### 💬 Messages`: one line per message, ``- <icon> `CODE` text``, where ❌ is
@@ -250,7 +251,7 @@ Read the JSON with a parser (`node -e` or `jq`), not by eye, when it is long.
 | `testIntegrity.acceptLabel` | Action only: the `accept-label` input, present only when it is not the default `pharn/accepted`. |
 | `meta` | Action only: the run (`event`, `repository`, `prNumber`, `headSha`, `baseSha`, `runId`, `runAttempt`, `actor`, ...). Absent from a CLI report. Compare `meta.headSha` with `git rev-parse HEAD` before trusting line numbers. |
 | `meta.isAgentPr` | 0.4.0, Action only: `true` when the pull request counts as an agent PR (its author, its commits' authors and committers, a known agent's `Co-authored-by` trailer, or a label such as `agent`), and also when that evidence could not be read in full (fail closed); `false` with no pull request. It changes no verdict by itself: only org policy rules P11, P13 and P14 (0.6.0) read it. `meta.agentHint`, `meta.prAuthor`, `meta.prLabels` and `meta.coAuthors` carry what it was read from. |
-| `meta.upload` | 0.4.0, Action only: `status` is `ok`, `skipped`, `failed` or `too_large`, with `runUrl` when the run was uploaded to pharn.dev. |
+| `meta.upload` | 0.4.0, Action only: `status` is `ok`, `skipped`, `failed` or `too_large`, with `runUrl` after an upload to the pharn.dev app. The app is closed: expect `skipped`, which releases after 0.18.0 always write. |
 | `policy` | 0.4.0, only with an org policy in force: `source` (`app`, `input`, `config` or `none`), `version`, `fetchedAt` and `violations[]`, each with `id` (the rule, `P01` to `P14`; P13 and P14 from 0.6.0), `severity` (`block`, `warn`, `info` or `pending`), `path`, `line` (either can be `null`) and a fixed-text `detail`. A violation with a path and a line is the place to read first. The policy's own rules and their codes: `policy.md` in the explain skill. |
 | `testIntegrity.exercise` | 0.7.0, optional: `checked` (how many changed JS/TS source files were looked at), `notExercised` (the paths no changed test file imports directly, at most 200) and `truncated`. Present only when at least one changed source file is not exercised, and then with one `TESTS_NOT_EXERCISING_CHANGES` warning. |
 | `setupHealth.stale` | 0.7.0, optional: stale agent instructions, each with `id` (`SI01` to `SI04`), `path` (the instruction file), `line`, `kind` (`command`, `path` or `file`) and `token` (the command or path, only when it is made of repo-path characters). Present only when there is a finding for a change that touches the instruction file or removes what it names; at most 100. |
