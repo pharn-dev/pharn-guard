@@ -11,6 +11,7 @@
     "build": "pnpm -r build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:skills": "node --test plugins/pharn-guard/tests/*.test.mjs plugins/pharn-guard/evals/fixtures/*.test.mjs",
     "lint": "biome check . && pnpm -r typecheck",
     "format": "biome check --write .",
     "pharn-guard": "node packages/cli/dist/index.js",

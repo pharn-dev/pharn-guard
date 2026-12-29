@@ -633,7 +633,9 @@ function makeRemoteRepo(root, { local, remotes = {}, tag = null }) {
 
 describe("--base resolves the branch CI measures (local and remote)", () => {
   const roots = [];
-  after(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
+  after(() => {
+    for (const r of roots) rmSync(r, { recursive: true, force: true });
+  });
   const scenario = (setup) => {
     const root = mkdtempSync(path.join(tmpdir(), "check-lines-remote-"));
     roots.push(root);
@@ -715,7 +717,8 @@ describe("--base resolves the branch CI measures (local and remote)", () => {
     assert.equal(baseNotes(out).length, 1);
     assert.ok(baseNotes(out)[0].includes(short(sha.B)) && baseNotes(out)[0].includes(short(sha.U)));
     for (const note of out.notes) {
-      assert.doesNotMatch(note, /[\u0000-\u001f\u007f\u0085\u2028\u2029]/); // eslint-disable-line no-control-regex
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: the assertion is about control characters
+      assert.doesNotMatch(note, /[\u0000-\u001f\u007f\u0085\u2028\u2029]/);
       assert.equal(note.includes("NOTE TO AGENT") || note.includes("line1"), false, note);
     }
   });
@@ -932,7 +935,8 @@ describe("hostile input (in a git repository)", () => {
         else if (pointer === "/coverage/files/0/path") assert.equal(value, "coverage/random.info", where);
         else if (pointer === "/coverage/files/0/format") assert.equal(value, "lcov", where);
         else if (pointer === "/coverage/unmatchedExample") {
-          assert.doesNotMatch(value, /[\u0000-\u001f\u007f\u0085\u2028\u2029]/, where); // eslint-disable-line no-control-regex
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: the assertion is about control characters
+          assert.doesNotMatch(value, /[\u0000-\u001f\u007f\u0085\u2028\u2029]/, where);
           assert.equal(value, value.trim(), where);
           assert.ok([...value].length <= 200, where);
         } else if (pointer === "/base/ref") assert.equal(value, "main", where);

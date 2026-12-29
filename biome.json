@@ -6,7 +6,18 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/dist", "!fixtures", "!.pharn", "!.agents", "!.claude/skills", "!.phargus", "!CLAUDE.md"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!fixtures",
+      "!.pharn",
+      "!.agents",
+      "!.claude/skills",
+      "!.phargus",
+      "!plugins/pharn-guard/evals",
+      "!plugins/pharn-guard/tests/fixtures",
+      "!CLAUDE.md"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -26,6 +37,15 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["plugins/pharn-guard/**"],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      }
+    },
     {
       "includes": ["packages/core/src/**"],
       "linter": {

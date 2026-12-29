@@ -54,6 +54,10 @@ jobs:
       - name: Test (with lcov coverage)
         run: pnpm test:coverage
 
+      # The helpers and eval fixtures of the pharn-guard skills (plugins/pharn-guard), which node --test runs.
+      - name: Test the agent skills
+        run: pnpm test:skills
+
       - run: pnpm build
 
       - name: Check packages/action/dist is up to date
@@ -146,6 +150,21 @@ jobs:
             echo "::error::the second pharn-guard run did not update the comment the first run posted"
             exit 1
           fi
+
+  # The skill scripts promise Node >= 22, below this repo's own Node 24, so their tests also run on the floor. They need
+  # no dependencies. Not a required check; `ci` runs them on Node 24.
+  skills-node-floor:
+    name: Skill tests (Node 22.18.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.18.0
+      - run: npm run test:skills
 
   action-pins:
     name: Action pins

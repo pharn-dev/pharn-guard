@@ -17,7 +17,7 @@ const read = (rel) => readFileSync(PLUGIN + rel, "utf8");
 // the product in titles, descriptions and the table's text; it adds no code, kind or key.
 const REPORT_SCHEMA = "tests/fixtures/report.v2.json";
 const POLICY_SCHEMA = "skills/pharn-guard-policy/scripts/policy.v1.json";
-const CODE_TABLE = "tests/fixtures/output.md";
+const CODE_TABLE = "tests/fixtures/output.md.txt";
 const PINS = {
   [REPORT_SCHEMA]: "9546a762f5595cd293eaf160d66e10771c9a42d1249c168eb03851d650ce6703",
   [POLICY_SCHEMA]: "850ea3eaf9a55d421a1058a0231681e24c58ac33ed2e59bef5eedfd9130b2308",

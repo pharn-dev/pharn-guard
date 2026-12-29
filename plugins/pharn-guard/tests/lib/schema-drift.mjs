@@ -24,13 +24,13 @@ export function policyKeyPaths(schema, prefix = "", out = []) {
   return out;
 }
 
-function escape(text) {
+function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** The codes that do not occur in `markdown` as a whole token (no letter, digit or `_` on either side). */
 export function missingCodes(markdown, codes) {
-  return codes.filter((code) => !new RegExp(`(?<![A-Za-z0-9_])${escape(code)}(?![A-Za-z0-9_])`).test(markdown));
+  return codes.filter((code) => !new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(code)}(?![A-Za-z0-9_])`).test(markdown));
 }
 
 /** The key paths that do not occur in `markdown` inside backticks as the exact dotted path. */

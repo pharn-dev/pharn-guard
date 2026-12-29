@@ -246,7 +246,8 @@ describe("checkCoverage", () => {
       for (const [pointer, value] of stringLeaves(out)) {
         const where = `seed ${seed}: ${pointer} = ${JSON.stringify(value)}`;
         if (pointer === "/paths/suggestedRoot" || pointer === "/paths/unmatchedExample") {
-          assert.doesNotMatch(value, /[\u0000-\u001f\u007f\u0085\u2028\u2029]/, where); // eslint-disable-line no-control-regex
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: the assertion is about control characters
+          assert.doesNotMatch(value, /[\u0000-\u001f\u007f\u0085\u2028\u2029]/, where);
           assert.equal(value, value.trim(), where);
           assert.ok([...value].length <= 200, where);
         } else if (pointer.startsWith("/notes/")) {

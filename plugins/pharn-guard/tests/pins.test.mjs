@@ -76,7 +76,7 @@ describe("pins", () => {
   });
 
   test("the CI fixtures job checks out exactly the pinned commits and passes exactly those to regen", () => {
-    const ci = readFileSync(path.join(PLUGIN, "../../.github/workflows/ci.yml"), "utf8");
+    const ci = readFileSync(path.join(PLUGIN, "../../.github/workflows/skills-fixtures.yml"), "utf8");
     // The versions the job checks out from pharn-dev/pharn-guard (by path) and passes to regen.mjs, both ways.
     const checkedOut = [
       ...ci.matchAll(/repository: pharn-dev\/pharn-guard\n[^\n]*\n?\s+ref: [0-9a-f]{40}[^\n]*\n\s+path: \.cache\/pharn-guard-([\w.-]+)\n/g),
