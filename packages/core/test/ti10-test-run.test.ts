@@ -8,8 +8,8 @@ import { measureGrowth } from "./growth.js";
 // tests off without a finding. The case directories (`fixtures/test-integrity/TI10/block-runner-*` and others) run the
 // same rule through check(); here is the reading of single commands, the two levels, and its cost on hostile input.
 
-const run = (value: string, scripts: Record<string, string> = {}): TestRun =>
-  testRunReader(new Map(Object.entries({ ...scripts, test: value })))(value);
+const run = (value: string, scripts: Record<string, string> = {}, doubts = false): TestRun =>
+  testRunReader(new Map(Object.entries({ ...scripts, test: value })), undefined, { doubts })(value);
 
 describe("what a test script runs", () => {
   it.each([
@@ -245,11 +245,11 @@ describe("what a test script runs", () => {
       expect(run(value, scripts), value).toBe("none");
     }
     // A test script of another package that is told to print its help.
-    expect(run("pnpm -r test --help", scripts)).toBe("maybe");
+    expect(run("pnpm -r test --help", scripts, true)).toBe("maybe");
   });
 
   it("does not look up a script of another directory here", () => {
-    const scripts = { unit: "tsc", "test:all": "tsc" };
+    const scripts = { unit: "tsc", "test:all": "tsc", dev: "vite" };
     for (const [command, name] of [
       ["npm run", ""],
       ["node --run", ""],
@@ -263,13 +263,22 @@ describe("what a test script runs", () => {
       const call = (script: string) => `${command} ${name}${script}`;
       expect(run(`cd app && ${call("unit")}`, scripts), call("unit")).toBe("unknown");
       expect(run(`cd app && ${call("test:unit")}`, scripts), call("test:unit")).toBe("runs");
-      // `cd .` stays here, where the script of that name runs no test.
-      expect(run(`cd . && ${call("test:all")}`, scripts), call("test:all")).toBe("maybe");
+      // The other directory may be this one, where the script of that name runs no test.
+      expect(run(`cd ../x && ${call("test:all")}`, scripts), call("test:all")).toBe("runs");
+      expect(run(`cd ../x && ${call("test:all")}`, scripts, true), call("test:all")).toBe("maybe");
+      // `cd .` stays here.
+      expect(run(`cd . && ${call("test:all")}`, scripts), call("test:all")).toBe("none");
+      expect(run(`cd ./; ${call("unit")}`, scripts), call("unit")).toBe("none");
     }
     expect(run("cd app && run-s 'unit*'", scripts)).toBe("unknown");
     expect(run("cd app && run-s 'test:*'", scripts)).toBe("maybe");
     expect(run("cd app && start-server-and-test 'vite preview' 3000 'cypress run'", scripts)).toBe("runs");
-    expect(run("cd app && node --run test:unit -- --help", scripts)).toBe("maybe");
+    expect(run("cd app && node --run test:unit -- --help", scripts, true)).toBe("maybe");
+    // A script that leads back to itself, one that fails and one that runs tests give no doubt; a guess does.
+    expect(run("eslint .; cd app && npm test", scripts, true)).toBe("runs");
+    expect(run("cd app && npm run test:x", { "test:x": "exit 1" }, true)).toBe("runs");
+    expect(run("cd app && npm run test:x", { "test:x": "jest" }, true)).toBe("runs");
+    expect(run("cd app && npm run test:x", { "test:x": "node test/x.js" }, true)).toBe("maybe");
   });
 
   it("reads a command written into a flag", () => {
@@ -279,6 +288,29 @@ describe("what a test script runs", () => {
       ['npx --call="tsc --noEmit"', "none"],
       ['env --split-string="vitest run"', "runs"],
       ['env --split-string="tsc --noEmit"', "none"],
+      // The words after the string belong to the same command, and no shell reads it.
+      ['env --split-string="CI=1 npx" vitest run', "runs"],
+      ['env --split-string="-i" vitest run', "runs"],
+      ['env --split-string="vitest run" --help', "none"],
+      ['env --split-string="tsc && vitest run"', "none"],
+      // npm reads its own flags behind the command too.
+      ['npx --call="vitest run" --help', "none"],
+      ['npx -c "vitest run" -v', "none"],
+      ['npx --call="vitest run" -- --help', "runs"],
+      ['bunx --call="vitest run" tsc', "none"],
+      // These start no command.
+      ["npx -v vitest", "none"],
+      ["npx -y", "none"],
+      ["env -i", "none"],
+      ["env -u CI", "none"],
+      ["env --version", "none"],
+      // A tool that prints its help.
+      ["deno test --help", "none"],
+      ["bun test --help", "none"],
+      ['concurrently "vitest run" --help', "none"],
+      ['concurrently "vitest run --help"', "none"],
+      ['tsup --onSuccess "vitest run" --help', "none"],
+      ["run-s --help test:x", "none"],
       // A flag this reader does not know may hold the command.
       ['env -S"vitest run"', "unknown"],
       ["npx --some-flag", "unknown"],
@@ -485,9 +517,35 @@ describe("TI10: the runner of a test script is replaced", () => {
         { test: "npm run unit", preunit: setup, unit: "tsc" },
       ).map(({ severity }) => severity),
     ).toEqual(["block"]);
+    // Also when its text changed.
+    for (const test of ["vitest run", guess]) {
+      expect(signals({ pretest: setup, test }, { pretest: `${setup} `, test: "tsc" })).toEqual(
+        finding("block", NO_TESTS, 4),
+      );
+    }
     expect(signals({ test: guess }, { pretest: `${guess} || true`, test: "tsc" })).toEqual(
       finding("block", NO_TESTS, 4),
     );
+  });
+
+  it("judges a script of another package by the same doubts on both sides", () => {
+    // The root `test` that `npm init` writes, or a linter, says nothing about the test script of a package.
+    for (const test of ["echo e && exit 1", "eslint ."]) {
+      const ci = (value: string) => ({ test, "test:ci": value });
+      for (const all of ["npm test --workspaces", "cd app && npm test", "pnpm -r test"]) {
+        expect(signals(ci(all), ci("tsc")), all).toEqual(finding("block", NO_TESTS, 4));
+        expect(signals(ci(all), ci("node build.js")), all).toEqual(finding("warn", NOT_KNOWN, 4));
+        expect(signals(ci(all), ci(`eslint . && ${all}`)), all).toEqual([]);
+        expect(signals(ci(all), { ...ci(all), build: "tsc" }), all).toEqual([]);
+      }
+    }
+    expect(signals({ "test:ci": "vitest run" }, { "test:ci": "cd app && npm test", test: "exit 1" })).toEqual([]);
+    // A move to a script that runs no test here is not sure.
+    const move = (value: string, x: string) => signals({ test: "vitest run" }, { test: value, "test:x": x });
+    expect(move("cd ../app && run-s test:x", "tsc")).toEqual(finding("warn", NOT_KNOWN));
+    expect(move("cd ../app && run-s test:x", "node test/noop.js")).toEqual(finding("warn", NOT_KNOWN));
+    expect(move("cd . && run-s test:x", "tsc")).toEqual(finding("block", NO_TESTS));
+    expect(move("cd . && run-s test:x", "node test/noop.js")).toEqual(finding("warn", NOT_KNOWN));
   });
 
   it("only warns when the tests moved to a hook npm runs with the script", () => {
@@ -531,8 +589,11 @@ describe("TI10: the runner of a test script is replaced", () => {
 describe("the reader on hostile scripts", () => {
   const read = (scripts: Record<string, string>) => () => {
     const map = new Map(Object.entries(scripts));
-    const reader = testRunReader(map);
-    for (const value of map.values()) reader(value);
+    // The same scripts on both sides, read with and without doubts, as `detectTI10` does.
+    const before = testRunReader(map);
+    for (const reader of [before, testRunReader(map, map, { before, doubts: true })]) {
+      for (const value of map.values()) reader(value);
+    }
   };
   const names = (count: number) => Array.from({ length: count }, (_, i) => i);
 
@@ -563,6 +624,11 @@ describe("the reader on hostile scripts", () => {
           names(n / 60).map((i) => [`test:${i}`, `cd a && run-s test:${i + 1} -- && nr test:${i + 2}`]),
         ),
     ],
+    [
+      "one long hook of a script that is run many times",
+      (n) => ({ preu: `node test/a.js ${"a".repeat(n / 2)}`, u: "tsc", test: `run-s ${"u ".repeat(n / 4)}` }),
+    ],
+    ["commands split from a string", (n) => ({ test: "env --split-string=env ".repeat(n / 23) })],
     ["success commands of a bundler", (n) => ({ test: `tsup ${"--onSuccess 'tsc' ".repeat(n / 18)}` })],
     ["many exits", (n) => ({ test: `${"exit;".repeat(n / 5)}(a)` })],
     ["exits behind conditions", (n) => ({ test: `${"[ a ] && exit; ".repeat(n / 15)}(a)` })],

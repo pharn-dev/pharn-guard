@@ -1814,7 +1814,8 @@ and no JSON parser.
   left at head runs tests. Each command is one of: a known runner or a tool told to run a test task (`vitest run`,
   `turbo run test`), a program known to run no test (`tsc`, `eslint`, `next build`, `echo`), or not known (`./ci.sh`,
   `node build.js`, `make build`). `npm run <name>`, `run-s`, `concurrently`, `start-server-and-test` and `sh -c` are followed
-  inside the same `package.json`, eight levels deep. A script is read with the
+  inside the same `package.json`, eight levels deep. After a `cd` or a workspace flag the
+  script is one of another file: a test name counts as a test run, or gets a `warn` when the script of that name here is no sure run. A script is read with the
   words it is given (`pnpm with-env vitest run`). A command that can be read in more than one way counts as not known: the command of
   a wrapper behind its flags (`xvfb-run -a tsc`), or a script of another package, unless its name is that of a program known to run no test
   (`pnpm --filter web eslint`). The list is read as `sh` runs it: a command behind `exit`, `exec`, `false &&`
@@ -1824,7 +1825,7 @@ and no JSON parser.
   raises it). So a pull request that moves the tests to a script file that runs none (`node scripts/test.mjs`, `make test`, a file
   named `./vitest`) gets the `warn` only: the file is not read. It is a `warn` too when the key or the task names another check
   (`test:types`, `test:lint`), when the repository has no test file by name, when a `pretest` or `posttest` whose status counts now runs
-  the tests (one that only may run them counts when the change wrote it), and when base only seemed to run tests by a name (`"test:server": "node test/server.js"`; for the key `test` itself that is
+  the tests (one that only may run them counts when no hook of that name did at base), and when base only seemed to run tests by a name (`"test:server": "node test/server.js"`; for the key `test` itself that is
   enough for the mode's level). Nothing is reported when one known runner replaces another, when base ran something not known,
   when a runner is kept but its own files are changed, for a script key that is removed, for a script that now always fails
   (`exit 1`), and for a program on neither list whose use changed. Common shell is read, not all of it: a function, a
