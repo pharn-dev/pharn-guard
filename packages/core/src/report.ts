@@ -40,7 +40,7 @@ export interface Report {
   testIntegrity: ReportTestIntegrity;
   /** Every changed file with its added-line ranges and hunk positions (since 0.13.0); present when the diff was read, absent when it is unavailable, never rendered. */
   changes?: ReportChanges;
-  /** The org policy's findings; present only when a policy was asked for and is in force or unavailable. */
+  /** The org policy's findings; present only when a policy file is in force. */
   policy?: ReportPolicy;
   /** Stale agent instructions and hook commands (SI01 to SI03; SI04 is not emitted); present only when there is at least one finding. */
   setupHealth?: ReportSetupHealth;
@@ -691,9 +691,8 @@ export interface BuildReportInput {
    */
   dependencies?: { report: ReportDependencies; messages: readonly Message[] } | undefined;
   /**
-   * The messages of the org policy (the unavailable message, the per-rule messages and the ignored-settings message,
-   * in that order), appended after the agent config secret messages as given, so they follow every other
-   * message. Absent or empty adds nothing.
+   * The messages of the org policy (the per-rule messages, then the ignored-settings message), appended after the agent
+   * config secret messages as given, so they follow every other message. Absent or empty adds nothing.
    */
   policyMessages?: readonly Message[] | undefined;
   /**

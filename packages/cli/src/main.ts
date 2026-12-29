@@ -392,7 +392,8 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   // With no coverage path set anywhere, the report is looked for at the discovery candidates.
   const resolved = resolveInputs(config, raw, FLAG_ERRORS, { discoverCoverage: true });
   if (!resolved.ok) throw resolved.errors[0];
-  // A --policy-file document is read before anything is measured and applied over the flags and the config. A problem with the file is an Error, so exit 2. --no-policy and no flag change nothing.
+  // A --policy-file document is read before anything is measured and applied over the flags and the config. A problem
+  // with the file is an Error, so exit 2. --no-policy and no flag change nothing.
   const policyFile = values["policy-file"];
   const policy =
     policyFile === undefined

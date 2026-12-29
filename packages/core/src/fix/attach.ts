@@ -58,8 +58,8 @@ function withFindingFix<F extends Finding>(finding: F): F {
 
 /**
  * The report with a `fix` on every message and every finding (`testIntegrity.signals`, `policy.violations`,
- * `setupHealth.stale`, `injection.signals`, `dependencies.signals`, `spec.signals`), each from the fixed tables. A new report; the input
- * is not changed and key order is kept, with `fix` appended.
+ * `setupHealth.stale`, `injection.signals`, `dependencies.signals`, `spec.signals`), each from the fixed tables. A new
+ * report; the input is not changed and key order is kept, with `fix` appended.
  */
 export function withFixHints(report: Report): Report {
   const next: Report = {

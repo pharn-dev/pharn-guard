@@ -29,9 +29,8 @@ export interface SpecSettings {
 
 /**
  * The settings from the org policy's `spec` key. A policy file is carried by the pull request, so it and its merge-base
- * copy can only raise a default severity; a head value
- * below the default is recorded as `looser` (`uniteFilePolicy` records one below the base's). No workflow input and no
- * `.pharn/ci.yml` key sets anything here. Pure.
+ * copy can only raise a default severity; a head value below the default is recorded as `looser` (`uniteFilePolicy`
+ * records one below the base's). No workflow input and no `.pharn/ci.yml` key sets anything here. Pure.
  */
 export function specSettingsOf(policy: ResolvedPolicy | undefined, base?: PolicyFileBase): SpecSettings {
   const severity: Record<SpecSignalId, EffectiveSeverity> = { ...DEFAULT_SPEC_SEVERITIES };

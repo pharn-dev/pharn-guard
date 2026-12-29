@@ -341,7 +341,7 @@ function validateDependencies(value: YamlMap[string] | undefined): PharnConfig["
   const dependencies: NonNullable<PharnConfig["dependencies"]> = {};
   for (const [key, entry] of Object.entries(value)) {
     // Checked before the null skip, like `test_integrity.accept_label`: whatever its value, the key is refused. A pull
-    // request edits this file, so a private registry host can only come from the workflow input or the org policy.
+    // request edits this file, so a private registry host can only come from the workflow input or the CLI flag.
     if (key === "allowed_hosts") {
       throw new ConfigError(
         `"dependencies.allowed_hosts" is not a setting: the allowed registry hosts cannot be set in this file, because the change under review can edit it; set the dependency-allowed-hosts input in the workflow (or the --dependency-allowed-host flag of the CLI) instead`,

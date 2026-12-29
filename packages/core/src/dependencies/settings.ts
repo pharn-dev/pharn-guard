@@ -23,8 +23,8 @@ export function dependencyModeError(label: string, value: string): string {
 /**
  * The raw settings of dependency safety, each layer absent when not given: the input (or flag), `dependencies` in
  * `.pharn/ci.yml` and the org policy's `dependencies` (the pull request carries both, so they may only tighten).
- * `allowedHosts` is the
- * input's list of private registry hosts D05 accepts (validated by `parseAllowedHosts`); neither file can set it.
+ * `allowedHosts` is the input's list of private registry hosts D05 accepts (validated by `parseAllowedHosts`); neither
+ * file can set it.
  */
 export interface DependencySettingsLayers {
   input?: DependencyMode;
@@ -34,9 +34,8 @@ export interface DependencySettingsLayers {
 }
 
 /**
- * The settings a run uses. `allowedHosts` are the
- * private registry hosts, lower-cased and de-duplicated, whose https URLs D05 accepts besides the four public ones;
- * absent when there are none.
+ * The settings a run uses. `allowedHosts` are the private registry hosts, lower-cased and de-duplicated, whose https
+ * URLs D05 accepts besides the four public ones; absent when there are none.
  */
 export interface ResolvedDependencySettings {
   mode: DependencyMode;

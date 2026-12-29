@@ -21,7 +21,7 @@ export interface AgentPolicy {
   extraLogins: string[];
   /** The globs of the paths an agent PR may not change; distinct, sorted by code unit. */
   protectedPaths: string[];
-  /** The severity of rule P11, or null when the rule does not run (no protected path, or switched off). */
+  /** The severity of rule P11, or null when the rule does not run (no protected path). */
   severity: PolicyViolationSeverity | null;
   /** True when a `file:` policy the pull request may have edited could not be read at the merge base. */
   listsIncomplete: boolean;
@@ -59,13 +59,12 @@ function tidy(...lists: (readonly unknown[] | undefined)[]): string[] {
 
 /**
  * The effective agent policy of a run: the labels, logins and protected paths of the org policy, and the severity of
- * rule P11. The lists are the policy file's head lists united with the ones the
- * merge base has (`from.base`), whether or not the pull request edits the file, so an edit cannot remove an entry; a
- * base that cannot be read, with an edited or unknown policy file, makes the lists incomplete. P14's caps follow the
- * same base: the smaller of the head and base value of each, a cap set on either side applying. A policy that
- * `applyPolicy` already united with the base copy (`policy.copies`) holds those unions in its document, so reading the
- * base again here gives the same lists and caps; the P11 mode and rule records read the head copy. Pure: nothing is read
- * but the arguments.
+ * rule P11. The lists are the policy file's head lists united with the ones the merge base has (`from.base`), whether
+ * or not the pull request edits the file, so an edit cannot remove an entry; a base that cannot be read, with an edited
+ * or unknown policy file, makes the lists incomplete. P14's caps follow the same base: the smaller of the head and base
+ * value of each, a cap set on either side applying. A policy that `applyPolicy` already united with the base copy
+ * (`policy.copies`) holds those unions in its document, so reading the base again here gives the same lists and caps;
+ * the P11 mode and rule records read the head copy. Pure: nothing is read but the arguments.
  */
 export function agentPolicyOf(
   policy: ResolvedPolicy | undefined,

@@ -3866,13 +3866,10 @@ applied once per run. What it does not do:
 
 - **Only the policy's own requirement counts.** P01 fires for `setup.require` and `setup.expect` in the policy
   document. The same requirement from the `require-agent-setup` input or `.pharn/ci.yml` is checked by the setup scan,
-  not by P01, and keeps its own level: P01 at `warn` or `info` does not lower it (CORE-1251). A requirement both make is
-  reported twice when the settings' level is higher, once in the run's own message and once in the message marked
-  `rule: "P01"`; the comment shows the first in Messages and the second as the P01 line of the Policy section
-  (CORE-1253).
+  not by P01, and keeps its own level (CORE-1251). A requirement both make is reported once, in the message marked
+  `rule: "P01"`, which is always an `error`; the comment shows it as the P01 line of the Policy section (CORE-1253).
 - **The policy's `setup.require` still joins the run's settings.** `applyPolicy` folds it into the requirement, so a
-  tool the inputs or `.pharn/ci.yml` expect is an `error` while the policy requires setup, whatever P01's level.
-  It never lowers a level.
+  tool the inputs or `.pharn/ci.yml` expect is an `error` while the policy requires setup.
 - **Presence, not content.** A file counts when the inventory lists it: tracked in `HEAD`, by path. An empty file
   counts (it gets `AGENT_SETUP_FILE_EMPTY`), and what a file says is never read.
 - **Unknown names are skipped.** A tool name in `setup.expect` that is not on the fixed agent tool list gives no
@@ -4093,8 +4090,8 @@ review of the instructions. What it misses:
 - **The Action reads only from the head under review.** In PR-number mode, with a compare-API diff and with a
   `pull_request_target` checkout of the base the checkout may not be the pull request head, so nothing is read and one
   `info` violation says so.
-- **P07 runs only under a policy.** With no policy, `policy: never`, an unavailable policy or P07 switched off, no
-  instruction file is read. A `file:` policy never lowers it below `warn`.
+- **P07 runs only under a policy.** With no policy or `policy: never`, no
+  instruction file is read for it. A `file:` policy never lowers it below `warn`.
 
 ### What P13 misses
 

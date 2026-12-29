@@ -23,9 +23,10 @@ export interface SettingsView {
 
 /**
  * P09, the pull request edits the policy it is graded by. Two classes of edit in the diff: the policy file itself, and
- * a settings or MCP file the agent-settings rules read. The second is a violation only when P02 to P06 found the file failing a rule at HEAD (that rule's severity) or
- * could not check it (a block); an edited file that complies gives nothing (CORE-123). When the files were not read
- * (`view` null) it is item 22's warn (its direction is not judged). A diff that is unavailable gives nothing.
+ * a settings or MCP file the agent-settings rules read. The second is a violation only when P02 to P06 found the file
+ * failing a rule at HEAD (that rule's severity) or could not check it (a block); an edited file that complies gives
+ * nothing (CORE-123). When the files were not read (`view` null) it is item 22's warn (its direction is not judged). A
+ * diff that is unavailable gives nothing.
  */
 export function detectP09(input: PolicyRuleInput, view: SettingsView | null): RuleFinding[] {
   const { policy, diff } = input;

@@ -269,7 +269,7 @@
               "$ref": "#/$defs/severity"
             },
             "P10": {
-              "description": "Severity of rule P10. Tighten: block > warn > info > off.",
+              "description": "Severity of rule P10 (a policy the closed pharn.dev app could not serve). No effect: no release after 0.19.0 emits P10. It stays valid, so that a policy that sets it is not refused.",
               "$ref": "#/$defs/severity"
             },
             "P11": {
@@ -355,7 +355,7 @@
           "items": { "$ref": "#/$defs/glob" }
         },
         "unattended_fixes": {
-          "description": "No effect. It held an agent pull request that names an incident to a fix task of the closed pharn.dev app (releases up to 0.19.0). It stays valid, so that a policy that sets it is not refused; true is named in POLICY_OVERRIDE_IGNORED.",
+          "description": "No effect. It held an agent pull request that names an incident to a fix task of the closed pharn.dev app (releases up to 0.19.0). It stays valid, so that a policy that sets it is not refused; any value is named in POLICY_OVERRIDE_IGNORED.",
           "type": "boolean"
         }
       }

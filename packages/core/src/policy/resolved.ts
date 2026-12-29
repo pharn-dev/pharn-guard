@@ -38,9 +38,9 @@ export interface IgnoredSetting {
 }
 
 /**
- * Per-signal severities from a policy, which only raise a severity on `off < info < warn < block`. A policy file united with its merge-base copy carries the two copies' severities in
- * `copies` (`severities` is then the strictest of the two per id), so a head value that is looser than the base's is
- * recorded.
+ * Per-signal severities from a policy, which only raise a severity on `off < info < warn < block`. A policy file united
+ * with its merge-base copy carries the two copies' severities in `copies` (`severities` is then the strictest of the
+ * two per id), so a head value that is looser than the base's is recorded.
  */
 export interface SignalOverrides {
   severities: Partial<Record<PolicySignalId, PolicySeverity>>;

@@ -27,7 +27,10 @@ export interface TestIntegrityModeSettings {
   input?: TestIntegrityMode;
   /** `test_integrity.mode` from `.pharn/ci.yml`, which the pull request carries. */
   config?: TestIntegrityMode;
-  /** `test_integrity.mode` from an org policy (see `applyPolicy`), which can only raise what the input and the config give. */
+  /**
+   * `test_integrity.mode` from an org policy (see `applyPolicy`), which can only raise what the input and the config
+   * give.
+   */
   policy?: TestIntegrityMode;
 }
 

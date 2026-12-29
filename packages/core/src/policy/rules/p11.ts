@@ -11,11 +11,11 @@ export const P11_BASE_UNREADABLE_DETAIL =
 
 /**
  * P11, agent PR changes a protected path. Runs only for an agent PR (a person's pull request is never subject to it)
- * under an app or file policy whose `agents.protected_paths` is non-empty and whose P11 severity is not off. One finding
- * per diff entry whose path, or old path for a rename, matches a protected glob; the finding names the path that
- * matched. A missing diff is one path-less finding (fail closed). An edited policy file that could not be read at the
- * merge base adds one more path-less finding. The severity is already resolved (`agentPolicy.severity`), so a finding's
- * `fallback` is its severity. Nothing here repeats a glob, label or login.
+ * under a policy whose `agents.protected_paths` is non-empty. One finding per diff entry whose path, or old path for a
+ * rename, matches a protected glob; the finding names the path that matched. A missing diff is one path-less finding
+ * (fail closed). An edited policy file that could not be read at the merge base adds one more path-less finding. The
+ * severity is already resolved (`agentPolicy.severity`), so a finding's `fallback` is its severity. Nothing here
+ * repeats a glob, label or login.
  */
 export function detectP11(input: PolicyRuleInput): RuleFinding[] {
   const { policy, agentPolicy, agentPr } = input;

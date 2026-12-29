@@ -42,13 +42,13 @@ function wideningsOf(cls: SelfModificationClass, path: string, base: string | nu
 
 /**
  * P13, agent self-modification. Runs only for an agent PR (a person's pull request is never subject to it), under a
- * policy, and only when the caller gave the merge-base and head text of the
- * files it compares (`selfModification`). Each agent settings file, MCP config, workflow and CODEOWNERS file the diff
- * adds, modifies, renames or deletes is compared between the merge base and HEAD (an added file against nothing, a
- * deleted one against nothing; a rename is the old path deleted and the new path added). One finding per file that
- * widens what an agent may do, whose detail names the kinds of widening in fixed words; one finding with a fixed detail
- * per file that could not be read or parsed on a side it exists on; one path-less finding for a missing diff (fail
- * closed). The severity is block. Nothing here repeats a rule, server, secret, owner or command.
+ * policy, and only when the caller gave the merge-base and head text of the files it compares (`selfModification`).
+ * Each agent settings file, MCP config, workflow and CODEOWNERS file the diff adds, modifies, renames or deletes is
+ * compared between the merge base and HEAD (an added file against nothing, a deleted one against nothing; a rename is
+ * the old path deleted and the new path added). One finding per file that widens what an agent may do, whose detail
+ * names the kinds of widening in fixed words; one finding with a fixed detail per file that could not be read or parsed
+ * on a side it exists on; one path-less finding for a missing diff (fail closed). The severity is block. Nothing here
+ * repeats a rule, server, secret, owner or command.
  */
 export function detectP13(input: PolicyRuleInput): RuleFinding[] {
   const { policy, agentPr, selfModification } = input;

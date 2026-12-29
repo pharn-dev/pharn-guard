@@ -48,13 +48,13 @@ function tidy(...lists: (readonly unknown[] | undefined)[]): string[] {
 }
 
 /**
- * The prompt-injection settings of a run, from the org policy's `injection` key. Without a policy document the
- * defaults apply. A policy file is carried by the pull request, so it can only
- * tighten: its phrases apply united with the merge-base list when the caller read it, and its severities and the merge
- * base's apply only above the default (a head value below the default or the base's is recorded as `looser`); its
- * exemptions are never applied (recorded as `not-allowed`). The merge base's phrases and raised severities apply
- * whether the head copy has an `injection` key or not, so a pull request cannot drop them by deleting the key. No other
- * layer (inputs, `.pharn/ci.yml`) sets anything here. Pure.
+ * The prompt-injection settings of a run, from the org policy's `injection` key. Without a policy document the defaults
+ * apply. A policy file is carried by the pull request, so it can only tighten: its phrases apply united with the
+ * merge-base list when the caller read it, and its severities and the merge base's apply only above the default (a head
+ * value below the default or the base's is recorded as `looser`); its exemptions are never applied (recorded as
+ * `not-allowed`). The merge base's phrases and raised severities apply whether the head copy has an `injection` key or
+ * not, so a pull request cannot drop them by deleting the key. No other layer (inputs, `.pharn/ci.yml`) sets anything
+ * here. Pure.
  */
 export function injectionSettingsOf(policy: ResolvedPolicy | undefined, base?: PolicyFileBase): InjectionSettings {
   const severities: Record<InjectionSignalId, InjectionSeverity> = { ...DEFAULT_INJECTION_SEVERITIES };

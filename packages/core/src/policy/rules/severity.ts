@@ -70,12 +70,13 @@ export function resolveOptInSeverity(
 
 /**
  * The severity of a rule that has a second, feature-specific setting next to `policy.rules.<id>` (P11 and its
- * `agents.protected_paths_mode`). `fallback` is the default of the finding's class, `off` for an opt-in rule (P16), whose
- * severity is then null until a value raises it. A policy file can only raise: the result is the strictest of the fallback and every set value, null
- * only when that is `off`; a feature value below the fallback is recorded in `ignored`, and a `policy.rules` value below it is
- * reported as `lowered`. Without a policy document the fallback applies and nothing is recorded. `feature` reads the
- * setting from a document; with `policy.copies` the severity reads the united document and the records read the head
- * copy (a feature value below the fallback) and both copies (`lowered`, as `resolveSeverity`).
+ * `agents.protected_paths_mode`). `fallback` is the default of the finding's class, `off` for an opt-in rule (P16),
+ * whose severity is then null until a value raises it. A policy file can only raise: the result is the strictest of the
+ * fallback and every set value, null only when that is `off`; a feature value below the fallback is recorded in
+ * `ignored`, and a `policy.rules` value below it is reported as `lowered`. Without a policy document the fallback
+ * applies and nothing is recorded. `feature` reads the setting from a document; with `policy.copies` the severity reads
+ * the united document and the records read the head copy (a feature value below the fallback) and both copies
+ * (`lowered`, as `resolveSeverity`).
  */
 export function resolveKeyedSeverity(
   policy: ResolvedPolicy,

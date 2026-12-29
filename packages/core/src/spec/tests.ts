@@ -35,9 +35,10 @@ export type ContractTests = { criteriaWithoutTests: number } & (
 
 /**
  * Looks up every test the criteria name in the JUnit results, by exact id (`junitTestId`). A test passed when it has at
- * least one case and every case of its id passed. A pass in a file for which `isCommitted` is true does not count: a pull request could bring it
- * along instead of running the tests. A failure or a skip in it does, since a run may have written over the committed file. `todosOf` picks the ids that did not run although they look passed
- * (`todoTestIds`). One pass over the cases, whatever the contract holds.
+ * least one case and every case of its id passed. A pass in a file for which `isCommitted` is true does not count: a
+ * pull request could bring it along instead of running the tests. A failure or a skip in it does, since a run may have
+ * written over the committed file. `todosOf` picks the ids that did not run although they look passed (`todoTestIds`).
+ * One pass over the cases, whatever the contract holds.
  */
 export function checkContractTests(
   contract: TaskContract,

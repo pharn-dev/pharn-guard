@@ -59,8 +59,9 @@ function repositoryUsesClaudeCode(input: PolicyRuleInput): boolean {
 }
 
 /**
- * Run the org-policy rules (P01 to P09, P11 and P13 to P16; there is no P12, and P10 is no longer judged) over what the check already has, apply the policy's
- * rule severities, sort, and cap every rule id at 50. Pure and deterministic; the input is never mutated.
+ * Run the org-policy rules (P01 to P09, P11 and P13 to P16; there is no P12, and P10 is no longer judged) over what the
+ * check already has, apply the policy's rule severities, sort, and cap every rule id at 50. Pure and deterministic; the
+ * input is never mutated.
  */
 export function evaluatePolicyRules(input: PolicyRuleInput): PolicyEvaluation {
   const { policy } = input;

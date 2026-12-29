@@ -652,11 +652,11 @@ function byPriority(
 }
 
 /**
- * The scan of a run with its settings applied: each finding gets its signal's severity, then at most `MAX_INJECTION_FINDINGS_PER_FILE` per signal and file and `MAX_INJECTION_FINDINGS` in all
- * are kept (`byPriority` says which) and listed in id, path and line order; the rest are counted per signal and file.
- * `cut` names the files whose added text ran past the reader's bounds, `unscanned` the files in which an agent may read
- * text the scan could not. `sources` holds the tracked paths, which of them are links or submodules, and the whole text
- * of the renamed files.
+ * The scan of a run with its settings applied: each finding gets its signal's severity, then at most
+ * `MAX_INJECTION_FINDINGS_PER_FILE` per signal and file and `MAX_INJECTION_FINDINGS` in all are kept (`byPriority` says
+ * which) and listed in id, path and line order; the rest are counted per signal and file. `cut` names the files whose
+ * added text ran past the reader's bounds, `unscanned` the files in which an agent may read text the scan could not.
+ * `sources` holds the tracked paths, which of them are links or submodules, and the whole text of the renamed files.
  */
 export function detectInjection(
   diff: readonly DiffFile[],

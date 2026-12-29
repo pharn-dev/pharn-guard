@@ -146,9 +146,9 @@ export interface GatheredSources {
  *   renames (`selectSourceCopyPaths`), read at the base and at HEAD from a local diff only, in a read of their own with
  *   the test files' caps; absent otherwise, and TI13 then reads the kept diff lines.
  * - `agentConfigSources` (secret scan A7), `agentInstructionSources` (P07, under a policy with P07 in effect) and
- *   `policySettingsSources` (P02 to P06, under an app or file policy): read at HEAD when the checkout is the head,
+ *   `policySettingsSources` (P02 to P06, under a policy): read at HEAD when the checkout is the head,
  *   whether or not there is a diff; otherwise an unavailable marker.
- * - `selfModificationSources` (P13, under an app or file policy) and `dependencySources` (A13, unless the mode is
+ * - `selfModificationSources` (P13, under a policy) and `dependencySources` (A13, unless the mode is
  *   `never`): read at the base and at HEAD from a local diff only; empty when the diff touches none of their files.
  * - `staleInstructionSources` (SI01 to SI03; the instruction files and, for their command hooks, the agent settings
  *   files): only with a local diff.
@@ -801,7 +801,7 @@ async function gatherPolicySettingsSources(
 
 /**
  * The base and head text of the agent settings, MCP, workflow and CODEOWNERS files the change touches, for org-policy
- * rule P13; undefined without an app or file policy with a document. Without a local diff the
+ * rule P13; undefined without a policy. Without a local diff the
  * sources are unavailable (P13 then fails closed). P13 also needs an agent pull request: the Action's facts, or the
  * CLI's `--agent-pr` declaration.
  */

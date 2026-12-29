@@ -71,7 +71,7 @@ message that never names the path. What the policy does not cover is in [`docs/L
 at `block` (a `POLICY_P09` error), whatever the edit does, a tightening included. The file can only raise P09's
 severity, never lower or switch it off, and the accept label does not lift it, so that pull request always fails the
 check. Change the policy in a pull request of its own, have it reviewed, and have an admin merge it past the failing
-check as your branch protection allows. The pull requests after it are checked against the merged file. 
+check as your branch protection allows. The pull requests after it are checked against the merged file.
 
 The Action and the CLI also read the file at the base commit the diff is taken against (the base branch's copy), and
 unite that copy with the pull request's, key by key, before anything is applied, so a pull request that edits the file cannot loosen any setting the file may carry. The
@@ -93,8 +93,8 @@ stricter of the two copies applies:
 - Severities take the stricter value: `setup.consistency`, `test_integrity.mode`, `test_integrity.signals.<id>`,
   `policy.rules.<id>`, `agents.protected_paths_mode`, `agents.task_contract`, `injection.signals.<id>` and `spec.signals.<id>`.
 - Head copy only, because a file may not set them: `coverage.exclude`, `coverage.root`, `test_integrity.accept_label`,
-  `policy.required`, `dependencies.registries`, `dependencies.allowed_hosts` and `injection.exempt`. The base's value
-  of these is neither applied nor named.
+  `policy.required`, `agents.unattended_fixes`, `dependencies.registries`, `dependencies.allowed_hosts` and
+  `injection.exempt`. The base's value of these is neither applied nor named.
 
 A setting the pull request's copy has looser than the base copy's (a lower value, a deleted key or object, a list that
 lost an entry, a wider allowlist, an added exemption) is named in `POLICY_OVERRIDE_IGNORED` and not applied; a lower threshold is named

@@ -119,9 +119,9 @@ export function p15Severity(
 
 /**
  * Whether P15 judges this run: the pull request names at least one incident (`fixes`, `meta.fixes` of L3.2; `check()`
- * passes only ids of the incident grammar) and the policy sets `policy.rules.P15` above off, or the pull
- * request edits the `file:` policy whose merge-base copy was not read (`baseUnknown`, see `p15Severity`). The CLI names
- * no incident, so it never judges.
+ * passes only ids of the incident grammar) and the policy sets `policy.rules.P15` above off, or the pull request edits
+ * the `file:` policy whose merge-base copy was not read (`baseUnknown`, see `p15Severity`). The CLI names no incident,
+ * so it never judges.
  */
 export function p15Applies(
   policy: ResolvedPolicy | undefined,

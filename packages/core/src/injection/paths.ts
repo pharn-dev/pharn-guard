@@ -306,9 +306,9 @@ export function vendoredInstruction(path: string, known: Knowledge = "now"): { d
 
 /**
  * Whether a rename makes the file at `path`, a vendored instruction file, one. Not when the old path already was one,
- * except where nothing reported it, on a path `earlier` exempts or does not know
- * (`KnownRules`), and where only the new path is spelled exactly: Linux does not open the old one. The agent file's own spelling is compared apart from the vendored directory's, because either can
- * become exact while the other stays in another letter case.
+ * except where nothing reported it, on a path `earlier` exempts or does not know (`KnownRules`), and where only the new
+ * path is spelled exactly: Linux does not open the old one. The agent file's own spelling is compared apart from the
+ * vendored directory's, because either can become exact while the other stays in another letter case.
  */
 export function isRenamedIntoVendored(
   oldPath: string,
