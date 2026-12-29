@@ -14,6 +14,8 @@
 
 ![A pull request: the agent fixes the code and skips a failing test, Pharn Guard fails the check and names the line, the agent restores the test, and the check passes.](./docs/assets/demo.gif)
 
+<p align="center"><sub>The verdicts and messages are Pharn Guard's own, shortened. The pull request around them is drawn, and its two commits were written for the demo.</sub></p>
+
 Did the agent fix the bug or skip the test that caught it? Pharn Guard fails the check when a change deletes or skips a
 test, loosens the test runner, or adds too many lines your tests never run.
 
@@ -31,13 +33,15 @@ Add this step after your tests, in a job that checks out the full history (`fetc
 ```
 
 Or copy a full workflow for [vitest, jest, pytest, .NET or cargo](examples/workflows/). The
-[quick start](docs/quick-start.md) explains each line.
+[quick start](docs/quick-start.md) explains each line. An agent can also
+[run the same check in its own loop](docs/loops.md), before it opens the pull request.
 
 ## Good to know
 
 - The rules are code you can read. No language model is involved.
 - It reads the lcov or Cobertura file your tests already write.
-- A reviewer who is not the author can accept a blocked test change with a label.
+- A reviewer who is not the author can accept a blocked test change with a label, once your workflow
+  [also runs on `labeled`](docs/quick-start.md#accept-a-blocked-test-change).
 
 [Documentation](docs/README.md) · [What it misses](docs/LIMITS.md) ·
 [Do agents weaken tests? The data](docs/agent-pr-data.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)

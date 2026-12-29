@@ -59,8 +59,8 @@ describe("CORE-695: the page and the script", () => {
     expect(`${inner.slice(1, -1).join("\n")}\n`).toBe(read(SCRIPT));
   });
 
-  it("the docs index and the CLI page link the page, the README links the index, and the page links the script and pharn-loop", () => {
-    expect(read("README.md")).toContain("](docs/README.md)");
+  it("the README, the docs index and the CLI page link the page, and the page links the script and pharn-loop", () => {
+    expect(read("README.md")).toContain("](docs/loops.md)");
     expect(read("docs/README.md")).toContain("](loops.md)");
     expect(read("docs/cli.md")).toContain("](loops.md)");
     const page = read(PAGE);

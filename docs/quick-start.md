@@ -4,6 +4,9 @@ You need a test run that writes an lcov or Cobertura report. This page takes a p
 request check. For another runner, copy a workflow for [jest, pytest, .NET or cargo](../examples/workflows/) or read
 [Coverage](coverage.md).
 
+These pages describe the code on `main`, and the workflow below pins the latest release, `v0.18.0`. Where the two differ,
+the page says so. The full list is **Unreleased** in the [changelog](../CHANGELOG.md).
+
 Working with Claude Code? The `pharn-guard-install` skill can do this setup for you: [Agent skills](agent-skills.md).
 
 ## The workflow
@@ -110,8 +113,20 @@ The top of the comment on a pull request that skips an existing test and leaves 
 Below it come the tests that changed, every message with a hint, and the agent setup files. The same report goes to the
 job summary and to a JSON file that scripts and agents can read ([Report v2](output.md)).
 
-A reviewer who is not the author can accept a test-integrity block with the label `pharn/accepted`. A run below its
-coverage threshold still fails ([the accept label](action.md#accept-label)).
+## Accept a blocked test change
+
+Some test changes are right. A reviewer who is not the author can accept a test-integrity block with the label
+`pharn/accepted`. The label counts in a run that starts after it was applied, and the workflow above does not start one
+for a label. Add the two label events to its trigger:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+```
+
+Without them nothing happens when the label is applied. The next push starts a run, but a push also makes the label stale:
+the reviewer has to look at the new commits and apply it again. A run below its coverage threshold still fails ([the accept label](action.md#accept-label)).
 
 ## Most-used inputs
 
@@ -123,7 +138,7 @@ coverage threshold still fails ([the accept label](action.md#accept-label)).
 | `test-integrity` | `warn`          | `block`, `warn` or `off`: how strictly to treat weakened tests                                 |
 | `dependencies`   | `auto`          | `auto` runs the offline checks, `lookup` also asks the public registries, `never` runs nothing |
 | `junit-paths`    | none            | JUnit XML files the test step wrote, for the Flaky section                                     |
-| `policy`         | `never`         | `file:<path>` applies the org policy file at that path; `never` applies none                   |
+| `policy`         | `never`         | `file:<path>` applies the org policy file at that path; `never` applies none. In `v0.18.0` the default is `auto` ([what it does](#what-leaves-the-job)) |
 | `comment`        | `true`          | Post or update one sticky PR comment per workflow and job                                      |
 | `fail-on-verdict`| `true`          | Fail the step when the verdict is `fail`                                                       |
 
@@ -141,9 +156,11 @@ the pull request comment and `report.json`. The Action makes these network calls
   `api.npmjs.org/downloads/point/last-week/<name>` or `pypi.org/pypi/<name>/json`. It sends the package name in the path
   and nothing else: no token, no repository name.
 
-The job needs no `id-token: write`. Releases up to 0.18.0 also called an app at pharn.dev, which is closed, when the job
-granted that permission. On one of those releases remove it, or set `policy: never` and `upload: never`
-([Security](../SECURITY.md#releases-up-to-0180)).
+The job needs no `id-token: write`. Releases up to 0.18.0, the one pinned above included, also call an app at pharn.dev,
+which is closed, when the job grants that permission. The workflow above does not grant it, so nothing goes there. If your
+job needs the permission for another step, set `policy: never` and `upload: never`
+([Security](../SECURITY.md#releases-up-to-0180)). From the next release on the call is gone: leave `upload` out then,
+because it only gives a notice.
 
 [Data handling](../SECURITY.md#data-handling) lists what Pharn Guard reads, sends and stores. The
 [Safety model](safety.md) says how it treats untrusted input.
