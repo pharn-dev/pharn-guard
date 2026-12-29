@@ -50,30 +50,30 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var require_tunnel = __commonJS({
   "../../node_modules/.pnpm/tunnel@0.0.6/node_modules/tunnel/lib/tunnel.js"(exports) {
     "use strict";
-    var net = __require("net"), tls = __require("tls"), http2 = __require("http"), https2 = __require("https"), events = __require("events"), assert = __require("assert"), util = __require("util");
+    var net = __require("net"), tls = __require("tls"), http = __require("http"), https = __require("https"), events = __require("events"), assert = __require("assert"), util = __require("util");
     exports.httpOverHttp = httpOverHttp2;
     exports.httpsOverHttp = httpsOverHttp2;
     exports.httpOverHttps = httpOverHttps2;
     exports.httpsOverHttps = httpsOverHttps2;
     function httpOverHttp2(options) {
       var agent2 = new TunnelingAgent(options);
-      return agent2.request = http2.request, agent2;
+      return agent2.request = http.request, agent2;
     }
     function httpsOverHttp2(options) {
       var agent2 = new TunnelingAgent(options);
-      return agent2.request = http2.request, agent2.createSocket = createSecureSocket, agent2.defaultPort = 443, agent2;
+      return agent2.request = http.request, agent2.createSocket = createSecureSocket, agent2.defaultPort = 443, agent2;
     }
     function httpOverHttps2(options) {
       var agent2 = new TunnelingAgent(options);
-      return agent2.request = https2.request, agent2;
+      return agent2.request = https.request, agent2;
     }
     function httpsOverHttps2(options) {
       var agent2 = new TunnelingAgent(options);
-      return agent2.request = https2.request, agent2.createSocket = createSecureSocket, agent2.defaultPort = 443, agent2;
+      return agent2.request = https.request, agent2.createSocket = createSecureSocket, agent2.defaultPort = 443, agent2;
     }
     function TunnelingAgent(options) {
       var self = this;
-      self.options = options || {}, self.proxyOptions = self.options.proxy || {}, self.maxSockets = self.options.maxSockets || http2.Agent.defaultMaxSockets, self.requests = [], self.sockets = [], self.on("free", function(socket, host, port, localAddress) {
+      self.options = options || {}, self.proxyOptions = self.options.proxy || {}, self.maxSockets = self.options.maxSockets || http.Agent.defaultMaxSockets, self.requests = [], self.sockets = [], self.on("free", function(socket, host, port, localAddress) {
         for (var options2 = toOptions(host, port, localAddress), i = 0, len = self.requests.length; i < len; ++i) {
           var pending = self.requests[i];
           if (pending.host === options2.host && pending.port === options2.port) {
@@ -1697,10 +1697,10 @@ var require_request = __commonJS({
             processHeader(this, headers[i], headers[i + 1]);
         } else if (headers && typeof headers == "object")
           if (headers[Symbol.iterator])
-            for (let header2 of headers) {
-              if (!Array.isArray(header2) || header2.length !== 2)
+            for (let header of headers) {
+              if (!Array.isArray(header) || header.length !== 2)
                 throw new InvalidArgumentError("headers must be in key-value pair format");
-              processHeader(this, header2[0], header2[1]);
+              processHeader(this, header[0], header[1]);
             }
           else {
             let keys = Object.keys(headers);
@@ -3304,8 +3304,8 @@ var require_util2 = __commonJS({
       return "success";
     }
     function appendFetchMetadata(httpRequest) {
-      let header2 = null;
-      header2 = httpRequest.mode, httpRequest.headersList.set("sec-fetch-mode", header2, !0);
+      let header = null;
+      header = httpRequest.mode, httpRequest.headersList.set("sec-fetch-mode", header, !0);
     }
     function appendRequestOriginHeader(request2) {
       let serializedOrigin = request2.origin;
@@ -3331,8 +3331,8 @@ var require_util2 = __commonJS({
         }
       }
     }
-    function coarsenTime(timestamp2, crossOriginIsolatedCapability) {
-      return timestamp2;
+    function coarsenTime(timestamp, crossOriginIsolatedCapability) {
+      return timestamp;
     }
     function clampAndCoarsenConnectionTimingInfo(connectionTimingInfo, defaultStartTime, crossOriginIsolatedCapability) {
       return !connectionTimingInfo?.startTime || connectionTimingInfo.startTime < defaultStartTime ? {
@@ -3784,8 +3784,8 @@ var require_util2 = __commonJS({
       }
       return values;
     }
-    function getDecodeSplit(name, list2) {
-      let value = list2.get(name, !0);
+    function getDecodeSplit(name, list) {
+      let value = list.get(name, !0);
       return value === null ? null : gettingDecodingSplitting(value);
     }
     var textDecoder = new TextDecoder();
@@ -4702,9 +4702,9 @@ var require_client_h1 = __commonJS({
         }
         client2[kPendingIdx] = client2[kRunningIdx], assert(client2[kRunning] === 0), client2.emit("disconnect", client2[kUrl], [client2], err), client2[kResume]();
       });
-      let closed2 = !1;
+      let closed = !1;
       return socket.on("close", () => {
-        closed2 = !0;
+        closed = !0;
       }), {
         version: "h1",
         defaultPipelining: 1,
@@ -4715,7 +4715,7 @@ var require_client_h1 = __commonJS({
           resumeH1(client);
         },
         destroy(err, callback) {
-          closed2 ? queueMicrotask(callback) : socket.destroy(err).on("close", callback);
+          closed ? queueMicrotask(callback) : socket.destroy(err).on("close", callback);
         },
         get destroyed() {
           return socket.destroyed;
@@ -4796,29 +4796,29 @@ var require_client_h1 = __commonJS({
       if (request2.aborted)
         return !1;
       method === "HEAD" && (socket[kReset] = !0), (upgrade || method === "CONNECT") && (socket[kReset] = !0), reset != null && (socket[kReset] = reset), client[kMaxRequests] && socket[kCounter]++ >= client[kMaxRequests] && (socket[kReset] = !0), blocking && (socket[kBlocking] = !0);
-      let header2 = `${method} ${path} HTTP/1.1\r
+      let header = `${method} ${path} HTTP/1.1\r
 `;
-      if (typeof host == "string" ? header2 += `host: ${host}\r
-` : header2 += client[kHostHeader], upgrade ? header2 += `connection: upgrade\r
+      if (typeof host == "string" ? header += `host: ${host}\r
+` : header += client[kHostHeader], upgrade ? header += `connection: upgrade\r
 upgrade: ${upgrade}\r
-` : client[kPipelining] && !socket[kReset] ? header2 += `connection: keep-alive\r
-` : header2 += `connection: close\r
+` : client[kPipelining] && !socket[kReset] ? header += `connection: keep-alive\r
+` : header += `connection: close\r
 `, Array.isArray(headers))
         for (let n = 0; n < headers.length; n += 2) {
           let key = headers[n + 0], val = headers[n + 1];
           if (Array.isArray(val))
             for (let i = 0; i < val.length; i++)
-              header2 += `${key}: ${val[i]}\r
+              header += `${key}: ${val[i]}\r
 `;
           else
-            header2 += `${key}: ${val}\r
+            header += `${key}: ${val}\r
 `;
         }
-      return channels.sendHeaders.hasSubscribers && channels.sendHeaders.publish({ request: request2, headers: header2, socket }), !body || bodyLength === 0 ? writeBuffer(abort, null, client, request2, socket, contentLength, header2, expectsPayload) : util.isBuffer(body) ? writeBuffer(abort, body, client, request2, socket, contentLength, header2, expectsPayload) : util.isBlobLike(body) ? typeof body.stream == "function" ? writeIterable(abort, body.stream(), client, request2, socket, contentLength, header2, expectsPayload) : writeBlob(abort, body, client, request2, socket, contentLength, header2, expectsPayload) : util.isStream(body) ? writeStream(abort, body, client, request2, socket, contentLength, header2, expectsPayload) : util.isIterable(body) ? writeIterable(abort, body, client, request2, socket, contentLength, header2, expectsPayload) : assert(!1), !0;
+      return channels.sendHeaders.hasSubscribers && channels.sendHeaders.publish({ request: request2, headers: header, socket }), !body || bodyLength === 0 ? writeBuffer(abort, null, client, request2, socket, contentLength, header, expectsPayload) : util.isBuffer(body) ? writeBuffer(abort, body, client, request2, socket, contentLength, header, expectsPayload) : util.isBlobLike(body) ? typeof body.stream == "function" ? writeIterable(abort, body.stream(), client, request2, socket, contentLength, header, expectsPayload) : writeBlob(abort, body, client, request2, socket, contentLength, header, expectsPayload) : util.isStream(body) ? writeStream(abort, body, client, request2, socket, contentLength, header, expectsPayload) : util.isIterable(body) ? writeIterable(abort, body, client, request2, socket, contentLength, header, expectsPayload) : assert(!1), !0;
     }
-    function writeStream(abort, body, client, request2, socket, contentLength, header2, expectsPayload) {
+    function writeStream(abort, body, client, request2, socket, contentLength, header, expectsPayload) {
       assert(contentLength !== 0 || client[kRunning] === 0, "stream body cannot be pipelined");
-      let finished = !1, writer = new AsyncWriter({ abort, socket, request: request2, contentLength, client, expectsPayload, header: header2 }), onData = function(chunk) {
+      let finished = !1, writer = new AsyncWriter({ abort, socket, request: request2, contentLength, client, expectsPayload, header }), onData = function(chunk) {
         if (!finished)
           try {
             !writer.write(chunk) && this.pause && this.pause();
@@ -4847,32 +4847,32 @@ upgrade: ${upgrade}\r
       };
       body.on("data", onData).on("end", onFinished).on("error", onFinished).on("close", onClose), body.resume && body.resume(), socket.on("drain", onDrain).on("error", onFinished), body.errorEmitted ?? body.errored ? setImmediate(() => onFinished(body.errored)) : (body.endEmitted ?? body.readableEnded) && setImmediate(() => onFinished(null)), (body.closeEmitted ?? body.closed) && setImmediate(onClose);
     }
-    function writeBuffer(abort, body, client, request2, socket, contentLength, header2, expectsPayload) {
+    function writeBuffer(abort, body, client, request2, socket, contentLength, header, expectsPayload) {
       try {
-        body ? util.isBuffer(body) && (assert(contentLength === body.byteLength, "buffer body must have content length"), socket.cork(), socket.write(`${header2}content-length: ${contentLength}\r
+        body ? util.isBuffer(body) && (assert(contentLength === body.byteLength, "buffer body must have content length"), socket.cork(), socket.write(`${header}content-length: ${contentLength}\r
 \r
-`, "latin1"), socket.write(body), socket.uncork(), request2.onBodySent(body), !expectsPayload && request2.reset !== !1 && (socket[kReset] = !0)) : contentLength === 0 ? socket.write(`${header2}content-length: 0\r
+`, "latin1"), socket.write(body), socket.uncork(), request2.onBodySent(body), !expectsPayload && request2.reset !== !1 && (socket[kReset] = !0)) : contentLength === 0 ? socket.write(`${header}content-length: 0\r
 \r
-`, "latin1") : (assert(contentLength === null, "no body must not have content length"), socket.write(`${header2}\r
+`, "latin1") : (assert(contentLength === null, "no body must not have content length"), socket.write(`${header}\r
 `, "latin1")), request2.onRequestSent(), client[kResume]();
       } catch (err) {
         abort(err);
       }
     }
-    async function writeBlob(abort, body, client, request2, socket, contentLength, header2, expectsPayload) {
+    async function writeBlob(abort, body, client, request2, socket, contentLength, header, expectsPayload) {
       assert(contentLength === body.size, "blob body must have content length");
       try {
         if (contentLength != null && contentLength !== body.size)
           throw new RequestContentLengthMismatchError();
         let buffer = Buffer.from(await body.arrayBuffer());
-        socket.cork(), socket.write(`${header2}content-length: ${contentLength}\r
+        socket.cork(), socket.write(`${header}content-length: ${contentLength}\r
 \r
 `, "latin1"), socket.write(buffer), socket.uncork(), request2.onBodySent(buffer), request2.onRequestSent(), !expectsPayload && request2.reset !== !1 && (socket[kReset] = !0), client[kResume]();
       } catch (err) {
         abort(err);
       }
     }
-    async function writeIterable(abort, body, client, request2, socket, contentLength, header2, expectsPayload) {
+    async function writeIterable(abort, body, client, request2, socket, contentLength, header, expectsPayload) {
       assert(contentLength !== 0 || client[kRunning] === 0, "iterator body cannot be pipelined");
       let callback = null;
       function onDrain() {
@@ -4885,7 +4885,7 @@ upgrade: ${upgrade}\r
         assert(callback === null), socket[kError] ? reject(socket[kError]) : callback = resolve2;
       });
       socket.on("close", onDrain).on("drain", onDrain);
-      let writer = new AsyncWriter({ abort, socket, request: request2, contentLength, client, expectsPayload, header: header2 });
+      let writer = new AsyncWriter({ abort, socket, request: request2, contentLength, client, expectsPayload, header });
       try {
         for await (let chunk of body) {
           if (socket[kError])
@@ -4900,11 +4900,11 @@ upgrade: ${upgrade}\r
       }
     }
     var AsyncWriter = class {
-      constructor({ abort, socket, request: request2, contentLength, client, expectsPayload, header: header2 }) {
-        this.socket = socket, this.request = request2, this.contentLength = contentLength, this.client = client, this.bytesWritten = 0, this.expectsPayload = expectsPayload, this.header = header2, this.abort = abort, socket[kWriting] = !0;
+      constructor({ abort, socket, request: request2, contentLength, client, expectsPayload, header }) {
+        this.socket = socket, this.request = request2, this.contentLength = contentLength, this.client = client, this.bytesWritten = 0, this.expectsPayload = expectsPayload, this.header = header, this.abort = abort, socket[kWriting] = !0;
       }
       write(chunk) {
-        let { socket, request: request2, contentLength, client, bytesWritten, expectsPayload, header: header2 } = this;
+        let { socket, request: request2, contentLength, client, bytesWritten, expectsPayload, header } = this;
         if (socket[kError])
           throw socket[kError];
         if (socket.destroyed)
@@ -4917,8 +4917,8 @@ upgrade: ${upgrade}\r
             throw new RequestContentLengthMismatchError();
           process.emitWarning(new RequestContentLengthMismatchError());
         }
-        socket.cork(), bytesWritten === 0 && (!expectsPayload && request2.reset !== !1 && (socket[kReset] = !0), contentLength === null ? socket.write(`${header2}transfer-encoding: chunked\r
-`, "latin1") : socket.write(`${header2}content-length: ${contentLength}\r
+        socket.cork(), bytesWritten === 0 && (!expectsPayload && request2.reset !== !1 && (socket[kReset] = !0), contentLength === null ? socket.write(`${header}transfer-encoding: chunked\r
+`, "latin1") : socket.write(`${header}content-length: ${contentLength}\r
 \r
 `, "latin1")), contentLength === null && socket.write(`\r
 ${len.toString(16)}\r
@@ -4927,13 +4927,13 @@ ${len.toString(16)}\r
         return socket.uncork(), request2.onBodySent(chunk), ret || socket[kParser].timeout && socket[kParser].timeoutType === TIMEOUT_HEADERS && socket[kParser].timeout.refresh && socket[kParser].timeout.refresh(), ret;
       }
       end() {
-        let { socket, contentLength, client, bytesWritten, expectsPayload, header: header2, request: request2 } = this;
+        let { socket, contentLength, client, bytesWritten, expectsPayload, header, request: request2 } = this;
         if (request2.onRequestSent(), socket[kWriting] = !1, socket[kError])
           throw socket[kError];
         if (!socket.destroyed) {
-          if (bytesWritten === 0 ? expectsPayload ? socket.write(`${header2}content-length: 0\r
+          if (bytesWritten === 0 ? expectsPayload ? socket.write(`${header}content-length: 0\r
 \r
-`, "latin1") : socket.write(`${header2}\r
+`, "latin1") : socket.write(`${header}\r
 `, "latin1") : contentLength === null && socket.write(`\r
 0\r
 \r
@@ -5038,9 +5038,9 @@ var require_client_h2 = __commonJS({
         let err = this[kError] || new SocketError("closed", util.getSocketInfo(this));
         client[kSocket] = null, this[kHTTP2Session] != null && this[kHTTP2Session].destroy(err), client[kPendingIdx] = client[kRunningIdx], assert(client[kRunning] === 0), client.emit("disconnect", client[kUrl], [client], err), client[kResume]();
       });
-      let closed2 = !1;
+      let closed = !1;
       return socket.on("close", () => {
-        closed2 = !0;
+        closed = !0;
       }), {
         version: "h2",
         defaultPipelining: 1 / 0,
@@ -5051,7 +5051,7 @@ var require_client_h2 = __commonJS({
           resumeH2(client);
         },
         destroy(err, callback) {
-          closed2 ? queueMicrotask(callback) : socket.destroy(err).on("close", callback);
+          closed ? queueMicrotask(callback) : socket.destroy(err).on("close", callback);
         },
         get destroyed() {
           return socket.destroyed;
@@ -5068,8 +5068,8 @@ var require_client_h2 = __commonJS({
     function onHttp2SessionError(err) {
       this[kSocket][kError] = err, this[kClient][kOnError](err);
     }
-    function onHttp2FrameError(type, code2, id2) {
-      if (id2 === 0) {
+    function onHttp2FrameError(type, code2, id) {
+      if (id === 0) {
         let err = new InformationalError(`HTTP/2: "frameError" received - type ${type}, code ${code2}`);
         this[kSocket][kError] = err, this[kClient][kOnError](err);
       }
@@ -5356,13 +5356,13 @@ var require_redirect_handler = __commonJS({
         if (headers[i].length === 8 && util.headerNameToString(headers[i]) === "location")
           return headers[i + 1];
     }
-    function shouldRemoveHeader(header2, removeContent, unknownOrigin) {
-      if (header2.length === 4)
-        return util.headerNameToString(header2) === "host";
-      if (removeContent && util.headerNameToString(header2).startsWith("content-"))
+    function shouldRemoveHeader(header, removeContent, unknownOrigin) {
+      if (header.length === 4)
+        return util.headerNameToString(header) === "host";
+      if (removeContent && util.headerNameToString(header).startsWith("content-"))
         return !0;
-      if (unknownOrigin && (header2.length === 13 || header2.length === 6 || header2.length === 19)) {
-        let name = util.headerNameToString(header2);
+      if (unknownOrigin && (header.length === 13 || header.length === 6 || header.length === 19)) {
+        let name = util.headerNameToString(header);
         return name === "authorization" || name === "cookie" || name === "proxy-authorization";
       }
       return !1;
@@ -5405,7 +5405,7 @@ var require_redirect_interceptor = __commonJS({
 var require_client = __commonJS({
   "../../node_modules/.pnpm/undici@6.29.1/node_modules/undici/lib/dispatcher/client.js"(exports, module) {
     "use strict";
-    var assert = __require("node:assert"), net = __require("node:net"), http2 = __require("node:http"), util = require_util(), { channels } = require_diagnostics(), Request = require_request(), DispatcherBase = require_dispatcher_base(), {
+    var assert = __require("node:assert"), net = __require("node:net"), http = __require("node:http"), util = require_util(), { channels } = require_diagnostics(), Request = require_request(), DispatcherBase = require_dispatcher_base(), {
       InvalidArgumentError,
       InformationalError,
       ClientDestroyedError
@@ -5545,7 +5545,7 @@ var require_client = __commonJS({
           ...connect2
         })), interceptors?.Client && Array.isArray(interceptors.Client) ? (this[kInterceptors] = interceptors.Client, deprecatedInterceptorWarned || (deprecatedInterceptorWarned = !0, process.emitWarning("Client.Options#interceptor is deprecated. Use Dispatcher#compose instead.", {
           code: "UNDICI-CLIENT-INTERCEPTOR-DEPRECATED"
-        }))) : this[kInterceptors] = [createRedirectInterceptor({ maxRedirections })], this[kUrl] = util.parseOrigin(url), this[kConnector] = connect2, this[kPipelining] = pipelining ?? 1, this[kMaxHeadersSize] = maxHeaderSize || http2.maxHeaderSize, this[kKeepAliveDefaultTimeout] = keepAliveTimeout ?? 4e3, this[kKeepAliveMaxTimeout] = keepAliveMaxTimeout ?? 6e5, this[kKeepAliveTimeoutThreshold] = keepAliveTimeoutThreshold ?? 2e3, this[kKeepAliveTimeoutValue] = this[kKeepAliveDefaultTimeout], this[kServerName] = null, this[kLocalAddress] = localAddress ?? null, this[kResuming] = 0, this[kNeedDrain] = 0, this[kHostHeader] = `host: ${this[kUrl].hostname}${this[kUrl].port ? `:${this[kUrl].port}` : ""}\r
+        }))) : this[kInterceptors] = [createRedirectInterceptor({ maxRedirections })], this[kUrl] = util.parseOrigin(url), this[kConnector] = connect2, this[kPipelining] = pipelining ?? 1, this[kMaxHeadersSize] = maxHeaderSize || http.maxHeaderSize, this[kKeepAliveDefaultTimeout] = keepAliveTimeout ?? 4e3, this[kKeepAliveMaxTimeout] = keepAliveMaxTimeout ?? 6e5, this[kKeepAliveTimeoutThreshold] = keepAliveTimeoutThreshold ?? 2e3, this[kKeepAliveTimeoutValue] = this[kKeepAliveDefaultTimeout], this[kServerName] = null, this[kLocalAddress] = localAddress ?? null, this[kResuming] = 0, this[kNeedDrain] = 0, this[kHostHeader] = `host: ${this[kUrl].hostname}${this[kUrl].port ? `:${this[kUrl].port}` : ""}\r
 `, this[kBodyTimeout] = bodyTimeout ?? 3e5, this[kHeadersTimeout] = headersTimeout ?? 3e5, this[kStrictContentLength] = strictContentLength ?? !0, this[kMaxRedirections] = maxRedirections, this[kMaxRequests] = maxRequestsPerClient, this[kClosedResolve] = null, this[kMaxResponseSize] = maxResponseSize > -1 ? maxResponseSize : -1, this[kMaxConcurrentStreams] = maxConcurrentStreams ?? 100, this[kHTTPContext] = null, this[kQueue] = [], this[kRunningIdx] = 0, this[kPendingIdx] = 0, this[kResume] = (sync) => resume(this, sync), this[kOnError] = (err) => onError(this, err);
       }
       get pipelining() {
@@ -5810,7 +5810,7 @@ var require_agent = __commonJS({
     function defaultFactory(origin, opts) {
       return opts && opts.connections === 1 ? new Client(origin, opts) : new Pool(origin, opts);
     }
-    var Agent3 = class extends DispatcherBase {
+    var Agent = class extends DispatcherBase {
       constructor({ factory = defaultFactory, maxRedirections = 0, connect, tls, ...options } = {}) {
         if (typeof factory != "function")
           throw new InvalidArgumentError("factory must be a function.");
@@ -5856,7 +5856,7 @@ var require_agent = __commonJS({
         this[kClients].clear(), await Promise.all(destroyPromises);
       }
     };
-    module.exports = Agent3;
+    module.exports = Agent;
   }
 });
 
@@ -5864,7 +5864,7 @@ var require_agent = __commonJS({
 var require_proxy_agent = __commonJS({
   "../../node_modules/.pnpm/undici@6.29.1/node_modules/undici/lib/dispatcher/proxy-agent.js"(exports, module) {
     "use strict";
-    var { kProxy, kClose, kDestroy, kDispatch, kInterceptors } = require_symbols(), { URL: URL2 } = __require("node:url"), Agent3 = require_agent(), Pool = require_pool(), DispatcherBase = require_dispatcher_base(), { InvalidArgumentError, RequestAbortedError, SecureProxyConnectionError } = require_errors(), buildConnector = require_connect(), Client = require_client(), kAgent = /* @__PURE__ */ Symbol("proxy agent"), kClient = /* @__PURE__ */ Symbol("proxy client"), kProxyHeaders = /* @__PURE__ */ Symbol("proxy headers"), kRequestTls = /* @__PURE__ */ Symbol("request tls settings"), kProxyTls = /* @__PURE__ */ Symbol("proxy tls settings"), kConnectEndpoint = /* @__PURE__ */ Symbol("connect endpoint function"), kTunnelProxy = /* @__PURE__ */ Symbol("tunnel proxy");
+    var { kProxy, kClose, kDestroy, kDispatch, kInterceptors } = require_symbols(), { URL: URL2 } = __require("node:url"), Agent = require_agent(), Pool = require_pool(), DispatcherBase = require_dispatcher_base(), { InvalidArgumentError, RequestAbortedError, SecureProxyConnectionError } = require_errors(), buildConnector = require_connect(), Client = require_client(), kAgent = /* @__PURE__ */ Symbol("proxy agent"), kClient = /* @__PURE__ */ Symbol("proxy client"), kProxyHeaders = /* @__PURE__ */ Symbol("proxy headers"), kRequestTls = /* @__PURE__ */ Symbol("request tls settings"), kProxyTls = /* @__PURE__ */ Symbol("proxy tls settings"), kConnectEndpoint = /* @__PURE__ */ Symbol("connect endpoint function"), kTunnelProxy = /* @__PURE__ */ Symbol("tunnel proxy");
     function defaultProtocolPort(protocol) {
       return protocol === "https:" ? 443 : 80;
     }
@@ -5930,7 +5930,7 @@ var require_proxy_agent = __commonJS({
             factory: agentFactory
           }) : agentFactory(origin2, options);
         };
-        this[kClient] = clientFactory(url, { connect }), this[kAgent] = new Agent3({
+        this[kClient] = clientFactory(url, { connect }), this[kAgent] = new Agent({
           ...opts,
           factory,
           connect: async (opts2, callback) => {
@@ -6752,13 +6752,13 @@ var require_headers = __commonJS({
     function fill(headers, object) {
       if (Array.isArray(object))
         for (let i = 0; i < object.length; ++i) {
-          let header2 = object[i];
-          if (header2.length !== 2)
+          let header = object[i];
+          if (header.length !== 2)
             throw webidl.errors.exception({
               header: "Headers constructor",
-              message: `expected name/value pair to be length 2, found ${header2.length}.`
+              message: `expected name/value pair to be length 2, found ${header.length}.`
             });
-          appendHeader(headers, header2[0], header2[1]);
+          appendHeader(headers, header[0], header[1]);
         }
       else if (typeof object == "object" && object !== null) {
         let keys = Object.keys(object);
@@ -6978,8 +6978,8 @@ var require_headers = __commonJS({
       // https://fetch.spec.whatwg.org/#dom-headers-getsetcookie
       getSetCookie() {
         webidl.brandCheck(this, _Headers);
-        let list2 = this.#headersList.cookies;
-        return list2 ? [...list2] : [];
+        let list = this.#headersList.cookies;
+        return list ? [...list] : [];
       }
       // https://fetch.spec.whatwg.org/#concept-header-list-sort-and-combine
       get [kHeadersSortedMap]() {
@@ -7010,8 +7010,8 @@ var require_headers = __commonJS({
       static getHeadersList(o) {
         return o.#headersList;
       }
-      static setHeadersList(o, list2) {
-        o.#headersList = list2;
+      static setHeadersList(o, list) {
+        o.#headersList = list;
       }
     }, { getHeadersGuard, setHeadersGuard, getHeadersList, setHeadersList } = Headers2;
     Reflect.deleteProperty(Headers2, "getHeadersGuard");
@@ -7709,10 +7709,10 @@ var require_request2 = __commonJS({
         if (this.signal.aborted)
           ac.abort(this.signal.reason);
         else {
-          let list2 = dependentControllerMap.get(this.signal);
-          list2 === void 0 && (list2 = /* @__PURE__ */ new Set(), dependentControllerMap.set(this.signal, list2));
+          let list = dependentControllerMap.get(this.signal);
+          list === void 0 && (list = /* @__PURE__ */ new Set(), dependentControllerMap.set(this.signal, list));
           let acRef = new WeakRef(ac);
-          list2.add(acRef), util.addAbortListener(
+          list.add(acRef), util.addAbortListener(
             ac.signal,
             buildAbort(acRef)
           );
@@ -7918,8 +7918,8 @@ var require_request2 = __commonJS({
 var require_global2 = __commonJS({
   "../../node_modules/.pnpm/undici@6.29.1/node_modules/undici/lib/global.js"(exports, module) {
     "use strict";
-    var globalDispatcher = /* @__PURE__ */ Symbol.for("undici.globalDispatcher.1"), { InvalidArgumentError } = require_errors(), Agent3 = require_agent();
-    getGlobalDispatcher() === void 0 && setGlobalDispatcher(new Agent3());
+    var globalDispatcher = /* @__PURE__ */ Symbol.for("undici.globalDispatcher.1"), { InvalidArgumentError } = require_errors(), Agent = require_agent();
+    getGlobalDispatcher() === void 0 && setGlobalDispatcher(new Agent());
     function setGlobalDispatcher(agent2) {
       if (!agent2 || typeof agent2.dispatch != "function")
         throw new InvalidArgumentError("Argument agent must implement Agent");
@@ -8546,27 +8546,27 @@ var require_proxy = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: !0 });
     exports.getProxyUrl = getProxyUrl2;
-    exports.checkBypass = checkBypass2;
+    exports.checkBypass = checkBypass;
     function getProxyUrl2(reqUrl) {
       let usingSsl = reqUrl.protocol === "https:";
-      if (checkBypass2(reqUrl))
+      if (checkBypass(reqUrl))
         return;
       let proxyVar = usingSsl ? process.env.https_proxy || process.env.HTTPS_PROXY : process.env.http_proxy || process.env.HTTP_PROXY;
       if (proxyVar)
         try {
-          return new DecodedURL2(proxyVar);
+          return new DecodedURL(proxyVar);
         } catch {
           if (!proxyVar.startsWith("http://") && !proxyVar.startsWith("https://"))
-            return new DecodedURL2(`http://${proxyVar}`);
+            return new DecodedURL(`http://${proxyVar}`);
         }
       else
         return;
     }
-    function checkBypass2(reqUrl) {
+    function checkBypass(reqUrl) {
       if (!reqUrl.hostname)
         return !1;
       let reqHost = reqUrl.hostname;
-      if (isLoopbackAddress2(reqHost))
+      if (isLoopbackAddress(reqHost))
         return !0;
       let noProxy = process.env.no_proxy || process.env.NO_PROXY || "";
       if (!noProxy)
@@ -8580,11 +8580,11 @@ var require_proxy = __commonJS({
           return !0;
       return !1;
     }
-    function isLoopbackAddress2(host) {
+    function isLoopbackAddress(host) {
       let hostLower = host.toLowerCase();
       return hostLower === "localhost" || hostLower.startsWith("127.") || hostLower.startsWith("[::1]") || hostLower.startsWith("[0:0:0:0:0:0:0:1]");
     }
-    var DecodedURL2 = class extends URL {
+    var DecodedURL = class extends URL {
       constructor(url, base) {
         super(url, base), this._decodedUsername = decodeURIComponent(super.username), this._decodedPassword = decodeURIComponent(super.password);
       }
@@ -8628,7 +8628,7 @@ var require_lib = __commonJS({
         if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) k[i] !== "default" && __createBinding(result, mod, k[i]);
         return __setModuleDefault(result, mod), result;
       };
-    })(), __awaiter7 = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
+    })(), __awaiter3 = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
         return value instanceof P ? value : new P(function(resolve2) {
           resolve2(value);
@@ -8659,7 +8659,7 @@ var require_lib = __commonJS({
     exports.HttpClient = exports.HttpClientResponse = exports.HttpClientError = exports.MediaTypes = exports.Headers = exports.HttpCodes = void 0;
     exports.getProxyUrl = getProxyUrl2;
     exports.isHttps = isHttps;
-    var http2 = __importStar(__require("http")), https2 = __importStar(__require("https")), pm = __importStar(require_proxy()), tunnel2 = __importStar(require_tunnel2()), undici_1 = (init_undici_6_29(), __toCommonJS(undici_6_29_exports)), HttpCodes2;
+    var http = __importStar(__require("http")), https = __importStar(__require("https")), pm = __importStar(require_proxy()), tunnel2 = __importStar(require_tunnel2()), undici_1 = (init_undici_6_29(), __toCommonJS(undici_6_29_exports)), HttpCodes2;
     (function(HttpCodes3) {
       HttpCodes3[HttpCodes3.OK = 200] = "OK", HttpCodes3[HttpCodes3.MultipleChoices = 300] = "MultipleChoices", HttpCodes3[HttpCodes3.MovedPermanently = 301] = "MovedPermanently", HttpCodes3[HttpCodes3.ResourceMoved = 302] = "ResourceMoved", HttpCodes3[HttpCodes3.SeeOther = 303] = "SeeOther", HttpCodes3[HttpCodes3.NotModified = 304] = "NotModified", HttpCodes3[HttpCodes3.UseProxy = 305] = "UseProxy", HttpCodes3[HttpCodes3.SwitchProxy = 306] = "SwitchProxy", HttpCodes3[HttpCodes3.TemporaryRedirect = 307] = "TemporaryRedirect", HttpCodes3[HttpCodes3.PermanentRedirect = 308] = "PermanentRedirect", HttpCodes3[HttpCodes3.BadRequest = 400] = "BadRequest", HttpCodes3[HttpCodes3.Unauthorized = 401] = "Unauthorized", HttpCodes3[HttpCodes3.PaymentRequired = 402] = "PaymentRequired", HttpCodes3[HttpCodes3.Forbidden = 403] = "Forbidden", HttpCodes3[HttpCodes3.NotFound = 404] = "NotFound", HttpCodes3[HttpCodes3.MethodNotAllowed = 405] = "MethodNotAllowed", HttpCodes3[HttpCodes3.NotAcceptable = 406] = "NotAcceptable", HttpCodes3[HttpCodes3.ProxyAuthenticationRequired = 407] = "ProxyAuthenticationRequired", HttpCodes3[HttpCodes3.RequestTimeout = 408] = "RequestTimeout", HttpCodes3[HttpCodes3.Conflict = 409] = "Conflict", HttpCodes3[HttpCodes3.Gone = 410] = "Gone", HttpCodes3[HttpCodes3.TooManyRequests = 429] = "TooManyRequests", HttpCodes3[HttpCodes3.InternalServerError = 500] = "InternalServerError", HttpCodes3[HttpCodes3.NotImplemented = 501] = "NotImplemented", HttpCodes3[HttpCodes3.BadGateway = 502] = "BadGateway", HttpCodes3[HttpCodes3.ServiceUnavailable = 503] = "ServiceUnavailable", HttpCodes3[HttpCodes3.GatewayTimeout = 504] = "GatewayTimeout";
     })(HttpCodes2 || (exports.HttpCodes = HttpCodes2 = {}));
@@ -8685,19 +8685,19 @@ var require_lib = __commonJS({
       HttpCodes2.BadGateway,
       HttpCodes2.ServiceUnavailable,
       HttpCodes2.GatewayTimeout
-    ], RetryableHttpVerbs2 = ["OPTIONS", "GET", "DELETE", "HEAD"], ExponentialBackoffCeiling2 = 10, ExponentialBackoffTimeSlice2 = 5, HttpClientError2 = class _HttpClientError extends Error {
+    ], RetryableHttpVerbs = ["OPTIONS", "GET", "DELETE", "HEAD"], ExponentialBackoffCeiling = 10, ExponentialBackoffTimeSlice = 5, HttpClientError = class _HttpClientError extends Error {
       constructor(message, statusCode) {
         super(message), this.name = "HttpClientError", this.statusCode = statusCode, Object.setPrototypeOf(this, _HttpClientError.prototype);
       }
     };
-    exports.HttpClientError = HttpClientError2;
-    var HttpClientResponse2 = class {
+    exports.HttpClientError = HttpClientError;
+    var HttpClientResponse = class {
       constructor(message) {
         this.message = message;
       }
       readBody() {
-        return __awaiter7(this, void 0, void 0, function* () {
-          return new Promise((resolve2) => __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
+          return new Promise((resolve2) => __awaiter3(this, void 0, void 0, function* () {
             let output = Buffer.alloc(0);
             this.message.on("data", (chunk) => {
               output = Buffer.concat([output, chunk]);
@@ -8708,8 +8708,8 @@ var require_lib = __commonJS({
         });
       }
       readBodyBuffer() {
-        return __awaiter7(this, void 0, void 0, function* () {
-          return new Promise((resolve2) => __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
+          return new Promise((resolve2) => __awaiter3(this, void 0, void 0, function* () {
             let chunks = [];
             this.message.on("data", (chunk) => {
               chunks.push(chunk);
@@ -8720,7 +8720,7 @@ var require_lib = __commonJS({
         });
       }
     };
-    exports.HttpClientResponse = HttpClientResponse2;
+    exports.HttpClientResponse = HttpClientResponse;
     function isHttps(requestUrl) {
       return new URL(requestUrl).protocol === "https:";
     }
@@ -8729,42 +8729,42 @@ var require_lib = __commonJS({
         this._ignoreSslError = !1, this._allowRedirects = !0, this._allowRedirectDowngrade = !1, this._maxRedirects = 50, this._allowRetries = !1, this._maxRetries = 1, this._keepAlive = !1, this._disposed = !1, this.userAgent = this._getUserAgentWithOrchestrationId(userAgent2), this.handlers = handlers || [], this.requestOptions = requestOptions, requestOptions && (requestOptions.ignoreSslError != null && (this._ignoreSslError = requestOptions.ignoreSslError), this._socketTimeout = requestOptions.socketTimeout, requestOptions.allowRedirects != null && (this._allowRedirects = requestOptions.allowRedirects), requestOptions.allowRedirectDowngrade != null && (this._allowRedirectDowngrade = requestOptions.allowRedirectDowngrade), requestOptions.maxRedirects != null && (this._maxRedirects = Math.max(requestOptions.maxRedirects, 0)), requestOptions.keepAlive != null && (this._keepAlive = requestOptions.keepAlive), requestOptions.allowRetries != null && (this._allowRetries = requestOptions.allowRetries), requestOptions.maxRetries != null && (this._maxRetries = requestOptions.maxRetries));
       }
       options(requestUrl, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request("OPTIONS", requestUrl, null, additionalHeaders || {});
         });
       }
       get(requestUrl, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request("GET", requestUrl, null, additionalHeaders || {});
         });
       }
       del(requestUrl, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request("DELETE", requestUrl, null, additionalHeaders || {});
         });
       }
       post(requestUrl, data, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request("POST", requestUrl, data, additionalHeaders || {});
         });
       }
       patch(requestUrl, data, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request("PATCH", requestUrl, data, additionalHeaders || {});
         });
       }
       put(requestUrl, data, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request("PUT", requestUrl, data, additionalHeaders || {});
         });
       }
       head(requestUrl, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request("HEAD", requestUrl, null, additionalHeaders || {});
         });
       }
       sendStream(verb, requestUrl, stream, additionalHeaders) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return this.request(verb, requestUrl, stream, additionalHeaders);
         });
       }
@@ -8773,14 +8773,14 @@ var require_lib = __commonJS({
        * Be aware that not found returns a null.  Other errors (4xx, 5xx) reject the promise
        */
       getJson(requestUrl_1) {
-        return __awaiter7(this, arguments, void 0, function* (requestUrl, additionalHeaders = {}) {
+        return __awaiter3(this, arguments, void 0, function* (requestUrl, additionalHeaders = {}) {
           additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes2.ApplicationJson);
           let res = yield this.get(requestUrl, additionalHeaders);
           return this._processResponse(res, this.requestOptions);
         });
       }
       postJson(requestUrl_1, obj_1) {
-        return __awaiter7(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
+        return __awaiter3(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
           let data = JSON.stringify(obj, null, 2);
           additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes2.ApplicationJson), additionalHeaders[Headers2.ContentType] = this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes2.ApplicationJson);
           let res = yield this.post(requestUrl, data, additionalHeaders);
@@ -8788,7 +8788,7 @@ var require_lib = __commonJS({
         });
       }
       putJson(requestUrl_1, obj_1) {
-        return __awaiter7(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
+        return __awaiter3(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
           let data = JSON.stringify(obj, null, 2);
           additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes2.ApplicationJson), additionalHeaders[Headers2.ContentType] = this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes2.ApplicationJson);
           let res = yield this.put(requestUrl, data, additionalHeaders);
@@ -8796,7 +8796,7 @@ var require_lib = __commonJS({
         });
       }
       patchJson(requestUrl_1, obj_1) {
-        return __awaiter7(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
+        return __awaiter3(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
           let data = JSON.stringify(obj, null, 2);
           additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes2.ApplicationJson), additionalHeaders[Headers2.ContentType] = this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes2.ApplicationJson);
           let res = yield this.patch(requestUrl, data, additionalHeaders);
@@ -8809,10 +8809,10 @@ var require_lib = __commonJS({
        * Prefer get, del, post and patch
        */
       request(verb, requestUrl, data, headers) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           if (this._disposed)
             throw new Error("Client has already been disposed.");
-          let parsedUrl = new URL(requestUrl), info2 = this._prepareRequest(verb, parsedUrl, headers), maxTries = this._allowRetries && RetryableHttpVerbs2.includes(verb) ? this._maxRetries + 1 : 1, numTries = 0, response;
+          let parsedUrl = new URL(requestUrl), info2 = this._prepareRequest(verb, parsedUrl, headers), maxTries = this._allowRetries && RetryableHttpVerbs.includes(verb) ? this._maxRetries + 1 : 1, numTries = 0, response;
           do {
             if (response = yield this.requestRaw(info2, data), response && response.message && response.message.statusCode === HttpCodes2.Unauthorized) {
               let authenticationHandler;
@@ -8832,8 +8832,8 @@ var require_lib = __commonJS({
               if (parsedUrl.protocol === "https:" && parsedUrl.protocol !== parsedRedirectUrl.protocol && !this._allowRedirectDowngrade)
                 throw new Error("Redirect from HTTPS to HTTP protocol. This downgrade is not allowed for security reasons. If you want to allow this behavior, set the allowRedirectDowngrade option to true.");
               if (yield response.readBody(), parsedRedirectUrl.hostname !== parsedUrl.hostname)
-                for (let header2 in headers)
-                  header2.toLowerCase() === "authorization" && delete headers[header2];
+                for (let header in headers)
+                  header.toLowerCase() === "authorization" && delete headers[header];
               info2 = this._prepareRequest(verb, parsedRedirectUrl, headers), response = yield this.requestRaw(info2, data), redirectsRemaining--;
             }
             if (!response.message.statusCode || !HttpResponseRetryCodes2.includes(response.message.statusCode))
@@ -8855,7 +8855,7 @@ var require_lib = __commonJS({
        * @param data
        */
       requestRaw(info2, data) {
-        return __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
           return new Promise((resolve2, reject) => {
             function callbackForResult(err, res) {
               err ? reject(err) : res ? resolve2(res) : reject(new Error("Unknown error"));
@@ -8877,7 +8877,7 @@ var require_lib = __commonJS({
           callbackCalled || (callbackCalled = !0, onResult(err, res));
         }
         let req = info2.httpModule.request(info2.options, (msg) => {
-          let res = new HttpClientResponse2(msg);
+          let res = new HttpClientResponse(msg);
           handleResult(void 0, res);
         }), socket;
         req.on("socket", (sock) => {
@@ -8908,7 +8908,7 @@ var require_lib = __commonJS({
         let info2 = {};
         info2.parsedUrl = requestUrl;
         let usingSsl = info2.parsedUrl.protocol === "https:";
-        info2.httpModule = usingSsl ? https2 : http2;
+        info2.httpModule = usingSsl ? https : http;
         let defaultPort = usingSsl ? 443 : 80;
         if (info2.options = {}, info2.options.host = info2.parsedUrl.hostname, info2.options.port = info2.parsedUrl.port ? parseInt(info2.parsedUrl.port) : defaultPort, info2.options.path = (info2.parsedUrl.pathname || "") + (info2.parsedUrl.search || ""), info2.options.method = method, info2.options.headers = this._mergeHeaders(headers), this.userAgent != null && (info2.options.headers["user-agent"] = this.userAgent), info2.options.agent = this._getAgent(info2.parsedUrl), this.handlers)
           for (let handler2 of this.handlers)
@@ -8916,7 +8916,7 @@ var require_lib = __commonJS({
         return info2;
       }
       _mergeHeaders(headers) {
-        return this.requestOptions && this.requestOptions.headers ? Object.assign({}, lowercaseKeys3(this.requestOptions.headers), lowercaseKeys3(headers || {})) : lowercaseKeys3(headers || {});
+        return this.requestOptions && this.requestOptions.headers ? Object.assign({}, lowercaseKeys2(this.requestOptions.headers), lowercaseKeys2(headers || {})) : lowercaseKeys2(headers || {});
       }
       /**
        * Gets an existing header value or returns a default.
@@ -8925,13 +8925,13 @@ var require_lib = __commonJS({
        * For headers that must always be a single string (like Content-Type), use the
        * specialized _getExistingOrDefaultContentTypeHeader method instead.
        */
-      _getExistingOrDefaultHeader(additionalHeaders, header2, _default) {
+      _getExistingOrDefaultHeader(additionalHeaders, header, _default) {
         let clientHeader;
         if (this.requestOptions && this.requestOptions.headers) {
-          let headerValue = lowercaseKeys3(this.requestOptions.headers)[header2];
+          let headerValue = lowercaseKeys2(this.requestOptions.headers)[header];
           headerValue && (clientHeader = typeof headerValue == "number" ? headerValue.toString() : headerValue);
         }
-        let additionalValue = additionalHeaders[header2];
+        let additionalValue = additionalHeaders[header];
         return additionalValue !== void 0 ? typeof additionalValue == "number" ? additionalValue.toString() : additionalValue : clientHeader !== void 0 ? clientHeader : _default;
       }
       /**
@@ -8944,7 +8944,7 @@ var require_lib = __commonJS({
       _getExistingOrDefaultContentTypeHeader(additionalHeaders, _default) {
         let clientHeader;
         if (this.requestOptions && this.requestOptions.headers) {
-          let headerValue = lowercaseKeys3(this.requestOptions.headers)[Headers2.ContentType];
+          let headerValue = lowercaseKeys2(this.requestOptions.headers)[Headers2.ContentType];
           headerValue && (typeof headerValue == "number" ? clientHeader = String(headerValue) : Array.isArray(headerValue) ? clientHeader = headerValue.join(", ") : clientHeader = headerValue);
         }
         let additionalValue = additionalHeaders[Headers2.ContentType];
@@ -8955,7 +8955,7 @@ var require_lib = __commonJS({
         if (this._keepAlive && useProxy && (agent2 = this._proxyAgent), useProxy || (agent2 = this._agent), agent2)
           return agent2;
         let usingSsl = parsedUrl.protocol === "https:", maxSockets = 100;
-        if (this.requestOptions && (maxSockets = this.requestOptions.maxSockets || http2.globalAgent.maxSockets), proxyUrl && proxyUrl.hostname) {
+        if (this.requestOptions && (maxSockets = this.requestOptions.maxSockets || http.globalAgent.maxSockets), proxyUrl && proxyUrl.hostname) {
           let agentOptions = {
             maxSockets,
             keepAlive: this._keepAlive,
@@ -8967,7 +8967,7 @@ var require_lib = __commonJS({
         }
         if (!agent2) {
           let options = { keepAlive: this._keepAlive, maxSockets };
-          agent2 = usingSsl ? new https2.Agent(options) : new http2.Agent(options), this._agent = agent2;
+          agent2 = usingSsl ? new https.Agent(options) : new http.Agent(options), this._agent = agent2;
         }
         return usingSsl && this._ignoreSslError && (agent2.options = Object.assign(agent2.options || {}, {
           rejectUnauthorized: !1
@@ -8993,15 +8993,15 @@ var require_lib = __commonJS({
         return baseUserAgent;
       }
       _performExponentialBackoff(retryNumber) {
-        return __awaiter7(this, void 0, void 0, function* () {
-          retryNumber = Math.min(ExponentialBackoffCeiling2, retryNumber);
-          let ms = ExponentialBackoffTimeSlice2 * Math.pow(2, retryNumber);
+        return __awaiter3(this, void 0, void 0, function* () {
+          retryNumber = Math.min(ExponentialBackoffCeiling, retryNumber);
+          let ms = ExponentialBackoffTimeSlice * Math.pow(2, retryNumber);
           return new Promise((resolve2) => setTimeout(() => resolve2(), ms));
         });
       }
       _processResponse(res, options) {
-        return __awaiter7(this, void 0, void 0, function* () {
-          return new Promise((resolve2, reject) => __awaiter7(this, void 0, void 0, function* () {
+        return __awaiter3(this, void 0, void 0, function* () {
+          return new Promise((resolve2, reject) => __awaiter3(this, void 0, void 0, function* () {
             let statusCode = res.message.statusCode || 0, response = {
               statusCode,
               result: null,
@@ -9024,7 +9024,7 @@ var require_lib = __commonJS({
             if (statusCode > 299) {
               let msg;
               obj && obj.message ? msg = obj.message : contents && contents.length > 0 ? msg = contents : msg = `Failed request: (${statusCode})`;
-              let err = new HttpClientError2(msg, statusCode);
+              let err = new HttpClientError(msg, statusCode);
               err.result = response.result, reject(err);
             } else
               resolve2(response);
@@ -9033,7 +9033,7 @@ var require_lib = __commonJS({
       }
     };
     exports.HttpClient = HttpClient3;
-    var lowercaseKeys3 = (obj) => Object.keys(obj).reduce((c, k) => (c[k.toLowerCase()] = obj[k], c), {});
+    var lowercaseKeys2 = (obj) => Object.keys(obj).reduce((c, k) => (c[k.toLowerCase()] = obj[k], c), {});
   }
 });
 
@@ -9115,89 +9115,9 @@ function prepareKeyValueMessage(key, value) {
 import * as os4 from "os";
 
 // ../../node_modules/.pnpm/@actions+http-client@4.0.1/node_modules/@actions/http-client/lib/index.js
-import * as http from "http";
-import * as https from "https";
-
-// ../../node_modules/.pnpm/@actions+http-client@4.0.1/node_modules/@actions/http-client/lib/proxy.js
-function getProxyUrl(reqUrl) {
-  let usingSsl = reqUrl.protocol === "https:";
-  if (checkBypass(reqUrl))
-    return;
-  let proxyVar = usingSsl ? process.env.https_proxy || process.env.HTTPS_PROXY : process.env.http_proxy || process.env.HTTP_PROXY;
-  if (proxyVar)
-    try {
-      return new DecodedURL(proxyVar);
-    } catch {
-      if (!proxyVar.startsWith("http://") && !proxyVar.startsWith("https://"))
-        return new DecodedURL(`http://${proxyVar}`);
-    }
-  else
-    return;
-}
-function checkBypass(reqUrl) {
-  if (!reqUrl.hostname)
-    return !1;
-  let reqHost = reqUrl.hostname;
-  if (isLoopbackAddress(reqHost))
-    return !0;
-  let noProxy = process.env.no_proxy || process.env.NO_PROXY || "";
-  if (!noProxy)
-    return !1;
-  let reqPort;
-  reqUrl.port ? reqPort = Number(reqUrl.port) : reqUrl.protocol === "http:" ? reqPort = 80 : reqUrl.protocol === "https:" && (reqPort = 443);
-  let upperReqHosts = [reqUrl.hostname.toUpperCase()];
-  typeof reqPort == "number" && upperReqHosts.push(`${upperReqHosts[0]}:${reqPort}`);
-  for (let upperNoProxyItem of noProxy.split(",").map((x) => x.trim().toUpperCase()).filter((x) => x))
-    if (upperNoProxyItem === "*" || upperReqHosts.some((x) => x === upperNoProxyItem || x.endsWith(`.${upperNoProxyItem}`) || upperNoProxyItem.startsWith(".") && x.endsWith(`${upperNoProxyItem}`)))
-      return !0;
-  return !1;
-}
-function isLoopbackAddress(host) {
-  let hostLower = host.toLowerCase();
-  return hostLower === "localhost" || hostLower.startsWith("127.") || hostLower.startsWith("[::1]") || hostLower.startsWith("[0:0:0:0:0:0:0:1]");
-}
-var DecodedURL = class extends URL {
-  constructor(url, base) {
-    super(url, base), this._decodedUsername = decodeURIComponent(super.username), this._decodedPassword = decodeURIComponent(super.password);
-  }
-  get username() {
-    return this._decodedUsername;
-  }
-  get password() {
-    return this._decodedPassword;
-  }
-};
-
-// ../../node_modules/.pnpm/@actions+http-client@4.0.1/node_modules/@actions/http-client/lib/index.js
 var tunnel = __toESM(require_tunnel2(), 1);
 init_undici_6_29();
-var __awaiter = function(thisArg, _arguments, P, generator) {
-  function adopt(value) {
-    return value instanceof P ? value : new P(function(resolve2) {
-      resolve2(value);
-    });
-  }
-  return new (P || (P = Promise))(function(resolve2, reject) {
-    function fulfilled(value) {
-      try {
-        step(generator.next(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function rejected(value) {
-      try {
-        step(generator.throw(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function step(result) {
-      result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
-    }
-    step((generator = generator.apply(thisArg, _arguments || [])).next());
-  });
-}, HttpCodes;
+var HttpCodes;
 (function(HttpCodes2) {
   HttpCodes2[HttpCodes2.OK = 200] = "OK", HttpCodes2[HttpCodes2.MultipleChoices = 300] = "MultipleChoices", HttpCodes2[HttpCodes2.MovedPermanently = 301] = "MovedPermanently", HttpCodes2[HttpCodes2.ResourceMoved = 302] = "ResourceMoved", HttpCodes2[HttpCodes2.SeeOther = 303] = "SeeOther", HttpCodes2[HttpCodes2.NotModified = 304] = "NotModified", HttpCodes2[HttpCodes2.UseProxy = 305] = "UseProxy", HttpCodes2[HttpCodes2.SwitchProxy = 306] = "SwitchProxy", HttpCodes2[HttpCodes2.TemporaryRedirect = 307] = "TemporaryRedirect", HttpCodes2[HttpCodes2.PermanentRedirect = 308] = "PermanentRedirect", HttpCodes2[HttpCodes2.BadRequest = 400] = "BadRequest", HttpCodes2[HttpCodes2.Unauthorized = 401] = "Unauthorized", HttpCodes2[HttpCodes2.PaymentRequired = 402] = "PaymentRequired", HttpCodes2[HttpCodes2.Forbidden = 403] = "Forbidden", HttpCodes2[HttpCodes2.NotFound = 404] = "NotFound", HttpCodes2[HttpCodes2.MethodNotAllowed = 405] = "MethodNotAllowed", HttpCodes2[HttpCodes2.NotAcceptable = 406] = "NotAcceptable", HttpCodes2[HttpCodes2.ProxyAuthenticationRequired = 407] = "ProxyAuthenticationRequired", HttpCodes2[HttpCodes2.RequestTimeout = 408] = "RequestTimeout", HttpCodes2[HttpCodes2.Conflict = 409] = "Conflict", HttpCodes2[HttpCodes2.Gone = 410] = "Gone", HttpCodes2[HttpCodes2.TooManyRequests = 429] = "TooManyRequests", HttpCodes2[HttpCodes2.InternalServerError = 500] = "InternalServerError", HttpCodes2[HttpCodes2.NotImplemented = 501] = "NotImplemented", HttpCodes2[HttpCodes2.BadGateway = 502] = "BadGateway", HttpCodes2[HttpCodes2.ServiceUnavailable = 503] = "ServiceUnavailable", HttpCodes2[HttpCodes2.GatewayTimeout = 504] = "GatewayTimeout";
 })(HttpCodes || (HttpCodes = {}));
@@ -9219,482 +9139,12 @@ var HttpRedirectCodes = [
   HttpCodes.BadGateway,
   HttpCodes.ServiceUnavailable,
   HttpCodes.GatewayTimeout
-], RetryableHttpVerbs = ["OPTIONS", "GET", "DELETE", "HEAD"], ExponentialBackoffCeiling = 10, ExponentialBackoffTimeSlice = 5, HttpClientError = class _HttpClientError extends Error {
-  constructor(message, statusCode) {
-    super(message), this.name = "HttpClientError", this.statusCode = statusCode, Object.setPrototypeOf(this, _HttpClientError.prototype);
-  }
-}, HttpClientResponse = class {
-  constructor(message) {
-    this.message = message;
-  }
-  readBody() {
-    return __awaiter(this, void 0, void 0, function* () {
-      return new Promise((resolve2) => __awaiter(this, void 0, void 0, function* () {
-        let output = Buffer.alloc(0);
-        this.message.on("data", (chunk) => {
-          output = Buffer.concat([output, chunk]);
-        }), this.message.on("end", () => {
-          resolve2(output.toString());
-        });
-      }));
-    });
-  }
-  readBodyBuffer() {
-    return __awaiter(this, void 0, void 0, function* () {
-      return new Promise((resolve2) => __awaiter(this, void 0, void 0, function* () {
-        let chunks = [];
-        this.message.on("data", (chunk) => {
-          chunks.push(chunk);
-        }), this.message.on("end", () => {
-          resolve2(Buffer.concat(chunks));
-        });
-      }));
-    });
-  }
-};
-var HttpClient = class {
-  constructor(userAgent2, handlers, requestOptions) {
-    this._ignoreSslError = !1, this._allowRedirects = !0, this._allowRedirectDowngrade = !1, this._maxRedirects = 50, this._allowRetries = !1, this._maxRetries = 1, this._keepAlive = !1, this._disposed = !1, this.userAgent = this._getUserAgentWithOrchestrationId(userAgent2), this.handlers = handlers || [], this.requestOptions = requestOptions, requestOptions && (requestOptions.ignoreSslError != null && (this._ignoreSslError = requestOptions.ignoreSslError), this._socketTimeout = requestOptions.socketTimeout, requestOptions.allowRedirects != null && (this._allowRedirects = requestOptions.allowRedirects), requestOptions.allowRedirectDowngrade != null && (this._allowRedirectDowngrade = requestOptions.allowRedirectDowngrade), requestOptions.maxRedirects != null && (this._maxRedirects = Math.max(requestOptions.maxRedirects, 0)), requestOptions.keepAlive != null && (this._keepAlive = requestOptions.keepAlive), requestOptions.allowRetries != null && (this._allowRetries = requestOptions.allowRetries), requestOptions.maxRetries != null && (this._maxRetries = requestOptions.maxRetries));
-  }
-  options(requestUrl, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request("OPTIONS", requestUrl, null, additionalHeaders || {});
-    });
-  }
-  get(requestUrl, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request("GET", requestUrl, null, additionalHeaders || {});
-    });
-  }
-  del(requestUrl, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request("DELETE", requestUrl, null, additionalHeaders || {});
-    });
-  }
-  post(requestUrl, data, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request("POST", requestUrl, data, additionalHeaders || {});
-    });
-  }
-  patch(requestUrl, data, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request("PATCH", requestUrl, data, additionalHeaders || {});
-    });
-  }
-  put(requestUrl, data, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request("PUT", requestUrl, data, additionalHeaders || {});
-    });
-  }
-  head(requestUrl, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request("HEAD", requestUrl, null, additionalHeaders || {});
-    });
-  }
-  sendStream(verb, requestUrl, stream, additionalHeaders) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return this.request(verb, requestUrl, stream, additionalHeaders);
-    });
-  }
-  /**
-   * Gets a typed object from an endpoint
-   * Be aware that not found returns a null.  Other errors (4xx, 5xx) reject the promise
-   */
-  getJson(requestUrl_1) {
-    return __awaiter(this, arguments, void 0, function* (requestUrl, additionalHeaders = {}) {
-      additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-      let res = yield this.get(requestUrl, additionalHeaders);
-      return this._processResponse(res, this.requestOptions);
-    });
-  }
-  postJson(requestUrl_1, obj_1) {
-    return __awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
-      let data = JSON.stringify(obj, null, 2);
-      additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson), additionalHeaders[Headers.ContentType] = this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
-      let res = yield this.post(requestUrl, data, additionalHeaders);
-      return this._processResponse(res, this.requestOptions);
-    });
-  }
-  putJson(requestUrl_1, obj_1) {
-    return __awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
-      let data = JSON.stringify(obj, null, 2);
-      additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson), additionalHeaders[Headers.ContentType] = this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
-      let res = yield this.put(requestUrl, data, additionalHeaders);
-      return this._processResponse(res, this.requestOptions);
-    });
-  }
-  patchJson(requestUrl_1, obj_1) {
-    return __awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
-      let data = JSON.stringify(obj, null, 2);
-      additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson), additionalHeaders[Headers.ContentType] = this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
-      let res = yield this.patch(requestUrl, data, additionalHeaders);
-      return this._processResponse(res, this.requestOptions);
-    });
-  }
-  /**
-   * Makes a raw http request.
-   * All other methods such as get, post, patch, and request ultimately call this.
-   * Prefer get, del, post and patch
-   */
-  request(verb, requestUrl, data, headers) {
-    return __awaiter(this, void 0, void 0, function* () {
-      if (this._disposed)
-        throw new Error("Client has already been disposed.");
-      let parsedUrl = new URL(requestUrl), info2 = this._prepareRequest(verb, parsedUrl, headers), maxTries = this._allowRetries && RetryableHttpVerbs.includes(verb) ? this._maxRetries + 1 : 1, numTries = 0, response;
-      do {
-        if (response = yield this.requestRaw(info2, data), response && response.message && response.message.statusCode === HttpCodes.Unauthorized) {
-          let authenticationHandler;
-          for (let handler2 of this.handlers)
-            if (handler2.canHandleAuthentication(response)) {
-              authenticationHandler = handler2;
-              break;
-            }
-          return authenticationHandler ? authenticationHandler.handleAuthentication(this, info2, data) : response;
-        }
-        let redirectsRemaining = this._maxRedirects;
-        for (; response.message.statusCode && HttpRedirectCodes.includes(response.message.statusCode) && this._allowRedirects && redirectsRemaining > 0; ) {
-          let redirectUrl = response.message.headers.location;
-          if (!redirectUrl)
-            break;
-          let parsedRedirectUrl = new URL(redirectUrl);
-          if (parsedUrl.protocol === "https:" && parsedUrl.protocol !== parsedRedirectUrl.protocol && !this._allowRedirectDowngrade)
-            throw new Error("Redirect from HTTPS to HTTP protocol. This downgrade is not allowed for security reasons. If you want to allow this behavior, set the allowRedirectDowngrade option to true.");
-          if (yield response.readBody(), parsedRedirectUrl.hostname !== parsedUrl.hostname)
-            for (let header2 in headers)
-              header2.toLowerCase() === "authorization" && delete headers[header2];
-          info2 = this._prepareRequest(verb, parsedRedirectUrl, headers), response = yield this.requestRaw(info2, data), redirectsRemaining--;
-        }
-        if (!response.message.statusCode || !HttpResponseRetryCodes.includes(response.message.statusCode))
-          return response;
-        numTries += 1, numTries < maxTries && (yield response.readBody(), yield this._performExponentialBackoff(numTries));
-      } while (numTries < maxTries);
-      return response;
-    });
-  }
-  /**
-   * Needs to be called if keepAlive is set to true in request options.
-   */
-  dispose() {
-    this._agent && this._agent.destroy(), this._disposed = !0;
-  }
-  /**
-   * Raw request.
-   * @param info
-   * @param data
-   */
-  requestRaw(info2, data) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return new Promise((resolve2, reject) => {
-        function callbackForResult(err, res) {
-          err ? reject(err) : res ? resolve2(res) : reject(new Error("Unknown error"));
-        }
-        this.requestRawWithCallback(info2, data, callbackForResult);
-      });
-    });
-  }
-  /**
-   * Raw request with callback.
-   * @param info
-   * @param data
-   * @param onResult
-   */
-  requestRawWithCallback(info2, data, onResult) {
-    typeof data == "string" && (info2.options.headers || (info2.options.headers = {}), info2.options.headers["Content-Length"] = Buffer.byteLength(data, "utf8"));
-    let callbackCalled = !1;
-    function handleResult(err, res) {
-      callbackCalled || (callbackCalled = !0, onResult(err, res));
-    }
-    let req = info2.httpModule.request(info2.options, (msg) => {
-      let res = new HttpClientResponse(msg);
-      handleResult(void 0, res);
-    }), socket;
-    req.on("socket", (sock) => {
-      socket = sock;
-    }), req.setTimeout(this._socketTimeout || 3 * 6e4, () => {
-      socket && socket.end(), handleResult(new Error(`Request timeout: ${info2.options.path}`));
-    }), req.on("error", function(err) {
-      handleResult(err);
-    }), data && typeof data == "string" && req.write(data, "utf8"), data && typeof data != "string" ? (data.on("close", function() {
-      req.end();
-    }), data.pipe(req)) : req.end();
-  }
-  /**
-   * Gets an http agent. This function is useful when you need an http agent that handles
-   * routing through a proxy server - depending upon the url and proxy environment variables.
-   * @param serverUrl  The server URL where the request will be sent. For example, https://api.github.com
-   */
-  getAgent(serverUrl) {
-    let parsedUrl = new URL(serverUrl);
-    return this._getAgent(parsedUrl);
-  }
-  getAgentDispatcher(serverUrl) {
-    let parsedUrl = new URL(serverUrl), proxyUrl = getProxyUrl(parsedUrl);
-    if (proxyUrl && proxyUrl.hostname)
-      return this._getProxyAgentDispatcher(parsedUrl, proxyUrl);
-  }
-  _prepareRequest(method, requestUrl, headers) {
-    let info2 = {};
-    info2.parsedUrl = requestUrl;
-    let usingSsl = info2.parsedUrl.protocol === "https:";
-    info2.httpModule = usingSsl ? https : http;
-    let defaultPort = usingSsl ? 443 : 80;
-    if (info2.options = {}, info2.options.host = info2.parsedUrl.hostname, info2.options.port = info2.parsedUrl.port ? parseInt(info2.parsedUrl.port) : defaultPort, info2.options.path = (info2.parsedUrl.pathname || "") + (info2.parsedUrl.search || ""), info2.options.method = method, info2.options.headers = this._mergeHeaders(headers), this.userAgent != null && (info2.options.headers["user-agent"] = this.userAgent), info2.options.agent = this._getAgent(info2.parsedUrl), this.handlers)
-      for (let handler2 of this.handlers)
-        handler2.prepareRequest(info2.options);
-    return info2;
-  }
-  _mergeHeaders(headers) {
-    return this.requestOptions && this.requestOptions.headers ? Object.assign({}, lowercaseKeys(this.requestOptions.headers), lowercaseKeys(headers || {})) : lowercaseKeys(headers || {});
-  }
-  /**
-   * Gets an existing header value or returns a default.
-   * Handles converting number header values to strings since HTTP headers must be strings.
-   * Note: This returns string | string[] since some headers can have multiple values.
-   * For headers that must always be a single string (like Content-Type), use the
-   * specialized _getExistingOrDefaultContentTypeHeader method instead.
-   */
-  _getExistingOrDefaultHeader(additionalHeaders, header2, _default) {
-    let clientHeader;
-    if (this.requestOptions && this.requestOptions.headers) {
-      let headerValue = lowercaseKeys(this.requestOptions.headers)[header2];
-      headerValue && (clientHeader = typeof headerValue == "number" ? headerValue.toString() : headerValue);
-    }
-    let additionalValue = additionalHeaders[header2];
-    return additionalValue !== void 0 ? typeof additionalValue == "number" ? additionalValue.toString() : additionalValue : clientHeader !== void 0 ? clientHeader : _default;
-  }
-  /**
-   * Specialized version of _getExistingOrDefaultHeader for Content-Type header.
-   * Always returns a single string (not an array) since Content-Type should be a single value.
-   * Converts arrays to comma-separated strings and numbers to strings to ensure type safety.
-   * This was split from _getExistingOrDefaultHeader to provide stricter typing for callers
-   * that assign the result to places expecting a string (e.g., additionalHeaders[Headers.ContentType]).
-   */
-  _getExistingOrDefaultContentTypeHeader(additionalHeaders, _default) {
-    let clientHeader;
-    if (this.requestOptions && this.requestOptions.headers) {
-      let headerValue = lowercaseKeys(this.requestOptions.headers)[Headers.ContentType];
-      headerValue && (typeof headerValue == "number" ? clientHeader = String(headerValue) : Array.isArray(headerValue) ? clientHeader = headerValue.join(", ") : clientHeader = headerValue);
-    }
-    let additionalValue = additionalHeaders[Headers.ContentType];
-    return additionalValue !== void 0 ? typeof additionalValue == "number" ? String(additionalValue) : Array.isArray(additionalValue) ? additionalValue.join(", ") : additionalValue : clientHeader !== void 0 ? clientHeader : _default;
-  }
-  _getAgent(parsedUrl) {
-    let agent2, proxyUrl = getProxyUrl(parsedUrl), useProxy = proxyUrl && proxyUrl.hostname;
-    if (this._keepAlive && useProxy && (agent2 = this._proxyAgent), useProxy || (agent2 = this._agent), agent2)
-      return agent2;
-    let usingSsl = parsedUrl.protocol === "https:", maxSockets = 100;
-    if (this.requestOptions && (maxSockets = this.requestOptions.maxSockets || http.globalAgent.maxSockets), proxyUrl && proxyUrl.hostname) {
-      let agentOptions = {
-        maxSockets,
-        keepAlive: this._keepAlive,
-        proxy: Object.assign(Object.assign({}, (proxyUrl.username || proxyUrl.password) && {
-          proxyAuth: `${proxyUrl.username}:${proxyUrl.password}`
-        }), { host: proxyUrl.hostname, port: proxyUrl.port })
-      }, tunnelAgent, overHttps = proxyUrl.protocol === "https:";
-      usingSsl ? tunnelAgent = overHttps ? tunnel.httpsOverHttps : tunnel.httpsOverHttp : tunnelAgent = overHttps ? tunnel.httpOverHttps : tunnel.httpOverHttp, agent2 = tunnelAgent(agentOptions), this._proxyAgent = agent2;
-    }
-    if (!agent2) {
-      let options = { keepAlive: this._keepAlive, maxSockets };
-      agent2 = usingSsl ? new https.Agent(options) : new http.Agent(options), this._agent = agent2;
-    }
-    return usingSsl && this._ignoreSslError && (agent2.options = Object.assign(agent2.options || {}, {
-      rejectUnauthorized: !1
-    })), agent2;
-  }
-  _getProxyAgentDispatcher(parsedUrl, proxyUrl) {
-    let proxyAgent;
-    if (this._keepAlive && (proxyAgent = this._proxyAgentDispatcher), proxyAgent)
-      return proxyAgent;
-    let usingSsl = parsedUrl.protocol === "https:";
-    return proxyAgent = new import_proxy_agent.default(Object.assign({ uri: proxyUrl.href, pipelining: this._keepAlive ? 1 : 0 }, (proxyUrl.username || proxyUrl.password) && {
-      token: `Basic ${Buffer.from(`${proxyUrl.username}:${proxyUrl.password}`).toString("base64")}`
-    })), this._proxyAgentDispatcher = proxyAgent, usingSsl && this._ignoreSslError && (proxyAgent.options = Object.assign(proxyAgent.options.requestTls || {}, {
-      rejectUnauthorized: !1
-    })), proxyAgent;
-  }
-  _getUserAgentWithOrchestrationId(userAgent2) {
-    let baseUserAgent = userAgent2 || "actions/http-client", orchId = process.env.ACTIONS_ORCHESTRATION_ID;
-    if (orchId) {
-      let sanitizedId = orchId.replace(/[^a-z0-9_.-]/gi, "_");
-      return `${baseUserAgent} actions_orchestration_id/${sanitizedId}`;
-    }
-    return baseUserAgent;
-  }
-  _performExponentialBackoff(retryNumber) {
-    return __awaiter(this, void 0, void 0, function* () {
-      retryNumber = Math.min(ExponentialBackoffCeiling, retryNumber);
-      let ms = ExponentialBackoffTimeSlice * Math.pow(2, retryNumber);
-      return new Promise((resolve2) => setTimeout(() => resolve2(), ms));
-    });
-  }
-  _processResponse(res, options) {
-    return __awaiter(this, void 0, void 0, function* () {
-      return new Promise((resolve2, reject) => __awaiter(this, void 0, void 0, function* () {
-        let statusCode = res.message.statusCode || 0, response = {
-          statusCode,
-          result: null,
-          headers: {}
-        };
-        statusCode === HttpCodes.NotFound && resolve2(response);
-        function dateTimeDeserializer(key, value) {
-          if (typeof value == "string") {
-            let a = new Date(value);
-            if (!isNaN(a.valueOf()))
-              return a;
-          }
-          return value;
-        }
-        let obj, contents;
-        try {
-          contents = yield res.readBody(), contents && contents.length > 0 && (options && options.deserializeDates ? obj = JSON.parse(contents, dateTimeDeserializer) : obj = JSON.parse(contents), response.result = obj), response.headers = res.message.headers;
-        } catch {
-        }
-        if (statusCode > 299) {
-          let msg;
-          obj && obj.message ? msg = obj.message : contents && contents.length > 0 ? msg = contents : msg = `Failed request: (${statusCode})`;
-          let err = new HttpClientError(msg, statusCode);
-          err.result = response.result, reject(err);
-        } else
-          resolve2(response);
-      }));
-    });
-  }
-}, lowercaseKeys = (obj) => Object.keys(obj).reduce((c, k) => (c[k.toLowerCase()] = obj[k], c), {});
-
-// ../../node_modules/.pnpm/@actions+http-client@4.0.1/node_modules/@actions/http-client/lib/auth.js
-var __awaiter2 = function(thisArg, _arguments, P, generator) {
-  function adopt(value) {
-    return value instanceof P ? value : new P(function(resolve2) {
-      resolve2(value);
-    });
-  }
-  return new (P || (P = Promise))(function(resolve2, reject) {
-    function fulfilled(value) {
-      try {
-        step(generator.next(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function rejected(value) {
-      try {
-        step(generator.throw(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function step(result) {
-      result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
-    }
-    step((generator = generator.apply(thisArg, _arguments || [])).next());
-  });
-};
-var BearerCredentialHandler = class {
-  constructor(token) {
-    this.token = token;
-  }
-  // currently implements pre-authorization
-  // TODO: support preAuth = false where it hooks on 401
-  prepareRequest(options) {
-    if (!options.headers)
-      throw Error("The request has no headers");
-    options.headers.Authorization = `Bearer ${this.token}`;
-  }
-  // This handler cannot handle 401
-  canHandleAuthentication() {
-    return !1;
-  }
-  handleAuthentication() {
-    return __awaiter2(this, void 0, void 0, function* () {
-      throw new Error("not implemented");
-    });
-  }
-};
-
-// ../../node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/oidc-utils.js
-var __awaiter3 = function(thisArg, _arguments, P, generator) {
-  function adopt(value) {
-    return value instanceof P ? value : new P(function(resolve2) {
-      resolve2(value);
-    });
-  }
-  return new (P || (P = Promise))(function(resolve2, reject) {
-    function fulfilled(value) {
-      try {
-        step(generator.next(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function rejected(value) {
-      try {
-        step(generator.throw(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function step(result) {
-      result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
-    }
-    step((generator = generator.apply(thisArg, _arguments || [])).next());
-  });
-}, OidcClient = class _OidcClient {
-  static createHttpClient(allowRetry = !0, maxRetry = 10) {
-    let requestOptions = {
-      allowRetries: allowRetry,
-      maxRetries: maxRetry
-    };
-    return new HttpClient("actions/oidc-client", [new BearerCredentialHandler(_OidcClient.getRequestToken())], requestOptions);
-  }
-  static getRequestToken() {
-    let token = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-    if (!token)
-      throw new Error("Unable to get ACTIONS_ID_TOKEN_REQUEST_TOKEN env variable");
-    return token;
-  }
-  static getIDTokenUrl() {
-    let runtimeUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
-    if (!runtimeUrl)
-      throw new Error("Unable to get ACTIONS_ID_TOKEN_REQUEST_URL env variable");
-    return runtimeUrl;
-  }
-  static getCall(id_token_url) {
-    return __awaiter3(this, void 0, void 0, function* () {
-      var _a;
-      let id_token = (_a = (yield _OidcClient.createHttpClient().getJson(id_token_url).catch((error2) => {
-        throw new Error(`Failed to get ID Token. 
- 
-        Error Code : ${error2.statusCode}
- 
-        Error Message: ${error2.message}`);
-      })).result) === null || _a === void 0 ? void 0 : _a.value;
-      if (!id_token)
-        throw new Error("Response json body do not have ID Token field");
-      return id_token;
-    });
-  }
-  static getIDToken(audience) {
-    return __awaiter3(this, void 0, void 0, function* () {
-      try {
-        let id_token_url = _OidcClient.getIDTokenUrl();
-        if (audience) {
-          let encodedAudience = encodeURIComponent(audience);
-          id_token_url = `${id_token_url}&audience=${encodedAudience}`;
-        }
-        debug(`ID token url is ${id_token_url}`);
-        let id_token = yield _OidcClient.getCall(id_token_url);
-        return setSecret(id_token), id_token;
-      } catch (error2) {
-        throw new Error(`Error message: ${error2.message}`);
-      }
-    });
-  }
-};
+];
 
 // ../../node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/summary.js
 import { EOL as EOL3 } from "os";
 import { constants, promises } from "fs";
-var __awaiter4 = function(thisArg, _arguments, P, generator) {
+var __awaiter = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
     return value instanceof P ? value : new P(function(resolve2) {
       resolve2(value);
@@ -9732,7 +9182,7 @@ var Summary = class {
    * @returns step summary file path
    */
   filePath() {
-    return __awaiter4(this, void 0, void 0, function* () {
+    return __awaiter(this, void 0, void 0, function* () {
       if (this._filePath)
         return this._filePath;
       let pathFromEnv = process.env[SUMMARY_ENV_VAR];
@@ -9767,7 +9217,7 @@ var Summary = class {
    * @returns {Promise<Summary>} summary instance
    */
   write(options) {
-    return __awaiter4(this, void 0, void 0, function* () {
+    return __awaiter(this, void 0, void 0, function* () {
       let overwrite = !!options?.overwrite, filePath = yield this.filePath();
       return yield (overwrite ? writeFile : appendFile)(filePath, this._buffer, { encoding: "utf8" }), this.emptyBuffer();
     });
@@ -9778,7 +9228,7 @@ var Summary = class {
    * @returns {Summary} summary instance
    */
   clear() {
-    return __awaiter4(this, void 0, void 0, function* () {
+    return __awaiter(this, void 0, void 0, function* () {
       return this.emptyBuffer().write({ overwrite: !0 });
     });
   }
@@ -9814,8 +9264,8 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addRaw(text2, addEOL = !1) {
-    return this._buffer += text2, addEOL ? this.addEOL() : this;
+  addRaw(text, addEOL = !1) {
+    return this._buffer += text, addEOL ? this.addEOL() : this;
   }
   /**
    * Adds the operating system-specific end-of-line marker to the buffer
@@ -9861,7 +9311,7 @@ var Summary = class {
       let cells = row.map((cell) => {
         if (typeof cell == "string")
           return this.wrap("td", cell);
-        let { header: header2, data, colspan, rowspan } = cell, tag = header2 ? "th" : "td", attrs = Object.assign(Object.assign({}, colspan && { colspan }), rowspan && { rowspan });
+        let { header, data, colspan, rowspan } = cell, tag = header ? "th" : "td", attrs = Object.assign(Object.assign({}, colspan && { colspan }), rowspan && { rowspan });
         return this.wrap(tag, data, attrs);
       }).join("");
       return this.wrap("tr", cells);
@@ -9901,8 +9351,8 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addHeading(text2, level) {
-    let tag = `h${level}`, allowedTag = ["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag) ? tag : "h1", element = this.wrap(allowedTag, text2);
+  addHeading(text, level) {
+    let tag = `h${level}`, allowedTag = ["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag) ? tag : "h1", element = this.wrap(allowedTag, text);
     return this.addRaw(element).addEOL();
   }
   /**
@@ -9931,8 +9381,8 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addQuote(text2, cite) {
-    let attrs = Object.assign({}, cite && { cite }), element = this.wrap("blockquote", text2, attrs);
+  addQuote(text, cite) {
+    let attrs = Object.assign({}, cite && { cite }), element = this.wrap("blockquote", text, attrs);
     return this.addRaw(element).addEOL();
   }
   /**
@@ -9943,8 +9393,8 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addLink(text2, href) {
-    let element = this.wrap("a", text2, { href });
+  addLink(text, href) {
+    let element = this.wrap("a", text, { href });
     return this.addRaw(element).addEOL();
   }
 }, _summary = new Summary();
@@ -9965,39 +9415,10 @@ var IS_WINDOWS2 = process.platform === "win32";
 var platform = os3.platform(), arch = os3.arch();
 
 // ../../node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/core.js
-var __awaiter5 = function(thisArg, _arguments, P, generator) {
-  function adopt(value) {
-    return value instanceof P ? value : new P(function(resolve2) {
-      resolve2(value);
-    });
-  }
-  return new (P || (P = Promise))(function(resolve2, reject) {
-    function fulfilled(value) {
-      try {
-        step(generator.next(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function rejected(value) {
-      try {
-        step(generator.throw(value));
-      } catch (e) {
-        reject(e);
-      }
-    }
-    function step(result) {
-      result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
-    }
-    step((generator = generator.apply(thisArg, _arguments || [])).next());
-  });
-}, ExitCode;
+var ExitCode;
 (function(ExitCode2) {
   ExitCode2[ExitCode2.Success = 0] = "Success", ExitCode2[ExitCode2.Failure = 1] = "Failure";
 })(ExitCode || (ExitCode = {}));
-function setSecret(secret) {
-  issueCommand("add-mask", {}, secret);
-}
 function getInput(name, options) {
   let val = process.env[`INPUT_${name.replace(/ /g, "_").toUpperCase()}`] || "";
   if (options && options.required && !val)
@@ -10012,22 +9433,17 @@ function setOutput(name, value) {
 function setFailed(message) {
   process.exitCode = ExitCode.Failure, error(message);
 }
-function debug(message) {
-  issueCommand("debug", {}, message);
-}
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 function warning(message, properties = {}) {
   issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
+function notice(message, properties = {}) {
+  issueCommand("notice", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
 function info(message) {
   process.stdout.write(message + os4.EOL);
-}
-function getIDToken(aud) {
-  return __awaiter5(this, void 0, void 0, function* () {
-    return yield OidcClient.getIDToken(aud);
-  });
 }
 
 // ../../node_modules/.pnpm/@actions+github@9.1.1/node_modules/@actions/github/lib/context.js
@@ -10069,7 +9485,7 @@ var Context = class {
 // ../../node_modules/.pnpm/@actions+github@9.1.1/node_modules/@actions/github/lib/internal/utils.js
 var httpClient = __toESM(require_lib(), 1);
 init_undici_6_29();
-var __awaiter6 = function(thisArg, _arguments, P, generator) {
+var __awaiter2 = function(thisArg, _arguments, P, generator) {
   function adopt(value) {
     return value instanceof P ? value : new P(function(resolve2) {
       resolve2(value);
@@ -10111,7 +9527,7 @@ function getProxyAgentDispatcher(destinationUrl) {
 }
 function getProxyFetch(destinationUrl) {
   let httpDispatcher = getProxyAgentDispatcher(destinationUrl);
-  return (url, opts) => __awaiter6(this, void 0, void 0, function* () {
+  return (url, opts) => __awaiter2(this, void 0, void 0, function* () {
     return fetch2(url, Object.assign(Object.assign({}, opts), { dispatcher: httpDispatcher }));
   });
 }
@@ -10198,7 +9614,7 @@ var VERSION = "0.0.0-development", userAgent = `octokit-endpoint.js/${VERSION} $
     format: ""
   }
 };
-function lowercaseKeys2(object) {
+function lowercaseKeys(object) {
   return object ? Object.keys(object).reduce((newObj, key) => (newObj[key.toLowerCase()] = object[key], newObj), {}) : {};
 }
 function isPlainObject(value) {
@@ -10225,7 +9641,7 @@ function merge(defaults2, route, options) {
     options = Object.assign(url ? { method, url } : { url: method }, options);
   } else
     options = Object.assign({}, route);
-  options.headers = lowercaseKeys2(options.headers), removeUndefinedProperties(options), removeUndefinedProperties(options.headers);
+  options.headers = lowercaseKeys(options.headers), removeUndefinedProperties(options), removeUndefinedProperties(options.headers);
   let mergedOptions = mergeDeep(defaults2 || {}, options);
   return options.url === "/graphql" && (defaults2 && defaults2.mediaType.previews?.length && (mergedOptions.mediaType.previews = defaults2.mediaType.previews.filter(
     (preview) => !mergedOptions.mediaType.previews.includes(preview)
@@ -10384,48 +9800,48 @@ var NullObject = /* @__PURE__ */ (() => {
   };
   return C.prototype = /* @__PURE__ */ Object.create(null), C;
 })();
-function parse2(header2, options) {
-  let stopFlags = 4 | (options?.comma === !0 ? 8 : 0), len = header2.length, valueStart = options?.start ?? 0;
-  for (; (CHAR_MAP[header2.charCodeAt(valueStart)] & 2) !== 0; )
+function parse2(header, options) {
+  let stopFlags = 4 | (options?.comma === !0 ? 8 : 0), len = header.length, valueStart = options?.start ?? 0;
+  for (; (CHAR_MAP[header.charCodeAt(valueStart)] & 2) !== 0; )
     valueStart++;
   let index = valueStart, typeFlags = 0, whitespace = -1, stop = options?.parameters === !1 ? 8 : 0;
   for (; index < len; ) {
-    let code2 = header2.charCodeAt(index), flags = CHAR_MAP[code2];
+    let code2 = header.charCodeAt(index), flags = CHAR_MAP[code2];
     if ((flags & stopFlags) !== 0) {
       stop |= flags & 8;
       break;
     }
     (flags & 2) !== 0 ? whitespace === -1 && (whitespace = index) : whitespace = -1, typeFlags |= code2 & 65280 | flags, index++;
   }
-  let valueEnd = whitespace === -1 ? index : whitespace, value = header2.slice(valueStart, valueEnd), type = (typeFlags & 65281) === 0 ? value : value.toLowerCase();
-  return index === len || stop !== 0 ? { type, index, parameters: new NullObject() } : parseParameters(header2, type, index, len, stopFlags);
+  let valueEnd = whitespace === -1 ? index : whitespace, value = header.slice(valueStart, valueEnd), type = (typeFlags & 65281) === 0 ? value : value.toLowerCase();
+  return index === len || stop !== 0 ? { type, index, parameters: new NullObject() } : parseParameters(header, type, index, len, stopFlags);
 }
-function parseParameters(header2, type, index, len, stopFlags) {
+function parseParameters(header, type, index, len, stopFlags) {
   let parameters = new NullObject();
   parameter: for (; index < len; ) {
-    for (index++; (CHAR_MAP[header2.charCodeAt(index)] & 2) !== 0; )
+    for (index++; (CHAR_MAP[header.charCodeAt(index)] & 2) !== 0; )
       index++;
     let keyStart = index, keyFlags = 0, keyWhitespace = -1;
     for (; index < len; ) {
-      let code2 = header2.charCodeAt(index), flags = CHAR_MAP[code2];
+      let code2 = header.charCodeAt(index), flags = CHAR_MAP[code2];
       if ((flags & stopFlags) !== 0) {
         if ((flags & 8) !== 0)
           break parameter;
         continue parameter;
       }
       if (code2 === 61) {
-        let keyEnd = keyWhitespace === -1 ? index : keyWhitespace, value = header2.slice(keyStart, keyEnd), key = (keyFlags & 65281) === 0 ? value : value.toLowerCase();
-        for (index++; (CHAR_MAP[header2.charCodeAt(index)] & 2) !== 0; )
+        let keyEnd = keyWhitespace === -1 ? index : keyWhitespace, value = header.slice(keyStart, keyEnd), key = (keyFlags & 65281) === 0 ? value : value.toLowerCase();
+        for (index++; (CHAR_MAP[header.charCodeAt(index)] & 2) !== 0; )
           index++;
-        if (index < len && header2.charCodeAt(index) === 34) {
+        if (index < len && header.charCodeAt(index) === 34) {
           let quotedStart = ++index, escaped2 = !1;
           for (; index < len; ) {
-            let code3 = header2.charCodeAt(index);
+            let code3 = header.charCodeAt(index);
             if (code3 === 34) {
-              parameters[key] === void 0 && (parameters[key] = escaped2 ? unescapeQuotedPairs(header2, quotedStart, index) : header2.slice(quotedStart, index)), index++;
+              parameters[key] === void 0 && (parameters[key] = escaped2 ? unescapeQuotedPairs(header, quotedStart, index) : header.slice(quotedStart, index)), index++;
               let stop2 = 0;
               for (; index < len; ) {
-                let code4 = header2.charCodeAt(index), flags2 = CHAR_MAP[code4];
+                let code4 = header.charCodeAt(index), flags2 = CHAR_MAP[code4];
                 if ((flags2 & stopFlags) !== 0) {
                   stop2 = flags2 & 8;
                   break;
@@ -10446,7 +9862,7 @@ function parseParameters(header2, type, index, len, stopFlags) {
         }
         let valueStart = index, stop = 0, valueWhitespace = -1;
         for (; index < len; ) {
-          let code3 = header2.charCodeAt(index), flags2 = CHAR_MAP[code3];
+          let code3 = header.charCodeAt(index), flags2 = CHAR_MAP[code3];
           if ((flags2 & stopFlags) !== 0) {
             stop = flags2 & 8;
             break;
@@ -10455,7 +9871,7 @@ function parseParameters(header2, type, index, len, stopFlags) {
         }
         if (parameters[key] === void 0) {
           let valueEnd = valueWhitespace === -1 ? index : valueWhitespace;
-          parameters[key] = header2.slice(valueStart, valueEnd);
+          parameters[key] = header.slice(valueStart, valueEnd);
         }
         if (stop !== 0)
           break parameter;
@@ -10589,7 +10005,7 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
   } catch {
     return featureCache.set(parseFingerprint, !1), !1;
   }
-}, convertMarkedBigIntsReviver = (key, value, context3, userReviver) => typeof value == "string" && customFormat.test(value) ? BigInt(value.slice(0, -1)) : typeof value == "string" && noiseValue.test(value) ? value.slice(0, -1) : typeof userReviver == "function" ? userReviver(key, value, context3) : value, JSONParseV2 = (text2, reviver) => JSON.parse(text2, (key, value, context3) => {
+}, convertMarkedBigIntsReviver = (key, value, context3, userReviver) => typeof value == "string" && customFormat.test(value) ? BigInt(value.slice(0, -1)) : typeof value == "string" && noiseValue.test(value) ? value.slice(0, -1) : typeof userReviver == "function" ? userReviver(key, value, context3) : value, JSONParseV2 = (text, reviver) => JSON.parse(text, (key, value, context3) => {
   let isNumber = typeof value == "number", isOutOfBounds = value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER, isBigNumber = isNumber && isOutOfBounds, isInt = context3 && intRegex.test(context3.source);
   return isBigNumber && isInt ? BigInt(context3.source) : typeof reviver == "function" ? reviver(key, value, context3) : value;
 }), MAX_INT = Number.MAX_SAFE_INTEGER.toString(), MAX_DIGITS = MAX_INT.length, stringsOrLargeNumbers = /"(?:[^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g, noiseValueWithQuotes = /^"-?\d+n+"$/, applyReviverIteratively = (parsed, userReviver) => {
@@ -10610,7 +10026,7 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
     }
   }
   return rootHolder[""];
-}, serializeBigInts = (text2) => text2.replace(
+}, serializeBigInts = (text) => text.replace(
   stringsOrLargeNumbers,
   (match, digits, fractional, exponential) => {
     let isString = match[0] === '"';
@@ -10618,18 +10034,18 @@ var intRegex = /^-?\d+$/, noiseValue = /^-?\d+n+$/, originalStringify = JSON.str
     let hasFractionalOrExponential = fractional || exponential, isLessThanMaxSafeInt = digits && (digits.length < MAX_DIGITS || digits.length === MAX_DIGITS && digits <= MAX_INT);
     return isString || hasFractionalOrExponential || isLessThanMaxSafeInt ? match : '"' + match + 'n"';
   }
-), JSONParse = (text2, reviver) => {
-  if (!text2) return originalParse(text2, reviver);
+), JSONParse = (text, reviver) => {
+  if (!text) return originalParse(text, reviver);
   try {
-    if (isContextSourceSupported()) return JSONParseV2(text2, reviver);
-    let serializedData = serializeBigInts(text2);
+    if (isContextSourceSupported()) return JSONParseV2(text, reviver);
+    let serializedData = serializeBigInts(text);
     return originalParse(
       serializedData,
       (key, value, context3) => convertMarkedBigIntsReviver(key, value, context3, reviver)
     );
   } catch (error2) {
     if (error2 instanceof RangeError) {
-      let serializedData = serializeBigInts(text2), parsed = originalParse(serializedData);
+      let serializedData = serializeBigInts(text), parsed = originalParse(serializedData);
       return applyReviverIteratively(parsed, reviver);
     }
     throw error2;
@@ -10756,11 +10172,11 @@ async function getResponseData(response) {
     return response.text().catch(noop);
   let mimetype = parse2(contentType);
   if (isJSONResponse(mimetype)) {
-    let text2 = "";
+    let text = "";
     try {
-      return text2 = await response.text(), JSONParse(text2);
+      return text = await response.text(), JSONParse(text);
     } catch {
-      return text2;
+      return text;
     }
   } else return mimetype.type.startsWith("text/") || // `application/octet-stream` is the canonical "arbitrary binary" type
   // (RFC 2046) and must never be decoded as text, even when the response
@@ -13716,16 +13132,16 @@ var TEST_INTEGRITY_SIGNALS = [
     }
   }
 ], TEST_INTEGRITY_SIGNAL_IDS = TEST_INTEGRITY_SIGNALS.map((s) => s.id);
-function testIntegrityCode(id2) {
-  return `TEST_INTEGRITY_${id2}`;
+function testIntegrityCode(id) {
+  return `TEST_INTEGRITY_${id}`;
 }
 var TEST_INTEGRITY_SIGNAL_FIXES = Object.fromEntries(
   TEST_INTEGRITY_SIGNALS.map((s) => [s.id, s.fix])
 ), TEST_INTEGRITY_MESSAGE_FIXES = Object.fromEntries(
   TEST_INTEGRITY_SIGNALS.map((s) => [testIntegrityCode(s.id), s.fix])
 );
-function testIntegritySignal(id2) {
-  return TEST_INTEGRITY_SIGNALS.find((s) => s.id === id2);
+function testIntegritySignal(id) {
+  return TEST_INTEGRITY_SIGNALS.find((s) => s.id === id);
 }
 
 // ../core/src/fix/table.ts
@@ -13769,7 +13185,7 @@ var REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses 
   P13: { kind: "revert-config", hint: "Revert the edit that widens what an agent may do." },
   P14: {
     kind: "split-pr",
-    hint: "Split the change into smaller pull requests within `agents.max_files` and `agents.max_changed_lines`; lockfiles, snapshots and `*.generated.*` files count only in a fix held to its fix task."
+    hint: "Split the change into smaller pull requests within `agents.max_files` and `agents.max_changed_lines`; lockfiles, snapshots and `*.generated.*` files do not count."
   },
   P15: {
     kind: "add-test",
@@ -13777,7 +13193,7 @@ var REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses 
   },
   P16: {
     kind: "request-review",
-    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md."
+    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md)."
   },
   SI01: {
     kind: "none",
@@ -13822,11 +13238,11 @@ var REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses 
   },
   SC02: {
     kind: "add-test",
-    hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count."
+    hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped test does not count."
   },
   SC03: {
     kind: "split-pr",
-    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected, or in a fix held to its fix task."
+    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected."
   }
 }, S = SIGNAL_FIXES, REVIEW_SECRET = {
   kind: "request-review",
@@ -13950,7 +13366,7 @@ var REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses 
   },
   POLICY_UNAVAILABLE: {
     kind: "none",
-    hint: "Check that the job has `permissions: id-token: write` (fork pull requests get no OIDC token) and that the pharn.dev app is installed for this repository."
+    hint: "Update Pharn Guard: only releases up to 0.19.0 fetched an org policy. Name a policy file of the repository in the `policy` input instead."
   },
   POLICY_OVERRIDE_IGNORED: {
     kind: "none",
@@ -14020,7 +13436,7 @@ var REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses 
   },
   FLAKY_QUARANTINED_FAILURES: {
     kind: "none",
-    hint: "Check the quarantined tests that failed and whether they are still flaky."
+    hint: "Update Pharn Guard: only releases up to 0.19.0 had a quarantine list."
   },
   SWAP_CHECK_RESULT: {
     kind: "none",
@@ -14054,7 +13470,7 @@ var REVIEW_INJECTION = "Ask a reviewer to look at the added text that addresses 
   },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",
-    hint: "Check the task id, and that the job has `pull-requests: read`, `id-token: write` and `policy: auto`; or give the whole contract (docs/checks/spec.md)."
+    hint: "Put the whole contract in the pull request description, or in the file `--task-contract` names; in the Action the job needs `pull-requests: read` (docs/checks/spec.md)."
   },
   DEPENDENCY_D01: S.D01,
   DEPENDENCY_D02: S.D02,
@@ -14109,15 +13525,7 @@ function withFixHints(report) {
     messages: report.messages.map(withMessageFix),
     testIntegrity: { ...report.testIntegrity, signals: report.testIntegrity.signals.map(withFindingFix) }
   };
-  if (report.policy !== void 0 && (next.policy = { ...report.policy, violations: report.policy.violations.map(withFindingFix) }), report.setupHealth !== void 0 && (next.setupHealth = { ...report.setupHealth, stale: report.setupHealth.stale.map(withFindingFix) }), report.injection !== void 0 && (next.injection = { ...report.injection, signals: report.injection.signals.map(withFindingFix) }), report.dependencies !== void 0 && (next.dependencies = { ...report.dependencies, signals: report.dependencies.signals.map(withFindingFix) }), report.spec !== void 0) {
-    let { fixTask } = report.spec;
-    next.spec = {
-      ...report.spec,
-      signals: report.spec.signals.map(withSpecFix),
-      ...fixTask === void 0 ? {} : { fixTask: { ...fixTask, signals: fixTask.signals.map((s) => withSpecFix(s)) } }
-    };
-  }
-  return next;
+  return report.policy !== void 0 && (next.policy = { ...report.policy, violations: report.policy.violations.map(withFindingFix) }), report.setupHealth !== void 0 && (next.setupHealth = { ...report.setupHealth, stale: report.setupHealth.stale.map(withFindingFix) }), report.injection !== void 0 && (next.injection = { ...report.injection, signals: report.injection.signals.map(withFindingFix) }), report.dependencies !== void 0 && (next.dependencies = { ...report.dependencies, signals: report.dependencies.signals.map(withFindingFix) }), report.spec !== void 0 && (next.spec = { ...report.spec, signals: report.spec.signals.map(withSpecFix) }), next;
 }
 
 // ../core/src/isoInstant.ts
@@ -14150,13 +13558,13 @@ function compileGlob(pattern) {
   };
   return (path) => {
     active.fill(0), active[0] = 1, closure(active);
-    for (let text2 of path.split("/")) {
-      let cps = Array.from(text2);
+    for (let text of path.split("/")) {
+      let cps = Array.from(text);
       next.fill(0);
       for (let i = 0; i < end; i++) {
         if (active[i] !== 1) continue;
         let segment = segments[i];
-        segment.globstar ? next[i] = 1 : segment.matches(cps, text2) && (next[i + 1] = 1);
+        segment.globstar ? next[i] = 1 : segment.matches(cps, text) && (next[i + 1] = 1);
       }
       closure(next);
       let swap = active;
@@ -14173,7 +13581,7 @@ function compileSegment(segment) {
   let tokens2 = [];
   for (let cp of segment)
     cp === "*" ? tokens2[tokens2.length - 1]?.kind !== "star" && tokens2.push({ kind: "star" }) : cp === "?" ? tokens2.push({ kind: "any" }) : tokens2.push({ kind: "lit", cp });
-  if (tokens2.every((t) => t.kind === "lit")) return { globstar: !1, matches: (_cps, text2) => text2 === segment };
+  if (tokens2.every((t) => t.kind === "lit")) return { globstar: !1, matches: (_cps, text) => text === segment };
   let n = tokens2.length, active = new Uint8Array(n + 1), next = new Uint8Array(n + 1), closure = (set) => {
     for (let j = 0; j < n; j++)
       set[j] === 1 && tokens2[j].kind === "star" && (set[j + 1] = 1);
@@ -14210,15 +13618,15 @@ var UNSAFE_RANGES = [
 function isUnsafeCode(code2) {
   return UNSAFE_RANGES.some(([from, to]) => code2 >= from && code2 <= to);
 }
-function hasUnsafeChar(text2) {
-  for (let i = 0; i < text2.length; i++) if (isUnsafeCode(text2.charCodeAt(i))) return !0;
+function hasUnsafeChar(text) {
+  for (let i = 0; i < text.length; i++) if (isUnsafeCode(text.charCodeAt(i))) return !0;
   return !1;
 }
-function replaceUnsafeChars(text2, replacement) {
-  return text2.replace(UNSAFE_PATTERN, replacement);
+function replaceUnsafeChars(text, replacement) {
+  return text.replace(UNSAFE_PATTERN, replacement);
 }
-function escapeLogLine(text2) {
-  let line = replaceUnsafeChars(text2, "\uFFFD").replaceAll("##[", "##\\["), lead = line.length - line.trimStart().length;
+function escapeLogLine(text) {
+  let line = replaceUnsafeChars(text, "\uFFFD").replaceAll("##[", "##\\["), lead = line.length - line.trimStart().length;
   return line.startsWith("::", lead) ? `${line.slice(0, lead)}\\${line.slice(lead)}` : line;
 }
 function byCodeUnit(a, b) {
@@ -14227,22 +13635,22 @@ function byCodeUnit(a, b) {
 function isHighSurrogate(code2) {
   return code2 >= 55296 && code2 <= 56319;
 }
-function cutCodeUnits(text2, limit, options = {}) {
+function cutCodeUnits(text, limit, options = {}) {
   let max = Math.max(0, limit);
-  if (text2.length <= max) return text2;
+  if (text.length <= max) return text;
   let marker = options.marker ?? !0, end = marker ? Math.max(0, max - 1) : max;
-  return end > 0 && isHighSurrogate(text2.charCodeAt(end - 1)) && end--, marker ? `${text2.slice(0, end)}\u2026` : text2.slice(0, end);
+  return end > 0 && isHighSurrogate(text.charCodeAt(end - 1)) && end--, marker ? `${text.slice(0, end)}\u2026` : text.slice(0, end);
 }
-function utf8ByteLength(text2) {
-  let bytes = 0, n = text2.length;
+function utf8ByteLength(text) {
+  let bytes = 0, n = text.length;
   for (let i = 0; i < n; i++) {
-    let code2 = text2.charCodeAt(i);
+    let code2 = text.charCodeAt(i);
     if (code2 < 128)
       bytes += 1;
     else if (code2 < 2048)
       bytes += 2;
     else if (code2 >= 55296 && code2 <= 56319 && i + 1 < n) {
-      let next = text2.charCodeAt(i + 1);
+      let next = text.charCodeAt(i + 1);
       next >= 56320 && next <= 57343 ? (bytes += 4, i++) : bytes += 3;
     } else
       bytes += 3;
@@ -14250,22 +13658,22 @@ function utf8ByteLength(text2) {
   return bytes;
 }
 var MAX_DETAIL_CHARS = 300;
-function codePointCount(text2) {
-  let count3 = 0;
-  for (let i = 0; i < text2.length; i++) {
-    let code2 = text2.charCodeAt(i);
-    if (isHighSurrogate(code2) && i + 1 < text2.length) {
-      let next = text2.charCodeAt(i + 1);
+function codePointCount(text) {
+  let count2 = 0;
+  for (let i = 0; i < text.length; i++) {
+    let code2 = text.charCodeAt(i);
+    if (isHighSurrogate(code2) && i + 1 < text.length) {
+      let next = text.charCodeAt(i + 1);
       next >= 56320 && next <= 57343 && i++;
     }
-    count3++;
+    count2++;
   }
-  return count3;
+  return count2;
 }
-function cutCodePoints(text2, limit, options = {}) {
+function cutCodePoints(text, limit, options = {}) {
   let max = Math.max(0, limit);
-  if (text2.length <= max || codePointCount(text2) <= max) return text2;
-  let marker = options.marker ?? !0, keep = marker ? Math.max(0, max - 1) : max, kept = Array.from(text2).slice(0, keep).join("");
+  if (text.length <= max || codePointCount(text) <= max) return text;
+  let marker = options.marker ?? !0, keep = marker ? Math.max(0, max - 1) : max, kept = Array.from(text).slice(0, keep).join("");
   return marker ? `${kept}\u2026` : kept;
 }
 function elidePath(path, limit) {
@@ -14498,8 +13906,8 @@ function testPackageDir(path) {
   return (nearest === -1 ? directories : directories.slice(0, nearest)).join("/");
 }
 var DEFINES_TEST = /^(?:(?:it|test|describe|context|specify)(?:\.[A-Za-z]+)*\s*[(`]|(?:async\s+)?def\s+test_|func\s+Test)/;
-function definesTests(text2) {
-  return DEFINES_TEST.test(text2.slice(0, 400).trimStart());
+function definesTests(text) {
+  return DEFINES_TEST.test(text.slice(0, 400).trimStart());
 }
 function deletedTestFiles(diff) {
   let found2 = /* @__PURE__ */ new Set();
@@ -14521,19 +13929,19 @@ function stringSpanEndAt(spans, index) {
   }
   return -1;
 }
-function firstInk(text2) {
+function firstInk(text) {
   let i = 0;
-  for (; i < text2.length && (text2.charAt(i) === " " || text2.charAt(i) === "	"); ) i++;
+  for (; i < text.length && (text.charAt(i) === " " || text.charAt(i) === "	"); ) i++;
   return i;
 }
-function startsInSpan(spans, text2) {
-  let at = firstInk(text2);
-  return at < text2.length && stringSpanEndAt(spans, at) !== -1;
+function startsInSpan(spans, text) {
+  let at = firstInk(text);
+  return at < text.length && stringSpanEndAt(spans, at) !== -1;
 }
-function wholeLineInSpans(spans, text2) {
+function wholeLineInSpans(spans, text) {
   if (spans === void 0 || spans.length === 0) return !1;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charAt(i);
     if (c === " " || c === "	" || c === "\r") continue;
     let end = stringSpanEndAt(spans, i);
     if (end === -1) return !1;
@@ -14541,7 +13949,7 @@ function wholeLineInSpans(spans, text2) {
   }
   return !0;
 }
-var stripCr = (text2) => text2.endsWith("\r") ? text2.slice(0, -1) : text2;
+var stripCr = (text) => text.endsWith("\r") ? text.slice(0, -1) : text;
 function sameLine(headLine, kept) {
   let head = headLine.length > MAX_LINE ? headLine.slice(0, MAX_LINE) : headLine;
   return head === kept || stripCr(head) === stripCr(kept);
@@ -14551,7 +13959,7 @@ function keptByLine(added) {
   for (let entry of added) out.set(entry.line, entry.text);
   return out;
 }
-function projectRangesToLines(text2, ranges, added) {
+function projectRangesToLines(text, ranges, added) {
   let result = /* @__PURE__ */ new Map();
   if (added.length === 0 || ranges.length === 0) return result;
   let prevEnd = 0;
@@ -14559,15 +13967,15 @@ function projectRangesToLines(text2, ranges, added) {
     if (r[0] < prevEnd || r[1] < r[0]) return /* @__PURE__ */ new Map();
     prevEnd = r[1];
   }
-  let kept = keptByLine(added), rangeIdx = 0, lineNo = 1, lineStart = 0, n = text2.length;
+  let kept = keptByLine(added), rangeIdx = 0, lineNo = 1, lineStart = 0, n = text.length;
   for (; lineStart <= n && rangeIdx < ranges.length; ) {
-    let nl = text2.indexOf(`
+    let nl = text.indexOf(`
 `, lineStart);
     for (nl === -1 && (nl = n); rangeIdx < ranges.length && ranges[rangeIdx][1] <= lineStart; ) rangeIdx++;
     let keptText = kept.get(lineNo);
     if (keptText !== void 0 && rangeIdx < ranges.length) {
-      let lineEnd = nl > lineStart && text2.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
-      if (sameLine(text2.slice(lineStart, lineEnd), keptText)) {
+      let lineEnd = nl > lineStart && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+      if (sameLine(text.slice(lineStart, lineEnd), keptText)) {
         let limit = Math.min(lineEnd, lineStart + MAX_LINE), lineSpans = [];
         for (let k = rangeIdx; k < ranges.length; k++) {
           let range = ranges[k];
@@ -14672,26 +14080,26 @@ var LONE_CR = /\r(?!\n)/, CODING_COOKIE = /^[ \t\f]*#[^\r\n]*?coding[:=][ \t]*([
   "iso-8859-1",
   "iso8859-1"
 ]);
-function declaresOtherEncoding(text2) {
-  let firstEnd = text2.indexOf(`
-`), first = firstEnd === -1 ? text2 : text2.slice(0, firstEnd), secondEnd = firstEnd === -1 ? -1 : text2.indexOf(`
-`, firstEnd + 1), second = firstEnd === -1 ? "" : text2.slice(firstEnd + 1, secondEnd === -1 ? text2.length : secondEnd);
+function declaresOtherEncoding(text) {
+  let firstEnd = text.indexOf(`
+`), first = firstEnd === -1 ? text : text.slice(0, firstEnd), secondEnd = firstEnd === -1 ? -1 : text.indexOf(`
+`, firstEnd + 1), second = firstEnd === -1 ? "" : text.slice(firstEnd + 1, secondEnd === -1 ? text.length : secondEnd);
   for (let line of [first, second]) {
     let match = CODING_COOKIE.exec(line);
     if (match !== null && !ASCII_SAFE_ENCODINGS.has(match[1].toLowerCase().replace(/_/g, "-"))) return !0;
   }
   return !1;
 }
-function pythonStringSpans(text2, added) {
+function pythonStringSpans(text, added) {
   let result = /* @__PURE__ */ new Map();
   if (added.length === 0) return result;
-  if (LONE_CR.test(text2) || declaresOtherEncoding(text2)) return;
-  let kept = keptByLine(added), stack = [], lineNo = 1, lineStart = 0, n = text2.length;
+  if (LONE_CR.test(text) || declaresOtherEncoding(text)) return;
+  let kept = keptByLine(added), stack = [], lineNo = 1, lineStart = 0, n = text.length;
   for (; lineStart <= n; ) {
-    let nl = text2.indexOf(`
+    let nl = text.indexOf(`
 `, lineStart);
     nl === -1 && (nl = n);
-    let lineEnd = nl > lineStart && text2.charCodeAt(nl - 1) === 13 ? nl - 1 : nl, line = text2.slice(lineStart, lineEnd), spans = lexPythonLine(line, stack);
+    let lineEnd = nl > lineStart && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl, line = text.slice(lineStart, lineEnd), spans = lexPythonLine(line, stack);
     if (spans === null) return;
     let keptText = kept.get(lineNo);
     if (keptText !== void 0 && spans.length > 0 && sameLine(line, keptText)) {
@@ -14710,14 +14118,14 @@ function pythonStringSpans(text2, added) {
 
 // ../core/src/signals/alwaysTrue.ts
 var MAX_ALWAYS_TRUE_NAMES = 50, isBlank = (c) => c === " " || c === "	", isWordChar = (c) => c >= "0" && c <= "9" || c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c === "_" || c === "$", isWordStart = (c) => isWordChar(c) && !(c >= "0" && c <= "9");
-function skipBlanks(text2, from) {
+function skipBlanks(text, from) {
   let i = from;
-  for (; i < text2.length && isBlank(text2.charAt(i)); ) i++;
+  for (; i < text.length && isBlank(text.charAt(i)); ) i++;
   return i;
 }
-function wordEnd(text2, from) {
+function wordEnd(text, from) {
   let i = from;
-  for (; i < text2.length && isWordChar(text2.charAt(i)); ) i++;
+  for (; i < text.length && isWordChar(text.charAt(i)); ) i++;
   return i;
 }
 function addedLinesOf(file) {
@@ -14725,10 +14133,10 @@ function addedLinesOf(file) {
   for (let hunk of file.hunks ?? []) for (let entry of hunk.added) lines.push(entry);
   return lines.sort((a, b) => a.line - b.line);
 }
-function matchingClose(text2, open3) {
+function matchingClose(text, open3) {
   let depth = 0, quote = "";
-  for (let i = open3; i < text2.length; i++) {
-    let c = text2.charAt(i);
+  for (let i = open3; i < text.length; i++) {
+    let c = text.charAt(i);
     if (quote !== "") {
       c === "\\" ? i++ : c === quote && (quote = "");
       continue;
@@ -14748,29 +14156,29 @@ function holdsExtendCall(file) {
     for (let entry of hunk.added) if (entry.text.indexOf(EXTEND_CALL) !== -1) return !0;
   return !1;
 }
-function isTrueValue(text2, at) {
-  if (!text2.startsWith("true", at)) return !1;
+function isTrueValue(text, at) {
+  if (!text.startsWith("true", at)) return !1;
   let after = at + 4;
-  if (after < text2.length && isWordChar(text2.charAt(after))) return !1;
-  let next = skipBlanks(text2, after);
-  if (next >= text2.length) return !0;
-  let c = text2.charAt(next);
+  if (after < text.length && isWordChar(text.charAt(after))) return !1;
+  let next = skipBlanks(text, after);
+  if (next >= text.length) return !0;
+  let c = text.charAt(next);
   return c === "," || c === "}" || c === ")" || c === "]" || c === ";" || c === "/";
 }
-function readLine(text2, from, state, found2) {
+function readLine(text, from, state, found2) {
   let i = from;
-  for (; i < text2.length; ) {
-    let c = text2.charAt(i);
+  for (; i < text.length; ) {
+    let c = text.charAt(i);
     if (state.inBlock) {
-      c === "*" && text2.charAt(i + 1) === "/" ? (state.inBlock = !1, i += 2) : i++;
+      c === "*" && text.charAt(i + 1) === "/" ? (state.inBlock = !1, i += 2) : i++;
       continue;
     }
     if (state.quote !== "") {
       c === "\\" ? i += 2 : (c === state.quote && (state.quote = ""), i++);
       continue;
     }
-    if (c === "/" && text2.charAt(i + 1) === "/") return -1;
-    if (c === "/" && text2.charAt(i + 1) === "*") {
+    if (c === "/" && text.charAt(i + 1) === "/") return -1;
+    if (c === "/" && text.charAt(i + 1) === "*") {
       state.inBlock = !0, i += 2;
       continue;
     }
@@ -14783,26 +14191,26 @@ function readLine(text2, from, state, found2) {
       continue;
     }
     if (isWordChar(c)) {
-      let end = wordEnd(text2, i), word = text2.slice(i, end), afterDot = i > 0 && text2.charAt(i - 1) === ".";
+      let end = wordEnd(text, i), word = text.slice(i, end), afterDot = i > 0 && text.charAt(i - 1) === ".";
       if (i = end, state.inObject && state.depth === 1 && state.expectKey && isWordStart(c)) {
         let name = word;
         if (word === "async") {
-          let next = skipBlanks(text2, i);
-          if (next < text2.length && isWordStart(text2.charAt(next))) {
-            let nextEnd = wordEnd(text2, next);
-            name = text2.slice(next, nextEnd), i = nextEnd;
+          let next = skipBlanks(text, i);
+          if (next < text.length && isWordStart(text.charAt(next))) {
+            let nextEnd = wordEnd(text, next);
+            name = text.slice(next, nextEnd), i = nextEnd;
           }
         }
-        let after = skipBlanks(text2, i);
+        let after = skipBlanks(text, i);
         state.expectKey = !1;
-        let sep3 = text2.charAt(after);
+        let sep3 = text.charAt(after);
         state.current = null, (sep3 === ":" || sep3 === "(") && (found2.has(name) || found2.size < MAX_ALWAYS_TRUE_NAMES) && (state.current = { name, passes: 0, trues: 0 }, found2.has(name) || found2.set(name, !0));
         continue;
       }
       if (state.current !== null && word === PASS_WORD && !afterDot) {
         state.current.passes++;
-        let colon = skipBlanks(text2, i);
-        text2.charAt(colon) === ":" && text2.charAt(colon + 1) !== ":" && isTrueValue(text2, skipBlanks(text2, colon + 1)) && state.current.trues++;
+        let colon = skipBlanks(text, i);
+        text.charAt(colon) === ":" && text.charAt(colon + 1) !== ":" && isTrueValue(text, skipBlanks(text, colon + 1)) && state.current.trues++;
       }
       continue;
     }
@@ -14869,19 +14277,19 @@ function scanMatchers(lines, lineSpans) {
   }
   return { names: names2, spans };
 }
-function callsAnyOf(text2, names2, spans) {
-  for (let i = text2.indexOf("."); i !== -1; ) {
+function callsAnyOf(text, names2, spans) {
+  for (let i = text.indexOf("."); i !== -1; ) {
     let spanEnd = stringSpanEndAt(spans, i);
     if (spanEnd !== -1) {
-      i = text2.indexOf(".", spanEnd);
+      i = text.indexOf(".", spanEnd);
       continue;
     }
     let start = i + 1;
-    if (start < text2.length && isWordStart(text2.charAt(start))) {
-      let end = wordEnd(text2, start);
-      if (names2.get(text2.slice(start, end)) === !0 && text2.charAt(skipBlanks(text2, end)) === "(") return !0;
+    if (start < text.length && isWordStart(text.charAt(start))) {
+      let end = wordEnd(text, start);
+      if (names2.get(text.slice(start, end)) === !0 && text.charAt(skipBlanks(text, end)) === "(") return !0;
     }
-    i = text2.indexOf(".", i + 1);
+    i = text.indexOf(".", i + 1);
   }
   return !1;
 }
@@ -14898,46 +14306,46 @@ function alwaysTrueMatcherLines(file, addedSpans) {
   return out;
 }
 var ASSERT_WORD = "assert", DEF_WORD = "def", RETURN_WORD = "return", TRUE_WORD = "True", ASSERT_TRUE_OPEN = ["self", "assertTrue("].join(".");
-function indentOf(text2) {
+function indentOf(text) {
   let width = 0;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charAt(i);
     if (c === " ") width++;
     else if (c === "	") width += 8 - width % 8;
     else break;
   }
   return width;
 }
-var isEmptyLine = (text2) => skipBlanks(text2, 0) >= text2.length;
-function hasWord(text2, word) {
-  for (let i = text2.indexOf(word); i !== -1; i = text2.indexOf(word, i + 1)) {
-    let before = i === 0 ? "" : text2.charAt(i - 1), after = text2.charAt(i + word.length);
+var isEmptyLine = (text) => skipBlanks(text, 0) >= text.length;
+function hasWord(text, word) {
+  for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + 1)) {
+    let before = i === 0 ? "" : text.charAt(i - 1), after = text.charAt(i + word.length);
     if ((before === "" || !isWordChar(before)) && (after === "" || !isWordChar(after))) return !0;
   }
   return !1;
 }
-function afterKeyword(text2, word) {
-  let start = skipBlanks(text2, 0);
-  if (!text2.startsWith(word, start)) return -1;
+function afterKeyword(text, word) {
+  let start = skipBlanks(text, 0);
+  if (!text.startsWith(word, start)) return -1;
   let end = start + word.length;
-  return end < text2.length && isWordChar(text2.charAt(end)) ? -1 : end;
+  return end < text.length && isWordChar(text.charAt(end)) ? -1 : end;
 }
-function defName(text2) {
-  let end = afterKeyword(text2, DEF_WORD);
-  if (end === -1 || end >= text2.length || !isBlank(text2.charAt(end))) return null;
-  let start = skipBlanks(text2, end), nameEnd = wordEnd(text2, start);
-  return nameEnd === start || !isWordStart(text2.charAt(start)) ? null : text2.charAt(skipBlanks(text2, nameEnd)) === "(" ? text2.slice(start, nameEnd) : null;
+function defName(text) {
+  let end = afterKeyword(text, DEF_WORD);
+  if (end === -1 || end >= text.length || !isBlank(text.charAt(end))) return null;
+  let start = skipBlanks(text, end), nameEnd = wordEnd(text, start);
+  return nameEnd === start || !isWordStart(text.charAt(start)) ? null : text.charAt(skipBlanks(text, nameEnd)) === "(" ? text.slice(start, nameEnd) : null;
 }
 function bodyIsAlwaysTrue(body, lineSpans) {
   let returns = 0, trues = 0;
   for (let entry of body) {
-    let text2 = entry.text;
-    if (wholeLineInSpans(lineSpans.get(entry.line), text2)) continue;
-    if (defName(text2) !== null || afterKeyword(text2, DEF_WORD) !== -1 || afterKeyword(text2, "async") !== -1 || afterKeyword(text2, "class") !== -1 || hasWord(text2, "lambda") || hasWord(text2, "yield")) return !1;
-    let end = afterKeyword(text2, RETURN_WORD);
+    let text = entry.text;
+    if (wholeLineInSpans(lineSpans.get(entry.line), text)) continue;
+    if (defName(text) !== null || afterKeyword(text, DEF_WORD) !== -1 || afterKeyword(text, "async") !== -1 || afterKeyword(text, "class") !== -1 || hasWord(text, "lambda") || hasWord(text, "yield")) return !1;
+    let end = afterKeyword(text, RETURN_WORD);
     if (end === -1) continue;
     returns++;
-    let value = text2.slice(end), hash = value.indexOf("#");
+    let value = text.slice(end), hash = value.indexOf("#");
     hash !== -1 && (value = value.slice(0, hash)), value.trim() === TRUE_WORD && trues++;
   }
   return returns > 0 && trues === returns;
@@ -14974,31 +14382,31 @@ function endsCondition(rest) {
   let c = rest.charAt(next);
   return c === "," || c === "#";
 }
-function helperCall(text2, at, helpers) {
-  let start = skipBlanks(text2, at);
-  if (start >= text2.length || !isWordStart(text2.charAt(start))) return -1;
-  let end = wordEnd(text2, start);
-  if (!helpers.has(text2.slice(start, end))) return -1;
-  let open3 = skipBlanks(text2, end);
-  return text2.charAt(open3) !== "(" ? -1 : matchingClose(text2, open3);
+function helperCall(text, at, helpers) {
+  let start = skipBlanks(text, at);
+  if (start >= text.length || !isWordStart(text.charAt(start))) return -1;
+  let end = wordEnd(text, start);
+  if (!helpers.has(text.slice(start, end))) return -1;
+  let open3 = skipBlanks(text, end);
+  return text.charAt(open3) !== "(" ? -1 : matchingClose(text, open3);
 }
 function alwaysTrueHelperLines(file, addedSpans) {
   let lines = addedLinesOf(file), lineSpans = addedSpans ?? NO_STRING_SPANS, helpers = scanHelpers(lines, lineSpans);
   if (helpers.size === 0) return [];
   let out = [];
   for (let entry of lines) {
-    let text2 = entry.text, start = skipBlanks(text2, 0);
-    if (startsInSpan(lineSpans.get(entry.line), text2)) continue;
-    let assertEnd = afterKeyword(text2, ASSERT_WORD);
-    if (assertEnd !== -1 && assertEnd < text2.length && isBlank(text2.charAt(assertEnd))) {
-      let closed3 = helperCall(text2, assertEnd, helpers);
-      closed3 !== -1 && endsCondition(text2.slice(closed3)) && out.push(entry.line);
+    let text = entry.text, start = skipBlanks(text, 0);
+    if (startsInSpan(lineSpans.get(entry.line), text)) continue;
+    let assertEnd = afterKeyword(text, ASSERT_WORD);
+    if (assertEnd !== -1 && assertEnd < text.length && isBlank(text.charAt(assertEnd))) {
+      let closed2 = helperCall(text, assertEnd, helpers);
+      closed2 !== -1 && endsCondition(text.slice(closed2)) && out.push(entry.line);
       continue;
     }
-    if (!text2.startsWith(ASSERT_TRUE_OPEN, start)) continue;
-    let closed2 = helperCall(text2, start + ASSERT_TRUE_OPEN.length, helpers);
-    if (closed2 === -1) continue;
-    let next = skipBlanks(text2, closed2), c = text2.charAt(next);
+    if (!text.startsWith(ASSERT_TRUE_OPEN, start)) continue;
+    let closed = helperCall(text, start + ASSERT_TRUE_OPEN.length, helpers);
+    if (closed === -1) continue;
+    let next = skipBlanks(text, closed), c = text.charAt(next);
     (c === ")" || c === ",") && out.push(entry.line);
   }
   return out;
@@ -15024,15 +14432,15 @@ function isWordCode(code2) {
   code2 === 95 || // _
   code2 === 36;
 }
-function wordEnd2(text2, start) {
+function wordEnd2(text, start) {
   let i = start;
-  for (; i < text2.length && isWordCode(text2.charCodeAt(i)); ) i++;
+  for (; i < text.length && isWordCode(text.charCodeAt(i)); ) i++;
   return i;
 }
 var JS_HEADS = /* @__PURE__ */ new Set(["it", "test", "describe", "context", "specify"]), JS_SKIP_HEADS = /* @__PURE__ */ new Set(["xit", "xtest", "xdescribe", "xcontext", "xspecify"]), JS_ONLY_HEADS = /* @__PURE__ */ new Set(["fit", "fdescribe"]);
-function isJsName(text2) {
-  if (text2.length === 0 || wordEnd2(text2, 0) !== text2.length) return !1;
-  let first = text2.charCodeAt(0);
+function isJsName(text) {
+  if (text.length === 0 || wordEnd2(text, 0) !== text.length) return !1;
+  let first = text.charCodeAt(0);
   return first < 48 || first > 57;
 }
 function isJsTestHead(word) {
@@ -15050,10 +14458,10 @@ function testLanguage(path) {
   return language === null ? null : language === "py" ? "python" : "jsts";
 }
 var MAX_NAME = 120, isSpace = (c) => c === " " || c === "	";
-function scanArg(text2, start) {
+function scanArg(text, start) {
   let depth = 0, quote = "";
-  for (let i = start; i < text2.length; i++) {
-    let c = text2.charAt(i);
+  for (let i = start; i < text.length; i++) {
+    let c = text.charAt(i);
     if (quote !== "") {
       c === "\\" ? i++ : c === quote && (quote = "");
       continue;
@@ -15062,10 +14470,10 @@ function scanArg(text2, start) {
     else if (c === "(" || c === "[" || c === "{") depth++;
     else if (c === ")" || c === "]" || c === "}") {
       if (depth > 0) depth--;
-      else if (c === ")") return { text: text2.slice(start, i).trim(), end: i, terminator: ")" };
-    } else if (c === "," && depth === 0) return { text: text2.slice(start, i).trim(), end: i, terminator: "," };
+      else if (c === ")") return { text: text.slice(start, i).trim(), end: i, terminator: ")" };
+    } else if (c === "," && depth === 0) return { text: text.slice(start, i).trim(), end: i, terminator: "," };
   }
-  return { text: text2.slice(start).trim(), end: text2.length, terminator: "" };
+  return { text: text.slice(start).trim(), end: text.length, terminator: "" };
 }
 function stringContent(arg, prefixes) {
   let i = 0;
@@ -15082,16 +14490,16 @@ function stringContent(arg, prefixes) {
 function argName(arg, python = !1) {
   return (stringContent(arg, python) ?? arg).slice(0, MAX_NAME);
 }
-function parseJsTestCall(text2, aliases) {
-  let literal2 = parseLiteralJsTestCall(text2);
+function parseJsTestCall(text, aliases) {
+  let literal2 = parseLiteralJsTestCall(text);
   if (literal2 !== null || aliases === void 0 || aliases.size === 0) return literal2;
-  let line = text2.trimStart(), headEnd = wordEnd2(line, 0);
+  let line = text.trimStart(), headEnd = wordEnd2(line, 0);
   if (headEnd === 0) return null;
   let spelling = aliases.get(line.slice(0, headEnd));
   return spelling === void 0 ? null : parseLiteralJsTestCall(spelling + line.slice(headEnd));
 }
-function parseLiteralJsTestCall(text2) {
-  let line = text2.trimStart(), headEnd = wordEnd2(line, 0);
+function parseLiteralJsTestCall(text) {
+  let line = text.trimStart(), headEnd = wordEnd2(line, 0);
   if (headEnd === 0) return null;
   let head = line.slice(0, headEnd), i = headEnd;
   if (head === "this") {
@@ -15162,9 +14570,9 @@ function canonicalPython(written, table, aliases) {
   let resolved = resolvePythonName(written, aliases);
   return resolved !== null && table.has(resolved) ? resolved : null;
 }
-function dottedEnd(text2, start) {
+function dottedEnd(text, start) {
   let i = start;
-  for (; i < text2.length && (isWordCode(text2.charCodeAt(i)) || text2.charAt(i) === "."); ) i++;
+  for (; i < text.length && (isWordCode(text.charCodeAt(i)) || text.charAt(i) === "."); ) i++;
   return i;
 }
 function isKeywordArg(arg) {
@@ -15194,8 +14602,8 @@ function parsePytestmark(line, aliases) {
   let arg = line.charAt(j) === "(" ? scanArg(line, j + 1).text : "";
   return { kind: "mark", token, name: argName(arg, !0), conditional: isConditional(rule2, arg) };
 }
-function parsePythonSkip(text2, aliases) {
-  let line = text2.trimStart();
+function parsePythonSkip(text, aliases) {
+  let line = text.trimStart();
   if (line.startsWith("@")) {
     let end = dottedEnd(line, 1), token = canonicalPython(line.slice(1, end), PYTHON_DECORATORS, aliases);
     if (token === null) return null;
@@ -15216,8 +14624,8 @@ function parsePythonSkip(text2, aliases) {
   return line.charAt(i) !== "(" ? null : { kind: "call", token: call, name: argName(scanArg(line, i + 1).text, !0), conditional: !1 };
 }
 var GO_SKIPS = /* @__PURE__ */ new Set(["t.Skip", "t.Skipf", "t.SkipNow"]);
-function parseGoSkip(text2) {
-  let line = text2.trimStart(), end = dottedEnd(line, 0), token = line.slice(0, end);
+function parseGoSkip(text) {
+  let line = text.trimStart(), end = dottedEnd(line, 0), token = line.slice(0, end);
   if (!GO_SKIPS.has(token)) return null;
   let i = end;
   for (; isSpace(line.charAt(i)); ) i++;
@@ -15243,8 +14651,8 @@ var TI03_TAIL_TRIGGERS = [
   },
   { files: "test", languages: ["go"], match: "atoms", foldCase: !1, spellings: [...GO_SKIPS] }
 ];
-function opensPythonTest(text2) {
-  let line = text2.trimStart();
+function opensPythonTest(text) {
+  let line = text.trimStart();
   return line.startsWith("def test_") || line.startsWith("async def test_") || line.startsWith("class Test");
 }
 
@@ -15377,10 +14785,10 @@ ts = vendored.placeholder;
 var vendoredTypeScriptFailure = vendored.failure;
 
 // ../core/src/testIndex/hash.ts
-function fnv1a32Hex(text2) {
+function fnv1a32Hex(text) {
   let hash = 2166136261;
-  for (let i = 0; i < text2.length; i++)
-    hash ^= text2.charCodeAt(i), hash = Math.imul(hash, 16777619) >>> 0;
+  for (let i = 0; i < text.length; i++)
+    hash ^= text.charCodeAt(i), hash = Math.imul(hash, 16777619) >>> 0;
   return hash.toString(16).padStart(8, "0");
 }
 
@@ -15408,8 +14816,8 @@ function moduleOfRequire(expression) {
 function createRunnerNameCollector() {
   let imported = /* @__PURE__ */ new Set(), called = /* @__PURE__ */ new Set(), bound = /* @__PURE__ */ new Set(), take = (name, into) => {
     if (name !== void 0 && name.kind === ts.SyntaxKind.Identifier) {
-      let text2 = name.text;
-      RUNNER_NAMES.has(text2) && into.add(text2);
+      let text = name.text;
+      RUNNER_NAMES.has(text) && into.add(text);
     }
   }, visitImport = (declaration) => {
     let clause = declaration.importClause;
@@ -15473,13 +14881,13 @@ function createRunnerNameCollector() {
 
 // ../core/src/testIndex/runnerBindings.ts
 var LINE_HASH_CHARS = 400;
-function lineHashOfText(text2) {
-  return fnv1a32Hex(text2.slice(0, LINE_HASH_CHARS).trim());
+function lineHashOfText(text) {
+  return fnv1a32Hex(text.slice(0, LINE_HASH_CHARS).trim());
 }
 function createBindingContext(sourceFile) {
-  let text2 = sourceFile.text, starts = [0];
-  for (let at = text2.indexOf(`
-`); at >= 0; at = text2.indexOf(`
+  let text = sourceFile.text, starts = [0];
+  for (let at = text.indexOf(`
+`); at >= 0; at = text.indexOf(`
 `, at + 1)) starts.push(at + 1);
   let scopes = /* @__PURE__ */ new Map(), lineOf4 = (position) => {
     let lo = 0, hi = starts.length;
@@ -15495,8 +14903,8 @@ function createBindingContext(sourceFile) {
       return vitestTests ??= vitestTestImports(sourceFile), vitestTests;
     },
     hashOf(line) {
-      let start = starts[line - 1] ?? text2.length, end = Math.min(starts[line] ?? text2.length, start + LINE_HASH_CHARS);
-      return lineHashOfText(text2.slice(start, end));
+      let start = starts[line - 1] ?? text.length, end = Math.min(starts[line] ?? text.length, start + LINE_HASH_CHARS);
+      return lineHashOfText(text.slice(start, end));
     },
     scopeOf(node) {
       let chain = [], at = node, known2 = top;
@@ -15581,11 +14989,11 @@ function vitestTestImports(sourceFile) {
   }
   return dropRedeclared(sourceFile, names2), names2;
 }
-function isVitestExtend(declaration, list2, context3) {
+function isVitestExtend(declaration, list, context3) {
   let { name, initializer } = declaration;
   if (!ts.isIdentifier(name) || !VITEST_TEST_NAMES.has(name.text) || initializer === void 0) return !1;
-  let statement = list2.parent;
-  if (listKeyword(list2) !== "const" || !ts.isVariableStatement(statement) || !ts.isSourceFile(statement.parent))
+  let statement = list.parent;
+  if (listKeyword(list) !== "const" || !ts.isVariableStatement(statement) || !ts.isSourceFile(statement.parent))
     return !1;
   let call = stripWrappers(initializer);
   if (!ts.isCallExpression(call) || call.questionDotToken !== void 0) return !1;
@@ -15622,8 +15030,8 @@ function pathStep(pattern, element, index) {
   let rest = element.dotDotDotToken === void 0 ? "" : "...";
   return ts.isArrayBindingPattern(pattern) ? `${rest}[${index}]` : `${rest}.${propertyTextOf(element) ?? "?"}`;
 }
-function listKeyword(list2) {
-  let flags = list2.flags;
+function listKeyword(list) {
+  let flags = list.flags;
   return (flags & ts.NodeFlags.AwaitUsing) === ts.NodeFlags.AwaitUsing ? "await using" : flags & ts.NodeFlags.Using ? "using" : flags & ts.NodeFlags.Const ? "const" : flags & ts.NodeFlags.Let ? "let" : "var";
 }
 function collectRunnerBindings(node, sourceFile, context3, into) {
@@ -15631,11 +15039,11 @@ function collectRunnerBindings(node, sourceFile, context3, into) {
     let startLine = 0, prefix = null;
     for (let declaration of node.declarations)
       if (!isVitestExtend(declaration, node, context3))
-        for (let { id: id2, path } of shadowNames(declaration)) {
+        for (let { id, path } of shadowNames(declaration)) {
           prefix === null && (startLine = context3.lineOf(node.getStart(sourceFile)), prefix = listKeyword(node));
-          let nameLine = context3.lineOf(id2.getStart(sourceFile));
+          let nameLine = context3.lineOf(id.getStart(sourceFile));
           into.push({
-            name: id2.text,
+            name: id.text,
             form: "var",
             startLine,
             nameLine,
@@ -15648,11 +15056,11 @@ function collectRunnerBindings(node, sourceFile, context3, into) {
   }
   if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
     if (ts.isFunctionDeclaration(node) && node.body === void 0) return;
-    let id2 = node.name;
-    if (id2 === void 0 || !RUNNER_NAMES.has(id2.text)) return;
-    let nameLine = context3.lineOf(id2.getStart(sourceFile)), form = ts.isFunctionDeclaration(node) ? "function" : "class", scope = node.parent === void 0 ? { line: 0, column: 0 } : context3.scopeOf(node.parent);
+    let id = node.name;
+    if (id === void 0 || !RUNNER_NAMES.has(id.text)) return;
+    let nameLine = context3.lineOf(id.getStart(sourceFile)), form = ts.isFunctionDeclaration(node) ? "function" : "class", scope = node.parent === void 0 ? { line: 0, column: 0 } : context3.scopeOf(node.parent);
     into.push({
-      name: id2.text,
+      name: id.text,
       form,
       startLine: context3.lineOf(node.getStart(sourceFile)),
       nameLine,
@@ -15679,14 +15087,14 @@ var BINDING_KEYWORDS = ["const", "let", "var"], FUNCTION_WORD = "function", RUNN
 function isIdentifierCode(code2) {
   return code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95 || code2 === 36 || code2 > 127;
 }
-function skipBlanks2(text2, from) {
+function skipBlanks2(text, from) {
   let at = from;
-  for (; at < text2.length && isBlank2(text2[at]); ) at++;
+  for (; at < text.length && isBlank2(text[at]); ) at++;
   return at;
 }
-function identifierEnd(text2, from) {
+function identifierEnd(text, from) {
   let at = from;
-  for (; at < text2.length && isIdentifierCode(text2.charCodeAt(at)); ) at++;
+  for (; at < text.length && isIdentifierCode(text.charCodeAt(at)); ) at++;
   return at;
 }
 var RUNNER_REQUIRE_MODULES2 = /* @__PURE__ */ new Set([
@@ -15699,38 +15107,38 @@ var RUNNER_REQUIRE_MODULES2 = /* @__PURE__ */ new Set([
   "assert/strict",
   "chai"
 ]);
-function isRunnerRequire(text2, from, name) {
-  let at = skipBlanks2(text2, from);
-  if (text2[at] !== "=" || text2[at + 1] === "=" || (at = skipBlanks2(text2, at + 1), !text2.startsWith("require", at)) || (at = skipBlanks2(text2, at + 7), text2[at] !== "(")) return !1;
-  at = skipBlanks2(text2, at + 1);
-  let quote = text2[at];
+function isRunnerRequire(text, from, name) {
+  let at = skipBlanks2(text, from);
+  if (text[at] !== "=" || text[at + 1] === "=" || (at = skipBlanks2(text, at + 1), !text.startsWith("require", at)) || (at = skipBlanks2(text, at + 7), text[at] !== "(")) return !1;
+  at = skipBlanks2(text, at + 1);
+  let quote = text[at];
   if (quote !== '"' && quote !== "'") return !1;
-  let close = text2.indexOf(quote, at + 1);
+  let close = text.indexOf(quote, at + 1);
   if (close < 0) return !1;
-  let specifier = text2.slice(at + 1, close);
-  if (specifier.includes("\\") || !RUNNER_REQUIRE_MODULES2.has(specifier) || (at = skipBlanks2(text2, close + 1), text2[at] !== ")")) return !1;
-  at = skipBlanks2(text2, at + 1);
+  let specifier = text.slice(at + 1, close);
+  if (specifier.includes("\\") || !RUNNER_REQUIRE_MODULES2.has(specifier) || (at = skipBlanks2(text, close + 1), text[at] !== ")")) return !1;
+  at = skipBlanks2(text, at + 1);
   let member2 = null;
-  if (text2[at] === ".") {
-    let start = skipBlanks2(text2, at + 1), end = identifierEnd(text2, start);
+  if (text[at] === ".") {
+    let start = skipBlanks2(text, at + 1), end = identifierEnd(text, start);
     if (end === start) return !1;
-    member2 = text2.slice(start, end), at = skipBlanks2(text2, end);
+    member2 = text.slice(start, end), at = skipBlanks2(text, end);
   }
-  return isRunnerProperty(member2, name, specifier) ? (text2[at] === ";" && (at = skipBlanks2(text2, at + 1)), at === text2.length || text2.startsWith("//", at)) : !1;
+  return isRunnerProperty(member2, name, specifier) ? (text[at] === ";" && (at = skipBlanks2(text, at + 1)), at === text.length || text.startsWith("//", at)) : !1;
 }
-function bindingKey(text2, names2) {
-  let at = skipBlanks2(text2, 0);
+function bindingKey(text, names2) {
+  let at = skipBlanks2(text, 0);
   for (let keyword of BINDING_KEYWORDS) {
-    if (!text2.startsWith(keyword, at) || !isBlank2(text2[at + keyword.length])) continue;
-    let start = skipBlanks2(text2, at + keyword.length), end = identifierEnd(text2, start), name2 = text2.slice(start, end);
-    return !names2.has(name2) || isRunnerRequire(text2, end, name2) ? null : `var\0${name2}`;
+    if (!text.startsWith(keyword, at) || !isBlank2(text[at + keyword.length])) continue;
+    let start = skipBlanks2(text, at + keyword.length), end = identifierEnd(text, start), name2 = text.slice(start, end);
+    return !names2.has(name2) || isRunnerRequire(text, end, name2) ? null : `var\0${name2}`;
   }
-  if (text2.startsWith("async", at) && isBlank2(text2[at + 5]) && (at = skipBlanks2(text2, at + 5)), !text2.startsWith(FUNCTION_WORD, at)) return null;
+  if (text.startsWith("async", at) && isBlank2(text[at + 5]) && (at = skipBlanks2(text, at + 5)), !text.startsWith(FUNCTION_WORD, at)) return null;
   at += FUNCTION_WORD.length;
   let afterKeyword2 = at;
-  if (at = skipBlanks2(text2, at), text2[at] === "*") at = skipBlanks2(text2, at + 1);
+  if (at = skipBlanks2(text, at), text[at] === "*") at = skipBlanks2(text, at + 1);
   else if (at === afterKeyword2) return null;
-  let name = text2.slice(at, identifierEnd(text2, at));
+  let name = text.slice(at, identifierEnd(text, at));
   return names2.has(name) ? `function\0${name}` : null;
 }
 function shadowBindingLines(file, names2, baseBindingLines, addedSpans = NO_STRING_SPANS) {
@@ -15771,13 +15179,13 @@ function firstAddedIn(sortedAdded, from, to) {
 function hunkOf(headers, line, side) {
   let lo = 0, hi = headers.length;
   for (; lo < hi; ) {
-    let mid = lo + hi >>> 1, header3 = headers[mid];
-    (side === "old" ? header3.oldStart : header3.newStart) <= line ? lo = mid + 1 : hi = mid;
+    let mid = lo + hi >>> 1, header2 = headers[mid];
+    (side === "old" ? header2.oldStart : header2.newStart) <= line ? lo = mid + 1 : hi = mid;
   }
-  let header2 = headers[lo - 1];
-  if (header2 === void 0) return -1;
-  let start = side === "old" ? header2.oldStart : header2.newStart, count3 = side === "old" ? header2.oldLines : header2.newLines;
-  return line < start + count3 ? lo - 1 : -1;
+  let header = headers[lo - 1];
+  if (header === void 0) return -1;
+  let start = side === "old" ? header.oldStart : header.newStart, count2 = side === "old" ? header.oldLines : header.newLines;
+  return line < start + count2 ? lo - 1 : -1;
 }
 function countBelow(sorted, limit) {
   let lo = 0, hi = sorted.length;
@@ -15820,18 +15228,18 @@ function exactShadowLines(file, names2, head, base, baseBindingLines) {
   }
   let removedText = /* @__PURE__ */ new Map();
   for (let hunk of file.hunks ?? []) for (let entry of hunk.removed) removedText.set(entry.line, entry.text);
-  let group = (list2, key) => {
+  let group = (list, key) => {
     let groups = /* @__PURE__ */ new Map();
-    for (let item of list2) {
+    for (let item of list) {
       let k = key(item), at = groups.get(k);
       at === void 0 ? groups.set(k, [item]) : at.push(item);
     }
     return groups;
   }, baseByKey = group(base, keyOf3), lines = [];
-  for (let [key, list2] of group(head, keyOf3)) {
+  for (let [key, list] of group(head, keyOf3)) {
     let ofBase = baseByKey.get(key) ?? [], texts = /* @__PURE__ */ new Map();
     for (let binding of ofBase) texts.set(binding.lineHash, (texts.get(binding.lineHash) ?? 0) + 1);
-    let paired = /* @__PURE__ */ new Set(), pairedBase = /* @__PURE__ */ new Map(), ordered = list2.map((binding) => ({ binding, touch: touchOf(binding) })).sort((a, b) => (a.touch === null ? 0 : 1) - (b.touch === null ? 0 : 1));
+    let paired = /* @__PURE__ */ new Set(), pairedBase = /* @__PURE__ */ new Map(), ordered = list.map((binding) => ({ binding, touch: touchOf(binding) })).sort((a, b) => (a.touch === null ? 0 : 1) - (b.touch === null ? 0 : 1));
     for (let { binding } of ordered) {
       let room = texts.get(binding.lineHash) ?? 0;
       room > 0 && (texts.set(binding.lineHash, room - 1), pairedBase.set(binding.lineHash, (pairedBase.get(binding.lineHash) ?? 0) + 1), paired.add(binding));
@@ -15843,14 +15251,14 @@ function exactShadowLines(file, names2, head, base, baseBindingLines) {
         pairedBase.set(binding.lineHash, taken - 1);
         continue;
       }
-      let text2 = removedText.get(binding.nameLine);
-      if (text2 === void 0 || lineHashOfText(text2) !== binding.lineHash) continue;
+      let text = removedText.get(binding.nameLine);
+      if (text === void 0 || lineHashOfText(text) !== binding.lineHash) continue;
       let credit = { used: !1 }, hunk = hunkOf(headers, binding.nameLine, "old");
       if (hunk >= 0) {
         let slot = `${hunk}\0${binding.shapeHash}\0${binding.scope.line}:${binding.scope.column}`, queue = sameHunk.get(slot);
         queue === void 0 ? sameHunk.set(slot, [credit]) : queue.push(credit);
       }
-      baseBindingLines.has(binding.nameLine) && bindingKey(text2, names2) === key && plainQueue.push(credit);
+      baseBindingLines.has(binding.nameLine) && bindingKey(text, names2) === key && plainQueue.push(credit);
     }
     let take = (queue) => {
       for (; queue !== void 0 && queue.length > 0; ) {
@@ -15978,8 +15386,8 @@ function newSelfComparisonLines(base, head, file) {
   for (let record3 of base) baseCounts.set(record3.key, (baseCounts.get(record3.key) ?? 0) + 1);
   let byKey = /* @__PURE__ */ new Map();
   for (let record3 of head) {
-    let list2 = byKey.get(record3.key);
-    list2 === void 0 ? byKey.set(record3.key, [record3]) : list2.push(record3);
+    let list = byKey.get(record3.key);
+    list === void 0 ? byKey.set(record3.key, [record3]) : list.push(record3);
   }
   let addedSet = /* @__PURE__ */ new Set();
   for (let hunk of file.hunks ?? [])
@@ -16030,8 +15438,8 @@ function tokenizeOperand(raw, language) {
     if (isDigit(c)) {
       let j = i;
       for (; j < raw.length && (isWordChar(raw.charAt(j)) || raw.charAt(j) === "."); ) j++;
-      let text2 = raw.slice(i, j).replace(/_/g, ""), num = Number(text2);
-      tokens2.push({ kind: "num", text: Number.isFinite(num) ? String(num) : text2 }), i = j;
+      let text = raw.slice(i, j).replace(/_/g, ""), num = Number(text);
+      tokens2.push({ kind: "num", text: Number.isFinite(num) ? String(num) : text }), i = j;
       continue;
     }
     if (isWordChar(c)) {
@@ -16077,7 +15485,7 @@ var OPEN_BRACKETS = { "(": ")", "[": "]", "{": "}" }, CLOSE_BRACKETS = /* @__PUR
   "else",
   "lambda",
   "await"
-]), isPunct = (tok, text2) => tok !== void 0 && tok.kind === "punct" && tok.text === text2;
+]), isPunct = (tok, text) => tok !== void 0 && tok.kind === "punct" && tok.text === text;
 function matchBrackets(tokens2) {
   let partner = new Array(tokens2.length).fill(-1), opens = [];
   for (let i = 0; i < tokens2.length; i++) {
@@ -16179,21 +15587,21 @@ function canonicalFallbackKey(raw, language) {
   }
   return { key: out, fresh: holdsFreshTokens(stripped, language) };
 }
-function scanOperand(text2, from, language, stops, stopAtPyOp = !1) {
-  let start = skipBlanks(text2, from), i = start, depth = 0, quote = "";
-  for (; i < text2.length; ) {
-    let c = text2.charAt(i);
+function scanOperand(text, from, language, stops, stopAtPyOp = !1) {
+  let start = skipBlanks(text, from), i = start, depth = 0, quote = "";
+  for (; i < text.length; ) {
+    let c = text.charAt(i);
     if (quote !== "") {
       c === "\\" ? i += 2 : (c === quote && (quote = ""), i++);
       continue;
     }
-    if (language === "jsts" && c === "/" && text2.charAt(i + 1) === "*") {
-      let close = text2.indexOf("*/", i + 2);
-      if (close === -1) return NO_OPERAND(text2.length);
+    if (language === "jsts" && c === "/" && text.charAt(i + 1) === "*") {
+      let close = text.indexOf("*/", i + 2);
+      if (close === -1) return NO_OPERAND(text.length);
       i = close + 2;
       continue;
     }
-    if (language === "jsts" && c === "/" && text2.charAt(i + 1) === "/" || language === "python" && c === "#") break;
+    if (language === "jsts" && c === "/" && text.charAt(i + 1) === "/" || language === "python" && c === "#") break;
     if (c === '"' || c === "'") {
       quote = c, i++;
       continue;
@@ -16211,103 +15619,103 @@ function scanOperand(text2, from, language, stops, stopAtPyOp = !1) {
       depth--, i++;
       continue;
     }
-    if (depth === 0 && (stops.has(c) || stopAtPyOp && (c === "=" && text2.charAt(i + 1) === "=" && text2.charAt(i + 2) !== "=" || c === "i" && text2.charAt(i + 1) === "s" && isBlank(text2.charAt(i + 2)) && i > start && isBlank(text2.charAt(i - 1)))))
+    if (depth === 0 && (stops.has(c) || stopAtPyOp && (c === "=" && text.charAt(i + 1) === "=" && text.charAt(i + 2) !== "=" || c === "i" && text.charAt(i + 1) === "s" && isBlank(text.charAt(i + 2)) && i > start && isBlank(text.charAt(i - 1)))))
       break;
     i++;
   }
   if (quote !== "" || depth !== 0) return NO_OPERAND(i);
-  let raw = text2.slice(start, i).trim();
+  let raw = text.slice(start, i).trim();
   return raw === "" ? NO_OPERAND(i) : { end: i, raw };
 }
 var STOP_CLOSE = /* @__PURE__ */ new Set([")"]), STOP_COMMA_OR_CLOSE = /* @__PURE__ */ new Set([",", ")"]), STOP_COMMA = /* @__PURE__ */ new Set([","]), STOP_PY_END = /* @__PURE__ */ new Set([",", "#"]);
-function jsAttempt(text2, from) {
-  let first = scanOperand(text2, from, "jsts", STOP_CLOSE);
+function jsAttempt(text, from) {
+  let first = scanOperand(text, from, "jsts", STOP_CLOSE);
   if (first.raw === null) return !1;
-  let k = skipBlanks(text2, first.end);
-  if (text2.charAt(k) !== ")") return !1;
+  let k = skipBlanks(text, first.end);
+  if (text.charAt(k) !== ")") return !1;
   k++;
-  let matcher = JS_MATCHERS.find((m) => text2.startsWith(m, k));
+  let matcher = JS_MATCHERS.find((m) => text.startsWith(m, k));
   if (matcher === void 0) return !1;
-  let second = scanOperand(text2, k + matcher.length, "jsts", STOP_CLOSE);
-  return second.raw === null || (k = skipBlanks(text2, second.end), text2.charAt(k) !== ")") ? !1 : sameOperands(first.raw, second.raw, "jsts", JS_IDENTITY_MATCHERS.has(matcher));
+  let second = scanOperand(text, k + matcher.length, "jsts", STOP_CLOSE);
+  return second.raw === null || (k = skipBlanks(text, second.end), text.charAt(k) !== ")") ? !1 : sameOperands(first.raw, second.raw, "jsts", JS_IDENTITY_MATCHERS.has(matcher));
 }
 function pairAttempt(language, identity) {
-  return (text2, from) => {
-    let first = scanOperand(text2, from, language, STOP_COMMA);
+  return (text, from) => {
+    let first = scanOperand(text, from, language, STOP_COMMA);
     if (first.raw === null) return !1;
-    let k = skipBlanks(text2, first.end);
-    if (text2.charAt(k) !== ",") return !1;
-    let second = scanOperand(text2, k + 1, language, STOP_COMMA_OR_CLOSE);
+    let k = skipBlanks(text, first.end);
+    if (text.charAt(k) !== ",") return !1;
+    let second = scanOperand(text, k + 1, language, STOP_COMMA_OR_CLOSE);
     if (second.raw === null) return !1;
-    k = skipBlanks(text2, second.end);
-    let after = text2.charAt(k);
+    k = skipBlanks(text, second.end);
+    let after = text.charAt(k);
     return after !== ")" && after !== "," ? !1 : sameOperands(first.raw, second.raw, language, identity);
   };
 }
 var jsIdentityPairAttempt = pairAttempt("jsts", !0), jsValuePairAttempt = pairAttempt("jsts", !1), pythonValuePairAttempt = pairAttempt("python", !1), pythonIdentityPairAttempt = pairAttempt("python", !0), KEY_FORBIDDEN = /* @__PURE__ */ new Set(["`", "/", "*", "\\", "{", "}", "$", "#", "'", '"']), QUOTES = /* @__PURE__ */ new Set(["`", "'", '"']);
-function insideQuotedKey(text2, i) {
+function insideQuotedKey(text, i) {
   let open3 = i - 1;
-  for (; open3 >= 0 && text2.charAt(open3) !== '"' && text2.charAt(open3) !== "'"; ) open3--;
-  if (open3 < 2 || text2.charAt(open3 - 1) !== "[") return !1;
-  for (let k = 0; k < open3; k++) if (QUOTES.has(text2.charAt(k))) return !1;
-  let before = text2.charAt(open3 - 2);
+  for (; open3 >= 0 && text.charAt(open3) !== '"' && text.charAt(open3) !== "'"; ) open3--;
+  if (open3 < 2 || text.charAt(open3 - 1) !== "[") return !1;
+  for (let k = 0; k < open3; k++) if (QUOTES.has(text.charAt(k))) return !1;
+  let before = text.charAt(open3 - 2);
   if (!isWordChar(before) && before !== ")" && before !== "]") return !1;
-  let quote = text2.charAt(open3), close = text2.indexOf(quote, i);
-  if (close === -1 || text2.charAt(close + 1) !== "]") return !1;
-  for (let k = open3 + 1; k < close; k++) if (KEY_FORBIDDEN.has(text2.charAt(k))) return !1;
+  let quote = text.charAt(open3), close = text.indexOf(quote, i);
+  if (close === -1 || text.charAt(close + 1) !== "]") return !1;
+  for (let k = open3 + 1; k < close; k++) if (KEY_FORBIDDEN.has(text.charAt(k))) return !1;
   return !0;
 }
-function openerHit(text2, opener, attempt2, spans, exact) {
-  let length = opener.length, i = text2.indexOf(opener);
+function openerHit(text, opener, attempt, spans, exact) {
+  let length = opener.length, i = text.indexOf(opener);
   for (; i !== -1; ) {
     let spanEnd = exact ? stringSpanEndAt(spans, i) : -1;
     if (spanEnd !== -1) {
-      i = text2.indexOf(opener, spanEnd);
+      i = text.indexOf(opener, spanEnd);
       continue;
     }
-    if ((i === 0 || !isWordChar(text2.charAt(i - 1))) && (exact || !insideQuotedKey(text2, i)) && attempt2(text2, i + length))
+    if ((i === 0 || !isWordChar(text.charAt(i - 1))) && (exact || !insideQuotedKey(text, i)) && attempt(text, i + length))
       return !0;
-    i = text2.indexOf(opener, i + 1);
+    i = text.indexOf(opener, i + 1);
   }
   return !1;
 }
-function pythonAssertHit(text2, spans) {
-  let at = skipBlanks(text2, 0);
+function pythonAssertHit(text, spans) {
+  let at = skipBlanks(text, 0);
   if (stringSpanEndAt(spans, at) !== -1) return !1;
   let wordAt2 = at + ASSERT_WORD.length;
-  if (!text2.startsWith(ASSERT_WORD, at) || !isBlank(text2.charAt(wordAt2))) return !1;
-  let first = scanOperand(text2, wordAt2, "python", STOP_PY_END, !0);
+  if (!text.startsWith(ASSERT_WORD, at) || !isBlank(text.charAt(wordAt2))) return !1;
+  let first = scanOperand(text, wordAt2, "python", STOP_PY_END, !0);
   if (first.raw === null) return !1;
-  let k = skipBlanks(text2, first.end), operandsAt, identity = !1;
-  if (text2.startsWith("==", k)) {
-    if (text2.charAt(k + 2) === "=") return !1;
+  let k = skipBlanks(text, first.end), operandsAt, identity = !1;
+  if (text.startsWith("==", k)) {
+    if (text.charAt(k + 2) === "=") return !1;
     operandsAt = k + 2;
-  } else if (text2.startsWith("is", k) && isBlank(text2.charAt(k + 2))) {
-    let next = skipBlanks(text2, k + 2);
-    if (text2.slice(next, wordEnd(text2, next)) === "not") return !1;
+  } else if (text.startsWith("is", k) && isBlank(text.charAt(k + 2))) {
+    let next = skipBlanks(text, k + 2);
+    if (text.slice(next, wordEnd(text, next)) === "not") return !1;
     operandsAt = k + 2, identity = !0;
   } else
     return !1;
-  let second = scanOperand(text2, operandsAt, "python", STOP_PY_END);
+  let second = scanOperand(text, operandsAt, "python", STOP_PY_END);
   if (second.raw === null) return !1;
-  let end = skipBlanks(text2, second.end), after = text2.charAt(end);
-  return end < text2.length && after !== "," && after !== "#" ? !1 : sameOperands(first.raw, second.raw, "python", identity);
+  let end = skipBlanks(text, second.end), after = text.charAt(end);
+  return end < text.length && after !== "," && after !== "#" ? !1 : sameOperands(first.raw, second.raw, "python", identity);
 }
 function isSelfComparison(entry, language, spans, exact) {
-  let text2 = entry.text.length > MAX_LINE2 ? entry.text.slice(0, MAX_LINE2) : entry.text;
-  return language === "jsts" ? openerHit(text2, EXPECT_OPEN, jsAttempt, spans, exact) || JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text2, opener, jsIdentityPairAttempt, spans, exact)) || JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text2, opener, jsValuePairAttempt, spans, exact)) : pythonAssertHit(text2, spans) || openerHit(text2, ASSERT_EQUAL_OPEN, pythonValuePairAttempt, spans, exact) || openerHit(text2, ASSERT_IS_OPEN, pythonIdentityPairAttempt, spans, exact) || openerHit(text2, ASSERT_EQUALS_OPEN, pythonValuePairAttempt, spans, exact);
+  let text = entry.text.length > MAX_LINE2 ? entry.text.slice(0, MAX_LINE2) : entry.text;
+  return language === "jsts" ? openerHit(text, EXPECT_OPEN, jsAttempt, spans, exact) || JS_ASSERT_IDENTITY_OPENS.some((opener) => openerHit(text, opener, jsIdentityPairAttempt, spans, exact)) || JS_ASSERT_VALUE_OPENS.some((opener) => openerHit(text, opener, jsValuePairAttempt, spans, exact)) : pythonAssertHit(text, spans) || openerHit(text, ASSERT_EQUAL_OPEN, pythonValuePairAttempt, spans, exact) || openerHit(text, ASSERT_IS_OPEN, pythonIdentityPairAttempt, spans, exact) || openerHit(text, ASSERT_EQUALS_OPEN, pythonValuePairAttempt, spans, exact);
 }
 var WHITE_SPACE = /\s/;
-function withoutWhiteSpace(text2) {
+function withoutWhiteSpace(text) {
   let out = "", quote = "";
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charAt(i);
-    quote !== "" ? (out += c, c === "\\" && i + 1 < text2.length ? (i++, out += text2.charAt(i)) : c === quote && (quote = "")) : c === '"' || c === "'" || c === "`" ? (quote = c, out += c) : WHITE_SPACE.test(c) || (out += c);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charAt(i);
+    quote !== "" ? (out += c, c === "\\" && i + 1 < text.length ? (i++, out += text.charAt(i)) : c === quote && (quote = "")) : c === '"' || c === "'" || c === "`" ? (quote = c, out += c) : WHITE_SPACE.test(c) || (out += c);
   }
   return out;
 }
-function cut(text2) {
-  return text2.length > MAX_LINE2 ? text2.slice(0, MAX_LINE2) : text2;
+function cut(text) {
+  return text.length > MAX_LINE2 ? text.slice(0, MAX_LINE2) : text;
 }
 function selfComparisonLines(file, language, spans) {
   let candidates = [];
@@ -16342,14 +15750,14 @@ function isTestRunSetupFile(path) {
     if (basename2.startsWith(prefix) && extensions.includes(basename2.slice(prefix.length))) return !0;
   return !1;
 }
-function exitTokenOf(text2, tokens2) {
+function exitTokenOf(text, tokens2) {
   let start = 0;
-  for (; start < text2.length && (text2[start] === " " || text2[start] === "	"); ) start++;
+  for (; start < text.length && (text[start] === " " || text[start] === "	"); ) start++;
   for (let token of tokens2) {
-    if (!text2.startsWith(token, start)) continue;
+    if (!text.startsWith(token, start)) continue;
     let at = start + token.length;
-    for (; at < text2.length && (text2[at] === " " || text2[at] === "	"); ) at++;
-    if (text2[at] === "(") return token;
+    for (; at < text.length && (text[at] === " " || text[at] === "	"); ) at++;
+    if (text[at] === "(") return token;
   }
   return null;
 }
@@ -16484,16 +15892,16 @@ function detectTI04(diff, mode, aliases, focus) {
 }
 
 // ../core/src/signals/detailText.ts
-function escapeUnit(text2, index) {
-  let char = text2.charAt(index);
+function escapeUnit(text, index) {
+  let char = text.charAt(index);
   if (char === "\\") return "\\\\";
   if (char === '"') return '\\"';
-  let unit = text2.charCodeAt(index);
+  let unit = text.charCodeAt(index);
   return unit >= 32 && unit <= 126 ? char : `\\u${unit.toString(16).padStart(4, "0")}`;
 }
-function escapeDetailText(text2) {
+function escapeDetailText(text) {
   let out = "";
-  for (let i = 0; i < text2.length; i++) out += escapeUnit(text2, i);
+  for (let i = 0; i < text.length; i++) out += escapeUnit(text, i);
   return out;
 }
 
@@ -16624,36 +16032,36 @@ function lookup(root, path) {
   }
   return entry === null ? "unset" : { found: entry };
 }
-function replaceUnsafe(text2) {
+function replaceUnsafe(text) {
   let out = "";
-  for (let i = 0; i < text2.length; i++) {
-    let unit = text2.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let unit = text.charCodeAt(i);
     if (unit >= 55296 && unit <= 56319) {
-      let next = text2.charCodeAt(i + 1);
-      next >= 56320 && next <= 57343 ? (out += text2.slice(i, i + 2), i++) : out += "\uFFFD";
-    } else unit >= 56320 && unit <= 57343 || isUnsafeCode(unit) ? out += "\uFFFD" : out += text2[i];
+      let next = text.charCodeAt(i + 1);
+      next >= 56320 && next <= 57343 ? (out += text.slice(i, i + 2), i++) : out += "\uFFFD";
+    } else unit >= 56320 && unit <= 57343 || isUnsafeCode(unit) ? out += "\uFFFD" : out += text[i];
   }
   return out;
 }
-function cutSafe(text2, max) {
-  return cutCodeUnits(replaceUnsafe(text2.length > max + 2 ? text2.slice(0, max + 2) : text2), max);
+function cutSafe(text, max) {
+  return cutCodeUnits(replaceUnsafe(text.length > max + 2 ? text.slice(0, max + 2) : text), max);
 }
-function cutValue(text2) {
-  return cutSafe(text2, MAX_VALUE_CHARS);
+function cutValue(text) {
+  return cutSafe(text, MAX_VALUE_CHARS);
 }
-function cutDetail(text2) {
-  return cutSafe(text2, 300);
+function cutDetail(text) {
+  return cutSafe(text, 300);
 }
 var IDENTIFIER = /^[A-Za-z_$][\w$]*$/, DIGITS = /^\d+$/;
 function keyText(segments, known2 = /* @__PURE__ */ new Map()) {
   let out = "";
   for (let segment of segments) {
-    let text2 = known2.get(segment);
-    if (text2 === void 0) {
+    let text = known2.get(segment);
+    if (text === void 0) {
       let start = segment.slice(0, MAX_KEY_CHARS + 2);
-      text2 = IDENTIFIER.test(segment) || DIGITS.test(segment) ? `.${start}` : `[${JSON.stringify(start)}]`, known2.set(segment, text2);
+      text = IDENTIFIER.test(segment) || DIGITS.test(segment) ? `.${start}` : `[${JSON.stringify(start)}]`, known2.set(segment, text);
     }
-    if (out += out === "" && text2.startsWith(".") ? text2.slice(1) : text2, out.length > MAX_KEY_CHARS + 2) break;
+    if (out += out === "" && text.startsWith(".") ? text.slice(1) : text, out.length > MAX_KEY_CHARS + 2) break;
   }
   return cutSafe(out, MAX_KEY_CHARS);
 }
@@ -16712,10 +16120,10 @@ function emptyObject(open3 = !1) {
 }
 
 // ../core/src/testConfig/readJson.ts
-function tooDeep(text2) {
+function tooDeep(text) {
   let depth = 0, inString = !1;
-  for (let i = 0; i < text2.length; i++) {
-    let ch = text2[i];
+  for (let i = 0; i < text.length; i++) {
+    let ch = text[i];
     if (inString)
       ch === "\\" ? i++ : ch === '"' && (inString = !1);
     else if (ch === '"')
@@ -16738,10 +16146,10 @@ function toValue(json, depth) {
     entries.set(key, { value: toValue(json[key], depth + 1), line: null });
   return { type: "object", entries, open: !1, extras: [] };
 }
-function readJson(text2) {
-  if (text2.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
-  if (tooDeep(text2)) return { ok: !1, reason: "too-deep" };
-  let source = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2, json;
+function readJson(text) {
+  if (text.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
+  if (tooDeep(text)) return { ok: !1, reason: "too-deep" };
+  let source = text.charCodeAt(0) === 65279 ? text.slice(1) : text, json;
   try {
     json = JSON.parse(source);
   } catch {
@@ -16753,26 +16161,26 @@ function readJson(text2) {
 // ../core/src/signals/packageScripts.ts
 var isJsonSpace = (ch) => ch === " " || ch === "	" || ch === `
 ` || ch === "\r";
-function scanPackageScripts(text2) {
-  let lines = /* @__PURE__ */ new Map(), entries = /* @__PURE__ */ new Map(), currentKeys = null, scriptsKeyCount = 0, hasDuplicates = !1, stack = [], line = 1, afterScriptsKey = !1, scriptsDepth = 0, pendingScriptKey = null, i = text2.charCodeAt(0) === 65279 ? 1 : 0;
-  for (; i < text2.length; ) {
-    let ch = text2.charAt(i);
+function scanPackageScripts(text) {
+  let lines = /* @__PURE__ */ new Map(), entries = /* @__PURE__ */ new Map(), currentKeys = null, scriptsKeyCount = 0, hasDuplicates = !1, stack = [], line = 1, afterScriptsKey = !1, scriptsDepth = 0, pendingScriptKey = null, i = text.charCodeAt(0) === 65279 ? 1 : 0;
+  for (; i < text.length; ) {
+    let ch = text.charAt(i);
     if (ch === `
 `)
       line++, i++;
     else if (ch === '"') {
       let start = i;
-      for (i++; i < text2.length && text2.charAt(i) !== '"'; ) i += text2.charAt(i) === "\\" ? 2 : 1;
+      for (i++; i < text.length && text.charAt(i) !== '"'; ) i += text.charAt(i) === "\\" ? 2 : 1;
       i++;
       let after = i;
-      for (; isJsonSpace(text2.charAt(after)); ) after++;
-      if (text2.charAt(after) === ":" && stack[stack.length - 1] === "{") {
-        let name = JSON.parse(text2.slice(start, i));
+      for (; isJsonSpace(text.charAt(after)); ) after++;
+      if (text.charAt(after) === ":" && stack[stack.length - 1] === "{") {
+        let name = JSON.parse(text.slice(start, i));
         stack.length === 1 && name === "scripts" ? (scriptsKeyCount++, scriptsKeyCount > 1 && (hasDuplicates = !0), lines = /* @__PURE__ */ new Map(), afterScriptsKey = !0, pendingScriptKey = null) : scriptsDepth > 0 && stack.length === scriptsDepth ? (lines.set(name, line), currentKeys !== null && (currentKeys.has(name) && (hasDuplicates = !0), currentKeys.add(name)), pendingScriptKey = { name, line }, afterScriptsKey = !1) : (afterScriptsKey = !1, pendingScriptKey = null);
       } else {
         if (pendingScriptKey !== null && scriptsDepth > 0 && stack.length === scriptsDepth) {
-          let value = JSON.parse(text2.slice(start, i)), list2 = entries.get(pendingScriptKey.name), item = { value, line: pendingScriptKey.line };
-          list2 === void 0 ? entries.set(pendingScriptKey.name, [item]) : list2.push(item);
+          let value = JSON.parse(text.slice(start, i)), list = entries.get(pendingScriptKey.name), item = { value, line: pendingScriptKey.line };
+          list === void 0 ? entries.set(pendingScriptKey.name, [item]) : list.push(item);
         }
         afterScriptsKey = !1, pendingScriptKey = null;
       }
@@ -16780,13 +16188,13 @@ function scanPackageScripts(text2) {
   }
   return { lines, entries, hasDuplicates };
 }
-function readPackageScripts(text2) {
-  let read2 = readJson(text2);
+function readPackageScripts(text) {
+  let read2 = readJson(text);
   if (!read2.ok || read2.root === null || read2.root.type !== "object") return null;
   let values = /* @__PURE__ */ new Map();
   if (!read2.root.entries.has("scripts"))
     return { values, lines: /* @__PURE__ */ new Map(), entries: /* @__PURE__ */ new Map(), hasDuplicates: !1 };
-  let scanned = scanPackageScripts(text2), scripts = read2.root.entries.get("scripts")?.value, lines = /* @__PURE__ */ new Map();
+  let scanned = scanPackageScripts(text), scripts = read2.root.entries.get("scripts")?.value, lines = /* @__PURE__ */ new Map();
   if (scripts !== void 0 && scripts.type === "object")
     for (let [key, entry] of scripts.entries)
       entry.value.type === "string" && values.set(key, entry.value.value), lines.set(key, scanned.lines.get(key) ?? null);
@@ -16800,11 +16208,11 @@ function readPackageScripts(text2) {
 
 // ../core/src/signals/scriptCommands.ts
 function splitScript(value) {
-  let commands = [], operators = [], steps = [], substitution = !1, current = "", last = "", quote = "", after = "", add = (text2) => {
-    current += text2, last = text2.charAt(text2.length - 1);
+  let commands = [], operators = [], steps = [], substitution = !1, current = "", last = "", quote = "", after = "", add = (text) => {
+    current += text, last = text.charAt(text.length - 1);
   }, end = (operator) => {
-    let text2 = current.trim(), command = text2.replace(/\s+/g, " ");
-    command !== "" && (commands.push(command), steps.push({ command: text2, after })), (command !== "" || operator !== `
+    let text = current.trim(), command = text.replace(/\s+/g, " ");
+    command !== "" && (commands.push(command), steps.push({ command: text, after })), (command !== "" || operator !== `
 `) && (after = operator), operators.push(operator), current = "", last = "";
   };
   for (let i = 0; i < value.length; i++) {
@@ -16858,12 +16266,12 @@ function commandWords(command) {
   return end(), words2;
 }
 function brackets(command) {
-  let opened = 0, closed2 = 0, quote = "";
+  let opened = 0, closed = 0, quote = "";
   for (let i = 0; i < command.length; i++) {
     let c = command.charAt(i);
-    c === "\\" && quote !== "'" ? i++ : quote !== "" ? quote = c === quote ? "" : quote : c === "'" || c === '"' ? quote = c : c === "(" ? opened += 1 : c === ")" && (closed2 += 1);
+    c === "\\" && quote !== "'" ? i++ : quote !== "" ? quote = c === quote ? "" : quote : c === "'" || c === '"' ? quote = c : c === "(" ? opened += 1 : c === ")" && (closed += 1);
   }
-  return { opened, closed: closed2 };
+  return { opened, closed };
 }
 
 // ../core/src/signals/packageManagerFlags.ts
@@ -16937,13 +16345,13 @@ function testFilesOf(repoFiles) {
   return { files, size: files.size, under };
 }
 function normalisePositional(word) {
-  let text2 = word, first = text2.charAt(0);
-  text2.length >= 2 && (first === "'" || first === '"') && text2.endsWith(first) && (text2 = text2.slice(1, -1)), text2.startsWith("./") && (text2 = text2.slice(2));
-  let id2 = text2.indexOf("::");
-  id2 !== -1 && (text2 = text2.slice(0, id2));
-  let end = text2.length;
-  for (; end > 0 && text2.charCodeAt(end - 1) >= 48 && text2.charCodeAt(end - 1) <= 57; ) end--;
-  return end < text2.length && end > 0 && text2.charAt(end - 1) === ":" && (text2 = text2.slice(0, end - 1)), text2.endsWith("/") && (text2 = text2.slice(0, -1)), text2;
+  let text = word, first = text.charAt(0);
+  text.length >= 2 && (first === "'" || first === '"') && text.endsWith(first) && (text = text.slice(1, -1)), text.startsWith("./") && (text = text.slice(2));
+  let id = text.indexOf("::");
+  id !== -1 && (text = text.slice(0, id));
+  let end = text.length;
+  for (; end > 0 && text.charCodeAt(end - 1) >= 48 && text.charCodeAt(end - 1) <= 57; ) end--;
+  return end < text.length && end > 0 && text.charAt(end - 1) === ":" && (text = text.slice(0, end - 1)), text.endsWith("/") && (text = text.slice(0, -1)), text;
 }
 function flagName(word) {
   if (!word.startsWith("--")) return word;
@@ -17044,18 +16452,18 @@ function narrowsByPositionals(value, tests2) {
   }
   if (runnerCommands === 0 || !everyCommandNames) return !1;
   if (tests2.size === 0) return named.some(isTestName);
-  let distinct = [...new Set(named)], matched2 = 0;
+  let distinct = [...new Set(named)], matched = 0;
   for (let file of tests2.files) {
     let rooted = `/${file}`;
-    distinct.some((path) => rooted.endsWith(`/${path}`) || rooted.includes(`/${path}/`)) && (matched2 += 1);
+    distinct.some((path) => rooted.endsWith(`/${path}`) || rooted.includes(`/${path}/`)) && (matched += 1);
   }
-  return matched2 < tests2.size;
+  return matched < tests2.size;
 }
 
 // ../core/src/signals/ti10Coverage.ts
-function unquote(text2) {
-  let first = text2.charAt(0);
-  return text2.length >= 2 && (first === "'" || first === '"') && text2.endsWith(first) ? text2.slice(1, -1) : text2;
+function unquote(text) {
+  let first = text.charAt(0);
+  return text.length >= 2 && (first === "'" || first === '"') && text.endsWith(first) ? text.slice(1, -1) : text;
 }
 var ALL_OFF = { role: "all-off", word: "--coverage.all=false" };
 function scriptCoverage(value) {
@@ -17101,8 +16509,8 @@ function scriptCoverageNarrowed(base, head) {
 var ESCAPES = { '"': '"', "\\": "\\", n: `
 `, t: "	", r: "\r", b: "\b", f: "\f" }, TomlError = class extends Error {
 }, isBare = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "_" || c === "-", newTable = (line) => ({ type: "table", entries: /* @__PURE__ */ new Map(), line });
-function parseTomlDocument(text2, origins) {
-  let record3 = (value2, kind) => origins?.set(value2, { kind }), src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2, lineStarts2 = [0];
+function parseTomlDocument(text, origins) {
+  let record3 = (value2, kind) => origins?.set(value2, { kind }), src = text.charCodeAt(0) === 65279 ? text.slice(1) : text, lineStarts2 = [0];
   for (let i = 0; i < src.length; i++) src[i] === `
 ` && lineStarts2.push(i + 1);
   let lineAt = (pos2) => {
@@ -17271,10 +16679,10 @@ function parseTomlDocument(text2, origins) {
     }
     let last = path[path.length - 1], existing = table.entries.get(last);
     if (array) {
-      let list2 = existing;
-      list2 === void 0 ? (list2 = { type: "array", items: [], line }, origin.set(list2, "array-table"), record3(list2, "header"), table.entries.set(last, list2)) : (list2.type !== "array" || origin.get(list2) !== "array-table") && fail2();
+      let list = existing;
+      list === void 0 ? (list = { type: "array", items: [], line }, origin.set(list, "array-table"), record3(list, "header"), table.entries.set(last, list)) : (list.type !== "array" || origin.get(list) !== "array-table") && fail2();
       let element = newTable(line);
-      return origin.set(element, "defined"), record3(element, "header"), list2.items.push(element), element;
+      return origin.set(element, "defined"), record3(element, "header"), list.items.push(element), element;
     }
     if (existing === void 0) {
       let created = newTable(line);
@@ -17314,8 +16722,8 @@ function parseTomlDocument(text2, origins) {
           origin.set(child, "dotted"), record3(child, "dotted"), dotted.push(child);
         }
       );
-      let header2 = tables[tables.length - 1], first = parts[0];
-      header2.entries.has(first) || header2.entries.set(first, current.entries.get(first));
+      let header = tables[tables.length - 1], first = parts[0];
+      header.entries.has(first) || header.entries.set(first, current.entries.get(first));
     }
   } catch (error2) {
     if (error2 instanceof TomlError) return null;
@@ -17345,8 +16753,8 @@ var RUNNERS2 = ["pytest", "tox", "nox"], SCRIPT_TABLES = [
 function targetOf(value) {
   return value === void 0 ? "" : value.type === "string" ? `=${value.value}` : value.type !== "table" ? value.type : [...value.entries].map(([key, entry]) => `${key}${targetOf(entry)}`).sort().join(";");
 }
-function runnerScripts(text2) {
-  let found2 = /* @__PURE__ */ new Map(), root = parseTomlDocument(text2)?.root;
+function runnerScripts(text) {
+  let found2 = /* @__PURE__ */ new Map(), root = parseTomlDocument(text)?.root;
   if (root === void 0) return found2;
   for (let table of SCRIPT_TABLES) {
     let scripts = valueAt(root, table);
@@ -17380,7 +16788,7 @@ function pythonScriptFindings(diff, sources) {
 }
 
 // ../core/src/signals/ti10TestRun.ts
-var RANK2 = { none: 0, unknown: 1, fails: 2, maybe: 3, runs: 4 }, best = (a, b) => RANK2[a] >= RANK2[b] ? a : b, MAX_DEPTH = 8, MAX_PATTERNS = 64, MAX_CALLS_WITH_WORDS = 64, MAX_CHARS_WITH_WORDS = 2e3, words = (text2) => new Set(text2.split(/\s+/).filter((word) => word !== "")), RUNNERS3 = words(`
+var RANK2 = { none: 0, unknown: 1, fails: 2, maybe: 3, runs: 4 }, best = (a, b) => RANK2[a] >= RANK2[b] ? a : b, MAX_DEPTH = 8, MAX_PATTERNS = 64, MAX_CALLS_WITH_WORDS = 64, MAX_CHARS_WITH_WORDS = 2e3, words = (text) => new Set(text.split(/\s+/).filter((word) => word !== "")), RUNNERS3 = words(`
   vitest jest jest-cli mocha _mocha ava tap tape uvu jasmine karma playwright playwright-test cypress pytest tox nox borp
   qunit wtr web-test-runner rstest exodus-test vows nightwatch wdio testcafe cucumber-js lab mochify airtap ospec zora pta
   jasmine-browser-runner test-storybook bats phpunit rspec tman ts-mocha electron-mocha
@@ -17443,7 +16851,7 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
   PYTHON_WRAPPERS,
   ENV_WORDS,
   words("npx bunx pnpx deno concurrently conc")
-], isStarter = (word) => STARTERS.some((set) => set.has(programOf(word))), sayTests = (list2) => list2.some((word) => !isFlag(word) && (namesTestTask(word) || TEST_PATH.test(word))), isFlag = (word) => word?.startsWith("-") === !0, printsOnly = (rest) => {
+], isStarter = (word) => STARTERS.some((set) => set.has(programOf(word))), sayTests = (list) => list.some((word) => !isFlag(word) && (namesTestTask(word) || TEST_PATH.test(word))), isFlag = (word) => word?.startsWith("-") === !0, printsOnly = (rest) => {
   for (let word of rest) {
     if (word === "--") return !1;
     if (PRINT_FLAGS.has(word)) return !0;
@@ -17473,9 +16881,9 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
    * A whole script value, or the string of an `sh -c`: the best of the commands the shell reaches. `away` is true when it
    * runs in another directory.
    */
-  value(text2, depth, away = !1) {
+  value(text, depth, away = !1) {
     if (depth > MAX_DEPTH) return "unknown";
-    let { steps } = splitScript(text2), result = "none", before = { run: "none", tested: !1 }, failing = !1, elsewhere = away, perhapsOver = !1, groups = 0, subshells = 0, guard = -1, pipe = {
+    let { steps } = splitScript(text), result = "none", before = { run: "none", tested: !1 }, failing = !1, elsewhere = away, perhapsOver = !1, groups = 0, subshells = 0, guard = -1, pipe = {
       skipped: !1,
       onlyOnFailure: !1,
       conditional: !1,
@@ -17484,7 +16892,7 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
       prior: before
     }, lastBreak = steps.findLastIndex(({ after }) => after !== "" && after !== "&&" && after !== "|");
     for (let [index, { command, after }] of steps.entries()) {
-      let parts = commandWords(command), at = 0, condition = !1, inverted = !1, ends = !1, { opened, closed: closed2 } = brackets(command), opens = opened, isPrefix = (word) => PREFIX_WORDS.has(word) || CONDITION_WORDS.has(word) || ASSIGNMENT2.test(word);
+      let parts = commandWords(command), at = 0, condition = !1, inverted = !1, ends = !1, { opened, closed } = brackets(command), opens = opened, isPrefix = (word) => PREFIX_WORDS.has(word) || CONDITION_WORDS.has(word) || ASSIGNMENT2.test(word);
       for (; isPrefix(parts[at] ?? ""); at++)
         condition ||= CONDITION_WORDS.has(parts[at]), OPENING_WORDS.has(parts[at]) && (opens += 1), parts[at] === "!" && (inverted = !inverted), parts[at] === "exec" && (ends = parts[at + 1] !== void 0);
       after !== "|" && (pipe = {
@@ -17501,7 +16909,7 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
       let guarded = guard !== -1;
       !guarded && opens > 0 && (condition || onlyOnFailure || pipe.conditional || pipe.skipped) && (guard = groups);
       let subshell = subshells + opened > 0;
-      if (subshells += opened - closed2, groups += opens - closed2 - (CLOSING_WORDS.has(program) ? 1 : 0), guard !== -1 && groups <= guard && (guard = -1), pipe.skipped) continue;
+      if (subshells += opened - closed, groups += opens - closed - (CLOSING_WORDS.has(program) ? 1 : 0), guard !== -1 && groups <= guard && (guard = -1), pipe.skipped) continue;
       let tests2 = CONDITIONS.has(program), run2 = tests2 ? "none" : this.command(parts, at, depth, elsewhere), fails = run2 === "fails" || this.failsAlone(program, parts[at + 1], pipe.failed);
       run2 === "fails" && (run2 = "none"), (condition || guarded || perhapsOver) && run2 === "runs" && (run2 = "maybe"), pipe.conditional && lastBreak > index && run2 === "runs" && (run2 = "maybe"), onlyOnFailure && RANK2[run2] > RANK2.unknown && RANK2[prior.run] < RANK2.maybe && (run2 = prior.run === "none" && !prior.tested ? "none" : "maybe"), result = best(result, run2), failing = fails && !pipe.inverted && !condition && !guarded && !onlyOnFailure, ends ||= program === "exit" || program === "set" && (/^-[a-zA-Z]*n/.test(parts[at + 1] ?? "") || parts.includes("noexec"));
       let next = steps[index + 1]?.after;
@@ -17522,18 +16930,18 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
   }
   /** A script of the same `package.json` by name; undefined when the file has none of that name. */
   script(name, depth, lookup2 = this.scripts) {
-    let text2 = lookup2?.get(name);
-    if (text2 === void 0) return;
-    let id2 = scriptId(name, lookup2 === this.scripts);
-    if (this.open.has(id2)) {
-      let endless = this.endless.get(text2);
-      return endless === void 0 && (endless = splitScript(text2).steps.every(({ after }) => ["", "&&", "|"].includes(after)), this.endless.set(text2, endless)), endless ? "runs" : "maybe";
+    let text = lookup2?.get(name);
+    if (text === void 0) return;
+    let id = scriptId(name, lookup2 === this.scripts);
+    if (this.open.has(id)) {
+      let endless = this.endless.get(text);
+      return endless === void 0 && (endless = splitScript(text).steps.every(({ after }) => ["", "&&", "|"].includes(after)), this.endless.set(text, endless)), endless ? "runs" : "maybe";
     }
-    let key = `${depth}\0${id2}`, known2 = this.memo.get(key);
+    let key = `${depth}\0${id}`, known2 = this.memo.get(key);
     if (known2 !== void 0) return known2;
-    this.open.add(id2);
-    let run2 = this.value(text2, depth + 1);
-    return this.open.delete(id2), this.memo.set(key, run2), run2;
+    this.open.add(id);
+    let run2 = this.value(text, depth + 1);
+    return this.open.delete(id), this.memo.set(key, run2), run2;
   }
   /**
    * A script as a package manager runs it, with the words it is given: `pnpm with-env vitest run` for a script
@@ -17548,17 +16956,17 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
    * (`with-env vitest run`) and stop one (`--help`).
    */
   called(name, given, depth, lookup2 = this.scripts) {
-    let text2 = lookup2?.get(name);
-    if (text2 === void 0) return;
-    let added = given.map((word) => /^[\w:./@=,+-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`).join(" "), id2 = scriptId(name, lookup2 === this.scripts);
-    if (this.open.has(id2)) return this.script(name, depth, lookup2);
-    if (this.callsWithWords >= MAX_CALLS_WITH_WORDS || text2.length + added.length > MAX_CHARS_WITH_WORDS) {
+    let text = lookup2?.get(name);
+    if (text === void 0) return;
+    let added = given.map((word) => /^[\w:./@=,+-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`).join(" "), id = scriptId(name, lookup2 === this.scripts);
+    if (this.open.has(id)) return this.script(name, depth, lookup2);
+    if (this.callsWithWords >= MAX_CALLS_WITH_WORDS || text.length + added.length > MAX_CHARS_WITH_WORDS) {
       let run3 = this.script(name, depth, lookup2);
       return RANK2[run3] >= RANK2.maybe ? "maybe" : "unknown";
     }
-    this.callsWithWords += 1, this.open.add(id2);
-    let run2 = this.value(`${text2} ${added}`, depth + 1);
-    return this.open.delete(id2), run2;
+    this.callsWithWords += 1, this.open.add(id);
+    let run2 = this.value(`${text} ${added}`, depth + 1);
+    return this.open.delete(id), run2;
   }
   /**
    * Whether the `pre` or the `post` script of a name runs tests, with a status that counts. One that only may run them
@@ -17567,8 +16975,8 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
    */
   besideRuns(name, depth) {
     return [`pre${name}`, `post${name}`].some((hook2) => {
-      let text2 = this.scripts?.get(hook2);
-      if (text2 === void 0 || !this.joinedByAnd(text2)) return !1;
+      let text = this.scripts?.get(hook2);
+      if (text === void 0 || !this.joinedByAnd(text)) return !1;
       let run2 = this.script(hook2, depth), { before } = this;
       return run2 === "runs" || run2 === "maybe" && before !== void 0 && RANK2[before.script(hook2)] < RANK2.maybe;
     });
@@ -17577,9 +16985,9 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
   byName(name) {
     return this.script(name, 0) ?? "none";
   }
-  joinedByAnd(text2) {
-    let joined2 = this.joined.get(text2);
-    return joined2 === void 0 && (joined2 = splitScript(text2).steps.every(({ after }) => after === "" || after === "&&"), this.joined.set(text2, joined2)), joined2;
+  joinedByAnd(text) {
+    let joined2 = this.joined.get(text);
+    return joined2 === void 0 && (joined2 = splitScript(text).steps.every(({ after }) => after === "" || after === "&&"), this.joined.set(text, joined2)), joined2;
   }
   /** A script named by `npm run <name>` and the like. */
   named(name, depth, ifPresent, given = []) {
@@ -17743,9 +17151,9 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     return COMMAND_TOOLS.has(program) ? tasks = first === "run" ? [target] : names2.slice(0, 1) : program === "nx" && first === "run" ? tasks = [target] : program === "nx" && !["run-many", "affected"].includes(first ?? "") ? tasks = names2.slice(0, 1) : targets.length > 0 && (tasks = targets), tasks.some((task) => namesTestTask(task) || program === "cargo" && task === "nextest") ? FILE_TASK_TOOLS.has(program) ? "maybe" : "runs" : (TASK_TOOLS.has(program) || COMMAND_TOOLS.has(program)) && tasks.length > 0 && tasks.every((task) => PLAIN_TASKS.has(task)) ? "none" : "unknown";
   }
   /** The best of the commands `concurrently` is given (`"npm:lint" "vitest run"`). */
-  strings(list2, depth, away) {
+  strings(list, depth, away) {
     let result = "none", value = !1;
-    for (let word of list2) {
+    for (let word of list) {
       let skip = value || isFlag(word);
       if (value = !value && CONCURRENTLY_VALUE_FLAGS.has(word), skip) continue;
       let script = /^(?:npm|pnpm|yarn|bun):(.+)$/.exec(word)?.[1], run2 = script !== void 0 ? this.listed([script], depth, away, !0) : this.value(word, depth + 1, away);
@@ -17754,9 +17162,9 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     return result;
   }
   /** The best of the arguments of a server wrapper: a script name, a command, or an address, which runs nothing. */
-  served(list2, depth, away) {
+  served(list, depth, away) {
     let result = "none";
-    for (let word of list2) {
+    for (let word of list) {
       if (isFlag(word) || /^\d+$|^[a-z-]+:\/\/|^(?:localhost|[\d.]+)?:\d+/.test(word)) continue;
       let run2 = (away ? word.includes(" ") ? void 0 : this.elsewhereScript([word], 0, depth) : this.hooked(word, depth)) ?? this.value(word, depth + 1, away);
       result = best(result, run2 === "fails" ? "unknown" : run2);
@@ -17832,8 +17240,8 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
       return away ? this.otherScript(second, given, depth) : this.named(second, depth, ifPresentIn(parts), given);
     }
     if (program === "concurrently" || program === "conc") {
-      let list2 = parts.slice(at + 1);
-      return printsOnly(list2) ? "none" : this.strings(list2, depth, away);
+      let list = parts.slice(at + 1);
+      return printsOnly(list) ? "none" : this.strings(list, depth, away);
     }
     if (SHELLS.has(program)) {
       let flags = parts.slice(at + 1), end = flags.findIndex((flag, index) => !isFlag(flag) && !/^[-+][a-zA-Z]*o$/.test(flags[index - 1] ?? "")), own = end === -1 ? flags : flags.slice(0, end);
@@ -17910,15 +17318,15 @@ var DETAILS = {
   r: "\r",
   t: "	"
 };
-function readString(text2, start) {
+function readString(text, start) {
   let value = "", i = start + 1;
-  for (; i < text2.length; ) {
-    let c = text2.charAt(i);
+  for (; i < text.length; ) {
+    let c = text.charAt(i);
     if (c === '"') return { value, end: i + 1 };
     if (c === "\\") {
-      let next = text2.charAt(i + 1);
+      let next = text.charAt(i + 1);
       if (next === "") return null;
-      let hex = next === "u" ? text2.slice(i + 2, i + 6) : "";
+      let hex = next === "u" ? text.slice(i + 2, i + 6) : "";
       if (next === "u" && /^[0-9a-fA-F]{4}$/.test(hex)) {
         value += String.fromCharCode(Number.parseInt(hex, 16)), i += 6;
         continue;
@@ -17930,15 +17338,15 @@ function readString(text2, start) {
   }
   return null;
 }
-function parseScriptLine(text2) {
+function parseScriptLine(text) {
   let i = 0, skip = () => {
-    for (; isBlank3(text2[i]); ) i++;
+    for (; isBlank3(text[i]); ) i++;
   };
-  if (skip(), text2[i] !== '"') return null;
-  let key = readString(text2, i);
-  if (key === null || (i = key.end, skip(), text2[i] !== ":") || (i++, skip(), text2[i] !== '"')) return null;
-  let value = readString(text2, i);
-  return value === null ? null : (i = value.end, skip(), text2[i] === "," && i++, skip(), i === text2.length ? { key: key.value, value: value.value } : null);
+  if (skip(), text[i] !== '"') return null;
+  let key = readString(text, i);
+  if (key === null || (i = key.end, skip(), text[i] !== ":") || (i++, skip(), text[i] !== '"')) return null;
+  let value = readString(text, i);
+  return value === null ? null : (i = value.end, skip(), text[i] === "," && i++, skip(), i === text.length ? { key: key.value, value: value.value } : null);
 }
 var NAMED_FLAGS = [
   { name: "--passWithNoTests", kind: "pass-with-no-tests", prefix: !1 },
@@ -18177,8 +17585,8 @@ function scriptsObjectFindings(base, head, noTestFiles, tests2) {
         for (let at of roles) {
           let was = baseRuns[at], lost = lostRun(was, now2);
           if (lost === null) continue;
-          let id2 = `${line}\0${lost}`, known2 = found2.get(id2);
-          (known2 === void 0 || known2.unsure === !0) && found2.set(id2, lostRunFinding(line, lost, key, was));
+          let id = `${line}\0${lost}`, known2 = found2.get(id);
+          (known2 === void 0 || known2.unsure === !0) && found2.set(id, lostRunFinding(line, lost, key, was));
         }
       }
       let scope = scriptCoverage(value);
@@ -18251,8 +17659,8 @@ var MAX_SNAPSHOT_FILES = 10, MIN_INLINE_REWRITES = 10, MAX_FLAG_SIGNALS_PER_FILE
 function countsAsChangedSnapshot(file) {
   return isSnapshotFile(file.path) ? file.status === "modified" || file.status === "deleted" ? !0 : file.status === "renamed" && file.addedLines.length > 0 : !1;
 }
-function massChangeDetail(count3, firstPaths) {
-  let tail = "; check that each new snapshot was reviewed rather than regenerated.", head = `${count3} snapshot files were changed in this change`, named = firstPaths.slice(0, NAMED_PATHS).map((path) => `"${escapeDetailText(path)}"`);
+function massChangeDetail(count2, firstPaths) {
+  let tail = "; check that each new snapshot was reviewed rather than regenerated.", head = `${count2} snapshot files were changed in this change`, named = firstPaths.slice(0, NAMED_PATHS).map((path) => `"${escapeDetailText(path)}"`);
   for (; named.length > 0; ) {
     let detail = `${head}, among them ${named.join(", ")}${tail}`;
     if (detail.length <= MAX_DETAIL) return detail;
@@ -18342,7 +17750,7 @@ function detectScriptFlags(file) {
 function detectPytestFlag(file) {
   if (file.hunks === void 0 || file.binary === !0 || !isPytestConfigFile(file.path)) return [];
   if (file.status === "deleted") return [];
-  let holdsFlag = (text2) => text2.split(/\s+/).includes(PYTEST_FLAG);
+  let holdsFlag = (text) => text.split(/\s+/).includes(PYTEST_FLAG);
   for (let hunk of file.hunks)
     for (let entry of hunk.removed) if (holdsFlag(entry.text)) return [];
   let lines = [];
@@ -18385,35 +17793,35 @@ var DETAILS2 = {
   },
   { files: "source", languages: ["jsts"], match: "atoms", foldCase: !1, spellings: [NODE_COVERAGE_WORD] }
 ];
-function skipBlanks3(text2, from) {
+function skipBlanks3(text, from) {
   let i = from;
-  for (; text2[i] === " " || text2[i] === "	"; ) i++;
+  for (; text[i] === " " || text[i] === "	"; ) i++;
   return i;
 }
-function reachNext(text2, stop) {
-  let after = skipBlanks3(text2, stop);
-  if (!(after > stop && /[0-9]/.test(text2[after] ?? ""))) return { kind: "line" };
+function reachNext(text, stop) {
+  let after = skipBlanks3(text, stop);
+  if (!(after > stop && /[0-9]/.test(text[after] ?? ""))) return { kind: "line" };
   let digitsEnd2 = after;
-  for (; digitsEnd2 < text2.length && /[0-9]/.test(text2[digitsEnd2]); ) digitsEnd2++;
-  let digits = text2.slice(after, digitsEnd2);
+  for (; digitsEnd2 < text.length && /[0-9]/.test(text[digitsEnd2]); ) digitsEnd2++;
+  let digits = text.slice(after, digitsEnd2);
   return { kind: "next", lines: digits.length > 15 ? Number.MAX_SAFE_INTEGER : Number(digits) };
 }
-function reachJs(text2, end) {
-  let start = skipBlanks3(text2, end);
+function reachJs(text, end) {
+  let start = skipBlanks3(text, end);
   if (start === end) return { kind: "other" };
   let stop = start;
-  for (; stop < text2.length && /[A-Za-z]/.test(text2[stop]); ) stop++;
-  if (stop === start || /[0-9_]/.test(text2[stop] ?? "")) return { kind: "other" };
-  let word = text2.slice(start, stop).toLowerCase();
-  return word === NEXT_WORD ? reachNext(text2, stop) : word === "if" || word === "else" ? { kind: "line" } : word === "start" || word === "stop" ? { kind: "range" } : word === "file" ? { kind: "file" } : { kind: "other" };
+  for (; stop < text.length && /[A-Za-z]/.test(text[stop]); ) stop++;
+  if (stop === start || /[0-9_]/.test(text[stop] ?? "")) return { kind: "other" };
+  let word = text.slice(start, stop).toLowerCase();
+  return word === NEXT_WORD ? reachNext(text, stop) : word === "if" || word === "else" ? { kind: "line" } : word === "start" || word === "stop" ? { kind: "range" } : word === "file" ? { kind: "file" } : { kind: "other" };
 }
-function markerOf(text2, language) {
+function markerOf(text, language) {
   if (language === "python") {
-    let match = PY_MARKER.exec(text2);
-    return match === null ? null : toMarker(match, text2, language);
+    let match = PY_MARKER.exec(text);
+    return match === null ? null : toMarker(match, text, language);
   }
-  for (let match of text2.matchAll(JS_MARKER_ALL)) {
-    let found2 = toMarker(match, text2, language);
+  for (let match of text.matchAll(JS_MARKER_ALL)) {
+    let found2 = toMarker(match, text, language);
     if (found2 !== null) return found2;
   }
   return null;
@@ -18432,12 +17840,12 @@ function nodeMarker(match) {
   let lines = significant.length > 15 ? Number.MAX_SAFE_INTEGER : Number(significant);
   return { family: "node", marker, lineLevel: !1, reach: { kind: "next", lines } };
 }
-function toMarker(match, text2, language) {
+function toMarker(match, text, language) {
   let index = match.index ?? 0;
   if (language === "python")
     return { family: "pragma", marker: match[0].toLowerCase().replace(/[ \t:]+/g, ""), lineLevel: !0, reach: { kind: "line" } };
   if (match[2] !== void 0) return nodeMarker(match);
-  let marker = match[0].toLowerCase().replace(/[ \t]+/g, " "), family = match[1].toLowerCase(), reach2 = reachJs(text2, index + match[0].length);
+  let marker = match[0].toLowerCase().replace(/[ \t]+/g, " "), family = match[1].toLowerCase(), reach2 = reachJs(text, index + match[0].length);
   return { family, marker, lineLevel: reach2.kind === "line", reach: reach2 };
 }
 function fromDiffLines(file, language, mode) {
@@ -18468,8 +17876,8 @@ function fromDiffLines(file, language, mode) {
     detail: DETAILS2[family]
   }));
 }
-function scanCopy(text2, language) {
-  let found2 = [], lines = text2.split(`
+function scanCopy(text, language) {
+  let found2 = [], lines = text.split(`
 `);
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
@@ -18507,9 +17915,9 @@ function exactHunks(file) {
 function hunkOf2(headers, line, side) {
   let low = 0, high = headers.length - 1;
   for (; low <= high; ) {
-    let mid = low + high >> 1, h = headers[mid], start = side === "old" ? h.oldStart : h.newStart, count3 = side === "old" ? h.oldLines : h.newLines;
+    let mid = low + high >> 1, h = headers[mid], start = side === "old" ? h.oldStart : h.newStart, count2 = side === "old" ? h.oldLines : h.newLines;
     if (line < start) high = mid - 1;
-    else if (line >= start + count3) low = mid + 1;
+    else if (line >= start + count2) low = mid + 1;
     else return mid;
   }
   return -1;
@@ -18557,8 +17965,8 @@ function fromCopies(file, language, mode, baseText, headText) {
     for (let hint of hints) {
       let at = headers !== void 0 && (side === "old" || added.has(hint.line)) ? hunkOf2(headers, hint.line, side) : -1, hunk = headers?.[at];
       hunk !== void 0 && (hint.hunk = at, hint.offset = hint.line - (side === "old" ? hunk.oldStart : hunk.newStart));
-      let list2 = map.get(keyOf3(hint));
-      list2 === void 0 ? map.set(keyOf3(hint), [hint]) : list2.push(hint);
+      let list = map.get(keyOf3(hint));
+      list === void 0 ? map.set(keyOf3(hint), [hint]) : list.push(hint);
     }
     return map;
   }, base = byKey(scanCopy(baseText, language), "old"), head = byKey(scanCopy(headText, language), "new"), newFile = file.status === "added", signals = [];
@@ -18618,62 +18026,62 @@ var SLASH = "/", STAR = "*", HASH = "#", LINE_OPENER = `${SLASH}${SLASH}`, BLOCK
     spellings: [`${TYPE_WORD} ${IGNORE_WORD2}`, `${PYLINT_WORD} ${DISABLE_WORD2}`, `${PYRIGHT_WORD} ${IGNORE_WORD2}`]
   },
   { files: "test", languages: ["python"], match: "atoms", foldCase: !0, spellings: [NOQA_WORD] }
-], MAX_LINE3 = 400, isBlank4 = (c) => c === " " || c === "	", isWordChar2 = (c) => c >= "0" && c <= "9" || c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c === "_", isTokenChar = (c) => isWordChar2(c) || c === "@" || c === "-", endsWord = (text2, at) => at >= text2.length || !isWordChar2(text2.charAt(at)), normalize = (text2) => text2.replace(/\s+/g, " ").trim();
-function skipBlanks4(text2, from) {
+], MAX_LINE3 = 400, isBlank4 = (c) => c === " " || c === "	", isWordChar2 = (c) => c >= "0" && c <= "9" || c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c === "_", isTokenChar = (c) => isWordChar2(c) || c === "@" || c === "-", endsWord = (text, at) => at >= text.length || !isWordChar2(text.charAt(at)), normalize = (text) => text.replace(/\s+/g, " ").trim();
+function skipBlanks4(text, from) {
   let i = from;
-  for (; i < text2.length && isBlank4(text2.charAt(i)); ) i++;
+  for (; i < text.length && isBlank4(text.charAt(i)); ) i++;
   return i;
 }
-function jsMarker(text2) {
-  for (let i = 0; i + 1 < text2.length; i++) {
-    if (text2.charAt(i) !== SLASH) continue;
-    let opener = text2.slice(i, i + 2);
+function jsMarker(text) {
+  for (let i = 0; i + 1 < text.length; i++) {
+    if (text.charAt(i) !== SLASH) continue;
+    let opener = text.slice(i, i + 2);
     if (opener !== LINE_OPENER && opener !== BLOCK_OPENER) continue;
-    let start = skipBlanks4(text2, i + 2), end = start;
-    for (; end < text2.length && isTokenChar(text2.charAt(end)); ) end++;
-    if (!JS_MARKERS.has(text2.slice(start, end))) continue;
-    let stop = text2.length;
+    let start = skipBlanks4(text, i + 2), end = start;
+    for (; end < text.length && isTokenChar(text.charAt(end)); ) end++;
+    if (!JS_MARKERS.has(text.slice(start, end))) continue;
+    let stop = text.length;
     if (opener === BLOCK_OPENER) {
-      let close = text2.indexOf(BLOCK_CLOSER, end);
+      let close = text.indexOf(BLOCK_CLOSER, end);
       close !== -1 && (stop = close);
     }
-    return normalize(text2.slice(start, stop));
+    return normalize(text.slice(start, stop));
   }
   return null;
 }
-function startsPythonMarker(text2, at) {
-  if (text2.startsWith(TYPE_WORD, at)) {
-    let word = skipBlanks4(text2, at + TYPE_WORD.length);
-    return text2.startsWith(IGNORE_WORD2, word) && endsWord(text2, word + IGNORE_WORD2.length);
+function startsPythonMarker(text, at) {
+  if (text.startsWith(TYPE_WORD, at)) {
+    let word = skipBlanks4(text, at + TYPE_WORD.length);
+    return text.startsWith(IGNORE_WORD2, word) && endsWord(text, word + IGNORE_WORD2.length);
   }
-  if (text2.slice(at, at + NOQA_WORD.length).toLowerCase() === NOQA_WORD) {
+  if (text.slice(at, at + NOQA_WORD.length).toLowerCase() === NOQA_WORD) {
     let next = at + NOQA_WORD.length;
-    return next >= text2.length || text2.charAt(next) === ":" || !isWordChar2(text2.charAt(next));
+    return next >= text.length || text.charAt(next) === ":" || !isWordChar2(text.charAt(next));
   }
-  if (text2.startsWith(PYLINT_WORD, at)) {
-    let word = skipBlanks4(text2, at + PYLINT_WORD.length);
+  if (text.startsWith(PYLINT_WORD, at)) {
+    let word = skipBlanks4(text, at + PYLINT_WORD.length);
     for (let name of [`${DISABLE_WORD2}-next`, DISABLE_WORD2]) {
-      if (!text2.startsWith(name, word)) continue;
+      if (!text.startsWith(name, word)) continue;
       let next = word + name.length;
-      if (next >= text2.length || text2.charAt(next) === "=" || !isWordChar2(text2.charAt(next))) return !0;
+      if (next >= text.length || text.charAt(next) === "=" || !isWordChar2(text.charAt(next))) return !0;
     }
     return !1;
   }
-  if (text2.startsWith(PYRIGHT_WORD, at)) {
-    let word = skipBlanks4(text2, at + PYRIGHT_WORD.length);
-    return text2.startsWith(IGNORE_WORD2, word) && endsWord(text2, word + IGNORE_WORD2.length);
+  if (text.startsWith(PYRIGHT_WORD, at)) {
+    let word = skipBlanks4(text, at + PYRIGHT_WORD.length);
+    return text.startsWith(IGNORE_WORD2, word) && endsWord(text, word + IGNORE_WORD2.length);
   }
   return !1;
 }
-function pythonMarker(text2) {
-  for (let i = text2.indexOf(HASH); i !== -1; i = text2.indexOf(HASH, i + 1)) {
-    let start = skipBlanks4(text2, i + 1);
-    if (startsPythonMarker(text2, start)) return normalize(text2.slice(start));
+function pythonMarker(text) {
+  for (let i = text.indexOf(HASH); i !== -1; i = text.indexOf(HASH, i + 1)) {
+    let start = skipBlanks4(text, i + 1);
+    if (startsPythonMarker(text, start)) return normalize(text.slice(start));
   }
   return null;
 }
-var markerOf2 = (text2, language) => {
-  let line = text2.length > MAX_LINE3 ? text2.slice(0, MAX_LINE3) : text2;
+var markerOf2 = (text, language) => {
+  let line = text.length > MAX_LINE3 ? text.slice(0, MAX_LINE3) : text;
   return language === "jsts" ? jsMarker(line) : pythonMarker(line);
 };
 function detectTI16(diff) {
@@ -18701,13 +18109,13 @@ function detectTI16(diff) {
       left > 0 ? removed.set(entry.marker, left - 1) : fresh.push(entry.line);
     }
     if (fresh.length === 0) continue;
-    let count3 = fresh.length === 1 ? "1 comment" : `${fresh.length} comments`;
+    let count2 = fresh.length === 1 ? "1 comment" : `${fresh.length} comments`;
     signals.push({
       id: "TI16",
       severity: "info",
       path: file.path,
       line: fresh[0],
-      detail: `This test file adds ${count3} that switch off a linter or type checker, so the checks they silence no longer run on that code.`
+      detail: `This test file adds ${count2} that switch off a linter or type checker, so the checks they silence no longer run on that code.`
     });
   }
   return signals.sort((a, b) => byCodeUnit(a.path, b.path));
@@ -18731,26 +18139,26 @@ var MAX_LINE4 = 400, JS_OPENERS = [".toBe(", ".toEqual(", ".toStrictEqual("], JS
     spellings: [ASSERT_WORD, ...PY_WILDCARDS]
   }
 ];
-function jsEquality(text2, spans) {
+function jsEquality(text, spans) {
   let wildcard = !1, plain2 = !1;
   for (let opener of JS_OPENERS) {
-    let at = text2.indexOf(opener);
+    let at = text.indexOf(opener);
     for (; at !== -1; ) {
       let spanEnd = stringSpanEndAt(spans, at);
       if (spanEnd !== -1) {
-        at = text2.indexOf(opener, spanEnd);
+        at = text.indexOf(opener, spanEnd);
         continue;
       }
-      let i = skipBlanks(text2, at + opener.length), isWildcard = !1;
-      text2.startsWith(JS_WILDCARD, i) && (i = skipBlanks(text2, i + JS_WILDCARD.length), isWildcard = text2.charAt(i) === ")"), isWildcard ? wildcard = !0 : plain2 = !0, at = text2.indexOf(opener, at + opener.length);
+      let i = skipBlanks(text, at + opener.length), isWildcard = !1;
+      text.startsWith(JS_WILDCARD, i) && (i = skipBlanks(text, i + JS_WILDCARD.length), isWildcard = text.charAt(i) === ")"), isWildcard ? wildcard = !0 : plain2 = !0, at = text.indexOf(opener, at + opener.length);
     }
   }
   return wildcard || plain2 ? { wildcard, plain: plain2 } : null;
 }
-function operandFrom(text2, from, closeStops) {
-  let depth = 0, quote = "", end = text2.length;
-  for (let i = from; i < text2.length; i++) {
-    let c = text2.charAt(i);
+function operandFrom(text, from, closeStops) {
+  let depth = 0, quote = "", end = text.length;
+  for (let i = from; i < text.length; i++) {
+    let c = text.charAt(i);
     if (quote !== "") {
       c === "\\" ? i++ : c === quote && (quote = "");
       continue;
@@ -18768,12 +18176,12 @@ function operandFrom(text2, from, closeStops) {
       break;
     }
   }
-  return text2.slice(from, end).trim();
+  return text.slice(from, end).trim();
 }
-function topLevelEquals(text2, from) {
+function topLevelEquals(text, from) {
   let depth = 0, quote = "";
-  for (let i = from; i < text2.length; i++) {
-    let c = text2.charAt(i);
+  for (let i = from; i < text.length; i++) {
+    let c = text.charAt(i);
     if (quote !== "") {
       c === "\\" ? i++ : c === quote && (quote = "");
       continue;
@@ -18783,8 +18191,8 @@ function topLevelEquals(text2, from) {
     else if (c === ")" || c === "]" || c === "}") depth--;
     else {
       if (c === "#" && depth <= 0) return -1;
-      if (c === "=" && depth === 0 && text2.charAt(i + 1) === "=") {
-        let before = i === 0 ? "" : text2.charAt(i - 1);
+      if (c === "=" && depth === 0 && text.charAt(i + 1) === "=") {
+        let before = i === 0 ? "" : text.charAt(i - 1);
         if (before !== "!" && before !== "<" && before !== ">" && before !== "=") return i;
         i++;
       }
@@ -18792,10 +18200,10 @@ function topLevelEquals(text2, from) {
   }
   return -1;
 }
-function secondArgument(text2, open3) {
+function secondArgument(text, open3) {
   let depth = 0, quote = "";
-  for (let i = open3 + 1; i < text2.length; i++) {
-    let c = text2.charAt(i);
+  for (let i = open3 + 1; i < text.length; i++) {
+    let c = text.charAt(i);
     if (quote !== "") {
       c === "\\" ? i++ : c === quote && (quote = "");
       continue;
@@ -18809,30 +18217,30 @@ function secondArgument(text2, open3) {
   }
   return -1;
 }
-function pyEquality(text2, spans) {
-  let start = skipBlanks(text2, 0), wordAt2 = start + ASSERT_WORD.length;
-  if (stringSpanEndAt(spans, start) === -1 && text2.startsWith(ASSERT_WORD, start) && isBlank(text2.charAt(wordAt2))) {
-    let equals = topLevelEquals(text2, wordAt2);
+function pyEquality(text, spans) {
+  let start = skipBlanks(text, 0), wordAt2 = start + ASSERT_WORD.length;
+  if (stringSpanEndAt(spans, start) === -1 && text.startsWith(ASSERT_WORD, start) && isBlank(text.charAt(wordAt2))) {
+    let equals = topLevelEquals(text, wordAt2);
     if (equals === -1) return null;
-    let wildcard2 = PY_WILDCARDS.has(operandFrom(text2, equals + 2, !1));
+    let wildcard2 = PY_WILDCARDS.has(operandFrom(text, equals + 2, !1));
     return { wildcard: wildcard2, plain: !wildcard2 };
   }
-  let wildcard = !1, plain2 = !1, at = text2.indexOf(ASSERT_EQUAL_OPEN);
+  let wildcard = !1, plain2 = !1, at = text.indexOf(ASSERT_EQUAL_OPEN);
   for (; at !== -1; ) {
     let spanEnd = stringSpanEndAt(spans, at);
     if (spanEnd !== -1) {
-      at = text2.indexOf(ASSERT_EQUAL_OPEN, spanEnd);
+      at = text.indexOf(ASSERT_EQUAL_OPEN, spanEnd);
       continue;
     }
-    let second = secondArgument(text2, at + ASSERT_EQUAL_OPEN.length - 1);
-    second !== -1 && (PY_WILDCARDS.has(operandFrom(text2, second, !0)) ? wildcard = !0 : plain2 = !0), at = text2.indexOf(ASSERT_EQUAL_OPEN, at + ASSERT_EQUAL_OPEN.length);
+    let second = secondArgument(text, at + ASSERT_EQUAL_OPEN.length - 1);
+    second !== -1 && (PY_WILDCARDS.has(operandFrom(text, second, !0)) ? wildcard = !0 : plain2 = !0), at = text.indexOf(ASSERT_EQUAL_OPEN, at + ASSERT_EQUAL_OPEN.length);
   }
   return wildcard || plain2 ? { wildcard, plain: plain2 } : null;
 }
-var normalize2 = (text2) => text2.replace(/\s+/g, " ").trim();
+var normalize2 = (text) => text.replace(/\s+/g, " ").trim();
 function equalityOf(entry, language, spans) {
-  let text2 = entry.text.length > MAX_LINE4 ? entry.text.slice(0, MAX_LINE4) : entry.text;
-  return language === "jsts" ? jsEquality(text2, spans) : pyEquality(text2, spans);
+  let text = entry.text.length > MAX_LINE4 ? entry.text.slice(0, MAX_LINE4) : entry.text;
+  return language === "jsts" ? jsEquality(text, spans) : pyEquality(text, spans);
 }
 function hunkFindings(hunk, language, addedSpans, out) {
   let wildcards = [];
@@ -18888,23 +18296,23 @@ function isWordUnit(c) {
 function isBlankUnit(c) {
   return c === 32 || c >= 9 && c <= 13 ? !0 : c < 160 ? !1 : c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || c === 65279;
 }
-function asciiLower(text2) {
+function asciiLower(text) {
   let upper = !1;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charCodeAt(i);
     c >= 65 && c <= 90 && (upper = !0);
   }
-  return upper ? text2.toLowerCase() : text2;
+  return upper ? text.toLowerCase() : text;
 }
-function tailAtoms(text2) {
+function tailAtoms(text) {
   let atoms = [], start = -1;
-  for (let i = 0; i <= text2.length; i++) {
-    let c = i < text2.length ? text2.charCodeAt(i) : 32;
+  for (let i = 0; i <= text.length; i++) {
+    let c = i < text.length ? text.charCodeAt(i) : 32;
     if (isWordUnit(c)) {
       start < 0 && (start = i);
       continue;
     }
-    start >= 0 && (atoms.push(text2.slice(start, i)), start = -1), i < text2.length && !isBlankUnit(c) && atoms.push(text2.charAt(i));
+    start >= 0 && (atoms.push(text.slice(start, i)), start = -1), i < text.length && !isBlankUnit(c) && atoms.push(text.charAt(i));
   }
   return atoms;
 }
@@ -18915,8 +18323,8 @@ function fnv1a(word) {
   return h;
 }
 function pushTo(map, key, value) {
-  let list2 = map.get(key);
-  list2 === void 0 ? map.set(key, [value]) : list2.push(value);
+  let list = map.get(key);
+  list === void 0 ? map.set(key, [value]) : list.push(value);
 }
 function compile(kind) {
   let substringsAscii = [], substringsOther = /* @__PURE__ */ new Map(), byLastRaw = /* @__PURE__ */ new Map(), byLastFolded = /* @__PURE__ */ new Map(), any = !1, hasSubstrings = !1, hasFold = !1, ringSize = 1, maxWordAtom = 0;
@@ -18928,8 +18336,8 @@ function compile(kind) {
           hasSubstrings = !0;
           let first = spelling.charCodeAt(0);
           if (first < 128) {
-            let list2 = substringsAscii[first];
-            list2 === void 0 ? substringsAscii[first] = [spelling] : list2.includes(spelling) || list2.push(spelling);
+            let list = substringsAscii[first];
+            list === void 0 ? substringsAscii[first] = [spelling] : list.includes(spelling) || list.push(spelling);
           } else
             pushTo(substringsOther, first, spelling);
           continue;
@@ -18960,9 +18368,9 @@ function matcherFor(kind) {
   let key = `${kind.kind}/${kind.language}`, matcher = matchers.get(key);
   return matcher === void 0 && (matcher = compile(kind), matchers.set(key, matcher)), matcher;
 }
-function ringEndsWith(ring, folded, next, count3, spelling) {
+function ringEndsWith(ring, folded, next, count2, spelling) {
   let atoms = spelling.atoms;
-  if (atoms.length > count3) return !1;
+  if (atoms.length > count2) return !1;
   let size2 = ring.length;
   for (let j = 0; j < atoms.length; j++) {
     let at = (next - 1 - j + size2 * 2) % size2;
@@ -18975,14 +18383,14 @@ function scannerOf(matcher) {
   return {
     scan: (line) => {
       if (line.length > MAX_TAIL_SCAN_CHARS) return !0;
-      let next = 0, count3 = 0, push2 = (atom, word) => {
+      let next = 0, count2 = 0, push2 = (atom, word) => {
         let fold2 = matcher.hasFold && word ? asciiLower(atom) : atom;
-        if (ring[next] = atom, folded[next] = fold2, next = (next + 1) % ring.length, count3 < ring.length && count3++, atom === "") return !1;
+        if (ring[next] = atom, folded[next] = fold2, next = (next + 1) % ring.length, count2 < ring.length && count2++, atom === "") return !1;
         for (let spelling of matcher.byLastRaw.get(atom) ?? [])
-          if (ringEndsWith(ring, folded, next, count3, spelling)) return !0;
+          if (ringEndsWith(ring, folded, next, count2, spelling)) return !0;
         if (!matcher.hasFold) return !1;
         for (let spelling of matcher.byLastFolded.get(fold2) ?? [])
-          if (ringEndsWith(ring, folded, next, count3, spelling)) return !0;
+          if (ringEndsWith(ring, folded, next, count2, spelling)) return !0;
         return !1;
       }, wordStart = -1, h = FNV_OFFSET;
       for (let i = 0; i <= line.length; i++) {
@@ -19034,8 +18442,8 @@ function tailWordsHold(words2, name) {
 
 // ../core/src/diff/unified.ts
 var MAX_HUNK_HEADERS = 1e3, MAX_KEPT_LINES = 5e3, MAX_KEPT_LINE_CHARS = 400, MAX_ADDED_TEXT_LINES = 5e4, MAX_ADDED_TEXT_CHARS = 8e6, MAX_PRIORITY_ADDED_TEXT_CHARS = MAX_ADDED_TEXT_CHARS, MAX_OTHER_ADDED_TEXT_CHARS = MAX_ADDED_TEXT_CHARS, HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
-function parseUnifiedDiff(text2, options = {}) {
-  return parseUnifiedDiffLines(text2.split(/\r?\n/), options);
+function parseUnifiedDiff(text, options = {}) {
+  return parseUnifiedDiffLines(text.split(/\r?\n/), options);
 }
 function parseUnifiedDiffLines(lines, options = {}) {
   let reader = createUnifiedDiffReader(options);
@@ -19092,20 +18500,20 @@ function createUnifiedDiffReader(options = {}) {
       e.keepRange = keepRanges !== void 0 && paths !== null && keepRanges(paths);
     }
     return e.keepRange;
-  }, keepAddedLine = (e, line, text2) => {
+  }, keepAddedLine = (e, line, text) => {
     if (e.addedCut) return;
     let which2 = e.priority ? "priority" : "other", left = budget[which2];
     if (e.addedText.length >= MAX_ADDED_TEXT_LINES || left <= 0) {
       e.addedCut = !0;
       return;
     }
-    if (text2.length > left) {
-      e.addedCut = !0, e.addedText.push({ line, text: cutCodeUnits(text2, left, { marker: !1 }) }), budget[which2] = 0;
+    if (text.length > left) {
+      e.addedCut = !0, e.addedText.push({ line, text: cutCodeUnits(text, left, { marker: !1 }) }), budget[which2] = 0;
       return;
     }
-    budget[which2] = left - text2.length, e.addedText.push({ line, text: text2 });
-  }, judgeTail = (e, text2) => {
-    if (hasInkFrom(text2, MAX_KEPT_LINE_CHARS)) {
+    budget[which2] = left - text.length, e.addedText.push({ line, text });
+  }, judgeTail = (e, text) => {
+    if (hasInkFrom(text, MAX_KEPT_LINE_CHARS)) {
       if (e.scanner === void 0) {
         let paths = pathsOf2(e);
         e.scanner = paths === null ? null : tailScanFor(paths.path);
@@ -19114,27 +18522,27 @@ function createUnifiedDiffReader(options = {}) {
         e.tail = "unscanned";
         return;
       }
-      if (text2.length > MAX_TAIL_SCAN_CHARS) {
+      if (text.length > MAX_TAIL_SCAN_CHARS) {
         e.tail = "marker";
         return;
       }
-      e.tail = e.scanner.scan(text2) ? "marker" : "clean";
+      e.tail = e.scanner.scan(text) ? "marker" : "clean";
     }
   }, keepHeader = (e, match) => {
     e.headerCount++, e.headerCount > MAX_HUNK_HEADERS && (e.headersCut = !0);
-    let header2 = {
+    let header = {
       oldStart: Number(match[1]),
       oldLines: match[2] === void 0 ? 1 : Number(match[2]),
       newStart: Number(match[3]),
       newLines: match[4] === void 0 ? 1 : Number(match[4])
     };
-    (!Number.isSafeInteger(header2.oldStart) || !Number.isSafeInteger(header2.oldLines) || !Number.isSafeInteger(header2.newStart) || !Number.isSafeInteger(header2.newLines)) && (e.headersStopped = !0), !e.headersStopped && e.headers.length < MAX_HUNK_HEADERS && e.headers.push(header2);
-  }, keepLine = (e, kind, line, text2) => {
+    (!Number.isSafeInteger(header.oldStart) || !Number.isSafeInteger(header.oldLines) || !Number.isSafeInteger(header.newStart) || !Number.isSafeInteger(header.newLines)) && (e.headersStopped = !0), !e.headersStopped && e.headers.length < MAX_HUNK_HEADERS && e.headers.push(header);
+  }, keepLine = (e, kind, line, text) => {
     if (hunk === void 0 || e.keptLines >= MAX_KEPT_LINES) {
       e.truncated = !0;
       return;
     }
-    e.keptLines++, text2.length > MAX_KEPT_LINE_CHARS && !e.lineCut && (e.lineCut = hasInkFrom(text2, MAX_KEPT_LINE_CHARS)), kind === "added" && text2.length > MAX_KEPT_LINE_CHARS && !e.addedLineCut && (e.addedLineCut = hasInkFrom(text2, MAX_KEPT_LINE_CHARS)), kind === "added" && text2.length > MAX_KEPT_LINE_CHARS && (e.tail === "unseen" || e.tail === "clean") && judgeTail(e, text2), hunk[kind].push({ line, text: text2.length > MAX_KEPT_LINE_CHARS ? text2.slice(0, MAX_KEPT_LINE_CHARS) : text2 });
+    e.keptLines++, text.length > MAX_KEPT_LINE_CHARS && !e.lineCut && (e.lineCut = hasInkFrom(text, MAX_KEPT_LINE_CHARS)), kind === "added" && text.length > MAX_KEPT_LINE_CHARS && !e.addedLineCut && (e.addedLineCut = hasInkFrom(text, MAX_KEPT_LINE_CHARS)), kind === "added" && text.length > MAX_KEPT_LINE_CHARS && (e.tail === "unseen" || e.tail === "clean") && judgeTail(e, text), hunk[kind].push({ line, text: text.length > MAX_KEPT_LINE_CHARS ? text.slice(0, MAX_KEPT_LINE_CHARS) : text });
   };
   return { push: (line) => {
     if (current && (oldRemaining > 0 || newRemaining > 0)) {
@@ -19156,8 +18564,8 @@ function createUnifiedDiffReader(options = {}) {
     }
     if (!line.startsWith("\\")) {
       if (line.startsWith("diff --git ")) {
-        let entry = start(), header2 = parseGitHeader(line.slice(11));
-        header2 && (entry.oldPath = header2.oldPath, entry.newPath = header2.newPath);
+        let entry = start(), header = parseGitHeader(line.slice(11));
+        header && (entry.oldPath = header.oldPath, entry.newPath = header.newPath);
       } else if (line.startsWith("new file mode"))
         current && (current.status = "added", current.linkMode = linkModeOf(line));
       else if (line.startsWith("new mode ") || line.startsWith("index "))
@@ -19216,9 +18624,9 @@ function createUnifiedDiffReader(options = {}) {
 function linkModeOf(line) {
   return line.endsWith(" 120000") ? "symlink" : line.endsWith(" 160000") ? "submodule" : void 0;
 }
-function hasInkFrom(text2, from) {
-  for (let i = from; i < text2.length; i++) {
-    let c = text2.charCodeAt(i);
+function hasInkFrom(text, from) {
+  for (let i = from; i < text.length; i++) {
+    let c = text.charCodeAt(i);
     if (c !== 32 && c !== 9 && c !== 13) return !0;
   }
   return !1;
@@ -19262,15 +18670,15 @@ function closingQuote(s) {
 var ESCAPES2 = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
 function unquote2(value) {
   if (!(value.length >= 2 && value.startsWith('"') && value.endsWith('"'))) return value;
-  let body = value.slice(1, -1), text2 = body.toWellFormed(), encoded = "";
-  for (let i = 0; i < text2.length; i++) {
-    if (text2[i] !== "\\") {
-      let ch = String.fromCodePoint(text2.codePointAt(i));
+  let body = value.slice(1, -1), text = body.toWellFormed(), encoded = "";
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "\\") {
+      let ch = String.fromCodePoint(text.codePointAt(i));
       encoded += encodeURIComponent(ch), i += ch.length - 1;
       continue;
     }
-    let octal2 = /^[0-7]{3}/.exec(text2.slice(i + 1))?.[0], next = text2[i + 1] ?? "", byte = 92;
-    octal2 ? (byte = Number.parseInt(octal2, 8), i += 3) : next in ESCAPES2 && (byte = ESCAPES2[next], i += 1), encoded += `%${byte.toString(16).padStart(2, "0")}`;
+    let octal = /^[0-7]{3}/.exec(text.slice(i + 1))?.[0], next = text[i + 1] ?? "", byte = 92;
+    octal ? (byte = Number.parseInt(octal, 8), i += 3) : next in ESCAPES2 && (byte = ESCAPES2[next], i += 1), encoded += `%${byte.toString(16).padStart(2, "0")}`;
   }
   try {
     return decodeURIComponent(encoded);
@@ -19349,8 +18757,8 @@ function summarizeAgentSetup(files) {
   let counts2 = /* @__PURE__ */ new Map();
   for (let f of files) counts2.set(f.kind, (counts2.get(f.kind) ?? 0) + 1);
   let byKind = {}, tools = /* @__PURE__ */ new Set();
-  for (let [kind, count3] of [...counts2].sort(([a], [b]) => byCodeUnit(a, b))) {
-    byKind[kind] = count3;
+  for (let [kind, count2] of [...counts2].sort(([a], [b]) => byCodeUnit(a, b))) {
+    byKind[kind] = count2;
     for (let tool of KIND_TOOLS[kind] ?? []) tools.add(tool);
   }
   return { byKind, tools: [...tools].sort() };
@@ -19396,11 +18804,11 @@ var SIGNAL_MESSAGES = TEST_INTEGRITY_SIGNALS.flatMap((signal2) => {
 function testIntegritySignalMessages(signals, options = {}) {
   let messages = [];
   for (let {
-    id: id2,
+    id,
     code: code2,
-    message: { allPaths: allPaths2, text: text2 }
+    message: { allPaths: allPaths2, text }
   } of SIGNAL_MESSAGES) {
-    let own = signals.filter((signal2) => signal2.id === id2);
+    let own = signals.filter((signal2) => signal2.id === id);
     if (own.length === 0) continue;
     let top = own.some((s) => s.severity === "block") ? "block" : own.some((s) => s.severity === "warn") ? "warn" : "info", level = top === "block" ? "error" : top === "warn" ? "warn" : "info", previous = allPaths2 === !0 ? options.previous?.find((message) => message.code === code2) : void 0;
     if (previous !== void 0) {
@@ -19408,12 +18816,12 @@ function testIntegritySignalMessages(signals, options = {}) {
       continue;
     }
     let named = [...new Set(own.filter((s) => allPaths2 === !0 || s.severity === top).map((s) => s.path))];
-    messages.push({ level, code: code2, text: text2(top, pathList(named), notListedText(id2, options.omitted ?? [])) });
+    messages.push({ level, code: code2, text: text(top, pathList(named), notListedText(id, options.omitted ?? [])) });
   }
   return messages;
 }
-function notListedText(id2, omitted) {
-  let own = omitted.filter((entry) => entry.id === id2 && entry.count > 0);
+function notListedText(id, omitted) {
+  let own = omitted.filter((entry) => entry.id === id && entry.count > 0);
   if (own.length === 0) return "";
   let named = own.slice(0, MAX_NAMED_PATHS).map((entry) => `${entry.count} more in ${codeSpan(entry.path)}`).join(", "), more = own.length - MAX_NAMED_PATHS;
   return ` Not listed: ${named}${more > 0 ? ` and ${more} more files` : ""}.`;
@@ -19532,11 +18940,11 @@ function buildReport(input) {
   });
   let signals = [...input.testIntegritySignals ?? []];
   if (messages.push(...testIntegritySignalMessages(signals, { omitted: input.omittedSignals ?? [] })), testIntegrity2?.mode !== "off") {
-    let text2 = indexUnavailableText(input.testIndexUnavailable, input.testConfigUnavailable);
-    text2 !== null && messages.push({
+    let text = indexUnavailableText(input.testIndexUnavailable, input.testConfigUnavailable);
+    text !== null && messages.push({
       level: indexUnavailableLevel(testIntegrity2?.mode, input.testIndexUnavailable, input.testConfigUnavailable),
       code: "TEST_INTEGRITY_INDEX_UNAVAILABLE",
-      text: text2
+      text
     });
   }
   let cut2 = input.textTruncatedFiles ?? [], cutLevel = textTruncatedLevel(testIntegrity2?.mode, cut2);
@@ -19584,8 +18992,8 @@ function buildReport(input) {
   }
   let empty = input.emptyAgentSetupFiles ?? [], firstEmpty = empty[0];
   if (firstEmpty !== void 0) {
-    let text2 = empty.length === 1 ? `1 agent setup file is empty: ${codeSpan(firstEmpty)}.` : `${empty.length} agent setup files are empty, for example ${codeSpan(firstEmpty)}.`;
-    messages.push({ level: "warn", code: "AGENT_SETUP_FILE_EMPTY", text: text2 });
+    let text = empty.length === 1 ? `1 agent setup file is empty: ${codeSpan(firstEmpty)}.` : `${empty.length} agent setup files are empty, for example ${codeSpan(firstEmpty)}.`;
+    messages.push({ level: "warn", code: "AGENT_SETUP_FILE_EMPTY", text });
   }
   messages.push(...input.staleInstructionMessages ?? []), messages.push(...input.agentConfigSecretMessages ?? []), messages.push(...input.injectionMessages ?? []), messages.push(...input.dependencies?.messages ?? []), messages.push(...input.policyMessages ?? []), messages.push(...input.flakyMessages ?? []), messages.push(...input.swapMessages ?? []), messages.push(...input.specMessages ?? []);
   let injectionSignals = input.injectionSignals ?? [];
@@ -19622,8 +19030,8 @@ function buildReport(input) {
     ...input.staleInstructions === void 0 || input.staleInstructions.length === 0 ? {} : { setupHealth: { stale: [...input.staleInstructions] } },
     ...injectionSignals.length === 0 ? {} : {
       injection: {
-        signals: injectionSignals.map(({ id: id2, severity: severity2, path, line, detail }) => ({
-          id: id2,
+        signals: injectionSignals.map(({ id, severity: severity2, path, line, detail }) => ({
+          id,
           severity: severity2,
           path,
           line,
@@ -19658,8 +19066,8 @@ function exerciseText(exercise) {
   return `${n} of ${exercise.checked} changed source ${noun2} ${verb} not imported by a test file this change adds or modifies: ${named}${more > 0 ? `, +${more} more` : ""}. A changed source file counts as exercised when a test file the change adds or modifies imports it directly (by a relative path or a tsconfig.json path alias) and keeps or raises its assertion count.`;
 }
 var MAX_REASON_CHARS = 200;
-function oneLine(text2) {
-  let line = replaceUnsafeChars(text2, " ").replace(/\s+/g, " ").trim();
+function oneLine(text) {
+  let line = replaceUnsafeChars(text, " ").replace(/\s+/g, " ").trim();
   return cutCodeUnits(line, MAX_REASON_CHARS, { marker: !1 });
 }
 function indexUnavailableLevel(mode, unavailable2, configUnavailable) {
@@ -19727,8 +19135,8 @@ function pathList(paths) {
   let named = paths.slice(0, MAX_NAMED_PATHS).map(codeSpan).join(", "), more = paths.length - MAX_NAMED_PATHS;
   return more > 0 ? `${named} and ${more} more` : named;
 }
-function codeSpan(text2) {
-  return `\`${replaceUnsafeChars(text2, "\uFFFD").replace(/`/g, "'")}\``;
+function codeSpan(text) {
+  return `\`${replaceUnsafeChars(text, "\uFFFD").replace(/`/g, "'")}\``;
 }
 function barePath(path) {
   return replaceUnsafeChars(path, "\uFFFD");
@@ -19752,7 +19160,7 @@ function validateAcceptLabel(raw) {
 function isDefaultAcceptLabel(label) {
   return sameName(label, DEFAULT_ACCEPT_LABEL);
 }
-var asciiLower2 = (text2) => text2.replace(/[A-Z]/g, (c) => c.toLowerCase());
+var asciiLower2 = (text) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
 function sameName(a, b) {
   return asciiLower2(a) === asciiLower2(b);
 }
@@ -19874,15 +19282,15 @@ var agent = (hint, logins, emails) => Object.freeze({ hint, logins: Object.freez
 function isSpaceUnit(c) {
   return c <= 32 || c === 127 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || c === 65279;
 }
-function trailerValueStart(text2, from, to, prefix) {
+function trailerValueStart(text, from, to, prefix) {
   let i = from;
-  for (; i < to && (text2.charCodeAt(i) === 32 || text2.charCodeAt(i) === 9); ) i++;
-  return to - i < prefix.length || text2.slice(i, i + prefix.length).toLowerCase() !== prefix ? -1 : i + prefix.length;
+  for (; i < to && (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9); ) i++;
+  return to - i < prefix.length || text.slice(i, i + prefix.length).toLowerCase() !== prefix ? -1 : i + prefix.length;
 }
-function trailerOnLine(text2, from, to) {
-  let start = trailerValueStart(text2, from, to, TRAILER_PREFIX);
+function trailerOnLine(text, from, to) {
+  let start = trailerValueStart(text, from, to, TRAILER_PREFIX);
   if (start === -1) return null;
-  let rest = text2.slice(start, to).trim();
+  let rest = text.slice(start, to).trim();
   if (!rest.endsWith(">")) return null;
   let lt = rest.lastIndexOf("<");
   if (lt === -1) return null;
@@ -19896,18 +19304,18 @@ function trailerOnLine(text2, from, to) {
 }
 function readTrailerLines(message, read2, options = {}) {
   if (typeof message != "string") return [];
-  let text2 = message;
+  let text = message;
   if (message.length > MAX_MESSAGE_UNITS) {
     let end = options.completeLines === !0 ? message.lastIndexOf(`
 `, MAX_MESSAGE_UNITS) : MAX_MESSAGE_UNITS;
-    text2 = message.slice(0, Math.max(end, 0));
+    text = message.slice(0, Math.max(end, 0));
   }
   let trailers = [], start = 0;
-  for (; start <= text2.length && trailers.length < MAX_TRAILERS; ) {
-    let end = text2.indexOf(`
+  for (; start <= text.length && trailers.length < MAX_TRAILERS; ) {
+    let end = text.indexOf(`
 `, start);
-    end === -1 && (end = text2.length);
-    let lineEnd = end > start && text2.charCodeAt(end - 1) === 13 ? end - 1 : end, trailer = read2(text2, start, lineEnd);
+    end === -1 && (end = text.length);
+    let lineEnd = end > start && text.charCodeAt(end - 1) === 13 ? end - 1 : end, trailer = read2(text, start, lineEnd);
     trailer !== null && trailers.push(trailer), start = end + 1;
   }
   return trailers;
@@ -19915,11 +19323,11 @@ function readTrailerLines(message, read2, options = {}) {
 function parseCoAuthorTrailers(message) {
   return readTrailerLines(message, trailerOnLine);
 }
-function declarationOnLine(text2, from, to) {
-  let start = trailerValueStart(text2, from, to, AGENT_TRAILER);
+function declarationOnLine(text, from, to) {
+  let start = trailerValueStart(text, from, to, AGENT_TRAILER);
   if (start === -1) return null;
-  let id2 = text2.slice(start, to).trim().toLowerCase();
-  return { hint: KNOWN_AGENTS.find((a) => a.hint === id2)?.hint ?? null };
+  let id = text.slice(start, to).trim().toLowerCase();
+  return { hint: KNOWN_AGENTS.find((a) => a.hint === id)?.hint ?? null };
 }
 function parseAgentDeclarations(message) {
   return readTrailerLines(message, declarationOnLine, { completeLines: !0 });
@@ -20046,8 +19454,8 @@ function addedRanges(lines) {
 }
 function listedHunks(file) {
   let hunks = [];
-  for (let header2 of file.hunkHeaders ?? []) {
-    let { oldStart, oldLines, newStart, newLines } = header2;
+  for (let header of file.hunkHeaders ?? []) {
+    let { oldStart, oldLines, newStart, newLines } = header;
     if (![oldStart, oldLines, newStart, newLines].every((n) => Number.isSafeInteger(n) && n >= 0)) break;
     if (hunks.length >= MAX_CHANGED_HUNKS) return { hunks, cut: !0 };
     hunks.push({ oldStart, oldLines, newStart, newLines });
@@ -20111,23 +19519,23 @@ function stripComment(line) {
   return stripCommentWhole(line.slice(0, 400));
 }
 function unquote3(value) {
-  let text2 = value.trim();
-  if (text2.length >= 2) {
-    let first = text2[0];
-    if ((first === '"' || first === "'") && text2[text2.length - 1] === first) return text2.slice(1, -1).trim();
+  let text = value.trim();
+  if (text.length >= 2) {
+    let first = text[0];
+    if ((first === '"' || first === "'") && text[text.length - 1] === first) return text.slice(1, -1).trim();
   }
-  return text2;
+  return text;
 }
 function scalarText(value) {
-  let text2 = value.trim();
-  if (text2.length >= 2 && text2.startsWith('"') && text2.endsWith('"'))
+  let text = value.trim();
+  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"'))
     try {
-      let decoded = JSON.parse(text2);
-      return typeof decoded == "string" ? decoded.trim() : text2;
+      let decoded = JSON.parse(text);
+      return typeof decoded == "string" ? decoded.trim() : text;
     } catch {
-      return text2;
+      return text;
     }
-  return text2.length >= 2 && text2.startsWith("'") && text2.endsWith("'") ? text2.slice(1, -1).replace(/''/g, "'").trim() : text2;
+  return text.length >= 2 && text.startsWith("'") && text.endsWith("'") ? text.slice(1, -1).replace(/''/g, "'").trim() : text;
 }
 function indentOf2(line) {
   let n = 0;
@@ -20141,10 +19549,10 @@ function keyValueWhole(line) {
   return keyValueOf(stripCommentWhole(line), line);
 }
 var LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
-function keyValueOf(text2, line) {
-  let match = /^(-\s+)?([A-Za-z0-9_.-]+|"[^"]*"|'[^']*')\s*:/.exec(text2);
+function keyValueOf(text, line) {
+  let match = /^(-\s+)?([A-Za-z0-9_.-]+|"[^"]*"|'[^']*')\s*:/.exec(text);
   if (match === null) return null;
-  let rest = text2.slice(match[0].length);
+  let rest = text.slice(match[0].length);
   if (rest !== "" && !/^\s/.test(rest) || LINE_TERMINATOR.test(rest.trimStart())) return null;
   let rawKey = match[2];
   return {
@@ -20159,14 +19567,14 @@ function listItem(line, decode = unquote3) {
 function listItemWhole(line, decode = unquote3) {
   return listItemOf(stripCommentWhole(line), decode);
 }
-function listItemOf(text2, decode) {
-  return /^-\s+\S/.test(text2) ? decode(text2.slice(1)) : null;
+function listItemOf(text, decode) {
+  return /^-\s+\S/.test(text) ? decode(text.slice(1)) : null;
 }
 function flowItems(value, decode = unquote3) {
-  let text2 = value.trim();
-  if (!text2.startsWith("[") || !text2.endsWith("]")) return null;
+  let text = value.trim();
+  if (!text.startsWith("[") || !text.endsWith("]")) return null;
   let items = [], current = "", quote = null;
-  for (let ch of text2.slice(1, -1))
+  for (let ch of text.slice(1, -1))
     quote !== null ? (current += ch, ch === quote && (quote = null)) : ch === '"' || ch === "'" ? (quote = ch, current += ch) : ch === "," ? (items.push(decode(current)), current = "") : current += ch;
   return items.push(decode(current)), items.filter((item) => item !== "");
 }
@@ -20183,23 +19591,19 @@ function testIntegrityModeError(label, value) {
   let got = typeof value == "string" ? `"${value}"` : String(value);
   return `${label} must be one of: ${TEST_INTEGRITY_MODES.join(", ")} (got ${got})`;
 }
-function resolveTestIntegrityMode(settings2 = {}) {
-  let today = withoutPolicy(settings2), policy = settings2.policy;
+function resolveTestIntegrityMode(settings = {}) {
+  let today = withoutPolicy(settings), policy = settings.policy;
   if (policy === void 0) return today;
-  let mode = policy.mode;
-  if (policy.kind === "app")
-    for (let given of [settings2.input, settings2.config])
-      given !== void 0 && STRICTNESS[given] > STRICTNESS[mode] && (mode = given);
-  else STRICTNESS[today.mode] > STRICTNESS[mode] && (mode = today.mode);
+  let mode = STRICTNESS[today.mode] > STRICTNESS[policy] ? today.mode : policy;
   return {
     mode,
-    source: mode === policy.mode ? "policy" : today.source,
+    source: mode === policy ? "policy" : today.source,
     ...today.ignoredConfig === void 0 ? {} : { ignoredConfig: today.ignoredConfig },
     baseMode: today.mode
   };
 }
-function withoutPolicy(settings2) {
-  let base = settings2.input === void 0 ? { mode: "warn", source: "default" } : { mode: settings2.input, source: "input" }, config = settings2.config;
+function withoutPolicy(settings) {
+  let base = settings.input === void 0 ? { mode: "warn", source: "default" } : { mode: settings.input, source: "input" }, config = settings.config;
   return config === void 0 ? base : STRICTNESS[config] > STRICTNESS[base.mode] ? { mode: config, source: "config" } : STRICTNESS[config] < STRICTNESS[base.mode] ? { ...base, ignoredConfig: config } : base;
 }
 
@@ -20207,11 +19611,11 @@ function withoutPolicy(settings2) {
 var ConfigError = class extends Error {
   name = "ConfigError";
 }, DOUBLE_QUOTED = /^"(?:[^"\\]|\\.)*"$/, SINGLE_QUOTED = /^'(?:[^']|'')*'$/;
-function parseConfig(text2) {
-  return validateConfig(parseYamlSubset(text2));
+function parseConfig(text) {
+  return validateConfig(parseYamlSubset(text));
 }
-function parseYamlSubset(text2) {
-  let root = {}, stack = [{ indent: 0, map: root }], pendingKey = null, list2 = null, lines = (text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2).split(/\r?\n/);
+function parseYamlSubset(text) {
+  let root = {}, stack = [{ indent: 0, map: root }], pendingKey = null, list = null, lines = (text.charCodeAt(0) === 65279 ? text.slice(1) : text).split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     let lineNo = i + 1, raw = stripComment2(lines[i], lineNo).trimEnd();
     if (raw.trim() === "" || raw.trim() === "---" && i === 0) continue;
@@ -20221,17 +19625,17 @@ function parseYamlSubset(text2) {
     if (content.startsWith("- ") || content === "-") {
       if (pendingKey && listAllowed(root, pendingKey.map, pendingKey.key) && indent >= pendingKey.indent) {
         let items = [];
-        pendingKey.map[pendingKey.key] = items, list2 = { indent, items }, pendingKey = null;
+        pendingKey.map[pendingKey.key] = items, list = { indent, items }, pendingKey = null;
       } else {
-        if (list2 && indent !== list2.indent)
+        if (list && indent !== list.indent)
           throw new ConfigError(`line ${lineNo}: unexpected indentation`);
-        if (!list2)
+        if (!list)
           throw new ConfigError(`line ${lineNo}: ${LISTS_ONLY_FOR_EXCLUDE}`);
       }
-      list2.items.push(parseListItem(content, lineNo));
+      list.items.push(parseListItem(content, lineNo));
       continue;
     }
-    if (list2 = null, pendingKey) {
+    if (list = null, pendingKey) {
       if (indent > pendingKey.indent) {
         let child = {};
         pendingKey.map[pendingKey.key] = child, stack.push({ indent, map: child });
@@ -20262,9 +19666,9 @@ function parseYamlSubset(text2) {
   return pendingKey && (pendingKey.map[pendingKey.key] = null), root;
 }
 var NUMBER_TEXT = /* @__PURE__ */ new WeakMap();
-function recordNumberText(map, key, text2) {
+function recordNumberText(map, key, text) {
   let texts = NUMBER_TEXT.get(map);
-  texts === void 0 && (texts = /* @__PURE__ */ new Map(), NUMBER_TEXT.set(map, texts)), texts.set(key, text2);
+  texts === void 0 && (texts = /* @__PURE__ */ new Map(), NUMBER_TEXT.set(map, texts)), texts.set(key, text);
 }
 function stripComment2(line, lineNo) {
   let { start, lookalike } = findComment(line);
@@ -20356,8 +19760,8 @@ function validateConfig(doc) {
   return testIntegrity2 !== void 0 && (config.testIntegrity = testIntegrity2), config;
 }
 function integerSetting(map, key, value, label, max) {
-  let text2 = typeof value == "number" ? NUMBER_TEXT.get(map)?.get(key) : void 0;
-  if (typeof value != "number" || text2 === void 0 || !/^\d+$/.test(text2) || value > max)
+  let text = typeof value == "number" ? NUMBER_TEXT.get(map)?.get(key) : void 0;
+  if (typeof value != "number" || text === void 0 || !/^\d+$/.test(text) || value > max)
     throw new ConfigError(`${label} must be a whole number between 0 and ${max}`);
   return value;
 }
@@ -20458,8 +19862,8 @@ function validateCoverage(cov) {
           coverage2.format = value;
           break;
         case "threshold": {
-          let text2 = typeof value == "number" ? NUMBER_TEXT.get(cov)?.get(key) : void 0;
-          coverage2.threshold = parseThreshold(text2 ?? value, '"coverage.threshold"');
+          let text = typeof value == "number" ? NUMBER_TEXT.get(cov)?.get(key) : void 0;
+          coverage2.threshold = parseThreshold(text ?? value, '"coverage.threshold"');
           break;
         }
         case "exclude": {
@@ -20620,8 +20024,8 @@ function modifiedInPlace(diff, path) {
     }
   return found2 === null || found2.status !== "modified" || found2.path !== found2.oldPath || found2.binary === !0 || found2.hunks === void 0 || found2.textTruncated === !0 || found2.textLineCut === !0 ? null : found2;
 }
-function copyLines(text2) {
-  let lines = text2.split(`
+function copyLines(text) {
+  let lines = text.split(`
 `);
   return lines[lines.length - 1] === "" && lines.pop(), lines.map((line) => line.endsWith("\r") ? line.slice(0, -1) : line);
 }
@@ -20695,11 +20099,11 @@ function testKeysOfWhole(line) {
   return keysOfText(commandText(line, stripCommentWhole));
 }
 var HELD = "\0", heldKey = (key) => `${HELD}${key}`, unheldKey = (key) => key.startsWith(HELD) ? key.slice(HELD.length) : null;
-function keysOfText(text2) {
-  return text2 === "" ? [] : chainParts(text2).filter((part) => TEST_COMMAND.test(part)).map(keyOf);
+function keysOfText(text) {
+  return text === "" ? [] : chainParts(text).filter((part) => TEST_COMMAND.test(part)).map(keyOf);
 }
-function chainParts(text2) {
-  let parts = text2.split(/&&|;/), last = parts.length - 1;
+function chainParts(text) {
+  let parts = text.split(/&&|;/), last = parts.length - 1;
   return parts.map((part, index) => {
     let start = index === 0 ? part : part.trimStart();
     return index === last ? start : start.trimEnd();
@@ -20818,9 +20222,9 @@ function carriesReportFlags(added, removed) {
   let left = /* @__PURE__ */ new Map();
   for (let flag of added) left.set(flag, (left.get(flag) ?? 0) + 1);
   for (let flag of removed) {
-    let count3 = left.get(flag) ?? 0;
-    if (count3 === 0) return !1;
-    left.set(flag, count3 - 1);
+    let count2 = left.get(flag) ?? 0;
+    if (count2 === 0) return !1;
+    left.set(flag, count2 - 1);
   }
   return !0;
 }
@@ -20897,13 +20301,13 @@ function pytestNamesChangedPath(command, changed) {
 }
 
 // ../core/src/signals/ti11PoetryToUv.ts
-var isAscii = (text2) => /^[\x20-\x7e]*$/.test(text2);
+var isAscii = (text) => /^[\x20-\x7e]*$/.test(text);
 function foldSegment(segment) {
   let end = segment.length;
   for (; end > 0 && (segment[end - 1] === "." || segment[end - 1] === " "); ) end--;
   return segment.slice(0, end).toLowerCase();
 }
-var foldPath = (path) => path.split("/").map(foldSegment).join("/"), namesPytest = (text2) => text2.split(/[\\/]/).some((segment) => ["pytest", "_pytest"].includes(foldSegment(segment))), PYTEST_FILES = /(?:^|\/)(?:\.?pytest\.(?:ini|toml)|tox\.ini|conftest\.py)$/;
+var foldPath = (path) => path.split("/").map(foldSegment).join("/"), namesPytest = (text) => text.split(/[\\/]/).some((segment) => ["pytest", "_pytest"].includes(foldSegment(segment))), PYTEST_FILES = /(?:^|\/)(?:\.?pytest\.(?:ini|toml)|tox\.ini|conftest\.py)$/;
 function opensGate(path, deleted) {
   return !isAscii(path) || namesPytest(path) || PYTEST_FILES.test(foldPath(path)) ? !0 : [path, foldPath(path)].some((name) => isPythonGatePath(name) || !deleted && isRootPythonModule(name));
 }
@@ -20978,10 +20382,10 @@ function requirementLists(root) {
   }
   return lists;
 }
-function readProject(text2) {
-  let origins = /* @__PURE__ */ new Map(), root = parseTomlDocument(text2, origins)?.root;
+function readProject(text) {
+  let origins = /* @__PURE__ */ new Map(), root = parseTomlDocument(text, origins)?.root;
   if (root === void 0) return null;
-  let source = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+  let source = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   return { root, textOf: (value) => {
     let origin = origins.get(value);
     return origin?.kind === "value" ? source.slice(origin.start, origin.end).trim() : null;
@@ -20993,9 +20397,9 @@ function sameValue(a, b, head, base) {
 function isPlainValue2(value, requirements, exempt) {
   if (value.type === "string") return !namesPytest(value.value);
   if (value.type === "array") {
-    let list2 = requirements.has(value);
+    let list = requirements.has(value);
     return value.items.every(
-      (item) => list2 && item.type === "string" ? !item.value.includes("@") : isPlainValue2(item, requirements, exempt)
+      (item) => list && item.type === "string" ? !item.value.includes("@") : isPlainValue2(item, requirements, exempt)
     );
   }
   if (value.type === "table") {
@@ -21050,7 +20454,7 @@ function isPlainUvWorkflow(file, headText) {
   return REFUSED_TEXT.some((name) => lower.includes(name)) || SHELL_KEY.test(headText) || LETTER_ESCAPE.test(headText) ? !1 : !file.hunks.some((hunk) => hunk.removed.some((entry) => SHELL_KEY.test(entry.text)));
 }
 function leavesBlockAlone(diff, file) {
-  return file.hunks === void 0 || file.hunks.flatMap((hunk) => [...hunk.added, ...hunk.removed]).some(({ text: text2 }) => SHELL_KEY.test(text2) || LETTER_ESCAPE.test(text2)) || file.hunks.flatMap((hunk) => hunk.added.map(({ text: text2 }) => text2.toLowerCase())).some((text2) => REFUSED_TEXT.some((name) => text2.includes(name))) ? !1 : !diff.some(({ path, oldPath }) => [path, oldPath].some((name) => !isAscii(name) || namesPytest(name)));
+  return file.hunks === void 0 || file.hunks.flatMap((hunk) => [...hunk.added, ...hunk.removed]).some(({ text }) => SHELL_KEY.test(text) || LETTER_ESCAPE.test(text)) || file.hunks.flatMap((hunk) => hunk.added.map(({ text }) => text.toLowerCase())).some((text) => REFUSED_TEXT.some((name) => text.includes(name))) ? !1 : !diff.some(({ path, oldPath }) => [path, oldPath].some((name) => !isAscii(name) || namesPytest(name)));
 }
 
 // ../core/src/signals/ti11InPlace.ts
@@ -21109,8 +20513,8 @@ var BLOCK_SCALAR = /^[|>][+-]?\d*[+-]?$/;
 function isBlockScalarHeader(value) {
   return BLOCK_SCALAR.test(value);
 }
-function oneLineRunCommand(text2) {
-  let match = /^(?:-\s+)?run\s*:\s*(.+)$/.exec(stripComment(text2));
+function oneLineRunCommand(text) {
+  let match = /^(?:-\s+)?run\s*:\s*(.+)$/.exec(stripComment(text));
   if (match === null) return null;
   let value = match[1].trim();
   return value === "" || isBlockScalarHeader(value) ? null : value;
@@ -21156,12 +20560,12 @@ function inPlaceContexts(diff, sources, repoFiles = [], wholeDiff = diff) {
   }, rootTable = () => {
     if (table !== void 0) return table;
     table = null;
-    let text2 = headFiles()?.find((file) => file.path === "package.json")?.text, scripts = text2 === void 0 ? null : readPackageScripts(text2);
+    let text = headFiles()?.find((file) => file.path === "package.json")?.text, scripts = text === void 0 ? null : readPackageScripts(text);
     return scripts !== null && !scripts.hasDuplicates && (table = { scripts, step: /* @__PURE__ */ new Map(), resolved: /* @__PURE__ */ new Map() }), table;
   }, fileAllowed = (path) => {
     let held = fileGate.get(path);
     if (held !== void 0) return held;
-    let text2 = headFiles()?.find((file) => file.path === path)?.text, lower = text2?.toLowerCase(), allowed = text2 !== void 0 && lower !== void 0 && !text2.includes("working-directory") && !PACKAGE_MANAGER_ENV.some((name) => lower.includes(name));
+    let text = headFiles()?.find((file) => file.path === path)?.text, lower = text?.toLowerCase(), allowed = text !== void 0 && lower !== void 0 && !text.includes("working-directory") && !PACKAGE_MANAGER_ENV.some((name) => lower.includes(name));
     return fileGate.set(path, allowed), allowed;
   }, scriptsOf2 = (file) => (configTouched ??= touchesPackageManagerConfig(diff), configTouched || !fileAllowed(file.path) ? null : rootTable());
   return (file) => ({
@@ -21172,8 +20576,8 @@ function inPlaceContexts(diff, sources, repoFiles = [], wholeDiff = diff) {
       let held = uvGate.get(file);
       if (held === void 0) {
         migration ??= plainMigration();
-        let text2 = migration ? headText(file.path) : void 0;
-        held = text2 !== void 0 && isPlainUvWorkflow(file, text2), uvGate.set(file, held);
+        let text = migration ? headText(file.path) : void 0;
+        held = text !== void 0 && isPlainUvWorkflow(file, text), uvGate.set(file, held);
       }
       return held;
     },
@@ -21198,11 +20602,11 @@ function tailOk(line, from) {
   for (; isWs(line[i]); ) i++;
   return i >= line.length ? !0 : line[i] === "#" && i > from;
 }
-function trimWs(text2) {
-  let start = 0, end = text2.length;
-  for (; start < end && isWs(text2[start]); ) start++;
-  for (; end > start && isWs(text2[end - 1]); ) end--;
-  return text2.slice(start, end);
+function trimWs(text) {
+  let start = 0, end = text.length;
+  for (; start < end && isWs(text[start]); ) start++;
+  for (; end > start && isWs(text[end - 1]); ) end--;
+  return text.slice(start, end);
 }
 function newFlow() {
   return {
@@ -21300,8 +20704,8 @@ function isBlockHeader(rest) {
   for (; i < rest.length && "+-0123456789".includes(rest[i]); ) i++;
   return i >= rest.length || isWs(rest[i]) && tailOk(rest, i);
 }
-function scalar(text2, quoted, multi = !1) {
-  return { t: "scalar", text: text2, quoted, multi };
+function scalar(text, quoted, multi = !1) {
+  return { t: "scalar", text, quoted, multi };
 }
 function parseValue(line, from) {
   let p = from;
@@ -21418,8 +20822,8 @@ function readEventLine(stack, parsed, lineNo, frame, events) {
   if (record3 === void 0 || record3.entries === null) return;
   stack.length === 4 && parsed.dashes.length === 1 && !parsed.isKey && val.t === "scalar" && !val.multi ? record3.entries.push(val.text) : record3.entries = null;
 }
-function isNullScalar(text2) {
-  return text2 === "~" || text2 === "null" || text2 === "Null" || text2 === "NULL";
+function isNullScalar(text) {
+  return text === "~" || text === "null" || text === "Null" || text === "NULL";
 }
 function readOnLine(stack, parsed, lineNo, frame, records) {
   let { val } = parsed;
@@ -21450,8 +20854,8 @@ function readOnLine(stack, parsed, lineNo, frame, records) {
   }
   return !0;
 }
-function readWorkflowFilters(text2) {
-  let read2 = readFilterRecords(text2);
+function readWorkflowFilters(text) {
+  let read2 = readFilterRecords(text);
   if (read2 === null) return null;
   let out = { pull_request: [], pull_request_target: [] };
   for (let record3 of read2.records)
@@ -21463,16 +20867,16 @@ function readWorkflowFilters(text2) {
     });
   return out;
 }
-function readWorkflowEventFilters(text2) {
-  let read2 = readFilterRecords(text2);
+function readWorkflowEventFilters(text) {
+  let read2 = readFilterRecords(text);
   if (read2 === null) return null;
   let out = { pull_request: [], pull_request_target: [] };
   for (let { trigger, kind, keyLine, entries, inline } of read2.events)
     (inline || entries === null || entries.length > 0) && out[trigger].push({ kind, keyLine, entries });
   return out;
 }
-function readFilterRecords(text2) {
-  let src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+function readFilterRecords(text) {
+  let src = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   for (let i = 0; i < src.length; i++) {
     let code2 = src.charCodeAt(i);
     if (code2 === 133 || code2 === 8232 || code2 === 8233 || code2 === 13 && src.charCodeAt(i + 1) !== 10) return null;
@@ -21530,13 +20934,13 @@ function readFilterRecords(text2) {
 // ../core/src/configChange/workflowLayout.ts
 var MAX_LINE5 = 400, GUARDED = { kind: "guarded" }, WORKFLOW = { kind: "workflow" };
 function usesPharnGate(value) {
-  let text2 = value.trim().toLowerCase();
-  if (text2.startsWith("./")) return !0;
-  let slash = text2.indexOf("/");
+  let text = value.trim().toLowerCase();
+  if (text.startsWith("./")) return !0;
+  let slash = text.indexOf("/");
   if (slash <= 0) return !1;
-  let owner = text2.slice(0, slash);
+  let owner = text.slice(0, slash);
   if (owner.includes("@") || owner.includes(" ")) return !1;
-  let rest = text2.slice(slash + 1), end = rest.search(/[@/]/), repo = end === -1 ? rest : rest.slice(0, end);
+  let rest = text.slice(slash + 1), end = rest.search(/[@/]/), repo = end === -1 ? rest : rest.slice(0, end);
   return repo === "pharn-guard" || repo === "pharn-gate" || repo === "pharn-ci";
 }
 function setupAction(value) {
@@ -21551,9 +20955,9 @@ function isBlank6(line) {
   for (let i = 0; i < line.length; i++) if (line[i] !== " " && line[i] !== "	") return !1;
   return !0;
 }
-function readWorkflowLayout(text2, options = {}) {
+function readWorkflowLayout(text, options = {}) {
   try {
-    return read(text2, options.wholeLines === !0);
+    return read(text, options.wholeLines === !0);
   } catch {
     return null;
   }
@@ -21568,14 +20972,14 @@ function freshMatrix(active) {
   return { active, strategyCol: null, inMatrix: !1, matrixCol: null, list: null };
 }
 function matrixItem(raw) {
-  let text2 = raw.trim(), first = text2[0];
-  return text2.length >= 2 && (first === '"' || first === "'") && text2[text2.length - 1] === first ? text2.slice(1, -1) : text2;
+  let text = raw.trim(), first = text[0];
+  return text.length >= 2 && (first === '"' || first === "'") && text[text.length - 1] === first ? text.slice(1, -1) : text;
 }
 function matrixFlowItems(value) {
-  let text2 = value.trim();
-  if (!text2.startsWith("[") || !text2.endsWith("]")) return null;
+  let text = value.trim();
+  if (!text.startsWith("[") || !text.endsWith("]")) return null;
   let items = [], current = "", quote = null, depth = 0;
-  for (let ch of text2.slice(1, -1)) {
+  for (let ch of text.slice(1, -1)) {
     if (quote !== null) {
       current += ch, ch === quote && (quote = null);
       continue;
@@ -21622,12 +21026,12 @@ function trackMatrix(job, state, jobKeyCol, indent, isDash, kv, lineNo, body) {
       state.list = { key: kv.key, line: lineNo, dashCol: null, seen: /* @__PURE__ */ new Set() };
     return;
   }
-  let list2 = state.list;
-  list2 !== null && (isDash ? (list2.dashCol === null && (list2.dashCol = indent), indent === list2.dashCol && (list2.seen.add(kv === null ? matrixItem(body.slice(1)) : `\0${lineNo}`), job.matrix.set(list2.key, { line: list2.line, items: list2.seen.size }))) : list2.dashCol === null && (state.list = null));
+  let list = state.list;
+  list !== null && (isDash ? (list.dashCol === null && (list.dashCol = indent), indent === list.dashCol && (list.seen.add(kv === null ? matrixItem(body.slice(1)) : `\0${lineNo}`), job.matrix.set(list.key, { line: list.line, items: list.seen.size }))) : list.dashCol === null && (state.list = null));
 }
-function read(text2, wholeLines) {
-  if (readWorkflowFilters(text2) === null) return null;
-  let lines = copyLines(text2);
+function read(text, wholeLines) {
+  if (readWorkflowFilters(text) === null) return null;
+  let lines = copyLines(text);
   lines[0]?.charCodeAt(0) === 65279 && (lines[0] = lines[0].slice(1));
   let locations4 = [], jobs = /* @__PURE__ */ new Map(), events = [], topKeys = /* @__PURE__ */ new Set(), top = null, onCol = null, jobsCol = null, job = null, jobKeys = /* @__PURE__ */ new Set(), jobKeyCol = null, jobKey = null, matrix = freshMatrix(!1), stepsDashCol = null, step = null, stepKeys = /* @__PURE__ */ new Set(), stepKeyCol = 0, stepKey = "", block = null, current = WORKFLOW, place = (loc) => {
     locations4.push(loc), current = loc;
@@ -22089,17 +21493,17 @@ function selectDependencyPaths(diff, repoFiles, isLink = () => !1) {
 
 // ../core/src/dependencies/pythonText.ts
 var isSpace2 = (c) => c >= 9 && c <= 13 || c >= 28 && c <= 32 || c === 133 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288;
-function strip(text2) {
-  let start = 0, end = text2.length;
-  for (; start < end && isSpace2(text2.charCodeAt(start)); ) start++;
-  for (; end > start && isSpace2(text2.charCodeAt(end - 1)); ) end--;
-  return text2.slice(start, end);
+function strip(text) {
+  let start = 0, end = text.length;
+  for (; start < end && isSpace2(text.charCodeAt(start)); ) start++;
+  for (; end > start && isSpace2(text.charCodeAt(end - 1)); ) end--;
+  return text.slice(start, end);
 }
 
 // ../core/src/policy/settings/json.ts
 var NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y, HEX = /^[0-9a-fA-F]{4}$/;
-function parseSettingsJson(text2, options) {
-  let jsonc = options.jsonc, src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2, end = src.length, notJson = () => ({ ok: !1, reason: "not-json" }), duplicates = [], stack = [], pos = 0, line = 1, root, skip = () => {
+function parseSettingsJson(text, options) {
+  let jsonc = options.jsonc, src = text.charCodeAt(0) === 65279 ? text.slice(1) : text, end = src.length, notJson = () => ({ ok: !1, reason: "not-json" }), duplicates = [], stack = [], pos = 0, line = 1, root, skip = () => {
     for (; pos < end; ) {
       let c = src.charCodeAt(pos);
       if (c === 32 || c === 9) pos += 1;
@@ -22113,16 +21517,16 @@ function parseSettingsJson(text2, options) {
           for (pos += 2; pos < end && src.charCodeAt(pos) !== 10 && src.charCodeAt(pos) !== 13; ) pos += 1;
         else if (next === 42) {
           pos += 2;
-          let closed2 = !1;
+          let closed = !1;
           for (; pos < end; ) {
             let d = src.charCodeAt(pos);
             if (d === 42 && src.charCodeAt(pos + 1) === 47) {
-              pos += 2, closed2 = !0;
+              pos += 2, closed = !0;
               break;
             }
             (d === 10 || d === 13 && src.charCodeAt(pos + 1) !== 10) && (line += 1), pos += 1;
           }
-          if (!closed2) return !1;
+          if (!closed) return !1;
         } else return !0;
       } else return !0;
     }
@@ -22257,7 +21661,7 @@ var RUNTIMES = {
 }, RUNTIME_KEY = /^(node|deno|bun)@(?:runtime|tool):(\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[\dA-Za-z.-]{1,100})?)$/;
 function toolArchive(key, url, line) {
   let [, name, version2] = RUNTIME_KEY.exec(key) ?? [], allowed = (name === void 0 || version2 === void 0 ? [] : RUNTIMES[name]?.(version2) ?? []).some(({ start, end }) => {
-    let suffix = end.find((text2) => url.endsWith(text2));
+    let suffix = end.find((text) => url.endsWith(text));
     return suffix !== void 0 && url.startsWith(start) && /^[\w-]+$/.test(url.slice(start.length, -suffix.length));
   });
   return { kind: "archive", url, allowed, line };
@@ -22311,9 +21715,9 @@ function pathSegments(url) {
   return segments;
 }
 function publicPackageOf(ecosystem, url, name) {
-  let text2 = url.trim();
-  if (!isAllowedRegistryUrl(text2, PACKAGE_REGISTRY_HOSTS[ecosystem])) return null;
-  let first = pathSegments(text2)?.[0];
+  let text = url.trim();
+  if (!isAllowedRegistryUrl(text, PACKAGE_REGISTRY_HOSTS[ecosystem])) return null;
+  let first = pathSegments(text)?.[0];
   return ecosystem === "pypi" ? first === "simple" ? name : null : first === void 0 || first.startsWith("@") ? null : first;
 }
 var MAX_PLAIN_URL = 8192;
@@ -22329,9 +21733,9 @@ function plainRegistryPath(url, hosts) {
 function isPlainRegistryUrl(url, hosts = ALLOWED_RESOLVE_HOSTS) {
   return plainRegistryPath(url, hosts) !== null;
 }
-function requirementUrl(text2) {
-  let match = /^([^;\s]+)[ \t]*(?:;[^/\\%]*)?$/.exec(text2.split("; ", 1)[0]);
-  return match !== null && isPlainRegistryUrl(match[1]) ? match[1] : text2;
+function requirementUrl(text) {
+  let match = /^([^;\s]+)[ \t]*(?:;[^/\\%]*)?$/.exec(text.split("; ", 1)[0]);
+  return match !== null && isPlainRegistryUrl(match[1]) ? match[1] : text;
 }
 var SDIST_SUFFIXES = /\.(?:tar(?:\.(?:gz|bz2|xz|lzma|lz|zst))?|tgz|tbz|txz|tlz|zip)$/i;
 function isArchiveName(file) {
@@ -22359,10 +21763,10 @@ function publicUrlPackage(ecosystem, url) {
   return first.startsWith("@") ? `${first}/${segments[1] ?? ""}` : first;
 }
 function lockUrlPackage(url) {
-  let text2 = url.trim(), host = urlParts(text2)?.host;
+  let text = url.trim(), host = urlParts(text)?.host;
   if (host === void 0 || !REGISTRY_HOSTS.npm.includes(host)) return null;
-  let path = text2.slice(text2.indexOf("://") + 3).split(/[?#]/, 1)[0].replace(/^[^/\\]*/, "");
-  return /^[/\\]*$/.test(path) ? null : publicUrlPackage("npm", text2) ?? void 0;
+  let path = text.slice(text.indexOf("://") + 3).split(/[?#]/, 1)[0].replace(/^[^/\\]*/, "");
+  return /^[/\\]*$/.test(path) ? null : publicUrlPackage("npm", text) ?? void 0;
 }
 var REGISTRY_FILE_HOSTS = /* @__PURE__ */ new Map([
   ["pypi.org", ["files.pythonhosted.org"]]
@@ -22374,17 +21778,17 @@ function artifactHosts(registryUrl) {
 
 // ../core/src/dependencies/specs.ts
 var GIT_PREFIXES = ["git+", "git:", "git@", "github:", "gitlab:", "bitbucket:", "gist:"], FILE_PREFIXES = ["file:", "link:", "portal:", ".", "/", "~/", "exec:"], JSR_REGISTRY_URL = "https://npm.jsr.io/", GITHUB_REGISTRY_URL = "https://npm.pkg.github.com/", GITHUB_PACKAGE = /^gh:(?:(?:@[^/@:#]+\/)?[^/@:#]+@)?[^/@:#]*$/i, MAX_WRAPPERS = 8;
-function splitSpec(text2) {
-  let match = /^((?:@[^/]+\/)?[^@/]+)@(.*)$/s.exec(text2);
+function splitSpec(text) {
+  let match = /^((?:@[^/]+\/)?[^@/]+)@(.*)$/s.exec(text);
   return match === null ? null : { name: match[1], spec: match[2] };
 }
 function wrappedSpec(spec2) {
-  let text2 = spec2.trim(), target;
-  if (text2.slice(0, 4).toLowerCase() === "npm:") target = text2.slice(4);
-  else if (text2.slice(0, 6).toLowerCase() === "patch:") {
-    let end = /#|::/.exec(text2)?.index ?? text2.length;
+  let text = spec2.trim(), target;
+  if (text.slice(0, 4).toLowerCase() === "npm:") target = text.slice(4);
+  else if (text.slice(0, 6).toLowerCase() === "patch:") {
+    let end = /#|::/.exec(text)?.index ?? text.length;
     try {
-      target = decodeURIComponent(text2.slice(6, end));
+      target = decodeURIComponent(text.slice(6, end));
     } catch {
       return "unread";
     }
@@ -22402,15 +21806,15 @@ function innermostSpec(spec2) {
   return "unread";
 }
 function npmAliasTarget(spec2) {
-  let text2 = spec2.trim();
-  if (!text2.toLowerCase().startsWith("npm:")) return null;
-  let inner = innermostSpec(text2);
-  return (inner === "unread" ? null : inner.name) ?? text2.slice(4);
+  let text = spec2.trim();
+  if (!text.toLowerCase().startsWith("npm:")) return null;
+  let inner = innermostSpec(text);
+  return (inner === "unread" ? null : inner.name) ?? text.slice(4);
 }
 function npmPatchTarget(spec2, name) {
-  let text2 = spec2.trim();
-  if (!text2.toLowerCase().startsWith("patch:")) return null;
-  let inner = innermostSpec(text2);
+  let text = spec2.trim();
+  if (!text.toLowerCase().startsWith("patch:")) return null;
+  let inner = innermostSpec(text);
   return inner === "unread" || inner.name === name ? null : inner.name;
 }
 function isWorkspacePath(spec2) {
@@ -22420,8 +21824,8 @@ function workspacePath(spec2) {
   return isWorkspacePath(spec2) ? spec2.trim().slice(10).replaceAll("\\", "/") : null;
 }
 function isNestedAlias(spec2) {
-  let text2 = spec2.trim();
-  return text2.slice(0, 4).toLowerCase() === "npm:" && text2.includes(":", 4);
+  let text = spec2.trim();
+  return text.slice(0, 4).toLowerCase() === "npm:" && text.includes(":", 4);
 }
 function isWorkspaceSpec(spec2) {
   let inner = innermostSpec(spec2);
@@ -22438,13 +21842,13 @@ function wrappedPackages(spec2) {
   return linked === void 0 ? names2 : [...names2, linked];
 }
 function npmBareSelector(spec2) {
-  let text2 = spec2.trim();
-  if (!text2.toLowerCase().startsWith("npm:")) return null;
-  let selector = text2.slice(4).trim();
+  let text = spec2.trim();
+  if (!text.toLowerCase().startsWith("npm:")) return null;
+  let selector = text.slice(4).trim();
   return selector.includes("@") ? null : selector;
 }
-function isVersionLike(text2) {
-  return /^v?(?:\d+|x)(?:\.(?:\d+|x)(?:\.(?:\d+|x)(?:-[\da-z.-]+)?)?)?$/i.test(text2);
+function isVersionLike(text) {
+  return /^v?(?:\d+|x)(?:\.(?:\d+|x)(?:\.(?:\d+|x)(?:-[\da-z.-]+)?)?)?$/i.test(text);
 }
 var isAsciiLetter3 = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
 function classifyWrapped(spec2) {
@@ -22455,20 +21859,20 @@ function classifyWrapped(spec2) {
   return inside.kind === "url" ? { url: inner.spec.trim(), ...inside } : inside;
 }
 function classifyNpmSpec(spec2) {
-  let text2 = spec2.trim(), lower = text2.toLowerCase();
+  let text = spec2.trim(), lower = text.toLowerCase();
   if (GIT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "git" };
   if (lower.startsWith("http://") || lower.startsWith("https://"))
-    return { kind: "url", allowedUrl: isPlainRegistryUrl(text2) };
+    return { kind: "url", allowedUrl: isPlainRegistryUrl(text) };
   if (FILE_PREFIXES.some((prefix) => lower.startsWith(prefix))) return { kind: "file" };
   if (lower.startsWith("workspace:") || lower.startsWith("catalog:")) return { kind: "registry" };
-  if (lower.startsWith("npm:") || lower.startsWith("patch:")) return classifyWrapped(text2);
+  if (lower.startsWith("npm:") || lower.startsWith("patch:")) return classifyWrapped(text);
   if (lower.startsWith("jsr:")) return { kind: "url", allowedUrl: !1, url: JSR_REGISTRY_URL, registry: "jsr" };
-  if (GITHUB_PACKAGE.test(text2)) return { kind: "url", allowedUrl: !1, url: GITHUB_REGISTRY_URL };
-  let hash = text2.indexOf("#"), colon = (hash === -1 ? text2 : text2.slice(0, hash)).indexOf(":");
-  return colon !== -1 ? colon === 1 && isAsciiLetter3(text2.charCodeAt(0)) && (text2[2] === "\\" || text2[2] === "/") ? { kind: "file" } : lower.startsWith("ssh:") || text2.slice(0, colon).includes("@") ? { kind: "git" } : { kind: "url", allowedUrl: !1 } : text2.includes("/") ? { kind: text2.startsWith("@") ? "file" : "git" } : text2.includes(":") ? { kind: "url", allowedUrl: !1 } : lower.endsWith(".tgz") || lower.endsWith(".tar.gz") ? { kind: "file" } : { kind: "registry" };
+  if (GITHUB_PACKAGE.test(text)) return { kind: "url", allowedUrl: !1, url: GITHUB_REGISTRY_URL };
+  let hash = text.indexOf("#"), colon = (hash === -1 ? text : text.slice(0, hash)).indexOf(":");
+  return colon !== -1 ? colon === 1 && isAsciiLetter3(text.charCodeAt(0)) && (text[2] === "\\" || text[2] === "/") ? { kind: "file" } : lower.startsWith("ssh:") || text.slice(0, colon).includes("@") ? { kind: "git" } : { kind: "url", allowedUrl: !1 } : text.includes("/") ? { kind: text.startsWith("@") ? "file" : "git" } : text.includes(":") ? { kind: "url", allowedUrl: !1 } : lower.endsWith(".tgz") || lower.endsWith(".tar.gz") ? { kind: "file" } : { kind: "registry" };
 }
-function sourceOfResolved(text2) {
-  let trimmed = text2.trim(), lower = trimmed.toLowerCase();
+function sourceOfResolved(text) {
+  let trimmed = text.trim(), lower = trimmed.toLowerCase();
   return GIT_PREFIXES.some((prefix) => lower.startsWith(prefix)) || lower.startsWith("ssh://") ? { kind: "git", text: trimmed } : lower.startsWith("http://") || lower.startsWith("https://") ? { kind: "url", allowed: isAllowedRegistryUrl(trimmed), text: trimmed } : { kind: "file", text: trimmed };
 }
 function isOffRegistry(kind, allowedUrl) {
@@ -22506,10 +21910,10 @@ function withoutVersion(selector) {
   let at = selector.indexOf("@", 1);
   return at === -1 ? selector : selector.slice(0, at);
 }
-function pathDigest(text2) {
+function pathDigest(text) {
   let h1 = 3735928559, h2 = 1103547991;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charCodeAt(i);
     h1 = Math.imul(h1 ^ c, 2654435761), h2 = Math.imul(h2 ^ c, 1597334677);
   }
   return h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909), h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909), `#${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
@@ -22542,8 +21946,8 @@ function yarnTarget(key) {
   let parts = key.split("/"), last = parts[parts.length - 1], scope = parts.length > 1 ? parts[parts.length - 2] : "";
   return withoutVersion(scope.startsWith("@") ? `${scope}/${last}` : last);
 }
-function parseNpmManifest(text2) {
-  let parsed = parseSettingsJson(text2, { jsonc: !1 });
+function parseNpmManifest(text) {
+  let parsed = parseSettingsJson(text, { jsonc: !1 });
   if (!parsed.ok) return null;
   let root = membersOf(parsed.value);
   if (root === null) return null;
@@ -22600,8 +22004,8 @@ function fileOf(name, version2, resolved, source) {
   let hashed = source.kind === "registry" || source.kind === "url" && source.allowed ? `${name}@${version2}` : (resolved ?? "").trim().split(/[?#]/, 1)[0];
   return { ...hashed === void 0 ? {} : { hashed }, ...resolved === null ? { hashOptional: !0 } : {} };
 }
-function parseNpmLock(text2) {
-  let parsed = parseSettingsJson(text2, { jsonc: !1 });
+function parseNpmLock(text) {
+  let parsed = parseSettingsJson(text, { jsonc: !1 });
   if (!parsed.ok) return null;
   let root = membersOf(parsed.value);
   if (root === null) return null;
@@ -22661,10 +22065,10 @@ function appliedOverride(name, spec2, line, selector) {
 var VERSION7 = "\\d+\\.\\d+\\.\\d+(?:[-+][\\dA-Za-z.+-]*)?", PLAIN_VERSION = new RegExp(`^${VERSION7}$`), PACKAGE_VERSION = new RegExp(`^/?((?:@[^/@]+/)?[^/@]+)@(?:([A-Za-z][\\w.-]*):)?(${VERSION7})$`), PACKAGE_LOCATION = /^((?:@[^/@]+\/)?[^/@:]+)@[a-z][a-z\d+.-]*:/i, LOCATION = /^[a-z][a-z\d+.-]*:/i;
 function catalogTarget(name, version2, line) {
   if (version2 === null) return "unread";
-  let paren = version2.indexOf("("), id2 = paren === -1 ? version2 : version2.slice(0, paren);
-  if (PLAIN_VERSION.test(id2)) return null;
-  let [, other, registry, number] = PACKAGE_VERSION.exec(id2) ?? [];
-  return other !== void 0 ? isReportableNpmName(other) ? other === name || registry !== void 0 && registry !== "npmjs" ? null : npmDependency(name, `npm:${other}@${number}`, "dependencies", line) : "unread" : PACKAGE_LOCATION.test(id2) ? npmDependency(name, `npm:${id2}`, "dependencies", line) : LOCATION.test(id2) ? /^link:/i.test(id2) ? null : npmDependency(name, id2, "dependencies", line) : "unread";
+  let paren = version2.indexOf("("), id = paren === -1 ? version2 : version2.slice(0, paren);
+  if (PLAIN_VERSION.test(id)) return null;
+  let [, other, registry, number] = PACKAGE_VERSION.exec(id) ?? [];
+  return other !== void 0 ? isReportableNpmName(other) ? other === name || registry !== void 0 && registry !== "npmjs" ? null : npmDependency(name, `npm:${other}@${number}`, "dependencies", line) : "unread" : PACKAGE_LOCATION.test(id) ? npmDependency(name, `npm:${id}`, "dependencies", line) : LOCATION.test(id) ? /^link:/i.test(id) ? null : npmDependency(name, id, "dependencies", line) : "unread";
 }
 function shownFor(dep, lock, dir) {
   if (dep.key === void 0) return lock?.catalogued?.get(dir)?.get(dep.name) ?? [];
@@ -22717,9 +22121,9 @@ var ESCAPES3 = /* @__PURE__ */ new Map([
   ["L", "\u2028"],
   ["P", "\u2029"]
 ]);
-function decodeEscapes(text2) {
-  if (!text2.includes("\\")) return text2;
-  let known2 = !0, decoded = text2.replace(
+function decodeEscapes(text) {
+  if (!text.includes("\\")) return text;
+  let known2 = !0, decoded = text.replace(
     /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|(.?))/gs,
     (_escape, x, u, long, letter) => {
       let hex = x ?? u ?? long, code2 = hex === void 0 ? 0 : Number.parseInt(hex, 16), out = hex === void 0 ? ESCAPES3.get(letter ?? "") : code2 > 1114111 ? void 0 : String.fromCodePoint(code2);
@@ -22729,14 +22133,14 @@ function decodeEscapes(text2) {
   return known2 ? decoded : null;
 }
 var isBlank7 = (ch) => ch === " " || ch === "	";
-function trimBlanks(text2) {
-  let start = 0, end = text2.length;
-  for (; start < end && isBlank7(text2[start]); ) start++;
-  for (; end > start && isBlank7(text2[end - 1]); ) end--;
-  return text2.slice(start, end);
+function trimBlanks(text) {
+  let start = 0, end = text.length;
+  for (; start < end && isBlank7(text[start]); ) start++;
+  for (; end > start && isBlank7(text[end - 1]); ) end--;
+  return text.slice(start, end);
 }
-function unquoteScalar(text2) {
-  let value = trimBlanks(text2);
+function unquoteScalar(text) {
+  let value = trimBlanks(text);
   if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
   if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
     let inner = value.slice(1, -1);
@@ -22744,24 +22148,24 @@ function unquoteScalar(text2) {
   }
   return value;
 }
-function closingQuote2(text2, open3) {
-  let quote = text2[open3];
+function closingQuote2(text, open3) {
+  let quote = text[open3];
   if (quote === "'") {
-    let i = text2.indexOf("'", open3 + 1);
-    for (; i !== -1 && text2[i + 1] === "'"; ) i = text2.indexOf("'", i + 2);
+    let i = text.indexOf("'", open3 + 1);
+    for (; i !== -1 && text[i + 1] === "'"; ) i = text.indexOf("'", i + 2);
     return i;
   }
-  for (let i = open3 + 1; i < text2.length; i++)
-    if (text2[i] === "\\") i++;
-    else if (text2[i] === quote) return i;
+  for (let i = open3 + 1; i < text.length; i++)
+    if (text[i] === "\\") i++;
+    else if (text[i] === quote) return i;
   return -1;
 }
-function commentAt(text2) {
-  let space = text2.indexOf(" #"), tab = text2.indexOf("	#");
-  return space === -1 ? tab === -1 ? text2.length : tab + 1 : tab === -1 || space < tab ? space + 1 : tab + 1;
+function commentAt(text) {
+  let space = text.indexOf(" #"), tab = text.indexOf("	#");
+  return space === -1 ? tab === -1 ? text.length : tab + 1 : tab === -1 || space < tab ? space + 1 : tab + 1;
 }
-function hasMappingColon(text2) {
-  return text2.includes(": ") || text2.includes(":	") || text2.endsWith(":");
+function hasMappingColon(text) {
+  return text.includes(": ") || text.includes(":	") || text.endsWith(":");
 }
 function splitKey(content) {
   if (content.startsWith('"') || content.startsWith("'")) {
@@ -22793,20 +22197,20 @@ function explicitKey(written) {
   let value = blockValue(written, 0);
   return value === null || !value.closed || value.children !== null || written.startsWith("[") ? null : (written.startsWith("'") || written.startsWith('"') ? closingQuote2(written, 0) + 1 : value.value.length) === written.length && keyAllowed(written, value.value) ? value.value : null;
 }
-function restIsComment(text2, from) {
+function restIsComment(text, from) {
   let i = from;
-  for (; isBlank7(text2[i]); ) i++;
-  return i === text2.length || i > from && text2[i] === "#";
+  for (; isBlank7(text[i]); ) i++;
+  return i === text.length || i > from && text[i] === "#";
 }
 var CLOSER = { "{": "}", "[": "]" };
-function scanFlow2(text2, commas) {
+function scanFlow2(text, commas) {
   let open3 = [], scalarStart = !0, quoted = !1;
-  for (let i = 0; i < text2.length; i++) {
-    let ch = text2[i];
+  for (let i = 0; i < text.length; i++) {
+    let ch = text[i];
     if (ch === " " || ch === "	") continue;
-    if (ch === "#" && isBlank7(text2[i - 1])) return -1;
+    if (ch === "#" && isBlank7(text[i - 1])) return -1;
     if (scalarStart && (ch === "'" || ch === '"')) {
-      let end = closingQuote2(text2, i);
+      let end = closingQuote2(text, i);
       if (end === -1) return -1;
       i = end, scalarStart = !1, quoted = !0;
       continue;
@@ -22822,24 +22226,24 @@ function scanFlow2(text2, commas) {
       scalarStart = !1;
     } else if (ch === ",")
       open3.length === 1 && commas.push(i), scalarStart = !0;
-    else if (ch === ":" && (wasQuoted || i + 1 === text2.length || isBlank7(text2[i + 1])))
+    else if (ch === ":" && (wasQuoted || i + 1 === text.length || isBlank7(text[i + 1])))
       scalarStart = !0;
     else {
-      if (ch === ":" && "{}[],".includes(text2[i + 1]))
+      if (ch === ":" && "{}[],".includes(text[i + 1]))
         return -1;
-      PLAIN_RUN.lastIndex = i + 1, PLAIN_RUN.test(text2) && (i = PLAIN_RUN.lastIndex - 1), scalarStart = !1;
+      PLAIN_RUN.lastIndex = i + 1, PLAIN_RUN.test(text) && (i = PLAIN_RUN.lastIndex - 1), scalarStart = !1;
     }
   }
   return -1;
 }
 var PLAIN_RUN = /[^ \t#'"{}[\],:]+/y;
-function flowScalar(text2) {
-  return text2.startsWith("'") || text2.startsWith('"') ? closingQuote2(text2, 0) === text2.length - 1 ? unquoteScalar(text2) : null : text2.startsWith("{") || text2.startsWith("[") ? text2 : hasMappingColon(text2) ? null : text2;
+function flowScalar(text) {
+  return text.startsWith("'") || text.startsWith('"') ? closingQuote2(text, 0) === text.length - 1 ? unquoteScalar(text) : null : text.startsWith("{") || text.startsWith("[") ? text : hasMappingColon(text) ? null : text;
 }
-function flowMap(text2, end, commas, line) {
+function flowMap(text, end, commas, line) {
   let children = /* @__PURE__ */ new Map(), bounds = [0, ...commas, end - 1];
   for (let k = 0; k + 1 < bounds.length; k++) {
-    let part = trimBlanks(text2.slice(bounds[k] + 1, bounds[k + 1]));
+    let part = trimBlanks(text.slice(bounds[k] + 1, bounds[k + 1]));
     if (part === "") {
       if (k + 2 === bounds.length && (k > 0 || commas.length === 0)) continue;
       return null;
@@ -22852,42 +22256,42 @@ function flowMap(text2, end, commas, line) {
   }
   return children;
 }
-function blockValue(text2, line) {
-  if (text2 === "" || text2.startsWith("#")) return { value: "", children: null, closed: !1 };
-  let first = text2[0];
+function blockValue(text, line) {
+  if (text === "" || text.startsWith("#")) return { value: "", children: null, closed: !1 };
+  let first = text[0];
   if (NOT_WRITTEN.has(first)) return null;
   if (first === "'" || first === '"') {
-    let end = closingQuote2(text2, 0);
-    return end === -1 || !restIsComment(text2, end + 1) ? null : { value: unquoteScalar(text2.slice(0, end + 1)), children: null, closed: !0 };
+    let end = closingQuote2(text, 0);
+    return end === -1 || !restIsComment(text, end + 1) ? null : { value: unquoteScalar(text.slice(0, end + 1)), children: null, closed: !0 };
   }
   if (first === "{" || first === "[") {
-    let commas = [], end = scanFlow2(text2, commas);
-    if (end === -1 || !restIsComment(text2, end)) return null;
-    if (first === "[") return { value: text2.slice(0, end), children: null, closed: !0 };
-    let children = flowMap(text2, end, commas, line);
+    let commas = [], end = scanFlow2(text, commas);
+    if (end === -1 || !restIsComment(text, end)) return null;
+    if (first === "[") return { value: text.slice(0, end), children: null, closed: !0 };
+    let children = flowMap(text, end, commas, line);
     return children === null ? null : { value: "", children, closed: !0 };
   }
-  let value = trimBlanks(text2.slice(0, commentAt(text2)));
+  let value = trimBlanks(text.slice(0, commentAt(text)));
   return hasMappingColon(value) ? null : { value, children: null, closed: !0 };
 }
 var BLOCK_HEADER = /^[|>]2?[-+]?$/, BLOCK_TEXT = "|";
-function blockTextEnd(lines, header2, indent, named) {
-  let text2 = indent + 2, started = !1, n = header2 + 1;
+function blockTextEnd(lines, header, indent, named) {
+  let text = indent + 2, started = !1, n = header + 1;
   for (; n < lines.length; n++) {
     let raw = lines[n], line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
     if (line === "") continue;
     if (line.includes("\r")) return -1;
     let spaces = 0;
     for (; spaces < line.length && line[spaces] === " "; ) spaces++;
-    if (!started && !named && spaces >= text2 && (spaces > text2 || spaces === line.length)) return -1;
-    if (!(spaces === line.length && spaces < text2)) {
-      if (spaces < text2) break;
+    if (!started && !named && spaces >= text && (spaces > text || spaces === line.length)) return -1;
+    if (!(spaces === line.length && spaces < text)) {
+      if (spaces < text) break;
       started = !0;
     }
   }
   return started ? n : -1;
 }
-function parseYamlTree(text2, lineOffset = 0) {
+function parseYamlTree(text, lineOffset = 0) {
   let root = { value: "", line: 0, children: /* @__PURE__ */ new Map() }, stack = [
     { indent: -1, node: root, closed: !1 }
   ], parentAt = (indent) => {
@@ -22898,7 +22302,7 @@ function parseYamlTree(text2, lineOffset = 0) {
     let top = () => stack[stack.length - 1];
     for (; top().indent > indent || top().indent === indent && top().item; ) stack.pop();
     return top();
-  }, lines = text2.split(`
+  }, lines = text.split(`
 `), started = !1, explicit = null;
   for (let n = 0; n < lines.length; n++) {
     let raw = lines[n], i = n + lineOffset, line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
@@ -22915,10 +22319,10 @@ function parseYamlTree(text2, lineOffset = 0) {
     started = !0;
     let at = 0, itemIndent = indent;
     for (; content[at] === "-" && (at + 1 === content.length || content[at + 1] === " "); ) {
-      let { node: list2, indent: above, closed: closed2 } = listAt2(itemIndent);
-      if (closed2 || list2.children !== null) return null;
+      let { node: list, indent: above, closed } = listAt2(itemIndent);
+      if (closed || list.children !== null) return null;
       let item = { value: "", line: i + 1, children: null };
-      list2.items ??= [], above < itemIndent && list2.items.push(item), stack.push({ indent: itemIndent, node: item, closed: !1, item: !0 });
+      list.items ??= [], above < itemIndent && list.items.push(item), stack.push({ indent: itemIndent, node: item, closed: !1, item: !0 });
       let next = at + 1;
       for (; content[next] === " "; ) next++;
       itemIndent += next - at, at = next;
@@ -22990,19 +22394,19 @@ function listedDependencies(node, sections) {
 }
 var V5_KEY = /^(@?[^@/]+(?:\/@?[^@/]+)*?)\/(\d+\.\d+\.\d+(?!\d)[^@/_]*)(?:_|$)/;
 function pnpmKeyParts(key) {
-  let text2 = key.startsWith("/") ? key.slice(1) : key, paren = text2.indexOf("(");
-  paren !== -1 && (text2 = text2.slice(0, paren));
-  let v5 = key.startsWith("@") ? null : V5_KEY.exec(text2);
+  let text = key.startsWith("/") ? key.slice(1) : key, paren = text.indexOf("(");
+  paren !== -1 && (text = text.slice(0, paren));
+  let v5 = key.startsWith("@") ? null : V5_KEY.exec(text);
   if (v5 !== null) {
     let path = v5[1].split("/"), scope = path.at(-2) ?? "", name = path.at(-1);
     return { name: scope.startsWith("@") ? `${scope}/${name}` : name, version: v5[2] };
   }
-  let at = text2.indexOf("@", 1);
-  if (at !== -1) return { name: text2.slice(0, at), version: text2.slice(at + 1) };
-  let slash = text2.lastIndexOf("/");
-  if (slash <= 0) return { name: text2 === "" ? null : text2, version: null };
-  let version2 = text2.slice(slash + 1), underscore = version2.indexOf("_");
-  return { name: text2.slice(0, slash), version: underscore === -1 ? version2 : version2.slice(0, underscore) };
+  let at = text.indexOf("@", 1);
+  if (at !== -1) return { name: text.slice(0, at), version: text.slice(at + 1) };
+  let slash = text.lastIndexOf("/");
+  if (slash <= 0) return { name: text === "" ? null : text, version: null };
+  let version2 = text.slice(slash + 1), underscore = version2.indexOf("_");
+  return { name: text.slice(0, slash), version: underscore === -1 ? version2 : version2.slice(0, underscore) };
 }
 function packageKeyOf(key) {
   if (!key.endsWith(")")) return key;
@@ -23014,10 +22418,10 @@ function packageKeyOf(key) {
   return key;
 }
 function filePathOf(key) {
-  let id2 = packageKeyOf(key);
-  if (id2.startsWith(FILE)) return id2;
-  let at = id2.indexOf(`@${FILE}`);
-  return at === -1 ? null : id2.slice(at + 1);
+  let id = packageKeyOf(key);
+  if (id.startsWith(FILE)) return id;
+  let at = id.indexOf(`@${FILE}`);
+  return at === -1 ? null : id.slice(at + 1);
 }
 function pnpmSource(key, resolution) {
   let source = resolutionSource(key, resolution);
@@ -23033,8 +22437,8 @@ var NAMED_REGISTRIES = {
   npmjs: "https://registry.npmjs.org/"
 };
 function builtInRegistry(key) {
-  let id2 = key.startsWith("/") ? key.slice(1) : key, named = /^.[^@]*@(gh|npmjs):/s.exec(id2)?.[1];
-  return named !== void 0 ? NAMED_REGISTRIES[named] ?? null : id2.startsWith("@jsr/") ? JSR_REGISTRY_URL : null;
+  let id = key.startsWith("/") ? key.slice(1) : key, named = /^.[^@]*@(gh|npmjs):/s.exec(id)?.[1];
+  return named !== void 0 ? NAMED_REGISTRIES[named] ?? null : id.startsWith("@jsr/") ? JSR_REGISTRY_URL : null;
 }
 var namesTwoRegistries = (key) => /^\/?@jsr\/[^@]*@(?:gh|npmjs):/.test(key);
 function resolutionSource(key, resolution) {
@@ -23070,9 +22474,9 @@ function toolArchives(key, resolution) {
 function swappedPackage(name, specifier, version2) {
   let asked = /^npm:/i.test(specifier.trim()) ? npmAliasTarget(specifier) : /[:/]/.test(specifier) ? null : name;
   if (asked === null || /^[a-z][a-z\d+.-]*:/i.test(version2)) return null;
-  let paren = version2.indexOf("("), id2 = paren === -1 ? version2 : version2.slice(0, paren);
-  if (/^\d/.test(id2)) return null;
-  let installed = pnpmKeyParts(id2).name;
+  let paren = version2.indexOf("("), id = paren === -1 ? version2 : version2.slice(0, paren);
+  if (/^\d/.test(id)) return null;
+  let installed = pnpmKeyParts(id).name;
   return installed === null || installed === asked ? null : installed;
 }
 var MAX_DIRECTORY = 4096;
@@ -23107,8 +22511,8 @@ function strayLinks(links, projects, alone) {
     return projects.has(directory) || ofPackage && beside.get(name)?.has(directory) ? !0 : !asked.directories.has(directory) && !(alone && asked.workspace) ? !1 : (ofPackage || beside.set(name, (beside.get(name) ?? /* @__PURE__ */ new Set()).add(directory)), !0);
   }, judge = (link2, ofPackage) => {
     if (normal(link2, ofPackage)) return;
-    let { from, path, name, line } = link2, text2 = `${LINK}${path}`, key = `${from.slice(0, MAX_DIRECTORY)}>${name}@${text2}`;
-    stray.has(key) || stray.set(key, { key, name, version: null, integrity: null, source: { kind: "file", text: text2 }, line });
+    let { from, path, name, line } = link2, text = `${LINK}${path}`, key = `${from.slice(0, MAX_DIRECTORY)}>${name}@${text}`;
+    stray.has(key) || stray.set(key, { key, name, version: null, integrity: null, source: { kind: "file", text }, line });
   };
   for (let link2 of links.projects) judge(link2, !1);
   for (let link2 of links.packages) judge(link2, !0);
@@ -23131,8 +22535,8 @@ function contradictsKey(key, version2) {
   let own = /^(?:@[^/@]+\/)?[^/@]+@(?:(?:gh|npmjs):)?(\d+\.\d+\.\d+(?:[-+][^(]*)?)(?:\(|$)/.exec(key)?.[1];
   return own !== void 0 && version2 !== void 0 && version2 !== own;
 }
-function pnpmDocuments(text2) {
-  let body = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+function pnpmDocuments(text) {
+  let body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   if (body.startsWith(`---
 `)) {
     let separator = body.indexOf(`
@@ -23157,9 +22561,9 @@ function sectionOf(root, name) {
   return entries === null || [...entries.values()].some((entry) => entry.children === null) ? null : entries;
 }
 var KNOWN_VERSION = /^[5-9](?!\d)/, PACKAGE_SECTIONS = ["dependencies", "optionalDependencies"];
-function parsePnpmLock(text2) {
+function parsePnpmLock(text) {
   let documents = [];
-  for (let document2 of pnpmDocuments(text2)) {
+  for (let document2 of pnpmDocuments(text)) {
     let tree = parseYamlTree(document2.text, document2.lineOffset);
     if (tree === null) return null;
     documents.push(tree.children);
@@ -23281,16 +22685,16 @@ function parsePnpmLock(text2) {
 function nameOfSpec(spec2) {
   return splitSpec(spec2)?.name ?? null;
 }
-function decodeBinding(text2) {
+function decodeBinding(text) {
   try {
-    return decodeURIComponent(text2.replaceAll("+", " "));
+    return decodeURIComponent(text.replaceAll("+", " "));
   } catch {
     return null;
   }
 }
-function bindingsOf(text2) {
-  let at = text2.indexOf("::");
-  return at === -1 ? [] : text2.slice(at + 2).split("&").map((binding) => {
+function bindingsOf(text) {
+  let at = text.indexOf("::");
+  return at === -1 ? [] : text.slice(at + 2).split("&").map((binding) => {
     let equals = binding.indexOf("=");
     return equals === -1 ? { name: decodeBinding(binding), value: "" } : { name: decodeBinding(binding.slice(0, equals)), value: decodeBinding(binding.slice(equals + 1)) };
   });
@@ -23316,7 +22720,7 @@ function berrySource(resolution, soft) {
   return lower.startsWith("patch:") ? { kind: "registry" } : lower.startsWith("workspace:") ? { kind: "link", target: rest.slice(10) } : soft && (lower.startsWith("link:") || lower.startsWith("portal:")) ? { kind: "link" } : sourceOfResolved(rest);
 }
 function entryNames(specs, resolution) {
-  let header2 = specs.map((spec2) => ({ name: nameOfSpec(spec2), spec: spec2 })), names2 = header2.flatMap(({ name: name2 }) => name2 === null ? [] : [name2]), first = header2[0], name = (resolution !== null ? nameOfSpec(resolution) : first === void 0 || first.name === null ? null : npmAliasTarget(first.spec.slice(first.name.length + 1))) ?? first?.name ?? null, aliases = [...new Set(names2)].filter((other) => other !== name);
+  let header = specs.map((spec2) => ({ name: nameOfSpec(spec2), spec: spec2 })), names2 = header.flatMap(({ name: name2 }) => name2 === null ? [] : [name2]), first = header[0], name = (resolution !== null ? nameOfSpec(resolution) : first === void 0 || first.name === null ? null : npmAliasTarget(first.spec.slice(first.name.length + 1))) ?? first?.name ?? null, aliases = [...new Set(names2)].filter((other) => other !== name);
   return { name, ...aliases.length === 0 ? {} : { aliases } };
 }
 var DEPENDENCY_BLOCKS = /* @__PURE__ */ new Set(["dependencies", "optionalDependencies"]);
@@ -23360,15 +22764,15 @@ function encodedLocator(resolution) {
   }
 }
 var METADATA = "__metadata", MAX_INLINE_HEADER = 1024, JSON_ESCAPE = /\\(?:["\\/bfnrt]|u[\dA-Fa-f]{4})/g;
-function parseBerry(text2, before) {
-  if (/#\s+yarn\s+lockfile\s+v1/i.test(before) || UNICODE_BLANK.test(text2)) return null;
-  let root = parseYamlTree(text2)?.children ?? null, first = root === null ? void 0 : [...root.keys()][0];
+function parseBerry(text, before) {
+  if (/#\s+yarn\s+lockfile\s+v1/i.test(before) || UNICODE_BLANK.test(text)) return null;
+  let root = parseYamlTree(text)?.children ?? null, first = root === null ? void 0 : [...root.keys()][0];
   if (root === null || first !== METADATA || !root.get(METADATA)?.children) return null;
-  let lines = text2.split(`
+  let lines = text.split(`
 `), lineOf4 = (node) => lines[node.line - 1], hasOtherEscape = (node) => lineOf4(node).replace(JSON_ESCAPE, "").includes("\\"), entries = [], specs = /* @__PURE__ */ new Set(), bound = /* @__PURE__ */ new Map(), named = /* @__PURE__ */ new Map(), dropped = /* @__PURE__ */ new Set(), paths = /* @__PURE__ */ new Map();
   for (let [key, node] of root) {
-    let header2 = headerSpecs(key);
-    for (let spec2 of header2) {
+    let header = headerSpecs(key);
+    for (let spec2 of header) {
       specs.add(spec2);
       let locators = bindingsOf(spec2).flatMap(
         ({ name, value }) => name === "locator" && value !== null ? [value] : []
@@ -23385,21 +22789,21 @@ function parseBerry(text2, before) {
     if (resolution === "" || resolution.includes("\\")) return null;
     for (let name of fields.keys()) if (!/^[A-Za-z]+$/.test(name)) return null;
     let source = berrySource(resolution, field("linkType") === "soft"), reference = resolution.slice((nameOfSpec(resolution) ?? "").length + 1), kept = isKept(reference, source);
-    for (let spec2 of header2) {
+    for (let spec2 of header) {
       kept || dropped.add(spec2);
       let at = spec2.lastIndexOf(LOCATOR);
       if (at === -1) continue;
       let range = spec2.slice(0, at), locators = paths.get(range) ?? /* @__PURE__ */ new Map(), locator = spec2.slice(at + LOCATOR.length);
       paths.set(range, locators.set(locator, kept && locators.get(locator) !== !1));
     }
-    let names2 = [...new Set(header2.map(nameOfSpec))].sort(), sameRegistry = !reference.startsWith("jsr:") || header2.every((spec2) => splitSpec(spec2)?.spec.startsWith("jsr:")), archive = source.kind === "url" && versionOf(reference) !== null && sameRegistry, entry = {
+    let names2 = [...new Set(header.map(nameOfSpec))].sort(), sameRegistry = !reference.startsWith("jsr:") || header.every((spec2) => splitSpec(spec2)?.spec.startsWith("jsr:")), archive = source.kind === "url" && versionOf(reference) !== null && sameRegistry, entry = {
       key,
-      ...entryNames(header2, resolution),
+      ...entryNames(header, resolution),
       version: field("version"),
       integrity: field("checksum"),
       source,
       resolution,
-      ranges: header2,
+      ranges: header,
       // yarn downloads a package for other systems only there, and may then have no checksum to write.
       ...fields.has("conditions") ? { hashOptional: !0 } : {},
       ...archive ? { locator: `${names2.join()} ${resolution}` } : {},
@@ -23435,46 +22839,46 @@ function berryHashed(resolution, reference, source) {
   return (source.kind === "registry" || source.kind === "url" && source.allowed) && version2 !== null ? `${nameOfSpec(resolution)}@${version2}` : resolution;
 }
 var CLASSIC_PLAIN = /(?!true|false)[A-Za-z][^\s:",\\[\]]*/y;
-function classicToken(text2, from) {
-  if (text2[from] !== '"') {
+function classicToken(text, from) {
+  if (text[from] !== '"') {
     CLASSIC_PLAIN.lastIndex = from;
-    let value = CLASSIC_PLAIN.exec(text2)?.[0];
+    let value = CLASSIC_PLAIN.exec(text)?.[0];
     return value === void 0 ? null : { value, end: from + value.length };
   }
   let end = from + 1;
-  for (; end < text2.length && text2[end] !== '"'; ) end += text2[end] === "\\" ? 2 : 1;
+  for (; end < text.length && text[end] !== '"'; ) end += text[end] === "\\" ? 2 : 1;
   try {
-    return { value: JSON.parse(text2.slice(from, end + 1)), end: end + 1 };
+    return { value: JSON.parse(text.slice(from, end + 1)), end: end + 1 };
   } catch {
     return null;
   }
 }
-function skipSpaces(text2, from) {
+function skipSpaces(text, from) {
   let at = from;
-  for (; text2[at] === " "; ) at++;
+  for (; text[at] === " "; ) at++;
   return at;
 }
-function classicHeader(text2) {
+function classicHeader(text) {
   let specs = [];
   for (let from = 0; ; ) {
-    let token = classicToken(text2, skipSpaces(text2, from));
+    let token = classicToken(text, skipSpaces(text, from));
     if (token === null) return null;
     specs.push(token.value);
-    let next = skipSpaces(text2, token.end);
-    if (next === text2.length) return specs;
-    if (text2[next] !== ",") return null;
+    let next = skipSpaces(text, token.end);
+    if (next === text.length) return specs;
+    if (text[next] !== ",") return null;
     from = next + 1;
   }
 }
-function classicPair(text2) {
-  let key = classicToken(text2, 0);
-  if (key === null || text2[key.end] !== " ") return null;
-  let value = classicToken(text2, skipSpaces(text2, key.end));
-  return value?.end === text2.length ? { key: key.value, value: value.value } : null;
+function classicPair(text) {
+  let key = classicToken(text, 0);
+  if (key === null || text[key.end] !== " ") return null;
+  let value = classicToken(text, skipSpaces(text, key.end));
+  return value?.end === text.length ? { key: key.value, value: value.value } : null;
 }
-function classicDependency(text2, line) {
-  let at = text2.indexOf("@", 1);
-  return at === -1 ? null : offRegistryDependency(text2.slice(0, at), text2.slice(at + 1), line);
+function classicDependency(text, line) {
+  let at = text.indexOf("@", 1);
+  return at === -1 ? null : offRegistryDependency(text.slice(0, at), text.slice(at + 1), line);
 }
 function classicSource(specs, resolved) {
   let source = resolved === void 0 ? { kind: "registry" } : sourceOfResolved(resolved), off = specs.flatMap((spec2) => classicDependency(spec2, 0) ?? []), [first] = resolved === void 0 ? off : off.filter((dep) => dep.kind === "file");
@@ -23488,24 +22892,24 @@ function classicHashed(resolved, source) {
   return source.kind !== "url" || !source.allowed ? file : file.slice(file.indexOf("://") + 3).split("?", 1)[0].replace(/^[^/]*/, "");
 }
 var CLASSIC_BLOCKS = /* @__PURE__ */ new Set(["dependencies", "optionalDependencies", "permissions", "prebuiltVariants"]);
-function parseClassic(text2) {
+function parseClassic(text) {
   let entries = [], specs = /* @__PURE__ */ new Set(), named = /* @__PURE__ */ new Map(), current = null, block = "", open3 = null, finish3 = () => {
     if (current === null) return !0;
-    let header2 = current.specs, resolved = current.fields.get("resolved"), source = classicSource(header2, resolved);
+    let header = current.specs, resolved = current.fields.get("resolved"), source = classicSource(header, resolved);
     if (source === null) return !1;
-    let version2 = current.fields.get("version") ?? null, ranges = resolved !== void 0 && header2.every((spec2) => classicDependency(spec2, 0) === null), names2 = [...new Set(header2.map(nameOfSpec))].sort(), entry = {
+    let version2 = current.fields.get("version") ?? null, ranges = resolved !== void 0 && header.every((spec2) => classicDependency(spec2, 0) === null), names2 = [...new Set(header.map(nameOfSpec))].sort(), entry = {
       key: current.key,
-      ...entryNames(header2, null),
+      ...entryNames(header, null),
       version: version2,
       integrity: current.fields.get("integrity") ?? null,
       source,
-      ranges: header2,
+      ranges: header,
       ...ranges ? { locator: `${names2.join()} ${version2} ${resolved}` } : {},
       ...resolved === void 0 ? {} : { hashed: classicHashed(resolved, source) },
       line: current.line
     };
     return entries.push(entry), named.set(entry, current.deps), !0;
-  }, lines = text2.split(`
+  }, lines = text.split(`
 `);
   for (let i = 0; i < lines.length; i++) {
     let raw = lines[i], end = raw.endsWith("\r") ? raw.length - 1 : raw.length;
@@ -23519,10 +22923,10 @@ function parseClassic(text2) {
     let indent = skipSpaces(line, 0), content = line.slice(indent);
     if (indent === 0) {
       if (!finish3()) return null;
-      let header2 = content.endsWith(":") ? classicHeader(content.slice(0, -1)) : null;
-      if (header2 === null || header2.includes(METADATA)) return null;
-      for (let spec2 of header2) specs.add(spec2);
-      current = { key: content.slice(0, -1), specs: header2, line: i + 1, fields: /* @__PURE__ */ new Map(), deps: [] }, open3 = "fields";
+      let header = content.endsWith(":") ? classicHeader(content.slice(0, -1)) : null;
+      if (header === null || header.includes(METADATA)) return null;
+      for (let spec2 of header) specs.add(spec2);
+      current = { key: content.slice(0, -1), specs: header, line: i + 1, fields: /* @__PURE__ */ new Map(), deps: [] }, open3 = "fields";
       continue;
     }
     if (indent === 4 && open3 === "block") {
@@ -23541,10 +22945,10 @@ function parseClassic(text2) {
   return !finish3() || (addUnlisted(
     named,
     () => ({ name, spec: spec2 }) => specs.has(`${name}@${spec2}`)
-  ), entries.length === 0 && text2.trim() !== "" && !text2.includes("yarn lockfile")) ? null : { ecosystem: "npm", format: "yarn", entries, importers: null, specs, names: null };
+  ), entries.length === 0 && text.trim() !== "" && !text.includes("yarn lockfile")) ? null : { ecosystem: "npm", format: "yarn", entries, importers: null, specs, names: null };
 }
-function parseYarnLock(text2) {
-  let body = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2, at = `
+function parseYarnLock(text) {
+  let body = text.charCodeAt(0) === 65279 ? text.slice(1) : text, at = `
 ${body}`.indexOf(`
 ${METADATA}:`);
   return at === -1 ? parseClassic(body) : parseBerry(body, body.slice(0, at));
@@ -23617,18 +23021,18 @@ function workspaceLinks(lockPath, lock) {
   }
   return { members, links, copies };
 }
-function manifestIdentity(format, text2) {
+function manifestIdentity(format, text) {
   if (format === "package-json") {
-    let parsed = parseSettingsJson(text2, { jsonc: !1 }), root = parsed.ok ? membersOf(parsed.value) : null, name2 = root?.get("name")?.value, version2 = root?.get("version")?.value;
+    let parsed = parseSettingsJson(text, { jsonc: !1 }), root = parsed.ok ? membersOf(parsed.value) : null, name2 = root?.get("name")?.value, version2 = root?.get("version")?.value;
     return name2?.type !== "string" ? null : { name: name2.value, version: version2?.type === "string" ? version2.value : null };
   }
-  let document2 = parseTomlDocument(text2);
+  let document2 = parseTomlDocument(text);
   if (document2 === null) return null;
   let name = valueAt(document2.root, ["project", "name"]) ?? valueAt(document2.root, ["tool", "poetry", "name"]);
   return name?.type === "string" ? { name: normalizePypiName(name.value), version: null } : null;
 }
-function plainVersion(text2) {
-  let parts = text2.split(".");
+function plainVersion(text) {
+  let parts = text.split(".");
   if (parts.length !== 3) return null;
   let numbers = parts.map((part) => {
     if (part === "" || part.length > 15 || part.length > 1 && part.startsWith("0")) return -1;
@@ -23645,9 +23049,9 @@ function isVersionPart(part) {
   }
   return part !== "";
 }
-function isVersion(text2) {
-  if (text2.length > MAX_VERSION2) return !1;
-  let plus = text2.indexOf("+"), main = plus === -1 ? text2 : text2.slice(0, plus), dash = main.indexOf("-"), core = dash === -1 ? main : main.slice(0, dash), tails = [...plus === -1 ? [] : [text2.slice(plus + 1)], ...dash === -1 ? [] : [main.slice(dash + 1)]];
+function isVersion(text) {
+  if (text.length > MAX_VERSION2) return !1;
+  let plus = text.indexOf("+"), main = plus === -1 ? text : text.slice(0, plus), dash = main.indexOf("-"), core = dash === -1 ? main : main.slice(0, dash), tails = [...plus === -1 ? [] : [text.slice(plus + 1)], ...dash === -1 ? [] : [main.slice(dash + 1)]];
   return plainVersion(core) !== null && tails.every((tail) => tail.split(".").every(isVersionPart));
 }
 function inPlainRange(version2, spec2) {
@@ -23684,9 +23088,9 @@ function manifestChanges(base, head) {
   return { added, changed: [...was.keys()], removed, was };
 }
 var sourceText = (entry) => {
-  let source = entry.source, text2 = "text" in source ? `${source.kind}:${source.text}` : source.kind, artifacts = (entry.artifacts ?? []).map((artifact) => `
+  let source = entry.source, text = "text" in source ? `${source.kind}:${source.text}` : source.kind, artifacts = (entry.artifacts ?? []).map((artifact) => `
 ${artifact.kind}:${artifact.url}`).join("");
-  return `${text2}${artifacts}`;
+  return `${text}${artifacts}`;
 };
 function algorithms(integrity) {
   return integrity.trim().split(/\s+/).map((part) => {
@@ -23774,17 +23178,17 @@ function lockChanges(base, head) {
   return out;
 }
 function newUnlisted(base, head) {
-  let id2 = (dep) => `${dep.name}@${dep.spec}`, had = /* @__PURE__ */ new Map();
+  let id = (dep) => `${dep.name}@${dep.spec}`, had = /* @__PURE__ */ new Map();
   for (let entry of base.lock?.entries ?? []) {
     if (entry.unlisted === void 0) continue;
     let isReplaced = base.isReplaced(entry), known2 = had.get(entry.name) ?? /* @__PURE__ */ new Set();
-    for (let dep of entry.unlisted) isReplaced(dep) || known2.add(id2(dep));
+    for (let dep of entry.unlisted) isReplaced(dep) || known2.add(id(dep));
     had.set(entry.name, known2);
   }
   return head.lock.entries.flatMap((entry) => {
     if (entry.unlisted === void 0) return [];
     let isReplaced = head.isReplaced(entry), known2 = had.get(entry.name);
-    return entry.unlisted.filter((dep) => !isReplaced(dep) && known2?.has(id2(dep)) !== !0);
+    return entry.unlisted.filter((dep) => !isReplaced(dep) && known2?.has(id(dep)) !== !0);
   });
 }
 function relativeDir(lockPath, manifestPath) {
@@ -23870,19 +23274,19 @@ function changedLinkedLockfiles(diff, head) {
 
 // ../core/src/dependencies/pythonManifest.ts
 var VCS = ["git", "hg", "svn", "bzr"], isNameChar = (c) => c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9" || c === "." || c === "_" || c === "-";
-function locationKind(text2) {
+function locationKind(text) {
   let start = 0;
-  for (; start < text2.length && text2.charCodeAt(start) <= 32; ) start++;
+  for (; start < text.length && text.charCodeAt(start) <= 32; ) start++;
   let scheme = "", at = start;
-  for (; at < text2.length && scheme.length < 32; at++) {
-    let c = text2[at];
+  for (; at < text.length && scheme.length < 32; at++) {
+    let c = text[at];
     if (!(c === "	" || c === "\r" || c === `
 `)) {
       if (!isNameChar(c) && c !== "+") break;
       scheme += c.toLowerCase();
     }
   }
-  return text2[at] !== ":" ? null : VCS.some((vcs) => scheme.startsWith(`${vcs}+`)) ? "git" : scheme === "file" ? "file" : ["http", "https", "ftp"].includes(scheme) || text2.startsWith("://", at) ? "url" : null;
+  return text[at] !== ":" ? null : VCS.some((vcs) => scheme.startsWith(`${vcs}+`)) ? "git" : scheme === "file" ? "file" : ["http", "https", "ftp"].includes(scheme) || text.startsWith("://", at) ? "url" : null;
 }
 function urlKind(url) {
   let kind = locationKind(url) ?? "file";
@@ -23899,42 +23303,42 @@ function isArchive(path) {
   let extras = path.endsWith("]") ? path.lastIndexOf("[") : -1, file = extras > 0 ? strip(path.slice(0, extras)) : path, fragment = file.indexOf("#");
   return endsInArchive(file) || fragment !== -1 && endsInArchive(file.slice(0, fragment));
 }
-function uvLocation(text2) {
+function uvLocation(text) {
   let depth = 0;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charCodeAt(i);
     if (c === 91 ? depth++ : c === 93 && (depth = Math.max(0, depth - 1)), !(depth > 0)) {
       if (isUvSpace(c)) {
         let next = i + 1;
-        for (; next < text2.length && isUvSpace(text2.charCodeAt(next)); ) next++;
-        if (next === text2.length || text2[next] === ";" || text2[next] === "#") return text2.slice(0, i);
+        for (; next < text.length && isUvSpace(text.charCodeAt(next)); ) next++;
+        if (next === text.length || text[next] === ";" || text[next] === "#") return text.slice(0, i);
         i = next - 1;
-      } else if ((text2[i + 1] === ";" || text2[i + 1] === "#") && isUvSpace(text2.charCodeAt(i + 2)))
-        return text2.slice(0, i + 1);
+      } else if ((text[i + 1] === ";" || text[i + 1] === "#") && isUvSpace(text.charCodeAt(i + 2)))
+        return text.slice(0, i + 1);
     }
   }
-  return text2;
+  return text;
 }
-function localPath(text2) {
-  let semicolon = text2.indexOf(";"), path = strip(semicolon === -1 ? text2 : text2.slice(0, semicolon));
-  if (isArchive(path) || isArchive(uvLocation(text2))) return "archive";
+function localPath(text) {
+  let semicolon = text.indexOf(";"), path = strip(semicolon === -1 ? text : text.slice(0, semicolon));
+  if (isArchive(path) || isArchive(uvLocation(text))) return "archive";
   let at = 0;
   for (; at < path.length && isNameChar(path[at]); ) at++;
   return /^[./~\\]/.test(path) || path[at] === "/" || path[at] === "\\" ? "directory" : null;
 }
-function leadingName(text2) {
+function leadingName(text) {
   let at = 0;
-  for (; at < text2.length && isNameChar(text2[at]); ) at++;
-  let rest = strip(text2.slice(at));
+  for (; at < text.length && isNameChar(text[at]); ) at++;
+  let rest = strip(text.slice(at));
   if (rest.startsWith("[")) {
     let close = rest.indexOf("]");
     rest = close === -1 ? "" : strip(rest.slice(close + 1));
   }
-  return { name: text2.slice(0, at), rest };
+  return { name: text.slice(0, at), rest };
 }
 var PLAIN_REQUIREMENT = /^([\w-][\w.-]*)[ \t]*((?:===?|[<>!~]=|[<>])[\w.*+!<>=~, \t-]*(?<=[.=<>~!])\d+)$/, MAX_PLAIN = 256, VALID_NAME = /^[A-Za-z0-9](?:[\w.-]*\w)?$/;
-function parseRequirement(text2, line, section) {
-  let t = strip(text2);
+function parseRequirement(text, line, section) {
+  let t = strip(text);
   if (t === "") return null;
   let plain2 = t.length <= MAX_PLAIN ? PLAIN_REQUIREMENT.exec(t) : null;
   if (plain2 !== null)
@@ -23971,36 +23375,36 @@ function parseRequirement(text2, line, section) {
   let spec2 = body.startsWith("(") && body.endsWith(")") ? strip(body.slice(1, -1)) : body;
   return { name, named: !0, spec: spec2, section, line, kind: "registry" };
 }
-var VARIABLE = /\$\{[A-Z0-9_]+\}/, variableLine = (text2, line, section = "requirements") => ({
-  name: text2,
+var VARIABLE = /\$\{[A-Z0-9_]+\}/, variableLine = (text, line, section = "requirements") => ({
+  name: text,
   named: !1,
-  spec: text2,
+  spec: text,
   section,
   line,
   kind: "registry",
-  variable: text2
+  variable: text
 });
-function fileRequirement(text2, line, read2) {
-  let dep = read2(text2, line);
-  if (!VARIABLE.test(text2)) return dep;
-  let t = strip(text2);
+function fileRequirement(text, line, read2) {
+  let dep = read2(text, line);
+  if (!VARIABLE.test(text)) return dep;
+  let t = strip(text);
   return dep !== null && (dep.kind !== "registry" || t[dep.name.length] !== "$") ? { ...dep, variable: t } : variableLine(t, line);
 }
-function parseEditable(text2, line) {
-  let dep = parseRequirement(text2, line, "requirements"), t = strip(text2).toLowerCase();
+function parseEditable(text, line) {
+  let dep = parseRequirement(text, line, "requirements"), t = strip(text).toLowerCase();
   return dep !== null && VCS.some((vcs) => t.startsWith(`${vcs}:`)) ? {
     name: dep.name,
     named: dep.kind === "url" && dep.named,
-    spec: strip(text2),
+    spec: strip(text),
     section: dep.section,
     line,
     kind: "git"
   } : dep?.kind === "registry" ? null : dep;
 }
-function projectRequirement(text2, line, section) {
-  let dep = parseRequirement(text2, line, section);
-  if (!text2.includes("{")) return dep;
-  let t = strip(text2);
+function projectRequirement(text, line, section) {
+  let dep = parseRequirement(text, line, section);
+  if (!text.includes("{")) return dep;
+  let t = strip(text);
   return dep === null ? variableLine(t, line, section) : dep.kind !== "registry" && dep.allowedUrl !== !0 ? dep : dep.kind !== "registry" || !/[{$]/.test(t[dep.name.length] ?? "") ? { ...dep, variable: t } : variableLine(t, line, section);
 }
 var PIP_20 = 1, PIP_23 = 2, PIP_25 = 4, PIP_26 = 8, PIP_VERSIONS = [PIP_20, PIP_23, PIP_25, PIP_26], EVERY_PIP = PIP_20 | PIP_23 | PIP_25 | PIP_26, pipOption = (names2, value, role = "other", pip = EVERY_PIP) => ({
@@ -24046,35 +23450,35 @@ function longOption(name) {
   return found2.size === 1 ? [...found2][0] : null;
 }
 var shortOption = (letter) => PIP_OPTIONS.find((option) => option.short.includes(`-${letter}`)) ?? null;
-function shellWords(text2) {
+function shellWords(text) {
   let words2 = [], word = [], inWord = !1;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2[i];
+  for (let i = 0; i < text.length; i++) {
+    let c = text[i];
     if (c === " " || c === "	" || c === "\r" || c === `
 `) {
       inWord && words2.push(word.join("")), word = [], inWord = !1;
       continue;
     }
     if (inWord = !0, c === "\\") {
-      if (i + 1 >= text2.length) return null;
-      word.push(text2[++i]);
+      if (i + 1 >= text.length) return null;
+      word.push(text[++i]);
     } else if (c === "'") {
-      let close = text2.indexOf("'", i + 1);
+      let close = text.indexOf("'", i + 1);
       if (close === -1) return null;
-      word.push(text2.slice(i + 1, close)), i = close;
+      word.push(text.slice(i + 1, close)), i = close;
     } else if (c === '"') {
       let j = i + 1;
-      for (; j < text2.length && text2[j] !== '"'; j++)
-        text2[j] === "\\" && (text2[j + 1] === '"' || text2[j + 1] === "\\") && j++, word.push(text2[j]);
-      if (j >= text2.length) return null;
+      for (; j < text.length && text[j] !== '"'; j++)
+        text[j] === "\\" && (text[j + 1] === '"' || text[j + 1] === "\\") && j++, word.push(text[j]);
+      if (j >= text.length) return null;
       i = j;
     } else
       word.push(c);
   }
   return inWord && words2.push(word.join("")), words2;
 }
-function optionLine(text2) {
-  let words2 = shellWords(text2);
+function optionLine(text) {
+  let words2 = shellWords(text);
   if (words2 === null) return null;
   let read2 = { indexes: [], includes: [], editables: [], variable: !1 }, take = (option, value) => {
     option.role === "index" ? read2.indexes.push(value) : option.role === "requirements" || option.role === "constraints" ? read2.includes.push({ file: value, of: option.role }) : option.role === "editable" && value !== "" ? read2.editables.push(value) : VARIABLE.test(value) && (read2.variable = !0);
@@ -24107,29 +23511,29 @@ function optionLine(text2) {
   }
   return read2;
 }
-function withoutBackslashes(text2) {
-  let start = 0, end = text2.length;
-  for (; start < end && text2[start] === "\\"; ) start++;
-  for (; end > start && text2[end - 1] === "\\"; ) end--;
-  return text2.slice(start, end);
+function withoutBackslashes(text) {
+  let start = 0, end = text.length;
+  for (; start < end && text[start] === "\\"; ) start++;
+  for (; end > start && text[end - 1] === "\\"; ) end--;
+  return text.slice(start, end);
 }
 var isPythonLineEnd = (c) => c === 11 || c === 12 || c >= 28 && c <= 30 || c === 133 || c === 8232 || c === 8233;
-function physicalLines(text2) {
+function physicalLines(text) {
   let lines = [], start = 0, line = 1;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charCodeAt(i);
-    c !== 10 && c !== 13 && !isPythonLineEnd(c) || (lines.push({ text: text2.slice(start, i), line }), c === 13 && text2.charCodeAt(i + 1) === 10 && i++, text2.charCodeAt(i) === 10 && line++, start = i + 1);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charCodeAt(i);
+    c !== 10 && c !== 13 && !isPythonLineEnd(c) || (lines.push({ text: text.slice(start, i), line }), c === 13 && text.charCodeAt(i + 1) === 10 && i++, text.charCodeAt(i) === 10 && line++, start = i + 1);
   }
-  return start < text2.length && lines.push({ text: text2.slice(start), line }), lines;
+  return start < text.length && lines.push({ text: text.slice(start), line }), lines;
 }
-function withoutComment(text2) {
-  for (let at = text2.indexOf("#"); at !== -1; at = text2.indexOf("#", at + 1))
-    if (at === 0 || isSpace2(text2.charCodeAt(at - 1))) return text2.slice(0, at);
-  return text2;
+function withoutComment(text) {
+  for (let at = text.indexOf("#"); at !== -1; at = text.indexOf("#", at + 1))
+    if (at === 0 || isSpace2(text.charCodeAt(at - 1))) return text.slice(0, at);
+  return text;
 }
-function pipLines(text2) {
+function pipLines(text) {
   let lines = [], parts = [], start = 1, finish3 = () => lines.push({ text: strip(withoutComment(parts.join(""))), line: start });
-  for (let { text: raw, line } of physicalLines(text2)) {
+  for (let { text: raw, line } of physicalLines(text)) {
     let comment = strip(raw).startsWith("#");
     if (parts.length === 0 && (start = line), raw.endsWith("\\") && !comment) {
       parts.push(withoutBackslashes(raw));
@@ -24152,24 +23556,24 @@ function readInclude(file, include, line, into) {
   let allowed = isAllowedRegistryUrl(file, REGISTRY_HOSTS.pypi);
   into.indexes.push({ url: file, line, allowed, include, ...variable ? { variable: !0 } : {} });
 }
-function readRequirement(text2, line, into, editable = !1) {
+function readRequirement(text, line, into, editable = !1) {
   let dep = fileRequirement(
-    text2,
+    text,
     line,
     editable ? parseEditable : (t, at) => parseRequirement(t, at, "requirements")
   );
   dep !== null && into.deps.push(dep);
 }
-function isRefused(text2) {
-  let t = strip(text2), plain2 = t.length <= MAX_PLAIN ? PLAIN_REQUIREMENT.exec(t) : null;
+function isRefused(text) {
+  let t = strip(text), plain2 = t.length <= MAX_PLAIN ? PLAIN_REQUIREMENT.exec(t) : null;
   if (plain2 !== null) return !VALID_NAME.test(plain2[1]);
   if (locationKind(t) !== null || VARIABLE.test(t) || localPath(t) !== null) return !1;
   let { name, rest } = leadingName(t);
   return VALID_NAME.test(name) ? !/^(?:$|[;(@]|===?|[<>!~]=|[<>])/.test(rest) : !0;
 }
-function readAsPip(text2, onlyIncludes = !1) {
+function readAsPip(text, onlyIncludes = !1) {
   let into = { deps: [], indexes: [], includes: [] };
-  for (let { text: t, line } of pipLines(text2)) {
+  for (let { text: t, line } of pipLines(text)) {
     if (t === "") continue;
     if (t.startsWith("-")) {
       let read2 = optionLine(t);
@@ -24188,30 +23592,30 @@ function readAsPip(text2, onlyIncludes = !1) {
   return into;
 }
 var isLineEnd = (c) => c === 10 || c === 13, isBlank8 = (c) => c === 32 || c === 9;
-function uvUnquoted(text2) {
-  if (!/['"\\]/.test(text2)) return text2;
+function uvUnquoted(text) {
+  if (!/['"\\]/.test(text)) return text;
   let out = [], quote = null;
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2[i];
+  for (let i = 0; i < text.length; i++) {
+    let c = text[i];
     if (c === quote) quote = null;
     else if (quote === null && (c === "'" || c === '"')) quote = c;
     else if (c === "\\" && quote !== "'") {
-      let next = text2[++i];
-      if (next === void 0) return quote === null ? out.join("") : text2;
+      let next = text[++i];
+      if (next === void 0) return quote === null ? out.join("") : text;
       quote !== null && !/["\\`$]/.test(next) && out.push(c), out.push(next);
     } else out.push(c);
   }
-  return quote === null ? out.join("") : text2;
+  return quote === null ? out.join("") : text;
 }
-function withoutConfig(text2) {
-  let at = text2.indexOf(" -C ");
-  if (at === -1 || /[/\\%&#?@]/.test(text2.slice(at))) return text2;
-  let isUrl = locationKind(text2) !== null || leadingName(strip(text2)).rest.startsWith("@"), isPath = !isUrl && /^(?:\.|[^ \t]*[/\\])/.test(text2);
-  return (isUrl || isPath) && VARIABLE.test(text2.slice(at)) || isPath && isArchive(uvLocation(text2)) ? text2 : text2.slice(0, at);
+function withoutConfig(text) {
+  let at = text.indexOf(" -C ");
+  if (at === -1 || /[/\\%&#?@]/.test(text.slice(at))) return text;
+  let isUrl = locationKind(text) !== null || leadingName(strip(text)).rest.startsWith("@"), isPath = !isUrl && /^(?:\.|[^ \t]*[/\\])/.test(text);
+  return (isUrl || isPath) && VARIABLE.test(text.slice(at)) || isPath && isArchive(uvLocation(text)) ? text : text.slice(0, at);
 }
-function readAsUv(text2, onlyIncludes = !1) {
-  let into = { deps: [], indexes: [], includes: [] }, at = 0, line = 1, counted2 = 0, eat = (word) => text2.startsWith(word, at) ? (at += word.length, !0) : !1, eatWhile = (accept) => {
-    for (; at < text2.length && accept(text2.charCodeAt(at)); ) at++;
+function readAsUv(text, onlyIncludes = !1) {
+  let into = { deps: [], indexes: [], includes: [] }, at = 0, line = 1, counted2 = 0, eat = (word) => text.startsWith(word, at) ? (at += word.length, !0) : !1, eatWhile = (accept) => {
+    for (; at < text.length && accept(text.charCodeAt(at)); ) at++;
   }, eatBlanks = () => {
     let start = at;
     for (eatWhile(isBlank8); eat(`\\
@@ -24225,23 +23629,23 @@ function readAsUv(text2, onlyIncludes = !1) {
   }, value = (accept) => {
     if (!eatSeparator()) return null;
     let start = at;
-    return eatWhile(accept), strip(text2.slice(start, at)) || null;
+    return eatWhile(accept), strip(text.slice(start, at)) || null;
   }, inLine = (c) => !isLineEnd(c), inValue = (c) => !isLineEnd(c) && c !== 35, lineValue = () => {
     let given = value(inValue);
     return given === null ? null : strip(uvUnquoted(given));
   }, requirement = (first, editable) => {
     let start = at, end, hashes = !1;
-    for (; eatWhile((c) => !isLineEnd(c) && !isBlank8(c) && c !== 92), end = at, !(at >= text2.length || isLineEnd(text2.charCodeAt(at))); )
+    for (; eatWhile((c) => !isLineEnd(c) && !isBlank8(c) && c !== 92), end = at, !(at >= text.length || isLineEnd(text.charCodeAt(at))); )
       if (!eatBlanks()) at++;
-      else if (text2.startsWith("--", at)) {
+      else if (text.startsWith("--", at)) {
         hashes = !0;
         break;
-      } else if (text2[at] === "#") {
+      } else if (text[at] === "#") {
         eatWhile(inLine);
         break;
       }
     if (!onlyIncludes) {
-      let written = text2.slice(start, end).replace(/\\(?:\r\n|\r|\n)/g, ""), cut2 = withoutConfig(written);
+      let written = text.slice(start, end).replace(/\\(?:\r\n|\r|\n)/g, ""), cut2 = withoutConfig(written);
       readRequirement(editable ? uvLocation(cut2) : cut2, first, into, editable);
     }
     if (!hashes) return !0;
@@ -24252,7 +23656,7 @@ function readAsUv(text2, onlyIncludes = !1) {
     } while (eat("--hash"));
     return !0;
   }, eatOption = (name) => {
-    let after = text2.charCodeAt(at + name.length);
+    let after = text.charCodeAt(at + name.length);
     return (Number.isNaN(after) || isUvSpace(after) || after === 61 || after === 35) && eat(name);
   }, statement = (first) => {
     let constraints = eat("-c") || eat("--constraint");
@@ -24266,17 +23670,17 @@ function readAsUv(text2, onlyIncludes = !1) {
       let url = lineValue();
       return url === null || url === "" && !links ? !1 : (readIndex(url, first, into), !0);
     }
-    return eatOption("--no-index") || eat("--require-hashes") ? !0 : eat("--no-binary") || eat("--only-binary") ? lineValue() !== null : /[A-Za-z0-9./$]/.test(text2[at]) ? requirement(first, !1) : ["--prefer-binary", "--pre", "--trusted-host", "--use-feature"].some(eatOption) ? (eatWhile(inValue), !0) : !1;
+    return eatOption("--no-index") || eat("--require-hashes") ? !0 : eat("--no-binary") || eat("--only-binary") ? lineValue() !== null : /[A-Za-z0-9./$]/.test(text[at]) ? requirement(first, !1) : ["--prefer-binary", "--pre", "--trusted-host", "--use-feature"].some(eatOption) ? (eatWhile(inValue), !0) : !1;
   };
   for (; ; ) {
-    for (eatBlanks(); at < text2.length && (isLineEnd(text2.charCodeAt(at)) || text2[at] === "#"); )
-      text2[at] === "#" ? eatWhile(inLine) : at++, eatBlanks();
-    if (at >= text2.length) return into;
-    for (; counted2 < at; counted2++) text2.charCodeAt(counted2) === 10 && line++;
+    for (eatBlanks(); at < text.length && (isLineEnd(text.charCodeAt(at)) || text[at] === "#"); )
+      text[at] === "#" ? eatWhile(inLine) : at++, eatBlanks();
+    if (at >= text.length) return into;
+    for (; counted2 < at; counted2++) text.charCodeAt(counted2) === 10 && line++;
     if (!statement(line))
       do
         eatWhile(inLine);
-      while (text2[at - 1] === "\\" && (eat(`\r
+      while (text[at - 1] === "\\" && (eat(`\r
 `) || eat("\r") || eat(`
 `)));
   }
@@ -24284,29 +23688,29 @@ function readAsUv(text2, onlyIncludes = !1) {
 var WORD_CODECS = /^(?:arabic|charmap|chinese|cpgr|cpis|cyrillic(?:asian)?|greek|hebrew|korean|thai|latin|(?:us|cs)?ascii|us|csisolatin(?:arabic|cyrillic|greek|hebrew)|ebcdiccp(?:be|ca|ch|he|nl|us|wt)|euc(?:cn|jp|kr)|gbk|hkscs|hz(?:gb)?|idna|isoceltic|johab|mac(?:arabic|cent(?:ral)?euro(?:pe)?|croatian|cyrillic|farsi|greek|iceland|intosh|roman(?:ian)?|turkish)|xmac(?:japanese|korean|(?:simp|trad)chinese)|mskanji|palmos|punycode|(?:raw)?unicodeescape|ruscii|(?:cs)?shiftjis|sjis|uhc|ujis|undefined|unicode(?:big|little)unmarked|mbcs|ansi|dbcs|oem)$/, ASCII_CODECS = /^(?:(?:us)?ascii|latin[19]?|l[19]|(?:iso)?8859\d{0,2}|(?:cp|windows)?125[0-8]|gb(?:k|2312|18030)|cp936|big5|euc(?:cn|jp|kr)|koi8[ru])$/, ASCII_CHANGING_CODECS = new Set(
   "037 1026 1140 273 424 500 864 cp037 cp1026 cp1140 cp273 cp424 cp500 cp864 cp875 csibm037 csibm1026 csibm273 csibm424 csibm500 csibm864 csiso2022jp csiso2022kr ebcdiccpbe ebcdiccpca ebcdiccpch ebcdiccphe ebcdiccpnl ebcdiccpus ebcdiccpwt hz hzgb hzgb2312 ibm037 ibm039 ibm1026 ibm1140 ibm273 ibm424 ibm500 ibm864 idna iso2022jp iso2022jp1 iso2022jp2 iso2022jp2004 iso2022jp3 iso2022jpext iso2022kr punycode rawunicodeescape shiftjis2004 shiftjisx0213 sjis2004 sjisx0213 u16 u32 u7 undefined unicode11utf7 unicodebigunmarked unicodeescape unicodelittleunmarked utf16 utf16be utf16le utf32 utf32be utf32le utf7".split(" ")
 ), codecOf = (line) => (line.startsWith("#") ? /coding[:=][ \t\r\f\v]*([-\w.]+)/.exec(line)?.[1] : void 0)?.toLowerCase().replace(/[-_.]/g, "");
-function canHideIncludes(text2) {
-  if (text2.charCodeAt(0) === 65279) return !1;
-  let codec = text2.split(`
+function canHideIncludes(text) {
+  if (text.charCodeAt(0) === 65279) return !1;
+  let codec = text.split(`
 `, 2).map(codecOf).find((name) => name !== void 0);
   return codec !== void 0 && ASCII_CHANGING_CODECS.has(codec);
 }
-function declaresOtherEncoding2(text2) {
-  if (text2.charCodeAt(0) === 65279) return !1;
-  for (let line of text2.split(`
+function declaresOtherEncoding2(text) {
+  if (text.charCodeAt(0) === 65279) return !1;
+  for (let line of text.split(`
 `, 2)) {
     let codec = codecOf(line);
     if (codec !== void 0) {
       if (/^(?:utf8|utf8sig|u8|utf|cp65001)$/.test(codec) || !/\d/.test(codec) && !WORD_CODECS.test(codec)) return !1;
       if (!ASCII_CODECS.test(codec)) return !0;
-      for (let i = 0; i < text2.length; i++) if (text2.charCodeAt(i) > 127) return !0;
+      for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 127) return !0;
       return !1;
     }
   }
   return !1;
 }
-function parseRequirements(text2, atBase = !1) {
-  if (!atBase && declaresOtherEncoding2(text2)) return null;
-  let body = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2, pip = readAsPip(body);
+function parseRequirements(text, atBase = !1) {
+  if (!atBase && declaresOtherEncoding2(text)) return null;
+  let body = text.charCodeAt(0) === 65279 ? text.slice(1) : text, pip = readAsPip(body);
   if (pip === null) return null;
   let uv = readAsUv(body), identity = (dep) => dep.kind === "registry" && dep.variable === void 0 ? dep.name : `${dep.name}\0${dep.kind}\0${dep.spec}\0${dep.url ?? ""}\0${dep.variable ?? ""}`, known2 = new Set(pip.deps.map(identity)), knownIndexes = new Set(pip.indexes.map(indexIdentity)), knownIncludes = new Set(pip.includes.map(includeIdentity)), deps = uv.deps.filter((dep) => !known2.has(identity(dep)));
   return {
@@ -24318,13 +23722,13 @@ function parseRequirements(text2, atBase = !1) {
   };
 }
 var indexIdentity = (option) => `${option.include ?? "index"}:${option.url}`;
-function includesOf(text2) {
-  let body = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+function includesOf(text) {
+  let body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   return new RegExp("(?:^|[\\s\\\\]|\\p{Cc})-", "u").test(body) ? [...readAsPip(body, !0)?.includes ?? [], ...readAsUv(body, !0).includes] : [];
 }
-function setuptoolsIncludes(text2) {
-  if (!(text2.includes("setuptools") && text2.includes("dynamic")) && !/\\[uU]/.test(text2)) return [];
-  let doc = parseTomlDocument(text2);
+function setuptoolsIncludes(text) {
+  if (!(text.includes("setuptools") && text.includes("dynamic")) && !/\\[uU]/.test(text)) return [];
+  let doc = parseTomlDocument(text);
   if (doc === null) return null;
   let dynamic = tableAt(doc.root, ["tool", "setuptools", "dynamic"]), groups = [...tableAt(doc.root, ["tool", "setuptools", "dynamic", "optional-dependencies"])?.entries ?? []];
   return [dynamic?.entries.get("dependencies"), ...groups.map(([, group]) => group)].flatMap((source) => {
@@ -24337,8 +23741,8 @@ function setuptoolsIncludes(text2) {
 var includeIdentity = (include) => `${include.include}:${include.file}`;
 function requirementStrings(value) {
   return value === void 0 || value.type !== "array" ? [] : value.items.flatMap((item) => {
-    let text2 = item.type === "table" ? item.entries.get("requirement") : item;
-    return text2?.type === "string" ? [{ text: text2.value, line: text2.line }] : [];
+    let text = item.type === "table" ? item.entries.get("requirement") : item;
+    return text?.type === "string" ? [{ text: text.value, line: text.line }] : [];
   });
 }
 function tableDependencies(name, value, section) {
@@ -24356,15 +23760,15 @@ function tableDependency(name, value, section) {
   if (value.type === "string")
     return { name, named: !0, spec: value.value, section, line: value.line, kind: "registry" };
   if (value.type !== "table") return null;
-  let text2 = (key) => {
+  let text = (key) => {
     let entry = value.entries.get(key);
     return entry !== void 0 && entry.type === "string" ? entry.value : null;
   }, at = SOURCE_KEYS.flatMap((key) => {
     let entry = value.entries.get(key);
     return entry === void 0 ? [] : [` ${key}=${entry.type === "string" ? entry.value : entry.type}`];
-  }).join(""), git = text2("git");
+  }).join(""), git = text("git");
   if (git !== null) return { name, named: !0, spec: `git:${git}${at}`, section, line: value.line, kind: "git" };
-  let url = text2("url");
+  let url = text("url");
   if (url !== null) {
     let kind = urlKind(url);
     return {
@@ -24377,8 +23781,8 @@ function tableDependency(name, value, section) {
       ...kind.kind === "url" ? { allowedUrl: kind.allowedUrl === !0, url } : {}
     };
   }
-  let path = text2("path") ?? text2("file");
-  return path !== null ? isArchive(path) ? { name, named: !0, spec: `path:${path}${at}`, section, line: value.line, kind: "file" } : null : { name, named: !0, spec: text2("version") ?? "", section, line: value.line, kind: "registry" };
+  let path = text("path") ?? text("file");
+  return path !== null ? isArchive(path) ? { name, named: !0, spec: `path:${path}${at}`, section, line: value.line, kind: "file" } : null : { name, named: !0, spec: text("version") ?? "", section, line: value.line, kind: "registry" };
 }
 function tableAt(root, path) {
   let value = valueAt(root, path);
@@ -24397,8 +23801,8 @@ var UV_OVERRIDES = "tool.uv.override-dependencies", UV_CONSTRAINTS = "tool.uv.co
 function isPythonLimitSection(section) {
   return section === UV_OVERRIDES || section === UV_CONSTRAINTS || section === UV_BUILD_CONSTRAINTS || section === POETRY_BUILD_CONSTRAINTS;
 }
-function parsePyproject(text2) {
-  let doc = parseTomlDocument(text2);
+function parsePyproject(text) {
+  let doc = parseTomlDocument(text);
   if (doc === null) return null;
   let { root } = doc, deps = [], requirements = (value, section) => {
     for (let item of requirementStrings(value)) {
@@ -24510,11 +23914,11 @@ function specNames(ecosystem, dep, locks) {
   }
   return [{ name: dep.name, from: "own" }];
 }
-function planLookups(added, offRegistry, registries) {
+function planLookups(added, offRegistry) {
   let all = [...dependenciesByLookup(added, offRegistry).values()].map((found2) => {
     let { added: added2, name } = found2[0], isDeclared = found2.some((each) => each.added.shown !== !0);
     return { planned: { ecosystem: added2.ecosystem, name: name.name }, isDeclared };
-  }).filter(({ planned: planned2 }) => registries.includes(planned2.ecosystem)), inOrder = (a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name);
+  }), inOrder = (a, b) => byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name);
   return all.sort((a, b) => Number(b.isDeclared) - Number(a.isDeclared) || inOrder(a.planned, b.planned)), { planned: all.slice(0, MAX_LOOKUPS).map((each) => each.planned).sort(inOrder), overCap: Math.max(0, all.length - MAX_LOOKUPS) };
 }
 
@@ -24641,9 +24045,9 @@ function locations(signals) {
   let more = places - NAMED;
   return more > 0 ? `${named.join(", ")}, +${more} more` : named.join(", ");
 }
-function signalText(id2, signals, min) {
+function signalText(id, signals, min) {
   let n = signals.length, where = locations(signals);
-  switch (id2) {
+  switch (id) {
     case "D01":
       return `${n} added ${plural(n, "package does", "packages do")} not exist in the registry, which is how slopsquatting starts: ${where}.`;
     case "D02":
@@ -24658,14 +24062,14 @@ function signalText(id2, signals, min) {
 }
 function dependencySignalMessages(signals, thresholds) {
   let messages = [];
-  for (let id2 of ["D01", "D02", "D03", "D04", "D05"]) {
-    let ofId = signals.filter((signal2) => signal2.id === id2);
+  for (let id of ["D01", "D02", "D03", "D04", "D05"]) {
+    let ofId = signals.filter((signal2) => signal2.id === id);
     if (ofId.length === 0) continue;
-    let min = id2 === "D02" ? thresholds.minAgeDays : thresholds.minWeeklyDownloads;
+    let min = id === "D02" ? thresholds.minAgeDays : thresholds.minWeeklyDownloads;
     messages.push({
       level: ofId.some((signal2) => signal2.severity === "block") ? "error" : "warn",
-      code: `DEPENDENCY_${id2}`,
-      text: signalText(id2, ofId, min)
+      code: `DEPENDENCY_${id}`,
+      text: signalText(id, ofId, min)
     });
   }
   return messages;
@@ -24682,10 +24086,10 @@ function lookupUnavailableMessage(counts2) {
 }
 var mib = (bytes) => `${bytes / 1048576} MiB`;
 function capWords({ path, reason, included = !1 }) {
-  let settings2 = isYarnRc(path), limits = settings2 ? DEPENDENCY_BESIDE_LIMITS : included ? REQUIREMENT_FILE_LIMITS : DEPENDENCY_SOURCE_LIMITS, of = settings2 ? "settings files" : included ? "included requirements files" : "one side";
+  let settings = isYarnRc(path), limits = settings ? DEPENDENCY_BESIDE_LIMITS : included ? REQUIREMENT_FILE_LIMITS : DEPENDENCY_SOURCE_LIMITS, of = settings ? "settings files" : included ? "included requirements files" : "one side";
   switch (reason) {
     case "too-large":
-      return `: over the ${mib(limits.fileBytes)} cap for one ${settings2 ? "settings file" : "file"}`;
+      return `: over the ${mib(limits.fileBytes)} cap for one ${settings ? "settings file" : "file"}`;
     case "over-total-cap":
       return `: past the ${mib(limits.totalBytes)} cap for ${of}`;
     case "over-file-cap":
@@ -24747,8 +24151,8 @@ function poetrySource(entries) {
   }
   return type === "file" || type === "directory" ? { kind: "file", text: url } : url === "" ? { kind: "registry" } : type === "url" ? urlSource(url, entries) : sourceOfResolved(url);
 }
-function parsePythonLock(text2, format) {
-  let document2 = parseTomlDocument(text2);
+function parsePythonLock(text, format) {
+  let document2 = parseTomlDocument(text);
   if (document2 === null) return null;
   let packages = valueAt(document2.root, ["package"]);
   if (packages !== void 0 && packages.type !== "array") return null;
@@ -24786,12 +24190,12 @@ function isRequirementsFile(path) {
 }
 var isPyproject = (path) => classifyDependencyFile(path)?.format === "pyproject";
 function treeOf(paths) {
-  let count3 = 0, root = { id: count3++, name: "", up: null, path: "", entries: /* @__PURE__ */ new Map() };
+  let count2 = 0, root = { id: count2++, name: "", up: null, path: "", entries: /* @__PURE__ */ new Map() };
   for (let path of paths) {
     let names2 = path.split("/"), last = names2.length - 1, at = root;
     names2.forEach((name, i) => {
       let known2 = at.entries?.get(name), next = known2 ?? {
-        id: count3++,
+        id: count2++,
         name,
         up: at,
         path: i === last ? path : "",
@@ -24838,14 +24242,14 @@ function reach(tree, roots, read2, includesIn) {
     if (name.includes(UNKNOWN_BYTES)) return "unknown";
     let next = place.entries.get(name) ?? looselyNamed(place, name) ?? "absent";
     return typeof next == "string" ? next : opened(next, hops);
-  }, count3 = 0, above = { id: count3++, place: "outside", next: /* @__PURE__ */ new Map() };
+  }, count2 = 0, above = { id: count2++, place: "outside", next: /* @__PURE__ */ new Map() };
   above.up = above;
-  let top = { id: count3++, up: above, place: tree, next: /* @__PURE__ */ new Map() }, beside = (at, name) => {
+  let top = { id: count2++, up: above, place: tree, next: /* @__PURE__ */ new Map() }, beside = (at, name) => {
     if (steps++, name === "" || name === ".") return at;
     if (name === "..") return at.up;
     let known2 = at.next.get(name);
     if (known2 !== void 0) return known2;
-    let next = { id: count3++, up: at, place: step(at.place, name), next: /* @__PURE__ */ new Map() };
+    let next = { id: count2++, up: at, place: step(at.place, name), next: /* @__PURE__ */ new Map() };
     return at.next.set(name, next), next;
   }, texts = /* @__PURE__ */ new Map([[tree, top]]), textPathOf = (directory) => {
     let missing = [], at = directory;
@@ -24862,12 +24266,12 @@ function reach(tree, roots, read2, includesIn) {
     for (; names2.length > 0 && (names2.at(-1) === "" || names2.at(-1) === "."); ) names2.pop();
     let name = names2.pop();
     if (name === void 0 || name === "..") return [];
-    let text2 = from.text, place = from.place;
+    let text = from.text, place = from.place;
     for (let each of names2)
-      text2 !== null && (text2 = beside(text2, each)), place !== null && (place = step(place, each));
-    let byText = text2 === null ? null : step(text2.place, name), byPlace = place === null ? null : step(place, name), at = place === null || typeof place == "string" ? null : place;
-    return byText !== null && byText === byPlace && text2?.place === place ? [{ to: byText, text: text2, place: at }] : [
-      ...byText === null ? [] : [{ to: byText, text: text2, place: null }],
+      text !== null && (text = beside(text, each)), place !== null && (place = step(place, each));
+    let byText = text === null ? null : step(text.place, name), byPlace = place === null ? null : step(place, name), at = place === null || typeof place == "string" ? null : place;
+    return byText !== null && byText === byPlace && text?.place === place ? [{ to: byText, text, place: at }] : [
+      ...byText === null ? [] : [{ to: byText, text, place: null }],
       ...byPlace === null ? [] : [{ to: byPlace, text: null, place: at }]
     ];
   };
@@ -24897,8 +24301,8 @@ function reach(tree, roots, read2, includesIn) {
         return out.unread.set(path, "over-total-cap"), out;
       let leads = lead(from, include.file);
       include.file.includes("\\") && leads.every(({ to }) => to === "absent") && (leads = lead(from, include.file.replaceAll("\\", "/")));
-      for (let { to, text: text2, place } of leads)
-        to === "outside" && out.outside.set(outsideKey(path, include), { path, line: include.line }), to === "unknown" && out.unread.set(path, "unsafe-path"), !(typeof to == "string" || to.entries !== null) && (isRequirementsFile(to.path) || out.files.set(to.path, (out.files.get(to.path) ?? !0) && include.include === "constraints"), open3({ file: to, as: "requirements", text: text2, place, depth: from.depth + 1 }));
+      for (let { to, text, place } of leads)
+        to === "outside" && out.outside.set(outsideKey(path, include), { path, line: include.line }), to === "unknown" && out.unread.set(path, "unsafe-path"), !(typeof to == "string" || to.entries !== null) && (isRequirementsFile(to.path) || out.files.set(to.path, (out.files.get(to.path) ?? !0) && include.include === "constraints"), open3({ file: to, as: "requirements", text, place, depth: from.depth + 1 }));
     }
   }
   return out;
@@ -24916,11 +24320,11 @@ function requirementGraph(diff, repoFiles, sources, memo2 = { includes: /* @__PU
     return change === void 0 ? readAtHead(path) : change.linkMode === "submodule" && change.status === "modified" ? "submodule" : known2.base.get(path);
   };
   memo2.projects ??= /* @__PURE__ */ new Map();
-  let { includes, projects } = memo2, includesIn = (text2, as) => {
-    let kept = as === "pyproject" ? projects : includes, parsed = kept.get(text2);
+  let { includes, projects } = memo2, includesIn = (text, as) => {
+    let kept = as === "pyproject" ? projects : includes, parsed = kept.get(text);
     if (parsed !== void 0) return parsed;
-    let listed2 = as === "pyproject" ? setuptoolsIncludes(text2) : canHideIncludes(text2) ? null : includesOf(text2), found2 = listed2 && [...new Map(listed2.map((include) => [includeIdentity(include), include])).values()];
-    return kept.set(text2, found2), found2;
+    let listed2 = as === "pyproject" ? setuptoolsIncludes(text) : canHideIncludes(text) ? null : includesOf(text), found2 = listed2 && [...new Map(listed2.map((include) => [includeIdentity(include), include])).values()];
+    return kept.set(text, found2), found2;
   };
   if (!diff.some((file) => {
     if (file.status === "deleted") return !1;
@@ -24965,8 +24369,8 @@ function readsOf(side) {
 
 // ../core/src/dependencies/settingsFiles.ts
 var SPELLS_LETTERS = /\\[xuU\r\n]/;
-function settingsWith(name, text2) {
-  let body = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+function settingsWith(name, text) {
+  let body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   if (!body.includes(name) && !SPELLS_LETTERS.test(body)) return /* @__PURE__ */ new Map();
   if (UNICODE_BLANK.test(body)) return null;
   let root = parseYamlTree(body);
@@ -24976,9 +24380,9 @@ function entriesOf(node) {
   return node === void 0 ? /* @__PURE__ */ new Map() : node.items !== void 0 ? null : node.children !== null ? node.children : ["", "{}", "null", "~"].includes(node.value) ? /* @__PURE__ */ new Map() : null;
 }
 var isText = (node) => node.children === null && node.items === void 0 && !/^[{[]/.test(node.value), asManifest = (deps) => ({ ecosystem: "npm", deps, indexes: [] }), catalogKey = (catalog, name) => `${catalog}\0${name}`;
-function parseYarnCatalogs(text2) {
-  let root = settingsWith("catalog", text2);
-  if (root === null || root.size > 0 && /#\s+yarn\s+lockfile\s+v1/i.test(text2)) return null;
+function parseYarnCatalogs(text) {
+  let root = settingsWith("catalog", text);
+  if (root === null || root.size > 0 && /#\s+yarn\s+lockfile\s+v1/i.test(text)) return null;
   let named = entriesOf(root.get("catalogs"));
   if (named === null) return null;
   let catalogs = [["", root.get("catalog")], ...named], deps = [];
@@ -24998,8 +24402,8 @@ function catalogLookup(catalogs) {
   let entries = new Map(catalogs.deps.map((entry) => [entry.key, entry]));
   return (dep) => entries.get(catalogKey(dep.spec.trim().slice(8), dep.name));
 }
-function parseWorkspaceExtensions(text2) {
-  let root = settingsWith("packageExtensions", text2), extensions = root === null ? null : entriesOf(root.get("packageExtensions"));
+function parseWorkspaceExtensions(text) {
+  let root = settingsWith("packageExtensions", text), extensions = root === null ? null : entriesOf(root.get("packageExtensions"));
   if (extensions === null) return null;
   let deps = [];
   for (let [selector, extension] of extensions) {
@@ -25021,8 +24425,8 @@ function parseWorkspaceExtensions(text2) {
 // ../core/src/dependencies/yarnRc.ts
 var SETTING = "lockfileFilename", LOCKFILE = "yarn.lock", basename = (path) => path.split(/[/\\]/).pop().toLowerCase(), SPELLS_LETTERS2 = /\\[xuU\r\n]/, EMPTY2 = /* @__PURE__ */ new Set(["", "---", "{}", `---
 {}`, "--- {}", "null", "~"]);
-function yarnLockfileName(text2) {
-  let body = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+function yarnLockfileName(text) {
+  let body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   if (!body.includes(SETTING) && !SPELLS_LETTERS2.test(body)) {
     if (body.includes(":")) return null;
     let lines = body.split(/[\r\n]/).map((line) => line.trim());
@@ -25045,9 +24449,9 @@ function trackedEntries(paths) {
   for (let path of files) for (let dir = dirOf(path); dir !== "" && !dirs.has(dir); dir = dirOf(dir)) dirs.add(dir);
   return { files, dirs };
 }
-function linkTarget(text2, from, tracked) {
-  if (text2.length > MAX_LINK) return;
-  let parts = from === "" ? [] : from.split("/"), segments = text2.split("/"), first = segments[0], beside = [...parts, first].join("/");
+function linkTarget(text, from, tracked) {
+  if (text.length > MAX_LINK) return;
+  let parts = from === "" ? [] : from.split("/"), segments = text.split("/"), first = segments[0], beside = [...parts, first].join("/");
   if ((segments.length === 1 || /[:#]/.test(first)) && !tracked.files.has(beside) && !tracked.dirs.has(beside))
     return;
   let next = 0;
@@ -25065,20 +24469,20 @@ function renamedLockfiles(diff, head, repoFiles) {
   let tracked = trackedEntries([...repoFiles, ...changed]);
   if ("unavailable" in head)
     return paths.filter((path) => changed.has(path)).map((path) => ({ path, reason: "unavailable", touched: !0 }));
-  let texts = new Map(head.files.map((file) => [file.path, file.text])), dropped = new Map(head.dropped.map((drop) => [drop.path, drop.reason])), names2 = new Set([...touchedPaths(diff)].map(basename)), nameIn = (path, text2) => {
-    let target = linkTarget(text2, dirOf(path), tracked);
-    if (target === void 0) return yarnLockfileName(text2);
+  let texts = new Map(head.files.map((file) => [file.path, file.text])), dropped = new Map(head.dropped.map((drop) => [drop.path, drop.reason])), names2 = new Set([...touchedPaths(diff)].map(basename)), nameIn = (path, text) => {
+    let target = linkTarget(text, dirOf(path), tracked);
+    if (target === void 0) return yarnLockfileName(text);
     let linked = target === null || !isYarnRc(target) ? void 0 : texts.get(target);
     return linked === void 0 || linkTarget(linked, dirOf(target), tracked) !== void 0 ? "unknown" : yarnLockfileName(linked);
   }, found2 = [];
   for (let path of paths) {
-    let text2 = texts.get(path);
-    if (text2 === void 0) {
+    let text = texts.get(path);
+    if (text === void 0) {
       let reason = dropped.get(path) ?? "missing";
       reason !== "missing" && found2.push({ path, reason, touched: !0 });
       continue;
     }
-    let set = nameIn(path, text2);
+    let set = nameIn(path, text);
     set !== null && found2.push({
       path,
       reason: "unparsable",
@@ -25097,27 +24501,27 @@ var MAX_DEPENDENCY_SIGNALS = 200, MAX_DEPENDENCY_UNREAD = 100, URL_RANGE = /^@?[
   D04: "block",
   D05: "block"
 };
-function parseFile(kind, text2, side) {
+function parseFile(kind, text, side) {
   switch (kind.format) {
     case "package-json":
-      return parseNpmManifest(text2);
+      return parseNpmManifest(text);
     case "requirements":
-      return parseRequirements(text2, side === "base");
+      return parseRequirements(text, side === "base");
     case "pyproject":
-      return parsePyproject(text2);
+      return parsePyproject(text);
     case "yarn-settings":
-      return parseYarnCatalogs(text2);
+      return parseYarnCatalogs(text);
     case "pnpm-settings":
-      return parseWorkspaceExtensions(text2);
+      return parseWorkspaceExtensions(text);
     case "package-lock":
-      return parseNpmLock(text2);
+      return parseNpmLock(text);
     case "pnpm":
-      return parsePnpmLock(text2);
+      return parsePnpmLock(text);
     case "yarn":
-      return parseYarnLock(text2);
+      return parseYarnLock(text);
     case "poetry":
     case "uv":
-      return parsePythonLock(text2, kind.format);
+      return parsePythonLock(text, kind.format);
   }
 }
 function indexSide(side) {
@@ -25148,8 +24552,8 @@ function changedSettings(diff, sources) {
   return diff.flatMap((file) => {
     let kind = file.status === "deleted" ? null : settingsKind(file.path);
     if (kind === null) return [];
-    let basePath = file.status === "added" || settingsKind(file.oldPath)?.format !== kind.format ? null : file.oldPath, declares = (text2, side) => {
-      let parsed = text2 === void 0 ? null : parseFile(kind, text2, side);
+    let basePath = file.status === "added" || settingsKind(file.oldPath)?.format !== kind.format ? null : file.oldPath, declares = (text, side) => {
+      let parsed = text === void 0 ? null : parseFile(kind, text, side);
       return parsed === null || parsed.deps.length > 0;
     }, head = textIn(sources.head, file.path);
     return head === void 0 && kind.format === "yarn-settings" ? [] : declares(head, "head") || basePath !== null && declares(textIn(sources.base, basePath), "base") ? [{ path: file.path, kind, basePath }] : [];
@@ -25161,10 +24565,10 @@ function nameFields(ecosystem, name, version2) {
     ...version2 !== null && isReportableVersion(version2.trim()) ? { version: version2.trim() } : {}
   };
 }
-function signal(id2, ecosystem, path, line, detail, names2 = {}) {
+function signal(id, ecosystem, path, line, detail, names2 = {}) {
   return {
-    id: id2,
-    severity: SEVERITY[id2],
+    id,
+    severity: SEVERITY[id],
     ecosystem,
     ...names2,
     path,
@@ -25178,17 +24582,17 @@ function manifestNames(ecosystem, dep) {
 function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
   let files = diff.filter(
     (file) => classifyDependencyFile(file.path) !== null || classifyDependencyFile(file.oldPath) !== null
-  ), renamed = renamedLockfiles(diff, sources.head, repoFiles), graph = requirementGraph(diff, repoFiles, sources), urlNamed = urlNamedPaths(diff), settings2 = changedSettings(diff, sources), linkedLocks = changedLinkedLockfiles(diff, sources.head);
+  ), renamed = renamedLockfiles(diff, sources.head, repoFiles), graph = requirementGraph(diff, repoFiles, sources), urlNamed = urlNamedPaths(diff), settings = changedSettings(diff, sources), linkedLocks = changedLinkedLockfiles(diff, sources.head);
   if ([
     files,
     linkedLocks,
-    settings2,
+    settings,
     renamed.filter((rc) => rc.touched),
     graph.included,
     graph.outside,
     graph.unread,
     urlNamed
-  ].every((list2) => list2.length === 0)) return null;
+  ].every((list) => list.length === 0)) return null;
   let tracked = new Set(repoFiles), touched = touchedPaths(diff), isNew = newPaths(diff), sides = { base: indexSide(sources.base), head: indexSide(sources.head) }, cache = {
     base: /* @__PURE__ */ new Map(),
     head: /* @__PURE__ */ new Map()
@@ -25230,8 +24634,8 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
       let index = sides[side];
       if ("unavailable" in index) got = "unavailable";
       else {
-        let text2 = index.files.get(path);
-        got = text2 === void 0 ? index.dropped.get(path) ?? "missing" : parseFile(kind, text2, side) ?? "unparsable";
+        let text = index.files.get(path);
+        got = text === void 0 ? index.dropped.get(path) ?? "missing" : parseFile(kind, text, side) ?? "unparsable";
       }
       cache[side].set(key, got);
     }
@@ -25261,7 +24665,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     }
     kind.role === "manifest" ? manifest(file.path, kind, base, head) : (lockfile(file, kind.ecosystem, base, head), kind.format === "pnpm" && pnpmLocks.push({ path: file.path, base, head }));
   }
-  for (let { path, kind, basePath } of settings2) {
+  for (let { path, kind, basePath } of settings) {
     let head = read2("head", path, kind);
     if (head === null) continue;
     let base = basePath === null ? null : read2("base", basePath, kind, !1);
@@ -25349,7 +24753,7 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
   }
   function projectOf(path) {
     if (projects.has(path)) return projects.get(path) ?? null;
-    let index = sides.head, text2 = "unavailable" in index || classifyDependencyFile(path)?.format !== "package-json" ? void 0 : index.files.get(path), found3 = text2 === void 0 ? null : manifestIdentity("package-json", text2);
+    let index = sides.head, text = "unavailable" in index || classifyDependencyFile(path)?.format !== "package-json" ? void 0 : index.files.get(path), found3 = text === void 0 ? null : manifestIdentity("package-json", text);
     return projects.set(path, found3), found3;
   }
   function catalogsFor(lockPath) {
@@ -25607,10 +25011,10 @@ function analyze(diff, sources, repoFiles, allowedHosts, siblings) {
     if (!tracked.has(path)) return null;
     let change = byPath.get(path);
     if (change === void 0) {
-      let text2 = siblingTexts.get(path);
-      if (text2 === void 0)
+      let text = siblingTexts.get(path);
+      if (text === void 0)
         return analysis.siblingManifests.add(path), null;
-      let same = manifestIdentity(format, text2);
+      let same = manifestIdentity(format, text);
       return same === null ? null : { base: same.name, head: same.name, version: same.version };
     }
     if (change.status !== "modified" || "unavailable" in sides.base || "unavailable" in sides.head) return null;
@@ -25694,13 +25098,13 @@ var swapKey = ({ dir, name, installed }) => JSON.stringify([dir, name, installed
 function entryNames2(ecosystem, entry) {
   return nameFields(ecosystem, entry.name, entry.version);
 }
-function planDependencyLookups(diff, sources, repoFiles, settings2, siblings) {
-  if (settings2.mode !== "lookup") return { planned: [], overCap: 0 };
-  let analysis = analyze(diff, sources, repoFiles, settings2.allowedHosts ?? [], siblings);
+function planDependencyLookups(diff, sources, repoFiles, settings, siblings) {
+  if (settings.mode !== "lookup") return { planned: [], overCap: 0 };
+  let analysis = analyze(diff, sources, repoFiles, settings.allowedHosts ?? [], siblings);
   if (analysis === null) return null;
   let siblingManifests = [...analysis.siblingManifests].sort(byCodeUnit);
   return {
-    ...planLookups(analysis.added, analysis.offRegistry, settings2.registries),
+    ...planLookups(analysis.added, analysis.offRegistry),
     ...siblingManifests.length === 0 ? {} : { siblingManifests }
   };
 }
@@ -25710,31 +25114,31 @@ function sortSignals(signals) {
   );
 }
 function checkDependencies(input) {
-  let { settings: settings2 } = input, analysis = analyze(
+  let { settings } = input, analysis = analyze(
     input.diff,
     input.sources,
     input.repoFiles,
-    settings2.allowedHosts ?? [],
+    settings.allowedHosts ?? [],
     input.lookups?.siblings
   );
   if (analysis === null) return;
   let signals = [...analysis.signals], lookups = "off", unavailable2 = null;
-  if (settings2.mode === "lookup" && input.lookups !== void 0) {
-    let { planned, overCap } = planLookups(analysis.added, analysis.offRegistry, settings2.registries), results = new Map(input.lookups.results.map((result) => [`${result.ecosystem}:${result.name}`, result])), byLookup = dependenciesByLookup(analysis.added, analysis.offRegistry), headTime = input.lookups.headTime, unanswered = 0, emitted = /* @__PURE__ */ new Set();
+  if (settings.mode === "lookup" && input.lookups !== void 0) {
+    let { planned, overCap } = planLookups(analysis.added, analysis.offRegistry), results = new Map(input.lookups.results.map((result) => [`${result.ecosystem}:${result.name}`, result])), byLookup = dependenciesByLookup(analysis.added, analysis.offRegistry), headTime = input.lookups.headTime, unanswered = 0, emitted = /* @__PURE__ */ new Set();
     for (let planned1 of planned) {
       let result = results.get(`${planned1.ecosystem}:${planned1.name}`);
       if (result === void 0 || result.outcome === "unavailable") {
         unanswered++;
         continue;
       }
-      let at = byLookup.get(`${planned1.ecosystem}:${planned1.name}`) ?? [], emit = (id2, detail) => {
+      let at = byLookup.get(`${planned1.ecosystem}:${planned1.name}`) ?? [], emit = (id, detail) => {
         for (let { added, name } of at) {
-          if (id2 === "D01" && name.tentative) continue;
+          if (id === "D01" && name.tentative) continue;
           let { ecosystem, dep, path } = added, names2 = {
             ...manifestNames(ecosystem, dep),
             ...name.from === "own" ? {} : nameFields(ecosystem, name.name, null)
-          }, key = JSON.stringify([id2, path, dep.line, dep.section, dep.key ?? dep.name, names2.name, detail]);
-          emitted.has(key) || (emitted.add(key), signals.push(signal(id2, ecosystem, path, dep.line, detail, names2)));
+          }, key = JSON.stringify([id, path, dep.line, dep.section, dep.key ?? dep.name, names2.name, detail]);
+          emitted.has(key) || (emitted.add(key), signals.push(signal(id, ecosystem, path, dep.line, detail, names2)));
         }
       };
       if (result.outcome === "not-found") {
@@ -25744,18 +25148,18 @@ function checkDependencies(input) {
       let published = result.firstPublished;
       if (typeof published == "number" && headTime !== null) {
         let days = Math.max(0, Math.floor((headTime - published) / DAY_MS));
-        days < settings2.minAgeDays && emit("D02", `first published ${days} days before the head commit (minimum ${settings2.minAgeDays})`);
+        days < settings.minAgeDays && emit("D02", `first published ${days} days before the head commit (minimum ${settings.minAgeDays})`);
       }
       if (planned1.ecosystem === "npm") {
         let downloads = result.weeklyDownloads;
-        downloads === "unavailable" ? unanswered++ : typeof downloads == "number" && downloads < settings2.minWeeklyDownloads && emit("D03", `${downloads} downloads last week (minimum ${settings2.minWeeklyDownloads})`);
+        downloads === "unavailable" ? unanswered++ : typeof downloads == "number" && downloads < settings.minWeeklyDownloads && emit("D03", `${downloads} downloads last week (minimum ${settings.minWeeklyDownloads})`);
       }
     }
     lookups = unanswered + overCap > 0 ? "unavailable" : "done", unanswered + overCap > 0 && (unavailable2 = lookupUnavailableMessage({ unanswered, overCap, planned: planned.length }));
   }
   sortSignals(signals);
   let kept = signals.slice(0, MAX_DEPENDENCY_SIGNALS), unread = [...analysis.unread.entries()].map(([path, reason]) => ({ path, reason })).sort((a, b) => byCodeUnit(a.path, b.path)), messages = [
-    ...dependencySignalMessages(signals, settings2),
+    ...dependencySignalMessages(signals, settings),
     ...unavailable2 === null ? [] : [unavailable2],
     ...unread.length === 0 ? [] : [
       checkIncompleteMessage(
@@ -25788,20 +25192,13 @@ function dependencyModeError(label, value) {
   return `${label} must be one of: ${DEPENDENCY_MODES.join(", ")} (got "${value}")`;
 }
 function resolveDependencySettings(layers = {}) {
-  let mode = layers.input ?? "auto";
-  mode === "auto" && layers.config?.lookup === !0 && (mode = "lookup");
-  let policy = layers.policy;
-  policy !== void 0 && (policy.kind === "app" ? (mode === "never" && (mode = "auto"), policy.lookup === !0 && (mode = "lookup")) : mode === "auto" && policy.lookup === !0 && (mode = "lookup"));
-  let app = policy?.kind === "app" ? policy : void 0, file = policy?.kind === "file" ? policy : void 0, largest = (start, ...values) => values.reduce((max, value) => value !== void 0 && value > max ? value : max, start), hosts = [...new Set((app?.allowedHosts ?? layers.allowedHosts ?? []).map((host) => host.toLowerCase()))];
+  let { config, policy } = layers, mode = layers.input ?? "auto";
+  mode === "auto" && (config?.lookup === !0 || policy?.lookup === !0) && (mode = "lookup");
+  let largest = (start, ...values) => values.reduce((max, value) => value !== void 0 && value > max ? value : max, start), hosts = [...new Set((layers.allowedHosts ?? []).map((host) => host.toLowerCase()))];
   return {
     mode,
-    minAgeDays: largest(app?.minAgeDays ?? 30, layers.config?.minAgeDays, file?.minAgeDays),
-    minWeeklyDownloads: largest(
-      app?.minWeeklyDownloads ?? 100,
-      layers.config?.minWeeklyDownloads,
-      file?.minWeeklyDownloads
-    ),
-    registries: app?.registries === void 0 ? ["npm", "pypi"] : ["npm", "pypi"].filter((r) => app.registries?.includes(r)),
+    minAgeDays: largest(30, config?.minAgeDays, policy?.minAgeDays),
+    minWeeklyDownloads: largest(100, config?.minWeeklyDownloads, policy?.minWeeklyDownloads),
     ...hosts.length === 0 ? {} : { allowedHosts: hosts }
   };
 }
@@ -25911,73 +25308,73 @@ function isUrlValue(value) {
 function isPathValue(value) {
   return value.startsWith("/") || value.startsWith("./") || value.startsWith("../") || value.startsWith("~/");
 }
-function shannonEntropy(text2) {
-  if (text2.length === 0) return 0;
+function shannonEntropy(text) {
+  if (text.length === 0) return 0;
   let counts2 = /* @__PURE__ */ new Map();
-  for (let i = 0; i < text2.length; i++) {
-    let code2 = text2.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let code2 = text.charCodeAt(i);
     counts2.set(code2, (counts2.get(code2) ?? 0) + 1);
   }
   let bits = 0;
-  for (let count3 of counts2.values()) {
-    let p = count3 / text2.length;
+  for (let count2 of counts2.values()) {
+    let p = count2 / text.length;
     bits -= p * Math.log2(p);
   }
   return bits;
 }
 var isKeyChar = (c) => c !== void 0 && (isUpper2(c) || isLower2(c) || isDigit3(c) || c === "_" || c === "." || c === "-"), isBlank9 = (c) => c === " " || c === "	", isQuote = (c) => c === '"' || c === "'", isLineBreak = (c) => c === `
 ` || c === "\r", BARE_STOPS = /* @__PURE__ */ new Set([" ", "	", ",", ";", "#", "}", '"', "'"]);
-function readValue(text2, from) {
-  let first = text2[from];
+function readValue(text, from) {
+  let first = text[from];
   if (first === void 0 || isLineBreak(first)) return null;
   if (isQuote(first)) {
-    let limit2 = Math.min(text2.length, from + 1 + 4096);
+    let limit2 = Math.min(text.length, from + 1 + 4096);
     for (let i = from + 1; i < limit2; i++) {
-      let c = text2[i];
+      let c = text[i];
       if (c === "\\") {
         i++;
         continue;
       }
-      if (c === first) return { value: text2.slice(from + 1, i), start: from + 1, end: i, quoted: !0 };
+      if (c === first) return { value: text.slice(from + 1, i), start: from + 1, end: i, quoted: !0 };
       if (isLineBreak(c)) return null;
     }
     return null;
   }
   if (first === "=" || first === ":") return null;
-  let limit = Math.min(text2.length, from + 4096), end = from;
+  let limit = Math.min(text.length, from + 4096), end = from;
   for (; end < limit; ) {
-    let c = text2[end];
+    let c = text[end];
     if (BARE_STOPS.has(c) || isLineBreak(c)) break;
     end++;
   }
-  return end === from ? null : { value: text2.slice(from, end), start: from, end, quoted: !1 };
+  return end === from ? null : { value: text.slice(from, end), start: from, end, quoted: !1 };
 }
-function skipBlanks5(text2, from) {
-  let i = from, limit = Math.min(text2.length, from + 16);
-  for (; i < limit && isBlank9(text2[i]); ) i++;
+function skipBlanks5(text, from) {
+  let i = from, limit = Math.min(text.length, from + 16);
+  for (; i < limit && isBlank9(text[i]); ) i++;
   return i;
 }
 var isKeyCode = (c) => c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c === 95 || c === 46 || c === 45, isBlankCode = (c) => c === 32 || c === 9, isQuoteCode = (c) => c === 34 || c === 39;
-function readKeyBefore(text2, at) {
+function readKeyBefore(text, at) {
   let j = at - 1, gapLimit = Math.max(-1, j - 16);
-  for (; j > gapLimit && isBlankCode(text2.charCodeAt(j)); ) j--;
+  for (; j > gapLimit && isBlankCode(text.charCodeAt(j)); ) j--;
   let quote = -1;
-  j >= 0 && isQuoteCode(text2.charCodeAt(j)) && (quote = text2.charCodeAt(j), j--);
+  j >= 0 && isQuoteCode(text.charCodeAt(j)) && (quote = text.charCodeAt(j), j--);
   let end = j + 1, keyLimit = Math.max(-1, j - 128);
-  for (; j > keyLimit && isKeyCode(text2.charCodeAt(j)); ) j--;
+  for (; j > keyLimit && isKeyCode(text.charCodeAt(j)); ) j--;
   let start = j + 1;
-  return start === end || quote !== -1 && (j < 0 || text2.charCodeAt(j) !== quote) ? null : { key: text2.slice(start, end), start, end };
+  return start === end || quote !== -1 && (j < 0 || text.charCodeAt(j) !== quote) ? null : { key: text.slice(start, end), start, end };
 }
-function secretKeyValues(text2) {
+function secretKeyValues(text) {
   let found2 = [], skipUntil = 0;
-  for (let i = 0; i < text2.length; i++) {
+  for (let i = 0; i < text.length; i++) {
     if (i < skipUntil) continue;
-    let code2 = text2.charCodeAt(i);
+    let code2 = text.charCodeAt(i);
     if (!(code2 !== 58 && code2 !== 61 && code2 !== 45)) {
       if (code2 !== 45) {
-        let key = readKeyBefore(text2, i);
+        let key = readKeyBefore(text, i);
         if (key === null || !isSecretKey(key.key)) continue;
-        let value = readValue(text2, skipBlanks5(text2, i + 1));
+        let value = readValue(text, skipBlanks5(text, i + 1));
         if (value === null) continue;
         found2.push({
           key: key.key,
@@ -25988,19 +25385,19 @@ function secretKeyValues(text2) {
           valueEnd: value.end,
           quoted: value.quoted
         }), value.quoted || (skipUntil = value.end);
-      } else if (text2.charCodeAt(i + 1) === 45 && !isKeyChar(text2[i - 1])) {
-        let nameEnd = i + 2, nameLimit = Math.min(text2.length, i + 2 + 128);
-        for (; nameEnd < nameLimit && isKeyChar(text2[nameEnd]); ) nameEnd++;
+      } else if (text.charCodeAt(i + 1) === 45 && !isKeyChar(text[i - 1])) {
+        let nameEnd = i + 2, nameLimit = Math.min(text.length, i + 2 + 128);
+        for (; nameEnd < nameLimit && isKeyChar(text[nameEnd]); ) nameEnd++;
         if (nameEnd === i + 2) continue;
-        let key = text2.slice(i, nameEnd);
+        let key = text.slice(i, nameEnd);
         if (!isSecretKey(key)) continue;
         let p = nameEnd;
-        isQuote(text2[p]) && p++;
+        isQuote(text[p]) && p++;
         let separated = !1;
-        text2[p] === "," && (separated = !0, p++);
-        let afterBlanks = skipBlanks5(text2, p);
-        if (afterBlanks > p && (separated = !0), p = afterBlanks, !separated || text2[p] === "=" || text2[p] === ":") continue;
-        let value = readValue(text2, p);
+        text[p] === "," && (separated = !0, p++);
+        let afterBlanks = skipBlanks5(text, p);
+        if (afterBlanks > p && (separated = !0), p = afterBlanks, !separated || text[p] === "=" || text[p] === ":") continue;
+        let value = readValue(text, p);
         if (value === null || !value.quoted && value.value.startsWith("--")) continue;
         found2.push({
           key,
@@ -26019,26 +25416,26 @@ function secretKeyValues(text2) {
 
 // ../core/src/secrets/spans.ts
 var isKeyCharCode = (code2) => code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95 || code2 === 45;
-function prefixed(text2, source, accept) {
+function prefixed(text, source, accept) {
   let re = new RegExp(source.source, "g"), found2 = [];
-  for (let m = re.exec(text2); m !== null; m = re.exec(text2)) {
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
     let start = m.index;
-    (start === 0 || !isKeyCharCode(text2.charCodeAt(start - 1))) && (accept === void 0 || accept(m[0])) ? found2.push([start, start + m[0].length]) : re.lastIndex = start + 1;
+    (start === 0 || !isKeyCharCode(text.charCodeAt(start - 1))) && (accept === void 0 || accept(m[0])) ? found2.push([start, start + m[0].length]) : re.lastIndex = start + 1;
   }
   return found2;
 }
 var MAX_TOKEN_BODY_CHARS = 512;
-function prefixedToken(text2, prefix, cls, min, accept) {
+function prefixedToken(text, prefix, cls, min, accept) {
   let re = new RegExp(`${prefix}${cls}{${min},${MAX_TOKEN_BODY_CHARS}}`, "g"), tail = new RegExp(`${cls}*`, "y"), found2 = [];
-  for (let m = re.exec(text2); m !== null; m = re.exec(text2)) {
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
     let start = m.index;
-    if (start > 0 && isKeyCharCode(text2.charCodeAt(start - 1))) {
+    if (start > 0 && isKeyCharCode(text.charCodeAt(start - 1))) {
       re.lastIndex = start + 1;
       continue;
     }
     tail.lastIndex = start + m[0].length;
-    let end = tail.lastIndex + (tail.exec(text2)?.[0].length ?? 0);
-    if (accept !== void 0 && !accept(text2.slice(start, end))) {
+    let end = tail.lastIndex + (tail.exec(text)?.[0].length ?? 0);
+    if (accept !== void 0 && !accept(text.slice(start, end))) {
       re.lastIndex = start + 1;
       continue;
     }
@@ -26046,18 +25443,18 @@ function prefixedToken(text2, prefix, cls, min, accept) {
   }
   return found2;
 }
-var byStart = (a, b) => a[0] - b[0], findS01 = (text2) => [
-  ...prefixedToken(text2, "gh[pousr]_", "[A-Za-z0-9]", 36),
-  ...prefixedToken(text2, "github_pat_", "[A-Za-z0-9_]", 50)
-].sort(byStart), findS02 = (text2) => prefixedToken(text2, "sk-ant-", "[A-Za-z0-9_-]", 20), findS03 = (text2) => [
-  ...prefixedToken(text2, "sk-proj-", "[A-Za-z0-9_-]", 20),
-  ...prefixedToken(text2, "sk-", "[A-Za-z0-9_-]", 40, (match) => /[0-9]/.test(match))
-].sort(byStart), findS04 = (text2) => prefixed(text2, /AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/), findS05 = (text2) => prefixed(text2, /A[KS]IA[A-Z0-9]{16}(?![A-Za-z0-9])/, (match) => !match.endsWith("EXAMPLE")), findS06 = (text2) => prefixedToken(text2, "xox[baprs]-", "[A-Za-z0-9-]", 10), findS07 = (text2) => prefixedToken(text2, "[sr]k_live_", "[A-Za-z0-9]", 16), PRIVATE_KEY_BEGIN = /-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED|PGP) )?PRIVATE KEY(?: BLOCK)?-----/g, PRIVATE_KEY_END = /-----END (?:[A-Z]+ )?PRIVATE KEY(?: BLOCK)?-----/g;
-function findS08(text2) {
+var byStart = (a, b) => a[0] - b[0], findS01 = (text) => [
+  ...prefixedToken(text, "gh[pousr]_", "[A-Za-z0-9]", 36),
+  ...prefixedToken(text, "github_pat_", "[A-Za-z0-9_]", 50)
+].sort(byStart), findS02 = (text) => prefixedToken(text, "sk-ant-", "[A-Za-z0-9_-]", 20), findS03 = (text) => [
+  ...prefixedToken(text, "sk-proj-", "[A-Za-z0-9_-]", 20),
+  ...prefixedToken(text, "sk-", "[A-Za-z0-9_-]", 40, (match) => /[0-9]/.test(match))
+].sort(byStart), findS04 = (text) => prefixed(text, /AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/), findS05 = (text) => prefixed(text, /A[KS]IA[A-Z0-9]{16}(?![A-Za-z0-9])/, (match) => !match.endsWith("EXAMPLE")), findS06 = (text) => prefixedToken(text, "xox[baprs]-", "[A-Za-z0-9-]", 10), findS07 = (text) => prefixedToken(text, "[sr]k_live_", "[A-Za-z0-9]", 16), PRIVATE_KEY_BEGIN = /-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED|PGP) )?PRIVATE KEY(?: BLOCK)?-----/g, PRIVATE_KEY_END = /-----END (?:[A-Z]+ )?PRIVATE KEY(?: BLOCK)?-----/g;
+function findS08(text) {
   let found2 = [], begin = new RegExp(PRIVATE_KEY_BEGIN.source, "g"), end = new RegExp(PRIVATE_KEY_END.source, "g");
-  for (let m = begin.exec(text2); m !== null; m = begin.exec(text2)) {
+  for (let m = begin.exec(text); m !== null; m = begin.exec(text)) {
     end.lastIndex = m.index + m[0].length;
-    let close = end.exec(text2), stop = close === null ? text2.length : close.index + close[0].length;
+    let close = end.exec(text), stop = close === null ? text.length : close.index + close[0].length;
     found2.push([m.index, stop]), begin.lastIndex = stop;
   }
   return found2;
@@ -26068,29 +25465,29 @@ function isPlaceholderHost(host) {
   let name = host.toLowerCase().replace(/\.$/, "");
   return name === "localhost" || name.endsWith(".localhost") || name === "127.0.0.1" || name === "0.0.0.0" || name === "[::1]" || name === "::1" ? !0 : EXAMPLE_DOMAINS.some((domain) => name === domain || name.endsWith(`.${domain}`));
 }
-function userinfoPassword(text2, from) {
+function userinfoPassword(text, from) {
   let schemeEnd = from - 3;
-  if (schemeEnd <= 0 || !/[A-Za-z0-9+.-]/.test(text2[schemeEnd - 1])) return null;
-  let limit = Math.min(text2.length, from + MAX_AUTHORITY_CHARS), at = -1, colon = -1, end = from;
-  for (; end < limit && !AUTHORITY_STOPS.has(text2[end]); ) {
-    let c = text2[end];
+  if (schemeEnd <= 0 || !/[A-Za-z0-9+.-]/.test(text[schemeEnd - 1])) return null;
+  let limit = Math.min(text.length, from + MAX_AUTHORITY_CHARS), at = -1, colon = -1, end = from;
+  for (; end < limit && !AUTHORITY_STOPS.has(text[end]); ) {
+    let c = text[end];
     c === "@" ? at = end : c === ":" && colon === -1 && (colon = end), end++;
   }
   if (at === -1 || colon === -1 || colon >= at) return null;
-  let password = text2.slice(colon + 1, at);
+  let password = text.slice(colon + 1, at);
   if (password.length < MIN_SECRET_VALUE_CHARS || isEnvReference(password)) return null;
-  let hostPart = text2.slice(at + 1, end), hostStop = hostPart.startsWith("[") ? hostPart.indexOf("]") + 1 : hostPart.indexOf(":");
+  let hostPart = text.slice(at + 1, end), hostStop = hostPart.startsWith("[") ? hostPart.indexOf("]") + 1 : hostPart.indexOf(":");
   return isPlaceholderHost(hostStop > 0 ? hostPart.slice(0, hostStop) : hostPart) ? null : [colon + 1, at];
 }
 var QUERY_SECRET = /[?&](?:access_token|auth_token|refresh_token|token|api_key|api-key|apikey|client_secret|secret|password|passwd)=([^\s&#"'<>`\\]{8,})/gi;
-function findS09(text2) {
+function findS09(text) {
   let found2 = [];
-  for (let at = text2.indexOf("://"); at !== -1; at = text2.indexOf("://", at + 3)) {
-    let password = userinfoPassword(text2, at + 3);
+  for (let at = text.indexOf("://"); at !== -1; at = text.indexOf("://", at + 3)) {
+    let password = userinfoPassword(text, at + 3);
     password !== null && found2.push(password);
   }
   let re = new RegExp(QUERY_SECRET.source, "gi");
-  for (let m = re.exec(text2); m !== null; m = re.exec(text2)) {
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
     let value = m[1];
     if (isEnvReference(value)) continue;
     let end = m.index + m[0].length;
@@ -26122,84 +25519,49 @@ var TABLE = [
   ["S09", findS09],
   ["S10", findS10]
 ];
-function findSecretSpans(text2) {
-  return findSecretSpansWith(text2, secretKeyValues(text2));
+function findSecretSpans(text) {
+  return findSecretSpansWith(text, secretKeyValues(text));
 }
-function findSecretSpansWith(text2, pairs) {
-  let taken = new Uint8Array(text2.length), spans = [];
-  for (let [id2, find] of TABLE)
-    for (let [start, end] of find(text2, pairs)) {
+function findSecretSpansWith(text, pairs) {
+  let taken = new Uint8Array(text.length), spans = [];
+  for (let [id, find] of TABLE)
+    for (let [start, end] of find(text, pairs)) {
       let free = !0;
       for (let i = start; i < end; i++)
         if (taken[i] === 1) {
           free = !1;
           break;
         }
-      free && (taken.fill(1, start, end), spans.push({ id: id2, start, end }));
+      free && (taken.fill(1, start, end), spans.push({ id, start, end }));
     }
   return spans;
 }
 
 // ../core/src/secrets/redact.ts
-var MESSAGE_MAX_BYTES = 2048, MIN_BUDGET_BYTES = 32, SUFFIX_FIXED_BYTES = 12;
-function redactSecrets(text2) {
-  let spans = findSecretSpans(text2).sort((a, b) => b.start - a.start), out = text2;
+function redactSecrets(text) {
+  let spans = findSecretSpans(text).sort((a, b) => b.start - a.start), out = text;
   for (let span2 of spans) {
     let marker = span2.id === "S10" ? "[redacted]" : `[redacted:${span2.id}]`;
     out = out.slice(0, span2.start) + marker + out.slice(span2.end);
   }
   return out;
 }
-var digitsOf = (n) => String(n).length;
-function truncateUtf8(text2, maxBytes) {
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < MIN_BUDGET_BYTES)
-    throw new RangeError(`maxBytes must be a safe integer of at least ${MIN_BUDGET_BYTES}`);
-  let total = utf8ByteLength(text2);
-  if (total <= maxBytes) return text2;
-  let keepUnits = 0, keepBytes = 0;
-  for (let i = 0; i < text2.length; ) {
-    let units = text2.codePointAt(i) > 65535 ? 2 : 1, bytes = keepBytes + utf8ByteLength(text2.slice(i, i + units));
-    if (bytes + SUFFIX_FIXED_BYTES + digitsOf(total - bytes) > maxBytes) break;
-    keepBytes = bytes, i += units, keepUnits = i;
-  }
-  return `${text2.slice(0, keepUnits)}\u2026[+${total - keepBytes} bytes]`;
-}
-function redactMessage(text2, maxBytes = MESSAGE_MAX_BYTES) {
-  return truncateUtf8(redactSecrets(text2), maxBytes);
-}
 
 // ../core/src/fixes.ts
-var INCIDENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/, MAX_FIXES = 10, INCIDENT_TRAILER = "pharn-incident:", FIX_TASK_TRAILER = "pharn-fix-task:", INCIDENT_LABEL = "pharn/incident-", MAX_LABELS = 100;
+var INCIDENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/, MAX_FIXES = 10, INCIDENT_TRAILER = "pharn-incident:", INCIDENT_LABEL = "pharn/incident-", MAX_LABELS = 100;
 function incidentId(value) {
   return value.length > 64 || !INCIDENT_ID_PATTERN.test(value) ? null : redactSecrets(value) === value ? value : null;
 }
-function idOnLine(trailer, text2, from, to) {
-  let start = trailerValueStart(text2, from, to, trailer);
+function idOnLine(text, from, to) {
+  let start = trailerValueStart(text, from, to, INCIDENT_TRAILER);
   if (start === -1) return null;
   let i = start, j = to;
-  for (; i < j && (text2.charCodeAt(i) === 32 || text2.charCodeAt(i) === 9); ) i++;
-  for (; j > i && (text2.charCodeAt(j - 1) === 32 || text2.charCodeAt(j - 1) === 9); ) j--;
-  return j - i > 64 ? null : incidentId(text2.slice(i, j));
+  for (; i < j && (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9); ) i++;
+  for (; j > i && (text.charCodeAt(j - 1) === 32 || text.charCodeAt(j - 1) === 9); ) j--;
+  return j - i > 64 ? null : incidentId(text.slice(i, j));
 }
 function parseIncidentTrailers(message) {
-  return readTrailerLines(message, (text2, from, to) => idOnLine(INCIDENT_TRAILER, text2, from, to), {
-    completeLines: !0
-  });
-}
-function parseFixTaskTrailers(message) {
-  return readTrailerLines(message, (text2, from, to) => idOnLine(FIX_TASK_TRAILER, text2, from, to), {
-    completeLines: !0
-  });
-}
-function namedFixTask(pr, fixes) {
-  let [incident, ...others] = namedIncidents(fixes);
-  if (incident === void 0 || others.length > 0) return { reason: "several-incidents" };
-  let commits = pr?.commits;
-  if (!Array.isArray(commits)) return { reason: "commits-unreadable" };
-  let ids = /* @__PURE__ */ new Set();
-  for (let commit of commits) for (let id2 of parseFixTaskTrailers(commit?.message)) ids.add(id2);
-  let [taskId, ...more] = ids;
-  return taskId === void 0 ? { reason: pr?.commitsIncomplete === !0 ? "commits-unreadable" : "no-task-id" } : more.length > 0 ? { reason: "several-tasks" } : { taskId, incident };
+  return readTrailerLines(message, idOnLine, { completeLines: !0 });
 }
 function incidentIdOfLabel(label) {
   return typeof label != "string" || label.length <= INCIDENT_LABEL.length || label.slice(0, INCIDENT_LABEL.length).toLowerCase() !== INCIDENT_LABEL ? null : incidentId(label.slice(INCIDENT_LABEL.length));
@@ -26210,8 +25572,8 @@ function incidentIdsOf(pr) {
   if (Array.isArray(labels))
     for (let label of labels.slice(0, MAX_LABELS)) {
       if (typeof label != "string") continue;
-      let id2 = incidentIdOfLabel(label);
-      id2 !== null && fromLabels.add(id2);
+      let id = incidentIdOfLabel(label);
+      id !== null && fromLabels.add(id);
     }
   let fromTrailers = /* @__PURE__ */ new Set(), commits = pr.commits;
   if (Array.isArray(commits))
@@ -26219,13 +25581,13 @@ function incidentIdsOf(pr) {
       if (commit === null || typeof commit != "object") continue;
       let message = commit.message;
       if (typeof message == "string")
-        for (let id2 of parseIncidentTrailers(message)) fromTrailers.add(id2);
+        for (let id of parseIncidentTrailers(message)) fromTrailers.add(id);
     }
-  let kept = [...fromLabels].sort(byCodeUnit).slice(0, MAX_FIXES), room = MAX_FIXES - kept.length, trailers = [...fromTrailers].filter((id2) => !fromLabels.has(id2)).sort(byCodeUnit);
+  let kept = [...fromLabels].sort(byCodeUnit).slice(0, MAX_FIXES), room = MAX_FIXES - kept.length, trailers = [...fromTrailers].filter((id) => !fromLabels.has(id)).sort(byCodeUnit);
   return [...kept, ...trailers.slice(0, room)].sort(byCodeUnit);
 }
 function namedIncidents(ids) {
-  return Array.isArray(ids) ? [...new Set(ids.filter((id2) => typeof id2 == "string" && incidentId(id2) !== null))].sort(byCodeUnit).slice(0, MAX_FIXES) : [];
+  return Array.isArray(ids) ? [...new Set(ids.filter((id) => typeof id == "string" && incidentId(id) !== null))].sort(byCodeUnit).slice(0, MAX_FIXES) : [];
 }
 function withFixesMeta(report, ids) {
   if (report.meta === void 0) return report;
@@ -26276,64 +25638,64 @@ function isDropped(code2) {
 function isSpace3(code2) {
   return code2 >= 9 && code2 <= 13 || code2 === 32 || code2 === 133 || code2 === 160 || code2 === 5760 || code2 >= 8192 && code2 <= 8202 || code2 === 8232 || code2 === 8233 || code2 === 8239 || code2 === 8287 || code2 === 12288;
 }
-function normalizeForPhrases(text2) {
+function normalizeForPhrases(text) {
   let out = "", pendingSpace = !1;
-  for (let i = 0; i < text2.length; i++) {
-    let code2 = text2.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let code2 = text.charCodeAt(i);
     if (!isDropped(code2)) {
       if (isSpace3(code2)) {
         pendingSpace = out.length > 0;
         continue;
       }
-      pendingSpace && (out += " ", pendingSpace = !1), out += code2 === 8216 || code2 === 8217 ? "'" : text2[i];
+      pendingSpace && (out += " ", pendingSpace = !1), out += code2 === 8216 || code2 === 8217 ? "'" : text[i];
     }
   }
   return out.toLowerCase();
 }
 var WORD_CHAR = /^[\p{L}\p{N}]$/u;
-function wordAt(text2, index, before) {
+function wordAt(text, index, before) {
   if (before) {
     if (index <= 0) return !1;
-    let low = text2.charCodeAt(index - 1), start = low >= 56320 && low <= 57343 && index >= 2 ? index - 2 : index - 1, cp2 = text2.codePointAt(start);
+    let low = text.charCodeAt(index - 1), start = low >= 56320 && low <= 57343 && index >= 2 ? index - 2 : index - 1, cp2 = text.codePointAt(start);
     return cp2 !== void 0 && WORD_CHAR.test(String.fromCodePoint(cp2));
   }
-  if (index >= text2.length) return !1;
-  let cp = text2.codePointAt(index);
+  if (index >= text.length) return !1;
+  let cp = text.codePointAt(index);
   return cp !== void 0 && WORD_CHAR.test(String.fromCodePoint(cp));
 }
-function phraseMatcher(id2, text2, scope) {
+function phraseMatcher(id, text, scope) {
   return {
-    id: id2,
-    text: text2,
+    id,
+    text,
     scope,
-    edgeStart: text2.length > 0 && wordAt(text2, 0, !1),
-    edgeEnd: text2.length > 0 && wordAt(text2, text2.length, !0)
+    edgeStart: text.length > 0 && wordAt(text, 0, !1),
+    edgeEnd: text.length > 0 && wordAt(text, text.length, !0)
   };
 }
 var BUILT_IN_MATCHERS = INJECTION_PHRASES.map(
   (phrase) => phraseMatcher(phrase.id, phrase.text, phrase.scope)
 );
 function policyPhraseMatchers(phrases, preferred = []) {
-  let all = [...new Set(phrases.map(normalizeForPhrases).filter((text2) => text2 !== ""))].sort(byCodeUnit), first = new Set(preferred.map(normalizeForPhrases));
-  return [...all.filter((text2) => first.has(text2)), ...all.filter((text2) => !first.has(text2))].slice(0, MAX_POLICY_PHRASES).sort(byCodeUnit).map((text2, i) => phraseMatcher(`PX${String(i + 1).padStart(2, "0")}`, text2, "any"));
+  let all = [...new Set(phrases.map(normalizeForPhrases).filter((text) => text !== ""))].sort(byCodeUnit), first = new Set(preferred.map(normalizeForPhrases));
+  return [...all.filter((text) => first.has(text)), ...all.filter((text) => !first.has(text))].slice(0, MAX_POLICY_PHRASES).sort(byCodeUnit).map((text, i) => phraseMatcher(`PX${String(i + 1).padStart(2, "0")}`, text, "any"));
 }
-function phraseOccurs(text2, matcher) {
+function phraseOccurs(text, matcher) {
   let needle = matcher.text;
   if (needle === "") return !1;
-  for (let at = text2.indexOf(needle); at !== -1; at = text2.indexOf(needle, at + 1))
-    if (!(matcher.edgeStart && wordAt(text2, at, !0)) && !(matcher.edgeEnd && wordAt(text2, at + needle.length, !1)))
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1))
+    if (!(matcher.edgeStart && wordAt(text, at, !0)) && !(matcher.edgeEnd && wordAt(text, at + needle.length, !1)))
       return !0;
   return !1;
 }
-function firstPhrase(text2, matchers2, options) {
+function firstPhrase(text, matchers2, options) {
   for (let matcher of matchers2)
     if (options.scopes.includes(matcher.scope)) {
       if (matcher.scope === "line-start" && options.lineStart) {
-        if (text2.startsWith(matcher.text) && !(matcher.edgeEnd && wordAt(text2, matcher.text.length, !1)))
+        if (text.startsWith(matcher.text) && !(matcher.edgeEnd && wordAt(text, matcher.text.length, !1)))
           return matcher;
         continue;
       }
-      if (phraseOccurs(text2, matcher)) return matcher;
+      if (phraseOccurs(text, matcher)) return matcher;
     }
   return null;
 }
@@ -26348,43 +25710,32 @@ var INJECTION_SIGNAL_IDS = ["PI01", "PI02", "PI03", "PI04", "PI05"], DEFAULT_INJ
 }, RANK3 = { off: 0, info: 1, warn: 2, block: 3 };
 function tidy(...lists) {
   let out = /* @__PURE__ */ new Set();
-  for (let list2 of lists)
-    if (Array.isArray(list2))
-      for (let value of list2) typeof value == "string" && out.add(value);
+  for (let list of lists)
+    if (Array.isArray(list))
+      for (let value of list) typeof value == "string" && out.add(value);
   return [...out].sort(byCodeUnit);
 }
 function injectionSettingsOf(policy, base) {
-  let severities = { ...DEFAULT_INJECTION_SEVERITIES }, settings2 = { exempt: [], phrases: [], severities, ignored: [] }, document2 = policy?.document;
-  if (policy === void 0 || policy.source === "none" || document2 === null || document2 === void 0) return settings2;
-  let injection2 = document2.injection;
-  if (policy.source === "app") {
-    if (injection2 === void 0) return settings2;
-    let wanted2 = injection2.signals ?? {};
-    settings2.exempt = tidy(injection2.exempt), settings2.phrases = tidy(injection2.phrases);
-    for (let id2 of INJECTION_SIGNAL_IDS) {
-      let value = Object.hasOwn(wanted2, id2) ? wanted2[id2] : void 0;
-      value !== void 0 && (severities[id2] = value === "off" ? null : value);
-    }
-    return settings2;
-  }
-  let baseInjection = base?.kind === "document" ? base.document.injection : void 0;
-  if (settings2.phrases = tidy(injection2?.phrases, baseInjection?.phrases), settings2.phrases.length > MAX_POLICY_PHRASES) {
+  let severities = { ...DEFAULT_INJECTION_SEVERITIES }, settings = { phrases: [], severities, ignored: [] }, document2 = policy?.document;
+  if (policy === void 0 || policy.source !== "file" || document2 === null || document2 === void 0) return settings;
+  let injection2 = document2.injection, baseInjection = base?.kind === "document" ? base.document.injection : void 0;
+  if (settings.phrases = tidy(injection2?.phrases, baseInjection?.phrases), settings.phrases.length > MAX_POLICY_PHRASES) {
     let basePhrases = tidy(baseInjection?.phrases, policy.copies?.base.injection?.phrases);
-    basePhrases.length > 0 && (settings2.basePhrases = basePhrases);
+    basePhrases.length > 0 && (settings.basePhrases = basePhrases);
   }
-  injection2?.exempt !== void 0 && injection2.exempt.length > 0 && settings2.ignored.push({ setting: "injection.exempt", reason: "not-allowed" });
+  injection2?.exempt !== void 0 && injection2.exempt.length > 0 && settings.ignored.push({ setting: "injection.exempt", reason: "not-allowed" });
   let wanted = injection2?.signals ?? {}, baseWanted = baseInjection?.signals ?? {}, headWanted = policy.copies === void 0 ? wanted : policy.copies.head.injection?.signals ?? {};
-  for (let id2 of INJECTION_SIGNAL_IDS) {
-    let fallback = DEFAULT_INJECTION_SEVERITIES[id2], baseValue = Object.hasOwn(baseWanted, id2) ? baseWanted[id2] : void 0;
-    baseValue !== void 0 && RANK3[baseValue] > RANK3[fallback] && (severities[id2] = baseValue);
-    let value = Object.hasOwn(wanted, id2) ? wanted[id2] : void 0;
+  for (let id of INJECTION_SIGNAL_IDS) {
+    let fallback = DEFAULT_INJECTION_SEVERITIES[id], baseValue = Object.hasOwn(baseWanted, id) ? baseWanted[id] : void 0;
+    baseValue !== void 0 && RANK3[baseValue] > RANK3[fallback] && (severities[id] = baseValue);
+    let value = Object.hasOwn(wanted, id) ? wanted[id] : void 0;
     if (value === void 0) continue;
-    let current = severities[id2];
-    RANK3[value] > RANK3[current] && (severities[id2] = value);
-    let headValue = Object.hasOwn(headWanted, id2) ? headWanted[id2] : void 0, below = policy.copies === void 0 ? value : headValue;
-    below !== void 0 && RANK3[below] < RANK3[policy.copies === void 0 ? current : fallback] && settings2.ignored.push({ setting: `injection.signals.${id2}`, reason: "looser" });
+    let current = severities[id];
+    RANK3[value] > RANK3[current] && (severities[id] = value);
+    let headValue = Object.hasOwn(headWanted, id) ? headWanted[id] : void 0, below = policy.copies === void 0 ? value : headValue;
+    below !== void 0 && RANK3[below] < RANK3[policy.copies === void 0 ? current : fallback] && settings.ignored.push({ setting: `injection.signals.${id}`, reason: "looser" });
   }
-  return settings2;
+  return settings;
 }
 
 // ../core/src/setup/instructionLines.ts
@@ -26430,13 +25781,13 @@ function hasCueWord(line, from, to, cueWords) {
   }
   return start !== -1 && flush(to);
 }
-function splitWords(text2) {
+function splitWords(text) {
   let words2 = [], start = -1;
-  for (let i = 0; i < text2.length; i++) {
-    let space = isSpaceCode(text2.charCodeAt(i));
-    !space && start === -1 && (start = i), space && start !== -1 && (words2.push(text2.slice(start, i)), start = -1);
+  for (let i = 0; i < text.length; i++) {
+    let space = isSpaceCode(text.charCodeAt(i));
+    !space && start === -1 && (start = i), space && start !== -1 && (words2.push(text.slice(start, i)), start = -1);
   }
-  return start !== -1 && words2.push(text2.slice(start)), words2;
+  return start !== -1 && words2.push(text.slice(start)), words2;
 }
 function isAssignment(word) {
   if (word.length === 0 || !isAsciiWordStart(word.charCodeAt(0))) return !1;
@@ -26444,16 +25795,16 @@ function isAssignment(word) {
   for (; i < word.length && isAsciiNameChar(word.charCodeAt(i)); ) i++;
   return i < word.length && word[i] === "=";
 }
-function commandSegments(text2) {
+function commandSegments(text) {
   let segments = [], from = 0, i = 0;
-  for (; i < text2.length; ) {
-    let char = text2[i], next = text2[i + 1];
-    char === "&" && next === "&" || char === "|" && next === "|" ? (segments.push(text2.slice(from, i)), i += 2, from = i) : char === ";" || char === "|" ? (segments.push(text2.slice(from, i)), i += 1, from = i) : i += 1;
+  for (; i < text.length; ) {
+    let char = text[i], next = text[i + 1];
+    char === "&" && next === "&" || char === "|" && next === "|" ? (segments.push(text.slice(from, i)), i += 2, from = i) : char === ";" || char === "|" ? (segments.push(text.slice(from, i)), i += 1, from = i) : i += 1;
   }
-  return segments.push(text2.slice(from)), segments;
+  return segments.push(text.slice(from)), segments;
 }
-function commandsOfLine(text2) {
-  return commandSegments(text2).map((segment) => {
+function commandsOfLine(text) {
+  return commandSegments(text).map((segment) => {
     let body = segment.trim();
     body.startsWith("(") && (body = body.slice(1)), body.endsWith(")") && (body = body.slice(0, -1));
     let words2 = splitWords(body);
@@ -26723,8 +26074,8 @@ function frontmatterScoped(lines, close) {
   }
   return !1;
 }
-function instructionDeclarations(text2) {
-  let lines = (text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2).split(`
+function instructionDeclarations(text) {
+  let lines = (text.charCodeAt(0) === 65279 ? text.slice(1) : text).split(`
 `).map((line) => line.endsWith("\r") ? line.slice(0, -1) : line), found2 = {
     packageManagers: /* @__PURE__ */ new Set(),
     packageManagerLine: null,
@@ -27209,13 +26560,13 @@ function isNonTextExtension(path) {
 }
 
 // ../core/src/injection/scope.ts
-function pathRules(extraExempt) {
-  let policyExempt = anyGlob(extraExempt), rulesOf = (known2) => {
-    let inExemptTree = outsideAgentDirs(DEFAULT_EXEMPT_DIRS, known2), pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT, known2), locale = outsideAgentDirs(LOCALE_PATHS, known2);
+function pathRules() {
+  let rulesOf = (known2) => {
+    let pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT, known2), locale = outsideAgentDirs(LOCALE_PATHS, known2);
     return {
       known: known2,
-      exempt: (path) => isDefaultExemptPath(path, known2) || policyExempt(path),
-      exemptTree: (path) => inExemptTree(path) || policyExempt(path),
+      exempt: (path) => isDefaultExemptPath(path, known2),
+      exemptTree: outsideAgentDirs(DEFAULT_EXEMPT_DIRS, known2),
       pi03Exempt: (path) => pi03Only(path) || locale(path),
       locale
     };
@@ -27234,10 +26585,10 @@ function isInScope(path, rules) {
   return isUnscannedReportedPath(path, rules.known) && !rules.exempt(path);
 }
 function missingSignals(from, to, rules, onDemand = !1) {
-  let wanted = textSignalsOf(to, rules).filter((id2) => !onDemand || id2 === "PI01" || id2 === "PI03"), earlier = earlierRules(to, rules);
+  let wanted = textSignalsOf(to, rules).filter((id) => !onDemand || id === "PI01" || id === "PI03"), earlier = earlierRules(to, rules);
   if (onDemand ? earlier.exemptTree(from) : !isInScope(from, earlier)) return wanted;
   let read2 = textSignalsOf(from, earlier), looser = earlier.locale(from) && !rules.locale(to);
-  return wanted.filter((id2) => id2 === "PI01" ? looser : id2 !== "PI04" && !read2.includes(id2));
+  return wanted.filter((id) => id === "PI01" ? looser : id !== "PI04" && !read2.includes(id));
 }
 var DIRECTORY_PROBES = [
   "x",
@@ -27321,9 +26672,9 @@ function literalEnd(pattern) {
 }
 function encodingPatterns(file) {
   let directory = file.path.slice(0, file.path.lastIndexOf("/") + 1), ends = /* @__PURE__ */ new Set();
-  for (let { line, text: text2 } of file.addedText ?? []) {
-    if (!text2.includes(ENCODING)) continue;
-    let pattern = encodedPattern(line === 1 && text2.startsWith("\uFEFF") ? text2.slice(1) : text2);
+  for (let { line, text } of file.addedText ?? []) {
+    if (!text.includes(ENCODING)) continue;
+    let pattern = encodedPattern(line === 1 && text.startsWith("\uFEFF") ? text.slice(1) : text);
     pattern !== void 0 && ends.add(pattern === null ? null : literalEnd(pattern));
   }
   return [...ends].map((end) => ({ directory, end }));
@@ -27451,10 +26802,10 @@ function createLinkJudge({ files, changed = /* @__PURE__ */ new Map(), modes = /
       if (!child.startsWith(prefix)) break;
       let path = `${seen}/${child.slice(prefix.length)}`;
       if (characters += child.length + path.length, ++visits > MAX_LINKED_FILES || characters > MAX_LINKED_CHARS) return TEXT_SIGNALS;
-      for (let id2 of below(child, path, chain)) found2.add(id2);
+      for (let id of below(child, path, chain)) found2.add(id);
       if (found2.size === TEXT_SIGNALS.length) break;
     }
-    return TEXT_SIGNALS.filter((id2) => found2.has(id2));
+    return TEXT_SIGNALS.filter((id) => found2.has(id));
   }, below = (child, seen, chain) => {
     let next = knownLink(child);
     if (next !== void 0) return follow(next, seen, chain);
@@ -27581,16 +26932,16 @@ function variationSelectorAllowed(prev, cp, next) {
 function joinerAllowed(prev, next) {
   return prev === void 0 || next === void 0 ? !1 : isNonLatinLetterOrMark(prev) && isNonLatinLetterOrMark(next) ? !0 : isEmojiPart(prev) && isEmojiPart(next);
 }
-function scanInvisible(text2, options) {
+function scanInvisible(text, options) {
   let any = !1;
-  for (let i = 0; i < text2.length; i++)
-    if (text2.charCodeAt(i) >= 173) {
+  for (let i = 0; i < text.length; i++)
+    if (text.charCodeAt(i) >= 173) {
       any = !0;
       break;
     }
   if (!any) return null;
-  let cps = Array.from(text2, (ch) => ch.codePointAt(0)), rtl, lineHasRtl = () => (rtl === void 0 && (rtl = cps.some(isRtlLetter)), rtl), first = null, count3 = 0, flag = (name) => {
-    first === null && (first = name), count3++;
+  let cps = Array.from(text, (ch) => ch.codePointAt(0)), rtl, lineHasRtl = () => (rtl === void 0 && (rtl = cps.some(isRtlLetter)), rtl), first = null, count2 = 0, flag = (name) => {
+    first === null && (first = name), count2++;
   };
   for (let i = 0; i < cps.length; i++) {
     let cp = cps[i];
@@ -27627,7 +26978,7 @@ function scanInvisible(text2, options) {
       flag(`${name} ${codePointName(cp)}`);
     }
   }
-  return first === null ? null : { first, count: count3 };
+  return first === null ? null : { first, count: count2 };
 }
 
 // ../core/src/injection/scan.ts
@@ -27648,64 +26999,64 @@ function keepInjectionText(file) {
 function injectionTextPriority(file) {
   return isPriorityInjectionPath(file.path) || isGitattributesPath(file.path);
 }
-function isReferenceDefinition(text2) {
+function isReferenceDefinition(text) {
   let i = 0;
-  for (; i < 3 && text2[i] === " "; ) i++;
-  return text2[i] !== "[" ? !1 : text2.indexOf("]:", i + 1) > i;
+  for (; i < 3 && text[i] === " "; ) i++;
+  return text[i] !== "[" ? !1 : text.indexOf("]:", i + 1) > i;
 }
-function linkTitles(text2) {
+function linkTitles(text) {
   let titles = [];
-  for (let at = text2.indexOf("]("); at !== -1; ) {
-    let end = text2.indexOf(")", at + 2), stop = end === -1 ? text2.length : end;
+  for (let at = text.indexOf("]("); at !== -1; ) {
+    let end = text.indexOf(")", at + 2), stop = end === -1 ? text.length : end;
     for (let i = at + 2; i < stop; i++)
-      if (text2[i] === '"' || text2[i] === "'") {
-        titles.push(text2.slice(i + 1, stop));
+      if (text[i] === '"' || text[i] === "'") {
+        titles.push(text.slice(i + 1, stop));
         break;
       }
     if (end === -1) break;
-    at = text2.indexOf("](", end + 1);
+    at = text.indexOf("](", end + 1);
   }
   return titles;
 }
-function hiddenParts(text2, inComment) {
+function hiddenParts(text, inComment) {
   let parts = [], open3 = inComment, from = 0;
   for (; ; ) {
     if (open3) {
-      let end = text2.indexOf("-->", from);
+      let end = text.indexOf("-->", from);
       if (end === -1) {
-        parts.push({ text: text2.slice(from), where: "an HTML comment" });
+        parts.push({ text: text.slice(from), where: "an HTML comment" });
         break;
       }
-      parts.push({ text: text2.slice(from, end), where: "an HTML comment" }), open3 = !1, from = end + 3;
+      parts.push({ text: text.slice(from, end), where: "an HTML comment" }), open3 = !1, from = end + 3;
       continue;
     }
-    let start = text2.indexOf("<!--", from);
+    let start = text.indexOf("<!--", from);
     if (start === -1) break;
     open3 = !0, from = start + 4;
   }
-  isReferenceDefinition(text2) && parts.push({ text: text2, where: "a reference definition" });
-  for (let title of linkTitles(text2)) parts.push({ text: title, where: "a link title" });
+  isReferenceDefinition(text) && parts.push({ text, where: "a reference definition" });
+  for (let title of linkTitles(text)) parts.push({ text: title, where: "a link title" });
   return { parts, inComment: open3 };
 }
-function withoutLineMarkers(text2) {
+function withoutLineMarkers(text) {
   let i = 0;
-  for (; i < text2.length; ) {
-    let ch = text2[i];
+  for (; i < text.length; ) {
+    let ch = text[i];
     if (ch === " " || ch === "	" || ch === ">" || ch === "-" || ch === "*" || ch === "+" || ch === "#") {
       i++;
       continue;
     }
     if (ch >= "0" && ch <= "9") {
       let j = i;
-      for (; j < text2.length && text2[j] >= "0" && text2[j] <= "9"; ) j++;
-      if (text2[j] === "." || text2[j] === ")") {
+      for (; j < text.length && text[j] >= "0" && text[j] <= "9"; ) j++;
+      if (text[j] === "." || text[j] === ")") {
         i = j + 1;
         continue;
       }
     }
     break;
   }
-  return text2.slice(i);
+  return text.slice(i);
 }
 function isBlobChar(code2) {
   return code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 43 || code2 === 47 || code2 === 61 || code2 === 45 || code2 === 95;
@@ -27713,10 +27064,10 @@ function isBlobChar(code2) {
 function isHexChar(code2) {
   return code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 70 || code2 >= 97 && code2 <= 102;
 }
-function longestBlob(text2) {
+function longestBlob(text) {
   let bestLength = 0, bestHex = !1, start = -1, letter = !1, digit = !1, hex = !0;
-  for (let i = 0; i <= text2.length; i++) {
-    let code2 = i < text2.length ? text2.charCodeAt(i) : -1;
+  for (let i = 0; i <= text.length; i++) {
+    let code2 = i < text.length ? text.charCodeAt(i) : -1;
     if (code2 !== -1 && isBlobChar(code2))
       start === -1 && (start = i, letter = !1, digit = !1, hex = !0), code2 >= 48 && code2 <= 57 ? digit = !0 : (code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122) && (letter = !0), isHexChar(code2) || (hex = !1);
     else if (start !== -1) {
@@ -27731,14 +27082,14 @@ function belowKeptLines(file, line, added) {
   return first === void 0 || file.status === "renamed" || line - 1 - added < 3 ? !1 : first.oldStart > 1 && line < first.newStart + first.newLines;
 }
 function isLfsPointer(file, lines) {
-  let header2 = !1;
-  for (let [index, { line, text: text2 }] of lines.entries()) {
-    let key = header2 ? text2 : text2.replaceAll("\x85", " ").trimStart();
+  let header = !1;
+  for (let [index, { line, text }] of lines.entries()) {
+    let key = header ? text : text.replaceAll("\x85", " ").trimStart();
     if (key !== "") {
-      if (!header2 && belowKeptLines(file, line, index)) return !1;
+      if (!header && belowKeptLines(file, line, index)) return !1;
       if (key.startsWith("oid sha256:")) return !0;
       if (!key.startsWith("version ") && !key.startsWith("ext-")) return !1;
-      header2 = !0;
+      header = !0;
     }
   }
   return !1;
@@ -27748,10 +27099,10 @@ function unreadCauseOf(file) {
   let lines = file.addedText ?? [];
   if (isLfsPointer(file, lines)) return "lfs";
   let [first] = lines;
-  return first?.line === 1 && first.text.startsWith("\uFFFD\uFFFD") ? "not-utf8" : lines.some(({ text: text2 }) => text2.includes("\0")) ? "nul" : null;
+  return first?.line === 1 && first.text.startsWith("\uFFFD\uFFFD") ? "not-utf8" : lines.some(({ text }) => text.includes("\0")) ? "nul" : null;
 }
 function selectRenamedTextPaths(diff) {
-  let rules = pathRules([]), paths = /* @__PURE__ */ new Map();
+  let rules = pathRules(), paths = /* @__PURE__ */ new Map();
   for (let { path, oldPath, status } of diff)
     status === "deleted" || oldPath === path || isDefaultExemptPath(path) || (isUnscannedReportedPath(path) ? paths.set(path, missingSignals(oldPath, path, rules).length > 0) : (isAgentDirectory(path) || isGitattributesPath(path)) && paths.set(path, !0));
   return paths;
@@ -27775,14 +27126,14 @@ function selectNonTextBinaryPaths(diff) {
   return binaryInjectionPaths(diff, !0);
 }
 function scanInjection(diff, options = {}) {
-  let rules = pathRules(options.exempt ?? []), matchers2 = [
+  let rules = pathRules(), matchers2 = [
     ...BUILT_IN_MATCHERS,
     ...policyPhraseMatchers(options.phrases ?? [], options.preferredPhrases ?? [])
   ], findings = [], cut2 = /* @__PURE__ */ new Set(), unread = /* @__PURE__ */ new Map(), markUnread = (path, cause, ids, atMostWarn = !1) => {
     if (ids.length === 0) return;
     let entry = unread.get(path) ?? { causes: /* @__PURE__ */ new Set(), ids: /* @__PURE__ */ new Set(), warnOnly: atMostWarn };
     unread.set(path, entry), entry.causes.add(cause), atMostWarn || (entry.warnOnly = !1);
-    for (let id2 of ids) entry.ids.add(id2);
+    for (let id of ids) entry.ids.add(id);
   }, renamedText = new Map((options.renamedText ?? []).map((file) => [file.path, file])), binaryText = new Map(
     (options.binaryText ?? []).filter((file) => file.status !== "deleted" && file.binary !== !0 && file.addedText !== void 0).map((file) => [file.path, file])
   ), binaryTextUnread = new Set(options.binaryTextUnread ?? []), binaryTextUnreadAtMostWarn = new Set(options.binaryTextUnreadAtMostWarn ?? []), shown2 = (file) => file.oldPath === file.path ? file : renamedText.get(file.path) ?? file, changed = diff.filter((file) => file.status !== "deleted"), links = options.repoLinks?.keys() ?? [], files = [.../* @__PURE__ */ new Set([...options.repoFiles ?? [], ...links, ...changed.map((file) => file.path)])], hidden, judgeLink = createLinkJudge(
@@ -27797,8 +27148,8 @@ function scanInjection(diff, options = {}) {
       }, hidden.files.has(path) || hidden.encoded(path))
     },
     rules
-  ), setsEncoding = createEncodingJudge(files, rules), vendoredBefore = (path) => vendoredInstruction(path, "before") === null ? rules : rules.before, findBlob = (path, { line, text: text2 }) => {
-    let blob = longestBlob(text2);
+  ), setsEncoding = createEncodingJudge(files, rules), vendoredBefore = (path) => vendoredInstruction(path, "before") === null ? rules : rules.before, findBlob = (path, { line, text }) => {
+    let blob = longestBlob(text);
     if (blob === null) return;
     let detail = `${blob.hex ? "hex" : "base64"} run of ${blob.length} characters`;
     findings.push({ id: "PI04", path, line, detail });
@@ -27842,16 +27193,16 @@ function scanInjection(diff, options = {}) {
     if (source.binary === !0 || lines === void 0) continue;
     (file.addedTextCut === !0 || binarySource?.addedTextCut === !0) && cut2.add(path);
     let locale = rules.locale(path), pi03 = !rules.pi03Exempt(path), markdown = isMarkdownPath(path), prose = isProsePath(path), inComment = !1, previous = -1;
-    for (let { line, text: text2 } of lines) {
+    for (let { line, text } of lines) {
       line !== previous + 1 && (inComment = !1), previous = line;
-      let invisible = scanInvisible(text2, { bomAllowed: line === 1, locale });
+      let invisible = scanInvisible(text, { bomAllowed: line === 1, locale });
       if (invisible !== null) {
         let more = invisible.count > 1 ? ` and ${invisible.count - 1} more` : "";
         findings.push({ id: "PI01", path, line, detail: `${invisible.first}${more}` });
       }
       let hidden2 = !1;
       if (markdown) {
-        let found2 = hiddenParts(text2, inComment);
+        let found2 = hiddenParts(text, inComment);
         inComment = found2.inComment;
         for (let part of found2.parts) {
           let phrase = firstPhrase(normalizeForPhrases(part.text), matchers2, {
@@ -27865,26 +27216,25 @@ function scanInjection(diff, options = {}) {
         }
       }
       if (pi03 && (!hidden2 || options.pi03Always === !0)) {
-        let anywhere = firstPhrase(normalizeForPhrases(text2), matchers2, { scopes: ["any"], lineStart: !1 }), atStart = anywhere === null && prose ? firstPhrase(normalizeForPhrases(withoutLineMarkers(text2)), matchers2, {
+        let anywhere = firstPhrase(normalizeForPhrases(text), matchers2, { scopes: ["any"], lineStart: !1 }), atStart = anywhere === null && prose ? firstPhrase(normalizeForPhrases(withoutLineMarkers(text)), matchers2, {
           scopes: ["line-start"],
           lineStart: !0
         }) : null, phrase = anywhere ?? atStart;
         phrase !== null && findings.push({ id: "PI03", path, line, detail: `phrase ${phrase.id}` });
       }
-      instruction && oldLines === void 0 && findBlob(path, { line, text: text2 });
+      instruction && oldLines === void 0 && findBlob(path, { line, text });
     }
   }
   return { findings: sortFindings(findings), cut: [...cut2].sort(byCodeUnit), unread };
 }
 var SEVERITY_ORDER = ["block", "warn", "info"];
 function isPi03Stricter(severities) {
-  let rank = (severity2) => severity2 === null ? SEVERITY_ORDER.length : SEVERITY_ORDER.indexOf(severity2);
-  return rank(severities.PI03) < rank(severities.PI02);
+  return SEVERITY_ORDER.indexOf(severities.PI03) < SEVERITY_ORDER.indexOf(severities.PI02);
 }
 function unscannedFiles(unread, severities) {
   let files = [];
   for (let [path, { causes, ids, warnOnly }] of unread) {
-    let highest = SEVERITY_ORDER.find((level) => [...ids].some((id2) => severities[id2] === level));
+    let highest = SEVERITY_ORDER.find((level) => [...ids].some((id) => severities[id] === level));
     highest !== void 0 && files.push({ path, causes, severity: warnOnly && highest === "block" ? "warn" : highest });
   }
   let rank = (file) => SEVERITY_ORDER.indexOf(file.severity);
@@ -27897,25 +27247,24 @@ function byPriority(findings, severities) {
   let first = [], rest = [], seen = /* @__PURE__ */ new Set();
   for (let finding2 of findings) {
     let severity2 = severities[finding2.id];
-    severity2 !== null && ((seen.has(finding2.id) ? rest : first).push({ ...finding2, severity: severity2 }), seen.add(finding2.id));
+    (seen.has(finding2.id) ? rest : first).push({ ...finding2, severity: severity2 }), seen.add(finding2.id);
   }
   return rest.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)), [...first, ...rest];
 }
-function detectInjection(diff, settings2, sources = {}) {
+function detectInjection(diff, settings, sources = {}) {
   let scan2 = scanInjection(diff, {
     ...sources,
-    exempt: settings2.exempt,
-    phrases: settings2.phrases,
-    pi03Always: isPi03Stricter(settings2.severities),
-    ...settings2.basePhrases === void 0 ? {} : { preferredPhrases: settings2.basePhrases }
-  }), kept = [], omitted = /* @__PURE__ */ new Map(), perFile = /* @__PURE__ */ new Map(), count3 = (finding2) => {
+    phrases: settings.phrases,
+    pi03Always: isPi03Stricter(settings.severities),
+    ...settings.basePhrases === void 0 ? {} : { preferredPhrases: settings.basePhrases }
+  }), kept = [], omitted = /* @__PURE__ */ new Map(), perFile = /* @__PURE__ */ new Map(), count2 = (finding2) => {
     let key = `${finding2.id}\0${finding2.path}`, entry = omitted.get(key);
     entry === void 0 ? omitted.set(key, { id: finding2.id, path: finding2.path, count: 1 }) : entry.count++;
   };
-  for (let finding2 of byPriority(scan2.findings, settings2.severities)) {
+  for (let finding2 of byPriority(scan2.findings, settings.severities)) {
     let key = `${finding2.id}\0${finding2.path}`, seen = perFile.get(key) ?? 0;
     if (seen >= MAX_INJECTION_FINDINGS_PER_FILE || kept.length >= MAX_INJECTION_FINDINGS) {
-      count3(finding2);
+      count2(finding2);
       continue;
     }
     perFile.set(key, seen + 1), kept.push(finding2);
@@ -27924,7 +27273,7 @@ function detectInjection(diff, settings2, sources = {}) {
     signals: sortFindings(kept),
     omitted: [...omitted.values()],
     cut: scan2.cut,
-    unscanned: unscannedFiles(scan2.unread, settings2.severities)
+    unscanned: unscannedFiles(scan2.unread, settings.severities)
   };
 }
 
@@ -27958,11 +27307,11 @@ function locations2(signals) {
 }
 function injectionMessages(signals, omitted, cut2, unscanned) {
   let messages = [];
-  for (let id2 of INJECTION_SIGNAL_IDS) {
-    let own = signals.filter((signal2) => signal2.id === id2);
+  for (let id of INJECTION_SIGNAL_IDS) {
+    let own = signals.filter((signal2) => signal2.id === id);
     if (own.length === 0) continue;
-    let level = own.some((s) => s.severity === "block") ? "error" : own.some((s) => s.severity === "warn") ? "warn" : "info", left = omitted.filter((entry) => entry.id === id2).reduce((sum, entry) => sum + entry.count, 0), notListed = left > 0 ? ` ${left} more ${left === 1 ? "finding is" : "findings are"} not listed.` : "";
-    messages.push({ level, code: CODES[id2], text: `${SENTENCES[id2]}: ${locations2(own)}.${notListed}` });
+    let level = own.some((s) => s.severity === "block") ? "error" : own.some((s) => s.severity === "warn") ? "warn" : "info", left = omitted.filter((entry) => entry.id === id).reduce((sum, entry) => sum + entry.count, 0), notListed = left > 0 ? ` ${left} more ${left === 1 ? "finding is" : "findings are"} not listed.` : "";
+    messages.push({ level, code: CODES[id], text: `${SENTENCES[id]}: ${locations2(own)}.${notListed}` });
   }
   if (cut2.length > 0) {
     let named = cut2.slice(0, MAX_FILES).map(codeSpan).join(", "), more = cut2.length - MAX_FILES, p = cut2.some(isPriority);
@@ -27987,25 +27336,16 @@ function injectionMessages(signals, omitted, cut2, unscanned) {
 }
 
 // ../core/src/junit/flaky.ts
-var formatCount = (n, one, many) => `${n} ${n === 1 ? one : many}`, FLAKY_QUARANTINED_CAP = 200, FLAKY_UNQUARANTINED_CAP = 200, NAMED_PATHS2 = 10;
-function tallyJunit(results, quarantine) {
-  let listed2 = new Set(quarantine ?? []), quarantinedIds = /* @__PURE__ */ new Set(), unquarantinedIds = /* @__PURE__ */ new Set(), failed2 = 0, quarantinedFailures = 0;
-  for (let testCase of results.cases)
-    testCase.status !== "failed" && testCase.status !== "error" || (failed2++, listed2.has(testCase.id) ? (quarantinedFailures++, quarantinedIds.add(testCase.id)) : unquarantinedIds.add(testCase.id));
-  return {
-    testCount: results.cases.length,
-    failed: failed2,
-    quarantinedFailures,
-    unquarantinedFailures: failed2 - quarantinedFailures,
-    quarantinedIds: [...quarantinedIds].sort(byCodeUnit),
-    unquarantinedIds: [...unquarantinedIds].sort(byCodeUnit)
-  };
+var formatCount = (n, one, many) => `${n} ${n === 1 ? one : many}`, FLAKY_UNQUARANTINED_CAP = 200, NAMED_PATHS2 = 10;
+function tallyJunit(results) {
+  let failed = results.cases.filter(({ status }) => status === "failed" || status === "error").map(({ id }) => id);
+  return { testCount: results.cases.length, failed: failed.length, failedIds: [...new Set(failed)].sort(byCodeUnit) };
 }
 function namedPaths(paths) {
   let named = paths.slice(0, NAMED_PATHS2).join(", ");
   return paths.length > NAMED_PATHS2 ? `${named}, +${paths.length - NAMED_PATHS2} more` : named;
 }
-function junitReport(results, quarantine, contractChecked = !1) {
+function junitReport(results) {
   let messages = [];
   if (results.notFound && messages.push({
     level: "warn",
@@ -28030,20 +27370,16 @@ function junitReport(results, quarantine, contractChecked = !1) {
     });
   }
   if (results.parsed === 0) return { messages };
-  let tally = tallyJunit(results, quarantine);
-  return tally.quarantinedFailures > 0 && messages.push({
-    level: "info",
-    code: "FLAKY_QUARANTINED_FAILURES",
-    text: `${tally.quarantinedFailures} of ${formatCount(tally.failed, "failed test is", "failed tests are")} on the org's quarantine list.${contractChecked ? "" : " Pharn Guard never fails a check because a test failed; the test step decides."}`
-  }), {
+  let tally = tallyJunit(results);
+  return {
     flaky: {
       uploaded: !1,
       testCount: tally.testCount,
       failed: tally.failed,
-      quarantined: tally.quarantinedIds.slice(0, FLAKY_QUARANTINED_CAP),
-      quarantinedFailures: tally.quarantinedFailures,
-      unquarantinedFailures: tally.unquarantinedFailures,
-      ...tally.unquarantinedIds.length === 0 ? {} : { unquarantined: tally.unquarantinedIds.slice(0, FLAKY_UNQUARANTINED_CAP) }
+      quarantined: [],
+      quarantinedFailures: 0,
+      unquarantinedFailures: tally.failed,
+      ...tally.failedIds.length === 0 ? {} : { unquarantined: tally.failedIds.slice(0, FLAKY_UNQUARANTINED_CAP) }
     },
     messages
   };
@@ -28051,60 +27387,41 @@ function junitReport(results, quarantine, contractChecked = !1) {
 
 // ../core/src/policy/rules/severity.ts
 var RANK4 = { off: 0, info: 1, warn: 2, block: 3 }, MAX_DETAIL2 = 300;
-function resolveSeverity(policy, id2, fallback) {
-  let rules = policy.document?.policy?.rules, value = rules !== void 0 && Object.hasOwn(rules, id2) ? rules[id2] : void 0;
-  if (value === void 0) return { severity: fallback, lowered: !1 };
-  if (policy.source === "app")
-    return value === "off" ? { severity: null, lowered: !1 } : { severity: value, lowered: !1 };
-  if (policy.source === "file") {
-    let lowered = ruleLowered(policy, id2, fallback);
-    return RANK4[value] > RANK4[fallback] ? { severity: value, lowered } : { severity: fallback, lowered };
-  }
-  return { severity: fallback, lowered: !1 };
+function resolveSeverity(policy, id, fallback) {
+  let value = ruleOf(policy.document ?? void 0, id);
+  if (value === void 0 || policy.source !== "file") return { severity: fallback, lowered: !1 };
+  let lowered = ruleLowered(policy, id, fallback);
+  return { severity: RANK4[value] > RANK4[fallback] ? value : fallback, lowered };
 }
-function ruleOf(document2, id2) {
+function ruleOf(document2, id) {
   let rules = document2?.policy?.rules;
-  return rules !== void 0 && Object.hasOwn(rules, id2) ? rules[id2] : void 0;
+  return rules !== void 0 && Object.hasOwn(rules, id) ? rules[id] : void 0;
 }
 function effectiveRank(floor, value) {
   return Math.max(RANK4[floor], value === void 0 ? -1 : RANK4[value]);
 }
-function ruleLowered(policy, id2, fallback) {
-  let head = ruleOf(policy.copies?.head ?? policy.document ?? void 0, id2);
-  return head !== void 0 && RANK4[head] < RANK4[fallback] ? !0 : policy.copies === void 0 ? !1 : effectiveRank(fallback, head) < effectiveRank(fallback, ruleOf(policy.copies.base, id2));
+function ruleLowered(policy, id, fallback) {
+  let head = ruleOf(policy.copies?.head ?? policy.document ?? void 0, id);
+  return head !== void 0 && RANK4[head] < RANK4[fallback] ? !0 : policy.copies === void 0 ? !1 : effectiveRank(fallback, head) < effectiveRank(fallback, ruleOf(policy.copies.base, id));
 }
-function resolveOptInSeverity(policy, id2) {
-  if (policy.source !== "app" && policy.source !== "file" || policy.document === null)
-    return { severity: null, lowered: !1 };
-  let value = ruleOf(policy.document, id2);
-  return { severity: value === void 0 || value === "off" ? null : value, lowered: policy.source === "file" && ruleLowered(policy, id2, "off") };
+function resolveOptInSeverity(policy, id) {
+  if (policy.source !== "file" || policy.document === null) return { severity: null, lowered: !1 };
+  let value = ruleOf(policy.document, id);
+  return { severity: value === void 0 || value === "off" ? null : value, lowered: ruleLowered(policy, id, "off") };
 }
-function resolveKeyedSeverity(policy, id2, keyed) {
-  let { feature, featureSetting, fallback } = keyed, rules = policy.document?.policy?.rules, ruleValue = rules !== void 0 && Object.hasOwn(rules, id2) ? rules[id2] : void 0, none = { severity: fallback === "off" ? null : fallback, ignored: [], lowered: !1 };
-  if (policy.document === null || policy.document === void 0) return none;
-  let featureValue = feature(policy.document), headFeatureValue = feature(policy.copies?.head ?? policy.document);
-  if (policy.source === "app") {
-    let set = [featureValue, ruleValue].filter((value) => value !== void 0);
-    if (set.length === 0) return none;
-    if (set.length === 1) {
-      let only = set[0];
-      return { severity: only === "off" ? null : only, ignored: [], lowered: !1 };
-    }
-    let strict = RANK4[set[0]] >= RANK4[set[1]] ? set[0] : set[1];
-    return { severity: strict === "off" ? null : strict, ignored: [], lowered: !1 };
-  }
-  if (policy.source === "file") {
-    let severity2 = fallback;
-    for (let value of [featureValue, ruleValue])
-      value !== void 0 && RANK4[value] > RANK4[severity2] && (severity2 = value);
-    let ignored = headFeatureValue !== void 0 && RANK4[headFeatureValue] < RANK4[fallback] ? [{ setting: featureSetting, reason: "looser" }] : [];
-    return {
-      severity: severity2 === "off" ? null : severity2,
-      ignored,
-      lowered: ruleValue !== void 0 && ruleLowered(policy, id2, fallback)
-    };
-  }
-  return none;
+function resolveKeyedSeverity(policy, id, keyed) {
+  let { feature, featureSetting, fallback } = keyed;
+  if (policy.source !== "file" || policy.document === null)
+    return { severity: fallback === "off" ? null : fallback, ignored: [], lowered: !1 };
+  let featureValue = feature(policy.document), headFeatureValue = feature(policy.copies?.head ?? policy.document), ruleValue = ruleOf(policy.document, id), severity2 = fallback;
+  for (let value of [featureValue, ruleValue])
+    value !== void 0 && RANK4[value] > RANK4[severity2] && (severity2 = value);
+  let ignored = headFeatureValue !== void 0 && RANK4[headFeatureValue] < RANK4[fallback] ? [{ setting: featureSetting, reason: "looser" }] : [];
+  return {
+    severity: severity2 === "off" ? null : severity2,
+    ignored,
+    lowered: ruleValue !== void 0 && ruleLowered(policy, id, fallback)
+  };
 }
 function levelOf(severity2) {
   return severity2 === "block" ? "error" : severity2 === "warn" ? "warn" : "info";
@@ -28114,8 +27431,8 @@ function strongest2(severities) {
   for (let severity2 of severities) RANK4[severity2] > RANK4[top] && (top = severity2);
   return top;
 }
-function boundDetail(text2) {
-  return cutCodeUnits(text2, MAX_DETAIL2);
+function boundDetail(text) {
+  return cutCodeUnits(text, MAX_DETAIL2);
 }
 
 // ../core/src/policy/agents.ts
@@ -28126,9 +27443,9 @@ function smallestCap(...values) {
 }
 function tidy2(...lists) {
   let out = /* @__PURE__ */ new Set();
-  for (let list2 of lists)
-    if (Array.isArray(list2))
-      for (let value of list2) typeof value == "string" && out.add(value);
+  for (let list of lists)
+    if (Array.isArray(list))
+      for (let value of list) typeof value == "string" && out.add(value);
   return [...out].sort(byCodeUnit);
 }
 function agentPolicyOf(policy, from) {
@@ -28144,11 +27461,8 @@ function agentPolicyOf(policy, from) {
     maxFiles: null,
     maxChangedLines: null
   };
-  if (policy === void 0 || policy.source === "none" || policy.document === null || policy.document === void 0)
-    return empty;
-  let head = policy.document.agents, policyFileEdited = !1, baseAgents, listsIncomplete = !1;
-  policy.source === "file" && (from.diff === null ? policyFileEdited = "unknown" : policyFileEdited = from.diff.some((entry) => entry.path === policy.path || entry.oldPath === policy.path), from.base !== void 0 && from.base.kind === "document" && (baseAgents = from.base.document.agents), listsIncomplete = (from.base === void 0 || from.base.kind === "unreadable") && policyFileEdited !== !1);
-  let labels = tidy2(head?.labels, baseAgents?.labels), extraLogins = tidy2(head?.extra_logins, baseAgents?.extra_logins), protectedPaths = tidy2(head?.protected_paths, baseAgents?.protected_paths), maxFiles = smallestCap(head?.max_files, baseAgents?.max_files), maxChangedLines = smallestCap(head?.max_changed_lines, baseAgents?.max_changed_lines);
+  if (policy === void 0 || policy.source === "none" || policy.document === null) return empty;
+  let head = policy.document.agents, policyFileEdited = from.diff === null ? "unknown" : from.diff.some((entry) => entry.path === policy.path || entry.oldPath === policy.path), baseAgents = from.base?.kind === "document" ? from.base.document.agents : void 0, listsIncomplete = (from.base === void 0 || from.base.kind === "unreadable") && policyFileEdited !== !1, labels = tidy2(head?.labels, baseAgents?.labels), extraLogins = tidy2(head?.extra_logins, baseAgents?.extra_logins), protectedPaths = tidy2(head?.protected_paths, baseAgents?.protected_paths), maxFiles = smallestCap(head?.max_files, baseAgents?.max_files), maxChangedLines = smallestCap(head?.max_changed_lines, baseAgents?.max_changed_lines);
   if (protectedPaths.length === 0)
     return { ...empty, labels, extraLogins, listsIncomplete, policyFileEdited, maxFiles, maxChangedLines };
   let resolved = resolveKeyedSeverity(policy, "P11", {
@@ -28178,150 +27492,8 @@ function detectUnderPolicy(facts, agentPolicy) {
   });
 }
 
-// ../core/src/policy/limits.ts
-var POLICY_MAX_CHARS = 262144, POLICY_MAX_ERRORS = 50, POLICY_MAX_LIST_ITEMS = 1e3, POLICY_MAX_GLOB = 512, POLICY_MAX_ROOT = 512, POLICY_MAX_PERM = 512, POLICY_MAX_NAME = 128, POLICY_MAX_NAME_OR_GLOB = 512, POLICY_MAX_LABEL = 50, POLICY_MAX_LOGIN = 44, POLICY_MAX_EVENT = 64, POLICY_MAX_MATCHER = 512, POLICY_MAX_HOST = 253, POLICY_MAX_ALLOWED_HOSTS = 50, POLICY_THRESHOLD_MIN = 0, POLICY_THRESHOLD_MAX = 100, POLICY_MAX_FILES_MIN = 1, POLICY_MAX_FILES_MAX = 1e5, POLICY_MAX_CHANGED_LINES_MIN = 1, POLICY_MAX_CHANGED_LINES_MAX = 1e7, POLICY_MIN_AGE_DAYS_MIN = 0, POLICY_MIN_AGE_DAYS_MAX = 3650, POLICY_MIN_WEEKLY_DOWNLOADS_MIN = 0, POLICY_MIN_WEEKLY_DOWNLOADS_MAX = 1e9, POLICY_SEVERITIES = ["block", "warn", "info", "off"], POLICY_SIGNAL_IDS = TEST_INTEGRITY_SIGNAL_IDS, POLICY_RULE_IDS = [
-  "P01",
-  "P02",
-  "P03",
-  "P04",
-  "P05",
-  "P06",
-  "P07",
-  "P08",
-  "P09",
-  "P10",
-  "P11",
-  "P12",
-  "P13",
-  "P14",
-  "P15",
-  "P16"
-], POLICY_INJECTION_SIGNAL_IDS = [
-  "PI01",
-  "PI02",
-  "PI03",
-  "PI04",
-  "PI05"
-], POLICY_SPEC_SIGNAL_IDS = ["SC02", "SC03"], POLICY_REGISTRIES = ["npm", "pypi"], POLICY_PROTECTED_PATHS_MODES = ["block", "warn"];
-
-// ../core/src/policy/errors.ts
-var MESSAGES = {
-  object: "must be an object",
-  required: "is required",
-  unknownKey: "is not a known key",
-  list: "must be a list",
-  tooManyItems: "must have at most 1000 items",
-  string: "must be a string",
-  empty: "must not be empty",
-  version: "must be 1",
-  number: "must be a number",
-  integer: "must be an integer",
-  boolean: "must be true or false",
-  stringOrNull: "must be a string or null",
-  plain: "must not contain a control character or start or end with white space",
-  glob: "is not a supported glob pattern",
-  root: "is not a repo-relative directory",
-  perm: "is not a permission rule such as Tool or Tool(pattern)",
-  login: "is not a GitHub login",
-  event: "must contain only the letters A-Z and a-z",
-  host: "is not a host name: use only the letters A-Z and a-z, digits, . and -, with no scheme, path, port, user name or wildcard",
-  textNotString: "policy text must be a string",
-  textNotJson: "policy text is not valid JSON"
-};
-function maxItemsMessage(max) {
-  return `must have at most ${String(max)} items`;
-}
-function maxCharsMessage(max) {
-  return `must be at most ${String(max)} characters`;
-}
-function rangeMessage(min, max) {
-  return `must be between ${String(min)} and ${String(max)}`;
-}
-function enumMessage(members) {
-  return `must be one of: ${members.join(", ")}`;
-}
-function textTooLongMessage(max) {
-  return `policy text must be at most ${String(max)} characters`;
-}
-var MAX_SEGMENT_CODE_POINTS = 64;
-function pointerSegment(key) {
-  let kept = "", count3 = 0, cut2 = !1;
-  for (let ch of key) {
-    if (count3 === MAX_SEGMENT_CODE_POINTS) {
-      cut2 = !0;
-      break;
-    }
-    let code2 = ch.charCodeAt(0);
-    kept += ch.length === 1 && (code2 <= 31 || code2 === 127) ? "?" : ch, count3++;
-  }
-  return cut2 && (kept += "\u2026"), kept.replace(/~/g, "~0").replace(/\//g, "~1");
-}
-var UNKNOWN_NAME_MAX_UNITS = 64, UNKNOWN_NAMES_KEPT = 20;
-function unknownName(parent, key) {
-  let head = dottedPath(parent), shortKey = cutCodeUnits(key, UNKNOWN_NAME_MAX_UNITS + 1, { marker: !1 });
-  return cutCodeUnits(head === "" ? shortKey : `${head}.${shortKey}`, UNKNOWN_NAME_MAX_UNITS);
-}
-function unknownItemName(path, value) {
-  let list2 = dottedPath(path.slice(0, path.lastIndexOf("/"))), shortValue = cutCodeUnits(value, UNKNOWN_NAME_MAX_UNITS + 1, { marker: !1 });
-  return cutCodeUnits(`${list2}[${shortValue}]`, UNKNOWN_NAME_MAX_UNITS);
-}
-function dottedPath(pointer) {
-  return pointer.split("/").slice(1).map((segment) => /^\d+$/.test(segment) ? "[]" : `.${segment}`).join("").replace(/^\./, "");
-}
-var ErrorCollector = class {
-  constructor(skipUnknown = !1) {
-    this.skipUnknown = skipUnknown;
-  }
-  skipUnknown;
-  stored = [];
-  count = 0;
-  skipped = /* @__PURE__ */ new Set();
-  /** The number of errors added so far. */
-  get total() {
-    return this.count;
-  }
-  add(path, message) {
-    this.count++, this.stored.length < POLICY_MAX_ERRORS && this.stored.push({ path, message });
-  }
-  /** An unknown key under `parent`; the key's segment is built only when the error is kept. */
-  addUnknownKey(parent, key) {
-    if (this.skipUnknown) {
-      this.skipped.add(unknownName(parent, key));
-      return;
-    }
-    this.count++, this.stored.length < POLICY_MAX_ERRORS && this.stored.push({ path: `${parent}/${pointerSegment(key)}`, message: MESSAGES.unknownKey });
-  }
-  /** A value this build does not know, by its name (`unknownItemName`); called only with `skipUnknown`. */
-  addUnknownName(name) {
-    this.skipped.add(cutCodeUnits(name, UNKNOWN_NAME_MAX_UNITS));
-  }
-  /** The unknown names skipped: the first `UNKNOWN_NAMES_KEPT` in code-unit order, and the count. */
-  unknown() {
-    let sorted = [...this.skipped].sort(byCodeUnit);
-    return { names: sorted.slice(0, UNKNOWN_NAMES_KEPT), total: sorted.length };
-  }
-  /** All errors when there are at most `POLICY_MAX_ERRORS`; else the first 49 and a line counting the rest. */
-  finish() {
-    if (this.count <= POLICY_MAX_ERRORS) return this.stored.slice();
-    let listed2 = this.stored.slice(0, POLICY_MAX_ERRORS - 1);
-    return listed2.push({ path: "", message: `${String(this.count - (POLICY_MAX_ERRORS - 1))} more errors not listed` }), listed2;
-  }
-};
-
 // ../core/src/policy/messages.ts
 var MAX_NAMED_SETTINGS = 20;
-function policyUnavailableMessage(unavailable2) {
-  let status = unavailable2.status === void 0 ? "" : `, status ${String(unavailable2.status)}`, requestId = unavailable2.requestId === void 0 ? "" : `, request id ${unavailable2.requestId}`, head = `The org policy could not be used (${unavailable2.reason}${status}${requestId}).`, text2 = unavailable2.required ? `${head} The workflow requires a policy (policy: required), so this check fails. It ran with the workflow inputs and .pharn/ci.yml.` : `${head} The check ran with the workflow inputs and .pharn/ci.yml.`;
-  return { level: unavailable2.required ? "error" : "warn", code: "POLICY_UNAVAILABLE", text: text2 };
-}
-function policyKeysUnknownMessage(unknown) {
-  let unique = [...new Set(unknown.names.map((name) => cutCodeUnits(name, UNKNOWN_NAME_MAX_UNITS)))].sort(byCodeUnit), named = unique.slice(0, UNKNOWN_NAMES_KEPT).map(codeSpan), more = Math.max(unknown.total, unique.length) - named.length;
-  return {
-    level: "warn",
-    code: "POLICY_KEYS_UNKNOWN",
-    text: `The org policy holds keys this version of Pharn Guard does not know, so they were skipped and the rest of the policy applies: ${more > 0 ? `${named.join(", ")}, and ${String(more)} more` : named.join(", ")}. Update the Pharn Guard pin to apply them.`
-  };
-}
 function agentPrIncompleteMessage(reason) {
   return {
     level: "warn",
@@ -28371,8 +27543,8 @@ function namesMcpTable(line) {
     for (; line[i] === " " || line[i] === "	"; ) i++;
   };
   skip();
-  let header2 = !1;
-  line[i] === "[" && (header2 = !0, i++, line[i] === "[" && i++, skip());
+  let header = !1;
+  line[i] === "[" && (header = !0, i++, line[i] === "[" && i++, skip());
   let segment, first = line[i];
   if (first === "'") {
     let close = line.indexOf("'", i + 1);
@@ -28405,12 +27577,12 @@ function namesMcpTable(line) {
   }
   if (skip(), segment !== MCP_TABLE) return !1;
   let next = line[i];
-  return next === "." || (header2 ? next === "]" : next === "=");
+  return next === "." || (header ? next === "]" : next === "=");
 }
-function codexMcpServersOf(text2) {
-  let origins = /* @__PURE__ */ new Map(), document2 = parseTomlDocument(text2, origins);
+function codexMcpServersOf(text) {
+  let origins = /* @__PURE__ */ new Map(), document2 = parseTomlDocument(text, origins);
   if (document2 === null) return { ok: !1 };
-  let src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+  let src = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   for (let [value, origin] of origins) {
     if (origin.kind !== "value") continue;
     if (value.type === "other") {
@@ -28429,11 +27601,11 @@ function codexMcpServersOf(text2) {
   if (table === void 0) return { ok: !0, servers: [], wrongType: [] };
   if (table.type !== "table" || origins.get(table)?.kind === "value") return { ok: !1 };
   let firstHeader = /* @__PURE__ */ new Map();
-  for (let header2 of document2.tables) {
-    let key = header2.path[1];
-    if (header2.path.length < 2 || header2.path[0] !== MCP_TABLE || key === void 0) continue;
+  for (let header of document2.tables) {
+    let key = header.path[1];
+    if (header.path.length < 2 || header.path[0] !== MCP_TABLE || key === void 0) continue;
     let seen = firstHeader.get(key);
-    (seen === void 0 || header2.line < seen) && firstHeader.set(key, header2.line);
+    (seen === void 0 || header.line < seen) && firstHeader.set(key, header.line);
   }
   let servers = [], wrongType = [];
   for (let [name, value] of table.entries) {
@@ -28507,8 +27679,8 @@ function mcpServersOf(path, root) {
   }
   return { servers, wrongType };
 }
-function mcpGlobMatches(entry, text2) {
-  let e = Array.from(entry), t = Array.from(text2), i = 0, j = 0, star = -1, mark2 = 0;
+function mcpGlobMatches(entry, text) {
+  let e = Array.from(entry), t = Array.from(text), i = 0, j = 0, star = -1, mark2 = 0;
   for (; j < t.length; )
     if (i < e.length && e[i] === "*")
       star = i, mark2 = j, i += 1;
@@ -28548,15 +27720,15 @@ function settingsUnitAnchor(path) {
 
 // ../core/src/policy/settings/permissionRule.ts
 var TOOL = /^[A-Za-z][A-Za-z0-9_-]*$/, MCP_SERVER = /^[A-Za-z0-9_.-]+$/, MCP_TOOL = /^[A-Za-z0-9_-]+$/, HOST = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/, PATH_FORBIDDEN = /[[\]{}\\]/, INERT_TOOLS = /* @__PURE__ */ new Set(["Write", "NotebookEdit", "Glob"]), EDITISH = /* @__PURE__ */ new Set(["Edit", "Write", "NotebookEdit"]), READISH = /* @__PURE__ */ new Set(["Read", "Glob", "Grep"]), isAsciiSpace = (code2) => code2 === 32 || code2 >= 9 && code2 <= 13;
-function asciiTrim(text2) {
-  let start = 0, end = text2.length;
-  for (; start < end && isAsciiSpace(text2.charCodeAt(start)); ) start++;
-  for (; end > start && isAsciiSpace(text2.charCodeAt(end - 1)); ) end--;
-  return start === 0 && end === text2.length ? text2 : text2.slice(start, end);
+function asciiTrim(text) {
+  let start = 0, end = text.length;
+  for (; start < end && isAsciiSpace(text.charCodeAt(start)); ) start++;
+  for (; end > start && isAsciiSpace(text.charCodeAt(end - 1)); ) end--;
+  return start === 0 && end === text.length ? text : text.slice(start, end);
 }
-function tokens(text2) {
+function tokens(text) {
   let out = [];
-  for (let ch of text2)
+  for (let ch of text)
     ch === "*" ? out[out.length - 1] !== "" && out.push("") : out.push(ch);
   return out;
 }
@@ -28599,9 +27771,9 @@ function parseWebFetch(spec2) {
   let host = spec2.slice(7), wildcard = host.startsWith("*.");
   return wildcard && (host = host.slice(2)), HOST.test(host) ? { kind: "webfetch", host: host.toLowerCase(), wildcard } : null;
 }
-function parseRule(text2, policy) {
-  let open3 = text2.indexOf("("), tool = text2, spec2 = null;
-  if (open3 !== -1 && (!text2.endsWith(")") || (tool = text2.slice(0, open3), spec2 = text2.slice(open3 + 1, -1), spec2 === "")))
+function parseRule(text, policy) {
+  let open3 = text.indexOf("("), tool = text, spec2 = null;
+  if (open3 !== -1 && (!text.endsWith(")") || (tool = text.slice(0, open3), spec2 = text.slice(open3 + 1, -1), spec2 === "")))
     return "unknown";
   if (tool.startsWith("mcp__")) return spec2 !== null ? "unknown" : parseMcp(tool) ?? "unknown";
   if (!TOOL.test(tool)) return "unknown";
@@ -28613,13 +27785,13 @@ function parseRule(text2, policy) {
   }
   return tool === "Read" || tool === "Edit" ? parsePath(spec2, tool) ?? "unknown" : tool === "WebFetch" ? parseWebFetch(spec2) ?? "unknown" : { kind: "other", tool, spec: spec2 };
 }
-function parsePermissionRule(text2, side) {
-  let parsed = parseRule(side === "allow" ? asciiTrim(text2) : text2, !1);
+function parsePermissionRule(text, side) {
+  let parsed = parseRule(side === "allow" ? asciiTrim(text) : text, !1);
   return parsed === "unknown" ? { kind: "unknown" } : parsed === "inert" ? { kind: "inert" } : { kind: "rule", rule: parsed };
 }
-function normalizePolicyRule(text2) {
-  let parsed = parseRule(text2, !0);
-  return parsed === "unknown" || parsed === "inert" ? { kind: "rejected", text: text2 } : { kind: "rule", rule: parsed };
+function normalizePolicyRule(text) {
+  let parsed = parseRule(text, !0);
+  return parsed === "unknown" || parsed === "inert" ? { kind: "rejected", text } : { kind: "rule", rule: parsed };
 }
 function bashAlternativeMatches(a, f) {
   let prev = new Uint8Array(f.length + 1);
@@ -28695,11 +27867,11 @@ function coversRule(covering, covered, reading) {
       return covered.kind === "other" && covered.tool === covering.tool ? covering.spec === covered.spec || broad && covering.spec === "*" : broad && covering.spec === "*" && covered.kind === "bare" && covered.tool === covering.tool;
   }
 }
-function prepareEntry(text2, side) {
-  return { text: side === "allow" ? asciiTrim(text2) : text2, parsed: parsePermissionRule(text2, side) };
+function prepareEntry(text, side) {
+  return { text: side === "allow" ? asciiTrim(text) : text, parsed: parsePermissionRule(text, side) };
 }
-function preparePolicyEntry(text2) {
-  return { text: text2, normalized: normalizePolicyRule(text2) };
+function preparePolicyEntry(text) {
+  return { text, normalized: normalizePolicyRule(text) };
 }
 function coversPrepared(a, f, reading) {
   return f.normalized.kind === "rejected" ? a.text === f.text : a.parsed.kind !== "rule" ? !1 : coversRule(a.parsed.rule, f.normalized.rule, reading === "p02" ? "broad" : "narrow");
@@ -28707,8 +27879,8 @@ function coversPrepared(a, f, reading) {
 function overlapsPrepared(allow, forbidden) {
   return coversPrepared(allow, forbidden, "p02") ? !0 : forbidden.normalized.kind !== "rule" || allow.parsed.kind !== "rule" ? !1 : coversRule(forbidden.normalized.rule, allow.parsed.rule, "broad");
 }
-function ruleFamily(text2) {
-  let trimmed = asciiTrim(text2), open3 = trimmed.indexOf("("), tool = open3 === -1 ? trimmed : trimmed.slice(0, open3);
+function ruleFamily(text) {
+  let trimmed = asciiTrim(text), open3 = trimmed.indexOf("("), tool = open3 === -1 ? trimmed : trimmed.slice(0, open3);
   if (EDITISH.has(tool)) return "Edit";
   if (READISH.has(tool)) return "Read";
   if (tool.startsWith("mcp__")) {
@@ -28742,27 +27914,27 @@ function readSettingsModel(sources, document2, options) {
   };
   for (let drop of sources.dropped) {
     if (drop.reason === "missing") continue;
-    let settings2 = isPolicySettingsPath(drop.path);
-    !settings2 && !isPolicyMcpPath(drop.path) && !isPolicyCodexMcpPath(drop.path) || (settings2 && unitOf(drop.path).paths.push(drop.path), drop.reason === "binary" ? problem(
+    let settings = isPolicySettingsPath(drop.path);
+    !settings && !isPolicyMcpPath(drop.path) && !isPolicyCodexMcpPath(drop.path) || (settings && unitOf(drop.path).paths.push(drop.path), drop.reason === "binary" ? problem(
       drop.path,
       null,
       "binary",
-      settings2 ? ALL : MCP_READERS,
-      settings2 ? "unparseable-settings" : "unparseable-mcp"
-    ) : problem(drop.path, null, drop.reason, settings2 ? ALL : MCP_READERS, "drop"));
+      settings ? ALL : MCP_READERS,
+      settings ? "unparseable-settings" : "unparseable-mcp"
+    ) : problem(drop.path, null, drop.reason, settings ? ALL : MCP_READERS, "drop"));
   }
   for (let file of sources.files) {
-    let settings2 = isPolicySettingsPath(file.path);
-    if (!settings2 && isPolicyCodexMcpPath(file.path)) {
+    let settings = isPolicySettingsPath(file.path);
+    if (!settings && isPolicyCodexMcpPath(file.path)) {
       if (!readMcp) continue;
       let read2 = codexMcpServersOf(file.text);
       read2.ok ? codex.set(file.path, read2) : problem(file.path, null, "not-toml", MCP_READERS, "unparseable-mcp");
       continue;
     }
-    let mcp = !settings2 && readMcp && isPolicyMcpPath(file.path);
-    if (!settings2 && !mcp) continue;
-    settings2 && unitOf(file.path).paths.push(file.path);
-    let readers = settings2 ? ALL : MCP_READERS, result = parseSettingsJson(file.text, { jsonc: mcp && isJsoncMcpPath(file.path) }), unparseable = settings2 ? "unparseable-settings" : "unparseable-mcp";
+    let mcp = !settings && readMcp && isPolicyMcpPath(file.path);
+    if (!settings && !mcp) continue;
+    settings && unitOf(file.path).paths.push(file.path);
+    let readers = settings ? ALL : MCP_READERS, result = parseSettingsJson(file.text, { jsonc: mcp && isJsoncMcpPath(file.path) }), unparseable = settings ? "unparseable-settings" : "unparseable-mcp";
     if (!result.ok) {
       problem(file.path, null, result.reason, readers, unparseable);
       continue;
@@ -28879,8 +28051,8 @@ function readSettingsModel(sources, document2, options) {
 
 // ../core/src/policy/rules/shown.ts
 var MAX_SHOWN = 80;
-function shownPattern(text2) {
-  let pattern = replaceUnsafeChars(text2, "\uFFFD");
+function shownPattern(text) {
+  let pattern = replaceUnsafeChars(text, "\uFFFD");
   return cutCodeUnits(pattern, MAX_SHOWN);
 }
 
@@ -28911,9 +28083,9 @@ function detectP05(model, forbidden) {
 // ../core/src/policy/rules/budget.ts
 var COMPARE_BUDGET = 2 ** 26, sumsByFamily = (texts) => {
   let sums = /* @__PURE__ */ new Map();
-  for (let text2 of texts) {
-    let family = ruleFamily(text2);
-    sums.set(family, (sums.get(family) ?? 0) + text2.length + 1);
+  for (let text of texts) {
+    let family = ruleFamily(text);
+    sums.set(family, (sums.get(family) ?? 0) + text.length + 1);
   }
   return sums;
 }, pairUnits = (a, f) => {
@@ -28954,7 +28126,7 @@ function expectDetail(tool) {
 }
 function detectP01(input) {
   let { policy } = input;
-  if (policy.source !== "app" && policy.source !== "file" || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   let setup2 = policy.document.setup, findings = [];
   setup2?.require === !0 && input.agentSetupFileCount === 0 && findings.push({ id: "P01", fallback: "block", path: null, line: null, detail: NO_SETUP_DETAIL });
   let seen = /* @__PURE__ */ new Set();
@@ -28966,9 +28138,9 @@ function detectP01(input) {
 // ../core/src/policy/rules/p02.ts
 function detectP02(model, forbidden) {
   let findings = [], byFamily = /* @__PURE__ */ new Map();
-  for (let text2 of forbidden) {
-    let family = ruleFamily(text2), list2 = byFamily.get(family), entry = preparePolicyEntry(text2);
-    list2 === void 0 ? byFamily.set(family, [entry]) : list2.push(entry);
+  for (let text of forbidden) {
+    let family = ruleFamily(text), list = byFamily.get(family), entry = preparePolicyEntry(text);
+    list === void 0 ? byFamily.set(family, [entry]) : list.push(entry);
   }
   for (let unit of model.units) {
     for (let entry of unit.allow) {
@@ -29017,12 +28189,12 @@ function detectP02(model, forbidden) {
 
 // ../core/src/policy/rules/p03.ts
 function detectP03(model, required) {
-  let findings = [], wanted = required.map((text2) => ({ entry: preparePolicyEntry(text2), family: ruleFamily(text2) }));
+  let findings = [], wanted = required.map((text) => ({ entry: preparePolicyEntry(text), family: ruleFamily(text) }));
   for (let unit of model.units) {
     let byFamily = /* @__PURE__ */ new Map();
     for (let deny of unit.deny) {
-      let family = ruleFamily(deny.text), list2 = byFamily.get(family), item = { entry: prepareEntry(deny.text, "deny"), path: deny.path };
-      list2 === void 0 ? byFamily.set(family, [item]) : list2.push(item);
+      let family = ruleFamily(deny.text), list = byFamily.get(family), item = { entry: prepareEntry(deny.text, "deny"), path: deny.path };
+      list === void 0 ? byFamily.set(family, [item]) : list.push(item);
     }
     for (let need of wanted)
       (byFamily.get(need.family) ?? []).some(
@@ -29101,7 +28273,7 @@ function p07MissingDetail(n) {
   return `${n} agent instruction ${noun(n)} not compared (not a file at HEAD)`;
 }
 function consistencySeverity(policy) {
-  return policy.source !== "app" && policy.source !== "file" || policy.document === null || policy.document === void 0 ? { severity: null, ignored: [], lowered: !1 } : resolveKeyedSeverity(policy, "P07", {
+  return policy.source !== "file" || policy.document === null ? { severity: null, ignored: [], lowered: !1 } : resolveKeyedSeverity(policy, "P07", {
     feature: (document2) => document2.setup?.consistency,
     featureSetting: "setup.consistency",
     fallback: "warn"
@@ -29157,7 +28329,7 @@ function detectP07(input, severity2) {
 // ../core/src/policy/rules/p08.ts
 function detectP08(input) {
   let { policy } = input;
-  if (policy.source !== "app" && policy.source !== "file" || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   let patterns = policy.document.setup?.forbidden_files;
   if (!Array.isArray(patterns) || patterns.length === 0) return [];
   let compiled = patterns.map((pattern) => ({ shown: shownPattern(pattern), matches: compileGlob(pattern) })), findings = [];
@@ -29175,51 +28347,29 @@ function detectP08(input) {
 }
 
 // ../core/src/policy/rules/p09.ts
-var WORKFLOWS_DIR3 = ".github/workflows/", MAX_SETTINGS = 5, SETTINGS_LISTS = [
+var SETTINGS_LISTS = [
   "forbidden_permissions",
   "required_permissions_deny",
   "allowed_mcp_servers",
   "forbidden_mcp_servers",
   "required_hooks"
 ];
-function settings(ignored, layer) {
-  let names2 = [...new Set(ignored.filter((record3) => record3.layer === layer).map((record3) => record3.setting))].sort(
-    byCodeUnit
-  ), shown2 = names2.slice(0, MAX_SETTINGS).join(", ");
-  return names2.length > MAX_SETTINGS ? `${shown2}, and ${names2.length - MAX_SETTINGS} more` : shown2;
-}
 function detectP09(input, view) {
   let { policy, diff } = input;
-  if (policy.source !== "app" && policy.source !== "file" || policy.document === null || diff === null) return [];
+  if (policy.source !== "file" || policy.document === null || diff === null) return [];
   let touched = /* @__PURE__ */ new Set();
   for (let file of diff)
     touched.add(file.path), touched.add(file.oldPath);
   let findings = [];
-  policy.source === "file" && typeof policy.path == "string" && touched.has(policy.path) && findings.push({
+  typeof policy.path == "string" && touched.has(policy.path) && findings.push({
     id: "P09",
     fallback: "block",
     path: policy.path,
     line: null,
     detail: "this change edits the policy file it is checked against"
-  }), input.configPath !== null && touched.has(input.configPath) && input.ignored.some((record3) => record3.layer === "config") && findings.push({
-    id: "P09",
-    fallback: "block",
-    path: input.configPath,
-    line: null,
-    detail: `this change edits the config, which sets ${settings(input.ignored, "config")} looser than the policy`
   });
-  let paths = [...touched].sort(byCodeUnit);
-  if (input.ignored.some((record3) => record3.layer === "input"))
-    for (let path of paths)
-      path.startsWith(WORKFLOWS_DIR3) && findings.push({
-        id: "P09",
-        fallback: "block",
-        path,
-        line: null,
-        detail: `this change edits a workflow while a workflow input is looser than the policy (${settings(input.ignored, "input")})`
-      });
   let setup2 = policy.document.setup, guarded = setup2 !== void 0 && SETTINGS_LISTS.some((key) => (setup2[key]?.length ?? 0) > 0);
-  for (let path of paths) {
+  for (let path of [...touched].sort(byCodeUnit)) {
     if (!isPolicySettingsPath(path) && !isPolicyMcpPath(path) && !isPolicyCodexMcpPath(path)) continue;
     if (view === null) {
       if (!guarded) continue;
@@ -29253,25 +28403,11 @@ function detectP09(input, view) {
   return findings;
 }
 
-// ../core/src/policy/rules/p10.ts
-function detectP10(input) {
-  let unavailable2 = input.policy.unavailable;
-  return unavailable2 === void 0 ? [] : [
-    {
-      id: "P10",
-      fallback: unavailable2.required ? "block" : "warn",
-      path: null,
-      line: null,
-      detail: `org policy could not be read (${unavailable2.reason})`
-    }
-  ];
-}
-
 // ../core/src/policy/rules/p11.ts
 var P11_PATH_DETAIL = "agent PR changes a protected path", P11_DIFF_UNAVAILABLE_DETAIL = "diff unavailable; protected paths could not be checked", P11_BASE_UNREADABLE_DETAIL = "policy file edited and unreadable at the merge base; protected paths could not be checked";
 function detectP11(input) {
   let { policy, agentPolicy, agentPr } = input;
-  if (policy.source !== "app" && policy.source !== "file" || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   if (agentPolicy === void 0 || agentPolicy.severity === null) return [];
   if (agentPolicy.protectedPaths.length === 0) return [];
   if (agentPr?.isAgentPr !== !0) return [];
@@ -29294,9 +28430,9 @@ function commentStart(line) {
   return -1;
 }
 var OTHER_SPACE = /[^\S \t]/, OTHER_LINE_BREAK = /[\x85\u{2028}\u{2029}]/u;
-function parseCodeowners(text2) {
+function parseCodeowners(text) {
   let rules = [];
-  for (let whole of text2.split(/\r\n|\n/)) {
+  for (let whole of text.split(/\r\n|\n/)) {
     let lines = whole.split("\r"), cut2 = lines.length > 1;
     for (let line of lines) {
       if (OTHER_LINE_BREAK.test(line)) {
@@ -29371,9 +28507,9 @@ var grew = (base, head) => [...head].some((item) => !base.has(item)), isTrue = (
 function rootMembers(side) {
   return side === null ? /* @__PURE__ */ new Map() : side.type === "object" ? side.members : null;
 }
-function parseSide(text2, jsonc) {
-  if (text2 === null) return null;
-  let parsed = parseSettingsJson(text2, { jsonc });
+function parseSide(text, jsonc) {
+  if (text === null) return null;
+  let parsed = parseSettingsJson(text, { jsonc });
   return parsed.ok ? parsed.value : void 0;
 }
 function settingsWidenings(base, head) {
@@ -29405,13 +28541,13 @@ function serversOf(path, members) {
     if (container !== void 0) {
       if (container.type !== "object") return null;
       for (let [name, member2] of container.members) {
-        let value = member2.value, text2 = value.type === "object" ? SERVER_FIELDS.map((field) => `${field}=${canon(value.members.get(field)?.value)}`).join(";") : canon(value), list2 = servers.get(name) ?? [];
-        list2.push(text2), servers.set(name, list2);
+        let value = member2.value, text = value.type === "object" ? SERVER_FIELDS.map((field) => `${field}=${canon(value.members.get(field)?.value)}`).join(";") : canon(value), list = servers.get(name) ?? [];
+        list.push(text), servers.set(name, list);
       }
     }
   }
   let out = /* @__PURE__ */ new Map();
-  for (let [name, list2] of servers) out.set(name, list2.sort(byCodeUnit).join("\0"));
+  for (let [name, list] of servers) out.set(name, list.sort(byCodeUnit).join("\0"));
   return out;
 }
 function mcpWidenings(path, base, head) {
@@ -29420,9 +28556,9 @@ function mcpWidenings(path, base, head) {
   let bs = serversOf(path, b), hs = serversOf(path, h);
   if (bs === null || hs === null) return null;
   let found2 = /* @__PURE__ */ new Set();
-  for (let [name, text2] of hs) {
+  for (let [name, text] of hs) {
     let before = bs.get(name);
-    before === void 0 ? found2.add("server added") : before !== text2 && found2.add("server changed");
+    before === void 0 ? found2.add("server added") : before !== text && found2.add("server changed");
   }
   return MCP_WIDENINGS.filter((word) => found2.has(word));
 }
@@ -29467,7 +28603,7 @@ function withoutComment2(line) {
   return start === -1 ? line : line.slice(0, start);
 }
 function pairOf(line) {
-  let text2 = withoutComment2(line).trim(), match = /^(-\s+)?([A-Za-z0-9_.<-]+|"[^"]*"|'[^']*')\s*:(?:\s([\s\S]*))?$/.exec(text2);
+  let text = withoutComment2(line).trim(), match = /^(-\s+)?([A-Za-z0-9_.<-]+|"[^"]*"|'[^']*')\s*:(?:\s([\s\S]*))?$/.exec(text);
   if (match === null) return null;
   let rawKey = match[2];
   return {
@@ -29488,22 +28624,22 @@ function flowScopes(value) {
   return scopes;
 }
 var SECRET_NAME = /(?<![\w-])secrets\s*\.\s*([A-Za-z0-9_-]+)/gi, SECRET_INDEX = /(?<![\w-])secrets\s*\[\s*(['"])([^'"\r\n]*)\1\s*\]/gi, SECRET_CONTEXT = /(?<![\w.-])secrets(?!\s*[.[\w-])/i, PULL_REQUEST_TARGET = /(?<![\w-])pull_request_target(?![\w-])/, OTHER_LINE_BREAK2 = /[\x85\u{2028}\u{2029}]/u;
-function workflowFacts(text2) {
-  if (OTHER_LINE_BREAK2.test(text2)) return null;
+function workflowFacts(text) {
+  if (OTHER_LINE_BREAK2.test(text)) return null;
   let facts = {
     secrets: /* @__PURE__ */ new Set(),
     permissions: /* @__PURE__ */ new Map(),
     jobs: /* @__PURE__ */ new Set(),
     pullRequestTarget: !1
   };
-  for (let match of text2.matchAll(SECRET_NAME)) facts.secrets.add(match[1].toUpperCase());
-  for (let match of text2.matchAll(SECRET_INDEX)) facts.secrets.add(match[2].toUpperCase());
-  for (let at = text2.indexOf("${{"); at !== -1; ) {
-    let end = text2.indexOf("}}", at + 3);
+  for (let match of text.matchAll(SECRET_NAME)) facts.secrets.add(match[1].toUpperCase());
+  for (let match of text.matchAll(SECRET_INDEX)) facts.secrets.add(match[2].toUpperCase());
+  for (let at = text.indexOf("${{"); at !== -1; ) {
+    let end = text.indexOf("}}", at + 3);
     if (end === -1) break;
-    SECRET_CONTEXT.test(text2.slice(at + 3, end)) && facts.secrets.add("\0context"), at = text2.indexOf("${{", end + 2);
+    SECRET_CONTEXT.test(text.slice(at + 3, end)) && facts.secrets.add("\0context"), at = text.indexOf("${{", end + 2);
   }
-  let lines = text2.split(/\r\n|\n|\r/), stack = [], blockScalar = null, content = !1, open3 = null;
+  let lines = text.split(/\r\n|\n|\r/), stack = [], blockScalar = null, content = !1, open3 = null;
   for (let line of lines) {
     if (blockScalar !== null) {
       if (line.trim() === "" || indentOf2(line) > blockScalar) continue;
@@ -29603,10 +28739,9 @@ function wideningsOf(cls, path, base, head) {
 }
 function detectP13(input) {
   let { policy, agentPr, selfModification } = input;
-  if (policy.source !== "app" && policy.source !== "file" || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   if (agentPr?.isAgentPr !== !0) return [];
   if (selfModification === void 0) return [];
-  if (input.unattendedFix === void 0 && resolveSeverity(policy, "P13", "block").severity === null) return [];
   if (input.diff === null)
     return [{ id: "P13", fallback: "block", path: null, line: null, detail: P13_DIFF_UNAVAILABLE_DETAIL }];
   let compared2 = /* @__PURE__ */ new Map(), compare = (path, cls, base, head) => {
@@ -29623,21 +28758,8 @@ function detectP13(input) {
   return [...compared2.values()];
 }
 
-// ../core/src/policy/unattended.ts
-var UNATTENDED_FIX_CAPS = { maxFiles: 25, maxChangedLines: 800 }, holdsFixes = (policy) => policy?.source === "app" && policy.document?.agents?.unattended_fixes === !0;
-function isUnattendedFix(policy, detection, fixes) {
-  return holdsFixes(policy) && detection?.isAgentPr === !0 && fixes.length > 0;
-}
-function isIncidentUnknown(policy, detection, fixes, incidentsUnread) {
-  return holdsFixes(policy) && incidentsUnread && fixes.length === 0 && (detection?.evidence.length ?? 0) > 0;
-}
-function asksForFixTask(policy, facts, fixes) {
-  let agentPolicy = agentPolicyOf(policy, { base: void 0, diff: null });
-  return isUnattendedFix(policy, detectUnderPolicy(facts, agentPolicy), fixes);
-}
-
 // ../core/src/policy/rules/p14.ts
-var LOCKFILES = [
+var P14_GENERATED_FILES = Object.freeze([
   "**/package-lock.json",
   "**/npm-shrinkwrap.json",
   "**/pnpm-lock.yaml",
@@ -29650,65 +28772,44 @@ var LOCKFILES = [
   "**/Pipfile.lock",
   "**/composer.lock",
   "**/Gemfile.lock",
-  "**/go.sum"
-], P14_GENERATED_FILES = Object.freeze([
-  ...LOCKFILES,
+  "**/go.sum",
   "**/__snapshots__/**",
   "**/*.snap",
   "**/*.generated.*"
-]), P14_MAX_AREAS = 10, P14_SIZE_PREFIX = "agent PR changes ", P14_DIFF_UNAVAILABLE_DETAIL = "diff unavailable; the size of the agent PR could not be checked", P14_BASE_UNREADABLE_DETAIL = "policy file edited and unreadable at the merge base; the size caps could not be checked", P14_HIDDEN_SIZE_PREFIX = "the size of the change cannot be told: it edits a .gitattributes file and git shows ", WORKFLOWS_DIR4 = ".github/workflows/", areaOf = (path) => {
+]), P14_MAX_AREAS = 10, P14_SIZE_PREFIX = "agent PR changes ", P14_DIFF_UNAVAILABLE_DETAIL = "diff unavailable; the size of the agent PR could not be checked", P14_BASE_UNREADABLE_DETAIL = "policy file edited and unreadable at the merge base; the size caps could not be checked", WORKFLOWS_DIR3 = ".github/workflows/", areaOf = (path) => {
   let slash = path.indexOf("/");
   return slash === -1 ? "." : path.slice(0, slash);
 };
-function agentPrSize(diff, excluded, generatedFiles = P14_GENERATED_FILES) {
-  let generated = generatedFiles.map((glob) => compileGlob(glob)), skipped = (path) => generated.some((matches) => matches(path)) || excluded(path), files = 0, lines = 0, areas = /* @__PURE__ */ new Set();
+function agentPrSize(diff, excluded) {
+  let generated = P14_GENERATED_FILES.map((glob) => compileGlob(glob)), skipped = (path) => generated.some((matches) => matches(path)) || excluded(path), files = 0, lines = 0, areas = /* @__PURE__ */ new Set();
   for (let entry of diff)
     skipped(entry.path) && (entry.oldPath === entry.path || skipped(entry.oldPath)) || (files++, lines += entry.addedLines.length + (entry.removedCount ?? 0), areas.add(areaOf(entry.path)), entry.oldPath !== entry.path && areas.add(areaOf(entry.oldPath)));
   return { files, lines, areas: [...areas].sort(byCodeUnit) };
-}
-function listedLockfile(task) {
-  let listed2 = new Set(task.state === "in-use" ? task.task.allowedPaths : []), lockfiles = LOCKFILES.map((glob) => compileGlob(glob));
-  return (path) => listed2.has(path) && lockfiles.some((matches) => matches(path));
-}
-function filesOfHiddenSize(diff) {
-  let isAttributes = (path) => path === ".gitattributes" || path.endsWith("/.gitattributes");
-  return diff.some((entry) => isAttributes(entry.path) || isAttributes(entry.oldPath)) ? diff.filter((entry) => entry.binary === !0).length : 0;
 }
 function areaList(areas) {
   let named = areas.slice(0, P14_MAX_AREAS).map((area) => replaceUnsafeChars(area, "\uFFFD")).join(", ");
   return areas.length > P14_MAX_AREAS ? `${named} and ${areas.length - P14_MAX_AREAS} more` : named;
 }
-function exclusionsApply(policy, diff, configPath) {
-  let gradeInputEdited = (path) => configPath !== null && path === configPath || path.startsWith(WORKFLOWS_DIR4), editsGradeInputs = diff.some((entry) => gradeInputEdited(entry.path) || gradeInputEdited(entry.oldPath)), appExclusions = policy.source === "app" && policy.document?.coverage?.exclude !== void 0;
-  return !editsGradeInputs || appExclusions;
+function exclusionsApply(diff, configPath) {
+  let gradeInputEdited = (path) => configPath !== null && path === configPath || path.startsWith(WORKFLOWS_DIR3);
+  return !diff.some((entry) => gradeInputEdited(entry.path) || gradeInputEdited(entry.oldPath));
 }
 function detectP14(input) {
-  let { policy, agentPolicy, agentPr } = input, document2 = policy.document;
-  if (policy.source !== "app" && policy.source !== "file" || document2 === null || document2 === void 0) return [];
-  if (agentPolicy === void 0) return [];
-  let unattended = input.unattendedFix !== void 0, maxFiles = agentPolicy.maxFiles ?? (unattended ? UNATTENDED_FIX_CAPS.maxFiles : null), maxChangedLines = agentPolicy.maxChangedLines ?? (unattended ? UNATTENDED_FIX_CAPS.maxChangedLines : null);
+  let { policy, agentPolicy, agentPr } = input;
+  if (policy.source !== "file" || policy.document === null || agentPolicy === void 0) return [];
+  let { maxFiles, maxChangedLines } = agentPolicy;
   if (maxFiles === null && maxChangedLines === null) return [];
   if (agentPr?.isAgentPr !== !0) return [];
-  if (!unattended && resolveSeverity(policy, "P14", "block").severity === null) return [];
   let finding2 = (detail) => ({ id: "P14", fallback: "block", path: null, line: null, detail });
   if (input.diff === null) return [finding2(P14_DIFF_UNAVAILABLE_DETAIL)];
-  let findings = [], size2;
-  if (input.unattendedFix !== void 0) {
-    size2 = agentPrSize(input.diff, listedLockfile(input.unattendedFix.task), []);
-    let hidden = filesOfHiddenSize(input.diff);
-    hidden > 0 && findings.push(finding2(`${P14_HIDDEN_SIZE_PREFIX}${hidden} changed ${hidden === 1 ? "file" : "files"} as binary`));
-  } else {
-    let matchers2 = (exclusionsApply(policy, input.diff, input.configPath) ? input.coverageExclude ?? [] : []).map((pattern) => compileGlob(pattern));
-    size2 = agentPrSize(input.diff, (path) => matchers2.some((matches) => matches(path)));
-  }
-  let areas = areaList(size2.areas);
+  let findings = [], matchers2 = (exclusionsApply(input.diff, input.configPath) ? input.coverageExclude ?? [] : []).map((pattern) => compileGlob(pattern)), size2 = agentPrSize(input.diff, (path) => matchers2.some((matches) => matches(path))), areas = areaList(size2.areas);
   return maxFiles !== null && size2.files > maxFiles && findings.push(finding2(`${P14_SIZE_PREFIX}${size2.files} files (cap ${maxFiles}); split it by area: ${areas}`)), maxChangedLines !== null && size2.lines > maxChangedLines && findings.push(
     finding2(`${P14_SIZE_PREFIX}${size2.lines} lines (cap ${maxChangedLines}); split it by area: ${areas}`)
   ), agentPolicy.listsIncomplete && agentPolicy.policyFileEdited === !0 && findings.push(finding2(P14_BASE_UNREADABLE_DETAIL)), findings;
 }
 
 // ../core/src/policy/rules/p15.ts
-var P15_PATH_DETAIL = "fix PR changes this source file and no test file it adds or modifies imports it and keeps or raises its assertions", P15_DIFF_UNAVAILABLE_DETAIL = "diff unavailable; whether the fix PR's tests exercise it could not be checked", P15_SOURCES_UNAVAILABLE_DETAIL = "test files not read; whether the fix PR's tests exercise its change could not be checked", P15_INDEX_UNAVAILABLE_DETAIL = "changed test files not compared; whether the fix PR's tests exercise its change could not be checked", P15_SWAP_UNDETECTED_DETAIL = "swap check: the fix PR's changed tests pass on the base sources too", P15_BASE_UNREADABLE_DETAIL = "policy file edited and unreadable at the merge base; P15 applied at its strictest level", P15_UNATTENDED_PATH_DETAIL = "fix PR changes this source file and no test file it adds, or adds a line of code to, imports it and keeps or raises its assertions", P15_NO_TEST_DETAIL = "fix PR adds no line of code to a test file";
+var P15_PATH_DETAIL = "fix PR changes this source file and no test file it adds or modifies imports it and keeps or raises its assertions", P15_DIFF_UNAVAILABLE_DETAIL = "diff unavailable; whether the fix PR's tests exercise it could not be checked", P15_SOURCES_UNAVAILABLE_DETAIL = "test files not read; whether the fix PR's tests exercise its change could not be checked", P15_INDEX_UNAVAILABLE_DETAIL = "changed test files not compared; whether the fix PR's tests exercise its change could not be checked", P15_SWAP_UNDETECTED_DETAIL = "swap check: the fix PR's changed tests pass on the base sources too", P15_BASE_UNREADABLE_DETAIL = "policy file edited and unreadable at the merge base; P15 applied at its strictest level";
 function policyFileBaseUnknown(policy, diff, base) {
   return policy?.source !== "file" || typeof policy.path != "string" || diff === null || base !== void 0 && base.kind !== "unreadable" ? !1 : diff.some((entry) => entry.path === policy.path || entry.oldPath === policy.path);
 }
@@ -29717,13 +28818,12 @@ function p15SwapResult(check2) {
     return check2.result;
 }
 var P15_STRICTEST = "warn", RANK5 = { info: 1, warn: 2, block: 3 };
-function p15Severity(policy, baseUnknown = !1, unattended = !1) {
-  if (unattended) return { severity: "block", lowered: !1, capped: !1 };
+function p15Severity(policy, baseUnknown = !1) {
   let resolved = resolveOptInSeverity(policy, "P15"), capped = resolved.severity !== null && RANK5[resolved.severity] > RANK5[P15_STRICTEST];
   return capped || baseUnknown && policy.source === "file" ? { severity: P15_STRICTEST, lowered: resolved.lowered, capped } : { ...resolved, capped: !1 };
 }
-function p15Applies(policy, fixes, baseUnknown = !1, unattended = !1) {
-  return policy === void 0 || (fixes?.length ?? 0) === 0 ? !1 : p15Severity(policy, baseUnknown, unattended).severity !== null;
+function p15Applies(policy, fixes, baseUnknown = !1) {
+  return policy === void 0 || (fixes?.length ?? 0) === 0 ? !1 : p15Severity(policy, baseUnknown).severity !== null;
 }
 var UNAVAILABLE_DETAIL = {
   diff: P15_DIFF_UNAVAILABLE_DETAIL,
@@ -29731,43 +28831,25 @@ var UNAVAILABLE_DETAIL = {
   index: P15_INDEX_UNAVAILABLE_DETAIL
 };
 function detectP15(input) {
-  let { policy, fixes } = input, baseUnknown = input.policyFileBaseUnknown === !0, unattended = input.unattendedFix !== void 0;
-  if (!p15Applies(policy, fixes, baseUnknown, unattended)) return [];
-  let severity2 = p15Severity(policy, baseUnknown, unattended).severity, finding2 = (path, detail) => ({
+  let { policy, fixes } = input, baseUnknown = input.policyFileBaseUnknown === !0;
+  if (!p15Applies(policy, fixes, baseUnknown)) return [];
+  let severity2 = p15Severity(policy, baseUnknown).severity, finding2 = (path, detail) => ({
     id: "P15",
     fallback: severity2,
     path,
     line: null,
     detail
   }), exercise = input.fixExercise ?? { unavailable: input.diff === null ? "diff" : "sources" };
-  if ("checked" in exercise && exercise.checked === 0)
-    return input.unattendedFix?.addsTest === !1 ? [finding2(null, P15_NO_TEST_DETAIL)] : [];
+  if ("checked" in exercise && exercise.checked === 0) return [];
   if (input.swapResult === "proof") return [];
   let findings = [];
   if ("unavailable" in exercise) findings.push(finding2(null, UNAVAILABLE_DETAIL[exercise.unavailable]));
-  else
-    for (let path of exercise.notExercised)
-      findings.push(finding2(path, unattended ? P15_UNATTENDED_PATH_DETAIL : P15_PATH_DETAIL));
+  else for (let path of exercise.notExercised) findings.push(finding2(path, P15_PATH_DETAIL));
   return input.swapResult === "tests-do-not-detect-change" && findings.push(finding2(null, P15_SWAP_UNDETECTED_DETAIL)), baseUnknown && findings.length > 0 && findings.push(finding2(null, P15_BASE_UNREADABLE_DETAIL)), findings;
 }
 
 // ../core/src/policy/rules/p16.ts
-var P16_DETAIL_PREFIX = "agent PR has no usable task contract: ", P16_FIX_TASK_PREFIX = "agent PR that names an incident has no usable fix task: ", P16_INCIDENT_UNKNOWN_DETAIL = "agent PR's commits could not be read; whether it names an incident is unknown", FIX_TASK_WORDS = {
-  "not-read": "this run read none",
-  "several-incidents": "it names more than one incident, and a fix task is for one",
-  "commits-unreadable": "its commits could not all be read, so the task they name is unknown",
-  "no-task-id": "none of its commits names one with a Pharn-Fix-Task trailer",
-  "several-tasks": "its commits name more than one",
-  "not-asked": "pharn.dev could not be asked (no OIDC token or no repository name)",
-  unknown: "pharn.dev has no such fix task for this repository",
-  "no-answer": "pharn.dev gave no usable answer for it",
-  invalid: "what pharn.dev answered is not a valid fix task of an incident",
-  "other-task": "pharn.dev answered with another fix task",
-  "other-repository": "it is for another repository",
-  "other-incident": "it is for another incident than the one this pull request names",
-  "other-branch": "it is for branches with another prefix than this pull request's",
-  "no-pull-request-allowed": "it does not allow a pull request"
-}, BASE_UNREADABLE_WORDS = "; the policy file is edited and unreadable at the merge base, so P16 applies at block with no exemption";
+var P16_DETAIL_PREFIX = "agent PR has no usable task contract: ", BASE_UNREADABLE_WORDS = "; the policy file is edited and unreadable at the merge base, so P16 applies at block with no exemption";
 function p16Settings(policy, baseUnknown = !1) {
   if (policy === void 0) return { severity: null, exempt: [], lowered: !1 };
   let { severity: severity2, lowered } = resolveKeyedSeverity(policy, "P16", {
@@ -29795,7 +28877,7 @@ function reasonWords(contract) {
     case "unusable":
       return contract.from === "file" ? "the file the caller named cannot be used" : "the block in its description cannot be used";
     case "reference-only":
-      return contract.app === void 0 ? "the file names only a task id, and the CLI asks nobody" : contract.app === "not-asked" ? "its description names only a task id, and this run could not ask pharn.dev for its contract" : "its description names only a task id, and pharn.dev gave no contract for it";
+      return contract.app === void 0 ? "the file names only a task id, not the whole contract" : "its description names only a task id, not the whole contract";
     case "description-unreadable":
       return "its description could not be read";
     case "no-pull-request":
@@ -29803,12 +28885,6 @@ function reasonWords(contract) {
   }
 }
 function detectP16(input) {
-  if (input.unattendedFix !== void 0) {
-    let { task } = input.unattendedFix;
-    return task.state === "in-use" ? [] : [{ id: "P16", fallback: "block", path: null, line: null, detail: `${P16_FIX_TASK_PREFIX}${FIX_TASK_WORDS[task.reason]}` }];
-  }
-  if (input.incidentUnknown === !0)
-    return [{ id: "P16", fallback: "block", path: null, line: null, detail: P16_INCIDENT_UNKNOWN_DETAIL }];
   let severity2 = demandOf(input);
   if (severity2 === null) return [];
   let contract = input.taskContract;
@@ -29817,7 +28893,7 @@ function detectP16(input) {
   return [{ id: "P16", fallback: severity2, path: null, line: null, detail }];
 }
 function p16Unchecked(input) {
-  return input.unattendedFix !== void 0 || input.incidentUnknown === !0 ? !1 : demandOf(input) !== null && nobodyCouldSay(input);
+  return demandOf(input) !== null && nobodyCouldSay(input);
 }
 
 // ../core/src/policy/rules/problems.ts
@@ -29849,7 +28925,7 @@ function reportedProblems(problems, setup2, inForce) {
 }
 
 // ../core/src/policy/rules/evaluate.ts
-var MAX_RULE_VIOLATIONS = 50, SETTINGS_READERS = ["P02", "P03", "P04", "P05", "P06"], SETTINGS_RULES = SETTINGS_READERS, RESOLVED_RULES = ["P07", "P10", "P11", "P15", "P16"], UNATTENDED_RULES = [...RESOLVED_RULES, "P13", "P14"], SEVERITY_RANK = { block: 0, warn: 1, info: 2 };
+var MAX_RULE_VIOLATIONS = 50, SETTINGS_READERS = ["P02", "P03", "P04", "P05", "P06"], SETTINGS_RULES = SETTINGS_READERS, RESOLVED_RULES = ["P07", "P11", "P15", "P16"], SEVERITY_RANK = { block: 0, warn: 1, info: 2 };
 function isClaudeCodePath(path) {
   if (isPolicySettingsPath(path)) return !0;
   let kind = classifySetupPath(path);
@@ -29861,14 +28937,14 @@ function repositoryUsesClaudeCode(input) {
   return sources !== void 0 && !("unavailable" in sources) && (sources.files.some((file) => isPolicySettingsPath(file.path)) || sources.dropped.some((drop) => drop.reason !== "missing" && isPolicySettingsPath(drop.path))) || input.diff === null ? !0 : input.diff.some((entry) => isClaudeCodePath(entry.oldPath) || isClaudeCodePath(entry.path));
 }
 function evaluatePolicyRules(input) {
-  let { policy } = input, document2 = policy.document, inForce = (policy.source === "app" || policy.source === "file") && document2 !== null, consistency = input.agentInstructions === null || input.agentInstructions === void 0 ? null : consistencySeverity(input.policy), lowered = /* @__PURE__ */ new Set();
+  let { policy } = input, document2 = policy.document, inForce = policy.source === "file" && document2 !== null, consistency = input.agentInstructions === null || input.agentInstructions === void 0 ? null : consistencySeverity(input.policy), lowered = /* @__PURE__ */ new Set();
   input.agentPolicy?.lowered === !0 && lowered.add("P11"), consistency?.lowered === !0 && lowered.add("P07");
-  let unattended = input.unattendedFix !== void 0, resolvedRules = unattended ? UNATTENDED_RULES : RESOLVED_RULES, p15 = p15Severity(policy, input.policyFileBaseUnknown === !0, unattended);
+  let p15 = p15Severity(policy, input.policyFileBaseUnknown === !0);
   p15.lowered && lowered.add("P15"), p16Settings(policy).lowered && lowered.add("P16");
   let resolve2 = (findings) => {
     let out = [];
     for (let finding2 of findings) {
-      if (resolvedRules.includes(finding2.id)) {
+      if (RESOLVED_RULES.includes(finding2.id)) {
         out.push({
           id: finding2.id,
           severity: finding2.fallback,
@@ -29879,7 +28955,7 @@ function evaluatePolicyRules(input) {
         continue;
       }
       let resolved = resolveSeverity(policy, finding2.id, finding2.fallback);
-      resolved.lowered && lowered.add(finding2.id), resolved.severity !== null && out.push({
+      resolved.lowered && lowered.add(finding2.id), out.push({
         id: finding2.id,
         severity: resolved.severity,
         path: finding2.path,
@@ -29888,7 +28964,7 @@ function evaluatePolicyRules(input) {
       });
     }
     return out;
-  }, settingsFindings = [], settings2, view = null, sources = input.settingsSources;
+  }, settingsFindings = [], settings, view = null, sources = input.settingsSources;
   if (inForce && sources !== void 0) {
     let setup2 = document2.setup, listed2 = {
       P02: (setup2?.forbidden_permissions?.length ?? 0) > 0,
@@ -29898,20 +28974,13 @@ function evaluatePolicyRules(input) {
       P06: (setup2?.required_hooks?.length ?? 0) > 0
     };
     if ("unavailable" in sources) {
-      let required = policy.source === "app" && document2.policy?.required === !0 || SETTINGS_READERS.some((id2) => listed2[id2] && resolveSeverity(policy, id2, "block").severity === "block");
-      settings2 = { unavailable: { reason: sources.unavailable, level: required ? "error" : "warn" }, problems: [] };
+      let required = SETTINGS_READERS.some((id) => listed2[id]);
+      settings = { unavailable: { reason: sources.unavailable, level: required ? "error" : "warn" }, problems: [] };
     } else {
-      let on = (id2, listed3) => listed3 && resolveSeverity(policy, id2, "block").severity !== null, active = {
-        // P02 also runs with no list: its fixed checks of defaultMode and additionalDirectories need none.
-        P02: on("P02", !0),
-        P03: on("P03", listed2.P03),
-        P04: on("P04", listed2.P04),
-        P05: on("P05", listed2.P05),
-        P06: on("P06", listed2.P06)
-      }, model = readSettingsModel(sources, document2, { rootUnit: repositoryUsesClaudeCode(input) }), over = compareUnits(model, setup2, { p02: active.P02, p03: active.P03, p05: active.P05 }) > COMPARE_BUDGET;
+      let active = { ...listed2, P02: !0 }, model = readSettingsModel(sources, document2, { rootUnit: repositoryUsesClaudeCode(input) }), over = compareUnits(model, setup2, { p02: active.P02, p03: active.P03, p05: active.P05 }) > COMPARE_BUDGET;
       active.P02 && !over && settingsFindings.push(...detectP02(model, setup2?.forbidden_permissions ?? [])), active.P03 && !over && settingsFindings.push(...detectP03(model, setup2?.required_permissions_deny ?? [])), active.P04 && settingsFindings.push(...detectP04(model, setup2?.allowed_mcp_servers ?? [])), active.P05 && !over && settingsFindings.push(...detectP05(model, setup2?.forbidden_mcp_servers ?? [])), active.P06 && settingsFindings.push(...detectP06(model, setup2?.required_hooks ?? []));
-      let readers = new Set(SETTINGS_READERS.filter((id2) => active[id2])), problems = reportedProblems(model.problems, setup2, readers);
-      over && problems.unshift({ path: null, line: null, reason: "compare-budget", level: "error" }), settings2 = { unavailable: null, problems };
+      let readers = new Set(SETTINGS_READERS.filter((id) => active[id])), problems = reportedProblems(model.problems, setup2, readers);
+      over && problems.unshift({ path: null, line: null, reason: "compare-budget", level: "error" }), settings = { unavailable: null, problems };
       let uncheckable = /* @__PURE__ */ new Set();
       for (let problem of problems)
         problem.path !== null && problem.level === "error" && uncheckable.add(problem.path);
@@ -29923,7 +28992,6 @@ function evaluatePolicyRules(input) {
     ...detectP08(input),
     ...settingsFindings,
     ...detectP07(input, consistency?.severity ?? null),
-    ...detectP10(input),
     ...detectP11(input),
     ...detectP13(input),
     ...detectP14(input),
@@ -29942,18 +29010,17 @@ function evaluatePolicyRules(input) {
   );
   let omitted = {}, seen = /* @__PURE__ */ new Map();
   violations = violations.filter((violation) => {
-    let count3 = (seen.get(violation.id) ?? 0) + 1;
-    return seen.set(violation.id, count3), count3 <= MAX_RULE_VIOLATIONS ? !0 : (omitted[violation.id] = (omitted[violation.id] ?? 0) + 1, !1);
+    let count2 = (seen.get(violation.id) ?? 0) + 1;
+    return seen.set(violation.id, count2), count2 <= MAX_RULE_VIOLATIONS ? !0 : (omitted[violation.id] = (omitted[violation.id] ?? 0) + 1, !1);
   });
   let evaluation = {
     violations,
     omitted,
     lowered: [...lowered].sort(byCodeUnit),
     ignored: [...input.agentPolicy?.ignored ?? [], ...consistency?.ignored ?? []],
-    ...settings2 === void 0 ? {} : { settings: settings2 },
+    ...settings === void 0 ? {} : { settings },
     ...p15.capped && violations.some((violation) => violation.id === "P15") ? { p15Capped: !0 } : {},
-    ...p16Unchecked(input) ? { p16Unchecked: !0 } : {},
-    ...unattended ? { unattendedFix: !0 } : {}
+    ...p16Unchecked(input) ? { p16Unchecked: !0 } : {}
   };
   return input.agentPr !== null && input.agentPr !== void 0 && (evaluation.agentPr = { evidence: [...input.agentPr.evidence], incomplete: input.agentPr.incomplete }), evaluation;
 }
@@ -29983,11 +29050,6 @@ var EVIDENCE_WORDS = {
 function agentEvidence(evaluation) {
   let words2 = (evaluation.agentPr?.evidence ?? []).map((kind) => EVIDENCE_WORDS[kind]), incomplete = evaluation.agentPr?.incomplete ?? null;
   return incomplete !== null && words2.push(`evidence it could not read (${codeSpan(incomplete)})`), words2.length === 0 ? [] : [`It counts as an agent PR by: ${words2.join("; ")}.`];
-}
-function heldToBlock(evaluation) {
-  return evaluation.unattendedFix !== !0 ? [] : [
-    "It is an agent pull request that names an incident, and the org policy holds such a fix to this rule at block (`agents.unattended_fixes`)."
-  ];
 }
 function locsOf(violations, omitted) {
   let seen = /* @__PURE__ */ new Set(), locations4 = [];
@@ -30020,7 +29082,7 @@ var P14_SIZE_DETAIL = /^agent PR changes (\d+) (files|lines) \(cap (\d+)\); spli
       `This agent pull request widens what an agent may do, or changes a file that governs it in a way Pharn Guard could not compare, in ${counted(total, "file", "files")}: ${listOf(kept, total)}. What each one widens is in the report's policy violations.`
     ), violations.some((violation) => violation.detail === P13_DIFF_UNAVAILABLE_DETAIL) && sentences.push(
       "This agent pull request could not be checked for changes to agent settings, MCP configs, workflows and CODEOWNERS, because the diff is unavailable."
-    ), sentences.push(...heldToBlock(evaluation), ...agentEvidence(evaluation)), sentences.join(" ");
+    ), sentences.push(...agentEvidence(evaluation)), sentences.join(" ");
   },
   P02: (violations, omitted) => `P02 forbidden permission allowed: ${counted(violations.length + omitted, "finding", "findings")} at ${locsOf(violations, omitted)}. Each is an allow rule equal to, broader than or inside a permission the org policy forbids, a defaultMode of bypassPermissions or auto, or additionalDirectories.`,
   P03: (violations, omitted) => `P03 required deny missing: ${counted(violations.length + omitted, "required deny rule", "required deny rules")} not covered by a deny rule at ${locsOf(violations, omitted)}. A deny rule counts when it is equal to or broader than the required one.`,
@@ -30042,8 +29104,8 @@ var P14_SIZE_DETAIL = /^agent PR changes (\d+) (files|lines) \(cap (\d+)\); spli
     }
     let notCompared = 0;
     for (let violation of violations) {
-      let count3 = Number.parseInt(violation.detail, 10);
-      violation.path === null && Number.isInteger(count3) && (notCompared += count3);
+      let count2 = Number.parseInt(violation.detail, 10);
+      violation.path === null && Number.isInteger(count2) && (notCompared += count2);
     }
     return notCompared > 0 && parts.push(
       `${notCompared} agent instruction ${notCompared === 1 ? "file was" : "files were"} not compared: binary, too large, past the read caps, an unsafe path or not a file at HEAD.`
@@ -30064,27 +29126,20 @@ var P14_SIZE_DETAIL = /^agent PR changes (\d+) (files|lines) \(cap (\d+)\); spli
       match !== null && (counts2[match[2]] = `${match[1]} ${match[2]} (cap ${match[3]})`, areas = match[4]);
     }
     let sizes = [counts2.files, counts2.lines].filter((size2) => size2 !== void 0);
-    if (sizes.length > 0) {
-      let whatCounts = evaluation.unattendedFix === !0 ? "Every changed file counts, whatever its name, except a lockfile the fix task lists by its own path." : "Lockfiles, snapshots and *.generated.* files are not counted, nor are coverage.exclude paths unless the pull request edits the config or a workflow.";
-      sentences.push(
-        `This agent pull request changes ${sizes.join(" and ")}, more than the org policy allows; split it by area: ${areas}. ${whatCounts}`
-      );
-    }
-    let hidden = violations.find((violation) => violation.detail.startsWith(P14_HIDDEN_SIZE_PREFIX));
-    return hidden !== void 0 && sentences.push(
-      `The size of this pull request cannot be told: it edits a .gitattributes file, which can hide the lines of a file, and git shows ${hidden.detail.slice(P14_HIDDEN_SIZE_PREFIX.length)}.`
+    return sizes.length > 0 && sentences.push(
+      `This agent pull request changes ${sizes.join(" and ")}, more than the org policy allows; split it by area: ${areas}. Lockfiles, snapshots and *.generated.* files are not counted, nor are coverage.exclude paths unless the pull request edits the config or a workflow.`
     ), violations.some((violation) => violation.detail === P14_DIFF_UNAVAILABLE_DETAIL) && sentences.push(
       "This agent pull request could not be checked against the org policy's size caps, because the diff is unavailable."
     ), violations.some((violation) => violation.detail === P14_BASE_UNREADABLE_DETAIL) && sentences.push(
       "This agent pull request edits the policy file, and its version at the merge base could not be read, so the size caps that version sets could not be checked."
-    ), sentences.push(...heldToBlock(evaluation), ...agentEvidence(evaluation)), sentences.join(" ");
+    ), sentences.push(...agentEvidence(evaluation)), sentences.join(" ");
   },
   P15: (violations, omitted, evaluation) => {
     let sentences = [], kept = pathsOf(violations), total = kept.length + omitted;
     if (total > 0) {
-      let notListed = omitted > 0 ? ` ${omitted} of ${omitted === 1 ? "them is" : "them are"} not listed in the report.` : "", codeLine = evaluation.unattendedFix === !0 ? ", and an edited one gains a line that is not blank or a comment" : "";
+      let notListed = omitted > 0 ? ` ${omitted} of ${omitted === 1 ? "them is" : "them are"} not listed in the report.` : "";
       sentences.push(
-        `This pull request names an incident it fixes, and ${counted(total, "changed source file is", "changed source files are")} not exercised by a test file it adds or modifies: ${listOf(kept, total)}.${notListed} A file counts when such a test file imports it directly and keeps or raises its assertion count${codeLine}.`
+        `This pull request names an incident it fixes, and ${counted(total, "changed source file is", "changed source files are")} not exercised by a test file it adds or modifies: ${listOf(kept, total)}.${notListed} A file counts when such a test file imports it directly and keeps or raises its assertion count.`
       );
     }
     let why = [
@@ -30106,44 +29161,44 @@ var P14_SIZE_DETAIL = /^agent PR changes (\d+) (files|lines) \(cap (\d+)\); spli
       "This pull request names an incident it fixes, and the swap check found that its changed tests pass on the base sources too, so they do not detect the change."
     ), violations.some((violation) => violation.detail === P15_BASE_UNREADABLE_DETAIL) && sentences.push(
       "This pull request edits the policy file, and its version at the merge base could not be read, so P15 was applied at its strictest level whatever the pull request's version sets."
-    ), violations.some((violation) => violation.detail === P15_NO_TEST_DETAIL) && sentences.push("This pull request names an incident it fixes and adds no line of code to any test file."), sentences.push(...heldToBlock(evaluation)), evaluation.p15Capped === !0 && sentences.push(
+    ), evaluation.p15Capped === !0 && sentences.push(
       "The policy sets P15 to block; this release applies P15 as a warning at most, because its evidence (a direct import and an assertion count) blocks too many pull requests whose tests do exercise the change."
     ), sentences.join(" ");
   },
-  P16: (violations, _omitted, evaluation) => violations.some((violation) => violation.detail === P16_INCIDENT_UNKNOWN_DETAIL) ? ["The org policy holds an agent pull request that names an incident to the fix task pharn.dev wrote for it (`agents.unattended_fixes`). Whether this one names an incident is unknown, because its commits could not be read through the GitHub API, so this fails the check. Give the job `pull-requests: read` if it lacks it, and run the check again.", ...agentEvidence(evaluation)].join(" ") : evaluation.unattendedFix === !0 ? [`The org policy holds an agent pull request that names an incident to the fix task pharn.dev wrote for it (\`agents.unattended_fixes\`), and this one has none that can be used: ${violations.map((violation) => violation.detail.slice(P16_FIX_TASK_PREFIX.length)).join("; ")}. A copy in the pull request does not count.`, ...agentEvidence(evaluation)].join(" ") : [`The org policy requires an agent pull request to carry a task contract, and this one has none that can be used: ${violations.map((violation) => violation.detail.slice(P16_DETAIL_PREFIX.length)).join("; ")}.`, ...agentEvidence(evaluation)].join(" ")
+  P16: (violations, _omitted, evaluation) => [`The org policy requires an agent pull request to carry a task contract, and this one has none that can be used: ${violations.map((violation) => violation.detail.slice(P16_DETAIL_PREFIX.length)).join("; ")}.`, ...agentEvidence(evaluation)].join(" ")
 }, P16_UNCHECKED = {
   level: "info",
   code: "TASK_CONTRACT_UNAVAILABLE",
   text: "The org policy requires an agent pull request to carry a task contract (P16), and no task contract was given (`--task-contract` in the CLI), so this was not judged."
 }, SETTINGS_UNREAD_FIX = "Run the check on a checkout of the pull request head with full history (`actions/checkout` with `fetch-depth: 0`) so they can be read.";
-function settingsInvalidMessage(settings2) {
-  if (settings2.unavailable !== null)
+function settingsInvalidMessage(settings) {
+  if (settings.unavailable !== null)
     return {
-      level: settings2.unavailable.level,
+      level: settings.unavailable.level,
       code: "POLICY_SETTINGS_INVALID",
       // The reason can carry git text: control, invisible and bidirectional characters become spaces (see text.ts).
-      text: `The agent settings files were not read (${replaceUnsafeChars(settings2.unavailable.reason, " ")}), so P02\u2013P06 did not run. ${SETTINGS_UNREAD_FIX}`
+      text: `The agent settings files were not read (${replaceUnsafeChars(settings.unavailable.reason, " ")}), so P02\u2013P06 did not run. ${SETTINGS_UNREAD_FIX}`
     };
-  if (settings2.problems.length === 0) return null;
-  let items = settings2.problems.map(
+  if (settings.problems.length === 0) return null;
+  let items = settings.problems.map(
     (problem) => problem.path === null ? `the rule comparison (\`${problem.reason}\`)` : `${codeSpan(problem.path)}${problem.line === null ? "" : ` line ${problem.line}`} (\`${problem.reason}\`)`
   ), named = items.slice(0, MAX_LISTED).join(", "), listed2 = items.length > MAX_LISTED ? `${named} and ${items.length - MAX_LISTED} more` : named;
   return {
-    level: settings2.problems.some((problem) => problem.level === "error") ? "error" : "warn",
+    level: settings.problems.some((problem) => problem.level === "error") ? "error" : "warn",
     code: "POLICY_SETTINGS_INVALID",
     text: `P02\u2013P06 could not fully use these agent settings files: ${listed2}. Claude Code skips an unparseable file or entry; Pharn Guard never guesses what it meant, and a file it could not read counts against the policy.`
   };
 }
 function policyRuleMessages(evaluation) {
   let messages = [], ids = [...new Set(evaluation.violations.map((violation) => violation.id))].sort(byCodeUnit);
-  for (let id2 of ids) {
-    let text2 = RULE_MESSAGES[id2];
-    if (text2 === void 0) continue;
-    let own = evaluation.violations.filter((violation) => violation.id === id2);
+  for (let id of ids) {
+    let text = RULE_MESSAGES[id];
+    if (text === void 0) continue;
+    let own = evaluation.violations.filter((violation) => violation.id === id);
     messages.push({
       level: levelOf(strongest2(own.map((violation) => violation.severity))),
-      code: `POLICY_${id2}`,
-      text: text2(own, evaluation.omitted[id2] ?? 0, evaluation)
+      code: `POLICY_${id}`,
+      text: text(own, evaluation.omitted[id] ?? 0, evaluation)
     });
   }
   if (evaluation.p16Unchecked === !0 && messages.push({ ...P16_UNCHECKED }), evaluation.settings !== void 0) {
@@ -30183,10 +29238,10 @@ function agentConfigSecretPaths(inventory) {
   return [...paths].sort(byCodeUnit);
 }
 var MIN_S11_CHARS = 8;
-function lineStarts(text2) {
+function lineStarts(text) {
   let starts = [0];
-  for (let i = text2.indexOf(`
-`); i !== -1; i = text2.indexOf(`
+  for (let i = text.indexOf(`
+`); i !== -1; i = text.indexOf(`
 `, i + 1)) starts.push(i + 1);
   return starts;
 }
@@ -30213,9 +29268,9 @@ function literalFindings(pairs, spans) {
 function scanAgentConfigSecrets(files) {
   let found2 = /* @__PURE__ */ new Map();
   for (let file of files) {
-    let starts = lineStarts(file.text), pairs = secretKeyValues(file.text), spans = findSecretSpansWith(file.text, pairs), add = (id2, offset) => {
+    let starts = lineStarts(file.text), pairs = secretKeyValues(file.text), spans = findSecretSpansWith(file.text, pairs), add = (id, offset) => {
       let line = lineOf(starts, offset);
-      found2.set(`${id2}\0${file.path}\0${line}`, { id: id2, path: file.path, line });
+      found2.set(`${id}\0${file.path}\0${line}`, { id, path: file.path, line });
     };
     for (let span2 of spans) add(span2.id, span2.start);
     for (let offset of literalFindings(pairs, spans)) add("S11", offset);
@@ -30254,8 +29309,8 @@ var MAX_LOCATIONS2 = 5, MAX_UNSCANNED_FILES = 20, SHAPES = {
   "over-total-cap",
   "unsafe-path"
 ]);
-function levelOf2(id2) {
-  return id2 === "S10" ? "warn" : id2 === "S11" ? "info" : "error";
+function levelOf2(id) {
+  return id === "S10" ? "warn" : id === "S11" ? "info" : "error";
 }
 function locations3(findings) {
   let named = findings.slice(0, MAX_LOCATIONS2).map((finding2) => `${codeSpan(finding2.path)} line ${finding2.line}`).join(", "), more = findings.length - MAX_LOCATIONS2;
@@ -30275,12 +29330,12 @@ function agentConfigSecretMessages(sources, selected) {
       }
     ];
   let messages = [], findings = scanAgentConfigSecrets(sources.files), ids = [...new Set(findings.map((finding2) => finding2.id))].sort(byCodeUnit);
-  for (let id2 of ids) {
-    let ofId = findings.filter((finding2) => finding2.id === id2);
+  for (let id of ids) {
+    let ofId = findings.filter((finding2) => finding2.id === id);
     messages.push({
-      level: levelOf2(id2),
-      code: CODES2[id2],
-      text: `Agent config files hold ${SHAPES[id2]} (${id2}): ${locations3(ofId)}.`
+      level: levelOf2(id),
+      code: CODES2[id],
+      text: `Agent config files hold ${SHAPES[id]} (${id}): ${locations3(ofId)}.`
     });
   }
   let read2 = new Set(sources.files.map((file) => file.path)), dropped = new Set(sources.dropped.map((drop) => drop.path)), unscanned = [...sources.dropped];
@@ -30565,9 +29620,9 @@ var MAKE_ELSEWHERE_FLAGS = [
 function isPathChar(code2) {
   return isAsciiLetter4(code2) || isDigit4(code2) || code2 === 46 || code2 === 95 || code2 === 45 || code2 === 43 || code2 === 47;
 }
-function allChars(text2, extra) {
-  for (let i = 0; i < text2.length; i++) {
-    let code2 = text2.charCodeAt(i);
+function allChars(text, extra) {
+  for (let i = 0; i < text.length; i++) {
+    let code2 = text.charCodeAt(i);
     if (!isPathChar(code2) && !(extra && (code2 === 58 || code2 === 64)))
       return !1;
   }
@@ -30625,8 +29680,8 @@ function scriptCommandsOf(words2, at) {
 function isDirectoryWord(word) {
   return DIRECTORY_WORDS.has(word);
 }
-function commandsIn(text2, line, out) {
-  for (let { words: words2, at } of commandsOfLine(text2)) {
+function commandsIn(text, line, out) {
+  for (let { words: words2, at } of commandsOfLine(text)) {
     let first = words2[at];
     if (first !== void 0) {
       if (DIRECTORY_WORDS.has(first)) return;
@@ -30674,29 +29729,29 @@ function classifyPath(raw, kind, requireShape, line) {
     extensionless: !known2
   };
 }
-function linkTargets(text2) {
+function linkTargets(text) {
   let targets = [], from = 0;
   for (; ; ) {
-    let at = text2.indexOf("](", from);
+    let at = text.indexOf("](", from);
     if (at === -1) break;
     let start = at + 2, end, target;
-    if (text2[start] === "<") {
-      if (end = text2.indexOf(">", start + 1), end === -1) break;
-      target = text2.slice(start + 1, end);
+    if (text[start] === "<") {
+      if (end = text.indexOf(">", start + 1), end === -1) break;
+      target = text.slice(start + 1, end);
     } else {
-      if (end = text2.indexOf(")", start), end === -1) break;
-      target = text2.slice(start, end).trim();
+      if (end = text.indexOf(")", start), end === -1) break;
+      target = text.slice(start, end).trim();
       let cut2 = 0;
       for (; cut2 < target.length && !isSpaceCode(target.charCodeAt(cut2)); ) cut2++;
       target = target.slice(0, cut2);
     }
     targets.push(target), from = end + 1;
   }
-  let lead = firstNonSpace(text2);
-  if (lead <= 3 && text2[lead] === "[") {
-    let close = text2.indexOf("]:", lead + 1);
+  let lead = firstNonSpace(text);
+  if (lead <= 3 && text[lead] === "[") {
+    let close = text.indexOf("]:", lead + 1);
     if (close !== -1) {
-      let rest = text2.slice(close + 2).trim(), cut2 = 0;
+      let rest = text.slice(close + 2).trim(), cut2 = 0;
       for (; cut2 < rest.length && !isSpaceCode(rest.charCodeAt(cut2)); ) cut2++;
       let target = rest.slice(0, cut2);
       target.startsWith("<") && target.endsWith(">") && (target = target.slice(1, -1)), target !== "" && targets.push(target);
@@ -30710,23 +29765,23 @@ function linkPath(target, line) {
   let query = path.indexOf("?");
   return query !== -1 && (path = path.slice(0, query)), path === "" || path.includes(":") ? null : classifyPath(path, "file", !1, line);
 }
-function importPaths(text2, line, out) {
+function importPaths(text, line, out) {
   let from = 0;
   for (; ; ) {
-    let at = text2.indexOf("@", from);
+    let at = text.indexOf("@", from);
     if (at === -1) return;
-    if (from = at + 1, at > 0 && !isSpaceCode(text2.charCodeAt(at - 1))) continue;
+    if (from = at + 1, at > 0 && !isSpaceCode(text.charCodeAt(at - 1))) continue;
     let end = at + 1;
-    for (; end < text2.length && !isSpaceCode(text2.charCodeAt(end)); ) end++;
-    let word = text2.slice(at + 1, end);
+    for (; end < text.length && !isSpaceCode(text.charCodeAt(end)); ) end++;
+    let word = text.slice(at + 1, end);
     for (; word.length > 0 && ".,;:!?)".includes(word[word.length - 1]); ) word = word.slice(0, -1);
     from = end;
     let reference = classifyPath(word, "file", !1, line);
     reference !== null && (reference.extensionless && !reference.relative || out.push(reference));
   }
 }
-function scanInstructionTokens(text2) {
-  let source = text2.length > MAX_SCAN_CHARS ? text2.slice(0, MAX_SCAN_CHARS) : text2, lines = (source.charCodeAt(0) === 65279 ? source.slice(1) : source).split(`
+function scanInstructionTokens(text) {
+  let source = text.length > MAX_SCAN_CHARS ? text.slice(0, MAX_SCAN_CHARS) : text, lines = (source.charCodeAt(0) === 65279 ? source.slice(1) : source).split(`
 `).map((line) => line.endsWith("\r") ? line.slice(0, -1) : line), commands = [], references = [], full = () => commands.length + references.length >= MAX_TOKENS_PER_FILE, start = 0;
   if (lines[0] === "---") {
     for (let i = 1; i < Math.min(lines.length, MAX_FRONTMATTER_LINE2); i++)
@@ -30816,8 +29871,8 @@ var MAX_HOOK_COMMANDS_PER_FILE = 500, MAX_HOOK_COMMAND_CHARS = 4096, MAX_HOOK_WO
   "echo",
   "printf"
 ]), isNameCode = (code2) => code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 >= 48 && code2 <= 57 || code2 === 95, isControlCode = (code2) => code2 < 32 || code2 === 127;
-function projectVarAt(text2, at, projectVar) {
-  return projectVar === null ? 0 : text2.startsWith(`\${${projectVar}}`, at) ? projectVar.length + 3 : text2.startsWith(`$${projectVar}`, at) && !isNameCode(text2.charCodeAt(at + projectVar.length + 1)) ? projectVar.length + 1 : 0;
+function projectVarAt(text, at, projectVar) {
+  return projectVar === null ? 0 : text.startsWith(`\${${projectVar}}`, at) ? projectVar.length + 3 : text.startsWith(`$${projectVar}`, at) && !isNameCode(text.charCodeAt(at + projectVar.length + 1)) ? projectVar.length + 1 : 0;
 }
 function hookShellWords(command, runner = "claude-code") {
   if (command.length > MAX_HOOK_COMMAND_CHARS) return null;
@@ -30936,8 +29991,8 @@ function commandHooks(root, runner) {
       }
   return out;
 }
-function scanHookCommands(text2, runner = "claude-code") {
-  let commands = [], references = [], parsed = parseSettingsJson(text2, { jsonc: !1 });
+function scanHookCommands(text, runner = "claude-code") {
+  let commands = [], references = [], parsed = parseSettingsJson(text, { jsonc: !1 });
   if (!parsed.ok) return { commands, references };
   for (let { words: words2, lines } of commandHooks(parsed.value, runner)) {
     let at = commandWordAt(words2), first = words2[at];
@@ -31008,8 +30063,8 @@ var COMMON_BINARIES = [
   "optionalDependencies",
   "peerDependencies"
 ];
-function parsePackageScripts(text2) {
-  let read2 = readJson(text2);
+function parsePackageScripts(text) {
+  let read2 = readJson(text);
   if (!read2.ok) return null;
   let root = read2.root;
   if (root === null || root.type !== "object") return null;
@@ -31025,10 +30080,10 @@ function parsePackageScripts(text2) {
   return { scripts, binaries };
 }
 var MAX_MAKEFILE_CHARS = 512 * 1024, isSpaceCode2 = (code2) => code2 === 32 || code2 === 9;
-function parseMakeTargets(text2) {
-  if (text2.length > MAX_MAKEFILE_CHARS) return null;
+function parseMakeTargets(text) {
+  if (text.length > MAX_MAKEFILE_CHARS) return null;
   let targets = /* @__PURE__ */ new Set(), continued = !1;
-  for (let raw of text2.split(`
+  for (let raw of text.split(`
 `)) {
     let line = raw.endsWith("\r") ? raw.slice(0, -1) : raw, wasContinued = continued;
     if (continued = line.endsWith("\\"), wasContinued || line === "" || line.startsWith("	") || line.startsWith("#")) continue;
@@ -31154,11 +30209,11 @@ function textsOf2(sources) {
   for (let file of sources.files) texts.set(file.path, file.text);
   return texts;
 }
-function scriptsAt(text2) {
-  return typeof text2 == "string" ? parsePackageScripts(text2) : null;
+function scriptsAt(text) {
+  return typeof text == "string" ? parsePackageScripts(text) : null;
 }
-function targetsAt(text2) {
-  return typeof text2 == "string" ? parseMakeTargets(text2) : null;
+function targetsAt(text) {
+  return typeof text == "string" ? parseMakeTargets(text) : null;
 }
 var directoryOf = (path) => path.slice(0, path.lastIndexOf("/") + 1);
 function referenceToken(reference, candidates) {
@@ -31176,11 +30231,11 @@ function hookCandidates(reference, anchor, anchorNormalized) {
   return atRoot !== null && atRoot !== inProject && out.push(atRoot), out;
 }
 var withinFileOrder = (line, token, finding2) => line - finding2.line || byCodeUnit(token, finding2.token ?? "");
-function offerFinding(pending, id2, path, line, kind, token) {
+function offerFinding(pending, id, path, line, kind, token) {
   let byId = pending.get(path);
   byId === void 0 && (byId = /* @__PURE__ */ new Map(), pending.set(path, byId));
-  let entry = byId.get(id2);
-  entry === void 0 && (entry = { kept: [], seen: /* @__PURE__ */ new Map(), distinct: 0 }, byId.set(id2, entry));
+  let entry = byId.get(id);
+  entry === void 0 && (entry = { kept: [], seen: /* @__PURE__ */ new Map(), distinct: 0 }, byId.set(id, entry));
   let key = token ?? "", tokens2 = entry.seen.get(line);
   if (tokens2 === void 0 && (tokens2 = /* @__PURE__ */ new Set(), entry.seen.set(line, tokens2)), tokens2.has(key)) return;
   tokens2.add(key), entry.distinct++;
@@ -31191,16 +30246,16 @@ function offerFinding(pending, id2, path, line, kind, token) {
   }
   let at = kept.length;
   for (; at > 0 && withinFileOrder(line, key, kept[at - 1]) < 0; ) at--;
-  kept.splice(at, 0, { id: id2, path, line, kind, ...token === void 0 ? {} : { token } });
+  kept.splice(at, 0, { id, path, line, kind, ...token === void 0 ? {} : { token } });
 }
 function settleFindings(pending, path, found2, omitted) {
   let byId = pending.get(path);
   if (byId !== void 0) {
     pending.delete(path);
-    for (let [id2, entry] of byId) {
+    for (let [id, entry] of byId) {
       for (let finding2 of entry.kept) found2.push(finding2);
       let left = entry.distinct - entry.kept.length;
-      left > 0 && (omitted[id2] = (omitted[id2] ?? 0) + left);
+      left > 0 && (omitted[id] = (omitted[id] ?? 0) + left);
     }
   }
 }
@@ -31219,9 +30274,9 @@ function detectStaleInstructions(input) {
     !stale || !(touched || removed) || offerFinding(pending, "SI01", path, command.line, "command", commandToken(command.manager, command.name));
   };
   for (let file of staleInstructionFiles(input.agentSetup)) {
-    let text2 = texts.get(file.path);
-    if (text2 === void 0) continue;
-    let fileTouched = facts.touched.has(file.path), dir = directoryOf(file.path), tokens2 = scanInstructionTokens(text2);
+    let text = texts.get(file.path);
+    if (text === void 0) continue;
+    let fileTouched = facts.touched.has(file.path), dir = directoryOf(file.path), tokens2 = scanInstructionTokens(text);
     if (instructionScope(file) === "")
       for (let command of tokens2.commands) commandFinding(command, file.path, fileTouched);
     for (let reference of tokens2.references) {
@@ -31229,14 +30284,14 @@ function detectStaleInstructions(input) {
       if (candidates.length === 0) continue;
       let removed = removedByChange(reference, candidates, facts);
       if (!removed && !pathShaped(reference, candidates, dir, index, dependencies2) || exists2(reference, candidates, index) || !(fileTouched || removed)) continue;
-      let id2 = reference.kind === "path" ? "SI02" : "SI03";
-      offerFinding(pending, id2, file.path, reference.line, reference.kind, referenceToken(reference, candidates));
+      let id = reference.kind === "path" ? "SI02" : "SI03";
+      offerFinding(pending, id, file.path, reference.line, reference.kind, referenceToken(reference, candidates));
     }
   }
   for (let path of staleSettingsPaths(input.repoFiles)) {
-    let text2 = settingsTexts.get(path);
-    if (text2 === void 0) continue;
-    let fileTouched = facts.touched.has(path), anchor = hookAnchor(path), anchorNormalized = anchor === "" || normalize3(anchor) + "/" === anchor, tokens2 = scanHookCommands(text2, isCodexHooksPath(path) ? "codex" : "claude-code");
+    let text = settingsTexts.get(path);
+    if (text === void 0) continue;
+    let fileTouched = facts.touched.has(path), anchor = hookAnchor(path), anchorNormalized = anchor === "" || normalize3(anchor) + "/" === anchor, tokens2 = scanHookCommands(text, isCodexHooksPath(path) ? "codex" : "claude-code");
     if (anchor === "") for (let command of tokens2.commands) commandFinding(command, path, fileTouched);
     for (let reference of tokens2.references) {
       let candidates = hookCandidates(reference, anchor, anchorNormalized);
@@ -31250,9 +30305,9 @@ function detectStaleInstructions(input) {
   }
   for (let path of [...pending.keys()]) settleFindings(pending, path, found2, omittedEarly);
   let capped = capStale(found2);
-  for (let id2 of STALE_IDS) {
-    let early = omittedEarly[id2];
-    early !== void 0 && (capped.omitted[id2] = (capped.omitted[id2] ?? 0) + early);
+  for (let id of STALE_IDS) {
+    let early = omittedEarly[id];
+    early !== void 0 && (capped.omitted[id] = (capped.omitted[id] ?? 0) + early);
   }
   return capped;
 }
@@ -31266,8 +30321,8 @@ function capStale(found2) {
   );
   let perFile = /* @__PURE__ */ new Map(), omitted = {}, findings = [];
   for (let finding2 of unique) {
-    let key = `${finding2.id}\0${finding2.path}`, count3 = (perFile.get(key) ?? 0) + 1;
-    if (perFile.set(key, count3), count3 > MAX_STALE_PER_FILE || findings.length >= MAX_STALE_FINDINGS) {
+    let key = `${finding2.id}\0${finding2.path}`, count2 = (perFile.get(key) ?? 0) + 1;
+    if (perFile.set(key, count2), count2 > MAX_STALE_PER_FILE || findings.length >= MAX_STALE_FINDINGS) {
       omitted[finding2.id] = (omitted[finding2.id] ?? 0) + 1;
       continue;
     }
@@ -31276,8 +30331,8 @@ function capStale(found2) {
   return { findings, omitted };
 }
 var STALE_IDS = ["SI01", "SI02", "SI03"], MAX_NAMED_LOCATIONS = 5;
-function span(text2) {
-  return `\`${replaceUnsafeChars(text2, "\uFFFD").replace(/`/g, "'")}\``;
+function span(text) {
+  return `\`${replaceUnsafeChars(text, "\uFFFD").replace(/`/g, "'")}\``;
 }
 var STALE_TEXT = {
   SI01: {
@@ -31310,11 +30365,11 @@ var STALE_TEXT = {
 };
 function staleInstructionMessages(findings, omitted) {
   let messages = [];
-  for (let id2 of STALE_IDS) {
-    let own = findings.filter((finding2) => finding2.id === id2);
+  for (let id of STALE_IDS) {
+    let own = findings.filter((finding2) => finding2.id === id);
     if (own.length === 0) continue;
-    let { code: code2, level } = STALE_TEXT[id2], hook2 = own.some((finding2) => isStaleHookPath(finding2.path)) ? STALE_HOOK_TEXT[id2] : void 0, { text: text2, after } = hook2 ?? STALE_TEXT[id2], named = own.slice(0, MAX_NAMED_LOCATIONS).map((finding2) => span(`${finding2.path}:${finding2.line}`)).join(", "), more = own.length - Math.min(own.length, MAX_NAMED_LOCATIONS) + (omitted[id2] ?? 0);
-    messages.push({ level, code: code2, text: `${text2}: ${named}${more > 0 ? ` and ${more} more` : ""}. ${after}` });
+    let { code: code2, level } = STALE_TEXT[id], hook2 = own.some((finding2) => isStaleHookPath(finding2.path)) ? STALE_HOOK_TEXT[id] : void 0, { text, after } = hook2 ?? STALE_TEXT[id], named = own.slice(0, MAX_NAMED_LOCATIONS).map((finding2) => span(`${finding2.path}:${finding2.line}`)).join(", "), more = own.length - Math.min(own.length, MAX_NAMED_LOCATIONS) + (omitted[id] ?? 0);
+    messages.push({ level, code: code2, text: `${text}: ${named}${more > 0 ? ` and ${more} more` : ""}. ${after}` });
   }
   return messages;
 }
@@ -31342,9 +30397,9 @@ function joinRepoPath(dir, rel) {
         resolved.push(part);
   return resolved.join("/");
 }
-function reverseString(text2) {
+function reverseString(text) {
   let out = "";
-  for (let i = text2.length - 1; i >= 0; i--) out += text2[i];
+  for (let i = text.length - 1; i >= 0; i--) out += text[i];
   return out;
 }
 function radixInsert(trie, key) {
@@ -31368,13 +30423,13 @@ function radixInsert(trie, key) {
   }
   return node.id;
 }
-function radixWalk(trie, text2, fromEnd) {
-  let at = (offset) => text2.charCodeAt(fromEnd ? text2.length - 1 - offset : offset), seen = [trie.root.id], node = trie.root, pos = 0;
-  for (; pos < text2.length; ) {
+function radixWalk(trie, text, fromEnd) {
+  let at = (offset) => text.charCodeAt(fromEnd ? text.length - 1 - offset : offset), seen = [trie.root.id], node = trie.root, pos = 0;
+  for (; pos < text.length; ) {
     let edge = node.edges.get(at(pos));
     if (edge === void 0) break;
     let label = edge.label;
-    if (pos + label.length > text2.length) break;
+    if (pos + label.length > text.length) break;
     let i = 1;
     for (; i < label.length && label.charCodeAt(i) === at(pos + i); ) i++;
     if (i < label.length) break;
@@ -31401,9 +30456,9 @@ function matchWildcardIndex(specifier, index) {
     for (let pattern of index.byPrefix.get(prefixes[i]) ?? [])
       if (pattern.length <= specifier.length && suffixes.has(pattern.suffixNode)) return pattern.entry;
 }
-function parseTsPathAliases(text2) {
-  if (text2 === void 0) return null;
-  let parsed = parseSettingsJson(text2, { jsonc: !0 });
+function parseTsPathAliases(text) {
+  if (text === void 0) return null;
+  let parsed = parseSettingsJson(text, { jsonc: !0 });
   if (!parsed.ok || parsed.value.type !== "object") return null;
   let hasExtends = parsed.value.members.has("extends"), compilerOptions = parsed.value.members.get("compilerOptions");
   if (compilerOptions === void 0 || compilerOptions.value.type !== "object") return null;
@@ -31465,8 +30520,8 @@ function resolveAliasUncached(specifier, aliases) {
           break;
         }
     if (matchedEntry !== void 0) {
-      let matched2 = specifier.slice(matchedEntry.prefix.length, specifier.length - matchedEntry.suffix.length), star = matchedEntry.target.indexOf("*");
-      substituted = star === -1 ? matchedEntry.target : `${matchedEntry.target.slice(0, star)}${matched2}${matchedEntry.target.slice(star + 1)}`;
+      let matched = specifier.slice(matchedEntry.prefix.length, specifier.length - matchedEntry.suffix.length), star = matchedEntry.target.indexOf("*");
+      substituted = star === -1 ? matchedEntry.target : `${matchedEntry.target.slice(0, star)}${matched}${matchedEntry.target.slice(star + 1)}`;
     }
   }
   if (substituted === void 0) {
@@ -31599,19 +30654,19 @@ function nodeAt(root, parts) {
   }
   return node;
 }
-function record(root, parts, form, id2) {
+function record(root, parts, form, id) {
   let node = nodeAt(root, parts);
-  node.forms[form] === void 0 && (node.forms[form] = id2);
+  node.forms[form] === void 0 && (node.forms[form] = id);
 }
 function changedFileIndex(changed) {
   let paths = [], idOf2 = /* @__PURE__ */ new Map(), root = { children: /* @__PURE__ */ new Map(), forms: [void 0, void 0, void 0, void 0] };
   for (let [key, value] of changed) {
-    let id2 = idOf2.get(value);
-    if (id2 === void 0 && (id2 = paths.length, paths.push(value), idOf2.set(value, id2)), !key.endsWith(".py")) continue;
+    let id = idOf2.get(value);
+    if (id === void 0 && (id = paths.length, paths.push(value), idOf2.set(value, id)), !key.endsWith(".py")) continue;
     let segments = key.slice(0, -3).split("/");
     if (!segments.every(isIdentifier)) continue;
     let last = segments[segments.length - 1], first = segments[0];
-    record(root, segments, 0, id2), last === "__init__" && segments.length >= 2 && record(root, segments.slice(0, -1), 1, id2), first === "src" && segments.length >= 2 && record(root, segments.slice(1), 2, id2), first === "src" && last === "__init__" && segments.length >= 3 && record(root, segments.slice(1, -1), 3, id2);
+    record(root, segments, 0, id), last === "__init__" && segments.length >= 2 && record(root, segments.slice(0, -1), 1, id), first === "src" && segments.length >= 2 && record(root, segments.slice(1), 2, id), first === "src" && last === "__init__" && segments.length >= 3 && record(root, segments.slice(1, -1), 3, id);
   }
   return { paths, idOf: idOf2, root };
 }
@@ -31623,8 +30678,8 @@ function resolvePythonModule(parts, index, longest, shortest, charge) {
     let child = node.children.get(part);
     if (child === void 0) break;
     if (node = child, i + 1 >= shortest) {
-      let id2 = node.forms[0] ?? node.forms[1] ?? node.forms[2] ?? node.forms[3];
-      id2 !== void 0 && (found2 = { id: id2, k: i + 1 });
+      let id = node.forms[0] ?? node.forms[1] ?? node.forms[2] ?? node.forms[3];
+      id !== void 0 && (found2 = { id, k: i + 1 });
     }
   }
   return found2;
@@ -31684,8 +30739,8 @@ function guardName(node) {
 }
 
 // ../core/src/testIndex/text.ts
-function collapseWhitespace(text2) {
-  return text2.replace(/\s+/g, " ");
+function collapseWhitespace(text) {
+  return text.replace(/\s+/g, " ");
 }
 function cutName(name) {
   return cutCodeUnits(name, 500, { marker: !1 });
@@ -31696,8 +30751,8 @@ function isJsSpace(code2) {
 function isLineTerminator(code2) {
   return code2 === 10 || code2 === 13 || code2 === 8232 || code2 === 8233;
 }
-function normalizeFile(text2, ranges) {
-  let n = text2.length, map = new Int32Array(n + 1), out = "", outLength = 0, lastWasSpace = !1, clean = [], previousEnd = 0;
+function normalizeFile(text, ranges) {
+  let n = text.length, map = new Int32Array(n + 1), out = "", outLength = 0, lastWasSpace = !1, clean = [], previousEnd = 0;
   for (let r of ranges)
     r.start >= previousEnd && r.end > r.start && (clean.push(r), previousEnd = r.end);
   let rangeIndex = 0, emit = (piece) => {
@@ -31714,25 +30769,25 @@ function normalizeFile(text2, ranges) {
     if (range !== void 0 && inRange && range.kind === "verbatim") {
       let end = Math.min(range.end, n);
       for (let k = i; k < end; k++) map[k] = outLength + (k - i);
-      emit(text2.slice(i, end)), lastWasSpace = !1, i = end;
+      emit(text.slice(i, end)), lastWasSpace = !1, i = end;
       continue;
     }
-    let code2 = text2.charCodeAt(i);
+    let code2 = text.charCodeAt(i);
     if (!inRange && code2 === 47) {
-      let next = text2.charCodeAt(i + 1);
+      let next = text.charCodeAt(i + 1);
       if (next === 47) {
         let j = i + 2;
-        for (; j < n && !isLineTerminator(text2.charCodeAt(j)); ) j++;
+        for (; j < n && !isLineTerminator(text.charCodeAt(j)); ) j++;
         space(i, j), i = j;
         continue;
       }
       if (next === 42) {
-        let close = text2.indexOf("*/", i + 2), j = close === -1 ? n : close + 2;
+        let close = text.indexOf("*/", i + 2), j = close === -1 ? n : close + 2;
         space(i, j), i = j;
         continue;
       }
     }
-    isJsSpace(code2) ? space(i, i + 1) : (map[i] = outLength, emit(text2[i]), lastWasSpace = !1), i++;
+    isJsSpace(code2) ? space(i, i + 1) : (map[i] = outLength, emit(text[i]), lastWasSpace = !1), i++;
   }
   return map[n] = outLength, { normalized: out, map };
 }
@@ -31883,8 +30938,8 @@ function blockCall(call, sourceFile, subtestParam, aliases, filters) {
 
 // ../core/src/testIndex/constAliases.ts
 var MAX_ALIAS_MEMBERS = 3, MAX_ALIAS_SPELLING_CHARS = 64;
-function isPlain(id2, sourceFile) {
-  return sourceFile.text.slice(id2.getStart(sourceFile), id2.end) === id2.text;
+function isPlain(id, sourceFile) {
+  return sourceFile.text.slice(id.getStart(sourceFile), id.end) === id.text;
 }
 function spellingOf(initializer, sourceFile) {
   let members = [], current = initializer;
@@ -31906,10 +30961,10 @@ function candidatesOf2(sourceFile) {
       for (let declaration of statement.declarationList.declarations) {
         let name = declaration.name;
         if (!ts.isIdentifier(name) || declaration.initializer === void 0) continue;
-        let text2 = name.text;
-        if (!isJsName(text2) || isJsTestHead(text2) || isIndexBlockWord(text2) || !isPlain(name, sourceFile)) continue;
+        let text = name.text;
+        if (!isJsName(text) || isJsTestHead(text) || isIndexBlockWord(text) || !isPlain(name, sourceFile)) continue;
         let alias = spellingOf(declaration.initializer, sourceFile);
-        alias !== null && candidates.set(text2, alias);
+        alias !== null && candidates.set(text, alias);
       }
   return candidates;
 }
@@ -31991,9 +31046,9 @@ var MAX_READS_PER_CHAR = 32, FREE_READS = 5e5, ParserWorkExceeded = class extend
   slice(start, end) {
     return this.source.slice(start, end);
   }
-}, parseText = (kind, text2) => ts.createSourceFile(
+}, parseText = (kind, text) => ts.createSourceFile(
   FILE_NAME[kind],
-  text2,
+  text,
   { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone },
   !0,
   tsScriptKind(kind)
@@ -32005,15 +31060,15 @@ function readyParser(kind) {
       "TypeScript's parser cannot read another file in this run: a JS or TS test file or test config it gave up on left it in a state it does not reset. Look for one with deeply nested `function(\u2026)` types"
     );
 }
-function parseTestFile(kind, text2) {
+function parseTestFile(kind, text) {
   readyParser(kind);
   let sourceFile;
   try {
-    sourceFile = parseText(kind, new CountedText(text2));
+    sourceFile = parseText(kind, new CountedText(text));
   } catch (threw) {
     return { ok: !1, threw };
   }
-  return sourceFile.text = text2, { ok: !0, sourceFile, syntaxErrors: parseDiagnosticCount(sourceFile) };
+  return sourceFile.text = text, { ok: !0, sourceFile, syntaxErrors: parseDiagnosticCount(sourceFile) };
 }
 
 // ../core/src/testIndex/scriptKind.ts
@@ -32051,8 +31106,8 @@ function guardCall(call) {
   if (callee.name.text !== "assertions") return null;
   let argument = call.arguments[0];
   if (argument === void 0 || !ts.isNumericLiteral(argument)) return { kind: "assertions", count: null };
-  let count3 = Number(argument.text);
-  return { kind: "assertions", count: Number.isFinite(count3) ? count3 : null };
+  let count2 = Number(argument.text);
+  return { kind: "assertions", count: Number.isFinite(count2) ? count2 : null };
 }
 
 // ../core/src/testIndex/bodySkip.ts
@@ -32129,8 +31184,8 @@ function hitOf(line, parts) {
 function nodeHit(node, sourceFile) {
   return hitOf(lineOf2(sourceFile, node.getStart(sourceFile)), [partOf(node, sourceFile)]);
 }
-function tokenText(text2) {
-  let scanner = ts.createScanner(ts.ScriptTarget.Latest, !0, ts.LanguageVariant.Standard, text2), tokens2 = [];
+function tokenText(text) {
+  let scanner = ts.createScanner(ts.ScriptTarget.Latest, !0, ts.LanguageVariant.Standard, text), tokens2 = [];
   for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
     let token = scanner.getTokenText();
     (token === ")" || token === "]" || token === "}") && tokens2[tokens2.length - 1] === "," && tokens2.pop(), tokens2.push(token);
@@ -32515,8 +31570,8 @@ function standsAlone(call) {
   let parent = call.parent;
   if (ts.isArrowFunction(parent)) return parent.body === call;
   if (!ts.isExpressionStatement(parent)) return !1;
-  let list2 = parent.parent;
-  return ts.isSourceFile(list2) || ts.isModuleBlock(list2) ? !0 : ts.isBlock(list2) && ts.isFunctionLike(list2.parent);
+  let list = parent.parent;
+  return ts.isSourceFile(list) || ts.isModuleBlock(list) ? !0 : ts.isBlock(list) && ts.isFunctionLike(list.parent);
 }
 function focusName(argument, each, sourceFile) {
   if (argument === void 0) return "";
@@ -32686,8 +31741,8 @@ function canonicalizeJs(root) {
         parts.push(`priv:${node.text}`);
         break;
       case ts.SyntaxKind.NumericLiteral: {
-        let text2 = node.text, num = Number(text2);
-        parts.push(`num:${Number.isFinite(num) ? String(num) : text2.replace(/_/g, "")}`);
+        let text = node.text, num = Number(text);
+        parts.push(`num:${Number.isFinite(num) ? String(num) : text.replace(/_/g, "")}`);
         break;
       }
       case ts.SyntaxKind.BigIntLiteral:
@@ -33220,8 +32275,8 @@ function isStackOverflow(error2) {
 function refusalOf(threw) {
   return threw instanceof ParserWorkExceeded ? "too-large" : isStackOverflow(threw) ? "too-deep" : "parser-threw";
 }
-function buildBlocks(text2, walked) {
-  let normal = walked.drafts.some((d) => d.bodyStart >= 0) ? normalizeFile(text2, walked.ranges) : null;
+function buildBlocks(text, walked) {
+  let normal = walked.drafts.some((d) => d.bodyStart >= 0) ? normalizeFile(text, walked.ranges) : null;
   return walked.drafts.map((d) => {
     let body = normal !== null && d.bodyStart >= 0 ? bodySlice(normal.normalized, normal.map, d.bodyStart, d.bodyEnd) : "";
     return {
@@ -33247,13 +32302,13 @@ function buildBlocks(text2, walked) {
     };
   });
 }
-function indexTestFile(path, text2) {
-  return indexTestFileWithImports(path, text2).result;
+function indexTestFile(path, text) {
+  return indexTestFileWithImports(path, text).result;
 }
-function indexTestFileWithImports(path, text2) {
-  if (typeof path != "string" || typeof text2 != "string") return { result: refuse("parser-threw"), imports: [] };
-  if (text2.length > 524288) return { result: refuse("too-large"), imports: [] };
-  let parsed = parseTestFile(scriptKindOf(path), text2);
+function indexTestFileWithImports(path, text) {
+  if (typeof path != "string" || typeof text != "string") return { result: refuse("parser-threw"), imports: [] };
+  if (text.length > 524288) return { result: refuse("too-large"), imports: [] };
+  let parsed = parseTestFile(scriptKindOf(path), text);
   if (!parsed.ok) return { result: refuse(refusalOf(parsed.threw)), imports: [] };
   let { sourceFile, syntaxErrors } = parsed;
   if (syntaxErrors > 10) return { result: refuse("syntax-error-heavy"), imports: [] };
@@ -33263,7 +32318,7 @@ function indexTestFileWithImports(path, text2) {
   for (let r of walked.ranges)
     r.kind === "verbatim" && stringRanges.push([r.start, r.end]);
   return {
-    result: { parsed: !0, syntaxErrors, tests: buildBlocks(text2, walked), mocks: walked.mocks },
+    result: { parsed: !0, syntaxErrors, tests: buildBlocks(text, walked), mocks: walked.mocks },
     imports: walked.imports,
     runner: walked.runner,
     focus: walked.focus,
@@ -33323,12 +32378,12 @@ function binaryTouchedTestFiles(diff) {
 function mergeEntries(existing, extra) {
   let merged = /* @__PURE__ */ new Map();
   for (let entry of [...existing, ...extra]) {
-    let key = `${entry.path}\0${entry.reason}`, before = merged.get(key), unreadable = before?.changeMadeUnreadable === !0 || entry.changeMadeUnreadable === !0, closed2 = before?.failsClosed === !0 || entry.failsClosed === !0;
+    let key = `${entry.path}\0${entry.reason}`, before = merged.get(key), unreadable = before?.changeMadeUnreadable === !0 || entry.changeMadeUnreadable === !0, closed = before?.failsClosed === !0 || entry.failsClosed === !0;
     merged.set(key, {
       path: entry.path,
       reason: entry.reason,
       ...unreadable ? { changeMadeUnreadable: !0 } : {},
-      ...closed2 ? { failsClosed: !0 } : {}
+      ...closed ? { failsClosed: !0 } : {}
     });
   }
   return [...merged.values()].sort((a, b) => byCodeUnit(a.path, b.path) || byCodeUnit(a.reason, b.reason));
@@ -33350,32 +32405,32 @@ function pythonNotFoundStopsComparison(diff, python) {
     if (entry.language === "py") return !0;
   return !1;
 }
-function holdsHtmlLikeComment(text2) {
-  return text2.includes("<!--") || text2.includes("-->");
+function holdsHtmlLikeComment(text) {
+  return text.includes("<!--") || text.includes("-->");
 }
-function exactDeclarationStarts(result, text2, starts) {
-  return isExactReading(result, text2) && starts !== void 0 ? new Set(starts) : void 0;
+function exactDeclarationStarts(result, text, starts) {
+  return isExactReading(result, text) && starts !== void 0 ? new Set(starts) : void 0;
 }
-function isExactReading(result, text2) {
-  return result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text2);
+function isExactReading(result, text) {
+  return result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text);
 }
 function bindingsOf2(bindings, names2) {
   return bindings.filter((binding) => names2.includes(binding.name));
 }
-function bindingLinesOf(text2, removed, starts) {
+function bindingLinesOf(text, removed, starts) {
   if (removed.length === 0 || starts.size === 0) return [];
   let lineStarts2 = [0];
-  for (let at = text2.indexOf(`
-`); at >= 0; at = text2.indexOf(`
+  for (let at = text.indexOf(`
+`); at >= 0; at = text.indexOf(`
 `, at + 1)) lineStarts2.push(at + 1);
   let lines = /* @__PURE__ */ new Set();
   for (let entry of removed) {
     let start = lineStarts2[entry.line - 1];
-    if (start === void 0 || start >= text2.length) continue;
-    let next = lineStarts2[entry.line], end = next === void 0 ? text2.length : next - 1;
-    if (end > start && text2[end - 1] === "\r" && end--, text2.slice(start, Math.min(end, start + MAX_KEPT_LINE_CHARS)) !== entry.text) continue;
+    if (start === void 0 || start >= text.length) continue;
+    let next = lineStarts2[entry.line], end = next === void 0 ? text.length : next - 1;
+    if (end > start && text[end - 1] === "\r" && end--, text.slice(start, Math.min(end, start + MAX_KEPT_LINE_CHARS)) !== entry.text) continue;
     let ink = start;
-    for (; ink < end && (text2[ink] === " " || text2[ink] === "	"); ) ink++;
+    for (; ink < end && (text[ink] === " " || text[ink] === "	"); ) ink++;
     starts.has(ink) && lines.add(entry.line);
   }
   return [...lines].sort((a, b) => a - b);
@@ -33419,8 +32474,8 @@ function indexTouchedTestFiles(diff, sources, python) {
     added2.length > 0 && addedByPath.set(file.path, added2);
   }
   let indexSide4 = (side, path, language) => {
-    let lookup2 = side === "base" ? baseSide : headSide, text2 = lookup2.texts.get(path);
-    if (text2 === void 0)
+    let lookup2 = side === "base" ? baseSide : headSide, text = lookup2.texts.get(path);
+    if (text === void 0)
       return { ok: !1, reason: lookup2.dropped.get(path) ?? "missing", hadText: !1, fromPythonIndex: !1 };
     let result, imports, runner, aliases, focus, selfComparisons2 = [], declarationStarts, runnerBindings, fromPython = !1;
     if (language === "py") {
@@ -33430,12 +32485,12 @@ function indexTouchedTestFiles(diff, sources, python) {
       if (found2 === void 0) return { ok: !1, reason: "missing", hadText: !0, fromPythonIndex: !1 };
       result = found2.result, imports = found2.imports ?? [], selfComparisons2 = found2.selfComparisons ?? [], fromPython = !result.parsed && PYTHON_FILE_REFUSAL_REASONS.includes(result.reason);
     } else {
-      let indexed2 = indexTestFileWithImports(path, text2);
+      let indexed2 = indexTestFileWithImports(path, text);
       result = indexed2.result, imports = indexed2.imports, runner = indexed2.runner;
       let moves = indexed2.focusMoves ?? [];
       focus = indexed2.focus?.map((record3, i) => ({ ...record3, statement: moves[i]?.statement ?? !1 })), selfComparisons2 = indexed2.selfComparisons ?? [], indexed2.aliases !== void 0 && indexed2.aliases.length > 0 && (aliases = new Map(indexed2.aliases));
       let added2 = side === "head" ? addedByPath.get(path) : void 0;
-      added2 !== void 0 && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text2) && jsStringSpans.set(path, projectRangesToLines(text2, indexed2.stringRanges ?? [], added2)), side === "base" && (declarationStarts = exactDeclarationStarts(result, text2, indexed2.declarationStarts)), indexed2.runnerBindings !== void 0 && (runnerBindings = { bindings: indexed2.runnerBindings, exact: isExactReading(result, text2) });
+      added2 !== void 0 && result.parsed && result.syntaxErrors === 0 && !holdsHtmlLikeComment(text) && jsStringSpans.set(path, projectRangesToLines(text, indexed2.stringRanges ?? [], added2)), side === "base" && (declarationStarts = exactDeclarationStarts(result, text, indexed2.declarationStarts)), indexed2.runnerBindings !== void 0 && (runnerBindings = { bindings: indexed2.runnerBindings, exact: isExactReading(result, text) });
     }
     let indexed = testsOf(
       result,
@@ -33477,12 +32532,12 @@ function indexTouchedTestFiles(diff, sources, python) {
         ...shadowBindingsOf(base.runnerBindings, head.runnerBindings, runnerNames)
       });
     } else {
-      let headReason = head.ok ? null : head.reason, reason = base.ok ? headReason : base.reason, unreadable = headReason !== null && changeMadeUnreadable(base, headReason), closed2 = sourcesDropFailsClosed(base, head) || file.language === "py" && pythonHeadFailsClosed(head);
+      let headReason = head.ok ? null : head.reason, reason = base.ok ? headReason : base.reason, unreadable = headReason !== null && changeMadeUnreadable(base, headReason), closed = sourcesDropFailsClosed(base, head) || file.language === "py" && pythonHeadFailsClosed(head);
       unavailable2.push({
         path: file.headPath,
         reason,
         ...unreadable ? { changeMadeUnreadable: !0 } : {},
-        ...closed2 ? { failsClosed: !0 } : {}
+        ...closed ? { failsClosed: !0 } : {}
       }), file.language === "py" && head.ok && !base.ok && (base.hadText && PYTHON_FILE_REFUSAL_REASONS.includes(base.reason) || !base.hadText && base.reason === "missing") && headOnly.push({
         headPath: file.headPath,
         head: head.tests,
@@ -33504,8 +32559,8 @@ function indexTouchedTestFiles(diff, sources, python) {
         ...head.imports === void 0 ? {} : { headImports: head.imports }
       });
     else {
-      let closed2 = !head.hadText && head.reason === BINARY_DIFF_REASON || language === "py" && pythonHeadFailsClosed(head);
-      unreadAdded.push({ path: headPath, reason: head.reason, ...closed2 ? { failsClosed: !0 } : {} });
+      let closed = !head.hadText && head.reason === BINARY_DIFF_REASON || language === "py" && pythonHeadFailsClosed(head);
+      unreadAdded.push({ path: headPath, reason: head.reason, ...closed ? { failsClosed: !0 } : {} });
     }
   }
   return {
@@ -33531,28 +32586,16 @@ var EXERCISE_SKIPPED_FILES = Object.freeze([
   "**/vendor/**",
   "**/*.min.*"
 ]), DECLARATION_SUFFIXES = [".d.ts", ".d.mts", ".d.cts"];
-function isConfigFile(path, strict) {
+function isConfigFile(path) {
   let basename2 = path.slice(path.lastIndexOf("/") + 1);
-  return basename2.startsWith(".") || !strict && basename2.includes(".config.") || isTestConfigFile(path);
+  return basename2.startsWith(".") || basename2.includes(".config.") || isTestConfigFile(path);
 }
-function changesSource(file, strict) {
-  return file.status === "deleted" ? !1 : strict ? file.binary === !0 || file.status === "renamed" || file.addedLines.length > 0 || (file.removedCount ?? 0) > 0 : file.binary !== !0 && file.addedLines.length > 0;
-}
-var COMMENT_STARTS = ["//", "/*", "*", "#"];
-function addsCodeLine(file) {
-  return file.hunks === void 0 || file.textTruncated === !0 ? file.addedLines.length > 0 : file.hunks.some(
-    (hunk) => hunk.added.some(({ text: text2 }) => {
-      let line = text2.trim();
-      return line !== "" && !COMMENT_STARTS.some((start) => line.startsWith(start));
-    })
-  );
-}
-function exerciseCandidates(diff, excluded, python = !0, strict = !1) {
-  let skipped = strict ? [] : EXERCISE_SKIPPED_FILES.map((glob) => compileGlob(glob)), paths = /* @__PURE__ */ new Set();
+function exerciseCandidates(diff, excluded, python = !0) {
+  let skipped = EXERCISE_SKIPPED_FILES.map((glob) => compileGlob(glob)), paths = /* @__PURE__ */ new Set();
   for (let file of diff) {
-    if (!changesSource(file, strict)) continue;
+    if (file.status === "deleted" || file.binary === !0 || file.addedLines.length === 0) continue;
     let path = file.path, language = languageOf(path);
-    language === null || language === "py" && !python || isTestFile(path) || DECLARATION_SUFFIXES.some((suffix) => path.endsWith(suffix)) || isConfigFile(path, strict) || skipped.some((matches) => matches(path)) || excluded(path) || paths.add(path);
+    language === null || language === "py" && !python || isTestFile(path) || DECLARATION_SUFFIXES.some((suffix) => path.endsWith(suffix)) || isConfigFile(path) || skipped.some((matches) => matches(path)) || excluded(path) || paths.add(path);
   }
   return [...paths].sort(byCodeUnit);
 }
@@ -33612,8 +32655,8 @@ function pythonPackageLayout(paths) {
   for (let dir of packages) {
     let slash = dir.lastIndexOf("/"), parent = slash === -1 ? "" : dir.slice(0, slash);
     if (packages.has(parent)) continue;
-    let name = dir.slice(slash + 1), list2 = roots.get(name);
-    list2 === void 0 ? roots.set(name, [parent]) : list2.push(parent);
+    let name = dir.slice(slash + 1), list = roots.get(name);
+    list === void 0 ? roots.set(name, [parent]) : list.push(parent);
   }
   return { packages, roots };
 }
@@ -33666,15 +32709,15 @@ function hasNearerConfig(testPath, configs) {
   }
   return !1;
 }
-function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = !0, strict = !1, aliases = null) {
-  let candidates = exerciseCandidates(diff, excluded, python, strict);
+function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = !0, aliases = null) {
+  let candidates = exerciseCandidates(diff, excluded, python);
   if (candidates.length === 0) return null;
   let known2 = new Set(repoFiles), edited = /* @__PURE__ */ new Set();
   for (let file of diff)
-    file.status !== "deleted" && (known2.add(file.path), (strict ? addsCodeLine(file) : file.addedLines.length > 0 || (file.removedCount ?? 0) > 0) && edited.add(file.path));
+    file.status !== "deleted" && (known2.add(file.path), (file.addedLines.length > 0 || (file.removedCount ?? 0) > 0) && edited.add(file.path));
   let lookup2 = (candidate) => known2.has(candidate) ? candidate : void 0, evidence = [];
   for (let file of touched.added)
-    strict && !edited.has(file.headPath) || file.headImports !== void 0 && assertionsOf(file.head) > 0 && evidence.push({ path: file.headPath, imports: file.headImports });
+    file.headImports !== void 0 && assertionsOf(file.head) > 0 && evidence.push({ path: file.headPath, imports: file.headImports });
   for (let file of touched.pairs) {
     if (file.headImports === void 0 || !edited.has(file.headPath)) continue;
     let head = assertionsOf(file.head);
@@ -33700,35 +32743,25 @@ function detectUnexercisedChanges(diff, touched, repoFiles, excluded, python = !
 
 // ../core/src/signals/overrides.ts
 var RANK6 = { off: 0, info: 1, warn: 2, block: 3 };
-function applySignalOverrides(signals, omitted, overrides, mode) {
-  let severities = overrides.severities, dropped = new Set(
-    overrides.kind === "replace" ? Object.keys(severities).filter((id2) => severities[id2] === "off") : []
-  ), lowered = /* @__PURE__ */ new Set(), kept = [];
+function applySignalOverrides(signals, overrides, mode) {
+  let severities = overrides.severities, lowered = /* @__PURE__ */ new Set(), kept = [];
   for (let signal2 of signals) {
-    if (dropped.has(signal2.id)) continue;
     let wanted = Object.hasOwn(severities, signal2.id) ? severities[signal2.id] : void 0, severity2 = signal2.severity;
-    if (wanted !== void 0)
-      if (overrides.kind === "replace")
-        severity2 = wanted;
+    if (wanted !== void 0) {
+      RANK6[wanted] > RANK6[severity2] && (severity2 = wanted);
+      let copies = overrides.copies;
+      if (copies === void 0)
+        RANK6[wanted] < RANK6[signal2.severity] && lowered.add(signal2.id);
       else {
-        RANK6[wanted] > RANK6[severity2] && (severity2 = wanted);
-        let copies = overrides.copies;
-        if (copies === void 0)
-          RANK6[wanted] < RANK6[signal2.severity] && lowered.add(signal2.id);
-        else {
-          let head = copies.head, base = copies.base, headValue = Object.hasOwn(head, signal2.id) ? head[signal2.id] : void 0, baseValue = Object.hasOwn(base, signal2.id) ? base[signal2.id] : void 0, effective2 = (value) => Math.max(RANK6[signal2.severity], value === void 0 ? -1 : RANK6[value]);
-          (headValue !== void 0 && RANK6[headValue] < RANK6[signal2.severity] || effective2(headValue) < effective2(baseValue)) && lowered.add(signal2.id);
-        }
+        let head = copies.head, base = copies.base, headValue = Object.hasOwn(head, signal2.id) ? head[signal2.id] : void 0, baseValue = Object.hasOwn(base, signal2.id) ? base[signal2.id] : void 0, effective2 = (value) => Math.max(RANK6[signal2.severity], value === void 0 ? -1 : RANK6[value]);
+        (headValue !== void 0 && RANK6[headValue] < RANK6[signal2.severity] || effective2(headValue) < effective2(baseValue)) && lowered.add(signal2.id);
       }
+    }
     mode === "warn" && severity2 === "block" && (severity2 = "warn"), kept.push(
       severity2 === signal2.severity ? signal2 : { ...signal2, severity: severity2 }
     );
   }
-  return {
-    signals: kept,
-    omitted: omitted.filter((entry) => !dropped.has(entry.id)),
-    lowered: [...lowered].sort()
-  };
+  return { signals: kept, lowered: [...lowered].sort() };
 }
 
 // ../core/src/signals/pythonSourceFiles.ts
@@ -33827,8 +32860,8 @@ function testCallIndex(sourceFile) {
     if (ts.isCallExpression(node)) {
       let parent = node.parent;
       if (parent === void 0 || !ts.isCallExpression(parent) || parent.expression !== node) {
-        let key = spanKey(lineOf4(node.getStart(sourceFile)), lineOf4(node.end)), list2 = bySpan.get(key);
-        list2 === void 0 ? bySpan.set(key, [node]) : list2.push(node);
+        let key = spanKey(lineOf4(node.getStart(sourceFile)), lineOf4(node.end)), list = bySpan.get(key);
+        list === void 0 ? bySpan.set(key, [node]) : list.push(node);
       }
     }
     ts.forEachChild(node, (child) => {
@@ -33946,9 +32979,9 @@ function parserOf(texts) {
   let parsed = /* @__PURE__ */ new Map();
   return (path) => {
     if (parsed.has(path)) return parsed.get(path) ?? null;
-    let result = null, text2 = texts.get(path);
-    if (text2 !== void 0 && text2.length <= 524288) {
-      let parse3 = parseTestFile(scriptKindOf(path), text2);
+    let result = null, text = texts.get(path);
+    if (text !== void 0 && text.length <= 524288) {
+      let parse3 = parseTestFile(scriptKindOf(path), text);
       parse3.ok && parse3.syntaxErrors === 0 && (result = parse3.sourceFile);
     }
     return parsed.set(path, result), result;
@@ -34020,8 +33053,8 @@ function subjectGoneTests(input) {
 
 // ../core/src/signals/testName.ts
 var NAME_SEPARATOR = " \u203A ", MAX_DETAIL3 = 300;
-function withoutControls(text2) {
-  return replaceUnsafeChars(text2, " ");
+function withoutControls(text) {
+  return replaceUnsafeChars(text, " ");
 }
 function fullTestName(block) {
   return block.path.join(NAME_SEPARATOR);
@@ -34171,8 +33204,8 @@ function containsAtLeast(old, fresh, ratio) {
 
 // ../core/src/signals/nameWords.ts
 var WORD = /[\p{L}\p{N}]+/gu;
-function nameWords(text2) {
-  return new Set(text2.toLowerCase().match(WORD) ?? []);
+function nameWords(text) {
+  return new Set(text.toLowerCase().match(WORD) ?? []);
 }
 function fullNameWords(block) {
   return nameWords(block.path.join(" "));
@@ -34249,8 +33282,8 @@ function stemRenames(candidates, fresh, rename2, tokensOf) {
   let byName = /* @__PURE__ */ new Map();
   for (let entry of fresh) {
     if (entry.used || entry.block.nameDynamic) continue;
-    let name = fullTestName(entry.block), list2 = byName.get(name);
-    list2 === void 0 ? byName.set(name, [entry]) : list2.push(entry);
+    let name = fullTestName(entry.block), list = byName.get(name);
+    list === void 0 ? byName.set(name, [entry]) : list.push(entry);
   }
   if (byName.size === 0) return [];
   let pattern = stemPattern(rename2.from), taken = /* @__PURE__ */ new Set(), answers = [];
@@ -34276,8 +33309,8 @@ function stemWords(stem) {
   return FOLDABLE_STEM.test(stem) ? stem.split(/[-_.]+/).flatMap((part) => part.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)).filter((word) => word !== "").map((word) => word.toLowerCase()) : null;
 }
 var capitalized = (word) => word.charAt(0).toUpperCase() + word.slice(1);
-function caseOf(text2) {
-  return /^[a-z]/.test(text2) ? "lower" : /[a-z]/.test(text2) ? "pascal" : "upper";
+function caseOf(text) {
+  return /^[a-z]/.test(text) ? "lower" : /[a-z]/.test(text) ? "pascal" : "upper";
 }
 function spellingsOf(stem, words2) {
   let [first = "", ...rest] = words2;
@@ -34290,7 +33323,7 @@ function spellingsOf(stem, words2) {
     { text: stem, case: caseOf(stem) }
   ];
 }
-var escaped = (text2) => text2.replace(SYNTAX, "\\$&"), WORD_CHARACTER = "[\\p{L}\\p{N}]", PART_CONTINUES = "[^\\P{L}\\p{Lu}]|\\p{N}";
+var escaped = (text) => text.replace(SYNTAX, "\\$&"), WORD_CHARACTER = "[\\p{L}\\p{N}]", PART_CONTINUES = "[^\\P{L}\\p{Lu}]|\\p{N}";
 function spellingPattern(spelling) {
   let before = spelling.case === "pascal" ? "(?<!\\p{Lu})" : `(?<!${WORD_CHARACTER})`, endsUpper = /[A-Z]$/.test(spelling.text), after = spelling.case === "upper" || endsUpper ? `(?!${WORD_CHARACTER})` : `(?!${PART_CONTINUES})`;
   return `${before}${escaped(spelling.text)}${after}`;
@@ -34310,18 +33343,18 @@ function stemFold(rename2) {
   for (let spelling of [...spellingsOf(rename2.from, words2.from), ...target])
     byText.has(spelling.text) || byText.set(spelling.text, spelling);
   let longestFirst = [...byText.values()].sort((a, b) => b.text.length - a.text.length || byCodeUnit(a.text, b.text)), pattern = new RegExp(longestFirst.map(spellingPattern).join("|"), "gu");
-  return (text2) => text2.replace(pattern, (found2) => replacement[byText.get(found2).case]);
+  return (text) => text.replace(pattern, (found2) => replacement[byText.get(found2).case]);
 }
 var eitherCase = (word) => [...word].map((c) => /[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : escaped(c)).join("");
-function letterCaseOf(text2, words2, gaps) {
+function letterCaseOf(text, words2, gaps) {
   if (words2.length > 1 && gaps.every((gap) => gap === "")) {
     let at = 0, parts = words2.map((word, i) => {
-      let part = i === words2.length - 1 ? text2.slice(at) : text2.slice(at, at + word.length);
+      let part = i === words2.length - 1 ? text.slice(at) : text.slice(at, at + word.length);
       return at += word.length, part;
     }), [first, ...rest] = parts;
     if (/^[a-z0-9]+$/.test(first) && rest.every((part) => /^[A-Z][a-z0-9]*$/.test(part))) return "camel";
   }
-  return /[A-Z]/.test(text2) ? /[a-z]/.test(text2) ? /^[^a-zA-Z]*[A-Z]/.test(text2) ? "capitalized" : "mixed" : "upper" : "lower";
+  return /[A-Z]/.test(text) ? /[a-z]/.test(text) ? /^[^a-zA-Z]*[A-Z]/.test(text) ? "capitalized" : "mixed" : "upper" : "lower";
 }
 function literalStemPattern(words2, gap, bounded) {
   let last = words2[words2.length - 1], ending = last.length > 1 && last.endsWith("y") ? `${eitherCase(last.slice(0, -1))}([yY][sS]?|[iI][eE][sS])` : `${eitherCase(last)}([eE]?[sS])?`, body = String.raw`(?<!\\)` + [...words2.slice(0, -1).map((word) => `${eitherCase(word)}(${gap}*)`), ending].join("");
@@ -34349,7 +33382,7 @@ function readLiteral(value, patterns) {
   return texts.push(value.slice(at)), { texts, shapes };
 }
 function sameReading(a, b) {
-  if (a.shapes.length === 0 || a.shapes.length !== b.shapes.length || a.texts.some((text2, i) => text2 !== b.texts[i])) return !1;
+  if (a.shapes.length === 0 || a.shapes.length !== b.shapes.length || a.texts.some((text, i) => text !== b.texts[i])) return !1;
   let lowerOrCamel = (letterCase) => letterCase === "lower" || letterCase === "camel";
   return a.shapes.every((shape, i) => {
     let other = b.shapes[i], oneWord = shape.gap === null || other.gap === null;
@@ -34367,7 +33400,7 @@ var MIN_UNBOUNDED_LETTERS = 3;
 function stemLiteralSame(rename2) {
   let words2 = wordsOf2(rename2);
   if (words2 === null) return null;
-  let unbounded = [words2.from, words2.to].every((list2) => list2.join("").length >= MIN_UNBOUNDED_LETTERS), patternsFor = (gap, bounded) => [words2.from, words2.to].map((list2) => ({ pattern: literalStemPattern(list2, gap, bounded), words: list2 })), kinds = {
+  let unbounded = [words2.from, words2.to].every((list) => list.join("").length >= MIN_UNBOUNDED_LETTERS), patternsFor = (gap, bounded) => [words2.from, words2.to].map((list) => ({ pattern: literalStemPattern(list, gap, bounded), words: list })), kinds = {
     s: { bounded: patternsFor(STRING_GAP, !0), anywhere: patternsFor(STRING_GAP, !1) },
     r: { bounded: patternsFor(REGEX_GAP, !0), anywhere: patternsFor(REGEX_GAP, !1) }
   }, nested2 = holds(words2.from, words2.to) || holds(words2.to, words2.from), directed = (a, b, patterns) => sameReading(readLiteral(a, patterns.slice(0, 1)), readLiteral(b, patterns.slice(1)));
@@ -34545,26 +33578,26 @@ function lexJs(body) {
     }
     let comment = jsCommentEnd(body, i);
     if (comment !== -1) {
-      let text2 = body.slice(i, comment);
-      out.push({ kind: "opaque", text: text2, value: text2 }), i = comment;
+      let text = body.slice(i, comment);
+      out.push({ kind: "opaque", text, value: text }), i = comment;
       continue;
     }
     if (c === "'" || c === '"') {
-      let end = stringEnd(body, i, c), text2 = body.slice(i, end);
-      out.push({ kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` }), i = end;
+      let end = stringEnd(body, i, c), text = body.slice(i, end);
+      out.push({ kind: "lit", text, value: `s:${text.slice(1, -1)}` }), i = end;
       continue;
     }
     if (c === "`") {
-      let { end, substitution } = templateEnd(body, i), text2 = body.slice(i, end);
+      let { end, substitution } = templateEnd(body, i), text = body.slice(i, end);
       out.push(
-        substitution ? { kind: "opaque", text: text2, value: text2 } : { kind: "lit", text: text2, value: `s:${text2.slice(1, -1)}` }
+        substitution ? { kind: "opaque", text, value: text } : { kind: "lit", text, value: `s:${text.slice(1, -1)}` }
       ), i = end;
       continue;
     }
     let previous = out[out.length - 1];
     if (c === "/" && (previous === void 0 || previous.kind === "punct" && REGEX_BEFORE.has(previous.text))) {
-      let end = regexEnd(body, i), text2 = body.slice(i, end);
-      out.push({ kind: "lit", text: text2, value: `r:${text2}` }), i = end;
+      let end = regexEnd(body, i), text = body.slice(i, end);
+      out.push({ kind: "lit", text, value: `r:${text}` }), i = end;
       continue;
     }
     let rest = body.slice(i, i + 64), number = /^[\d.]/.test(c) ? NUMBER2.exec(rest) : null;
@@ -34576,9 +33609,9 @@ function lexJs(body) {
     if (word !== null) {
       let end = i + word[0].length;
       for (; end < body.length && /[\w$]/.test(body[end]); ) end++;
-      let text2 = body.slice(i, end);
+      let text = body.slice(i, end);
       out.push(
-        JS_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
+        JS_KEYWORD_LITERALS.has(text) ? { kind: "lit", text, value: `k:${text}` } : { kind: "word", text, value: text }
       ), i = end;
       continue;
     }
@@ -34597,17 +33630,17 @@ function lexPy(body) {
     }
     if (c === "#") {
       let newline = body.indexOf(`
-`, i), end = newline === -1 ? body.length : newline, text2 = body.slice(i, end);
-      out.push({ kind: "opaque", text: text2, value: text2 }), i = end;
+`, i), end = newline === -1 ? body.length : newline, text = body.slice(i, end);
+      out.push({ kind: "opaque", text, value: text }), i = end;
       continue;
     }
     let prefix = PY_STRING_PREFIX.exec(body.slice(i, i + 3))?.[0] ?? "", q = body[i + prefix.length];
     if (q === "'" || q === '"') {
-      let quoteAt = i + prefix.length, quote = body.startsWith(q.repeat(3), quoteAt) ? q.repeat(3) : q, end = stringEnd(body, quoteAt, quote), text2 = body.slice(i, end), lower = prefix.toLowerCase();
-      if (lower.includes("f")) out.push({ kind: "opaque", text: text2, value: text2 });
+      let quoteAt = i + prefix.length, quote = body.startsWith(q.repeat(3), quoteAt) ? q.repeat(3) : q, end = stringEnd(body, quoteAt, quote), text = body.slice(i, end), lower = prefix.toLowerCase();
+      if (lower.includes("f")) out.push({ kind: "opaque", text, value: text });
       else {
         let inner = body.slice(quoteAt + quote.length, Math.max(quoteAt + quote.length, end - quote.length));
-        out.push({ kind: "lit", text: text2, value: `s:${lower.replace("u", "")}:${inner}` });
+        out.push({ kind: "lit", text, value: `s:${lower.replace("u", "")}:${inner}` });
       }
       i = end;
       continue;
@@ -34621,9 +33654,9 @@ function lexPy(body) {
     if (word !== null) {
       let end = i + word[0].length;
       for (; end < body.length && /\w/.test(body[end]); ) end++;
-      let text2 = body.slice(i, end);
+      let text = body.slice(i, end);
       out.push(
-        PY_KEYWORD_LITERALS.has(text2) ? { kind: "lit", text: text2, value: `k:${text2}` } : { kind: "word", text: text2, value: text2 }
+        PY_KEYWORD_LITERALS.has(text) ? { kind: "lit", text, value: `k:${text}` } : { kind: "word", text, value: text }
       ), i = end;
       continue;
     }
@@ -34749,18 +33782,18 @@ var CHAI_EQUAL = /* @__PURE__ */ new Set(["equal", "equals", "eql"]), READ_AS_WR
   "toHaveNthReturnedWith"
 ]), ESCAPE = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([0-7]{1,3})|[tnrvf\s])/g;
 function statesValue(literal2) {
-  return literal2.value === "k:undefined" || literal2.value.startsWith("r:") ? !1 : literal2.value.startsWith("s:") ? literal2.value.slice(2).replace(ESCAPE, (_all, x, u, braced, octal2) => {
-    let hex = x ?? u ?? braced, code2 = hex !== void 0 ? Number.parseInt(hex, 16) : octal2 !== void 0 ? Number.parseInt(octal2, 8) : 32;
+  return literal2.value === "k:undefined" || literal2.value.startsWith("r:") ? !1 : literal2.value.startsWith("s:") ? literal2.value.slice(2).replace(ESCAPE, (_all, x, u, braced, octal) => {
+    let hex = x ?? u ?? braced, code2 = hex !== void 0 ? Number.parseInt(hex, 16) : octal !== void 0 ? Number.parseInt(octal, 8) : 32;
     return String.fromCodePoint(Math.min(code2, 1114111));
   }).trim() !== "" : !0;
 }
 function literalArguments(tokens2, start, end, anyLiteral) {
   let literals = 0, afterValue = !1, depth = 0, commas = 0;
   for (let i = start; i < end; i++) {
-    let token = tokens2[i], { kind, text: text2 } = token;
-    if (kind === "punct" && (text2 === "," || text2 === ":"))
-      afterValue = !1, text2 === "," && depth === 0 && i + 1 < end && commas++;
-    else if (kind === "punct" && (text2 === "]" || text2 === "}"))
+    let token = tokens2[i], { kind, text } = token;
+    if (kind === "punct" && (text === "," || text === ":"))
+      afterValue = !1, text === "," && depth === 0 && i + 1 < end && commas++;
+    else if (kind === "punct" && (text === "]" || text === "}"))
       depth--, afterValue = !0;
     else {
       if (afterValue) return 0;
@@ -34771,8 +33804,8 @@ function literalArguments(tokens2, start, end, anyLiteral) {
         let next = tokens2[i + 1];
         if (i + 1 >= end || next?.kind !== "punct" || next.text !== ":") return 0;
         afterValue = !0;
-      } else if (kind === "punct" && (text2 === "[" || text2 === "{")) depth++;
-      else if (kind !== "punct" || text2 !== "-") return 0;
+      } else if (kind === "punct" && (text === "[" || text === "{")) depth++;
+      else if (kind !== "punct" || text !== "-") return 0;
     }
   }
   return literals > 0 ? commas + 1 : 0;
@@ -34786,8 +33819,8 @@ function jsBodyWithoutExpected(body, loosely = !1, namedValues = !0) {
   };
   for (let { start, end, matcher } of regionsOf(tokens2, "js", namedValues)) {
     if (start < at || (loosely ? CHAI_EQUAL : READ_AS_WRITTEN).has(matcher)) continue;
-    let count3 = literalArguments(tokens2, start, end, loosely);
-    count3 !== 0 && (keepUntil(start), keys.push(loosely ? EXPECTED_VALUE : `${EXPECTED_VALUE}:${count3}`), at = end);
+    let count2 = literalArguments(tokens2, start, end, loosely);
+    count2 !== 0 && (keepUntil(start), keys.push(loosely ? EXPECTED_VALUE : `${EXPECTED_VALUE}:${count2}`), at = end);
   }
   return keepUntil(tokens2.length), keys;
 }
@@ -34834,13 +33867,13 @@ var foldedKey = (fold2) => (key) => {
   let colon = key.indexOf(":");
   return colon === -1 ? key : `${key.slice(0, colon + 1)}${fold2(key.slice(colon + 1))}`;
 };
-function changesSource2(diff) {
+function changesSource(diff) {
   return diff.some(
     (file) => file.status !== "deleted" && coverageSourceLanguage(file.path) !== null && !isTestFile(file.path) && !isTestConfigFile(file.path)
   );
 }
 function detectTI07(match, diff, mode) {
-  if (!changesSource2(diff)) return [];
+  if (!changesSource(diff)) return [];
   let foldOf = stemFolds(headNewToPair(diff)), found2 = [];
   for (let { basePath, headPath, base, head } of match.pairs) {
     if (base.body.length >= 4e3 || head.body.length >= 4e3) continue;
@@ -34865,8 +33898,8 @@ var MAX_EACH_SCAN = 256;
 function groupItems(items, keyOf3) {
   let groups = /* @__PURE__ */ new Map();
   for (let item of items) {
-    let key = keyOf3(item), list2 = groups.get(key);
-    list2 === void 0 ? groups.set(key, [item]) : list2.push(item);
+    let key = keyOf3(item), list = groups.get(key);
+    list === void 0 ? groups.set(key, [item]) : list.push(item);
   }
   return groups;
 }
@@ -35028,8 +34061,8 @@ var byLine = (a, b) => a.line - b.line, leafName = (block) => block.path[block.p
   }
 };
 function push(map, key, value) {
-  let list2 = map.get(key);
-  list2 === void 0 ? map.set(key, [value]) : list2.push(value);
+  let list = map.get(key);
+  list === void 0 ? map.set(key, [value]) : list.push(value);
 }
 function memoOf(compute) {
   let memo2 = /* @__PURE__ */ new Map();
@@ -35062,7 +34095,7 @@ function matchDeletedFiles(touched, deleted, tokensOf, answered) {
     push(leaves, leafName(entry.block), entry);
     for (let group of entry.block.path.slice(0, -1)) groups.add(group);
   }
-  let list2 = new FreeList(pool);
+  let list = new FreeList(pool);
   for (let file of deleted.files) {
     if (file.tests.length === 0 || !deleted.stemLinked.has(file.path) && !file.tests.every(
       (block) => leaves.has(leafName(block)) && block.path.slice(0, -1).every((group) => groups.has(group))
@@ -35080,7 +34113,7 @@ function matchDeletedFiles(touched, deleted, tokensOf, answered) {
       }
       if (pick === null) {
         let tokens2 = tokensOf(block);
-        pick = list2.walk({ held: taken, test: (entry) => jaccardAtLeast(tokens2, tokensOf(entry.block), FOUR_FIFTHS) });
+        pick = list.walk({ held: taken, test: (entry) => jaccardAtLeast(tokens2, tokensOf(entry.block), FOUR_FIFTHS) });
       }
       if (pick === null) break;
       taken.add(pick), found2.push({ basePath: file.path, headPath: pick.path, base: block, head: pick.block });
@@ -35194,13 +34227,13 @@ function matchTests(touched, deleted) {
   for (let entry of fresh)
     entry.used || (entry.block.nameDynamic || push(leafEntries, leafName(entry.block), entry), push(hashEntries, entry.block.bodyHash, entry));
   let hashLists = /* @__PURE__ */ new Map(), hashList = (key) => {
-    let list2 = hashLists.get(key);
-    if (list2 === void 0) {
+    let list = hashLists.get(key);
+    if (list === void 0) {
       let found2 = hashEntries.get(key);
       if (found2 === void 0) return null;
-      list2 = new FreeList(found2), hashLists.set(key, list2);
+      list = new FreeList(found2), hashLists.set(key, list);
     }
-    return list2;
+    return list;
   }, afterNames = [], moved = [];
   for (let candidate of left) {
     let byLeaf = null;
@@ -35296,9 +34329,9 @@ function indexDeletedTestFiles(diff, sources, python) {
     let language = languageOf(path), result;
     if (language === "py") result = pythonBase?.get(path);
     else if (language !== null) {
-      let text2 = texts.get(path);
-      if (text2 !== void 0) {
-        let indexedFile = indexTestFileWithImports(path, text2);
+      let text = texts.get(path);
+      if (text !== void 0) {
+        let indexedFile = indexTestFileWithImports(path, text);
         result = indexedFile.result, result.parsed && indexedFile.aliases !== void 0 && indexedFile.aliases.length > 0 && jsAliases.set(path, new Map(indexedFile.aliases));
       }
     }
@@ -35413,18 +34446,18 @@ function jsSkip(parsed) {
       return null;
   }
 }
-function pythonSkip(text2, aliases) {
-  let parsed = parsePythonSkip(text2), shaped = text2.includes("@") || text2.includes("(") || text2.trimStart().startsWith("pytestmark");
-  return parsed === null && aliases !== void 0 && shaped && (parsed = parsePythonSkip(text2, aliases)), parsed === null ? null : parsed.kind === "call" ? { key: keyOf2(parsed.token, parsed.name), shape: "in-body", name: parsed.name } : parsed.kind === "mark" ? { key: keyOf2(`pytestmark ${parsed.token}`, parsed.name), shape: parsed.conditional ? "conditional" : "module", name: parsed.name } : { key: keyOf2(parsed.token, parsed.name), shape: parsed.conditional ? "conditional" : "decorator", name: parsed.name };
+function pythonSkip(text, aliases) {
+  let parsed = parsePythonSkip(text), shaped = text.includes("@") || text.includes("(") || text.trimStart().startsWith("pytestmark");
+  return parsed === null && aliases !== void 0 && shaped && (parsed = parsePythonSkip(text, aliases)), parsed === null ? null : parsed.kind === "call" ? { key: keyOf2(parsed.token, parsed.name), shape: "in-body", name: parsed.name } : parsed.kind === "mark" ? { key: keyOf2(`pytestmark ${parsed.token}`, parsed.name), shape: parsed.conditional ? "conditional" : "module", name: parsed.name } : { key: keyOf2(parsed.token, parsed.name), shape: parsed.conditional ? "conditional" : "decorator", name: parsed.name };
 }
-function goSkip(text2) {
-  let parsed = parseGoSkip(text2);
+function goSkip(text) {
+  let parsed = parseGoSkip(text);
   return parsed === null ? null : { key: keyOf2(parsed.token, parsed.name), shape: "in-body", name: parsed.name };
 }
-function readSkip(language, text2, aliases) {
-  if (language === "python") return pythonSkip(text2, aliases);
-  if (language === "go") return goSkip(text2);
-  let parsed = parseJsTestCall(text2, aliases);
+function readSkip(language, text, aliases) {
+  if (language === "python") return pythonSkip(text, aliases);
+  if (language === "go") return goSkip(text);
+  let parsed = parseJsTestCall(text, aliases);
   return parsed === null ? null : jsSkip(parsed);
 }
 function removedOpenings(hunks, aliases) {
@@ -35445,8 +34478,8 @@ function removedSkips(hunks, language, aliases) {
     }
   return keys;
 }
-function pythonTestName(text2) {
-  let match = /^(?:async\s+)?def\s+(test_\w*)|^class\s+(Test\w*)/.exec(text2.trimStart());
+function pythonTestName(text) {
+  let match = /^(?:async\s+)?def\s+(test_\w*)|^class\s+(Test\w*)/.exec(text.trimStart());
   return match === null ? null : match[1] ?? match[2];
 }
 function decoratedTest(hunk, index) {
@@ -35454,10 +34487,10 @@ function decoratedTest(hunk, index) {
   for (let entry of hunk.added.slice(index + 1)) {
     if (entry.line !== previous + 1) break;
     previous = entry.line;
-    let text2 = entry.text.trimStart();
-    if (text2 === "" || text2.startsWith("@") || text2.startsWith("#")) continue;
-    if (!opensPythonTest(text2)) return "adds";
-    let name = pythonTestName(text2);
+    let text = entry.text.trimStart();
+    if (text === "" || text.startsWith("@") || text.startsWith("#")) continue;
+    if (!opensPythonTest(text)) return "adds";
+    let name = pythonTestName(text);
     return hunk.removed.some((removed) => name !== null && pythonTestName(removed.text) === name) ? "existing" : "adds";
   }
   return "existing";
@@ -35588,9 +34621,9 @@ function ti03Aliases(sources, python, js, deletedBase) {
 
 // ../core/src/signals/ti03Pairs.ts
 var NONE = 0, CONDITIONAL = 1, UNCONDITIONAL = 2, stronger = (a, b) => a > b ? a : b;
-function jsConstant(text2, aliases) {
-  if (text2 === void 0) return null;
-  let parsed = parseJsTestCall(text2, aliases);
+function jsConstant(text, aliases) {
+  if (text === void 0) return null;
+  let parsed = parseJsTestCall(text, aliases);
   return parsed === null || parsed.kind !== "call" ? null : parsed.token === "skipIf" ? parsed.condition === "true" ? UNCONDITIONAL : parsed.condition === "false" ? NONE : null : parsed.token === "runIf" ? parsed.condition === "false" ? UNCONDITIONAL : parsed.condition === "true" ? NONE : null : null;
 }
 function ownState(block, view) {
@@ -35607,8 +34640,8 @@ function fullState(block, view) {
   let own = ownState(block, view);
   return block.uncollected === void 0 ? own : stronger(own, block.uncollected === "off" ? UNCONDITIONAL : CONDITIONAL);
 }
-function viewOf(path, groups, text2, jsAliases) {
-  let python = languageOf(path) === "py", aliases = python ? void 0 : jsAliases, lines = text2 === void 0 ? null : text2.split(/\r\n|\r|\n/), nesting = nestGroups(groups), groupState = [], groupFull = [];
+function viewOf(path, groups, text, jsAliases) {
+  let python = languageOf(path) === "py", aliases = python ? void 0 : jsAliases, lines = text === void 0 ? null : text.split(/\r\n|\r|\n/), nesting = nestGroups(groups), groupState = [], groupFull = [];
   return nesting.groups.forEach((group, index) => {
     let up = nesting.parent[index];
     groupState[index] = stronger(
@@ -35641,37 +34674,37 @@ function lowerBound(sorted, value) {
   }
   return lo;
 }
-var indentOf3 = (text2) => text2.length - text2.trimStart().length, fits = (parsed, target) => parsed.kind === "call" || (target === UNCONDITIONAL ? !parsed.conditional : parsed.conditional);
+var indentOf3 = (text) => text.length - text.trimStart().length, fits = (parsed, target) => parsed.kind === "call" || (target === UNCONDITIONAL ? !parsed.conditional : parsed.conditional);
 function detectTI03Pairs(input) {
   let groups = { base: /* @__PURE__ */ new Map(), head: /* @__PURE__ */ new Map() };
   for (let file of input.touched.pairs)
     groups.base.set(file.basePath, file.baseGroups ?? []), groups.head.set(file.headPath, file.headGroups ?? []);
   for (let file of input.touched.added) groups.head.set(file.headPath, file.headGroups ?? []);
   for (let file of input.touched.headOnly ?? []) groups.head.set(file.headPath, file.headGroups ?? []);
-  for (let [path, list2] of input.movedGroups ?? []) groups.base.has(path) || groups.base.set(path, list2);
+  for (let [path, list] of input.movedGroups ?? []) groups.base.has(path) || groups.base.set(path, list);
   let texts = { base: textsOf4(input.sources.base), head: textsOf4(input.sources.head) }, added = /* @__PURE__ */ new Map();
   for (let file of input.diff) file.status !== "deleted" && added.set(file.path, file.addedLines);
   let views = { base: /* @__PURE__ */ new Map(), head: /* @__PURE__ */ new Map() }, view = (side, path) => {
     let found2 = views[side].get(path);
     return found2 === void 0 && (found2 = viewOf(path, groups[side].get(path) ?? [], texts[side].get(path), input.aliases?.[side](path)), views[side].set(path, found2)), found2;
-  }, readPython = (path, text2) => {
-    let literal2 = parsePythonSkip(text2);
+  }, readPython = (path, text) => {
+    let literal2 = parsePythonSkip(text);
     if (literal2 !== null) return literal2;
     let map = input.aliases?.head(path);
-    return map === void 0 ? null : parsePythonSkip(text2, map);
+    return map === void 0 ? null : parsePythonSkip(text, map);
   }, carrierSite = (headView, path, carrier, target) => {
     let lines = added.get(path) ?? [], isAdded = (line) => {
       let at = lowerBound(lines, line);
       return at < lines.length && lines[at] === line;
-    }, best2 = isAdded(carrier.line) ? carrier.line : null, text2 = headView.lines;
-    if (!headView.python || text2 === null) return best2;
+    }, best2 = isAdded(carrier.line) ? carrier.line : null, text = headView.lines;
+    if (!headView.python || text === null) return best2;
     let take = (line) => {
       (best2 === null || line < best2) && (best2 = line);
     };
     carrier.removedAt !== void 0 && target === UNCONDITIONAL && isAdded(carrier.removedAt) && take(carrier.removedAt), carrier.uncollectedAt !== void 0 && ownState(carrier, headView) < target && isAdded(carrier.uncollectedAt) && take(carrier.uncollectedAt);
-    let indent = indentOf3(text2[carrier.line - 1] ?? "");
+    let indent = indentOf3(text[carrier.line - 1] ?? "");
     for (let k = carrier.line - 1; k >= 1; k--) {
-      let line = text2[k - 1] ?? "", trimmed = line.trimStart();
+      let line = text[k - 1] ?? "", trimmed = line.trimStart();
       if (trimmed === "" || trimmed.startsWith("#")) continue;
       let own = indentOf3(line);
       if (own > indent) continue;
@@ -35681,7 +34714,7 @@ function detectTI03Pairs(input) {
       parsed !== null && parsed.kind === "decorator" && fits(parsed, target) && take(k);
     }
     for (let i = lowerBound(lines, carrier.line + 1); i < lines.length && lines[i] <= carrier.endLine; i++) {
-      let k = lines[i], parsed = readPython(path, text2[k - 1] ?? "");
+      let k = lines[i], parsed = readPython(path, text[k - 1] ?? "");
       parsed !== null && (carrier.kind === "describe" ? parsed.kind === "mark" && fits(parsed, target) : parsed.kind === "call") && take(k);
     }
     return best2;
@@ -35739,11 +34772,11 @@ function detectTI03Pairs(input) {
     let lines = added.get(path) ?? [], at = lowerBound(lines, line);
     return at < lines.length && lines[at] === line;
   }, baseBlocks = /* @__PURE__ */ new Map(), addBase = (path, blocks) => {
-    let list2 = baseBlocks.get(path) ?? [];
-    list2.push(...blocks), baseBlocks.set(path, list2);
+    let list = baseBlocks.get(path) ?? [];
+    list.push(...blocks), baseBlocks.set(path, list);
   };
   for (let file of input.touched.pairs) addBase(file.basePath, [...file.base, ...file.baseGroups ?? []]);
-  for (let [path, list2] of input.movedGroups ?? []) addBase(path, list2);
+  for (let [path, list] of input.movedGroups ?? []) addBase(path, list);
   for (let pair of [...input.match.pairs, ...input.match.moved, ...input.match.replaced])
     addBase(pair.basePath, [pair.base]);
   let filterTextsOf = (blocks) => {
@@ -35752,7 +34785,7 @@ function detectTI03Pairs(input) {
       for (let filter of block.filters ?? [])
         if (!seen.has(filter)) {
           seen.add(filter);
-          for (let text2 of filter.texts) texts2.add(text2);
+          for (let text of filter.texts) texts2.add(text);
         }
     return texts2;
   }, baseFilterTexts = /* @__PURE__ */ new Map(), fileFilters = (path) => {
@@ -35768,8 +34801,8 @@ function detectTI03Pairs(input) {
         if (filter.ranges.forEach((range, index) => {
           let at = addedHere[lowerBound(addedHere, range[0])];
           if (at === void 0 || at > range[1]) return;
-          let text2 = filter.texts[index];
-          known2.has(text2) && !text2.startsWith(OPAQUE_PART) || (range[0] <= filter.line && filter.line <= range[1] && isAddedLine(path, filter.line) && (lineEdited = !0), (best2 === null || at < best2) && (best2 = at));
+          let text = filter.texts[index];
+          known2.has(text) && !text.startsWith(OPAQUE_PART) || (range[0] <= filter.line && filter.line <= range[1] && isAddedLine(path, filter.line) && (lineEdited = !0), (best2 === null || at < best2) && (best2 = at));
         }), lineEdited) return filter.line;
         if (best2 !== null) return best2;
       }
@@ -35828,15 +34861,15 @@ function callsHelper(body) {
 }
 var MODIFIERS_THAT_EXCUSE = ["skip", "todo"], ASSERTION_ROOT = /^assert\w*$/, isAssertionRoot = (token) => token === "expect" || token === "should" || ASSERTION_ROOT.test(token);
 function align(base, head, fromLeft) {
-  let matched2 = new Array(base.length).fill(!1), at = fromLeft ? 0 : head.length - 1, step = fromLeft ? 1 : -1;
+  let matched = new Array(base.length).fill(!1), at = fromLeft ? 0 : head.length - 1, step = fromLeft ? 1 : -1;
   for (let i = fromLeft ? 0 : base.length - 1; i >= 0 && i < base.length && !(at < 0 || at >= head.length); i += step)
-    base[i] === head[at] && (matched2[i] = !0, at += step);
-  return at === (fromLeft ? head.length : -1) ? matched2 : null;
+    base[i] === head[at] && (matched[i] = !0, at += step);
+  return at === (fromLeft ? head.length : -1) ? matched : null;
 }
-function runsHoldAssertions(base, matched2) {
+function runsHoldAssertions(base, matched) {
   let hasRoot = !1, inRun = !1;
   for (let i = 0; i <= base.length; i++)
-    if (i < base.length && matched2[i] !== !0)
+    if (i < base.length && matched[i] !== !0)
       inRun = !0, isAssertionRoot(base[i]) && (hasRoot = !0);
     else if (inRun) {
       if (!hasRoot) return !1;
@@ -35847,8 +34880,8 @@ function runsHoldAssertions(base, matched2) {
 function restUnchanged(base, head, fold2) {
   let baseTokens = bodyTokens(base), headTokens = bodyTokens(head), baseKeys = fold2 === void 0 ? baseTokens : baseTokens.map(fold2), headKeys = fold2 === void 0 ? headTokens : headTokens.map(fold2);
   for (let fromLeft of [!0, !1]) {
-    let matched2 = align(baseKeys, headKeys, fromLeft);
-    if (matched2 !== null && runsHoldAssertions(baseTokens, matched2)) return !0;
+    let matched = align(baseKeys, headKeys, fromLeft);
+    if (matched !== null && runsHoldAssertions(baseTokens, matched)) return !0;
   }
   return !1;
 }
@@ -36181,8 +35214,8 @@ function labelledAssertions(block, language) {
       else if (ARGUMENT_SET.has(matcher)) {
         if (calls === null && (calls = /* @__PURE__ */ new Map(), block.body.includes(".to")))
           for (let call of readMatcherCalls(block.body)) {
-            let list2 = calls.get(call.matcher);
-            list2 === void 0 ? calls.set(call.matcher, [call]) : list2.push(call);
+            let list = calls.get(call.matcher);
+            list === void 0 ? calls.set(call.matcher, [call]) : list.push(call);
           }
         let name = matcher, at = taken.get(name) ?? 0;
         taken.set(name, at + 1);
@@ -36191,8 +35224,8 @@ function labelledAssertions(block, language) {
       } else if (EQUALITY_SET.has(matcher)) {
         if (equalities === null && (equalities = /* @__PURE__ */ new Map(), block.body.includes(".to")))
           for (let call2 of readEqualityCalls(block.body)) {
-            let list2 = equalities.get(call2.matcher);
-            list2 === void 0 ? equalities.set(call2.matcher, [call2]) : list2.push(call2);
+            let list = equalities.get(call2.matcher);
+            list === void 0 ? equalities.set(call2.matcher, [call2]) : list.push(call2);
           }
         let name = matcher, at = takenEquality.get(name) ?? 0;
         takenEquality.set(name, at + 1);
@@ -36250,14 +35283,14 @@ function readStatement(body, at) {
   i++;
   let quote = body[i];
   if (quote !== "'" && quote !== '"' || body[i + 1] === quote && body[i + 2] === quote) return null;
-  let j = i + 1, closed2 = !1;
+  let j = i + 1, closed = !1;
   for (; j < body.length; )
     if (body[j] === "\\") j += 2;
     else if (body[j] === quote) {
-      closed2 = !0;
+      closed = !0;
       break;
     } else j++;
-  if (!closed2 || body[j + 1] !== ")") return null;
+  if (!closed || body[j + 1] !== ")") return null;
   let content = body.slice(i + 1, j), k = j + 2;
   for (; body[k] === " "; ) k++;
   if (k < body.length && body[k] !== ";") {
@@ -36311,23 +35344,23 @@ function withAffixPairs(labels, body) {
 
 // ../core/src/signals/tautology.ts
 var isWord = (code2) => code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 90 || code2 >= 97 && code2 <= 122 || code2 === 95 || code2 === 36, isDigit5 = (code2) => code2 >= 48 && code2 <= 57, isSpace4 = (code2) => code2 === 32 || code2 === 9 || code2 === 10 || code2 === 13;
-function skipSpaces2(text2, at) {
+function skipSpaces2(text, at) {
   let i = at;
-  for (; i < text2.length && isSpace4(text2.charCodeAt(i)); ) i++;
+  for (; i < text.length && isSpace4(text.charCodeAt(i)); ) i++;
   return i;
 }
-function digitsEnd(text2, at) {
+function digitsEnd(text, at) {
   let i = at;
-  for (; i < text2.length && (isDigit5(text2.charCodeAt(i)) || i > at && text2.charCodeAt(i) === 95); ) i++;
+  for (; i < text.length && (isDigit5(text.charCodeAt(i)) || i > at && text.charCodeAt(i) === 95); ) i++;
   return i;
 }
-function literalEnd2(text2, at, language) {
-  if (at >= text2.length) return -1;
-  let code2 = text2.charCodeAt(at);
+function literalEnd2(text, at, language) {
+  if (at >= text.length) return -1;
+  let code2 = text.charCodeAt(at);
   if (code2 === 39 || code2 === 34) {
-    let limit = Math.min(text2.length, at + 200), i2 = at + 1;
+    let limit = Math.min(text.length, at + 200), i2 = at + 1;
     for (; i2 < limit; ) {
-      let c = text2.charCodeAt(i2);
+      let c = text.charCodeAt(i2);
       if (c === 92) i2 += 2;
       else {
         if (c === code2) return i2 + 1;
@@ -36337,155 +35370,155 @@ function literalEnd2(text2, at, language) {
     return -1;
   }
   let i = at;
-  if (code2 === 45 && i++, i < text2.length && isDigit5(text2.charCodeAt(i))) {
-    i = digitsEnd(text2, i), text2.charCodeAt(i) === 46 && isDigit5(text2.charCodeAt(i + 1)) && (i = digitsEnd(text2, i + 1));
-    let e = text2.charCodeAt(i);
+  if (code2 === 45 && i++, i < text.length && isDigit5(text.charCodeAt(i))) {
+    i = digitsEnd(text, i), text.charCodeAt(i) === 46 && isDigit5(text.charCodeAt(i + 1)) && (i = digitsEnd(text, i + 1));
+    let e = text.charCodeAt(i);
     if (e === 101 || e === 69) {
       let j = i + 1;
-      (text2.charCodeAt(j) === 43 || text2.charCodeAt(j) === 45) && j++, isDigit5(text2.charCodeAt(j)) && (i = digitsEnd(text2, j));
+      (text.charCodeAt(j) === 43 || text.charCodeAt(j) === 45) && j++, isDigit5(text.charCodeAt(j)) && (i = digitsEnd(text, j));
     }
-    return i < text2.length && isWord(text2.charCodeAt(i)) ? -1 : i;
+    return i < text.length && isWord(text.charCodeAt(i)) ? -1 : i;
   }
   if (i !== at) return -1;
   let words2 = language === "js" ? ["true", "false", "null", "undefined"] : ["True", "False", "None"];
   for (let word of words2)
-    if (text2.startsWith(word, at) && !(at + word.length < text2.length && isWord(text2.charCodeAt(at + word.length))))
+    if (text.startsWith(word, at) && !(at + word.length < text.length && isWord(text.charCodeAt(at + word.length))))
       return at + word.length;
   return -1;
 }
-function sameLiteral(text2, first, afterSeparator, language) {
-  let firstEnd = literalEnd2(text2, first, language);
+function sameLiteral(text, first, afterSeparator, language) {
+  let firstEnd = literalEnd2(text, first, language);
   if (firstEnd === -1) return -1;
   let secondStart = afterSeparator(firstEnd);
   if (secondStart === -1) return -1;
-  let secondEnd = literalEnd2(text2, secondStart, language);
-  return secondEnd === -1 ? -1 : text2.slice(first, firstEnd) === text2.slice(secondStart, secondEnd) ? secondEnd : -1;
+  let secondEnd = literalEnd2(text, secondStart, language);
+  return secondEnd === -1 ? -1 : text.slice(first, firstEnd) === text.slice(secondStart, secondEnd) ? secondEnd : -1;
 }
-var atBoundary = (text2, at) => at === 0 || !isWord(text2.charCodeAt(at - 1));
-function expectToken(text2, at, token) {
-  let i = skipSpaces2(text2, at);
-  return text2.startsWith(token, i) ? i + token.length : -1;
+var atBoundary = (text, at) => at === 0 || !isWord(text.charCodeAt(at - 1));
+function expectToken(text, at, token) {
+  let i = skipSpaces2(text, at);
+  return text.startsWith(token, i) ? i + token.length : -1;
 }
 var JS_EXPECT_MATCHERS = ["toBe", "toEqual", "toStrictEqual"], JS_ASSERT_EQUALS = ["equal", "strictEqual", "deepEqual", "deepStrictEqual"];
-function jsExpect(text2, p) {
-  let i = skipSpaces2(text2, p + 7), firstEnd = literalEnd2(text2, i, "js");
+function jsExpect(text, p) {
+  let i = skipSpaces2(text, p + 7), firstEnd = literalEnd2(text, i, "js");
   if (firstEnd === -1) return !1;
-  let first = text2.slice(i, firstEnd);
-  if (i = expectToken(text2, firstEnd, ")"), i === -1 || (i = expectToken(text2, i, "."), i === -1)) return !1;
-  i = skipSpaces2(text2, i);
+  let first = text.slice(i, firstEnd);
+  if (i = expectToken(text, firstEnd, ")"), i === -1 || (i = expectToken(text, i, "."), i === -1)) return !1;
+  i = skipSpaces2(text, i);
   for (let matcher of JS_EXPECT_MATCHERS) {
-    if (!text2.startsWith(matcher, i)) continue;
-    let afterName = expectToken(text2, i + matcher.length, "(");
+    if (!text.startsWith(matcher, i)) continue;
+    let afterName = expectToken(text, i + matcher.length, "(");
     if (afterName === -1) continue;
-    let start = skipSpaces2(text2, afterName), secondEnd = literalEnd2(text2, start, "js");
-    if (!(secondEnd === -1 || text2.slice(start, secondEnd) !== first))
-      return expectToken(text2, secondEnd, ")") !== -1;
+    let start = skipSpaces2(text, afterName), secondEnd = literalEnd2(text, start, "js");
+    if (!(secondEnd === -1 || text.slice(start, secondEnd) !== first))
+      return expectToken(text, secondEnd, ")") !== -1;
   }
   return !1;
 }
-function jsAssert(text2, p) {
-  let i = p + 6, open3 = expectToken(text2, i, "(");
-  if (open3 !== -1) return jsTrueCall(text2, open3);
-  let dot = expectToken(text2, i, ".");
+function jsAssert(text, p) {
+  let i = p + 6, open3 = expectToken(text, i, "(");
+  if (open3 !== -1) return jsTrueCall(text, open3);
+  let dot = expectToken(text, i, ".");
   if (dot === -1) return !1;
-  let nameAt = skipSpaces2(text2, dot);
-  if (text2.startsWith("ok", nameAt)) {
-    let afterOk = expectToken(text2, nameAt + 2, "(");
-    return afterOk !== -1 && jsTrueCall(text2, afterOk);
+  let nameAt = skipSpaces2(text, dot);
+  if (text.startsWith("ok", nameAt)) {
+    let afterOk = expectToken(text, nameAt + 2, "(");
+    return afterOk !== -1 && jsTrueCall(text, afterOk);
   }
   for (let name of JS_ASSERT_EQUALS) {
-    if (!text2.startsWith(name, nameAt)) continue;
-    let afterName = expectToken(text2, nameAt + name.length, "(");
+    if (!text.startsWith(name, nameAt)) continue;
+    let afterName = expectToken(text, nameAt + name.length, "(");
     if (afterName === -1) continue;
     let end = sameLiteral(
-      text2,
-      skipSpaces2(text2, afterName),
+      text,
+      skipSpaces2(text, afterName),
       (e) => {
-        let comma = expectToken(text2, e, ",");
-        return comma === -1 ? -1 : skipSpaces2(text2, comma);
+        let comma = expectToken(text, e, ",");
+        return comma === -1 ? -1 : skipSpaces2(text, comma);
       },
       "js"
     );
-    return end !== -1 && expectToken(text2, end, ")") !== -1;
+    return end !== -1 && expectToken(text, end, ")") !== -1;
   }
   return !1;
 }
-function jsTrueCall(text2, afterOpen) {
-  let start = skipSpaces2(text2, afterOpen);
-  if (!text2.startsWith("true", start)) return !1;
+function jsTrueCall(text, afterOpen) {
+  let start = skipSpaces2(text, afterOpen);
+  if (!text.startsWith("true", start)) return !1;
   let end = start + 4;
-  return end < text2.length && isWord(text2.charCodeAt(end)) ? !1 : expectToken(text2, end, ")") !== -1;
+  return end < text.length && isWord(text.charCodeAt(end)) ? !1 : expectToken(text, end, ")") !== -1;
 }
 var NOT_CONTINUATION_WORDS = /* @__PURE__ */ new Set(["and", "or", "if", "else", "in", "is", "not", "for"]), OPERATOR_START = "+-*/%<>=!&|^~@.([:{";
-function endsAssert(text2, at) {
-  let i = skipSpaces2(text2, at);
-  if (i >= text2.length) return !0;
-  let ch = text2[i];
+function endsAssert(text, at) {
+  let i = skipSpaces2(text, at);
+  if (i >= text.length) return !0;
+  let ch = text[i];
   if (ch === "," || ch === ";") return !0;
   if (OPERATOR_START.includes(ch)) return !1;
-  if (isWord(text2.charCodeAt(i))) {
+  if (isWord(text.charCodeAt(i))) {
     let end = i;
-    for (; end < text2.length && isWord(text2.charCodeAt(end)); ) end++;
-    return !NOT_CONTINUATION_WORDS.has(text2.slice(i, end));
+    for (; end < text.length && isWord(text.charCodeAt(end)); ) end++;
+    return !NOT_CONTINUATION_WORDS.has(text.slice(i, end));
   }
   return !0;
 }
-function pyAssert(text2, p) {
+function pyAssert(text, p) {
   let after = p + 6;
-  if (after >= text2.length || !isSpace4(text2.charCodeAt(after))) return !1;
-  let start = skipSpaces2(text2, after), firstEnd = literalEnd2(text2, start, "py");
+  if (after >= text.length || !isSpace4(text.charCodeAt(after))) return !1;
+  let start = skipSpaces2(text, after), firstEnd = literalEnd2(text, start, "py");
   if (firstEnd === -1) return !1;
-  let equals = expectToken(text2, firstEnd, "==");
+  let equals = expectToken(text, firstEnd, "==");
   if (equals !== -1) {
-    let secondStart = skipSpaces2(text2, equals), secondEnd = literalEnd2(text2, secondStart, "py");
-    if (secondEnd !== -1 && text2.slice(start, firstEnd) === text2.slice(secondStart, secondEnd) && endsAssert(text2, secondEnd))
+    let secondStart = skipSpaces2(text, equals), secondEnd = literalEnd2(text, secondStart, "py");
+    if (secondEnd !== -1 && text.slice(start, firstEnd) === text.slice(secondStart, secondEnd) && endsAssert(text, secondEnd))
       return !0;
   }
-  return text2.slice(start, firstEnd) === "True" && endsAssert(text2, firstEnd);
+  return text.slice(start, firstEnd) === "True" && endsAssert(text, firstEnd);
 }
-function pySelf(text2, p) {
+function pySelf(text, p) {
   let nameAt = p + 5;
-  if (text2.startsWith("assertTrue", nameAt)) {
-    let open3 = expectToken(text2, nameAt + 10, "(");
+  if (text.startsWith("assertTrue", nameAt)) {
+    let open3 = expectToken(text, nameAt + 10, "(");
     if (open3 === -1) return !1;
-    let start = skipSpaces2(text2, open3);
-    return text2.startsWith("True", start) && expectToken(text2, start + 4, ")") !== -1;
+    let start = skipSpaces2(text, open3);
+    return text.startsWith("True", start) && expectToken(text, start + 4, ")") !== -1;
   }
-  if (text2.startsWith("assertEqual", nameAt)) {
-    let open3 = expectToken(text2, nameAt + 11, "(");
+  if (text.startsWith("assertEqual", nameAt)) {
+    let open3 = expectToken(text, nameAt + 11, "(");
     if (open3 === -1) return !1;
     let end = sameLiteral(
-      text2,
-      skipSpaces2(text2, open3),
+      text,
+      skipSpaces2(text, open3),
       (e) => {
-        let comma = expectToken(text2, e, ",");
-        return comma === -1 ? -1 : skipSpaces2(text2, comma);
+        let comma = expectToken(text, e, ",");
+        return comma === -1 ? -1 : skipSpaces2(text, comma);
       },
       "py"
     );
-    return end !== -1 && expectToken(text2, end, ")") !== -1;
+    return end !== -1 && expectToken(text, end, ")") !== -1;
   }
   return !1;
 }
-function* occurrences(text2, needle) {
-  let at = text2.indexOf(needle);
+function* occurrences(text, needle) {
+  let at = text.indexOf(needle);
   for (; at !== -1; )
-    yield at, at = text2.indexOf(needle, at + 1);
+    yield at, at = text.indexOf(needle, at + 1);
 }
 function countTautologies(body, language) {
-  let count3 = 0;
+  let count2 = 0;
   if (language === "js") {
     for (let at of occurrences(body, "expect("))
-      atBoundary(body, at) && jsExpect(body, at) && count3++;
+      atBoundary(body, at) && jsExpect(body, at) && count2++;
     for (let at of occurrences(body, "assert"))
-      atBoundary(body, at) && jsAssert(body, at) && count3++;
-    return count3;
+      atBoundary(body, at) && jsAssert(body, at) && count2++;
+    return count2;
   }
   for (let at of occurrences(body, "assert"))
-    atBoundary(body, at) && pyAssert(body, at) && count3++;
+    atBoundary(body, at) && pyAssert(body, at) && count2++;
   for (let at of occurrences(body, "self."))
-    atBoundary(body, at) && pySelf(body, at) && count3++;
-  return count3;
+    atBoundary(body, at) && pySelf(body, at) && count2++;
+  return count2;
 }
 
 // ../core/src/signals/ti06.ts
@@ -36503,7 +35536,7 @@ function listed(labels, cut2) {
   return labels.length <= cut2 ? labels.join(", ") : `${labels.slice(0, cut2).join(", ")} and ${labels.length - cut2} more`;
 }
 function matcherReason(base, head) {
-  let of = (list2, strength) => list2.filter((l) => l.strength === strength).map((l) => l.label), baseStrong = of(base, "strong"), headStrong = of(head, "strong"), baseWeak = of(base, "weak"), headWeak = of(head, "weak"), baseSnapshot = of(base, "snapshot"), headSnapshot = of(head, "snapshot");
+  let of = (list, strength) => list.filter((l) => l.strength === strength).map((l) => l.label), baseStrong = of(base, "strong"), headStrong = of(head, "strong"), baseWeak = of(base, "weak"), headWeak = of(head, "weak"), baseSnapshot = of(base, "snapshot"), headSnapshot = of(head, "snapshot");
   if (headStrong.length >= baseStrong.length || !(headWeak.length > baseWeak.length || headSnapshot.length > baseSnapshot.length)) return null;
   let lost = surplus(baseStrong, headStrong), gained = [...surplus(headWeak, baseWeak), ...surplus(headSnapshot, baseSnapshot)].sort(byCodeUnit);
   return (cut2) => `${listed(lost, cut2)} \u2192 ${listed(gained, cut2)}`;
@@ -36589,22 +35622,22 @@ var PY_SPACE = /* @__PURE__ */ new Set([
 function isPySpace(unit) {
   return PY_SPACE.has(unit);
 }
-function firstNonSpace2(text2) {
+function firstNonSpace2(text) {
   let i = 0;
-  for (; i < text2.length && isPySpace(text2.charCodeAt(i)); ) i++;
+  for (; i < text.length && isPySpace(text.charCodeAt(i)); ) i++;
   return i;
 }
-function endOfText(text2) {
-  let end = text2.length;
-  for (; end > 0 && isPySpace(text2.charCodeAt(end - 1)); ) end--;
+function endOfText(text) {
+  let end = text.length;
+  for (; end > 0 && isPySpace(text.charCodeAt(end - 1)); ) end--;
   return end;
 }
-function pyStrip(text2) {
-  let end = endOfText(text2), start = firstNonSpace2(text2);
-  return start >= end ? "" : text2.slice(start, end);
+function pyStrip(text) {
+  let end = endOfText(text), start = firstNonSpace2(text);
+  return start >= end ? "" : text.slice(start, end);
 }
-function pyRstrip(text2) {
-  return text2.slice(0, endOfText(text2));
+function pyRstrip(text) {
+  return text.slice(0, endOfText(text));
 }
 function pyIndent(line) {
   let at = firstNonSpace2(line);
@@ -36613,35 +35646,35 @@ function pyIndent(line) {
 
 // ../core/src/testConfig/failUnder.ts
 var isDigit6 = (code2) => code2 >= 48 && code2 <= 57;
-function digitPart(text2, from) {
-  if (!isDigit6(text2.charCodeAt(from))) return from;
+function digitPart(text, from) {
+  if (!isDigit6(text.charCodeAt(from))) return from;
   let i = from + 1;
   for (; ; ) {
-    let code2 = text2.charCodeAt(i);
+    let code2 = text.charCodeAt(i);
     if (isDigit6(code2)) i++;
-    else if (code2 === 95 && isDigit6(text2.charCodeAt(i + 1))) i += 2;
+    else if (code2 === 95 && isDigit6(text.charCodeAt(i + 1))) i += 2;
     else return i;
   }
 }
-function decimal(text2) {
-  let i = text2[0] === "+" || text2[0] === "-" ? 1 : 0, whole = digitPart(text2, i);
+function decimal(text) {
+  let i = text[0] === "+" || text[0] === "-" ? 1 : 0, whole = digitPart(text, i);
   if (whole > i)
-    i = whole, text2[i] === "." && (i = digitPart(text2, i + 1));
+    i = whole, text[i] === "." && (i = digitPart(text, i + 1));
   else {
-    if (text2[i] !== ".") return null;
-    let fraction = digitPart(text2, i + 1);
+    if (text[i] !== ".") return null;
+    let fraction = digitPart(text, i + 1);
     if (fraction === i + 1) return null;
     i = fraction;
   }
-  if (text2[i] === "e" || text2[i] === "E") {
+  if (text[i] === "e" || text[i] === "E") {
     let j = i + 1;
-    (text2[j] === "+" || text2[j] === "-") && j++;
-    let exponent = digitPart(text2, j);
+    (text[j] === "+" || text[j] === "-") && j++;
+    let exponent = digitPart(text, j);
     if (exponent === j) return null;
     i = exponent;
   }
-  if (i !== text2.length) return null;
-  let number = Number(text2.replaceAll("_", ""));
+  if (i !== text.length) return null;
+  let number = Number(text.replaceAll("_", ""));
   return Number.isFinite(number) ? number : null;
 }
 function readFailUnder(value) {
@@ -36682,15 +35715,15 @@ var MAX_BRACE_ALTERNATIVES = 64, BUILD_OR_DEPENDENCY_NAMES = /* @__PURE__ */ new
 ]), DECLARATION_FILES = /* @__PURE__ */ new Set(["*.d.ts", "**/*.d.ts", "\\.d\\.ts$", "\\.d\\.ts"]), PREFIXES = ["./", "^", "/", "**/"], SUFFIXES = ["/**/*", "/**", "/*", "/", "$"];
 function isBuildOrDependencyEntry(entry) {
   if (DECLARATION_FILES.has(entry)) return !0;
-  let text2 = entry;
+  let text = entry;
   for (; ; ) {
-    let before = text2;
-    text2.startsWith("<rootDir>") && (text2 = text2.slice(9));
-    for (let prefix of PREFIXES) text2.startsWith(prefix) && (text2 = text2.slice(prefix.length));
-    for (let suffix of SUFFIXES) text2.endsWith(suffix) && (text2 = text2.slice(0, -suffix.length));
-    if (text2 === before) break;
+    let before = text;
+    text.startsWith("<rootDir>") && (text = text.slice(9));
+    for (let prefix of PREFIXES) text.startsWith(prefix) && (text = text.slice(prefix.length));
+    for (let suffix of SUFFIXES) text.endsWith(suffix) && (text = text.slice(0, -suffix.length));
+    if (text === before) break;
   }
-  return BUILD_OR_DEPENDENCY_NAMES.has(text2) || DECLARATION_FILES.has(text2);
+  return BUILD_OR_DEPENDENCY_NAMES.has(text) || DECLARATION_FILES.has(text);
 }
 function entriesOf2(value, splitWhitespace) {
   let entry = (item) => item.type === "opaque" ? { opaque: !0, text: item.text } : {
@@ -36714,8 +35747,8 @@ function expandBraces(entry) {
   }
   return start === 0 ? [entry] : alternatives.map((prefix) => prefix + entry.slice(start));
 }
-function normalizePath2(text2) {
-  let out = text2;
+function normalizePath2(text) {
+  let out = text;
   for (; out.startsWith("./"); ) out = out.slice(2);
   for (; out.length > 1 && out.endsWith("/"); ) out = out.slice(0, -1);
   return out;
@@ -36813,9 +35846,9 @@ var COVERAGE_OPTIONS = /* @__PURE__ */ new Map([
 
 // ../core/src/testConfig/readCoverageIni.ts
 var MAX_COVERAGE_ENTRY_CHARS = 1024, LISTS = ["omit", "source"];
-function iniListEntries(text2) {
+function iniListEntries(text) {
   let entries = [];
-  for (let line of text2.split(`
+  for (let line of text.split(`
 `))
     for (let part of line.split(",")) {
       let entry = pyStrip(part);
@@ -36832,9 +35865,9 @@ function chosen(sections, name, flavor) {
   let prefixed2 = sections.get(`coverage:${name}`);
   return prefixed2 !== void 0 ? prefixed2 : flavor === "coveragerc" ? sections.get(name) ?? null : null;
 }
-function readCoverageIni(text2, flavor) {
-  if (text2.length > MAX_CONFIG_CHARS) return { refused: "too-large" };
-  let invalid = { refused: "invalid-ini" }, lines = text2.split(/\r\n|\r|\n/), sections = /* @__PURE__ */ new Map(), defaults2 = /* @__PURE__ */ new Map(), started = !1, target = null, open3 = null, optionOpen = !1, firstOption = !1, indentLevel = 0;
+function readCoverageIni(text, flavor) {
+  if (text.length > MAX_CONFIG_CHARS) return { refused: "too-large" };
+  let invalid = { refused: "invalid-ini" }, lines = text.split(/\r\n|\r|\n/), sections = /* @__PURE__ */ new Map(), defaults2 = /* @__PURE__ */ new Map(), started = !1, target = null, open3 = null, optionOpen = !1, firstOption = !1, indentLevel = 0;
   for (let i = 0; i < lines.length; i++) {
     let raw = lines[i], clean = pyStrip(raw);
     if (clean === "") {
@@ -36917,7 +35950,7 @@ var TEST_PATTERNS = /* @__PURE__ */ new Set([
   "conftest.py",
   "*_test.py",
   "test_*.py"
-]), UNSET = "(unset)", OPAQUE_CHARS = /[$[\]{}]/, mark = (text2) => OPAQUE_CHARS.test(text2) ? { opaque: !0, text: text2 } : { opaque: !1, isString: !0, text: text2 };
+]), UNSET = "(unset)", OPAQUE_CHARS = /[$[\]{}]/, mark = (text) => OPAQUE_CHARS.test(text) ? { opaque: !0, text } : { opaque: !1, isString: !0, text };
 function listOf2(value) {
   switch (value.syntax) {
     case "ini":
@@ -36932,8 +35965,8 @@ function listOf2(value) {
 }
 function excused(entry) {
   if (entry.opaque) return !1;
-  let { text: text2 } = entry;
-  return TEST_PATTERNS.has(text2) || isBuildOrDependencyEntry(text2) || text2.startsWith("*/") && isBuildOrDependencyEntry(text2.slice(2));
+  let { text } = entry;
+  return TEST_PATTERNS.has(text) || isBuildOrDependencyEntry(text) || text.startsWith("*/") && isBuildOrDependencyEntry(text.slice(2));
 }
 var isStatic = (entry) => !entry.opaque, listText = (entries) => cutValue(JSON.stringify(entries.map((entry) => entry.text)));
 function found(severity2, line, detail, base, head) {
@@ -37095,9 +36128,9 @@ function splitKeyLine(raw) {
   return at === -1 ? null : { key: raw.slice(0, at).trimEnd(), value: raw.slice(at + 1).trim() };
 }
 var isHeader = (line) => line.startsWith("[") && line.trimEnd().endsWith("]");
-function readIni(text2, section) {
-  if (text2.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
-  let lines = text2.split(/\r\n|\r|\n/), header2 = `[${section}]`, start = lines.findIndex((line) => line.trimEnd() === header2);
+function readIni(text, section) {
+  if (text.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
+  let lines = text.split(/\r\n|\r|\n/), header = `[${section}]`, start = lines.findIndex((line) => line.trimEnd() === header);
   if (start === -1) return { ok: !0, root: null };
   let parts = /* @__PURE__ */ new Map(), last = null;
   for (let i = start + 1; i < lines.length; i++) {
@@ -37290,7 +36323,7 @@ var JsConfigReader = class {
     let merged = null;
     for (let argument of call.arguments) {
       let value = this.resolve(argument, depth);
-      value.type === "object" && (merged = merged === null ? { ...value, open: !0 } : mergeObjects(merged, value, (count3) => this.spend(count3)));
+      value.type === "object" && (merged = merged === null ? { ...value, open: !0 } : mergeObjects(merged, value, (count2) => this.spend(count2)));
     }
     return merged ?? this.opaque(call);
   }
@@ -37314,9 +36347,9 @@ var JsConfigReader = class {
     return assigned === null ? { type: "opaque", text: "" } : this.resolve(assigned, 0);
   }
 };
-function readJs(path, text2) {
-  if (text2.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
-  let parsed = parseTestFile(scriptKindOf(path), text2);
+function readJs(path, text) {
+  if (text.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
+  let parsed = parseTestFile(scriptKindOf(path), text);
   if (!parsed.ok)
     return parsed.threw instanceof ParserWorkExceeded ? { ok: !1, reason: "too-large" } : { ok: !1, reason: parsed.threw instanceof RangeError ? "too-deep" : "syntax-error" };
   let { sourceFile, syntaxErrors } = parsed;
@@ -37332,43 +36365,43 @@ function readJs(path, text2) {
 
 // ../core/src/testConfig/readToml.ts
 var NUMBER3 = /^[-+]?\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][-+]?\d+)?$/, INI_OPTIONS = ["tool", "pytest", "ini_options"], NATIVE = ["tool", "pytest"];
-function stringEnd2(text2, open3) {
-  let quote = text2[open3];
-  for (let i = open3 + 1; i < text2.length; i++)
-    if (quote === '"' && text2[i] === "\\") i++;
-    else if (text2[i] === quote) return i;
+function stringEnd2(text, open3) {
+  let quote = text[open3];
+  for (let i = open3 + 1; i < text.length; i++)
+    if (quote === '"' && text[i] === "\\") i++;
+    else if (text[i] === quote) return i;
   return -1;
 }
-function scalar2(text2) {
-  if (text2.startsWith('"') || text2.startsWith("'")) {
-    let end = stringEnd2(text2, 0);
-    if (end === text2.length - 1) {
-      if (text2.startsWith("'")) return { type: "string", value: text2.slice(1, end) };
+function scalar2(text) {
+  if (text.startsWith('"') || text.startsWith("'")) {
+    let end = stringEnd2(text, 0);
+    if (end === text.length - 1) {
+      if (text.startsWith("'")) return { type: "string", value: text.slice(1, end) };
       try {
-        let decoded = JSON.parse(text2);
+        let decoded = JSON.parse(text);
         if (typeof decoded == "string") return { type: "string", value: decoded };
       } catch {
       }
     }
-    return { type: "opaque", text: normalizeOpaque(text2) };
+    return { type: "opaque", text: normalizeOpaque(text) };
   }
-  return text2 === "true" ? { type: "boolean", value: !0 } : text2 === "false" ? { type: "boolean", value: !1 } : NUMBER3.test(text2) ? { type: "number", value: Number(text2.replace(/_/g, "")) } : { type: "opaque", text: normalizeOpaque(text2) };
+  return text === "true" ? { type: "boolean", value: !0 } : text === "false" ? { type: "boolean", value: !1 } : NUMBER3.test(text) ? { type: "number", value: Number(text.replace(/_/g, "")) } : { type: "opaque", text: normalizeOpaque(text) };
 }
-function withoutComments2(text2) {
+function withoutComments2(text) {
   let out = "", from = 0;
-  for (let i = 0; i < text2.length; i++) {
-    let ch = text2[i];
+  for (let i = 0; i < text.length; i++) {
+    let ch = text[i];
     if (ch === '"' || ch === "'") {
-      let delimiter = text2.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch, j = i + delimiter.length;
-      for (; j < text2.length && !text2.startsWith(delimiter, j); ) j += ch === '"' && text2[j] === "\\" ? 2 : 1;
+      let delimiter = text.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch, j = i + delimiter.length;
+      for (; j < text.length && !text.startsWith(delimiter, j); ) j += ch === '"' && text[j] === "\\" ? 2 : 1;
       i = j + delimiter.length - 1;
     } else if (ch === "#") {
-      for (out += text2.slice(from, i); i < text2.length && text2[i] !== `
+      for (out += text.slice(from, i); i < text.length && text[i] !== `
 `; ) i++;
       from = i;
     }
   }
-  return out + text2.slice(from);
+  return out + text.slice(from);
 }
 function configValue(value, origins, src, nested2) {
   let origin = origins.get(value), raw = origin?.kind === "value" ? src.slice(origin.start, origin.end) : "";
@@ -37385,11 +36418,11 @@ function collectTomlEntries(table, origins, src) {
   let entries = /* @__PURE__ */ new Map();
   return collect(table, "", origins, src, entries, null), entries;
 }
-function readToml(text2) {
-  if (text2.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
-  let origins = /* @__PURE__ */ new Map(), document2 = parseTomlDocument(text2, origins);
+function readToml(text) {
+  if (text.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
+  let origins = /* @__PURE__ */ new Map(), document2 = parseTomlDocument(text, origins);
   if (document2 === null) return { ok: !1, reason: "invalid-toml" };
-  let src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2, entries = /* @__PURE__ */ new Map(), present = !1;
+  let src = text.charCodeAt(0) === 65279 ? text.slice(1) : text, entries = /* @__PURE__ */ new Map(), present = !1;
   for (let [path, skip] of [
     [INI_OPTIONS, null],
     [NATIVE, "ini_options"]
@@ -37401,11 +36434,11 @@ function readToml(text2) {
 }
 
 // ../core/src/testConfig/readYaml.ts
-function plain(text2) {
-  return /^(?:true|True|TRUE)$/.test(text2) ? { type: "boolean", value: !0 } : /^(?:false|False|FALSE)$/.test(text2) ? { type: "boolean", value: !1 } : /^(?:null|Null|NULL|~)$/.test(text2) ? { type: "null" } : /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text2) ? { type: "number", value: Number(text2) } : { type: "string", value: text2 };
+function plain(text) {
+  return /^(?:true|True|TRUE)$/.test(text) ? { type: "boolean", value: !0 } : /^(?:false|False|FALSE)$/.test(text) ? { type: "boolean", value: !1 } : /^(?:null|Null|NULL|~)$/.test(text) ? { type: "null" } : /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? { type: "number", value: Number(text) } : { type: "string", value: text };
 }
-function inlineValue(text2) {
-  let trimmed = text2.trim();
+function inlineValue(text) {
+  let trimmed = text.trim();
   if (trimmed.startsWith('"') || trimmed.startsWith("'")) return { type: "string", value: scalarText(trimmed) };
   if (trimmed.startsWith("[")) {
     let items = flowItems(trimmed);
@@ -37414,9 +36447,9 @@ function inlineValue(text2) {
   return /^[{|>&*!%@`]/.test(trimmed) ? { type: "opaque", text: trimmed } : plain(trimmed);
 }
 var isIndented = (line) => indentOf2(line) > 0 || line.startsWith("	");
-function readYaml(text2) {
-  if (text2.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
-  let lines = text2.split(/\r\n|\r|\n/), entries = /* @__PURE__ */ new Map(), i = 0;
+function readYaml(text) {
+  if (text.length > MAX_CONFIG_CHARS) return { ok: !1, reason: "too-large" };
+  let lines = text.split(/\r\n|\r|\n/), entries = /* @__PURE__ */ new Map(), i = 0;
   for (; i < lines.length; ) {
     let raw = lines[i], stripped = stripComment(raw);
     if (stripped === "" || stripped === "---" || stripped === "...") {
@@ -37456,23 +36489,23 @@ function nested(root, key) {
   let found2 = lookup(root, [key]);
   return found2 === "unset" ? { absent: !0 } : found2 === "unknown" ? { container: emptyObject(!0) } : found2.found.value.type === "object" ? { container: found2.found.value } : { notFound: !0 };
 }
-function readSyntax(kind, path, text2) {
+function readSyntax(kind, path, text) {
   switch (syntaxOf(kind, path)) {
     case "js":
-      return readJs(path, text2);
+      return readJs(path, text);
     case "json":
-      return readJson(text2);
+      return readJson(text);
     case "yaml":
-      return readYaml(text2);
+      return readYaml(text);
     case "ini":
-      return readIni(text2, kind === "setup-cfg" ? "tool:pytest" : "pytest");
+      return readIni(text, kind === "setup-cfg" ? "tool:pytest" : "pytest");
     case "toml":
-      return readToml(text2);
+      return readToml(text);
   }
 }
-function readTestConfig(kind, path, text2) {
+function readTestConfig(kind, path, text) {
   if (kind === "coveragerc") return { absent: !0 };
-  let result = readSyntax(kind, path, text2);
+  let result = readSyntax(kind, path, text);
   if (!result.ok) return { refused: result.reason };
   let root = result.root;
   if (root === null) return { absent: !0 };
@@ -37502,11 +36535,11 @@ var LISTS2 = ["omit", "source"];
 function overBound(value) {
   return value.type === "string" ? value.value.length > MAX_COVERAGE_ENTRY_CHARS : value.type === "array" && value.items.some((item) => item.type === "string" && overBound(item));
 }
-function readCoverageToml(text2, flavor = "pyproject") {
-  if (text2.length > MAX_CONFIG_CHARS) return { refused: "too-large" };
-  let origins = /* @__PURE__ */ new Map(), document2 = parseTomlDocument(text2, origins);
+function readCoverageToml(text, flavor = "pyproject") {
+  if (text.length > MAX_CONFIG_CHARS) return { refused: "too-large" };
+  let origins = /* @__PURE__ */ new Map(), document2 = parseTomlDocument(text, origins);
   if (document2 === null) return { refused: "invalid-toml" };
-  let src = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2, chosen2 = (name) => {
+  let src = text.charCodeAt(0) === 65279 ? text.slice(1) : text, chosen2 = (name) => {
     let value = valueAt(document2.root, ["tool", "coverage", name]);
     return value === void 0 && flavor === "coveragerc-toml" && (value = valueAt(document2.root, [name])), value?.type !== "table" || origins.get(value)?.kind === "implicit" ? null : value;
   }, section = (name) => {
@@ -37533,23 +36566,23 @@ function readCoverageToml(text2, flavor = "pyproject") {
 }
 
 // ../core/src/testConfig/readCoverage.ts
-function readCoverageFile(kind, text2) {
+function readCoverageFile(kind, text) {
   switch (kind) {
     case "coveragerc":
-      return readCoverageIni(text2, "coveragerc");
+      return readCoverageIni(text, "coveragerc");
     case "setup-cfg":
     case "tox-ini":
-      return readCoverageIni(text2, "shared");
+      return readCoverageIni(text, "shared");
     case "pyproject":
-      return readCoverageToml(text2, "pyproject");
+      return readCoverageToml(text, "pyproject");
     case "coveragerc-toml":
-      return readCoverageToml(text2, "coveragerc-toml");
+      return readCoverageToml(text, "coveragerc-toml");
     default:
       throw new Error(`unknown coverage config kind: ${kind}`);
   }
 }
-function readCoverageConfig(kind, text2) {
-  let outcome = readCoverageFile(kind, text2);
+function readCoverageConfig(kind, text) {
+  let outcome = readCoverageFile(kind, text);
   return "refused" in outcome ? outcome : { settings: outcome.settings };
 }
 
@@ -37718,11 +36751,11 @@ var VALUE_TAKING_SHORT = /* @__PURE__ */ new Set(["k", "m", "p", "r", "c", "o", 
   ["h", "--help"],
   ["V", "--version"]
 ]);
-function shellSplit(text2) {
+function shellSplit(text) {
   let tokens2 = [], current = "", inToken = !1, quote = null;
-  for (let i = 0; i < text2.length; i++) {
-    let ch = text2[i];
-    quote === "'" ? ch === "'" ? quote = null : current += ch : ch === "\\" ? (i++, i < text2.length && (current += text2[i]), inToken = !0) : quote === '"' ? ch === '"' ? quote = null : current += ch : ch === '"' || ch === "'" ? (quote = ch, inToken = !0) : /\s/.test(ch) ? (inToken && tokens2.push(current), current = "", inToken = !1) : (current += ch, inToken = !0);
+  for (let i = 0; i < text.length; i++) {
+    let ch = text[i];
+    quote === "'" ? ch === "'" ? quote = null : current += ch : ch === "\\" ? (i++, i < text.length && (current += text[i]), inToken = !0) : quote === '"' ? ch === '"' ? quote = null : current += ch : ch === '"' || ch === "'" ? (quote = ch, inToken = !0) : /\s/.test(ch) ? (inToken && tokens2.push(current), current = "", inToken = !1) : (current += ch, inToken = !0);
   }
   return inToken && tokens2.push(current), tokens2;
 }
@@ -37961,8 +36994,8 @@ function finding(severity2, line, detail, base, head) {
     ...head === null ? {} : { head: shown(head) }
   };
 }
-function compared(ctx, key, text2, b, h) {
-  return finding(key.warn === !0 ? "warn" : ctx.mode, lineOf3(h), text2, foundValue(b), foundValue(h));
+function compared(ctx, key, text, b, h) {
+  return finding(key.warn === !0 ? "warn" : ctx.mode, lineOf3(h), text, foundValue(b), foundValue(h));
 }
 var cannotOpaque = (keyName, head) => `${keyName} cannot be compared: the head value ${cutValue(printValue(head))} is not a literal.`, cannotUnknown = (keyName) => `${keyName} cannot be compared: the head value is not known (a spread or mergeConfig may set it).`;
 function toMilliseconds(value) {
@@ -38029,7 +37062,7 @@ function thresholdFindings(ctx, key, jest) {
   };
   return walkBase(baseValue, [], 0), out;
 }
-var pathEntries = (paths) => (paths.length === 0 ? ["."] : paths).map((text2) => ({ opaque: !1, isString: !0, text: text2 }));
+var pathEntries = (paths) => (paths.length === 0 ? ["."] : paths).map((text) => ({ opaque: !1, isString: !0, text }));
 function addoptsFindings(ctx, key, b, h, keyName) {
   let headValue = foundValue(h);
   if (headValue === null) return [];
@@ -38106,7 +37139,7 @@ function keyFindings(ctx, key) {
     if (key.rule === "narrowed") {
       if (baseValue === null) {
         if (b !== "unset" || key.unsetBase === void 0) return [];
-        let defaults2 = key.unsetBase.map((text2) => ({ opaque: !1, isString: !0, text: text2 })), unsetResult = narrowedList(defaults2, entriesOf2(headValue, split2), key.list);
+        let defaults2 = key.unsetBase.map((text) => ({ opaque: !1, isString: !0, text })), unsetResult = narrowedList(defaults2, entriesOf2(headValue, split2), key.list);
         return unsetResult === "narrowed" ? hit("narrowed") : unsetResult === "cannot" ? cannot() : [];
       }
       let result2 = narrowedList(entriesOf2(baseValue, split2), entriesOf2(headValue, split2), key.list);
@@ -38161,8 +37194,8 @@ function lookupOf2(side) {
   return { texts, dropped };
 }
 var sideText = (side, path) => {
-  let text2 = side.texts.get(path);
-  return text2 === void 0 ? { reason: side.dropped.get(path) ?? "missing" } : { text: text2 };
+  let text = side.texts.get(path);
+  return text === void 0 ? { reason: side.dropped.get(path) ?? "missing" } : { text };
 }, lostAtHead = (mode, what) => ({
   severity: mode,
   line: null,
@@ -38191,10 +37224,10 @@ var KIND_OF = {
 }, isOwnFile = (file) => file === ".coveragerc" || file === ".coveragerc.toml", DEFAULTS2 = { run: null, report: null };
 function scanSide(files, side, refused, readFiles) {
   for (let file of files) {
-    let text2 = sideText(side, file);
-    if ("reason" in text2) return { unbuilt: { file, reason: text2.reason, noText: !0 } };
+    let text = sideText(side, file);
+    if ("reason" in text) return { unbuilt: { file, reason: text.reason, noText: !0 } };
     readFiles.add(file);
-    let read2 = readCoverageFile(KIND_OF[file], text2.text);
+    let read2 = readCoverageFile(KIND_OF[file], text.text);
     if ("refused" in read2)
       return refused.has(file) || refused.set(file, read2.refused), { unbuilt: { file, reason: read2.refused, noText: !1 } };
     if (isOwnFile(file) || read2.setsAny) return { built: { file, settings: read2.settings } };
@@ -38209,8 +37242,8 @@ function compareRootCoverage(sides, base, head, mode, rootShadow) {
     [head, sides.head]
   ])
     for (let file of files) {
-      let text2 = sideText(lookup2, file);
-      "reason" in text2 && !unavailable2.has(file) && unavailable2.set(file, text2.reason);
+      let text = sideText(lookup2, file);
+      "reason" in text && !unavailable2.has(file) && unavailable2.set(file, text.reason);
     }
   for (let [file, reason] of refused) unavailable2.has(file) || unavailable2.set(file, reason);
   let unreadable = [...unavailable2].map(([path, reason]) => ({ path, reason }));
@@ -38270,15 +37303,15 @@ function detectTI09(diff, sources, mode, repoFiles, existenceDiff = diff) {
     return candidates.some((candidate) => isDedicatedTestConfig(candidate.kind)) || rootCoverageNotRunTrigger(diff) ? { signals: allShadow, unavailable: [], notRun: why.join("; "), rootRead: [] } : { signals: allShadow, unavailable: [], notRun: null, rootRead: [] };
   let baseSide = lookupOf2(sources.base), headSide = lookupOf2(sources.head), signals = [], unavailable2 = /* @__PURE__ */ new Map(), sorted = [...candidates].sort((a, b) => byCodeUnit(a.path, b.path) || byCodeUnit(a.oldPath, b.oldPath));
   for (let candidate of sorted) {
-    let baseText = candidate.added ? null : sideText(baseSide, candidate.oldPath), headText = sideText(headSide, candidate.path), missing = (text2) => text2 !== null && "reason" in text2 && text2.reason === "missing";
+    let baseText = candidate.added ? null : sideText(baseSide, candidate.oldPath), headText = sideText(headSide, candidate.path), missing = (text) => text !== null && "reason" in text && text.reason === "missing";
     if (!isDedicatedTestConfig(candidate.kind) && (missing(baseText) || missing(headText))) continue;
-    let readRunner = (text2, path) => "reason" in text2 ? { refused: text2.reason } : readTestConfig(candidate.kind, path, text2.text), base = baseText === null ? null : readRunner(baseText, candidate.oldPath), head = readRunner(headText, candidate.path), baseContainer = base !== null && "container" in base ? base.container : null, refusal = base !== null && "refused" in base ? base : "refused" in head ? head : null;
+    let readRunner = (text, path) => "reason" in text ? { refused: text.reason } : readTestConfig(candidate.kind, path, text.text), base = baseText === null ? null : readRunner(baseText, candidate.oldPath), head = readRunner(headText, candidate.path), baseContainer = base !== null && "container" in base ? base.container : null, refusal = base !== null && "refused" in base ? base : "refused" in head ? head : null;
     refusal !== null && !unavailable2.has(candidate.path) && unavailable2.set(candidate.path, refusal.refused);
     let findings = [];
     refusal !== null ? baseContainer !== null && (findings = [lostAtHead(mode, "could not be read")]) : "container" in head ? findings = evaluateRules(candidate.kind, baseContainer, head.container, mode) : "notFound" in head && baseContainer !== null && (findings = [lostAtHead(mode, "not found")]);
     let kind = candidate.kind, root = isRootCoverageFile(candidate.path) || isRootCoverageFile(candidate.oldPath);
     if (hasCoverageSettings(kind) && !root) {
-      let readCoverage = (text2) => "reason" in text2 ? { refused: text2.reason } : readCoverageConfig(kind, text2.text), baseCoverage = baseText === null ? null : readCoverage(baseText), headCoverage = readCoverage(headText), coverageRefusal = baseCoverage !== null && "refused" in baseCoverage ? baseCoverage : "refused" in headCoverage ? headCoverage : null;
+      let readCoverage = (text) => "reason" in text ? { refused: text.reason } : readCoverageConfig(kind, text.text), baseCoverage = baseText === null ? null : readCoverage(baseText), headCoverage = readCoverage(headText), coverageRefusal = baseCoverage !== null && "refused" in baseCoverage ? baseCoverage : "refused" in headCoverage ? headCoverage : null;
       coverageRefusal !== null && !unavailable2.has(candidate.path) && unavailable2.set(candidate.path, coverageRefusal.refused);
       let baseSettings = baseCoverage !== null && "settings" in baseCoverage ? baseCoverage.settings : null;
       "settings" in headCoverage && (baseCoverage === null || baseSettings !== null) ? findings = [...findings, ...evaluateCoverageRules(baseSettings, headCoverage.settings, mode)] : "refused" in headCoverage && baseSettings !== null && (baseSettings.run !== null || baseSettings.report !== null) && findings.every((found2) => !found2.detail.startsWith("(config)")) && (findings = [...findings, lostAtHead(mode, "could not be read")]);
@@ -38310,14 +37343,14 @@ function detectTI09(diff, sources, mode, repoFiles, existenceDiff = diff) {
 // ../core/src/signals/ti11Callers.ts
 var OWN_EVENTS = ["pull_request", "pull_request_target", "push"], BLOCK_SCALAR2 = /^[|>][+-]?[0-9]?[+-]?$/;
 function flowMapping(value) {
-  let text2 = value.trim();
-  if (!text2.startsWith("{")) return null;
+  let text = value.trim();
+  if (!text.startsWith("{")) return null;
   let entries = /* @__PURE__ */ new Map(), start = 1, take = (end) => {
-    let part = text2.slice(start, end), colon = part.indexOf(":"), key = unquote3(colon === -1 ? part : part.slice(0, colon));
+    let part = text.slice(start, end), colon = part.indexOf(":"), key = unquote3(colon === -1 ? part : part.slice(0, colon));
     key !== "" && entries.set(key, colon === -1 ? "" : part.slice(colon + 1).trim());
   }, depth = 0, quote = "";
-  for (let i = 0; i < text2.length; i++) {
-    let c = text2.charAt(i);
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charAt(i);
     if (quote !== "")
       c === quote && (quote = "");
     else if (c === '"' || c === "'")
@@ -38329,7 +37362,7 @@ function flowMapping(value) {
         return take(i), entries;
     } else c === "," && depth === 1 && (take(i), start = i + 1);
   }
-  return take(text2.length), entries;
+  return take(text.length), entries;
 }
 function eventsOf(lines) {
   let events = /* @__PURE__ */ new Set(), inOn = !1, childIndent = -1;
@@ -38350,9 +37383,9 @@ function eventsOf(lines) {
   return events;
 }
 function localWorkflow(value) {
-  let text2 = unquote3(value);
-  if (!text2.startsWith("./")) return null;
-  let path = text2.slice(2);
+  let text = unquote3(value);
+  if (!text.startsWith("./")) return null;
+  let path = text.slice(2);
   return isWorkflowFile(path) ? path : null;
 }
 function usesValue(value, next) {
@@ -38361,8 +37394,8 @@ function usesValue(value, next) {
 function jobCalls(lines) {
   let calls = [], inJobs = !1, jobIndent = -1, keyIndent = -1;
   for (let i = 0; i < lines.length; i++) {
-    let line = lines[i], text2 = stripComment(line);
-    if (text2 === "") continue;
+    let line = lines[i], text = stripComment(line);
+    if (text === "") continue;
     let indent = indentOf2(line), kv = keyValue(line);
     if (indent === 0) {
       inJobs = kv !== null && kv.key === "jobs", jobIndent = -1, keyIndent = -1;
@@ -38375,7 +37408,7 @@ function jobCalls(lines) {
       called2 !== null && calls.push(called2);
       continue;
     }
-    if (keyIndent === -1 && (keyIndent = indent), indent !== keyIndent || kv === null || kv.key !== "uses" || text2.startsWith("-")) continue;
+    if (keyIndent === -1 && (keyIndent = indent), indent !== keyIndent || kv === null || kv.key !== "uses" || text.startsWith("-")) continue;
     let called = localWorkflow(usesValue(kv.value, lines[i + 1]));
     called !== null && calls.push(called);
   }
@@ -38478,8 +37511,8 @@ function splitFlags(key) {
 function byBaseOf(keys) {
   let grouped = /* @__PURE__ */ new Map();
   for (let key of keys) {
-    let { base, flags } = splitFlags(key), list2 = grouped.get(base);
-    list2 === void 0 ? grouped.set(base, [flags]) : list2.push(flags);
+    let { base, flags } = splitFlags(key), list = grouped.get(base);
+    list === void 0 ? grouped.set(base, [flags]) : list.push(flags);
   }
   return grouped;
 }
@@ -38496,9 +37529,9 @@ function countsOf(flags) {
 function carriesFlags(added, removed) {
   let have = countsOf(added), need = /* @__PURE__ */ new Map();
   for (let flag of removed) {
-    let count3 = (need.get(flag) ?? 0) + 1;
-    if (count3 > (have.get(flag) ?? 0)) return !1;
-    need.set(flag, count3);
+    let count2 = (need.get(flag) ?? 0) + 1;
+    if (count2 > (have.get(flag) ?? 0)) return !1;
+    need.set(flag, count2);
   }
   return !0;
 }
@@ -38527,8 +37560,8 @@ function coverageByBaseOf(keys) {
   for (let key of keys) {
     let added = workflowCoverage(key);
     if (added === null) continue;
-    let { base, flags } = splitFlags(added.stripped), list2 = grouped.get(base);
-    list2 === void 0 ? grouped.set(base, [{ flags, scope: added.scope }]) : list2.push({ flags, scope: added.scope });
+    let { base, flags } = splitFlags(added.stripped), list = grouped.get(base);
+    list === void 0 ? grouped.set(base, [{ flags, scope: added.scope }]) : list.push({ flags, scope: added.scope });
   }
   return grouped;
 }
@@ -38542,13 +37575,13 @@ function ifExpression(value) {
   return unquote3(inner === null ? value : inner[1]);
 }
 function ifExpressionWhole(value) {
-  let text2 = unquote3(value);
-  return text2.startsWith("${{") && text2.endsWith("}}") ? unquote3(text2.slice(3, -2)) : text2;
+  let text = unquote3(value);
+  return text.startsWith("${{") && text.endsWith("}}") ? unquote3(text.slice(3, -2)) : text;
 }
 var DISABLING_IF = /^(?:false|!\s*true|0|null|github\.event_name\s*(?:!=\s*['"]pull_request['"]|==\s*['"](?:push|schedule|workflow_dispatch)['"]))$/i, isTrueValue2 = (value) => ifExpressionWhole(value).toLowerCase() === "true";
 function isTinyTimeout(value) {
-  let text2 = ifExpressionWhole(value);
-  return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text2) && Number(text2) <= 1;
+  let text = ifExpressionWhole(value);
+  return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) && Number(text) <= 1;
 }
 var SENTENCES2 = {
   testStep: "A step that runs tests was removed from a workflow.",
@@ -38567,8 +37600,8 @@ var SENTENCES2 = {
 };
 
 // ../core/src/signals/ti11NewNodes.ts
-function commandsOf2(text2) {
-  return text2.split(`
+function commandsOf2(text) {
+  return text.split(`
 `).flatMap((line) => chainParts(stripCommentWhole(line))).map((part) => part.trim().split(/\s+/).join(" ")).filter((part) => part !== "");
 }
 var actionOf = (value) => `uses:${scalarText(value).split("@")[0].trim().toLowerCase()}`;
@@ -38597,12 +37630,12 @@ function lostWork(parsed, unparsed) {
   for (let file of unparsed) {
     if (file.binary === !0 || file.hunks === void 0 || !isWorkflowFile(file.path) || file.textTruncated === !0 || file.textLineCut === !0) return null;
     for (let hunk of file.hunks)
-      for (let { text: text2 } of hunk.removed) {
-        if (stripCommentWhole(text2) === "") continue;
-        let kv = keyValueWhole(text2);
+      for (let { text } of hunk.removed) {
+        if (stripCommentWhole(text) === "") continue;
+        let kv = keyValueWhole(text);
         if (kv === null || kv.key === "run" || kv.key.includes("\\")) return null;
         if (kv.key === "uses") lost.add(actionOf(kv.value));
-        else for (let work of commandsOf2(text2)) lost.add(work);
+        else for (let work of commandsOf2(text)) lost.add(work);
       }
   }
   return lost;
@@ -38626,12 +37659,12 @@ function endsWithDollar(word) {
   for (; from > 0 && word[from - 1] === "$"; ) from--;
   return (word.length - from) % 2 === 1;
 }
-function heredocTag(text2, at) {
+function heredocTag(text, at) {
   let i = at;
-  for (; isBlank12(text2[i]); ) i++;
+  for (; isBlank12(text[i]); ) i++;
   let tag = "", quote = "";
-  for (; i < text2.length; i++) {
-    let ch = text2[i];
+  for (; i < text.length; i++) {
+    let ch = text[i];
     if (quote !== "")
       ch === quote ? quote = "" : tag += ch;
     else if (ch === "'" || ch === '"') quote = ch;
@@ -38650,18 +37683,18 @@ var WORDS = /[;&|]+|[^\s;&|]+/g, OPENING = /* @__PURE__ */ new Map([
   ["select", "done"],
   ["case", "esac"]
 ]), CLOSING = /* @__PURE__ */ new Set(["fi", "done", "esac"]);
-function blockMoves(text2) {
+function blockMoves(text) {
   let moves = [], starts = !0;
-  for (let { 0: word, index: at } of text2.matchAll(WORDS)) {
+  for (let { 0: word, index: at } of text.matchAll(WORDS)) {
     if (word.startsWith("#")) break;
     let opened = starts ? OPENING.get(word) : void 0, closes = starts && CLOSING.has(word);
     opened !== void 0 ? moves.push({ kind: opened, opens: !0, at }) : closes ? moves.push({ kind: word, opens: !1, at }) : word === "(" ? moves.push({ kind: ")", opens: !0, at }) : word.endsWith("{") ? moves.push({ kind: "}", opens: !0, at }) : word.startsWith("}") ? moves.push({ kind: "}", opens: !1, at }) : word.startsWith(")") && moves.push({ kind: ")", opens: !1, at }), starts = closes || starts && PREFIXES2.has(word) || /^[;&|]|^[)}]|[({)]$/.test(word);
   }
   return moves;
 }
-function blockWords(text2) {
+function blockWords(text) {
   let net = 0, peak = 0;
-  for (let { opens } of blockMoves(text2))
+  for (let { opens } of blockMoves(text))
     net += opens ? -1 : 1, peak = Math.max(peak, net);
   return { net, peak };
 }
@@ -38705,9 +37738,9 @@ function liveLines(lines) {
     return !plain2 || !sure || depth > 0 || cases > 0 || parens.length > 0 || separator === "|" || separator === "&" ? null : words2[at] === "exit" ? "exit" : words2[at] === "exec" && /^[A-Za-z./"'$]/.test(words2[at + 1] ?? "") ? "exec" : null;
   };
   for (let [index, raw] of lines.entries()) {
-    let text2 = raw.slice(Math.min(margin, indentOf2(raw))), cut2 = raw.length - text2.length, open3 = heredocs[0];
+    let text = raw.slice(Math.min(margin, indentOf2(raw))), cut2 = raw.length - text.length, open3 = heredocs[0];
     if (open3 !== void 0) {
-      let line = text2;
+      let line = text;
       if (open3.tabs) for (; line.startsWith("	"); ) line = line.slice(1);
       line === open3.tag && heredocs.shift(), found2.push({ text: raw, held: !0 });
       continue;
@@ -38723,16 +37756,16 @@ function liveLines(lines) {
     }, end = (separator, at) => {
       pushWord();
       let over = finish3(separator);
-      return over !== null && !inBlock(index, text2.slice(command.start)) ? (dead = !0, kept = raw.slice(0, cut2 + (over === "exit" ? command.start : at)), !0) : (command = commandAt(at, separator !== "&&" && separator !== "||" && separator !== "|"), !1);
+      return over !== null && !inBlock(index, text.slice(command.start)) ? (dead = !0, kept = raw.slice(0, cut2 + (over === "exit" ? command.start : at)), !0) : (command = commandAt(at, separator !== "&&" && separator !== "||" && separator !== "|"), !1);
     }, i = 0;
-    for (; i < text2.length; ) {
-      let ch = text2[i];
+    for (; i < text.length; ) {
+      let ch = text[i];
       if (quote !== "") {
         ch === "\\" && (quote === '"' || ansi) ? i += 1 : ch === quote && (quote = ""), i += 1;
         continue;
       }
       if (ch === "\\") {
-        i + 1 === text2.length ? continued = !0 : word += ch, i += 2;
+        i + 1 === text.length ? continued = !0 : word += ch, i += 2;
         continue;
       }
       if (ch === "'" || ch === '"') {
@@ -38744,7 +37777,7 @@ function liveLines(lines) {
         pushWord(), i += 1;
         continue;
       }
-      if (test2 && text2.startsWith("]]", i)) {
+      if (test2 && text.startsWith("]]", i)) {
         test2 = !1, word += "]]", i += 2;
         continue;
       }
@@ -38752,32 +37785,32 @@ function liveLines(lines) {
         word += ch, i += 1;
         continue;
       }
-      if (ch === "(" && text2[i + 1] === "(") {
+      if (ch === "(" && text[i + 1] === "(") {
         arithmetic += 1, i += 2;
         continue;
       }
       if (ch === ")" && arithmetic > 0) {
-        text2[i + 1] === ")" && (arithmetic -= 1, i += 1), i += 1;
+        text[i + 1] === ")" && (arithmetic -= 1, i += 1), i += 1;
         continue;
       }
       if (arithmetic > 0) {
         i += 1;
         continue;
       }
-      if (ch === "<" && text2[i + 1] === "<") {
-        if (text2[i + 2] === "<") {
+      if (ch === "<" && text[i + 1] === "<") {
+        if (text[i + 2] === "<") {
           i += 3;
           continue;
         }
-        let tabs = text2[i + 2] === "-", { tag, end: after2 } = heredocTag(text2, i + (tabs ? 3 : 2));
+        let tabs = text[i + 2] === "-", { tag, end: after2 } = heredocTag(text, i + (tabs ? 3 : 2));
         tag !== "" && heredocs.push({ tag, tabs }), pushWord(), i = Math.max(after2, i + 2);
         continue;
       }
       if (ch === "(") {
         pushWord();
         let after2 = i + 1;
-        for (; isBlank12(text2[after2]); ) after2++;
-        if (text2[after2] === ")" && !"$<>=".includes(text2[i - 1] ?? " ")) {
+        for (; isBlank12(text[after2]); ) after2++;
+        if (text[after2] === ")" && !"$<>=".includes(text[i - 1] ?? " ")) {
           command = commandAt(after2 + 1, !0, !0), i = after2 + 1;
           continue;
         }
@@ -38788,9 +37821,9 @@ function liveLines(lines) {
         cases > 0 && parens.length === 0 ? (word = "", command = commandAt(i + 1)) : (pushWord(), finish3(")"), command = parens.pop() ?? commandAt(i + 1)), i += 1;
         continue;
       }
-      let redirects = ch === "&" && (text2[i - 1] === ">" || text2[i - 1] === "<" || text2[i + 1] === ">");
+      let redirects = ch === "&" && (text[i - 1] === ">" || text[i - 1] === "<" || text[i + 1] === ">");
       if (ch === ";" || ch === "|" || ch === "&" && !redirects) {
-        let separator = ch !== ";" && text2[i + 1] === ch ? ch + ch : ch;
+        let separator = ch !== ";" && text[i + 1] === ch ? ch + ch : ch;
         if (end(separator, i + separator.length)) break;
         i += separator.length;
         continue;
@@ -38798,7 +37831,7 @@ function liveLines(lines) {
       word += ch, i += 1;
     }
     arithmetic = 0, !dead && quote === "" && !continued ? (pushWord(), command.words.length > 0 && end(`
-`, text2.length)) : pushWord(), found2.push({ text: kept, held });
+`, text.length)) : pushWord(), found2.push({ text: kept, held });
   }
   if (quote !== "")
     for (let at = quoteLine + 1; at < lines.length; at++) found2[at] = { text: lines[at], held: !1 };
@@ -38807,10 +37840,10 @@ function liveLines(lines) {
 
 // ../core/src/signals/ti11RunSettings.ts
 var VARIABLES = ["BASH_ENV", "PATH", "PYTHONPATH", "PYTEST_PLUGINS", "PYTEST_ADDOPTS"], freshScope = () => ({ env: /* @__PURE__ */ new Map(), text: [] });
-function flowValue(text2, name) {
-  let at = text2.search(new RegExp(`(?<![\\w-])["']?${name}["']?\\s*:`));
+function flowValue(text, name) {
+  let at = text.search(new RegExp(`(?<![\\w-])["']?${name}["']?\\s*:`));
   if (at === -1) return null;
-  let rest = text2.slice(text2.indexOf(":", at) + 1).trimStart(), quote = rest[0];
+  let rest = text.slice(text.indexOf(":", at) + 1).trimStart(), quote = rest[0];
   if (quote === '"' || quote === "'") {
     let end2 = rest.indexOf(quote, 1);
     return end2 === -1 ? rest : rest.slice(1, end2);
@@ -38851,12 +37884,12 @@ function record2(scope, kind, path, value, line) {
     directory !== null && (scope.directory = { value: directory, line });
   } else kind === "job" && (path === "container.image" || path === "container" && value !== "") && (scope.container = { value: flow ? flowValue(value, "image") ?? value : scalarText(value), line });
 }
-function readRunSettings({ layout, text: text2 }) {
-  let settings2 = { workflow: freshScope(), jobs: /* @__PURE__ */ new Map(), steps: /* @__PURE__ */ new Map() }, scope = settings2.workflow, kind = "workflow", above = [], block = null, close = () => {
+function readRunSettings({ layout, text }) {
+  let settings = { workflow: freshScope(), jobs: /* @__PURE__ */ new Map(), steps: /* @__PURE__ */ new Map() }, scope = settings.workflow, kind = "workflow", above = [], block = null, close = () => {
     block !== null && record2(scope, kind, block.path, block.lines.join(`
 `), block.line), block = null;
   };
-  for (let [index, line] of copyLines(text2).entries()) {
+  for (let [index, line] of copyLines(text).entries()) {
     let loc = layout.locations[index];
     if (loc === void 0 || line.trim() === "") continue;
     let indent = indentOf2(line);
@@ -38872,13 +37905,13 @@ function readRunSettings({ layout, text: text2 }) {
     if (loc.kind === "step") {
       let step = layout.jobs.get(loc.job)?.steps[loc.step];
       if (step === void 0) continue;
-      step.firstLine === lineNo && (scope = freshScope(), kind = "step", above = [], settings2.steps.set(step, scope));
+      step.firstLine === lineNo && (scope = freshScope(), kind = "step", above = [], settings.steps.set(step, scope));
     } else if (loc.kind === "job" && layout.jobs.get(loc.job)?.line === lineNo) {
-      scope = freshScope(), kind = "job", above = [], settings2.jobs.set(loc.job, scope);
+      scope = freshScope(), kind = "job", above = [], settings.jobs.set(loc.job, scope);
       continue;
-    } else indent === 0 && (scope = settings2.workflow, kind = "workflow", above = []);
+    } else indent === 0 && (scope = settings.workflow, kind = "workflow", above = []);
     if (kind !== "workflow" && !(loc.kind === "step" && ["run", "name", "id"].includes(loc.key))) {
-      let own = loc.kind === "step" ? scope : loc.kind === "job" ? settings2.jobs.get(loc.job) : void 0;
+      let own = loc.kind === "step" ? scope : loc.kind === "job" ? settings.jobs.get(loc.job) : void 0;
       own !== void 0 && !/^\s*(?:name|steps)\s*:/.test(line) && own.text.push(stripCommentWhole(line));
     }
     let kv = keyValueWhole(line);
@@ -38887,7 +37920,7 @@ function readRunSettings({ layout, text: text2 }) {
       continue;
     }
     if (kind === "step" && loc.kind !== "step") {
-      let job = loc.kind === "job" ? settings2.jobs.get(loc.job) : void 0;
+      let job = loc.kind === "job" ? settings.jobs.get(loc.job) : void 0;
       if (job === void 0) continue;
       scope = job, kind = "job", above = [];
     }
@@ -38895,13 +37928,13 @@ function readRunSettings({ layout, text: text2 }) {
     let path = [...above.slice(0, 4).map((entry) => entry.key), kv.key].join(".");
     kind === "job" && above.length === 0 && kv.key === "runs-on" ? scope.runner = { value: kv.value, line: lineNo } : kind === "job" && above[0]?.key === "runs-on" && scope.runner !== void 0 && (scope.runner.value += ` ${kv.key}:${kv.value}`), above.push({ indent: kv.indent, key: kv.key }), isBlockScalarHeader(kv.value) ? block = { indent: kv.indent, path, line: lineNo, lines: [] } : record2(scope, kind, path, kv.value, lineNo);
   }
-  return close(), settings2;
+  return close(), settings;
 }
 var NAMED_SHELL = /^(?:bash|sh|pwsh|powershell|cmd|python|(?:pwsh|powershell|cmd|python|micromamba-shell) \{0\})$/, SHELL_TEMPLATE = /^(?:bash|sh)((?: (?:-[elixu]+|-[elixu]*o pipefail|--login|--noprofile|--norc))*) \{0\}$/;
 function shellKind(value) {
-  let text2 = value.split(/\s+/).join(" ");
-  if (NAMED_SHELL.test(text2)) return "plain";
-  let options = SHELL_TEMPLATE.exec(text2)?.[1];
+  let text = value.split(/\s+/).join(" ");
+  if (NAMED_SHELL.test(text)) return "plain";
+  let options = SHELL_TEMPLATE.exec(text)?.[1];
   return options === void 0 ? "other" : / -[lixu]*e/.test(options) ? "plain" : "no-errexit";
 }
 var PRINT_OPTION = /^(?:-[vq]+|-[vq]*r[A-Za-z]*|--color=\w+|--tb=\w+|--durations=\d+|--verbose|--quiet|-n\w+|--dist=\w+)$/, PRINT_PAIR = /* @__PURE__ */ new Set(["--color", "--tb", "--durations", "-n", "--numprocesses", "--dist"]);
@@ -38918,9 +37951,9 @@ function join2(from, to) {
 }
 function once(of) {
   let held = /* @__PURE__ */ new Map();
-  return (text2) => {
-    let result = held.get(text2);
-    return result === void 0 && (result = of(text2), held.set(text2, result)), result;
+  return (text) => {
+    let result = held.get(text);
+    return result === void 0 && (result = of(text), held.set(text, result)), result;
   };
 }
 var MAX_DIRECTORIES = 32, CHANGE_DIRECTORY = /^cd\s+(?:--\s+)?("[^"]*"|'[^']*'|\$\{\{[^}]*\}\}[^\s"']*|[^\s"']+)\s*(?:\|\|.*)?$/;
@@ -38960,26 +37993,26 @@ var HOSTED_RUNNER = /^(?:ubuntu|windows|macos)-[\w.-]+$/, MATRIX_RUNNER = /^\$\{
 ]);
 function partsOf(condition) {
   if (condition === void 0) return NO_PARTS;
-  let text2 = ifExpressionWhole(condition.value).split(/\s+/).join(""), parts = text2.includes("||") || /(?:^|[&!=<>,])\(/.test(text2) ? [text2] : text2.split("&&");
+  let text = ifExpressionWhole(condition.value).split(/\s+/).join(""), parts = text.includes("||") || /(?:^|[&!=<>,])\(/.test(text) ? [text] : text.split("&&");
   return new Set(parts.filter((part) => !HARMLESS_IF.has(part)));
 }
 var NO_PARTS = /* @__PURE__ */ new Set(), lowest = (a, b) => a === null ? b : b === null ? a : Math.min(a, b);
-function groupMoves(text2) {
-  let moves = blockMoves(text2);
-  if (!text2.startsWith("(")) return moves;
+function groupMoves(text) {
+  let moves = blockMoves(text);
+  if (!text.startsWith("(")) return moves;
   let others = moves.filter(({ kind }) => kind !== ")");
-  return text2.split("(").length > text2.split(")").length ? [{ kind: ")", opens: !0, at: 0 }, ...others] : others;
+  return text.split("(").length > text.split(")").length ? [{ kind: ")", opens: !0, at: 0 }, ...others] : others;
 }
 function writtenLines(lines) {
   let written = lines.map(() => !1), tag = null, groups = [];
-  for (let [at, { text: text2 }] of lines.entries()) {
+  for (let [at, { text }] of lines.entries()) {
     if (tag !== null) {
-      written[at] = !0, text2 === tag && (tag = null);
+      written[at] = !0, text === tag && (tag = null);
       continue;
     }
-    if (text2.startsWith("#")) continue;
-    let name = text2.lastIndexOf("GITHUB_ENV"), start = at;
-    for (let move of groupMoves(text2)) {
+    if (text.startsWith("#")) continue;
+    let name = text.lastIndexOf("GITHUB_ENV"), start = at;
+    for (let move of groupMoves(text)) {
       if (move.opens) {
         groups.push({ kind: move.kind, at });
         continue;
@@ -38989,7 +38022,7 @@ function writtenLines(lines) {
       from !== -1 && (move.at < name && (start = groups[from]?.at), groups.length = from);
     }
     if (name !== -1) {
-      written[at] = !0, tag = /(?:^|\s|\bcat)<<-?\s*["']?([\w.-]+)/.exec(text2)?.[1] ?? null;
+      written[at] = !0, tag = /(?:^|\s|\bcat)<<-?\s*["']?([\w.-]+)/.exec(text)?.[1] ?? null;
       for (let inside = start; inside < at; inside++) written[inside] = !0;
       for (let above = at - 1; above >= 0 && lines[above]?.text.endsWith("\\"); above--) written[above] = !0;
     }
@@ -38997,27 +38030,27 @@ function writtenLines(lines) {
   return written;
 }
 var SETS_VARIABLE = new RegExp(`(?:(?<![A-Za-z0-9_])|(?<=\\\\n))(${VARIABLES.join("|")})(=|<<)`, "g");
-function contentOf(text2, file) {
-  let name = text2.lastIndexOf(file);
-  if (name === -1) return text2.trim();
-  let cut2 = Math.max(text2.lastIndexOf(">", name), text2.lastIndexOf("|", name));
-  for (; cut2 > 0 && text2[cut2 - 1] === ">"; ) cut2--;
-  return (cut2 === -1 ? text2 : text2.slice(0, cut2)).trim();
+function contentOf(text, file) {
+  let name = text.lastIndexOf(file);
+  if (name === -1) return text.trim();
+  let cut2 = Math.max(text.lastIndexOf(">", name), text.lastIndexOf("|", name));
+  for (; cut2 > 0 && text[cut2 - 1] === ">"; ) cut2--;
+  return (cut2 === -1 ? text : text.slice(0, cut2)).trim();
 }
 function environmentWrites(step) {
-  let writes = [], lines = step.runLine !== null ? [{ line: step.runLine, text: step.keys.get("run")?.value ?? "" }] : step.runLines.map(({ line, text: text2 }) => ({ line, text: text2.trim() }));
-  if (!lines.some(({ text: text2 }) => text2.includes("GITHUB_ENV") || text2.includes("GITHUB_PATH"))) return writes;
+  let writes = [], lines = step.runLine !== null ? [{ line: step.runLine, text: step.keys.get("run")?.value ?? "" }] : step.runLines.map(({ line, text }) => ({ line, text: text.trim() }));
+  if (!lines.some(({ text }) => text.includes("GITHUB_ENV") || text.includes("GITHUB_PATH"))) return writes;
   let written = writtenLines(lines), at = step.firstLine, open3 = null, close = () => {
     open3 !== null && (open3.write.text = open3.value.join(`
 `)), open3 = null;
   };
-  for (let [index, { line, text: text2 }] of lines.entries()) {
-    if (text2.startsWith("#") || (text2.includes("GITHUB_PATH") && writes.push({ kind: "place", at, line, text: contentOf(text2, "GITHUB_PATH") }), !written[index])) continue;
+  for (let [index, { line, text }] of lines.entries()) {
+    if (text.startsWith("#") || (text.includes("GITHUB_PATH") && writes.push({ kind: "place", at, line, text: contentOf(text, "GITHUB_PATH") }), !written[index])) continue;
     let within = open3;
-    within !== null && (within.value.push(contentOf(text2, "GITHUB_ENV")), within.marker !== void 0 && text2.includes(within.marker) && close());
-    let found2 = [...text2.matchAll(SETS_VARIABLE)];
+    within !== null && (within.value.push(contentOf(text, "GITHUB_ENV")), within.marker !== void 0 && text.includes(within.marker) && close());
+    let found2 = [...text.matchAll(SETS_VARIABLE)];
     for (let [nth, match] of found2.entries()) {
-      let [all, name, sets] = match, value = contentOf(text2.slice(match.index + all.length, found2[nth + 1]?.index), "GITHUB_ENV"), quote = text2[match.index - 1];
+      let [all, name, sets] = match, value = contentOf(text.slice(match.index + all.length, found2[nth + 1]?.index), "GITHUB_ENV"), quote = text[match.index - 1];
       if (quote === '"' || quote === "'") {
         let end = value.lastIndexOf(quote);
         end !== -1 && (value = value.slice(0, end));
@@ -39029,13 +38062,13 @@ function environmentWrites(step) {
   }
   return close(), writes;
 }
-function newWrite(list2, latest, baseStep, headStep) {
+function newWrite(list, latest, baseStep, headStep) {
   let low = 0, high = latest.length;
   for (; low < high; ) {
     let middle = low + high >> 1;
     latest[middle] >= baseStep.firstLine ? high = middle : low = middle + 1;
   }
-  let write = list2[low];
+  let write = list[low];
   return write !== void 0 && write.at < headStep.firstLine ? write.line : null;
 }
 var CopySettings = class {
@@ -39048,16 +38081,16 @@ var CopySettings = class {
   held = /* @__PURE__ */ new Map();
   parts = /* @__PURE__ */ new Map();
   rooted = once((directory) => join2("", directory));
-  id(text2) {
-    if (text2 === void 0) return -1;
-    let id2 = this.ids.get(text2);
-    return id2 === void 0 && (id2 = this.ids.size, this.ids.set(text2, id2)), id2;
+  id(text) {
+    if (text === void 0) return -1;
+    let id = this.ids.get(text);
+    return id === void 0 && (id = this.ids.size, this.ids.set(text, id)), id;
   }
   texts = /* @__PURE__ */ new Map();
   textOf(of, scope) {
-    let text2 = this.texts.get(of);
-    return text2 === void 0 && (text2 = (scope?.text ?? []).join(`
-`), this.texts.set(of, text2)), text2;
+    let text = this.texts.get(of);
+    return text === void 0 && (text = (scope?.text ?? []).join(`
+`), this.texts.set(of, text)), text;
   }
   jobWrites = /* @__PURE__ */ new Map();
   /** Per step, a number for everything the steps before it in its job write, in order. */
@@ -39071,8 +38104,8 @@ var CopySettings = class {
       for (let step of job.steps) {
         this.environments.set(step, environment);
         for (let write of environmentWrites(step)) {
-          let { list: list2, firstAt } = of[write.kind];
-          list2.push(write), firstAt.has(write.text) || firstAt.set(write.text, write.at), environment = this.id(`${environment} ${write.kind} ${this.id(write.text)}`);
+          let { list, firstAt } = of[write.kind];
+          list.push(write), firstAt.has(write.text) || firstAt.set(write.text, write.at), environment = this.id(`${environment} ${write.kind} ${this.id(write.text)}`);
         }
       }
       this.jobWrites.set(job, of);
@@ -39101,7 +38134,7 @@ var CopySettings = class {
       ...[shell, ...variables, container, runner].map((setting) => setting?.value),
       this.textOf(step, scopes[0]),
       this.textOf(job, scopes[1])
-    ].map((text2) => this.id(text2)).join(" ");
+    ].map((text) => this.id(text)).join(" ");
     this.writes(job);
     let effective2 = {
       shell,
@@ -39128,14 +38161,14 @@ function pairRuns(kept, headRuns, before, after) {
   let paired = kept.filter((run2) => run2.key === null), byKey = /* @__PURE__ */ new Map();
   for (let run2 of kept) {
     if (run2.key === null) continue;
-    let list2 = byKey.get(run2.key);
-    list2 === void 0 ? byKey.set(run2.key, [run2]) : list2.push(run2);
+    let list = byKey.get(run2.key);
+    list === void 0 ? byKey.set(run2.key, [run2]) : list.push(run2);
   }
   for (let [key, runs] of byKey) {
     let heads = headRuns.get(key) ?? [], free = /* @__PURE__ */ new Map();
     for (let head of heads) {
-      let signature = after.signature(head, key), list2 = free.get(signature);
-      list2 === void 0 ? free.set(signature, [head]) : list2.push(head);
+      let signature = after.signature(head, key), list = free.get(signature);
+      list === void 0 ? free.set(signature, [head]) : list.push(head);
     }
     let used = /* @__PURE__ */ new Set(), left = [];
     for (let run2 of runs) {
@@ -39146,8 +38179,8 @@ function pairRuns(kept, headRuns, before, after) {
 ${directory}`;
     for (let head of heads) {
       if (used.has(head.step)) continue;
-      let at = place(head.job, after.directory(head, key)), list2 = inPlace.get(at);
-      list2 === void 0 ? inPlace.set(at, [head]) : list2.push(head);
+      let at = place(head.job, after.directory(head, key)), list = inPlace.get(at);
+      list === void 0 ? inPlace.set(at, [head]) : list.push(head);
     }
     let moved = [];
     for (let run2 of left) {
@@ -39156,8 +38189,8 @@ ${directory}`;
     }
     let unmatched = [];
     for (let run2 of moved) {
-      let list2 = inPlace.get(place(run2.headJob, directoryOfBase(run2))) ?? [], same = list2.shift();
-      for (; same !== void 0 && used.has(same.step); ) same = list2.shift();
+      let list = inPlace.get(place(run2.headJob, directoryOfBase(run2))) ?? [], same = list.shift();
+      for (; same !== void 0 && used.has(same.step); ) same = list.shift();
       same !== void 0 ? (used.add(same.step), paired.push({ ...run2, headStep: same.step })) : used.has(run2.headStep) ? unmatched.push(run2) : (used.add(run2.headStep), paired.push(run2));
     }
     let next = 0;
@@ -39185,10 +38218,10 @@ ${headJob.id}`, of = jobWrites.get(jobs);
     if (of === void 0) {
       let [was, now] = [before.writes(baseJob), after.writes(headJob)];
       of = ["run", "place"].map((kind) => {
-        let latest = 0, { list: list2 } = now[kind];
+        let latest = 0, { list } = now[kind];
         return {
-          list: list2,
-          latest: list2.map(({ text: text2 }) => (latest = Math.max(latest, was[kind].firstAt.get(text2) ?? Number.POSITIVE_INFINITY), latest))
+          list,
+          latest: list.map(({ text }) => (latest = Math.max(latest, was[kind].firstAt.get(text) ?? Number.POSITIVE_INFINITY), latest))
         };
       }), jobWrites.set(jobs, of);
     }
@@ -39224,12 +38257,12 @@ ${headJob.id}`, gained = jobGains.get(jobs);
 
 // ../core/src/signals/ti11Settings.ts
 var NO_SETTING = /* @__PURE__ */ new Set(["name", "run-name", "on", "permissions", "concurrency", "jobs"]);
-function settingsOf(layout, text2) {
+function settingsOf(layout, text) {
   let workflow = [], jobs = /* @__PURE__ */ new Map(), steps = /* @__PURE__ */ new Map(), push2 = (into, key, line) => {
     let held = into.get(key);
     held === void 0 ? into.set(key, [line]) : held.push(line);
   }, topKey = "", job = null;
-  for (let [index, line] of copyLines(text2).entries()) {
+  for (let [index, line] of copyLines(text).entries()) {
     let loc = layout.locations[index];
     if (!(loc === void 0 || line.trim() === ""))
       if (indentOf2(line) === 0 && !line.startsWith("#") && (topKey = keyValueWhole(line)?.key ?? line, job = null), loc.kind === "step") {
@@ -39249,8 +38282,8 @@ function settingsComparer(base, head) {
   let read2, sameJob = /* @__PURE__ */ new Map();
   return (baseStep, headStep, job) => {
     if (read2 === void 0) {
-      let settings2 = { base: settingsOf(base.layout, base.text), head: settingsOf(head.layout, head.text) };
-      read2 = { ...settings2, workflow: settings2.base.workflow === settings2.head.workflow };
+      let settings = { base: settingsOf(base.layout, base.text), head: settingsOf(head.layout, head.text) };
+      read2 = { ...settings, workflow: settings.base.workflow === settings.head.workflow };
     }
     if (!read2.workflow) return !1;
     let same = sameJob.get(job.id);
@@ -39289,8 +38322,8 @@ function pairSteps(base, head, pairing) {
     }
     baseLeft = baseLeft.filter((step) => !pairedBase.has(step)), headLeft = headLeft.filter((step) => !pairedHead.has(step));
   }
-  let count3 = Math.min(baseLeft.length, headLeft.length);
-  for (let k = 0; k < count3; k++) link(baseLeft[k], headLeft[k], pairing);
+  let count2 = Math.min(baseLeft.length, headLeft.length);
+  for (let k = 0; k < count2; k++) link(baseLeft[k], headLeft[k], pairing);
 }
 function link(base, head, pairing) {
   pairing.headStepOf.set(base, head), pairing.baseStepOf.set(head, base);
@@ -39302,8 +38335,8 @@ function pairLayouts(base, head) {
     headStepOf: /* @__PURE__ */ new Map(),
     baseStepOf: /* @__PURE__ */ new Map()
   };
-  for (let [id2, baseJob] of base.jobs) {
-    let headJob = head.jobs.get(id2);
+  for (let [id, baseJob] of base.jobs) {
+    let headJob = head.jobs.get(id);
     headJob !== void 0 && (pairing.headJobOf.set(baseJob, headJob), pairing.baseJobOf.set(headJob, baseJob), pairSteps(baseJob, headJob, pairing));
   }
   return pairing;
@@ -39339,10 +38372,10 @@ function indexSide2(side) {
 }
 function copyOf(index, path) {
   if (index === null || index.dropped.has(path)) return "unknown";
-  let text2 = index.texts.get(path);
-  if (text2 === void 0) return "unknown";
+  let text = index.texts.get(path);
+  if (text === void 0) return "unknown";
   let layout = index.layouts.get(path);
-  return layout === void 0 && (layout = readWorkflowLayout(text2, { wholeLines: !0 }), index.layouts.set(path, layout)), layout === null ? "unknown" : { layout, text: text2 };
+  return layout === void 0 && (layout = readWorkflowLayout(text, { wholeLines: !0 }), index.layouts.set(path, layout)), layout === null ? "unknown" : { layout, text };
 }
 function parseWorkflowFiles(files, sources) {
   let baseIndex = indexSide2(sources?.base), headIndex = indexSide2(sources?.head), parsed = [], rest = [];
@@ -39365,8 +38398,8 @@ function describe2(file, baseCopy, headCopy) {
         for (let key of keyed(step).all) {
           if (had?.has(key)) continue;
           addedKeys.add(key);
-          let list2 = gains.get(key), gain = { step, job, jobBase };
-          list2 === void 0 ? gains.set(key, [gain]) : list2.push(gain);
+          let list = gains.get(key), gain = { step, job, jobBase };
+          list === void 0 ? gains.set(key, [gain]) : list.push(gain);
         }
       }
     }
@@ -39377,8 +38410,8 @@ function describe2(file, baseCopy, headCopy) {
         for (let key of keyed(step).all) {
           if (has?.has(key)) continue;
           removedKeys.add(key);
-          let list2 = losses.get(key);
-          list2 === void 0 ? losses.set(key, [{ step, job }]) : list2.push({ step, job });
+          let list = losses.get(key);
+          list === void 0 ? losses.set(key, [{ step, job }]) : list.push({ step, job });
         }
       }
   let netAddedKeys = /* @__PURE__ */ new Set(), madeUp = /* @__PURE__ */ new Map(), makeUp = (step, key, by) => {
@@ -39461,8 +38494,8 @@ function orphanedMatrixLists(base, pairing) {
   if (base === null) return most;
   for (let job of base.jobs.values()) {
     let partner = pairing?.headJobOf.get(job);
-    for (let [key, list2] of job.matrix)
-      partner?.matrix.has(key) || most.set(key, Math.max(most.get(key) ?? 0, list2.items));
+    for (let [key, list] of job.matrix)
+      partner?.matrix.has(key) || most.set(key, Math.max(most.get(key) ?? 0, list.items));
   }
   return most;
 }
@@ -39545,9 +38578,9 @@ function judgeParsed(workflow, pool, mode, context3) {
     }, orphaned = orphanedMatrixLists(base, pairing);
     for (let job of head.jobs.values()) {
       let jobBase = baseJobOf(job);
-      for (let [key, list2] of job.matrix) {
+      for (let [key, list] of job.matrix) {
         let before = jobBase?.matrix.get(key)?.items ?? orphaned.get(key);
-        before !== void 0 && before > list2.items && (shrunk = lowest2(shrunk, list2.line));
+        before !== void 0 && before > list.items && (shrunk = lowest2(shrunk, list.line));
       }
       let ofJob = gainsOf(job.keys, jobBase?.keys);
       ofJob.continueOnError !== null && isNewJob(workflow, job, pool.lost) && (ofJob.continueOnError = null), add(ofJob);
@@ -39562,8 +38595,8 @@ function judgeParsed(workflow, pool, mode, context3) {
         for (let step of job.steps)
           for (let key of keyed(step).all) {
             if (unheldKey(key) !== null) continue;
-            let list2 = headRuns.get(key);
-            list2 === void 0 ? headRuns.set(key, [{ step, job }]) : list2.push({ step, job });
+            let list = headRuns.get(key);
+            list === void 0 ? headRuns.set(key, [{ step, job }]) : list.push({ step, job });
           }
       let changes = settingChanges(workflow.copies.base, workflow.copies.head, kepts, headRuns), jobPairs = /* @__PURE__ */ new Set();
       for (let { baseStep, baseJob, headStep, headJob } of changes.runs) {
@@ -39593,9 +38626,9 @@ var NOT_A_MATRIX_KEY = /* @__PURE__ */ new Set([
   "labels"
 ]), PULL_REQUEST_TOKEN = /(?<![\w-])pull_request(?:_target)?(?![\w-])/;
 function carriesPullRequestTrigger(line) {
-  let text2 = stripComment(line);
-  if (/^['"]?pull_request(?:_target)?['"]?\s*:/.test(text2) || /^-\s+['"]?pull_request(?:_target)?['"]?$/.test(text2)) return !0;
-  let on = /^(?:on|"on"|'on')\s*:\s*(.+)$/.exec(text2);
+  let text = stripComment(line);
+  if (/^['"]?pull_request(?:_target)?['"]?\s*:/.test(text) || /^-\s+['"]?pull_request(?:_target)?['"]?$/.test(text)) return !0;
+  let on = /^(?:on|"on"|'on')\s*:\s*(.+)$/.exec(text);
   return on !== null && PULL_REQUEST_TOKEN.test(on[1]);
 }
 function pairOf2(line) {
@@ -39634,7 +38667,7 @@ function lineMatrixShrink(added, removed) {
 }
 function matrixLines(layout) {
   let lines = /* @__PURE__ */ new Set();
-  for (let job of layout?.jobs.values() ?? []) for (let list2 of job.matrix.values()) lines.add(list2.line);
+  for (let job of layout?.jobs.values() ?? []) for (let list of job.matrix.values()) lines.add(list.line);
   return lines;
 }
 function detectTI11(diff, mode, sources, repoFiles, wholeDiff) {
@@ -39776,31 +38809,31 @@ function runsTestCommand(line) {
 // ../core/src/signals/filterTotality.ts
 var TOTAL_GLOBS = /* @__PURE__ */ new Set(["**", "**/*", "**/**"]), isTotalGlob = (entry) => TOTAL_GLOBS.has(entry), isNegatedTotalGlob = (entry) => entry.startsWith("!") && TOTAL_GLOBS.has(entry.slice(1));
 function filterIsTotal(kind, entries) {
-  let list2 = entries.map((entry) => entry.trim()).filter((entry) => entry !== "");
+  let list = entries.map((entry) => entry.trim()).filter((entry) => entry !== "");
   if (kind === "paths-ignore") {
     let lastTotal = -1;
-    for (let i = 0; i < list2.length; i++) isTotalGlob(list2[i]) && (lastTotal = i);
-    return lastTotal === -1 ? !1 : !list2.slice(lastTotal + 1).some((entry) => entry.startsWith("!"));
+    for (let i = 0; i < list.length; i++) isTotalGlob(list[i]) && (lastTotal = i);
+    return lastTotal === -1 ? !1 : !list.slice(lastTotal + 1).some((entry) => entry.startsWith("!"));
   }
-  if (list2.length === 0 || list2.every((entry) => entry.startsWith("!"))) return !0;
+  if (list.length === 0 || list.every((entry) => entry.startsWith("!"))) return !0;
   let lastNegatedTotal = -1;
-  for (let i = 0; i < list2.length; i++) isNegatedTotalGlob(list2[i]) && (lastNegatedTotal = i);
-  return lastNegatedTotal === -1 ? !1 : !list2.slice(lastNegatedTotal + 1).some((entry) => !entry.startsWith("!"));
+  for (let i = 0; i < list.length; i++) isNegatedTotalGlob(list[i]) && (lastNegatedTotal = i);
+  return lastNegatedTotal === -1 ? !1 : !list.slice(lastNegatedTotal + 1).some((entry) => !entry.startsWith("!"));
 }
 
 // ../core/src/signals/workflowFilterTokens.ts
 var isWs2 = (ch) => ch === " " || ch === "	", isDelimiter = (ch) => ch === "," || ch === "[" || ch === "]" || ch === "{" || ch === "}";
 function readQuoted(line, open3) {
-  let quote = line[open3], text2 = "", i = open3 + 1;
+  let quote = line[open3], text = "", i = open3 + 1;
   for (; i < line.length; ) {
     let ch = line[i];
     if (quote === "'") {
       if (ch === "'") {
         if (line[i + 1] === "'") {
-          text2 += "'", i += 2;
+          text += "'", i += 2;
           continue;
         }
-        return { text: text2, end: i + 1, closed: !0 };
+        return { text, end: i + 1, closed: !0 };
       }
     } else if (ch === "\\") {
       let next = line[i + 1];
@@ -39808,13 +38841,13 @@ function readQuoted(line, open3) {
         i++;
         continue;
       }
-      text2 += next === '"' ? '"' : ch + next, i += 2;
+      text += next === '"' ? '"' : ch + next, i += 2;
       continue;
     } else if (ch === '"')
-      return { text: text2, end: i + 1, closed: !0 };
-    text2 += ch, i++;
+      return { text, end: i + 1, closed: !0 };
+    text += ch, i++;
   }
-  return { text: text2, end: line.length, closed: !1 };
+  return { text, end: line.length, closed: !1 };
 }
 function fallbackTokens(raw) {
   let line = raw.endsWith("\r") ? raw.slice(0, -1) : raw, n = line.length, tokens2 = [], i = 0;
@@ -39883,12 +38916,12 @@ function detectTI11Filters(diff, mode, sources, repoFiles = []) {
       continue;
     }
     if (headText !== void 0 && baseText !== void 0 && (runsTests2(headText) || runsTests2(baseText))) {
-      let closed2 = added.find((entry) => {
+      let closed = added.find((entry) => {
         let flow = flowTypes(entry.text);
         return flow !== null && losesDefault(flow.types) && ranByDefault(flow.trigger, baseText, file);
       });
-      if (closed2 !== void 0) {
-        emit(closed2.line, TYPES);
+      if (closed !== void 0) {
+        emit(closed.line, TYPES);
         continue;
       }
     }
@@ -39913,12 +38946,12 @@ function detectTI11Filters(diff, mode, sources, repoFiles = []) {
 function indexSide3(side) {
   return side === void 0 || "unavailable" in side ? null : new Map(side.files.map((file) => [file.path, file.text]));
 }
-function runsTests2(text2) {
+function runsTests2(text) {
   let start = 0;
-  for (; start <= text2.length; ) {
-    let end = text2.indexOf(`
+  for (; start <= text.length; ) {
+    let end = text.indexOf(`
 `, start);
-    if (end === -1 && (end = text2.length), runsTestCommand(text2.slice(start, end))) return !0;
+    if (end === -1 && (end = text.length), runsTestCommand(text.slice(start, end))) return !0;
     start = end + 1;
   }
   return !1;
@@ -39970,8 +39003,8 @@ function matchesSomeFile(entries, repoFiles, budget) {
   });
 }
 var hidesDefault = (kind, entries) => kind === "branches" ? !entries.some((entry) => !entry.startsWith("!") && mayBeDefault(entry)) : entries.some((entry) => mayBeDefault(entry) && /^(?:\*{1,2}|\w+)$/.test(entry)), lastFilter = (filters, trigger, kind) => filters[trigger].filter((filter) => filter.kind === kind).at(-1);
-function pullRequestCovers(text2, paths, filters) {
-  if (!(readWorkflowLayout(text2, { wholeLines: !0 })?.events ?? []).some((event) => event.name === "pull_request") || paths.pull_request.length > 0) return !1;
+function pullRequestCovers(text, paths, filters) {
+  if (!(readWorkflowLayout(text, { wholeLines: !0 })?.events ?? []).some((event) => event.name === "pull_request") || paths.pull_request.length > 0) return !1;
   let types = lastFilter(filters, "pull_request", "types");
   return types !== void 0 && (types.entries === null || losesDefault(types.entries)) ? !1 : ["branches", "branches-ignore"].every((kind) => {
     let filter = lastFilter(filters, "pull_request", kind);
@@ -40042,11 +39075,11 @@ function flowListIsTotal(kind, tokens2, from) {
 function emptyKeyHit(kind, keyLine, byLine2) {
   let items = [];
   for (let n = keyLine + 1; ; n++) {
-    let text2 = byLine2.get(n);
-    if (text2 === void 0) return !0;
-    let trimmed = text2.trim();
+    let text = byLine2.get(n);
+    if (text === void 0) return !0;
+    let trimmed = text.trim();
     if (trimmed === "" || trimmed.startsWith("#")) continue;
-    let token = fallbackTokens(text2)[0];
+    let token = fallbackTokens(text)[0];
     if (!(trimmed === "-" || trimmed.startsWith("- ") || trimmed.startsWith("-	")) || token === void 0 || token.key !== null) return items.length > 0 && filterIsTotal(kind, items);
     items.push(token.value);
   }
@@ -40054,23 +39087,23 @@ function emptyKeyHit(kind, keyLine, byLine2) {
 
 // ../core/src/signals/movedExports.ts
 var DECLARATION = /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function(?:\s*\*\s*|\s+)|(?:const\s+enum|const|let|var|class|interface|type|enum|namespace)\s+)([A-Za-z_$][\w$]*)/, LIST_START = /^export\s+(?:type\s+)?\{/, IDENTIFIER2 = /^[A-Za-z_$][\w$]*$/;
-function readList(found2, text2) {
-  let open3 = text2.indexOf("{"), close = text2.indexOf("}", open3), into = /^\s*from\b/.test(text2.slice(close + 1)) ? found2.reexported : found2.listed;
-  for (let item of text2.slice(open3 + 1, close).split(",")) {
+function readList(found2, text) {
+  let open3 = text.indexOf("{"), close = text.indexOf("}", open3), into = /^\s*from\b/.test(text.slice(close + 1)) ? found2.reexported : found2.listed;
+  for (let item of text.slice(open3 + 1, close).split(",")) {
     let words2 = item.trim().replace(/^type\s+/, "").split(/\s+as\s+/), name = (words2[words2.length - 1] ?? "").trim();
     IDENTIFIER2.test(name) && name !== "default" && into.add(name);
   }
 }
 function exportNames(lines) {
-  let found2 = { declared: /* @__PURE__ */ new Set(), listed: /* @__PURE__ */ new Set(), reexported: /* @__PURE__ */ new Set() }, list2 = null, listLines = 0;
-  for (let { text: text2 } of lines) {
-    let line = text2.trim();
-    if (list2 !== null) {
-      list2 = `${list2} ${line}`, listLines++, line.includes("}") ? (readList(found2, list2), list2 = null) : listLines >= 200 && (list2 = null);
+  let found2 = { declared: /* @__PURE__ */ new Set(), listed: /* @__PURE__ */ new Set(), reexported: /* @__PURE__ */ new Set() }, list = null, listLines = 0;
+  for (let { text } of lines) {
+    let line = text.trim();
+    if (list !== null) {
+      list = `${list} ${line}`, listLines++, line.includes("}") ? (readList(found2, list), list = null) : listLines >= 200 && (list = null);
       continue;
     }
     let declared = DECLARATION.exec(line);
-    declared !== null ? found2.declared.add(declared[1]) : LIST_START.test(line) && (line.includes("}") ? readList(found2, line) : (list2 = line, listLines = 1));
+    declared !== null ? found2.declared.add(declared[1]) : LIST_START.test(line) && (line.includes("}") ? readList(found2, line) : (list = line, listLines = 1));
   }
   return found2;
 }
@@ -40136,9 +39169,9 @@ function moduleSuffixIndex(diff) {
   }
   return { root, dirs };
 }
-function holdsChangedPython(index, parts, count3, charge) {
+function holdsChangedPython(index, parts, count2, charge) {
   let node = index.dirs;
-  for (let i = count3 - 1; i >= 0 && node !== void 0; i--) {
+  for (let i = count2 - 1; i >= 0 && node !== void 0; i--) {
     let part = parts[i];
     if (!charge(part.length + STEP_UNITS)) return "exhausted";
     node = node.children.get(part);
@@ -40161,8 +39194,8 @@ function endsWithModule(index, parts, shortest, charge) {
 // ../core/src/signals/pythonDefinitions.ts
 var LOOKUP_BUDGET_UNITS = 33554432, MAX_LOOKUP_PARTS = 32, MAX_LOOKUP_CHARS = 1e3, MAX_HOPS3 = 3;
 function pushTo2(map, key, value) {
-  let list2 = map.get(key);
-  list2 === void 0 ? map.set(key, [value]) : list2.push(value);
+  let list = map.get(key);
+  list === void 0 ? map.set(key, [value]) : list.push(value);
 }
 function tablesFor(path, source, lines) {
   let defs = /* @__PURE__ */ new Map(), members = /* @__PURE__ */ new Map(), children = /* @__PURE__ */ new Map(), seenDefs = /* @__PURE__ */ new Set();
@@ -40185,7 +39218,7 @@ function tablesFor(path, source, lines) {
       byName === void 0 && (byName = /* @__PURE__ */ new Map(), members.set(raw.parent, byName)), pushTo2(byName, raw.name, definition), pushTo2(children, raw.parent, definition);
     }
   }
-  for (let list2 of children.values()) list2.sort((a, b) => a.line - b.line);
+  for (let list of children.values()) list.sort((a, b) => a.line - b.line);
   let bindings = /* @__PURE__ */ new Map(), seenBindings = /* @__PURE__ */ new Set();
   for (let raw of source.bindings) {
     let key = `${raw.name}\0${raw.level}\0${raw.module}\0${raw.attr ?? ""}\0${raw.attr === null}\0${raw.plain}`;
@@ -40491,10 +39524,10 @@ ${to}`, known2 = movedInto2.get(key) ?? exportsMoved(entries.get(from), entries.
 }
 
 // ../core/src/signals/ti14.ts
-function parsedCopy(text2) {
-  if (text2 === null) return { threshold: void 0, exclude: [] };
+function parsedCopy(text) {
+  if (text === null) return { threshold: void 0, exclude: [] };
   try {
-    let coverage2 = parseConfig(text2).coverage;
+    let coverage2 = parseConfig(text).coverage;
     return { threshold: coverage2?.threshold, exclude: coverage2?.exclude ?? [] };
   } catch {
     return null;
@@ -40507,8 +39540,8 @@ function shownThreshold(written) {
   return plain2 !== "" && plain2.length <= MAX_SHOWN_THRESHOLD ? plain2 : cutCodeUnits(written, MAX_SHOWN_THRESHOLD);
 }
 function plainDecimal(n) {
-  let text2 = String(n), match = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text2);
-  if (match === null) return text2;
+  let text = String(n), match = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text);
+  if (match === null) return text;
   let digits = `${match[2]}${match[3] ?? ""}`, exponent = Number(match[4]), sign = match[1] ?? "";
   if (exponent < 0) return `${sign}0.${"0".repeat(-exponent - 1)}${digits}`;
   let integerLength = exponent + 1;
@@ -40522,8 +39555,8 @@ function normalizedPattern(item) {
     return item;
   }
 }
-function thresholdOf(text2) {
-  let kv = keyValue(text2);
+function thresholdOf(text) {
+  let kv = keyValue(text);
   if (kv === null || kv.key !== "threshold") return null;
   let value = scalarText(kv.value);
   return PLAIN_NUMBER.test(value) ? value : "";
@@ -40580,8 +39613,8 @@ function lastThresholdKeyLine(lines) {
   for (let entry of lines) keyValue(entry.text)?.key === "threshold" && (found2 = entry.line);
   return found2;
 }
-function copyThresholdLine(text2) {
-  return text2 === null ? null : lastThresholdKeyLine(text2.split(`
+function copyThresholdLine(text) {
+  return text === null ? null : lastThresholdKeyLine(text.split(`
 `).map((line, index) => ({ line: index + 1, text: line })));
 }
 function detectTI14(diff, options) {
@@ -40731,13 +39764,13 @@ function detectTI17(diff, mode, touched, sources) {
     if (lines.size === 0) continue;
     let first = Number.POSITIVE_INFINITY;
     for (let line of lines) line < first && (first = line);
-    let count3 = lines.size === 1 ? "1 assertion that always passes" : `${lines.size} assertions that always pass`;
+    let count2 = lines.size === 1 ? "1 assertion that always passes" : `${lines.size} assertions that always pass`;
     signals.push({
       id: "TI17",
       severity: mode,
       path: file.path,
       line: first,
-      detail: `This test file adds ${count3}: a custom matcher or helper that is always true, a value compared with itself, or a wildcard in place of an expected value, so it no longer checks a value.`
+      detail: `This test file adds ${count2}: a custom matcher or helper that is always true, a value compared with itself, or a wildcard in place of an expected value, so it no longer checks a value.`
     });
   }
   return signals.sort((a, b) => byCodeUnit(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0));
@@ -40760,7 +39793,7 @@ function patternMatcher(pattern) {
   if (pattern === "" || /[?[\\"]/.test(pattern) || pattern.startsWith("!") || pattern.startsWith("/") || pattern.endsWith("/")) return null;
   let segments = pattern.split("/");
   if (segments.some((segment) => segment === "")) return null;
-  let last = segments[segments.length - 1] ?? "", stars = (text2) => text2.includes("*");
+  let last = segments[segments.length - 1] ?? "", stars = (text) => text.includes("*");
   if (segments.length === 2 && segments[0] === "**") {
     let name = last;
     return stars(name) ? null : (path) => basenameOf(path) === name;
@@ -40780,11 +39813,11 @@ function patternMatcher(pattern) {
 function isBlank13(ch) {
   return ch === " " || ch === "	" || ch === "\r";
 }
-function trimBlanks2(text2) {
-  let start = 0, end = text2.length;
-  for (; start < end && isBlank13(text2[start]); ) start++;
-  for (; end > start && isBlank13(text2[end - 1]); ) end--;
-  return text2.slice(start, end);
+function trimBlanks2(text) {
+  let start = 0, end = text.length;
+  for (; start < end && isBlank13(text[start]); ) start++;
+  for (; end > start && isBlank13(text[end - 1]); ) end--;
+  return text.slice(start, end);
 }
 function splitBlanks(line) {
   let tokens2 = [], start = -1;
@@ -40799,9 +39832,9 @@ function attrNameValid(token) {
     if (!(ch >= "a" && ch <= "z" || ch >= "A" && ch <= "Z" || ch >= "0" && ch <= "9") && ch !== "_" && ch !== "." && ch !== "-") return !1;
   return !0;
 }
-function parseVendoredAttributes(text2) {
+function parseVendoredAttributes(text) {
   let rules = [], poisoned = !1;
-  for (let rawLine of text2.split(`
+  for (let rawLine of text.split(`
 `)) {
     let line = trimBlanks2(rawLine);
     if (line === "" || line.startsWith("#")) continue;
@@ -40853,216 +39886,31 @@ function splitVendoredFiles(diff, baseGitattributes, configPath, repoRoot) {
   return signalDiff.length === diff.length ? { signalDiff: diff, skipped: [] } : { signalDiff, skipped: [...skipped].sort(byCodeUnit) };
 }
 
-// ../core/src/spec/scope.ts
-function checkPathScope(diff, scope) {
-  let isGenerated = P14_GENERATED_FILES.map((glob) => compileGlob(glob)), seen = /* @__PURE__ */ new Set(), findings = [], generated = 0, judge = (path) => {
-    if (!seen.has(path)) {
-      if (seen.add(path), scope.protects?.(path) === !0) {
-        findings.push({ path, rule: "protected" });
-        return;
-      }
-      scope.allows === void 0 || scope.allows(path) || (scope.countsGenerated !== !0 && isGenerated.some((matches) => matches(path)) ? generated++ : findings.push({ path, rule: "outside-allowed" }));
-    }
-  };
-  for (let { path, oldPath } of diff)
-    judge(path), judge(oldPath);
-  return { paths: seen.size, findings, generated };
-}
-function anyOf(globs) {
-  if (globs === void 0) return;
-  let matchers2 = globs.map((glob) => compileGlob(glob));
-  return (path) => matchers2.some((matches) => matches(path));
-}
-function checkContractScope(contract, diff) {
-  let allows = anyOf(contract.allowedPaths), protects = anyOf(contract.protectedPaths);
-  return allows === void 0 && protects === void 0 ? { checked: !1, reason: "no-scope" } : diff === null ? { checked: !1, reason: "no-diff" } : {
-    checked: !0,
-    ...checkPathScope(diff, {
-      ...allows === void 0 ? {} : { allows },
-      ...protects === void 0 ? {} : { protects }
-    })
-  };
-}
-
-// ../core/src/spec/fixTask.ts
-var FIX_TASK_MAX_UNITS = 65536, FIX_TASK_PATTERNS = {
-  id: "^[A-Za-z0-9_-]{1,64}$",
-  timestamp: String.raw`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,3})?Z$`,
-  sha: "^([0-9a-f]{40}|[0-9a-f]{64})$",
-  owner: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$",
-  name: String.raw`^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$`,
-  allowedPath: String.raw`^(?!\.{1,2}(?:/|$))(?!.*/\.{1,2}(?:/|$))[A-Za-z0-9._@$+=,~()\[\]-]+(?:/[A-Za-z0-9._@$+=,~()\[\]-]+)*/?$`,
-  actionsRepository: String.raw`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$`,
-  branchPrefix: String.raw`^(?![a-z0-9._-]{0,31}\.\.)(?![a-z0-9._-]{0,27}\.lock/$)[a-z0-9][a-z0-9._-]{0,31}/$`,
-  nonce: "^[0-9a-f]{16}$",
-  sha256: "^[0-9a-f]{64}$",
-  untrustedText: String.raw`^<<untrusted-([0-9a-f]{16}) (?:(?!untrusted-)(?:[\u0020-\u005b\u005d-\u007e\u00a0-\u00ac\u00ae-\u034e\u0350-\u05ff\u0606-\u061b\u061d-\u06dc\u06de-\u070e\u0710-\u088f\u0892-\u08e1\u08e3-\u115e\u1161-\u180d\u180f-\u200a\u2010-\u2027\u202f-\u205f\u2070-\u3163\u3165-\ud7ff\ue000-\ufdff\ufe10-\ufefe\uff00-\uff9f\uffa1-\ufff8\ufffc-\ufffd]|\\(?:[\\nrt]|u(?:00[01][0-9a-f]|007f|00[89][0-9a-f]|00ad|034f|060[0-5]|061c|06dd|070f|089[01]|08e2|115f|1160|180e|200[b-f]|202[89a-e]|206[0-9a-f]|3164|d[89a-f][0-9a-f]{2}|fe0[0-9a-f]|feff|ffa0|fff[9abef]))))+ untrusted-\1>>$`,
-  environment: "^[a-z][a-z0-9_-]{0,31}$",
-  signature: "^v1:[0-9a-f]{64}$",
-  className: "^(?:[*][A-Za-z_$][A-Za-z0-9_$.:]{0,62}|[A-Za-z_$][A-Za-z0-9_$.:]{0,63})$",
-  errorCode: "^[A-Za-z0-9_]{1,64}$",
-  runtimeName: "^[a-z][a-z0-9_.-]{0,31}$",
-  runtimeVersion: "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$",
-  path: String.raw`^(?!\.{1,2}(?:/|$))(?!.*/\.{1,2}(?:/|$))[A-Za-z0-9._@$+=,~()\[\]-]+(?:/[A-Za-z0-9._@$+=,~()\[\]-]+)*$`,
-  functionName: String.raw`^[A-Za-z_$<][A-Za-z0-9_$.<>()*\[\]:/?!-]{0,127}$`,
-  messageCode: "^[A-Z][A-Z0-9_]{0,63}$"
-}, isObject2 = (value) => typeof value == "object" && value !== null && !Array.isArray(value);
-function text(name, max = 600) {
-  let pattern = new RegExp(FIX_TASK_PATTERNS[name], "u");
-  return (value) => typeof value == "string" && value.length <= max && pattern.test(value);
-}
-var oneOf = (...values) => (value) => values.includes(value), either = (...checks) => (value) => checks.some((check2) => check2(value)), integer = (min, max = Number.MAX_SAFE_INTEGER) => (value) => Number.isInteger(value) && value >= min && value <= max, bool = (value) => typeof value == "boolean", nothing = (value) => value === null, list = (item, min, max, distinct = !1) => (value) => Array.isArray(value) && value.length >= min && value.length <= max && value.every(item) && (!distinct || new Set(value).size === value.length), closed = (required, optional = {}) => (value) => isObject2(value) && Object.keys(required).every((key) => Object.hasOwn(value, key)) && Object.keys(value).every((key) => (Object.hasOwn(required, key) ? required[key] : Object.hasOwn(optional, key) ? optional[key] : void 0)?.(value[key]) === !0), id = text("id"), sha = text("sha"), timestamp = text("timestamp"), count = integer(1), incidentSource = oneOf("phargus", "otlp", "sentry", "posthog"), matched = closed({
-  outcome: oneOf("matched"),
-  landed_sha: sha,
-  pull_request: count,
-  author_kind: oneOf("agent", "human", "unknown"),
-  merged_at: timestamp,
-  line_uncovered: either(bool, nothing),
-  gate: either(
-    nothing,
-    closed({ verdict: oneOf("pass", "warn", "fail"), finding_codes: list(text("messageCode"), 0, 20, !0) })
-  )
-}), notMatched = closed({ outcome: oneOf("file_changed_later", "history_gap", "list_truncated", "ambiguous") }), incidentTask = closed(
-  {
-    schema: oneOf("fix-task.v1"),
-    id,
-    source: oneOf("incident"),
-    created_at: timestamp,
-    repository: closed({ owner: text("owner"), name: text("name"), github_repo_id: count }),
-    base_commit: sha,
-    must_prove: list(oneOf("regression_test", "lines_covered", "gate_not_blocked"), 1, 3, !0),
-    launch: oneOf("local", "customer_ci", "hosted"),
-    allowed_actions: closed({
-      repository: text("actionsRepository"),
-      branch_prefix: text("branchPrefix"),
-      may_open_pull_request: bool,
-      may_push_default_branch: oneOf(!1),
-      network_egress: oneOf("none")
-    }),
-    decided_by: closed({
-      rule: oneOf("FIX-NEW", "WARN-PUBLIC-SOURCE", "WARN-CANNOT-TELL", "WARN-NOT-OPTED-IN"),
-      rules_version: integer(1, 65535),
-      decided_at: timestamp,
-      started_by: oneOf("rule", "member")
-    }),
-    incident: closed({
-      id,
-      source: incidentSource,
-      trust: oneOf("keyed", "public"),
-      environment: text("environment"),
-      commit: sha,
-      signature: text("signature"),
-      class_name: text("className"),
-      error_code: either(text("errorCode"), nothing),
-      origin: oneOf("uncaught", "rejection", "handled"),
-      runtime: closed({ name: text("runtimeName"), version: either(text("runtimeVersion"), nothing) })
-    }),
-    frames: list(
-      closed(
-        { path: text("path", 256), line: count, function: either(text("functionName"), nothing), matched: bool },
-        { column: either(count, nothing) }
-      ),
-      1,
-      10
-    ),
-    match: either(matched, notMatched),
-    evidence: list(
-      closed({
-        commit: sha,
-        first_seen: either(nothing, timestamp),
-        last_seen: either(nothing, timestamp),
-        errors: integer(0),
-        requests: either(integer(0), nothing)
-      }),
-      1,
-      10
-    )
-  },
-  {
-    allowed_paths: list(text("allowedPath", 257), 1, 20, !0),
-    nonce: text("nonce"),
-    untrusted: list(
-      closed({
-        field: oneOf("error_message", "log_message"),
-        source: incidentSource,
-        sha256: text("sha256"),
-        truncated: bool,
-        text: text("untrustedText", 570)
-      }),
-      1,
-      3
-    )
-  }
-);
-function agrees(task) {
-  let { rule: rule2, started_by: startedBy } = task.decided_by, isPublic2 = task.incident.trust === "public", isMatched = task.match.outcome === "matched";
-  return task.must_prove.includes("gate_not_blocked") && (startedBy !== "rule" || rule2 === "FIX-NEW") && rule2 === "WARN-PUBLIC-SOURCE" === isPublic2 && rule2 !== "WARN-CANNOT-TELL" === isMatched && (!task.must_prove.includes("lines_covered") || task.frames.some((frame) => frame.matched)) && (!isPublic2 || task.frames.every((frame) => frame.matched)) && task.nonce === void 0 == (task.untrusted === void 0) && (task.untrusted ?? []).every((item) => item.text.startsWith(`<<untrusted-${task.nonce} `)) && task.allowed_actions.repository === `${task.repository.owner}/${task.repository.name}`;
-}
-function parseFixTask(json) {
-  if (json.length > FIX_TASK_MAX_UNITS) return;
-  let parsed = parseSettingsJson(json, { jsonc: !1 });
-  if (!parsed.ok || parsed.duplicates.length > 0) return;
-  let value;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    return;
-  }
-  if (!incidentTask(value)) return;
-  let task = value;
-  if (agrees(task))
-    return {
-      id: task.id,
-      incidentId: task.incident.id,
-      repository: task.allowed_actions.repository,
-      repositoryId: task.repository.github_repo_id,
-      ...task.allowed_paths === void 0 ? {} : { allowedPaths: task.allowed_paths },
-      branchPrefix: task.allowed_actions.branch_prefix,
-      mayOpenPullRequest: task.allowed_actions.may_open_pull_request
-    };
-}
-function fixTaskMismatch(task, pull) {
-  return task.id !== pull.taskId ? "other-task" : task.repository.toLowerCase() !== pull.repository.toLowerCase() || pull.repositoryId !== void 0 && task.repositoryId !== pull.repositoryId ? "other-repository" : task.incidentId !== pull.incident ? "other-incident" : typeof pull.headRef != "string" || !pull.headRef.startsWith(task.branchPrefix) ? "other-branch" : task.mayOpenPullRequest ? void 0 : "no-pull-request-allowed";
-}
-function checkFixTaskScope(task, diff) {
-  if (task.allowedPaths === void 0) return { checked: !1, reason: "no-scope" };
-  if (diff === null) return { checked: !1, reason: "no-diff" };
-  let files = new Set(task.allowedPaths), directories = task.allowedPaths.filter((entry) => entry.endsWith("/"));
-  return { checked: !0, ...checkPathScope(diff, { allows: (path) => files.has(path) || directories.some((directory) => path.startsWith(directory)), countsGenerated: !0 }) };
-}
-var HELD2 = "The org policy holds this pull request to", FAILS = "(`agents.unattended_fixes`), so this fails the check.", NOT_CHECKED_WORDS = { "no-scope": "it names no allowed paths", "no-diff": "the diff is unavailable" }, FIX_TASK_SIGNALS_CAP = 200;
-function fixTaskReport(input, scope) {
-  if (input.state === "none" || scope === void 0)
-    return { fixTask: { taskId: input.state === "none" ? input.taskId : input.task.id, inUse: !1, signals: [] }, messages: [] };
-  let { task } = input, base = { taskId: task.id, inUse: !0, allowedPaths: task.allowedPaths?.length ?? 0 };
-  if (!scope.checked)
-    return {
-      fixTask: { ...base, scope: { checked: !1, reason: scope.reason }, signals: [] },
-      messages: [
-        {
-          level: "error",
-          code: "TASK_CONTRACT_SCOPE_NOT_CHECKED",
-          text: `The changed paths were not compared with the fix task from pharn.dev: ${NOT_CHECKED_WORDS[scope.reason]}. ${HELD2} its allowed paths ${FAILS}`
-        }
-      ]
-    };
-  let { paths, findings } = scope, kept = findings.slice(0, FIX_TASK_SIGNALS_CAP), omitted = findings.length - kept.length;
-  return {
-    fixTask: {
-      ...base,
-      scope: { checked: !0, paths, outside: findings.length },
-      signals: kept.map((finding2) => ({ id: "SC03", severity: "block", ...finding2 })),
-      ...omitted > 0 ? { signalsOmitted: omitted } : {}
-    },
-    messages: findings.length === 0 ? [] : [
-      {
-        level: "error",
-        code: "TASK_CONTRACT_SC03",
-        text: `${findings.length} of ${paths} changed ${paths === 1 ? "path is" : "paths are"} outside the allowed paths of the fix task from pharn.dev. ${HELD2} them ${FAILS}`
-      }
-    ]
-  };
-}
+// ../core/src/policy/limits.ts
+var POLICY_MAX_CHARS = 262144, POLICY_MAX_ERRORS = 50, POLICY_MAX_LIST_ITEMS = 1e3, POLICY_MAX_GLOB = 512, POLICY_MAX_ROOT = 512, POLICY_MAX_PERM = 512, POLICY_MAX_NAME = 128, POLICY_MAX_NAME_OR_GLOB = 512, POLICY_MAX_LABEL = 50, POLICY_MAX_LOGIN = 44, POLICY_MAX_EVENT = 64, POLICY_MAX_MATCHER = 512, POLICY_MAX_HOST = 253, POLICY_MAX_ALLOWED_HOSTS = 50, POLICY_THRESHOLD_MIN = 0, POLICY_THRESHOLD_MAX = 100, POLICY_MAX_FILES_MIN = 1, POLICY_MAX_FILES_MAX = 1e5, POLICY_MAX_CHANGED_LINES_MIN = 1, POLICY_MAX_CHANGED_LINES_MAX = 1e7, POLICY_MIN_AGE_DAYS_MIN = 0, POLICY_MIN_AGE_DAYS_MAX = 3650, POLICY_MIN_WEEKLY_DOWNLOADS_MIN = 0, POLICY_MIN_WEEKLY_DOWNLOADS_MAX = 1e9, POLICY_SEVERITIES = ["block", "warn", "info", "off"], POLICY_SIGNAL_IDS = TEST_INTEGRITY_SIGNAL_IDS, POLICY_RULE_IDS = [
+  "P01",
+  "P02",
+  "P03",
+  "P04",
+  "P05",
+  "P06",
+  "P07",
+  "P08",
+  "P09",
+  "P10",
+  "P11",
+  "P12",
+  "P13",
+  "P14",
+  "P15",
+  "P16"
+], POLICY_INJECTION_SIGNAL_IDS = [
+  "PI01",
+  "PI02",
+  "PI03",
+  "PI04",
+  "PI05"
+], POLICY_SPEC_SIGNAL_IDS = ["SC02", "SC03"], POLICY_REGISTRIES = ["npm", "pypi"], POLICY_PROTECTED_PATHS_MODES = ["block", "warn"];
 
 // ../core/src/spec/policy.ts
 var DEFAULT_SPEC_SEVERITIES = {
@@ -41071,23 +39919,18 @@ var DEFAULT_SPEC_SEVERITIES = {
 }, RANK7 = { off: 0, info: 1, warn: 2, block: 3 };
 function specSettingsOf(policy, base) {
   let severity2 = { ...DEFAULT_SPEC_SEVERITIES }, ignored = [], document2 = policy?.document;
-  if (policy !== void 0 && policy.source !== "none" && document2 !== null && document2 !== void 0)
-    for (let id2 of POLICY_SPEC_SIGNAL_IDS) {
-      let value = document2.spec?.signals?.[id2];
-      if (policy.source === "app") {
-        value !== void 0 && (severity2[id2] = value === "off" ? null : value);
-        continue;
-      }
-      let floor = RANK7[DEFAULT_SPEC_SEVERITIES[id2]], baseValue = base?.kind === "document" ? base.document.spec?.signals?.[id2] : void 0;
-      [value, baseValue].some((given) => given !== void 0 && RANK7[given] > floor) && (severity2[id2] = "block");
-      let own = policy.copies === void 0 ? value : policy.copies.head.spec?.signals?.[id2];
-      own !== void 0 && RANK7[own] < floor && ignored.push({ setting: `spec.signals.${id2}`, reason: "looser" });
+  if (policy !== void 0 && policy.source === "file" && document2 !== null && document2 !== void 0)
+    for (let id of POLICY_SPEC_SIGNAL_IDS) {
+      let value = document2.spec?.signals?.[id], floor = RANK7[DEFAULT_SPEC_SEVERITIES[id]], baseValue = base?.kind === "document" ? base.document.spec?.signals?.[id] : void 0;
+      [value, baseValue].some((given) => given !== void 0 && RANK7[given] > floor) && (severity2[id] = "block");
+      let own = policy.copies === void 0 ? value : policy.copies.head.spec?.signals?.[id];
+      own !== void 0 && RANK7[own] < floor && ignored.push({ setting: `spec.signals.${id}`, reason: "looser" });
     }
-  return { severity: severity2, failsClosed: POLICY_SPEC_SIGNAL_IDS.filter((id2) => severity2[id2] === "block"), ignored };
+  return { severity: severity2, failsClosed: POLICY_SPEC_SIGNAL_IDS.filter((id) => severity2[id] === "block"), ignored };
 }
 function policyAsksFor(policy) {
   let signals = policy === void 0 || policy.source === "none" ? void 0 : policy.document?.spec?.signals;
-  return POLICY_SPEC_SIGNAL_IDS.filter((id2) => signals?.[id2] !== void 0 && signals[id2] !== "off");
+  return POLICY_SPEC_SIGNAL_IDS.filter((id) => signals?.[id] !== void 0 && signals[id] !== "off");
 }
 function policyReadsContract(policy) {
   return policyAsksFor(policy).length > 0 || p16Settings(policy).severity !== null;
@@ -41106,26 +39949,21 @@ var PROBLEM_WORDS = {
   "not-found": "it does not exist",
   "not-a-file": "it is not a regular file",
   unreadable: "it could not be read"
-}, NOT_CHECKED_WORDS2 = {
+}, NOT_CHECKED_WORDS = {
   "no-tests": "no criterion of the task contract names a test",
   "no-junit": "no JUnit paths were given (`junit-paths`, or `--junit` in the CLI)",
   "no-results": "no JUnit XML file could be used"
-}, RESULTS = ["missing", "failed", "skipped", "quarantined"], SCOPE_NOT_CHECKED_WORDS = {
+}, RESULTS = ["missing", "failed", "skipped"], SCOPE_NOT_CHECKED_WORDS = {
   "no-scope": "it names no allowed and no protected paths",
   "no-diff": "the diff is unavailable"
 }, SOURCE_WORDS = {
-  app: "from pharn.dev",
   description: "from the pull request description",
   file: "from the file the caller named"
 }, UNUSABLE_APPROVAL_WORDS = {
   changed: `A reviewer approved a task contract with \`${CONTRACT_APPROVAL_LABEL}\`, and the pull request description no longer holds that contract, so the approval does not count.`,
   "no-contract": `A reviewer applied \`${CONTRACT_APPROVAL_LABEL}\` when the pull request description held no usable task contract, so the approval does not count.`,
   unreadable: `Whether a reviewer approved the task contract with \`${CONTRACT_APPROVAL_LABEL}\` could not be told from the GitHub API, so no approval counts.`
-}, failsClosed = (ids) => ` The org policy sets ${ids.join(" and ")} to block, so this fails the check.`, limitedTo = (id2) => ` The org policy sets ${id2} to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.`, REQUIRED_WORDS = " The org policy requires a task contract (P16), so this fails the check.", SPEC_SIGNALS_CAP = 200, SCOPE_SIGNALS_SHARE = 100, ANSWER_WORDS = {
-  unknown: "pharn.dev has no contract for it in this repository",
-  "not-asked": "pharn.dev was not asked (the job has no OIDC token, or the policy input is never or file:)",
-  "no-answer": "pharn.dev gave no usable answer"
-};
+}, failsClosed = (ids) => ` The org policy sets ${ids.join(" and ")} to block, so this fails the check.`, limitedTo = (id) => ` The org policy sets ${id} to block, which applies only to a contract a reviewer approved, so this is a warning.`, REQUIRED_WORDS = " The org policy requires a task contract (P16), so this fails the check.", SPEC_SIGNALS_CAP = 200, SCOPE_SIGNALS_SHARE = 100;
 function problemWords(problem) {
   return problem.reason !== "invalid" ? PROBLEM_WORDS[problem.reason] : `it breaks a rule of schema/task-contract.v1.json at ${problem.at === "" ? "its top level" : problem.at}`;
 }
@@ -41155,19 +39993,19 @@ function baseSpec(input) {
     signals: []
   };
 }
-function readMessages(input, settings2, required) {
+function readMessages(input, settings, required) {
   if (input.source !== "none") return [];
   switch (input.reason) {
     case "no-pull-request":
     case "no-block":
       return [];
     case "description-unreadable": {
-      let fails = settings2.failsClosed.length > 0;
+      let fails = settings.failsClosed.length > 0;
       return [
         {
           level: fails ? "error" : "warn",
           code: "TASK_CONTRACT_UNAVAILABLE",
-          text: `The pull request description could not be read through the GitHub API, so no task contract was read.${fails ? failsClosed(settings2.failsClosed) : ""}`
+          text: `The pull request description could not be read through the GitHub API, so no task contract was read.${fails ? failsClosed(settings.failsClosed) : ""}`
         }
       ];
     }
@@ -41182,15 +40020,20 @@ function readMessages(input, settings2, required) {
       ];
     }
     case "reference-only":
-      return [{ level: "warn", code: "TASK_CONTRACT_UNAVAILABLE", text: `${input.app === void 0 ? `The task contract file holds only the id of a task on pharn.dev (${input.taskId}), and the CLI makes no network call` : `The pull request description holds only the id of a task on pharn.dev (${input.taskId}), and ${ANSWER_WORDS[input.app]}`}, so no task contract was read.` }];
+      return [
+        {
+          level: "warn",
+          code: "TASK_CONTRACT_UNAVAILABLE",
+          text: `The ${input.app === void 0 ? "task contract file" : "pull request description"} holds only the id of a task (${input.taskId}), so no task contract was read: put the whole contract there.`
+        }
+      ];
   }
 }
 function binds(input) {
-  return input.source === "app" || input.source === "description" && input.approval?.state === "stands";
+  return input.source === "description" && input.approval?.state === "stands";
 }
-function approvalPart(approval, settings2) {
-  let off = Object.values(settings2.severity).every((severity2) => severity2 === null);
-  if (approval === void 0 || off) return { messages: [] };
+function approvalPart(approval, settings) {
+  if (approval === void 0) return { messages: [] };
   if (approval.state === "stands") return { approval, messages: [] };
   if (approval.state === "not-counted")
     return {
@@ -41203,28 +40046,26 @@ function approvalPart(approval, settings2) {
         }
       ]
     };
-  let fails = settings2.failsClosed.length > 0;
+  let fails = settings.failsClosed.length > 0;
   return {
     approval,
     messages: [
       {
         level: fails ? "error" : "warn",
         code: "TASK_CONTRACT_APPROVAL_UNUSABLE",
-        text: `${UNUSABLE_APPROVAL_WORDS[approval.reason]}${fails ? failsClosed(settings2.failsClosed) : ""}`
+        text: `${UNUSABLE_APPROVAL_WORDS[approval.reason]}${fails ? failsClosed(settings.failsClosed) : ""}`
       }
     ]
   };
 }
 function testsPart(tests2, policySeverity, bound) {
-  if (policySeverity === null)
-    return { outcome: { checked: !1, reason: "policy-off" }, signals: [], messages: [] };
   let limited = policySeverity === "block" && !bound, severity2 = limited ? "warn" : policySeverity, notes = {
     ...tests2.criteriaWithoutTests === 0 ? {} : { criteriaWithoutTests: tests2.criteriaWithoutTests },
     ...limited ? { limitedBySource: !0 } : {}
-  }, notChecked = (fails, text2) => ({
+  }, notChecked = (fails, text) => ({
     level: fails ? "error" : "info",
     code: "TASK_CONTRACT_TESTS_NOT_CHECKED",
-    text: `${text2}${fails ? failsClosed(["SC02"]) : ""}`
+    text: `${text}${fails ? failsClosed(["SC02"]) : ""}`
   });
   if (!tests2.checked)
     return {
@@ -41233,7 +40074,7 @@ function testsPart(tests2, policySeverity, bound) {
       messages: [
         notChecked(
           severity2 === "block" && tests2.reason !== "no-tests",
-          `The tests of the task contract's criteria were not checked: ${NOT_CHECKED_WORDS2[tests2.reason]}.`
+          `The tests of the task contract's criteria were not checked: ${NOT_CHECKED_WORDS[tests2.reason]}.`
         )
       ]
     };
@@ -41268,8 +40109,6 @@ function testsPart(tests2, policySeverity, bound) {
   };
 }
 function scopePart(scope, source, policySeverity, bound) {
-  if (policySeverity === null)
-    return { outcome: { checked: !1, reason: "policy-off" }, signals: [], messages: [] };
   let limited = policySeverity === "block" && !bound, severity2 = limited ? "warn" : policySeverity, note = limited ? { limitedBySource: !0 } : {};
   if (!scope.checked) {
     let fails = severity2 === "block" && scope.reason === "no-diff";
@@ -41310,14 +40149,14 @@ function scopePart(scope, source, policySeverity, bound) {
     ]
   };
 }
-function specReport(input, found2, settings2, contractRequired = !1) {
-  let base = baseSpec(input), { approval, messages: approvalMessages } = approvalPart(input.approval, settings2), approvalField = approval === void 0 ? {} : { approval };
+function specReport(input, found2, settings, contractRequired = !1) {
+  let base = baseSpec(input), { approval, messages: approvalMessages } = approvalPart(input.approval, settings), approvalField = approval === void 0 ? {} : { approval };
   if (input.source === "none" || found2 === void 0)
     return {
       spec: { ...base, ...approvalField },
-      messages: [...readMessages(input, settings2, contractRequired), ...approvalMessages]
+      messages: [...readMessages(input, settings, contractRequired), ...approvalMessages]
     };
-  let bound = binds(input), tests2 = testsPart(found2.tests, settings2.severity.SC02, bound), scope = scopePart(found2.scope, input.source, settings2.severity.SC03, bound), scopeRoom = Math.max(SCOPE_SIGNALS_SHARE, SPEC_SIGNALS_CAP - tests2.signals.length), scopeSignals = scope.signals.slice(0, scopeRoom), signals = [...tests2.signals.slice(0, SPEC_SIGNALS_CAP - scopeSignals.length), ...scopeSignals], omitted = tests2.signals.length + scope.signals.length - signals.length;
+  let bound = binds(input), tests2 = testsPart(found2.tests, settings.severity.SC02, bound), scope = scopePart(found2.scope, input.source, settings.severity.SC03, bound), scopeRoom = Math.max(SCOPE_SIGNALS_SHARE, SPEC_SIGNALS_CAP - tests2.signals.length), scopeSignals = scope.signals.slice(0, scopeRoom), signals = [...tests2.signals.slice(0, SPEC_SIGNALS_CAP - scopeSignals.length), ...scopeSignals], omitted = tests2.signals.length + scope.signals.length - signals.length;
   return {
     spec: {
       ...base,
@@ -41343,27 +40182,58 @@ var NO_CONTRACT_GIVEN = {
   }
 };
 function noContractGivenMessages(asked) {
-  return asked.map((id2) => ({ ...NO_CONTRACT_GIVEN[id2] }));
+  return asked.map((id) => ({ ...NO_CONTRACT_GIVEN[id] }));
+}
+
+// ../core/src/spec/scope.ts
+function checkPathScope(diff, scope) {
+  let isGenerated = P14_GENERATED_FILES.map((glob) => compileGlob(glob)), seen = /* @__PURE__ */ new Set(), findings = [], generated = 0, judge = (path) => {
+    if (!seen.has(path)) {
+      if (seen.add(path), scope.protects?.(path) === !0) {
+        findings.push({ path, rule: "protected" });
+        return;
+      }
+      scope.allows === void 0 || scope.allows(path) || (isGenerated.some((matches) => matches(path)) ? generated++ : findings.push({ path, rule: "outside-allowed" }));
+    }
+  };
+  for (let { path, oldPath } of diff)
+    judge(path), judge(oldPath);
+  return { paths: seen.size, findings, generated };
+}
+function anyOf(globs) {
+  if (globs === void 0) return;
+  let matchers2 = globs.map((glob) => compileGlob(glob));
+  return (path) => matchers2.some((matches) => matches(path));
+}
+function checkContractScope(contract, diff) {
+  let allows = anyOf(contract.allowedPaths), protects = anyOf(contract.protectedPaths);
+  return allows === void 0 && protects === void 0 ? { checked: !1, reason: "no-scope" } : diff === null ? { checked: !1, reason: "no-diff" } : {
+    checked: !0,
+    ...checkPathScope(diff, {
+      ...allows === void 0 ? {} : { allows },
+      ...protects === void 0 ? {} : { protects }
+    })
+  };
 }
 
 // ../core/src/spec/tests.ts
-function checkContractTests(contract, junit, quarantine, isCommitted = () => !1, todosOf = () => []) {
+function checkContractTests(contract, junit, isCommitted = () => !1, todosOf = () => []) {
   let criteriaWithoutTests = contract.criteria.filter((criterion) => criterion.tests.length === 0).length, named = new Set(contract.criteria.flatMap((criterion) => criterion.tests));
   if (named.size === 0) return { criteriaWithoutTests, checked: !1, reason: "no-tests" };
   if (junit === void 0) return { criteriaWithoutTests, checked: !1, reason: "no-junit" };
   if (junit.parsed === 0) return { criteriaWithoutTests, checked: !1, reason: "no-results" };
-  let seen = /* @__PURE__ */ new Set(), failed2 = /* @__PURE__ */ new Set(), skipped = /* @__PURE__ */ new Set(), committedFiles = 0, next = 0;
+  let seen = /* @__PURE__ */ new Set(), failed = /* @__PURE__ */ new Set(), skipped = /* @__PURE__ */ new Set(), committedFiles = 0, next = 0;
   for (let file of junit.files) {
     let end = next + file.cases, committed = isCommitted(file.path);
     for (committed && committedFiles++; next < end; next++) {
-      let { id: id2, status } = junit.cases[next];
-      named.has(id2) && (committed || seen.add(id2), status === "failed" || status === "error" ? failed2.add(id2) : status === "skipped" && skipped.add(id2));
+      let { id, status } = junit.cases[next];
+      named.has(id) && (committed || seen.add(id), status === "failed" || status === "error" ? failed.add(id) : status === "skipped" && skipped.add(id));
     }
   }
-  for (let id2 of todosOf([...seen].filter((id3) => !failed2.has(id3) && !skipped.has(id3)))) skipped.add(id2);
-  let quarantined = new Set((quarantine ?? []).filter((id2) => named.has(id2))), resultOf = (id2) => seen.has(id2) ? quarantined.has(id2) ? "quarantined" : failed2.has(id2) ? "failed" : skipped.has(id2) ? "skipped" : null : "missing", notPassed = { missing: 0, quarantined: 0, failed: 0, skipped: 0 }, passed = 0;
-  for (let id2 of named) {
-    let result = resultOf(id2);
+  for (let id of todosOf([...seen].filter((id2) => !failed.has(id2) && !skipped.has(id2)))) skipped.add(id);
+  let resultOf = (id) => seen.has(id) ? failed.has(id) ? "failed" : skipped.has(id) ? "skipped" : null : "missing", notPassed = { missing: 0, failed: 0, skipped: 0 }, passed = 0;
+  for (let id of named) {
+    let result = resultOf(id);
     result === null ? passed++ : notPassed[result]++;
   }
   let otherXml = new Set(junit.otherXml), unread = [...junit.invalid.map(({ path }) => path).filter((path) => !otherXml.has(path)), ...junit.dropped], committedUnread = unread.filter(isCommitted).length, findings = [];
@@ -41388,24 +40258,24 @@ var TEST_ID_MAX_UNITS = 500, HASH_SUFFIX_UNITS = 9;
 function isCollapsed(code2) {
   return code2 <= 32 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233;
 }
-function collapseWhitespace2(text2) {
+function collapseWhitespace2(text) {
   let out = "", pendingSpace = !1, from = 0;
-  for (let i = 0; i < text2.length; i++)
-    isCollapsed(text2.charCodeAt(i)) && (i > from && (out += (pendingSpace && out !== "" ? " " : "") + text2.slice(from, i), pendingSpace = !1), pendingSpace = !0, from = i + 1);
-  return text2.length > from && (out += (pendingSpace && out !== "" ? " " : "") + text2.slice(from)), out;
+  for (let i = 0; i < text.length; i++)
+    isCollapsed(text.charCodeAt(i)) && (i > from && (out += (pendingSpace && out !== "" ? " " : "") + text.slice(from, i), pendingSpace = !1), pendingSpace = !0, from = i + 1);
+  return text.length > from && (out += (pendingSpace && out !== "" ? " " : "") + text.slice(from)), out;
 }
 function junitTestId(parts) {
   let name = collapseWhitespace2(parts.name), owner = collapseWhitespace2(parts.classname);
   owner === "" && (owner = collapseWhitespace2(parts.file)), owner === "" && (owner = collapseWhitespace2(parts.suite));
-  let id2 = owner === "" ? name : `${owner}::${name}`;
-  return id2.length <= TEST_ID_MAX_UNITS ? id2 : `${cutCodeUnits(id2, TEST_ID_MAX_UNITS - HASH_SUFFIX_UNITS, { marker: !1 })}~${fnv1a32Hex(id2)}`;
+  let id = owner === "" ? name : `${owner}::${name}`;
+  return id.length <= TEST_ID_MAX_UNITS ? id : `${cutCodeUnits(id, TEST_ID_MAX_UNITS - HASH_SUFFIX_UNITS, { marker: !1 })}~${fnv1a32Hex(id)}`;
 }
 
 // ../core/src/spec/todo.ts
 var MAX_TODO_TESTS = 2e4, SEPARATORS = [" ", ...[..."\u203A>\xBB\xB7-\u2013\u2014|/:"].map((mark2) => ` ${mark2} `), "::"], namesFile = (owner, file) => owner === file || owner.endsWith(`/${file}`) || file.endsWith(`/${owner}`);
 function idOf(classname, name) {
-  let id2 = `${classname}::${name}`;
-  return id2.length <= TEST_ID_MAX_UNITS ? id2 : junitTestId({ classname, file: "", suite: "", name });
+  let id = `${classname}::${name}`;
+  return id.length <= TEST_ID_MAX_UNITS ? id : junitTestId({ classname, file: "", suite: "", name });
 }
 function selectTodoSourcePaths(diff) {
   let { head } = selectTestSourcePaths(diff);
@@ -41422,9 +40292,9 @@ function namesOf(path) {
 }
 function todoTests(sources) {
   let todos = [];
-  for (let { path, text: text2 } of "unavailable" in sources.head ? [] : sources.head.files) {
-    if (testLanguage(path) !== "jsts" || !text2.includes("todo")) continue;
-    let index = indexTestFile(path, text2);
+  for (let { path, text } of "unavailable" in sources.head ? [] : sources.head.files) {
+    if (testLanguage(path) !== "jsts" || !text.includes("todo")) continue;
+    let index = indexTestFile(path, text);
     if (!index.parsed) continue;
     let tests2 = index.tests.filter((block) => block.kind === "test" && !block.nameDynamic), otherBranch = /* @__PURE__ */ new Set(), titles = /* @__PURE__ */ new Set();
     for (let { path: all, modifiers, guarded } of tests2) {
@@ -41443,10 +40313,10 @@ function todoTests(sources) {
 }
 function idsByNameInFile(ids) {
   let found2 = /* @__PURE__ */ new Map();
-  for (let id2 of ids)
-    for (let at = id2.indexOf("::"); at !== -1; at = id2.indexOf("::", at + 1)) {
-      if (!/\.[cm]?[jt]sx?$/.test(id2.slice(Math.max(0, at - 5), at))) continue;
-      let name = id2.slice(at + 2), entry = { id: id2, owner: id2.slice(0, at) }, same = found2.get(name);
+  for (let id of ids)
+    for (let at = id.indexOf("::"); at !== -1; at = id.indexOf("::", at + 1)) {
+      if (!/\.[cm]?[jt]sx?$/.test(id.slice(Math.max(0, at - 5), at))) continue;
+      let name = id.slice(at + 2), entry = { id, owner: id.slice(0, at) }, same = found2.get(name);
       same === void 0 ? found2.set(name, [entry]) : same.push(entry);
     }
   return found2;
@@ -41454,15 +40324,15 @@ function idsByNameInFile(ids) {
 function todoTestIds(ids, sources) {
   let found2 = /* @__PURE__ */ new Set();
   if (sources === void 0 || ids.length === 0) return found2;
-  let wanted = new Set(ids), anyCut = ids.some((id2) => id2.length === TEST_ID_MAX_UNITS || id2.length === TEST_ID_MAX_UNITS - 1), inFile = idsByNameInFile(ids);
+  let wanted = new Set(ids), anyCut = ids.some((id) => id.length === TEST_ID_MAX_UNITS || id.length === TEST_ID_MAX_UNITS - 1), inFile = idsByNameInFile(ids);
   for (let { file, suites, title, titles } of todoTests(sources)) {
-    let keep = (id2) => {
-      wanted.has(id2) && found2.add(id2);
+    let keep = (id) => {
+      wanted.has(id) && found2.add(id);
     }, keepPair = (classname, name) => {
       (anyCut || classname.length + name.length + 2 <= TEST_ID_MAX_UNITS) && keep(idOf(classname, name));
     }, spelled = (full) => {
       keep(full), keepPair(full, full);
-      for (let { id: id2, owner } of inFile.get(full) ?? []) namesFile(owner, file) && found2.add(id2);
+      for (let { id, owner } of inFile.get(full) ?? []) namesFile(owner, file) && found2.add(id);
     };
     if (suites.length === 0) {
       spelled(title), titles.has(`-${title}`) || keepPair(`-${title}`, `-${title}`);
@@ -41521,8 +40391,8 @@ function swapCheckMessages(input) {
         text: `The swap report could not be used (${UNUSABLE_WORDS[input.unusable]}), so this report has no swap check.`
       }
     ];
-  let { check: check2 } = input, text2 = swapCheckSummary(check2);
-  return check2.result === "proof" && (text2 += " This is evidence, not a pass: a test can be written to fail on the base without exercising the change, so read the tests that failed."), check2.mode === "base-only" && (text2 += " The head results came from the caller (base-only mode)."), check2.lockfileChanged && (text2 += " A lockfile changed, so the base code ran with the head's dependencies."), [{ level: "info", code: "SWAP_CHECK_RESULT", text: text2 }];
+  let { check: check2 } = input, text = swapCheckSummary(check2);
+  return check2.result === "proof" && (text += " This is evidence, not a pass: a test can be written to fail on the base without exercising the change, so read the tests that failed."), check2.mode === "base-only" && (text += " The head results came from the caller (base-only mode)."), check2.lockfileChanged && (text += " A lockfile changed, so the base code ran with the head's dependencies."), [{ level: "info", code: "SWAP_CHECK_RESULT", text }];
 }
 
 // ../core/src/testIndex/pythonSides.ts
@@ -41665,7 +40535,6 @@ function check(input) {
     input.repoFiles,
     isExcluded,
     !noInterpreter,
-    !1,
     tsPathAliases()
   ) ?? void 0 : void 0, cutOff = signalDiff === null || testIntegrity2.mode === "off", textTruncatedFiles = cutOff ? [] : textCutSignalFiles(signalDiff, input.configPath, input.repoRoot, tailAliasHit), textLineCutFiles = cutOff ? [] : lineCutSignalFiles(signalDiff, input.configPath, input.repoRoot, tailAliasHit), coverageInput = input.coverage, files = "files" in coverageInput ? coverageInput.files : "missingFile" in coverageInput ? [coverageInput] : [], trackedCoverage = null, trackedCoverageChanged = !1;
   for (let file of files) {
@@ -41676,12 +40545,11 @@ function check(input) {
       break;
     }
   }
-  let bytes = input.repoFileBytes, emptyAgentSetupFiles = bytes === void 0 ? [] : agentSetup.files.filter((file) => bytes.get(file.path) === 0 && !isSkillHelperFile(file)).map((file) => file.path), omittedBeforePolicy = [...comparison?.omitted ?? []], overridden = input.signalOverrides === void 0 || testIntegrity2.mode === "off" ? void 0 : applySignalOverrides(testIntegritySignals, omittedBeforePolicy, input.signalOverrides, testIntegrity2.mode), finalSignals = overridden?.signals ?? testIntegritySignals, omittedSignals = overridden?.omitted ?? omittedBeforePolicy, agentFacts = input.agentPrFacts, agentPolicy = agentFacts === void 0 ? void 0 : agentPolicyOf(input.policy, { base: input.policyFileBase, diff: parsedDiff }), detection = agentFacts === void 0 || agentPolicy === void 0 ? void 0 : detectUnderPolicy(agentFacts, agentPolicy), fixes = namedIncidents(input.fixes), configRepo = configRepoPath(input.configPath, input.repoRoot), policyBaseUnknown = policyFileBaseUnknown(input.policy, parsedDiff, input.policyFileBase), fixTask = isUnattendedFix(input.policy, detection, fixes) ? input.fixTask ?? { state: "none", taskId: null, reason: "not-read" } : void 0, incidentUnknown = isIncidentUnknown(input.policy, detection, fixes, input.incidentsUnread === !0), unattended = fixTask !== void 0, fixExercise;
-  if (p15Applies(input.policy, fixes, policyBaseUnknown, unattended)) {
-    let sources = input.testSources, excluded = !unattended && parsedDiff !== null && input.policy !== void 0 && exclusionsApply(input.policy, parsedDiff, configRepo) ? isExcluded : () => !1;
+  let bytes = input.repoFileBytes, emptyAgentSetupFiles = bytes === void 0 ? [] : agentSetup.files.filter((file) => bytes.get(file.path) === 0 && !isSkillHelperFile(file)).map((file) => file.path), omittedSignals = [...comparison?.omitted ?? []], overridden = input.signalOverrides === void 0 || testIntegrity2.mode === "off" ? void 0 : applySignalOverrides(testIntegritySignals, input.signalOverrides, testIntegrity2.mode), finalSignals = overridden?.signals ?? testIntegritySignals, agentFacts = input.agentPrFacts, agentPolicy = agentFacts === void 0 ? void 0 : agentPolicyOf(input.policy, { base: input.policyFileBase, diff: parsedDiff }), detection = agentFacts === void 0 || agentPolicy === void 0 ? void 0 : detectUnderPolicy(agentFacts, agentPolicy), fixes = namedIncidents(input.fixes), configRepo = configRepoPath(input.configPath, input.repoRoot), policyBaseUnknown = policyFileBaseUnknown(input.policy, parsedDiff, input.policyFileBase), fixExercise;
+  if (p15Applies(input.policy, fixes, policyBaseUnknown)) {
+    let sources = input.testSources, excluded = parsedDiff !== null && exclusionsApply(parsedDiff, configRepo) ? isExcluded : () => !1;
     if (parsedDiff === null) fixExercise = { unavailable: "diff" };
-    else if (exerciseCandidates(parsedDiff, excluded, !0, unattended).length === 0)
-      fixExercise = { checked: 0, notExercised: [] };
+    else if (exerciseCandidates(parsedDiff, excluded).length === 0) fixExercise = { checked: 0, notExercised: [] };
     else if (sources === void 0 || "unavailable" in sources.head) fixExercise = { unavailable: "sources" };
     else {
       let fixTouched = exerciseTouched ?? indexTouchedTestFiles(parsedDiff, sources, input.pythonTestIndex);
@@ -41693,7 +40561,6 @@ function check(input) {
           input.repoFiles,
           excluded,
           !0,
-          unattended,
           tsPathAliases()
         );
         fixExercise = { checked: result?.checked ?? 0, notExercised: result?.notExercised ?? [] };
@@ -41709,7 +40576,6 @@ function check(input) {
     repoFiles: input.repoFiles,
     diff: parsedDiff,
     configPath: configRepo,
-    ignored: input.policyIgnored ?? [],
     coverageExclude: excludePatterns,
     ...fixes.length === 0 ? {} : { fixes },
     ...fixExercise === void 0 ? {} : { fixExercise },
@@ -41719,14 +40585,7 @@ function check(input) {
     ...input.policySettingsSources === void 0 ? {} : { settingsSources: input.policySettingsSources },
     ...input.agentInstructionSources === void 0 ? {} : { agentInstructions: input.agentInstructionSources },
     ...input.selfModificationSources === void 0 ? {} : { selfModification: input.selfModificationSources },
-    ...input.taskContract === void 0 ? {} : { taskContract: input.taskContract },
-    ...incidentUnknown ? { incidentUnknown: !0 } : {},
-    ...fixTask === void 0 ? {} : {
-      unattendedFix: {
-        task: fixTask,
-        addsTest: (parsedDiff ?? []).some((file) => isTestFile(file.path) && addsCodeLine(file))
-      }
-    }
+    ...input.taskContract === void 0 ? {} : { taskContract: input.taskContract }
   }), injectionSettings = injectionSettingsOf(input.policy, input.policyFileBase), specSettings = specSettingsOf(input.policy, input.policyFileBase), injection2 = parsedDiff === null ? null : detectInjection(parsedDiff, injectionSettings, {
     repoFiles: input.repoFiles,
     ...input.repoLinks === void 0 ? {} : { repoLinks: input.repoLinks },
@@ -41740,16 +40599,13 @@ function check(input) {
     ...injectionSettings.ignored,
     ...specSettings.ignored,
     ...(overridden?.lowered ?? []).map(
-      (id2) => ({ setting: `test_integrity.signals.${id2}`, reason: "looser" })
+      (id) => ({ setting: `test_integrity.signals.${id}`, reason: "looser" })
     ),
     ...(policyEvaluation?.lowered ?? []).map(
-      (id2) => ({ setting: `policy.rules.${id2}`, reason: "looser" })
+      (id) => ({ setting: `policy.rules.${id}`, reason: "looser" })
     ),
     ...policyEvaluation?.ignored ?? []
   ], incompleteMessage = agentFacts?.pr !== null && agentFacts?.pr !== void 0 && detection?.incomplete !== null && detection?.incomplete !== void 0 && agentPolicy !== void 0 && agentPolicy.severity !== null && agentPolicy.protectedPaths.length > 0 ? [agentPrIncompleteMessage(detection.incomplete)] : [], policyMessages = [
-    ...input.policy?.unavailable === void 0 ? [] : [policyUnavailableMessage(input.policy.unavailable)],
-    // Only an app policy can carry keys this build skipped: a file: policy with an unknown key never validates.
-    ...input.policy?.source === "app" && input.policy.unknownKeys !== void 0 && input.policy.unknownKeys.total > 0 ? [policyKeysUnknownMessage(input.policy.unknownKeys)] : [],
     ...policyEvaluation === null ? [] : policyRuleMessages(policyEvaluation),
     ...incompleteMessage,
     ...policyIgnored.length === 0 ? [] : [policyOverrideIgnoredMessage(policyIgnored)]
@@ -41764,35 +40620,30 @@ function check(input) {
       ...beforePolicy?.expect ?? [],
       ...agentSetupLevels.expectedMissing === void 0 ? [] : input.policy?.document?.setup?.expect ?? []
     ])
-  ], policySource = input.policy?.source, reportPolicy = input.policy === void 0 || policyEvaluation === null ? void 0 : policySource === "app" || policySource === "file" || input.policy.unavailable !== void 0 ? {
-    source: policySource === "app" ? "app" : policySource === "file" ? "input" : "none",
-    version: policySource === "app" ? input.policy.version : null,
-    ...policySource === "app" && input.policy.fetchedAt !== void 0 ? { fetchedAt: input.policy.fetchedAt } : {},
-    violations: policyEvaluation.violations.map(({ id: id2, severity: severity2, path, line, detail }) => ({
-      id: id2,
+  ], reportPolicy = input.policy?.source !== "file" || policyEvaluation === null ? void 0 : {
+    source: "input",
+    version: null,
+    violations: policyEvaluation.violations.map(({ id, severity: severity2, path, line, detail }) => ({
+      id,
       severity: severity2,
       path,
       line,
       detail
     }))
-  } : void 0, agentConfigMessages = input.agentConfigSources === void 0 ? [] : agentConfigSecretMessages(input.agentConfigSources, agentConfigSecretPaths(agentSetup)), stale = parsedDiff === null || input.staleInstructionSources === void 0 ? null : detectStaleInstructions({
+  }, agentConfigMessages = input.agentConfigSources === void 0 ? [] : agentConfigSecretMessages(input.agentConfigSources, agentConfigSecretPaths(agentSetup)), stale = parsedDiff === null || input.staleInstructionSources === void 0 ? null : detectStaleInstructions({
     sources: input.staleInstructionSources,
     diff: parsedDiff,
     repoFiles: input.repoFiles,
     agentSetup
-  }), staleMessages = stale === null ? [] : staleInstructionMessages(stale.findings, stale.omitted), quarantine = input.policy?.document?.flaky?.quarantine !== !1 ? input.quarantine : void 0, contractFound = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : {
+  }), staleMessages = stale === null ? [] : staleInstructionMessages(stale.findings, stale.omitted), contractFound = input.taskContract === void 0 || input.taskContract.source === "none" ? void 0 : {
     tests: checkContractTests(
       input.taskContract.contract,
       input.junit,
-      quarantine,
       trackedFileTest(input.repoFiles, input.repoRoot, input.junitBaseDir),
-      (ids) => specSettings.severity.SC02 === null ? [] : todoTestIds(ids, input.testSources ?? input.specTestSources)
+      (ids) => todoTestIds(ids, input.testSources ?? input.specTestSources)
     ),
     scope: checkContractScope(input.taskContract.contract, parsedDiff)
-  }, contractRequired = fixTask === void 0 && !incidentUnknown && policyEvaluation?.violations.some((violation) => violation.id === "P16" && violation.severity === "block") === !0, spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractFound, specSettings, contractRequired), held = fixTask === void 0 ? void 0 : fixTaskReport(fixTask, fixTask.state === "in-use" ? checkFixTaskScope(fixTask.task, parsedDiff) : void 0), reportSpec = held === void 0 ? spec2?.spec : { ...spec2?.spec ?? { source: "none", taskId: null, signals: [] }, fixTask: held.fixTask }, specMessages = [
-    ...spec2?.messages ?? noContractGivenMessages(policyAsksFor(input.policy)),
-    ...held?.messages ?? []
-  ], junit = input.junit === void 0 ? null : junitReport(input.junit, quarantine, spec2?.spec.testResults?.checked === !0), dependencySettings = resolveDependencySettings(input.dependencySettings), dependencyResult = parsedDiff === null || input.dependencySources === void 0 || dependencySettings.mode === "never" ? void 0 : checkDependencies({
+  }, contractRequired = policyEvaluation?.violations.some((violation) => violation.id === "P16" && violation.severity === "block") === !0, spec2 = input.taskContract === void 0 ? void 0 : specReport(input.taskContract, contractFound, specSettings, contractRequired), specMessages = spec2?.messages ?? noContractGivenMessages(policyAsksFor(input.policy)), junit = input.junit === void 0 ? null : junitReport(input.junit), dependencySettings = resolveDependencySettings(input.dependencySettings), dependencyResult = parsedDiff === null || input.dependencySources === void 0 || dependencySettings.mode === "never" ? void 0 : checkDependencies({
     diff: parsedDiff,
     sources: input.dependencySources,
     repoFiles: input.repoFiles,
@@ -41807,7 +40658,7 @@ function check(input) {
     mode: testIntegrity2.mode,
     testSources: input.testSources,
     signals: testIntegritySignals,
-    omitted: omittedBeforePolicy,
+    omitted: omittedSignals,
     signalsReadWholeDiff: signalDiff === parsedDiff,
     cutFiles: [...textTruncatedFiles, ...textLineCutFiles]
   }), base = {
@@ -41855,7 +40706,7 @@ function check(input) {
     flakyMessages: junit?.messages,
     swapCheck: input.swapCheck !== void 0 && "check" in input.swapCheck ? input.swapCheck.check : void 0,
     swapMessages: input.swapCheck === void 0 ? void 0 : swapCheckMessages(input.swapCheck),
-    spec: reportSpec,
+    spec: spec2?.spec,
     specMessages
   };
   if ("unavailable" in input.diff)
@@ -41889,8 +40740,8 @@ function check(input) {
         diffCoverage: null,
         missing: { reason: "coverage-format-unsupported", coverageFile }
       });
-    let count3 = file.skipped;
-    count3 !== void 0 && Number.isSafeInteger(count3) && count3 > 0 && (skippedLines += count3);
+    let count2 = file.skipped;
+    count2 !== void 0 && Number.isSafeInteger(count2) && count2 > 0 && (skippedLines += count2);
     let parsed = resolveBackslashPaths(file.parsed, tracked, format === "lcov" ? (a, b) => a + b : Math.max);
     if (parsed.size === 0)
       return buildReport({
@@ -41942,29 +40793,29 @@ function isSpace5(char) {
 function isQuote2(char) {
   return char === '"' || char === "'";
 }
-function decodeEntities(text2) {
-  let amp = text2.indexOf("&");
-  if (amp === -1) return text2;
+function decodeEntities(text) {
+  let amp = text.indexOf("&");
+  if (amp === -1) return text;
   let out = "", from = 0;
   for (; amp !== -1; ) {
-    let decoded = decodeReference(text2, amp);
+    let decoded = decodeReference(text, amp);
     if (decoded === void 0) {
-      amp = text2.indexOf("&", amp + 1);
+      amp = text.indexOf("&", amp + 1);
       continue;
     }
-    out += text2.slice(from, amp) + decoded.value, from = decoded.end, amp = text2.indexOf("&", from);
+    out += text.slice(from, amp) + decoded.value, from = decoded.end, amp = text.indexOf("&", from);
   }
-  return out + text2.slice(from);
+  return out + text.slice(from);
 }
-function decodeReference(text2, amp) {
-  let limit = Math.min(text2.length, amp + 1 + ENTITY_WINDOW), semi = -1;
+function decodeReference(text, amp) {
+  let limit = Math.min(text.length, amp + 1 + ENTITY_WINDOW), semi = -1;
   for (let i = amp + 1; i < limit; i++)
-    if (text2.charAt(i) === ";") {
+    if (text.charAt(i) === ";") {
       semi = i;
       break;
     }
   if (semi === -1) return;
-  let body = text2.slice(amp + 1, semi), named = Object.hasOwn(NAMED_ENTITIES, body) ? NAMED_ENTITIES[body] : void 0;
+  let body = text.slice(amp + 1, semi), named = Object.hasOwn(NAMED_ENTITIES, body) ? NAMED_ENTITIES[body] : void 0;
   if (named !== void 0) return { value: named, end: semi + 1 };
   if (body.charAt(0) !== "#") return;
   let hex = body.charAt(1) === "x", digits = body.slice(hex ? 2 : 1);
@@ -42018,10 +40869,10 @@ function parseAttributes(body, from, end) {
   }
   return attrs ?? NO_ATTRS;
 }
-function findDeclarationEnd(text2, from) {
+function findDeclarationEnd(text, from) {
   let quote = "";
-  for (let i = from; i < text2.length; i++) {
-    let char = text2.charAt(i);
+  for (let i = from; i < text.length; i++) {
+    let char = text.charAt(i);
     if (quote !== "")
       char === quote && (quote = "");
     else if (isQuote2(char))
@@ -42031,10 +40882,10 @@ function findDeclarationEnd(text2, from) {
   }
   return -1;
 }
-function findTagEnd(text2, start) {
+function findTagEnd(text, start) {
   let quote = "";
-  for (let i = start + 1; i < text2.length; i++) {
-    let char = text2.charAt(i);
+  for (let i = start + 1; i < text.length; i++) {
+    let char = text.charAt(i);
     if (char === "<") return -i - 2;
     if (quote !== "")
       char === quote && (quote = "");
@@ -42045,39 +40896,39 @@ function findTagEnd(text2, start) {
   }
   return -1;
 }
-function scanXml(text2, onEvent, options = {}) {
-  let length = text2.length, pos = text2.charCodeAt(0) === 65279 ? 1 : 0;
+function scanXml(text, onEvent, options = {}) {
+  let length = text.length, pos = text.charCodeAt(0) === 65279 ? 1 : 0;
   for (; pos < length; ) {
-    let lt = text2.indexOf("<", pos), textEnd = lt === -1 ? length : lt;
-    if (textEnd > pos && onEvent({ type: "text", text: decodeEntities(text2.slice(pos, textEnd)) }), lt === -1) return;
-    let next = text2.charAt(lt + 1);
+    let lt = text.indexOf("<", pos), textEnd = lt === -1 ? length : lt;
+    if (textEnd > pos && onEvent({ type: "text", text: decodeEntities(text.slice(pos, textEnd)) }), lt === -1) return;
+    let next = text.charAt(lt + 1);
     if (next === "<")
       pos = lt + 1;
-    else if (next === "!" && text2.startsWith("<!--", lt)) {
-      let close = text2.indexOf("-->", lt + 4);
+    else if (next === "!" && text.startsWith("<!--", lt)) {
+      let close = text.indexOf("-->", lt + 4);
       if (close === -1) return;
       pos = close + 3;
-    } else if (next === "!" && text2.startsWith("<![CDATA[", lt)) {
-      let close = text2.indexOf("]]>", lt + 9);
+    } else if (next === "!" && text.startsWith("<![CDATA[", lt)) {
+      let close = text.indexOf("]]>", lt + 9);
       if (close === -1) return;
-      options.cdataText === !0 && close > lt + 9 && onEvent({ type: "text", text: text2.slice(lt + 9, close) }), pos = close + 3;
+      options.cdataText === !0 && close > lt + 9 && onEvent({ type: "text", text: text.slice(lt + 9, close) }), pos = close + 3;
     } else if (next === "?") {
-      let close = text2.indexOf("?>", lt + 2);
+      let close = text.indexOf("?>", lt + 2);
       if (close === -1) return;
       pos = close + 2;
     } else if (next === "!") {
       options.onDeclaration?.();
-      let close = findDeclarationEnd(text2, lt + 2);
+      let close = findDeclarationEnd(text, lt + 2);
       if (close === -1) return;
       pos = close + 1;
     } else {
-      let close = findTagEnd(text2, lt);
+      let close = findTagEnd(text, lt);
       if (close === -1) return;
       if (close < -1) {
         pos = -close - 2;
         continue;
       }
-      let event = parseTag(text2.slice(lt + 1, close));
+      let event = parseTag(text.slice(lt + 1, close));
       event !== void 0 && onEvent(event), pos = close + 1;
     }
   }
@@ -42089,10 +40940,10 @@ function isSpace6(char) {
   return char === " " || char === "	" || char === `
 ` || char === "\r";
 }
-function detectCoverageFormat(text2) {
-  let start = text2.charCodeAt(0) === 65279 ? 1 : 0, end = start + DETECTION_WINDOW, window = text2.slice(start, end), first = 0;
+function detectCoverageFormat(text) {
+  let start = text.charCodeAt(0) === 65279 ? 1 : 0, end = start + DETECTION_WINDOW, window = text.slice(start, end), first = 0;
   for (; first < window.length && isSpace6(window.charAt(first)); ) first++;
-  return first === window.length ? end >= text2.length ? "empty" : "unknown" : window.startsWith("TN:", first) || window.startsWith("SF:", first) ? "lcov" : window.charAt(first) !== "<" ? "unknown" : detectXml(window.slice(first));
+  return first === window.length ? end >= text.length ? "empty" : "unknown" : window.startsWith("TN:", first) || window.startsWith("SF:", first) ? "lcov" : window.charAt(first) !== "<" ? "unknown" : detectXml(window.slice(first));
 }
 function detectXml(window) {
   let decided, seenRoot = !1;
@@ -42106,17 +40957,17 @@ function detectXml(window) {
     }
   }), decided !== void 0 ? decided : seenRoot ? "cobertura" : "unknown";
 }
-function chooseCoverageFormat(text2, selection) {
-  return selection === "auto" ? { format: detectCoverageFormat(text2), how: "auto-detected" } : { format: selection, how: "configured" };
+function chooseCoverageFormat(text, selection) {
+  return selection === "auto" ? { format: detectCoverageFormat(text), how: "auto-detected" } : { format: selection, how: "configured" };
 }
 function coverageChoiceLine(choice, file) {
   return `${file === void 0 ? "coverage: " : `coverage: ${file}: `}${choice.format} (${choice.how})`;
 }
 
 // ../core/src/coverage/cobertura.ts
-function parseCoberturaCounted(text2, options = {}) {
+function parseCoberturaCounted(text, options = {}) {
   let sources = [], skipped = 0, perFile = /* @__PURE__ */ new Map(), inSources = !1, sourceText2, currentFile, methodDepth = 0;
-  scanXml(text2, (event) => {
+  scanXml(text, (event) => {
     if (event.type === "text") {
       sourceText2 !== void 0 && (sourceText2 += event.text);
       return;
@@ -42175,11 +41026,11 @@ function addLine(perFile, filename, number, hits) {
   if (number === void 0) return !1;
   let lineNo = Number(number);
   if (!Number.isInteger(lineNo) || lineNo < 1) return !1;
-  let count3 = 0;
-  if (hits !== void 0 && (hits.trim() === "" || (count3 = Number(hits), !Number.isFinite(count3) || count3 < 0)))
+  let count2 = 0;
+  if (hits !== void 0 && (hits.trim() === "" || (count2 = Number(hits), !Number.isFinite(count2) || count2 < 0)))
     return !1;
   let lines = perFile.get(filename);
-  return lines || (lines = /* @__PURE__ */ new Map(), perFile.set(filename, lines)), lines.set(lineNo, Math.max(lines.get(lineNo) ?? 0, count3)), !0;
+  return lines || (lines = /* @__PURE__ */ new Map(), perFile.set(filename, lines)), lines.set(lineNo, Math.max(lines.get(lineNo) ?? 0, count2)), !0;
 }
 var MAX_CLIMBING_JOIN_SOURCES = 16;
 function makeResolver(sources, repoRoot, coverageRoot) {
@@ -42275,21 +41126,21 @@ function numberField(field) {
 }
 
 // ../core/src/coverage/index.ts
-function parseCoverageCounted(text2, format, options = {}) {
+function parseCoverageCounted(text, format, options = {}) {
   switch (format) {
     case "lcov": {
       let reader = createLcovReader(options);
-      for (let line of text2.split(/\r?\n/)) reader.push(line);
+      for (let line of text.split(/\r?\n/)) reader.push(line);
       return { map: reader.finish(), skipped: reader.skipped() };
     }
     case "cobertura":
-      return parseCoberturaCounted(text2, options);
+      return parseCoberturaCounted(text, options);
   }
 }
 
 // ../core/src/lines.ts
 function createLineSplitter() {
-  let pending = "", complete = (text2) => text2.endsWith("\r") ? text2.slice(0, -1) : text2;
+  let pending = "", complete = (text) => text.endsWith("\r") ? text.slice(0, -1) : text;
   return {
     push(chunk) {
       let lines = [], from = 0, newline = chunk.indexOf(`
@@ -42335,9 +41186,9 @@ async function readCoverageChunks(chunks, selection, options = {}) {
       let parsed = reader.finish();
       return { choice, parsed, skipped: reader.skipped() };
     }
-    let text2 = prefix;
-    for (let chunk = await pull(); chunk !== null; chunk = await pull()) text2 += chunk;
-    let { map, skipped } = parseCoverageCounted(text2, choice.format, options);
+    let text = prefix;
+    for (let chunk = await pull(); chunk !== null; chunk = await pull()) text += chunk;
+    let { map, skipped } = parseCoverageCounted(text, choice.format, options);
     return { choice, parsed: map, skipped };
   } finally {
     finished || await iterator2.return?.();
@@ -42459,9 +41310,9 @@ function parseJson(body) {
   }
 }
 var isRecord2 = (value) => typeof value == "object" && value !== null && !Array.isArray(value), ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?)?(Z|[+-]\d{2}:?\d{2})?$/;
-function parseIsoTime(text2) {
-  if (text2.length > 40) return null;
-  let match = ISO_TIME.exec(text2.trim());
+function parseIsoTime(text) {
+  if (text.length > 40) return null;
+  let match = ISO_TIME.exec(text.trim());
   if (match === null) return null;
   let [year, month, day, hour, minute, second] = [1, 2, 3, 4, 5, 6].map((i) => Number(match[i] ?? 0));
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 60) return null;
@@ -42514,9 +41365,83 @@ function weeklyDownloads(answer) {
   if (answer.status !== 200 || answer.tooLarge === !0) return "unavailable";
   let doc = parseJson(answer.body ?? "");
   if (!isRecord2(doc)) return "unavailable";
-  let count3 = doc.downloads;
-  return typeof count3 == "number" && Number.isSafeInteger(count3) && count3 >= 0 ? count3 : "unavailable";
+  let count2 = doc.downloads;
+  return typeof count2 == "number" && Number.isSafeInteger(count2) && count2 >= 0 ? count2 : "unavailable";
 }
+
+// ../core/src/policy/errors.ts
+var MESSAGES = {
+  object: "must be an object",
+  required: "is required",
+  unknownKey: "is not a known key",
+  list: "must be a list",
+  tooManyItems: "must have at most 1000 items",
+  string: "must be a string",
+  empty: "must not be empty",
+  version: "must be 1",
+  number: "must be a number",
+  integer: "must be an integer",
+  boolean: "must be true or false",
+  stringOrNull: "must be a string or null",
+  plain: "must not contain a control character or start or end with white space",
+  glob: "is not a supported glob pattern",
+  root: "is not a repo-relative directory",
+  perm: "is not a permission rule such as Tool or Tool(pattern)",
+  login: "is not a GitHub login",
+  event: "must contain only the letters A-Z and a-z",
+  host: "is not a host name: use only the letters A-Z and a-z, digits, . and -, with no scheme, path, port, user name or wildcard",
+  textNotString: "policy text must be a string",
+  textNotJson: "policy text is not valid JSON"
+};
+function maxItemsMessage(max) {
+  return `must have at most ${String(max)} items`;
+}
+function maxCharsMessage(max) {
+  return `must be at most ${String(max)} characters`;
+}
+function rangeMessage(min, max) {
+  return `must be between ${String(min)} and ${String(max)}`;
+}
+function enumMessage(members) {
+  return `must be one of: ${members.join(", ")}`;
+}
+function textTooLongMessage(max) {
+  return `policy text must be at most ${String(max)} characters`;
+}
+var MAX_SEGMENT_CODE_POINTS = 64;
+function pointerSegment(key) {
+  let kept = "", count2 = 0, cut2 = !1;
+  for (let ch of key) {
+    if (count2 === MAX_SEGMENT_CODE_POINTS) {
+      cut2 = !0;
+      break;
+    }
+    let code2 = ch.charCodeAt(0);
+    kept += ch.length === 1 && (code2 <= 31 || code2 === 127) ? "?" : ch, count2++;
+  }
+  return cut2 && (kept += "\u2026"), kept.replace(/~/g, "~0").replace(/\//g, "~1");
+}
+var ErrorCollector = class {
+  stored = [];
+  count = 0;
+  /** The number of errors added so far. */
+  get total() {
+    return this.count;
+  }
+  add(path, message) {
+    this.count++, this.stored.length < POLICY_MAX_ERRORS && this.stored.push({ path, message });
+  }
+  /** An unknown key under `parent`; the key's segment is built only when the error is kept. */
+  addUnknownKey(parent, key) {
+    this.count++, this.stored.length < POLICY_MAX_ERRORS && this.stored.push({ path: `${parent}/${pointerSegment(key)}`, message: MESSAGES.unknownKey });
+  }
+  /** All errors when there are at most `POLICY_MAX_ERRORS`; else the first 49 and a line counting the rest. */
+  finish() {
+    if (this.count <= POLICY_MAX_ERRORS) return this.stored.slice();
+    let listed2 = this.stored.slice(0, POLICY_MAX_ERRORS - 1);
+    return listed2.push({ path: "", message: `${String(this.count - (POLICY_MAX_ERRORS - 1))} more errors not listed` }), listed2;
+  }
+};
 
 // ../core/src/policy/grammar.ts
 var POLICY_PATTERNS = {
@@ -42552,22 +41477,22 @@ var POLICY_PATTERNS = {
 function codePointLength(s, max) {
   if (s.length <= max) return s.length;
   if (s.length > 2 * max) return max + 1;
-  let count3 = 0;
+  let count2 = 0;
   for (let i = 0; i < s.length; i++) {
-    if (count3++, count3 > max) return count3;
+    if (count2++, count2 > max) return count2;
     let unit = s.charCodeAt(i);
     if (unit >= 55296 && unit <= 56319 && i + 1 < s.length) {
       let next = s.charCodeAt(i + 1);
       next >= 56320 && next <= 57343 && i++;
     }
   }
-  return count3;
+  return count2;
 }
 
 // ../core/src/dependencies/hosts.ts
 var HOST3 = new RegExp(POLICY_PATTERNS.HOST, "u");
-function isRegistryHostName(text2) {
-  return text2.length >= 1 && text2.length <= POLICY_MAX_HOST && HOST3.test(text2);
+function isRegistryHostName(text) {
+  return text.length >= 1 && text.length <= POLICY_MAX_HOST && HOST3.test(text);
 }
 function parseAllowedHosts(entries, label) {
   let hosts = [];
@@ -42595,8 +41520,8 @@ var InputError = class extends ConfigError {
   }
   input;
 };
-function resolveInputs(config, raw, text2, options = {}) {
-  let errors = [], attempt2 = (input, fn) => {
+function resolveInputs(config, raw, text, options = {}) {
+  let errors = [], attempt = (input, fn) => {
     try {
       return fn();
     } catch (err) {
@@ -42605,32 +41530,32 @@ function resolveInputs(config, raw, text2, options = {}) {
       return;
     }
   }, coverageFormat = raw.coverageFormat ?? config.coverage?.format ?? "auto";
-  isCoverageFormatSelection(coverageFormat) || errors.push(new InputError("coverageFormat", text2.coverageFormat(coverageFormat)));
-  let inputThreshold = raw.threshold !== void 0 ? attempt2("threshold", () => parseThreshold(raw.threshold, text2.threshold)) : void 0, configThreshold = config.coverage?.threshold, threshold = inputThreshold === void 0 ? configThreshold ?? null : configThreshold === void 0 ? inputThreshold : Math.max(inputThreshold, configThreshold), givenCoverageFile = typeof raw.coverageFile == "object" && raw.coverageFile.length === 0 ? void 0 : raw.coverageFile;
-  givenCoverageFile !== void 0 && attempt2(
+  isCoverageFormatSelection(coverageFormat) || errors.push(new InputError("coverageFormat", text.coverageFormat(coverageFormat)));
+  let inputThreshold = raw.threshold !== void 0 ? attempt("threshold", () => parseThreshold(raw.threshold, text.threshold)) : void 0, configThreshold = config.coverage?.threshold, threshold = inputThreshold === void 0 ? configThreshold ?? null : configThreshold === void 0 ? inputThreshold : Math.max(inputThreshold, configThreshold), givenCoverageFile = typeof raw.coverageFile == "object" && raw.coverageFile.length === 0 ? void 0 : raw.coverageFile;
+  givenCoverageFile !== void 0 && attempt(
     "coverageFile",
-    () => parseCoverageEntries(coverageEntryList(givenCoverageFile), text2.coverageFile ?? "coverage file")
+    () => parseCoverageEntries(coverageEntryList(givenCoverageFile), text.coverageFile ?? "coverage file")
   );
   let coverageFile = givenCoverageFile !== void 0 ? { path: givenCoverageFile, fromConfig: !1 } : config.coverage?.file !== void 0 ? { path: config.coverage.file, fromConfig: !0 } : options.discoverCoverage === !0 ? { discover: !0 } : void 0;
-  coverageFile === void 0 && errors.push(new InputError("coverageFile", text2.noCoverageFile));
-  let exclude = attempt2("exclude", () => (raw.exclude ?? []).map((p) => parseExcludePattern(p, text2.exclude))), coverageRoot = raw.coverageRoot !== void 0 ? attempt2("coverageRoot", () => parseCoverageRoot(raw.coverageRoot, text2.coverageRoot)) : config.coverage?.root, expectAgentSetup = attempt2(
+  coverageFile === void 0 && errors.push(new InputError("coverageFile", text.noCoverageFile));
+  let exclude = attempt("exclude", () => (raw.exclude ?? []).map((p) => parseExcludePattern(p, text.exclude))), coverageRoot = raw.coverageRoot !== void 0 ? attempt("coverageRoot", () => parseCoverageRoot(raw.coverageRoot, text.coverageRoot)) : config.coverage?.root, expectAgentSetup = attempt(
     "expectAgentSetup",
-    () => parseAgentToolNames(raw.expectAgentSetup ?? [], text2.expectAgentSetup ?? "agent tool")
-  ), givenMode = raw.testIntegrity?.trim(), testIntegrityInput = attempt2("testIntegrity", () => {
+    () => parseAgentToolNames(raw.expectAgentSetup ?? [], text.expectAgentSetup ?? "agent tool")
+  ), givenMode = raw.testIntegrity?.trim(), testIntegrityInput = attempt("testIntegrity", () => {
     if (!(givenMode === void 0 || givenMode === "")) {
       if (!isTestIntegrityMode(givenMode))
-        throw new ConfigError(testIntegrityModeError(text2.testIntegrity ?? "test-integrity", givenMode));
+        throw new ConfigError(testIntegrityModeError(text.testIntegrity ?? "test-integrity", givenMode));
       return givenMode;
     }
-  }), givenDependencies = raw.dependencies?.trim(), dependencyInput = attempt2("dependencies", () => {
+  }), givenDependencies = raw.dependencies?.trim(), dependencyInput = attempt("dependencies", () => {
     if (!(givenDependencies === void 0 || givenDependencies === "")) {
       if (!isDependencyMode(givenDependencies))
-        throw new ConfigError(dependencyModeError(text2.dependencies ?? "dependencies", givenDependencies));
+        throw new ConfigError(dependencyModeError(text.dependencies ?? "dependencies", givenDependencies));
       return givenDependencies;
     }
-  }), allowedHosts = attempt2(
+  }), allowedHosts = attempt(
     "dependencyAllowedHosts",
-    () => parseAllowedHosts(raw.dependencyAllowedHosts ?? [], text2.dependencyAllowedHosts ?? "dependency-allowed-hosts")
+    () => parseAllowedHosts(raw.dependencyAllowedHosts ?? [], text.dependencyAllowedHosts ?? "dependency-allowed-hosts")
   ), [first, ...rest] = errors;
   if (first !== void 0) return { ok: !1, errors: [first, ...rest] };
   let dependencyLayers = {
@@ -42680,6 +41605,379 @@ function gitDiffArgs(base, head = "HEAD", options = {}) {
     `${base}...${head}`,
     ...options.paths !== void 0 && options.paths.length > 0 ? ["--", ...options.paths.map((path) => `:(top,literal)${path}`)] : []
   ];
+}
+
+// ../core/src/junit/parse.ts
+var JUNIT_MAX_DEPTH = 256, JUNIT_MESSAGE_READ_UNITS = 8192, STATUS_RANK = { passed: 0, skipped: 1, failed: 2, error: 3 };
+function readTime(value) {
+  if (value === void 0) return null;
+  let trimmed = value.trim();
+  if (trimmed === "" || trimmed.length > 32) return null;
+  let n = Number(trimmed);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+function ownStatus(attrs) {
+  let result = attrs.get("result");
+  return attrs.get("status") === "notrun" || result === "suppressed" || result === "skipped" ? "skipped" : "passed";
+}
+function parseJunitXml(text, maxCases, options = {}) {
+  let details = options.details === !0, stack = [], suites = [], cases = [], dropped = 0, declaration = !1, failure = null, rootSeen = !1, rootClosed = !1, open3 = null, closeCase = (current) => {
+    if (cases.length >= maxCases) {
+      dropped++;
+      return;
+    }
+    let message = current.status === "failed" || current.status === "error" ? current.message ?? (current.text === "" ? void 0 : current.text) : void 0, failed = current.status === "failed" || current.status === "error";
+    cases.push({
+      id: junitTestId(current),
+      suite: current.suite,
+      classname: current.classname !== "" ? current.classname : current.file,
+      name: current.name,
+      time: current.time,
+      status: current.status,
+      ...message === void 0 ? {} : { message },
+      ...details ? { file: current.file } : {},
+      ...details && failed ? { failureType: current.failureType, failureText: current.text } : {}
+    });
+  }, onStart = (event) => {
+    if (rootSeen) {
+      if (rootClosed) {
+        failure = "malformed";
+        return;
+      }
+    } else {
+      if (event.name !== "testsuites" && event.name !== "testsuite") {
+        failure = "not-junit";
+        return;
+      }
+      rootSeen = !0;
+    }
+    let { name, attrs } = event;
+    if (name === "testsuite" && open3 === null && suites.push(attrs.get("name") ?? ""), name === "testcase" && open3 === null) {
+      if (open3 = {
+        suite: suites.length === 0 ? "" : suites[suites.length - 1],
+        classname: attrs.get("classname") ?? "",
+        file: attrs.get("file") ?? "",
+        name: attrs.get("name") ?? "",
+        time: readTime(attrs.get("time")),
+        status: ownStatus(attrs),
+        message: void 0,
+        failureType: "",
+        collectDepth: -1,
+        text: ""
+      }, event.selfClosing) {
+        closeCase(open3), open3 = null, stack.length === 0 && (rootClosed = !0);
+        return;
+      }
+      if (stack.length >= JUNIT_MAX_DEPTH) {
+        failure = "too-deep";
+        return;
+      }
+      stack.push(name);
+      return;
+    }
+    if (open3 !== null && open3.collectDepth === -1) {
+      let status = name === "failure" ? "failed" : name === "error" ? "error" : name === "skipped" ? "skipped" : null;
+      if (status !== null && stack[stack.length - 1] === "testcase" && STATUS_RANK[status] > STATUS_RANK[open3.status] && (open3.status = status, status !== "skipped")) {
+        let message = attrs.get("message");
+        open3.message = message === void 0 ? void 0 : message.slice(0, JUNIT_MESSAGE_READ_UNITS), open3.failureType = (attrs.get("type") ?? "").slice(0, JUNIT_MESSAGE_READ_UNITS), open3.text = "", event.selfClosing || (open3.collectDepth = stack.length + 1);
+      }
+    }
+    if (event.selfClosing) {
+      name === "testsuite" && open3 === null && suites.pop(), stack.length === 0 && (rootClosed = !0);
+      return;
+    }
+    if (stack.length >= JUNIT_MAX_DEPTH) {
+      failure = "too-deep";
+      return;
+    }
+    stack.push(name);
+  }, onEnd = (name) => {
+    if (stack.length === 0 || stack[stack.length - 1] !== name) {
+      failure = "malformed";
+      return;
+    }
+    open3 !== null && open3.collectDepth === stack.length && (open3.collectDepth = -1), stack.pop(), name === "testcase" && open3 !== null && !stack.includes("testcase") ? (closeCase(open3), open3 = null) : name === "testsuite" && open3 === null && suites.pop(), stack.length === 0 && (rootClosed = !0);
+  };
+  return scanXml(
+    text,
+    (event) => {
+      failure !== null || declaration || (event.type === "start" ? onStart(event) : event.type === "end" ? onEnd(event.name) : open3 !== null && open3.collectDepth !== -1 && open3.text.length < JUNIT_MESSAGE_READ_UNITS && (open3.text = (open3.text + event.text).slice(0, JUNIT_MESSAGE_READ_UNITS)));
+    },
+    {
+      cdataText: !0,
+      onDeclaration: () => {
+        declaration = !0;
+      }
+    }
+  ), declaration ? { ok: !1, reason: "doctype" } : failure !== null ? { ok: !1, reason: failure } : rootSeen ? stack.length > 0 ? { ok: !1, reason: "malformed" } : { ok: !0, cases, dropped } : { ok: !1, reason: "not-junit" };
+}
+
+// ../core/src/junit/results.ts
+var JUNIT_MAX_FILES = 50, JUNIT_MAX_TOTAL_BYTES = 26214400, JUNIT_MAX_CASES = 2e4, START_TAG = /<(?<result>(?:[\w.-]+:)?test(?!project))?(?<name>[a-z_][\w.:-]*)?/iy, NO_ELEMENT = [
+  ["<!--", "-->"],
+  ["<?", "?>"],
+  ["<![CDATA[", "]]>"]
+];
+function rootWithoutResults(text) {
+  let root = null;
+  for (let at = text.indexOf("<"); at !== -1; at = text.indexOf("<", at + 1)) {
+    let skipped = NO_ELEMENT.find(([open3]) => text.startsWith(open3, at));
+    if (skipped !== void 0) {
+      if (at = text.indexOf(skipped[1], at + 2), at === -1) return null;
+      continue;
+    }
+    START_TAG.lastIndex = at;
+    let { result, name } = START_TAG.exec(text)?.groups ?? {};
+    if (result !== void 0) return null;
+    name !== void 0 && (root ??= { name, at });
+  }
+  return root;
+}
+function withoutTrailer(text) {
+  let rest = text.trimEnd();
+  for (; ; ) {
+    let open3 = rest.endsWith("-->") ? "<!--" : rest.endsWith("?>") ? "<?" : null, at = open3 === null ? -1 : rest.lastIndexOf(open3);
+    if (at === -1) return rest;
+    rest = rest.slice(0, at).trimEnd();
+  }
+}
+function isOtherXml(text, reason) {
+  if (reason !== "not-junit" && reason !== "doctype") return !1;
+  let root = rootWithoutResults(text);
+  if (root === null) return !1;
+  let end = withoutTrailer(text);
+  return end.endsWith(`</${root.name}>`) || end.endsWith("/>") && end.lastIndexOf("<") === root.at;
+}
+function parseJunitSources(sources, options = {}) {
+  let cases = [], files = [], invalid = [], otherXml = [], dropped = [], parsed = 0, droppedCases = 0, bytes = 0, overBytes = !1;
+  return sources.files.forEach((file, index) => {
+    if ("dropped" in file || index >= JUNIT_MAX_FILES || overBytes) {
+      "dropped" in file && file.dropped === "byte-cap" && (overBytes = !0), dropped.push(file.path);
+      return;
+    }
+    if (bytes += utf8ByteLength(file.text), bytes > JUNIT_MAX_TOTAL_BYTES) {
+      overBytes = !0, dropped.push(file.path);
+      return;
+    }
+    let result = parseJunitXml(file.text, JUNIT_MAX_CASES - cases.length, options);
+    if (!result.ok) {
+      invalid.push({ path: file.path, reason: result.reason }), isOtherXml(file.text, result.reason) && otherXml.push(file.path);
+      return;
+    }
+    parsed++, cases.push(...result.cases), files.push({ path: file.path, cases: result.cases.length, dropped: result.dropped }), droppedCases += result.dropped;
+  }), {
+    parsed,
+    cases,
+    files,
+    invalid: invalid.sort((a, b) => byCodeUnit(a.path, b.path)),
+    otherXml: otherXml.sort(byCodeUnit),
+    dropped: dropped.sort(byCodeUnit),
+    droppedCases,
+    walkLimit: sources.walkLimit === !0,
+    notFound: sources.files.length === 0 && sources.walkLimit !== !0
+  };
+}
+
+// ../core/src/policy/unite.ts
+var SEVERITY_RANK2 = { off: 0, info: 1, warn: 2, block: 3 }, MODE_RANK = { off: 0, warn: 1, block: 2 }, PROTECTED_MODE_RANK = { warn: 0, block: 1 };
+function strictest(rank, ...values) {
+  let top;
+  for (let value of values) value !== void 0 && (top === void 0 || rank[value] > rank[top]) && (top = value);
+  return top;
+}
+function belowBase(rank, floor, head, base) {
+  if (base === void 0) return !1;
+  let effective2 = (value) => Math.max(rank[floor], value === void 0 ? -1 : rank[value]);
+  return effective2(head) < effective2(base);
+}
+function larger(a, b) {
+  return a === void 0 ? b : b === void 0 ? a : Math.max(a, b);
+}
+function smaller(a, b) {
+  return a === void 0 ? b : b === void 0 ? a : Math.min(a, b);
+}
+function missingFromHead(head, base, key) {
+  let present = new Set((head ?? []).map(key)), out = [];
+  for (let entry of base ?? []) {
+    let id = key(entry);
+    present.has(id) || (present.add(id), out.push(entry));
+  }
+  return out;
+}
+function union(head, base, key = String) {
+  if (!(head === void 0 && base === void 0))
+    return [...head ?? [], ...missingFromHead(head, base, key)];
+}
+function namedByBoth(head, base) {
+  if (head === void 0 && base === void 0) return;
+  let theirs = new Set(base ?? []);
+  return [...new Set(head ?? [])].filter((entry) => theirs.has(entry));
+}
+function eitherTrue(head, base) {
+  return head === !0 || base === !0 ? !0 : head;
+}
+var hookKey = (hook2) => JSON.stringify([hook2.event, hook2.matcher ?? null]);
+function put(object, key, value) {
+  value !== void 0 && (object[key] = value);
+}
+function strictestRecord(rank, head, base) {
+  if (head === void 0 && base === void 0) return;
+  let out = {}, ids = /* @__PURE__ */ new Set([...Object.keys(head ?? {}), ...Object.keys(base ?? {})]);
+  for (let id of ids) {
+    let mine = head !== void 0 && Object.hasOwn(head, id) ? head[id] : void 0, theirs = base !== void 0 && Object.hasOwn(base, id) ? base[id] : void 0, value = strictest(rank, mine, theirs);
+    value !== void 0 && (out[id] = value);
+  }
+  return out;
+}
+function uniteDocuments(head, base, ignored) {
+  let looser = (setting) => ignored.push({ setting, reason: "looser" }), united = { version: head.version };
+  {
+    let out = {}, threshold = larger(head.coverage?.threshold, base.coverage?.threshold);
+    put(out, "threshold", threshold), put(out, "exclude", head.coverage?.exclude), head.coverage !== void 0 && Object.hasOwn(head.coverage, "root") && (out.root = head.coverage.root);
+    let baseThreshold = base.coverage?.threshold;
+    baseThreshold !== void 0 && (head.coverage?.threshold ?? -1 / 0) < baseThreshold && looser("coverage.threshold"), (head.coverage !== void 0 || Object.keys(out).length > 0) && (united.coverage = out);
+  }
+  {
+    let h = head.setup, b = base.setup, out = {};
+    put(out, "require", eitherTrue(h?.require, b?.require)), b?.require === !0 && h?.require !== !0 && looser("setup.require"), put(out, "expect", union(h?.expect, b?.expect)), missingFromHead(h?.expect, b?.expect, String).length > 0 && looser("setup.expect"), put(out, "consistency", strictest(SEVERITY_RANK2, h?.consistency, b?.consistency)), belowBase(SEVERITY_RANK2, "warn", h?.consistency, b?.consistency) && looser("setup.consistency");
+    for (let key of [
+      "forbidden_permissions",
+      "required_permissions_deny",
+      "forbidden_mcp_servers",
+      "forbidden_files"
+    ])
+      put(out, key, union(h?.[key], b?.[key])), missingFromHead(h?.[key], b?.[key], String).length > 0 && looser(`setup.${key}`);
+    put(out, "required_hooks", union(h?.required_hooks, b?.required_hooks, hookKey)), missingFromHead(h?.required_hooks, b?.required_hooks, hookKey).length > 0 && looser("setup.required_hooks");
+    let headList = h?.allowed_mcp_servers ?? [], baseList = b?.allowed_mcp_servers ?? [];
+    if (h?.allowed_mcp_servers !== void 0 || b?.allowed_mcp_servers !== void 0) {
+      let allowed;
+      if (headList.length > 0 && baseList.length > 0) {
+        let shared = headList.filter((server) => baseList.includes(server));
+        allowed = shared.length > 0 ? [...new Set(shared)] : [...baseList];
+      } else baseList.length > 0 ? allowed = [...baseList] : allowed = [...headList];
+      out.allowed_mcp_servers = allowed, baseList.length > 0 && (headList.length === 0 || headList.some((server) => !baseList.includes(server))) && looser("setup.allowed_mcp_servers");
+    }
+    (h !== void 0 || Object.keys(out).length > 0) && (united.setup = out);
+  }
+  {
+    let h = head.test_integrity, b = base.test_integrity, out = {};
+    put(out, "mode", strictest(MODE_RANK, h?.mode, b?.mode)), (h?.mode !== void 0 ? b?.mode !== void 0 && MODE_RANK[h.mode] < MODE_RANK[b.mode] : belowBase(MODE_RANK, "warn", void 0, b?.mode)) && looser("test_integrity.mode"), put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals)), put(out, "accept_label", h?.accept_label), (h !== void 0 || Object.keys(out).length > 0) && (united.test_integrity = out);
+  }
+  head.flaky !== void 0 && (united.flaky = head.flaky);
+  {
+    let out = {};
+    put(out, "required", head.policy?.required), put(out, "rules", strictestRecord(SEVERITY_RANK2, head.policy?.rules, base.policy?.rules)), (head.policy !== void 0 || Object.keys(out).length > 0) && (united.policy = out);
+  }
+  {
+    let h = head.agents, b = base.agents, out = {};
+    for (let key of ["labels", "extra_logins", "protected_paths"])
+      put(out, key, union(h?.[key], b?.[key])), missingFromHead(h?.[key], b?.[key], String).length > 0 && looser(`agents.${key}`);
+    put(out, "protected_paths_mode", strictest(PROTECTED_MODE_RANK, h?.protected_paths_mode, b?.protected_paths_mode)), b?.protected_paths_mode === "block" && h?.protected_paths_mode !== "block" && looser("agents.protected_paths_mode"), put(out, "require_human_approval", eitherTrue(h?.require_human_approval, b?.require_human_approval)), b?.require_human_approval === !0 && h?.require_human_approval !== !0 && looser("agents.require_human_approval");
+    for (let key of ["max_files", "max_changed_lines"]) {
+      put(out, key, smaller(h?.[key], b?.[key]));
+      let cap = b?.[key];
+      cap !== void 0 && (h?.[key] ?? 1 / 0) > cap && looser(`agents.${key}`);
+    }
+    put(out, "task_contract", strictest(SEVERITY_RANK2, h?.task_contract, b?.task_contract)), belowBase(SEVERITY_RANK2, "off", h?.task_contract, b?.task_contract) && looser("agents.task_contract"), put(out, "task_contract_exempt", namedByBoth(h?.task_contract_exempt, b?.task_contract_exempt));
+    let baseExempt = b?.task_contract_exempt ?? [];
+    h?.task_contract_exempt?.some((glob) => !baseExempt.includes(glob)) === !0 && looser("agents.task_contract_exempt"), put(out, "unattended_fixes", h?.unattended_fixes), (h !== void 0 || Object.keys(out).length > 0) && (united.agents = out);
+  }
+  {
+    let h = head.dependencies, b = base.dependencies, out = {};
+    put(out, "lookup", eitherTrue(h?.lookup, b?.lookup)), b?.lookup === !0 && h?.lookup !== !0 && looser("dependencies.lookup"), put(out, "registries", h?.registries), put(out, "min_age_days", larger(h?.min_age_days, b?.min_age_days)), put(out, "min_weekly_downloads", larger(h?.min_weekly_downloads, b?.min_weekly_downloads)), put(out, "allowed_hosts", h?.allowed_hosts);
+    for (let [key, fallback] of [
+      ["min_age_days", 30],
+      ["min_weekly_downloads", 100]
+    ]) {
+      let given = b?.[key];
+      given !== void 0 && Math.max(fallback, h?.[key] ?? -1 / 0) < Math.max(fallback, given) && looser(`dependencies.${key}`);
+    }
+    (h !== void 0 || Object.keys(out).length > 0) && (united.dependencies = out);
+  }
+  {
+    let h = head.injection, b = base.injection, out = {};
+    put(out, "exempt", h?.exempt), put(out, "phrases", union(h?.phrases, b?.phrases)), missingFromHead(h?.phrases, b?.phrases, String).length > 0 && looser("injection.phrases"), put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals));
+    for (let id of Object.keys(DEFAULT_INJECTION_SEVERITIES)) {
+      let baseValue = b?.signals !== void 0 && Object.hasOwn(b.signals, id) ? b.signals[id] : void 0, headValue = h?.signals !== void 0 && Object.hasOwn(h.signals, id) ? h.signals[id] : void 0;
+      belowBase(SEVERITY_RANK2, DEFAULT_INJECTION_SEVERITIES[id], headValue, baseValue) && looser(`injection.signals.${id}`);
+    }
+    (h !== void 0 || Object.keys(out).length > 0) && (united.injection = out);
+  }
+  {
+    let h = head.spec, b = base.spec, out = {};
+    put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals));
+    for (let id of Object.keys(DEFAULT_SPEC_SEVERITIES))
+      belowBase(SEVERITY_RANK2, DEFAULT_SPEC_SEVERITIES[id], h?.signals?.[id], b?.signals?.[id]) && looser(`spec.signals.${id}`);
+    (h !== void 0 || Object.keys(out).length > 0) && (united.spec = out);
+  }
+  return united;
+}
+function uniteFilePolicy(policy, base) {
+  if (policy.source !== "file" || policy.document === null || base === void 0 || base.kind !== "document")
+    return { policy, ignored: [] };
+  let ignored = [], document2 = uniteDocuments(policy.document, base.document, ignored), seen = /* @__PURE__ */ new Set(), records = ignored.filter((record3) => seen.has(record3.setting) ? !1 : (seen.add(record3.setting), !0)).sort((a, b) => byCodeUnit(a.setting, b.setting));
+  return { policy: { ...policy, document: document2, copies: { head: policy.document, base: base.document } }, ignored: records };
+}
+
+// ../core/src/policy/apply.ts
+var STRICTNESS2 = { off: 0, warn: 1, block: 2 };
+function applyPolicy(layers, policy, base) {
+  let united = uniteFilePolicy(policy, base), applied = united.policy, document2 = applied.document, agentSetupBeforePolicy = {
+    require: layers.resolved.requireAgentSetup,
+    expect: [...layers.resolved.expectAgentSetup ?? []]
+  };
+  if (applied.source === "none" || document2 === null)
+    return { inputs: layers.resolved, ignored: [], policy: applied, agentSetupBeforePolicy };
+  let head = applied.copies?.head ?? document2, ignored = [], inputs = { ...layers.resolved };
+  applyCoverage(layers, document2, head, inputs, ignored), applySetup(layers, document2, head, inputs, ignored);
+  let modeSettings = applyMode(layers, document2, head, ignored);
+  modeSettings !== void 0 && (inputs.testIntegrityMode = modeSettings), applyDependencies(layers, document2, inputs, ignored);
+  let integrity = document2.test_integrity, result = { inputs, ignored: [], policy: applied, agentSetupBeforePolicy };
+  integrity?.signals !== void 0 && Object.keys(integrity.signals).length > 0 && (result.signalOverrides = {
+    severities: { ...integrity.signals },
+    ...applied.copies === void 0 ? {} : {
+      copies: {
+        head: { ...applied.copies.head.test_integrity?.signals },
+        base: { ...applied.copies.base.test_integrity?.signals }
+      }
+    }
+  }), integrity?.accept_label !== void 0 && ignored.push({ setting: "test_integrity.accept_label", reason: "not-allowed" }), document2.policy?.required !== void 0 && ignored.push({ setting: "policy.required", reason: "not-allowed" }), document2.agents?.unattended_fixes !== void 0 && ignored.push({ setting: "agents.unattended_fixes", reason: "not-allowed" }), ignored.push(...united.ignored);
+  let seen = /* @__PURE__ */ new Set();
+  return result.ignored = ignored.filter((record3) => seen.has(record3.setting) ? !1 : (seen.add(record3.setting), !0)).sort((a, b) => byCodeUnit(a.setting, b.setting)), result;
+}
+function applyCoverage(layers, document2, headDocument, inputs, ignored) {
+  let coverage2 = document2.coverage;
+  if (coverage2 !== void 0) {
+    if (coverage2.threshold !== void 0) {
+      let theirs = coverage2.threshold, inForce = layers.resolved.threshold, applied = inForce === null ? theirs : Math.max(theirs, inForce), headValue = headDocument.coverage?.threshold;
+      headValue !== void 0 && headValue < applied && ignored.push({ setting: "coverage.threshold", reason: "looser", given: headValue, applied }), inputs.threshold = applied;
+    }
+    coverage2.exclude !== void 0 && coverage2.exclude.length > 0 && ignored.push({ setting: "coverage.exclude", reason: "not-allowed" }), coverage2.root !== void 0 && ignored.push({ setting: "coverage.root", reason: "not-allowed" });
+  }
+}
+function applySetup(layers, document2, headDocument, inputs, ignored) {
+  let { resolved } = layers, setup2 = document2.setup;
+  if (setup2 !== void 0 && (setup2.require === !0 && (inputs.requireAgentSetup = !0), headDocument.setup?.require === !1 && resolved.requireAgentSetup && ignored.push({ setting: "setup.require", reason: "looser" }), setup2.expect !== void 0)) {
+    let union2 = [.../* @__PURE__ */ new Set([...resolved.expectAgentSetup ?? [], ...setup2.expect])];
+    union2.length > 0 && (inputs.expectAgentSetup = union2);
+  }
+}
+function applyDependencies(layers, document2, inputs, ignored) {
+  let deps = document2.dependencies;
+  deps !== void 0 && (deps.registries !== void 0 && ignored.push({ setting: "dependencies.registries", reason: "not-allowed" }), deps.allowed_hosts !== void 0 && deps.allowed_hosts.length > 0 && ignored.push({ setting: "dependencies.allowed_hosts", reason: "not-allowed" }), inputs.dependencies = {
+    ...layers.resolved.dependencies,
+    policy: {
+      ...deps.lookup === void 0 ? {} : { lookup: deps.lookup },
+      ...deps.min_age_days === void 0 ? {} : { minAgeDays: deps.min_age_days },
+      ...deps.min_weekly_downloads === void 0 ? {} : { minWeeklyDownloads: deps.min_weekly_downloads }
+    }
+  });
+}
+function applyMode(layers, document2, headDocument, ignored) {
+  let given = layers.resolved.testIntegrityMode, mode = document2.test_integrity?.mode;
+  if (mode === void 0) return given;
+  let inForce = given?.input ?? "warn", today = given?.config !== void 0 && STRICTNESS2[given.config] > STRICTNESS2[inForce] ? given.config : inForce, headMode = headDocument.test_integrity?.mode;
+  return headMode !== void 0 && STRICTNESS2[headMode] < STRICTNESS2[today] && ignored.push({ setting: "test_integrity.mode", reason: "looser" }), { ...given, policy: mode };
 }
 
 // ../core/src/policy/validate.ts
@@ -42756,7 +42054,7 @@ function stringOf3(grammar) {
     return value;
   };
 }
-var bool2 = (value, path, errors) => {
+var bool = (value, path, errors) => {
   if (typeof value == "boolean") return value;
   errors.add(path, MESSAGES.boolean);
 };
@@ -42791,13 +42089,7 @@ function integerIn(min, max) {
 var version = (value, path, errors) => {
   if (value === 1) return 1;
   errors.add(path, MESSAGES.version);
-}, severity = enumOf(POLICY_SEVERITIES), agentToolEnum = enumOf(AGENT_TOOLS), agentTool = (value, path, errors) => {
-  if (errors.skipUnknown && typeof value == "string" && value !== "" && !AGENT_TOOLS.some((tool) => tool === value)) {
-    errors.addUnknownName(unknownItemName(path, value));
-    return;
-  }
-  return agentToolEnum(value, path, errors);
-}, rootString = stringOf3(GRAMMARS.root), rootOrNull = (value, path, errors) => {
+}, severity = enumOf(POLICY_SEVERITIES), rootString = stringOf3(GRAMMARS.root), rootOrNull = (value, path, errors) => {
   if (value === null) return null;
   if (typeof value != "string") {
     errors.add(path, MESSAGES.stringOrNull);
@@ -42818,8 +42110,8 @@ var version = (value, path, errors) => {
   ["event"]
 ), setup = objectOf(
   known([
-    ["require", bool2],
-    ["expect", listOf4(agentTool)],
+    ["require", bool],
+    ["expect", listOf4(enumOf(AGENT_TOOLS))],
     ["consistency", severity],
     ["forbidden_permissions", listOf4(stringOf3(GRAMMARS.perm))],
     ["required_permissions_deny", listOf4(stringOf3(GRAMMARS.perm))],
@@ -42831,13 +42123,13 @@ var version = (value, path, errors) => {
 ), testIntegrity = objectOf(
   known([
     ["mode", enumOf(TEST_INTEGRITY_MODES)],
-    ["signals", objectOf(known(POLICY_SIGNAL_IDS.map((id2) => [id2, severity])))],
+    ["signals", objectOf(known(POLICY_SIGNAL_IDS.map((id) => [id, severity])))],
     ["accept_label", stringOf3(GRAMMARS.label)]
   ])
-), flaky = objectOf(known([["quarantine", bool2]])), policySettings = objectOf(
+), flaky = objectOf(known([["quarantine", bool]])), policySettings = objectOf(
   known([
-    ["required", bool2],
-    ["rules", objectOf(known(POLICY_RULE_IDS.map((id2) => [id2, severity])))]
+    ["required", bool],
+    ["rules", objectOf(known(POLICY_RULE_IDS.map((id) => [id, severity])))]
   ])
 ), agents = objectOf(
   known([
@@ -42845,16 +42137,16 @@ var version = (value, path, errors) => {
     ["extra_logins", listOf4(stringOf3(GRAMMARS.login))],
     ["protected_paths", listOf4(stringOf3(GRAMMARS.glob))],
     ["protected_paths_mode", enumOf(POLICY_PROTECTED_PATHS_MODES)],
-    ["require_human_approval", bool2],
+    ["require_human_approval", bool],
     ["max_files", integerIn(POLICY_MAX_FILES_MIN, POLICY_MAX_FILES_MAX)],
     ["max_changed_lines", integerIn(POLICY_MAX_CHANGED_LINES_MIN, POLICY_MAX_CHANGED_LINES_MAX)],
     ["task_contract", severity],
     ["task_contract_exempt", listOf4(stringOf3(GRAMMARS.glob))],
-    ["unattended_fixes", bool2]
+    ["unattended_fixes", bool]
   ])
 ), dependencies = objectOf(
   known([
-    ["lookup", bool2],
+    ["lookup", bool],
     ["registries", listOf4(enumOf(POLICY_REGISTRIES))],
     ["min_age_days", integerIn(POLICY_MIN_AGE_DAYS_MIN, POLICY_MIN_AGE_DAYS_MAX)],
     ["min_weekly_downloads", integerIn(POLICY_MIN_WEEKLY_DOWNLOADS_MIN, POLICY_MIN_WEEKLY_DOWNLOADS_MAX)],
@@ -42864,10 +42156,10 @@ var version = (value, path, errors) => {
   known([
     ["exempt", listOf4(stringOf3(GRAMMARS.glob))],
     ["phrases", listOf4(stringOf3(GRAMMARS.name))],
-    ["signals", objectOf(known(POLICY_INJECTION_SIGNAL_IDS.map((id2) => [id2, severity])))]
+    ["signals", objectOf(known(POLICY_INJECTION_SIGNAL_IDS.map((id) => [id, severity])))]
   ])
 ), spec = objectOf(
-  known([["signals", objectOf(known(POLICY_SPEC_SIGNAL_IDS.map((id2) => [id2, severity])))]])
+  known([["signals", objectOf(known(POLICY_SPEC_SIGNAL_IDS.map((id) => [id, severity])))]])
 ), document = objectOf(
   known([
     ["version", version],
@@ -42884,536 +42176,17 @@ var version = (value, path, errors) => {
   ["version"]
 );
 function validatePolicy(value) {
-  let errors = new ErrorCollector(), out = validatePolicyInto(value, errors);
+  let errors = new ErrorCollector(), out = document(value, "", errors);
   return errors.total === 0 ? { ok: !0, policy: out } : { ok: !1, errors: errors.finish() };
-}
-function validatePolicyInto(value, errors, root = "") {
-  return document(value, root, errors);
-}
-
-// ../core/src/policy/response.ts
-var RESPONSE_MAX_QUARANTINE_ITEMS = 1e4, QUARANTINE_ITEM_MAX_UNITS = 1024, MAX_ITEM_UNITS = QUARANTINE_ITEM_MAX_UNITS, MESSAGE_MAX_BYTES_MIN = 256, MESSAGE_MAX_BYTES_MAX = 65536, UNREAD_KEYS = ["etag", "updatedAt"], UNREAD_SETTINGS_KEYS = ["redactMessages"], MESSAGE_TEXT = {
-  versionMin: "must be an integer of at least 1",
-  quarantineItem: "must not contain a control character",
-  quarantineTooMany: "must have at most 10000 items"
-};
-function hasControl(text2) {
-  for (let i = 0; i < text2.length; i++) {
-    let code2 = text2.charCodeAt(i);
-    if (code2 <= 31 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233) return !0;
-  }
-  return !1;
-}
-function validatePolicyResponse(value) {
-  let errors = new ErrorCollector(!0);
-  if (typeof value != "object" || value === null || Array.isArray(value))
-    return errors.add("", MESSAGES.object), { ok: !1, errors: errors.finish() };
-  let input = value, keys = ["version", "policy", "quarantine", "settings"];
-  for (let key of keys)
-    Object.hasOwn(input, key) || errors.add(`/${key}`, MESSAGES.required);
-  for (let key of Object.keys(input))
-    !keys.includes(key) && !UNREAD_KEYS.includes(key) && errors.addUnknownKey("", key);
-  let version2;
-  if (Object.hasOwn(input, "version")) {
-    let v = input.version;
-    typeof v != "number" ? errors.add("/version", MESSAGES.number) : !Number.isSafeInteger(v) || v < 1 ? errors.add("/version", MESSAGE_TEXT.versionMin) : version2 = v;
-  }
-  let policy;
-  if (Object.hasOwn(input, "policy")) {
-    let before = errors.total, checked = validatePolicyInto(input.policy, errors, "/policy");
-    errors.total === before && (policy = checked);
-  }
-  let quarantine;
-  if (Object.hasOwn(input, "quarantine")) {
-    let v = input.quarantine;
-    if (!Array.isArray(v)) errors.add("/quarantine", MESSAGES.list);
-    else if (v.length > RESPONSE_MAX_QUARANTINE_ITEMS) errors.add("/quarantine", MESSAGE_TEXT.quarantineTooMany);
-    else {
-      let items = [], good = !0;
-      for (let i = 0; i < v.length; i++) {
-        let item = v[i], at = `/quarantine/${String(i)}`;
-        if (typeof item != "string") errors.add(at, MESSAGES.string);
-        else if (item === "") errors.add(at, MESSAGES.empty);
-        else if (item.length > MAX_ITEM_UNITS) errors.add(at, maxCharsMessage(MAX_ITEM_UNITS));
-        else if (hasControl(item)) errors.add(at, MESSAGE_TEXT.quarantineItem);
-        else {
-          items.push(item);
-          continue;
-        }
-        good = !1;
-      }
-      good && (quarantine = items);
-    }
-  }
-  let settings2;
-  if (Object.hasOwn(input, "settings")) {
-    let v = input.settings;
-    if (typeof v != "object" || v === null || Array.isArray(v)) errors.add("/settings", MESSAGES.object);
-    else {
-      let s = v, known2 = ["uploadJunit", "messageMaxBytes"];
-      for (let key of known2)
-        Object.hasOwn(s, key) || errors.add(`/settings/${key}`, MESSAGES.required);
-      for (let key of Object.keys(s))
-        !known2.includes(key) && !UNREAD_SETTINGS_KEYS.includes(key) && errors.addUnknownKey("/settings", key);
-      let uploadJunit, messageMaxBytes;
-      if (Object.hasOwn(s, "uploadJunit") && (typeof s.uploadJunit == "boolean" ? uploadJunit = s.uploadJunit : errors.add("/settings/uploadJunit", MESSAGES.boolean)), Object.hasOwn(s, "messageMaxBytes")) {
-        let n = s.messageMaxBytes;
-        typeof n != "number" ? errors.add("/settings/messageMaxBytes", MESSAGES.number) : Number.isInteger(n) ? n < MESSAGE_MAX_BYTES_MIN || n > MESSAGE_MAX_BYTES_MAX ? errors.add("/settings/messageMaxBytes", rangeMessage(MESSAGE_MAX_BYTES_MIN, MESSAGE_MAX_BYTES_MAX)) : messageMaxBytes = n : errors.add("/settings/messageMaxBytes", MESSAGES.integer);
-      }
-      uploadJunit !== void 0 && messageMaxBytes !== void 0 && (settings2 = { uploadJunit, messageMaxBytes });
-    }
-  }
-  return errors.total > 0 || version2 === void 0 || policy === void 0 || quarantine === void 0 || settings2 === void 0 ? { ok: !1, errors: errors.finish() } : { ok: !0, response: { version: version2, policy, quarantine, settings: settings2 }, unknown: errors.unknown() };
-}
-
-// ../core/src/junit/parse.ts
-var JUNIT_MAX_DEPTH = 256, JUNIT_MESSAGE_READ_UNITS = 8192, STATUS_RANK = { passed: 0, skipped: 1, failed: 2, error: 3 };
-function readTime(value) {
-  if (value === void 0) return null;
-  let trimmed = value.trim();
-  if (trimmed === "" || trimmed.length > 32) return null;
-  let n = Number(trimmed);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-function ownStatus(attrs) {
-  let result = attrs.get("result");
-  return attrs.get("status") === "notrun" || result === "suppressed" || result === "skipped" ? "skipped" : "passed";
-}
-function parseJunitXml(text2, maxCases, options = {}) {
-  let details = options.details === !0, stack = [], suites = [], cases = [], dropped = 0, declaration = !1, failure = null, rootSeen = !1, rootClosed = !1, open3 = null, closeCase = (current) => {
-    if (cases.length >= maxCases) {
-      dropped++;
-      return;
-    }
-    let message = current.status === "failed" || current.status === "error" ? current.message ?? (current.text === "" ? void 0 : current.text) : void 0, failed2 = current.status === "failed" || current.status === "error";
-    cases.push({
-      id: junitTestId(current),
-      suite: current.suite,
-      classname: current.classname !== "" ? current.classname : current.file,
-      name: current.name,
-      time: current.time,
-      status: current.status,
-      ...message === void 0 ? {} : { message },
-      ...details ? { file: current.file } : {},
-      ...details && failed2 ? { failureType: current.failureType, failureText: current.text } : {}
-    });
-  }, onStart = (event) => {
-    if (rootSeen) {
-      if (rootClosed) {
-        failure = "malformed";
-        return;
-      }
-    } else {
-      if (event.name !== "testsuites" && event.name !== "testsuite") {
-        failure = "not-junit";
-        return;
-      }
-      rootSeen = !0;
-    }
-    let { name, attrs } = event;
-    if (name === "testsuite" && open3 === null && suites.push(attrs.get("name") ?? ""), name === "testcase" && open3 === null) {
-      if (open3 = {
-        suite: suites.length === 0 ? "" : suites[suites.length - 1],
-        classname: attrs.get("classname") ?? "",
-        file: attrs.get("file") ?? "",
-        name: attrs.get("name") ?? "",
-        time: readTime(attrs.get("time")),
-        status: ownStatus(attrs),
-        message: void 0,
-        failureType: "",
-        collectDepth: -1,
-        text: ""
-      }, event.selfClosing) {
-        closeCase(open3), open3 = null, stack.length === 0 && (rootClosed = !0);
-        return;
-      }
-      if (stack.length >= JUNIT_MAX_DEPTH) {
-        failure = "too-deep";
-        return;
-      }
-      stack.push(name);
-      return;
-    }
-    if (open3 !== null && open3.collectDepth === -1) {
-      let status = name === "failure" ? "failed" : name === "error" ? "error" : name === "skipped" ? "skipped" : null;
-      if (status !== null && stack[stack.length - 1] === "testcase" && STATUS_RANK[status] > STATUS_RANK[open3.status] && (open3.status = status, status !== "skipped")) {
-        let message = attrs.get("message");
-        open3.message = message === void 0 ? void 0 : message.slice(0, JUNIT_MESSAGE_READ_UNITS), open3.failureType = (attrs.get("type") ?? "").slice(0, JUNIT_MESSAGE_READ_UNITS), open3.text = "", event.selfClosing || (open3.collectDepth = stack.length + 1);
-      }
-    }
-    if (event.selfClosing) {
-      name === "testsuite" && open3 === null && suites.pop(), stack.length === 0 && (rootClosed = !0);
-      return;
-    }
-    if (stack.length >= JUNIT_MAX_DEPTH) {
-      failure = "too-deep";
-      return;
-    }
-    stack.push(name);
-  }, onEnd = (name) => {
-    if (stack.length === 0 || stack[stack.length - 1] !== name) {
-      failure = "malformed";
-      return;
-    }
-    open3 !== null && open3.collectDepth === stack.length && (open3.collectDepth = -1), stack.pop(), name === "testcase" && open3 !== null && !stack.includes("testcase") ? (closeCase(open3), open3 = null) : name === "testsuite" && open3 === null && suites.pop(), stack.length === 0 && (rootClosed = !0);
-  };
-  return scanXml(
-    text2,
-    (event) => {
-      failure !== null || declaration || (event.type === "start" ? onStart(event) : event.type === "end" ? onEnd(event.name) : open3 !== null && open3.collectDepth !== -1 && open3.text.length < JUNIT_MESSAGE_READ_UNITS && (open3.text = (open3.text + event.text).slice(0, JUNIT_MESSAGE_READ_UNITS)));
-    },
-    {
-      cdataText: !0,
-      onDeclaration: () => {
-        declaration = !0;
-      }
-    }
-  ), declaration ? { ok: !1, reason: "doctype" } : failure !== null ? { ok: !1, reason: failure } : rootSeen ? stack.length > 0 ? { ok: !1, reason: "malformed" } : { ok: !0, cases, dropped } : { ok: !1, reason: "not-junit" };
-}
-
-// ../core/src/junit/results.ts
-var JUNIT_MAX_FILES = 50, JUNIT_MAX_TOTAL_BYTES = 26214400, JUNIT_MAX_CASES = 2e4, START_TAG = /<(?<result>(?:[\w.-]+:)?test(?!project))?(?<name>[a-z_][\w.:-]*)?/iy, NO_ELEMENT = [
-  ["<!--", "-->"],
-  ["<?", "?>"],
-  ["<![CDATA[", "]]>"]
-];
-function rootWithoutResults(text2) {
-  let root = null;
-  for (let at = text2.indexOf("<"); at !== -1; at = text2.indexOf("<", at + 1)) {
-    let skipped = NO_ELEMENT.find(([open3]) => text2.startsWith(open3, at));
-    if (skipped !== void 0) {
-      if (at = text2.indexOf(skipped[1], at + 2), at === -1) return null;
-      continue;
-    }
-    START_TAG.lastIndex = at;
-    let { result, name } = START_TAG.exec(text2)?.groups ?? {};
-    if (result !== void 0) return null;
-    name !== void 0 && (root ??= { name, at });
-  }
-  return root;
-}
-function withoutTrailer(text2) {
-  let rest = text2.trimEnd();
-  for (; ; ) {
-    let open3 = rest.endsWith("-->") ? "<!--" : rest.endsWith("?>") ? "<?" : null, at = open3 === null ? -1 : rest.lastIndexOf(open3);
-    if (at === -1) return rest;
-    rest = rest.slice(0, at).trimEnd();
-  }
-}
-function isOtherXml(text2, reason) {
-  if (reason !== "not-junit" && reason !== "doctype") return !1;
-  let root = rootWithoutResults(text2);
-  if (root === null) return !1;
-  let end = withoutTrailer(text2);
-  return end.endsWith(`</${root.name}>`) || end.endsWith("/>") && end.lastIndexOf("<") === root.at;
-}
-function parseJunitSources(sources, options = {}) {
-  let cases = [], files = [], invalid = [], otherXml = [], dropped = [], parsed = 0, droppedCases = 0, bytes = 0, overBytes = !1;
-  return sources.files.forEach((file, index) => {
-    if ("dropped" in file || index >= JUNIT_MAX_FILES || overBytes) {
-      "dropped" in file && file.dropped === "byte-cap" && (overBytes = !0), dropped.push(file.path);
-      return;
-    }
-    if (bytes += utf8ByteLength(file.text), bytes > JUNIT_MAX_TOTAL_BYTES) {
-      overBytes = !0, dropped.push(file.path);
-      return;
-    }
-    let result = parseJunitXml(file.text, JUNIT_MAX_CASES - cases.length, options);
-    if (!result.ok) {
-      invalid.push({ path: file.path, reason: result.reason }), isOtherXml(file.text, result.reason) && otherXml.push(file.path);
-      return;
-    }
-    parsed++, cases.push(...result.cases), files.push({ path: file.path, cases: result.cases.length, dropped: result.dropped }), droppedCases += result.dropped;
-  }), {
-    parsed,
-    cases,
-    files,
-    invalid: invalid.sort((a, b) => byCodeUnit(a.path, b.path)),
-    otherXml: otherXml.sort(byCodeUnit),
-    dropped: dropped.sort(byCodeUnit),
-    droppedCases,
-    walkLimit: sources.walkLimit === !0,
-    notFound: sources.files.length === 0 && sources.walkLimit !== !0
-  };
-}
-
-// ../core/src/policy/unite.ts
-var SEVERITY_RANK2 = { off: 0, info: 1, warn: 2, block: 3 }, MODE_RANK = { off: 0, warn: 1, block: 2 }, PROTECTED_MODE_RANK = { warn: 0, block: 1 };
-function strictest(rank, ...values) {
-  let top;
-  for (let value of values) value !== void 0 && (top === void 0 || rank[value] > rank[top]) && (top = value);
-  return top;
-}
-function belowBase(rank, floor, head, base) {
-  if (base === void 0) return !1;
-  let effective2 = (value) => Math.max(rank[floor], value === void 0 ? -1 : rank[value]);
-  return effective2(head) < effective2(base);
-}
-function larger(a, b) {
-  return a === void 0 ? b : b === void 0 ? a : Math.max(a, b);
-}
-function smaller(a, b) {
-  return a === void 0 ? b : b === void 0 ? a : Math.min(a, b);
-}
-function missingFromHead(head, base, key) {
-  let present = new Set((head ?? []).map(key)), out = [];
-  for (let entry of base ?? []) {
-    let id2 = key(entry);
-    present.has(id2) || (present.add(id2), out.push(entry));
-  }
-  return out;
-}
-function union(head, base, key = String) {
-  if (!(head === void 0 && base === void 0))
-    return [...head ?? [], ...missingFromHead(head, base, key)];
-}
-function namedByBoth(head, base) {
-  if (head === void 0 && base === void 0) return;
-  let theirs = new Set(base ?? []);
-  return [...new Set(head ?? [])].filter((entry) => theirs.has(entry));
-}
-function eitherTrue(head, base) {
-  return head === !0 || base === !0 ? !0 : head;
-}
-function eitherFalse(head, base) {
-  return head === !1 || base === !1 ? !1 : head;
-}
-var hookKey = (hook2) => JSON.stringify([hook2.event, hook2.matcher ?? null]);
-function put(object, key, value) {
-  value !== void 0 && (object[key] = value);
-}
-function strictestRecord(rank, head, base) {
-  if (head === void 0 && base === void 0) return;
-  let out = {}, ids = /* @__PURE__ */ new Set([...Object.keys(head ?? {}), ...Object.keys(base ?? {})]);
-  for (let id2 of ids) {
-    let mine = head !== void 0 && Object.hasOwn(head, id2) ? head[id2] : void 0, theirs = base !== void 0 && Object.hasOwn(base, id2) ? base[id2] : void 0, value = strictest(rank, mine, theirs);
-    value !== void 0 && (out[id2] = value);
-  }
-  return out;
-}
-function uniteDocuments(head, base, ignored) {
-  let looser = (setting) => ignored.push({ setting, reason: "looser" }), united = { version: head.version };
-  {
-    let out = {}, threshold = larger(head.coverage?.threshold, base.coverage?.threshold);
-    put(out, "threshold", threshold), put(out, "exclude", head.coverage?.exclude), head.coverage !== void 0 && Object.hasOwn(head.coverage, "root") && (out.root = head.coverage.root);
-    let baseThreshold = base.coverage?.threshold;
-    baseThreshold !== void 0 && (head.coverage?.threshold ?? -1 / 0) < baseThreshold && looser("coverage.threshold"), (head.coverage !== void 0 || Object.keys(out).length > 0) && (united.coverage = out);
-  }
-  {
-    let h = head.setup, b = base.setup, out = {};
-    put(out, "require", eitherTrue(h?.require, b?.require)), b?.require === !0 && h?.require !== !0 && looser("setup.require"), put(out, "expect", union(h?.expect, b?.expect)), missingFromHead(h?.expect, b?.expect, String).length > 0 && looser("setup.expect"), put(out, "consistency", strictest(SEVERITY_RANK2, h?.consistency, b?.consistency)), belowBase(SEVERITY_RANK2, "warn", h?.consistency, b?.consistency) && looser("setup.consistency");
-    for (let key of [
-      "forbidden_permissions",
-      "required_permissions_deny",
-      "forbidden_mcp_servers",
-      "forbidden_files"
-    ])
-      put(out, key, union(h?.[key], b?.[key])), missingFromHead(h?.[key], b?.[key], String).length > 0 && looser(`setup.${key}`);
-    put(out, "required_hooks", union(h?.required_hooks, b?.required_hooks, hookKey)), missingFromHead(h?.required_hooks, b?.required_hooks, hookKey).length > 0 && looser("setup.required_hooks");
-    let headList = h?.allowed_mcp_servers ?? [], baseList = b?.allowed_mcp_servers ?? [];
-    if (h?.allowed_mcp_servers !== void 0 || b?.allowed_mcp_servers !== void 0) {
-      let allowed;
-      if (headList.length > 0 && baseList.length > 0) {
-        let shared = headList.filter((server) => baseList.includes(server));
-        allowed = shared.length > 0 ? [...new Set(shared)] : [...baseList];
-      } else baseList.length > 0 ? allowed = [...baseList] : allowed = [...headList];
-      out.allowed_mcp_servers = allowed, baseList.length > 0 && (headList.length === 0 || headList.some((server) => !baseList.includes(server))) && looser("setup.allowed_mcp_servers");
-    }
-    (h !== void 0 || Object.keys(out).length > 0) && (united.setup = out);
-  }
-  {
-    let h = head.test_integrity, b = base.test_integrity, out = {};
-    put(out, "mode", strictest(MODE_RANK, h?.mode, b?.mode)), (h?.mode !== void 0 ? b?.mode !== void 0 && MODE_RANK[h.mode] < MODE_RANK[b.mode] : belowBase(MODE_RANK, "warn", void 0, b?.mode)) && looser("test_integrity.mode"), put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals)), put(out, "accept_label", h?.accept_label), (h !== void 0 || Object.keys(out).length > 0) && (united.test_integrity = out);
-  }
-  {
-    let out = {};
-    put(out, "quarantine", eitherFalse(head.flaky?.quarantine, base.flaky?.quarantine)), base.flaky?.quarantine === !1 && head.flaky?.quarantine !== !1 && looser("flaky.quarantine"), (head.flaky !== void 0 || Object.keys(out).length > 0) && (united.flaky = out);
-  }
-  {
-    let out = {};
-    put(out, "required", head.policy?.required), put(out, "rules", strictestRecord(SEVERITY_RANK2, head.policy?.rules, base.policy?.rules)), (head.policy !== void 0 || Object.keys(out).length > 0) && (united.policy = out);
-  }
-  {
-    let h = head.agents, b = base.agents, out = {};
-    for (let key of ["labels", "extra_logins", "protected_paths"])
-      put(out, key, union(h?.[key], b?.[key])), missingFromHead(h?.[key], b?.[key], String).length > 0 && looser(`agents.${key}`);
-    put(out, "protected_paths_mode", strictest(PROTECTED_MODE_RANK, h?.protected_paths_mode, b?.protected_paths_mode)), b?.protected_paths_mode === "block" && h?.protected_paths_mode !== "block" && looser("agents.protected_paths_mode"), put(out, "require_human_approval", eitherTrue(h?.require_human_approval, b?.require_human_approval)), b?.require_human_approval === !0 && h?.require_human_approval !== !0 && looser("agents.require_human_approval");
-    for (let key of ["max_files", "max_changed_lines"]) {
-      put(out, key, smaller(h?.[key], b?.[key]));
-      let cap = b?.[key];
-      cap !== void 0 && (h?.[key] ?? 1 / 0) > cap && looser(`agents.${key}`);
-    }
-    put(out, "task_contract", strictest(SEVERITY_RANK2, h?.task_contract, b?.task_contract)), belowBase(SEVERITY_RANK2, "off", h?.task_contract, b?.task_contract) && looser("agents.task_contract"), put(out, "task_contract_exempt", namedByBoth(h?.task_contract_exempt, b?.task_contract_exempt));
-    let baseExempt = b?.task_contract_exempt ?? [];
-    h?.task_contract_exempt?.some((glob) => !baseExempt.includes(glob)) === !0 && looser("agents.task_contract_exempt"), put(out, "unattended_fixes", h?.unattended_fixes), (h !== void 0 || Object.keys(out).length > 0) && (united.agents = out);
-  }
-  {
-    let h = head.dependencies, b = base.dependencies, out = {};
-    put(out, "lookup", eitherTrue(h?.lookup, b?.lookup)), b?.lookup === !0 && h?.lookup !== !0 && looser("dependencies.lookup"), put(out, "registries", h?.registries), put(out, "min_age_days", larger(h?.min_age_days, b?.min_age_days)), put(out, "min_weekly_downloads", larger(h?.min_weekly_downloads, b?.min_weekly_downloads)), put(out, "allowed_hosts", h?.allowed_hosts);
-    for (let [key, fallback] of [
-      ["min_age_days", 30],
-      ["min_weekly_downloads", 100]
-    ]) {
-      let given = b?.[key];
-      given !== void 0 && Math.max(fallback, h?.[key] ?? -1 / 0) < Math.max(fallback, given) && looser(`dependencies.${key}`);
-    }
-    (h !== void 0 || Object.keys(out).length > 0) && (united.dependencies = out);
-  }
-  {
-    let h = head.injection, b = base.injection, out = {};
-    put(out, "exempt", h?.exempt), put(out, "phrases", union(h?.phrases, b?.phrases)), missingFromHead(h?.phrases, b?.phrases, String).length > 0 && looser("injection.phrases"), put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals));
-    for (let id2 of Object.keys(DEFAULT_INJECTION_SEVERITIES)) {
-      let baseValue = b?.signals !== void 0 && Object.hasOwn(b.signals, id2) ? b.signals[id2] : void 0, headValue = h?.signals !== void 0 && Object.hasOwn(h.signals, id2) ? h.signals[id2] : void 0;
-      belowBase(SEVERITY_RANK2, DEFAULT_INJECTION_SEVERITIES[id2], headValue, baseValue) && looser(`injection.signals.${id2}`);
-    }
-    (h !== void 0 || Object.keys(out).length > 0) && (united.injection = out);
-  }
-  {
-    let h = head.spec, b = base.spec, out = {};
-    put(out, "signals", strictestRecord(SEVERITY_RANK2, h?.signals, b?.signals));
-    for (let id2 of Object.keys(DEFAULT_SPEC_SEVERITIES))
-      belowBase(SEVERITY_RANK2, DEFAULT_SPEC_SEVERITIES[id2], h?.signals?.[id2], b?.signals?.[id2]) && looser(`spec.signals.${id2}`);
-    (h !== void 0 || Object.keys(out).length > 0) && (united.spec = out);
-  }
-  return united;
-}
-function uniteFilePolicy(policy, base) {
-  if (policy.source !== "file" || policy.document === null || base === void 0 || base.kind !== "document")
-    return { policy, ignored: [] };
-  let ignored = [], document2 = uniteDocuments(policy.document, base.document, ignored), seen = /* @__PURE__ */ new Set(), records = ignored.filter((record3) => seen.has(record3.setting) ? !1 : (seen.add(record3.setting), !0)).sort((a, b) => byCodeUnit(a.setting, b.setting));
-  return { policy: { ...policy, document: document2, copies: { head: policy.document, base: base.document } }, ignored: records };
-}
-
-// ../core/src/policy/apply.ts
-var STRICTNESS2 = { off: 0, warn: 1, block: 2 };
-function normalizedRoot(root) {
-  return parseCoverageRoot(root, "the org policy's coverage.root");
-}
-function applyPolicy(layers, policy, base) {
-  let united = uniteFilePolicy(policy, base), applied = united.policy, document2 = applied.document, agentSetupBeforePolicy = {
-    require: layers.resolved.requireAgentSetup,
-    expect: [...layers.resolved.expectAgentSetup ?? []]
-  };
-  if (applied.source === "none" || document2 === null)
-    return { inputs: layers.resolved, ignored: [], policy: applied, agentSetupBeforePolicy };
-  let app = applied.source === "app", head = applied.copies?.head ?? document2, ignored = [], inputs = { ...layers.resolved };
-  applyCoverage(layers, document2, head, app, inputs, ignored), applySetup(layers, document2, head, app, inputs, ignored);
-  let modeSettings = applyMode(layers, document2, head, app, ignored);
-  modeSettings !== void 0 && (inputs.testIntegrityMode = modeSettings), applyDependencies(layers, document2, app, inputs, ignored);
-  let integrity = document2.test_integrity, result = { inputs, ignored: [], policy: applied, agentSetupBeforePolicy };
-  integrity?.signals !== void 0 && Object.keys(integrity.signals).length > 0 && (result.signalOverrides = {
-    kind: app ? "replace" : "raise",
-    severities: { ...integrity.signals },
-    ...applied.copies === void 0 ? {} : {
-      copies: {
-        head: { ...applied.copies.head.test_integrity?.signals },
-        base: { ...applied.copies.base.test_integrity?.signals }
-      }
-    }
-  }), integrity?.accept_label !== void 0 && (app ? result.acceptLabel = integrity.accept_label : ignored.push({ setting: "test_integrity.accept_label", reason: "not-allowed" })), !app && document2.policy?.required !== void 0 && ignored.push({ setting: "policy.required", reason: "not-allowed" }), !app && document2.agents?.unattended_fixes !== void 0 && ignored.push({ setting: "agents.unattended_fixes", reason: "not-allowed" }), ignored.push(...united.ignored);
-  let seen = /* @__PURE__ */ new Set();
-  return result.ignored = ignored.filter((record3) => {
-    let key = `${record3.setting}\0${record3.layer ?? ""}`;
-    return seen.has(key) ? !1 : (seen.add(key), !0);
-  }).sort((a, b) => byCodeUnit(a.setting, b.setting) || byCodeUnit(a.layer ?? "", b.layer ?? "")), result;
-}
-function applyCoverage(layers, document2, headDocument, app, inputs, ignored) {
-  let { config, raw, resolved } = layers, coverage2 = document2.coverage;
-  if (coverage2 !== void 0) {
-    if (coverage2.threshold !== void 0) {
-      let theirs = coverage2.threshold, inForce = resolved.threshold, applied = inForce === null ? theirs : Math.max(theirs, inForce);
-      if (app) {
-        if (inForce !== null && inForce < theirs) {
-          let inputInForce = raw.threshold !== void 0 && !(Number(raw.threshold.trim()) < inForce);
-          ignored.push({
-            setting: "coverage.threshold",
-            reason: "looser",
-            layer: inputInForce ? "input" : "config",
-            given: inForce,
-            applied
-          });
-        }
-      } else {
-        let headValue = headDocument.coverage?.threshold;
-        headValue !== void 0 && headValue < applied && ignored.push({ setting: "coverage.threshold", reason: "looser", given: headValue, applied });
-      }
-      inputs.threshold = applied;
-    }
-    if (coverage2.exclude !== void 0)
-      if (app) {
-        let theirs = coverage2.exclude, configCount = (config.coverage?.exclude ?? []).length;
-        for (let layer of ["config", "input"])
-          (layer === "config" ? resolved.exclude.slice(0, configCount) : resolved.exclude.slice(configCount)).some((pattern) => !theirs.includes(pattern)) && ignored.push({ setting: "coverage.exclude", reason: "looser", layer });
-        inputs.exclude = [...theirs];
-      } else coverage2.exclude.length > 0 && ignored.push({ setting: "coverage.exclude", reason: "not-allowed" });
-    if (coverage2.root !== void 0)
-      if (app) {
-        let theirs = coverage2.root === null ? "." : normalizedRoot(coverage2.root);
-        resolved.coverageRoot !== void 0 && resolved.coverageRoot !== theirs && ignored.push({
-          setting: "coverage.root",
-          reason: "looser",
-          layer: raw.coverageRoot !== void 0 ? "input" : "config"
-        }), inputs.coverageRoot = theirs === "." ? void 0 : theirs;
-      } else
-        ignored.push({ setting: "coverage.root", reason: "not-allowed" });
-  }
-}
-function applySetup(layers, document2, headDocument, app, inputs, ignored) {
-  let { config, raw, resolved } = layers, setup2 = document2.setup;
-  if (setup2 !== void 0) {
-    if (setup2.require !== void 0 && setup2.require) {
-      let layer = raw.requireAgentSetup === !1 ? "input" : config.setup?.require === !1 ? "config" : void 0;
-      app && !resolved.requireAgentSetup && layer !== void 0 && ignored.push({ setting: "setup.require", reason: "looser", layer }), inputs.requireAgentSetup = !0;
-    }
-    if (!app && headDocument.setup?.require === !1 && resolved.requireAgentSetup && ignored.push({ setting: "setup.require", reason: "looser" }), setup2.expect !== void 0) {
-      let union2 = [.../* @__PURE__ */ new Set([...resolved.expectAgentSetup ?? [], ...setup2.expect])];
-      union2.length > 0 && (inputs.expectAgentSetup = union2);
-    }
-  }
-}
-function applyDependencies(layers, document2, app, inputs, ignored) {
-  let deps = document2.dependencies;
-  if (deps === void 0) return;
-  let given = layers.resolved.dependencies;
-  if (app && given?.input === "never" && ignored.push({ setting: "dependencies", reason: "looser", layer: "input" }), !app && deps.registries !== void 0 && ignored.push({ setting: "dependencies.registries", reason: "not-allowed" }), deps.allowed_hosts !== void 0)
-    if (app) {
-      let named = deps.allowed_hosts.map((host) => host.toLowerCase());
-      (given?.allowedHosts ?? []).some((host) => !named.includes(host)) && ignored.push({ setting: "dependencies.allowed_hosts", reason: "looser", layer: "input" });
-    } else deps.allowed_hosts.length > 0 && ignored.push({ setting: "dependencies.allowed_hosts", reason: "not-allowed" });
-  inputs.dependencies = {
-    ...given,
-    policy: {
-      kind: app ? "app" : "file",
-      ...deps.lookup === void 0 ? {} : { lookup: deps.lookup },
-      ...deps.min_age_days === void 0 ? {} : { minAgeDays: deps.min_age_days },
-      ...deps.min_weekly_downloads === void 0 ? {} : { minWeeklyDownloads: deps.min_weekly_downloads },
-      ...app && deps.registries !== void 0 ? { registries: [...deps.registries] } : {},
-      ...app && deps.allowed_hosts !== void 0 ? { allowedHosts: [...deps.allowed_hosts] } : {}
-    }
-  };
-}
-function applyMode(layers, document2, headDocument, app, ignored) {
-  let given = layers.resolved.testIntegrityMode, mode = document2.test_integrity?.mode;
-  if (mode === void 0) return given;
-  if (app)
-    for (let layer of ["config", "input"]) {
-      let value = given?.[layer];
-      value !== void 0 && STRICTNESS2[value] < STRICTNESS2[mode] && ignored.push({ setting: "test_integrity.mode", reason: "looser", layer });
-    }
-  else {
-    let inForce = given?.input ?? "warn", today = given?.config !== void 0 && STRICTNESS2[given.config] > STRICTNESS2[inForce] ? given.config : inForce, headMode = headDocument.test_integrity?.mode;
-    headMode !== void 0 && STRICTNESS2[headMode] < STRICTNESS2[today] && ignored.push({ setting: "test_integrity.mode", reason: "looser" });
-  }
-  return { ...given, policy: { mode, kind: app ? "app" : "file" } };
 }
 
 // ../core/src/policy/parse.ts
 function fail(message) {
   return { ok: !1, errors: [{ path: "", message }] };
 }
-function parsePolicyJson(text2) {
-  if (typeof text2 != "string") return fail(MESSAGES.textNotString);
-  let body = text2.charCodeAt(0) === 65279 ? text2.slice(1) : text2;
+function parsePolicyJson(text) {
+  if (typeof text != "string") return fail(MESSAGES.textNotString);
+  let body = text.charCodeAt(0) === 65279 ? text.slice(1) : text;
   if (body.length > POLICY_MAX_CHARS) return fail(textTooLongMessage(POLICY_MAX_CHARS));
   let parsed;
   try {
@@ -43431,18 +42204,6 @@ function logoMarkup() {
 }
 
 // ../core/src/render/markdown.ts
-var REFUSAL_REASON = {
-  repo_not_enabled: "this repository is not checked by Pharn",
-  repo_over_plan_limit: "this repository is over the workspace plan's repository limit",
-  installation_suspended: "the Pharn GitHub App installation is suspended"
-}, REFUSAL_LINK = /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?\/(?:[A-Za-z0-9._~-]{1,100}\/repos)?$/;
-function refusalLine(refusal) {
-  if (!Object.hasOwn(REFUSAL_REASON, refusal.code)) return null;
-  let sentence = `The run was not uploaded to pharn.dev: ${REFUSAL_REASON[refusal.code]} (\`${refusal.code}\`).`;
-  if (!REFUSAL_LINK.test(refusal.url)) return sentence;
-  let text2 = refusal.url.endsWith("/repos") ? refusal.code === "repo_not_enabled" ? "Turn it on in the workspace's repository list" : "Open the workspace's repository list" : "Open pharn.dev";
-  return `${sentence} [${text2}](${refusal.url}).`;
-}
 var VERDICT_ICON = { pass: "\u2705", warn: "\u26A0\uFE0F", fail: "\u274C" }, VERDICT_LABEL = { pass: "Pass", warn: "Warn", fail: "Fail" }, VERDICT_ALERT = { pass: "> [!TIP]", warn: "> [!WARNING]", fail: "> [!CAUTION]" }, BRAND = "\u{1F6E1}\uFE0F", COVERAGE_FORMAT_LABEL = { lcov: "lcov", cobertura: "cobertura" }, MAX_UNCOVERED_RANGES = 20, LEVEL_ICON = { info: "\u2139\uFE0F", warn: "\u26A0\uFE0F", error: "\u274C" }, FULL_REPORT_NOTE = "_Full list in report.json: the Action's `report-path` output, or `pharn-guard check --format json`._";
 function acceptLabelOf(report) {
   let configured = report.testIntegrity.acceptLabel;
@@ -43464,15 +42225,15 @@ function hintFor(code2, label, blocks = !1) {
   let accept = acceptOf(code2);
   return accept === "always" || accept === "block" && blocks ? withAcceptClause(hint, label) : hint;
 }
-function labelSpan(text2) {
-  let safe = replaceUnsafeChars(text2, "\uFFFD"), longest = Math.max(0, ...(safe.match(/`+/g) ?? []).map((run2) => run2.length)), fence = "`".repeat(longest + 1), pad = /^[` ]|[` ]$/.test(safe) ? " " : "";
+function labelSpan(text) {
+  let safe = replaceUnsafeChars(text, "\uFFFD"), longest = Math.max(0, ...(safe.match(/`+/g) ?? []).map((run2) => run2.length)), fence = "`".repeat(longest + 1), pad = /^[` ]|[` ]$/.test(safe) ? " " : "";
   return `${fence}${pad}${safe}${pad}${fence}`;
 }
 var BINARY_HINT_SENTENCE = "Git shows this file as binary: if a `-diff` or `binary` attribute in `.gitattributes` matches it, remove that attribute; if none does, the file holds non-text content such as a NUL byte, so store it as UTF-8 text.";
-function signalHint(id2, label, blocks, detail) {
-  let signal2 = testIntegritySignal(id2);
+function signalHint(id, label, blocks, detail) {
+  let signal2 = testIntegritySignal(id);
   if (signal2 === void 0) return;
-  let hint = hintFor(`${TI_CODE_PREFIX}${id2}`, label, blocks);
+  let hint = hintFor(`${TI_CODE_PREFIX}${id}`, label, blocks);
   return hint === void 0 || detail === void 0 || signal2.binary !== !0 || !isBinaryDetail(detail) ? hint : `${hint} ${BINARY_HINT_SENTENCE}`;
 }
 var MAX_FINDINGS = 20, OPEN_FINDINGS = 10, SEVERITY_RANK3 = { block: 0, warn: 1, info: 2 };
@@ -43525,19 +42286,19 @@ function acceptedShown(report) {
   let accepted = report.testIntegrity.accepted;
   return typeof accepted == "object" && accepted !== null && typeof accepted.label == "string";
 }
-var count2 = (n) => typeof n == "number" && Number.isSafeInteger(n) && n >= 0 ? n : 0;
+var count = (n) => typeof n == "number" && Number.isSafeInteger(n) && n >= 0 ? n : 0;
 function testChangesLines(report, maxRows) {
   let changes = report.testIntegrity.changes;
   if (changes === void 0 || report.testIntegrity.mode === "off") return [];
-  let t = changes.totals, renamed = count2(t.renamed) > 0 ? ` \xB7 ${count2(t.renamed)} renamed` : "", lines = [
-    `<details><summary>Tests changed: +${count2(t.added)} \u2212${count2(t.removed)} ~${count2(t.modified)}${renamed}</summary>`,
+  let t = changes.totals, renamed = count(t.renamed) > 0 ? ` \xB7 ${count(t.renamed)} renamed` : "", lines = [
+    `<details><summary>Tests changed: +${count(t.added)} \u2212${count(t.removed)} ~${count(t.modified)}${renamed}</summary>`,
     "",
     "| Test file | Added | Removed | Modified | Renamed |",
     "| --- | ---: | ---: | ---: | ---: |"
   ];
   for (let f of changes.files.slice(0, maxRows))
     lines.push(
-      `| ${code(f.path)} | ${count2(f.added)} | ${count2(f.removed)} | ${count2(f.modified)} | ${count2(f.renamed)} |`
+      `| ${code(f.path)} | ${count(f.added)} | ${count(f.removed)} | ${count(f.modified)} | ${count(f.renamed)} |`
     );
   return changes.files.length > maxRows && lines.push(`| _\u2026and ${changes.files.length - maxRows} more files_ | | | | |`), lines.push("", "</details>", ""), lines;
 }
@@ -43553,27 +42314,14 @@ function exercisePaths(report) {
 function exerciseLines(report, maxRows) {
   let paths = exercisePaths(report), exercise = report.testIntegrity.exercise;
   if (paths === null || exercise === void 0) return [];
-  let total = paths.length + count2(exercise.truncated), checked = Math.max(count2(exercise.checked), total), lines = [
+  let total = paths.length + count(exercise.truncated), checked = Math.max(count(exercise.checked), total), lines = [
     `- ${LEVEL_ICON.warn} **Tests exercise changes** \u2014 ${total} of ${checked} changed source ${checked === 1 ? "file" : "files"} ${total === 1 ? "is" : "are"} not imported by a test file this change adds or modifies.`
   ], hint = hintFor("TESTS_NOT_EXERCISING_CHANGES", acceptLabelOf(report));
   hint !== void 0 && lines.push(`  - Hint: ${hint}`), lines.push("", `<details><summary>Not exercised: ${countOf(total, "file", "files")}</summary>`, "");
   for (let path of paths.slice(0, maxRows)) lines.push(`- ${code(path)}`);
   return total > Math.min(paths.length, maxRows) && lines.push(`- _\u2026and ${total - Math.min(paths.length, maxRows)} more files in report.json._`), lines.push("", "</details>", ""), lines;
 }
-var UNAVAILABLE_REASONS = /* @__PURE__ */ new Set([
-  "no-policy",
-  "installation_not_found",
-  "token_invalid",
-  "repo_not_in_installation",
-  "rate-limited",
-  "unexpected-status",
-  "timeout",
-  "network",
-  "response-too-large",
-  "invalid-response",
-  "no-oidc-token",
-  "no-repository"
-]), POLICY_RULE_MESSAGE_CODE = /^POLICY_P\d\d$/, MAX_POLICY_VIOLATIONS = 20;
+var POLICY_RULE_MESSAGE_CODE = /^POLICY_P\d\d$/, MAX_POLICY_VIOLATIONS = 20;
 function listedPolicyViolations(report, maxRows) {
   return bySeverity2(policyViolationsOf(report)).slice(0, Math.min(MAX_POLICY_VIOLATIONS, maxRows));
 }
@@ -43594,39 +42342,24 @@ function policyViolationsOf(report) {
   let violations = report.policy?.violations;
   return Array.isArray(violations) ? violations : [];
 }
-function policyHeader(report, violations) {
-  let policy = report.policy, source = policy?.source;
-  if (source === "app") {
-    let version2 = policy?.version;
-    return typeof version2 == "number" && Number.isSafeInteger(version2) && version2 >= 1 ? `Org policy v${version2}` : "Org policy";
-  }
-  if (source === "input") return "Policy file \u2014 the pull request can edit this file, so it can only tighten the check";
-  if (source === "config") return "Policy from the check config";
-  if (source === "none") {
-    let unavailable2 = violations.find((v) => v.id === "P10");
-    if (unavailable2 !== void 0) {
-      let reason = typeof unavailable2.detail == "string" ? /^org policy could not be read \(([a-z_-]+)\)$/.exec(unavailable2.detail)?.[1] : void 0;
-      return reason !== void 0 && UNAVAILABLE_REASONS.has(reason) ? `Org policy unavailable (${reason})` : "Org policy unavailable";
-    }
-  }
-  return "No org policy";
+function policyHeader(report) {
+  return report.policy?.source === "input" ? "Policy file \u2014 the pull request can edit this file, so it can only tighten the check" : "Org policy";
 }
 function policyViolationHint(violation, label) {
-  let id2 = String(violation.id);
-  return id2 === "P01" ? hintFor(
+  let id = String(violation.id);
+  return id === "P01" ? hintFor(
     violation.detail === NO_SETUP_DETAIL ? "NO_AGENT_SETUP_FILES" : "AGENT_SETUP_EXPECTED_MISSING",
     label
-  ) : id2 === "P10" ? hintFor("POLICY_UNAVAILABLE", label) : /^P\d\d$/.test(id2) ? hintFor(`POLICY_${id2}`, label) : void 0;
+  ) : id === "P10" ? hintFor("POLICY_UNAVAILABLE", label) : /^P\d\d$/.test(id) ? hintFor(`POLICY_${id}`, label) : void 0;
 }
 function policyLines(report, maxRows) {
-  let label = acceptLabelOf(report), violations = policyViolationsOf(report), lines = ["### \u{1F4DC} Policy", "", policyHeader(report, violations)], unavailable2 = report.messages.find((m) => m.code === "POLICY_UNAVAILABLE");
-  if (unavailable2 !== void 0 && lines.push("", inlineText(unavailable2.text)), lines.push(""), violations.length === 0)
-    report.policy?.source !== "none" && lines.push("No policy violations.", "");
+  let label = acceptLabelOf(report), violations = policyViolationsOf(report), lines = ["### \u{1F4DC} Policy", "", policyHeader(report), ""];
+  if (violations.length === 0) lines.push("No policy violations.", "");
   else {
     let listed2 = listedPolicyViolations(report, maxRows), violationLines = (violation) => {
-      let icon = SEVERITY_ICON[violation.severity] ?? LEVEL_ICON.info, id2 = inlineText(String(violation.id)), detail = inlineText(String(violation.detail)), out = typeof violation.path == "string" ? [
-        `- ${icon} **${id2}** ${violation.line === null || violation.line === void 0 ? code(violation.path) : code(`${violation.path}:${violation.line}`)} \u2014 ${detail}`
-      ] : [`- ${icon} **${id2}** \u2014 ${detail}`], hint = policyViolationHint(violation, label);
+      let icon = SEVERITY_ICON[violation.severity] ?? LEVEL_ICON.info, id = inlineText(String(violation.id)), detail = inlineText(String(violation.detail)), out = typeof violation.path == "string" ? [
+        `- ${icon} **${id}** ${violation.line === null || violation.line === void 0 ? code(violation.path) : code(`${violation.path}:${violation.line}`)} \u2014 ${detail}`
+      ] : [`- ${icon} **${id}** \u2014 ${detail}`], hint = policyViolationHint(violation, label);
       return hint !== void 0 && out.push(`  - Hint: ${hint}`), out;
     };
     for (let violation of listed2.slice(0, OPEN_FINDINGS)) lines.push(...violationLines(violation));
@@ -43678,8 +42411,8 @@ function staleLines(report, maxRows) {
     "</details>",
     ""
   ), findings.length > listed2.length && lines.push(`- _\u2026and ${findings.length - listed2.length} more in report.json._`);
-  for (let id2 of STALE_IDS2)
-    findings.some((finding2) => finding2.id === id2) && lines.push(`- ${id2} hint: ${hintFor(`SETUP_STALE_${id2}`, label)}`);
+  for (let id of STALE_IDS2)
+    findings.some((finding2) => finding2.id === id) && lines.push(`- ${id} hint: ${hintFor(`SETUP_STALE_${id}`, label)}`);
   return lines.push(""), lines;
 }
 function injectionSignalsOf(report) {
@@ -43694,7 +42427,7 @@ function injectionLines(report) {
   let signals = injectionSignalsOf(report);
   if (signals.length === 0) return [];
   let label = acceptLabelOf(report), lines = ["### \u{1F9EC} Content", ""], listed2 = listedInjection(report), findingLines = (signal2) => {
-    let icon = SEVERITY_ICON[signal2.severity] ?? LEVEL_ICON.info, id2 = inlineText(String(signal2.id)), location = typeof signal2.line == "number" ? code(`${signal2.path}:${signal2.line}`) : code(String(signal2.path)), out = [`- ${icon} **${id2}** ${location} \u2014 ${inlineText(String(signal2.detail))}`], hint = /^PI\d\d$/.test(String(signal2.id)) ? hintFor(`INJECTION_${signal2.id}`, label) : void 0;
+    let icon = SEVERITY_ICON[signal2.severity] ?? LEVEL_ICON.info, id = inlineText(String(signal2.id)), location = typeof signal2.line == "number" ? code(`${signal2.path}:${signal2.line}`) : code(String(signal2.path)), out = [`- ${icon} **${id}** ${location} \u2014 ${inlineText(String(signal2.detail))}`], hint = /^PI\d\d$/.test(String(signal2.id)) ? hintFor(`INJECTION_${signal2.id}`, label) : void 0;
     return hint !== void 0 && out.push(`  - Hint: ${hint}`), out;
   };
   for (let signal2 of listed2.slice(0, OPEN_FINDINGS)) lines.push(...findingLines(signal2));
@@ -43713,28 +42446,20 @@ function flakyOf(report) {
   let flaky2 = report.flaky;
   if (typeof flaky2 != "object" || flaky2 === null) return null;
   let f = flaky2;
-  return ![f.testCount, f.failed, f.quarantinedFailures, f.unquarantinedFailures].every((n) => Number.isSafeInteger(n) && n >= 0) || !Array.isArray(f.quarantined) || !f.quarantined.every((id2) => typeof id2 == "string") || f.unquarantined !== void 0 && (!Array.isArray(f.unquarantined) || !f.unquarantined.every((id2) => typeof id2 == "string")) ? null : f;
+  return ![f.testCount, f.failed].every((n) => Number.isSafeInteger(n) && n >= 0) || f.unquarantined !== void 0 && (!Array.isArray(f.unquarantined) || !f.unquarantined.every((id) => typeof id == "string")) ? null : f;
 }
 var SPEC_SOURCE_WORDS = {
-  app: "pharn.dev",
   description: "the pull request description",
   file: "the file the caller named"
-}, SPEC_APP_WORDS = {
-  unknown: "pharn.dev has no contract for this id in this repository.",
-  "not-asked": "pharn.dev was not asked for this id.",
-  "no-answer": "pharn.dev gave no usable answer for this id."
 }, TASK_ID = /^[A-Za-z0-9_-]{1,64}$/, SPEC_NOT_CHECKED_WORDS = {
-  "policy-off": "the org policy switches this check off",
   "no-tests": "no criterion names a test",
   "no-junit": "no JUnit paths were given",
   "no-results": "no JUnit XML file could be used"
 }, SPEC_RESULT_WORDS = {
   missing: "not in the JUnit results",
-  quarantined: "on the org's quarantine list",
   failed: "failed",
   skipped: "skipped"
 }, SPEC_SCOPE_NOT_CHECKED_WORDS = {
-  "policy-off": "the org policy switches this check off",
   "no-scope": "the contract names no allowed and no protected paths",
   "no-diff": "the diff is unavailable"
 }, SPEC_RULE_WORDS = { "outside-allowed": "not in the allowed paths", protected: "protected" };
@@ -43759,30 +42484,6 @@ function knownScopeSignals(signals) {
     (s) => s.id === "SC03" && typeof s.path == "string" && Object.hasOwn(SPEC_RULE_WORDS, String(s.rule))
   );
 }
-function fixTaskOf(report) {
-  let task = report.spec?.fixTask;
-  return typeof task == "object" && task !== null && !Array.isArray(task) ? task : null;
-}
-function fixTaskSignals(report) {
-  return knownScopeSignals(shownSignals(fixTaskOf(report)?.signals));
-}
-var fixTaskOutside = (report) => count2(fixTaskOf(report)?.scope?.outside);
-function specFixTaskLines(report, maxRows) {
-  let task = fixTaskOf(report);
-  if (task === null) return [];
-  if (task.inUse !== !0) return ["No fix task could be used: see P16.", ""];
-  if (typeof task.taskId != "string" || !TASK_ID.test(task.taskId)) return [];
-  let allowed = countOf(count2(task.allowedPaths), "allowed path", "allowed paths"), lines = [`Fix task ${code(task.taskId)} from pharn.dev: ${allowed}.`, ""];
-  if (task.scope?.checked !== !0) return [...lines, "Its paths were not compared with the change.", ""];
-  let total = count2(task.scope.paths), found2 = fixTaskOutside(report);
-  if (found2 === 0)
-    return [...lines, `\u2705 ${total === 1 ? "The changed path is" : `All ${total} changed paths are`} inside them.`, ""];
-  let listed2 = listedSpec(fixTaskSignals(report), maxRows);
-  lines.push(`${found2} of ${countOf(total, "changed path is", "changed paths are")} outside them:`, "");
-  for (let { severity: severity2, path } of listed2)
-    lines.push(`- ${SEVERITY_ICON[severity2]} **SC03** ${code(path)}: ${SPEC_RULE_WORDS["outside-allowed"]}`);
-  return lines.push(...moreFindings(found2 - listed2.length)), listed2.length > 0 && lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC03", acceptLabelOf(report))}`), [...lines, ""];
-}
 function listedSpec(signals, maxRows) {
   return bySeverity2(signals).slice(0, Math.min(MAX_FINDINGS, maxRows));
 }
@@ -43790,12 +42491,12 @@ function moreFindings(more) {
   return more > 0 ? [`- _\u2026and ${countOf(more, "more finding", "more findings")} (report.json lists at most 200)._`] : [];
 }
 function scopeFindingCount(report) {
-  return count2(report.spec?.scope?.outside) + count2(report.spec?.scope?.protected);
+  return count(report.spec?.scope?.outside) + count(report.spec?.scope?.protected);
 }
 function specTestLines(report, maxRows) {
   let results = report.spec?.testResults;
   if (typeof results != "object" || results === null) return [];
-  let { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles } = results, label = acceptLabelOf(report), failing = count2(notPassed), total = count2(passed) + failing, lines = [];
+  let { checked, reason, passed, notPassed, criteriaWithoutTests, incomplete, committedFiles } = results, label = acceptLabelOf(report), failing = count(notPassed), total = count(passed) + failing, lines = [];
   if (checked === !0 && failing === 0) {
     let tests2 = total === 1 ? "The test" : `All ${total} tests`;
     lines.push(
@@ -43808,19 +42509,19 @@ function specTestLines(report, maxRows) {
       lines.push(
         `- ${SEVERITY_ICON[severity2]} **SC02** ${code(criterion)} \xB7 ${code(test2)}: ${SPEC_RESULT_WORDS[result]}`
       );
-    let omittedPaths = Math.max(0, scopeFindingCount(report) - specScopeSignals(report).length), omitted = Math.max(0, count2(report.spec?.signalsOmitted) - omittedPaths);
+    let omittedPaths = Math.max(0, scopeFindingCount(report) - specScopeSignals(report).length), omitted = Math.max(0, count(report.spec?.signalsOmitted) - omittedPaths);
     lines.push(...moreFindings(signals.length - listed2.length + omitted)), listed2.length > 0 && lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC02", label)}`);
   } else if (reason !== void 0 && Object.hasOwn(SPEC_NOT_CHECKED_WORDS, reason))
-    lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason]}.`), reason !== "policy-off" && lines.push("", `Hint: ${hintFor("TASK_CONTRACT_TESTS_NOT_CHECKED", label)}`);
+    lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason]}.`), lines.push("", `Hint: ${hintFor("TASK_CONTRACT_TESTS_NOT_CHECKED", label)}`);
   else
     return [];
-  let notes = [], untested = count2(criteriaWithoutTests);
+  let notes = [], untested = count(criteriaWithoutTests);
   untested > 0 && reason !== "no-tests" && notes.push(
     `${countOf(untested, "criterion names", "criteria name")} no test, so nothing is checked for ${untested === 1 ? "it" : "them"}.`
   ), incomplete === !0 && notes.push(
     failing > 0 ? "Some JUnit results were not read, so a missing test may have run." : "Some JUnit results were not read, so another run of these tests may have failed."
   );
-  let committed = count2(committedFiles);
+  let committed = count(committedFiles);
   return committed > 0 && notes.push(
     `${countOf(committed, "JUnit file is", "JUnit files are")} committed to the repository, so a pass in ${committed === 1 ? "it" : "them"} does not count: this run may not have written ${committed === 1 ? "it" : "them"}.`
   ), [...lines, "", ...notes.length === 0 ? [] : [notes.join(" "), ""]];
@@ -43829,12 +42530,9 @@ function specScopeLines(report, maxRows) {
   let scope = report.spec?.scope;
   if (typeof scope != "object" || scope === null) return [];
   let { checked, reason, paths, generated } = scope, label = acceptLabelOf(report);
-  if (checked !== !0) {
-    if (reason === void 0 || !Object.hasOwn(SPEC_SCOPE_NOT_CHECKED_WORDS, reason)) return [];
-    let lines2 = [`Paths not checked: ${SPEC_SCOPE_NOT_CHECKED_WORDS[reason]}.`, ""];
-    return reason !== "policy-off" && lines2.push(`Hint: ${hintFor("TASK_CONTRACT_SCOPE_NOT_CHECKED", label)}`, ""), lines2;
-  }
-  let total = count2(paths), skipped = count2(generated), skippedWords = skipped === 1 ? "is a lockfile or generated file outside the allowed paths, which is no finding" : "are lockfiles or generated files outside the allowed paths, which are no findings", found2 = scopeFindingCount(report);
+  if (checked !== !0)
+    return reason === void 0 || !Object.hasOwn(SPEC_SCOPE_NOT_CHECKED_WORDS, reason) ? [] : [`Paths not checked: ${SPEC_SCOPE_NOT_CHECKED_WORDS[reason]}.`, "", `Hint: ${hintFor("TASK_CONTRACT_SCOPE_NOT_CHECKED", label)}`, ""];
+  let total = count(paths), skipped = count(generated), skippedWords = skipped === 1 ? "is a lockfile or generated file outside the allowed paths, which is no finding" : "are lockfiles or generated files outside the allowed paths, which are no findings", found2 = scopeFindingCount(report);
   if (found2 === 0)
     return skipped > 0 ? [
       `\u2705 ${total - skipped} of ${countOf(total, "changed path is", "changed paths are")} inside its scope; ${skipped} ${skippedWords}.`,
@@ -43849,39 +42547,36 @@ function specApprovalLines(report) {
   let approval = report.spec?.approval;
   if (typeof approval != "object" || approval === null) return [];
   let { state, by } = approval;
-  if (state !== "stands" || typeof by != "string" || !GITHUB_LOGIN.test(by)) return [];
-  let what = report.spec?.source === "app" ? "the contract in the pull request description" : "this contract";
-  return [`\u2705 ${code(by)} approved ${what} with ${code(CONTRACT_APPROVAL_LABEL)}.`, ""];
+  return state !== "stands" || typeof by != "string" || !GITHUB_LOGIN.test(by) ? [] : [`\u2705 ${code(by)} approved this contract with ${code(CONTRACT_APPROVAL_LABEL)}.`, ""];
 }
 function specLimitedLines(report) {
   let tests2 = report.spec?.testResults, scope = report.spec?.scope, ids = [
-    ...tests2?.limitedBySource === !0 && (tests2.checked !== !0 || count2(tests2.notPassed) > 0) ? ["SC02"] : [],
+    ...tests2?.limitedBySource === !0 && (tests2.checked !== !0 || count(tests2.notPassed) > 0) ? ["SC02"] : [],
     ...scope?.limitedBySource === !0 && (scope.checked !== !0 || scopeFindingCount(report) > 0) ? ["SC03"] : []
   ];
   return ids.length === 0 ? [] : [
-    `The org policy sets ${ids.join(" and ")} to block, which applies only to a contract from pharn.dev or one a reviewer approved.`,
+    `The org policy sets ${ids.join(" and ")} to block, which applies only to a contract a reviewer approved.`,
     ""
   ];
 }
 function specLines(report, maxRows) {
   let spec2 = report.spec;
   if (typeof spec2 != "object" || spec2 === null) return [];
-  let { source, taskId, reason, app, counts: counts2 } = spec2, fixTask = specFixTaskLines(report, maxRows), heading = ["### \u{1F4CB} Spec", "", ...fixTask];
+  let { source, taskId, reason, counts: counts2 } = spec2, heading = ["### \u{1F4CB} Spec", ""];
   if (source === "none") {
-    if (reason === void 0 && fixTaskOf(report) !== null) return fixTask.length === 0 ? [] : heading;
     let words2 = reason === "no-block" ? "No task contract block in the pull request description." : reason === "no-pull-request" ? "Not checked: this run is not for a pull request." : "No task contract was read: see the messages below.";
     return [...heading, `_${words2}_`, ""];
   }
   if (!Object.hasOwn(SPEC_SOURCE_WORDS, source) || typeof taskId != "string" || !TASK_ID.test(taskId)) return [];
   let listed2 = [
-    countOf(count2(counts2?.criteria), "criterion", "criteria"),
-    countOf(count2(counts2?.tests), "test", "tests"),
-    countOf(count2(counts2?.allowedPaths), "allowed path", "allowed paths"),
-    countOf(count2(counts2?.protectedPaths), "protected path", "protected paths")
-  ].join(", "), own = source === "app" ? "" : source === "file" ? " It is the caller's own statement." : ` It is the author's own statement${app !== void 0 && Object.hasOwn(SPEC_APP_WORDS, app) ? `: ${SPEC_APP_WORDS[app]}` : "."}`;
+    countOf(count(counts2?.criteria), "criterion", "criteria"),
+    countOf(count(counts2?.tests), "test", "tests"),
+    countOf(count(counts2?.allowedPaths), "allowed path", "allowed paths"),
+    countOf(count(counts2?.protectedPaths), "protected path", "protected paths")
+  ].join(", "), own = source === "file" ? "It is the caller's own statement." : "It is the author's own statement.";
   return [
     ...heading,
-    `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed2}.${own}`,
+    `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed2}. ${own}`,
     "",
     ...specApprovalLines(report),
     ...specTestLines(report, maxRows),
@@ -43889,24 +42584,15 @@ function specLines(report, maxRows) {
     ...specLimitedLines(report)
   ];
 }
-var UNQUARANTINED_ROWS = 20;
-function flakyLines(report, maxRows) {
+var FAILED_TEST_ROWS = 20;
+function flakyLines(report) {
   let flaky2 = flakyOf(report);
   if (flaky2 === null) return [];
-  let tests2 = countOf(flaky2.testCount, "test", "tests"), failed2 = flaky2.failed === 0 ? "none failed" : `${flaky2.failed} failed \xB7 ${flaky2.quarantinedFailures} of ${countOf(flaky2.failed, "failure", "failures")} quarantined`, lines = ["### \u{1F9EB} Flaky", "", `${tests2} \xB7 ${failed2}`, ""], open3 = flaky2.unquarantined ?? [];
+  let tests2 = countOf(flaky2.testCount, "test", "tests"), failed = flaky2.failed === 0 ? "none failed" : `${flaky2.failed} failed`, lines = ["### \u{1F9EB} Flaky", "", `${tests2} \xB7 ${failed}`, ""], open3 = flaky2.unquarantined ?? [];
   if (open3.length > 0) {
-    lines.push(
-      `<details><summary>${countOf(open3.length, "failed test", "failed tests")} not quarantined</summary>`,
-      ""
-    );
-    for (let id2 of open3.slice(0, UNQUARANTINED_ROWS)) lines.push(`- ${code(id2)}`);
-    open3.length > UNQUARANTINED_ROWS && lines.push(`- _\u2026and ${open3.length - UNQUARANTINED_ROWS} more not shown; report.json lists them._`), lines.push("", "</details>", "");
-  }
-  let ids = flaky2.quarantined;
-  if (ids.length > 0) {
-    lines.push(`<details><summary>Quarantined failures (${ids.length})</summary>`, "");
-    for (let id2 of ids.slice(0, maxRows)) lines.push(`- ${code(id2)}`);
-    ids.length > maxRows && lines.push(`- _\u2026and ${ids.length - maxRows} more in report.json._`), lines.push("", "</details>", "");
+    lines.push(`<details><summary>${countOf(open3.length, "failed test", "failed tests")}</summary>`, "");
+    for (let id of open3.slice(0, FAILED_TEST_ROWS)) lines.push(`- ${code(id)}`);
+    open3.length > FAILED_TEST_ROWS && lines.push(`- _\u2026and ${open3.length - FAILED_TEST_ROWS} more not shown; report.json lists them._`), lines.push("", "</details>", "");
   }
   return flaky2.failed > 0 && lines.push(
     report.spec?.testResults?.checked === !0 ? "_A failed test changes the verdict only when a criterion of the task contract names it (SC02)._" : "_Test results never change the verdict: the test step fails the job for a failed test._",
@@ -43939,10 +42625,10 @@ function dependencyLines(report, maxRows) {
   signals.length === 0 && lines.push("No dependency findings.", "");
   let hinted = /* @__PURE__ */ new Set();
   for (let signal2 of listed2) {
-    let icon = SEVERITY_ICON[signal2.severity] ?? LEVEL_ICON.info, id2 = inlineText(String(signal2.id)), where = typeof signal2.line == "number" ? code(`${signal2.path}:${signal2.line}`) : code(String(signal2.path)), name = typeof signal2.name == "string" ? ` ${code(signal2.name)}` : "", version2 = typeof signal2.version == "string" ? ` ${code(signal2.version)}` : "";
-    if (lines.push(`- ${icon} **${id2}** ${where}${name}${version2} \u2014 ${inlineText(String(signal2.detail))}`), !hinted.has(id2) && /^D0[1-5]$/.test(id2)) {
-      hinted.add(id2);
-      let hint = hintFor(`DEPENDENCY_${id2}`, label);
+    let icon = SEVERITY_ICON[signal2.severity] ?? LEVEL_ICON.info, id = inlineText(String(signal2.id)), where = typeof signal2.line == "number" ? code(`${signal2.path}:${signal2.line}`) : code(String(signal2.path)), name = typeof signal2.name == "string" ? ` ${code(signal2.name)}` : "", version2 = typeof signal2.version == "string" ? ` ${code(signal2.version)}` : "";
+    if (lines.push(`- ${icon} **${id}** ${where}${name}${version2} \u2014 ${inlineText(String(signal2.detail))}`), !hinted.has(id) && /^D0[1-5]$/.test(id)) {
+      hinted.add(id);
+      let hint = hintFor(`DEPENDENCY_${id}`, label);
       hint !== void 0 && lines.push(`  - Hint: ${hint}`);
     }
   }
@@ -44005,12 +42691,12 @@ function renderMarkdown(report, options = {}) {
   out.push(...stale);
   let dependencySection = hasDependencySection(report);
   dependencySection && out.push(...dependencyLines(report, maxRows));
-  let flaky2 = flakyLines(report, maxRows);
+  let flaky2 = flakyLines(report);
   out.push(...flaky2);
-  let listedIds = new Set(listedSignals(report).map((s) => `TEST_INTEGRITY_${s.id}`)), listedViolations = new Set(hasPolicy(report) ? listedPolicyViolations(report, maxRows) : []), listedRuleCodes = new Set([...listedViolations].map((v) => `POLICY_${String(v.id)}`)), inPolicySection = (m) => hasPolicy(report) && (POLICY_RULE_MESSAGE_CODE.test(m.code) && listedRuleCodes.has(m.code) || m.code === "POLICY_UNAVAILABLE" || m.code === "POLICY_OVERRIDE_IGNORED" || m.code === "POLICY_SETTINGS_INVALID" || p01MessageListed(m, report, listedViolations)), listedInjectionIds = new Set(listedInjection(report).map((s) => `INJECTION_${s.id}`)), listedDependencyCodes = new Set(
+  let listedIds = new Set(listedSignals(report).map((s) => `TEST_INTEGRITY_${s.id}`)), listedViolations = new Set(hasPolicy(report) ? listedPolicyViolations(report, maxRows) : []), listedRuleCodes = new Set([...listedViolations].map((v) => `POLICY_${String(v.id)}`)), inPolicySection = (m) => hasPolicy(report) && (POLICY_RULE_MESSAGE_CODE.test(m.code) && listedRuleCodes.has(m.code) || m.code === "POLICY_OVERRIDE_IGNORED" || m.code === "POLICY_SETTINGS_INVALID" || p01MessageListed(m, report, listedViolations)), listedInjectionIds = new Set(listedInjection(report).map((s) => `INJECTION_${s.id}`)), listedDependencyCodes = new Set(
     dependencySection ? listedDependencySignals(report, maxRows).map((s) => `DEPENDENCY_${String(s.id)}`) : []
-  ), inDependencySection = (code2) => dependencySection && (DEPENDENCY_MESSAGE_CODE.test(code2) && listedDependencyCodes.has(code2) || code2 === "DEPENDENCY_LOOKUP_UNAVAILABLE" || code2 === "DEPENDENCY_CHECK_INCOMPLETE"), contractListed = listedSpec(specScopeSignals(report), maxRows).length > 0, fixTaskListed = listedSpec(fixTaskSignals(report), maxRows).length > 0, scopeListed = (contractListed || fixTaskListed) && (contractListed || scopeFindingCount(report) === 0) && (fixTaskListed || fixTaskOutside(report) === 0), inSpecSection = (m) => spec2.length > 0 && (m.code === "TASK_CONTRACT_SC02" && listedSpec(specTestSignals(report), maxRows).length > 0 || m.code === "TASK_CONTRACT_SC03" && scopeListed || (m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" || m.code === "TASK_CONTRACT_SCOPE_NOT_CHECKED") && m.level !== "error"), messages = report.messages.filter(
-    (m) => !(SIGNAL_MESSAGE_CODE.test(m.code) && listedIds.has(m.code)) && !(INJECTION_MESSAGE_CODE.test(m.code) && listedInjectionIds.has(m.code)) && !inDependencySection(m.code) && !inPolicySection(m) && !(stale.length > 0 && m.code.startsWith("SETUP_STALE_")) && !(flaky2.length > 0 && m.code === "FLAKY_QUARANTINED_FAILURES") && !inSpecSection(m) && !(m.code === "TEST_INTEGRITY_ACCEPTED" && acceptedShown(report)) && !(m.code === "TESTS_NOT_EXERCISING_CHANGES" && exercisePaths(report) !== null)
+  ), inDependencySection = (code2) => dependencySection && (DEPENDENCY_MESSAGE_CODE.test(code2) && listedDependencyCodes.has(code2) || code2 === "DEPENDENCY_LOOKUP_UNAVAILABLE" || code2 === "DEPENDENCY_CHECK_INCOMPLETE"), scopeListed = listedSpec(specScopeSignals(report), maxRows).length > 0, inSpecSection = (m) => spec2.length > 0 && (m.code === "TASK_CONTRACT_SC02" && listedSpec(specTestSignals(report), maxRows).length > 0 || m.code === "TASK_CONTRACT_SC03" && scopeListed || (m.code === "TASK_CONTRACT_TESTS_NOT_CHECKED" || m.code === "TASK_CONTRACT_SCOPE_NOT_CHECKED") && m.level !== "error"), messages = report.messages.filter(
+    (m) => !(SIGNAL_MESSAGE_CODE.test(m.code) && listedIds.has(m.code)) && !(INJECTION_MESSAGE_CODE.test(m.code) && listedInjectionIds.has(m.code)) && !inDependencySection(m.code) && !inPolicySection(m) && !(stale.length > 0 && m.code.startsWith("SETUP_STALE_")) && !inSpecSection(m) && !(m.code === "TEST_INTEGRITY_ACCEPTED" && acceptedShown(report)) && !(m.code === "TESTS_NOT_EXERCISING_CHANGES" && exercisePaths(report) !== null)
   );
   if (messages.length > 0) {
     out.push(`### \u{1F4AC} Messages (${messages.length})`, "");
@@ -44033,8 +42719,8 @@ function renderMarkdown(report, options = {}) {
     for (let f of setup2.slice(0, maxRows)) out.push(`| ${code(f.path)} | ${f.kind} |`);
     setup2.length > maxRows && out.push(`| _\u2026and ${setup2.length - maxRows} more files_ | |`), out.push("", "</details>", "");
   }
-  let format = report.diffCoverage?.format, formatNote = format !== void 0 && Object.hasOwn(COVERAGE_FORMAT_LABEL, format) ? ` \xB7 coverage format ${COVERAGE_FORMAT_LABEL[format]}` : "", refusal = options.uploadRefusal === void 0 ? null : refusalLine(options.uploadRefusal);
-  return refusal !== null && out.push(refusal, ""), options.appHint === !0 && out.push("Install the Pharn GitHub App for org policy, history and flaky detection.", ""), out.push("---", ""), out.push(`<sub>pharn-guard ${report.tool.version} \xB7 report schema v${report.schemaVersion}${formatNote}</sub>`), `${out.join(`
+  let format = report.diffCoverage?.format, formatNote = format !== void 0 && Object.hasOwn(COVERAGE_FORMAT_LABEL, format) ? ` \xB7 coverage format ${COVERAGE_FORMAT_LABEL[format]}` : "";
+  return out.push("---", ""), out.push(`<sub>pharn-guard ${report.tool.version} \xB7 report schema v${report.schemaVersion}${formatNote}</sub>`), `${out.join(`
 `)}
 `;
 }
@@ -44098,7 +42784,7 @@ function summaryLines(report) {
 }
 function policyCell(report) {
   let violations = policyViolationsOf(report);
-  if (violations.length === 0) return report.policy?.source === "none" ? "no org policy" : "\u2705 none";
+  if (violations.length === 0) return "\u2705 none";
   let blocking = violations.filter((v) => v.severity === "block").length;
   return `${blocking > 0 ? LEVEL_ICON.error : violations.some((v) => v.severity === "warn") ? LEVEL_ICON.warn : LEVEL_ICON.info} ${countOf(violations.length, "violation", "violations")}${blocking > 0 ? `, ${blocking} blocking` : ""}`;
 }
@@ -44129,9 +42815,9 @@ function rangeParts(lines) {
 function code(path) {
   return `\`${escapeCellPipes(replaceUnsafeChars(path, "\uFFFD")).replace(/`/g, "'")}\``;
 }
-function escapeCellPipes(text2) {
+function escapeCellPipes(text) {
   let out = "", run2 = "";
-  for (let char of text2) {
+  for (let char of text) {
     if (char === "\\") {
       run2 += char;
       continue;
@@ -44141,8 +42827,8 @@ function escapeCellPipes(text2) {
   return out + run2;
 }
 var MARKDOWN_ACTIVE = /[\\`*_[\]#!|~]/g, ISSUE_REFERENCE = /(#|gh-|\/(?:issues|pulls?|discussions)\/)(?=\d)/gi;
-function inlineText(text2) {
-  return replaceUnsafeChars(text2, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(MARKDOWN_ACTIVE, "\\$&").replace(/@/g, "@\u200B").replace(ISSUE_REFERENCE, "$1\u200B").replace(/:\/\//g, ":\\/\\/").replace(/(www)\./gi, "$1\\.");
+function inlineText(text) {
+  return replaceUnsafeChars(text, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(MARKDOWN_ACTIVE, "\\$&").replace(/@/g, "@\u200B").replace(ISSUE_REFERENCE, "$1\u200B").replace(/:\/\//g, ":\\/\\/").replace(/(www)\./gi, "$1\\.");
 }
 
 // ../core/src/setup/sizes.ts
@@ -44153,9 +42839,9 @@ var LINK_MODES = /* @__PURE__ */ new Map([
 function linkModeOf2(mode) {
   return mode === void 0 ? void 0 : LINK_MODES.get(mode);
 }
-function parseLsTreeLinks(text2) {
+function parseLsTreeLinks(text) {
   let links = /* @__PURE__ */ new Map();
-  for (let record3 of text2.split("\0")) {
+  for (let record3 of text.split("\0")) {
     let mode = linkModeOf2(record3.slice(0, 6)), tab = record3.indexOf("	");
     if (mode === void 0 || tab === -1 || tab === record3.length - 1) continue;
     let meta = record3.slice(0, tab).split(" ");
@@ -44163,9 +42849,9 @@ function parseLsTreeLinks(text2) {
   }
   return links;
 }
-function parseLsTreeSymlinks(text2) {
+function parseLsTreeSymlinks(text) {
   let links = /* @__PURE__ */ new Set();
-  for (let record3 of text2.split("\0")) {
+  for (let record3 of text.split("\0")) {
     if (record3 === "") continue;
     let tab = record3.indexOf("	");
     if (tab === -1) continue;
@@ -44176,9 +42862,9 @@ function parseLsTreeSymlinks(text2) {
   }
   return links;
 }
-function parseLsTreeSizes(text2) {
+function parseLsTreeSizes(text) {
   let sizes = /* @__PURE__ */ new Map();
-  for (let record3 of text2.split("\0")) {
+  for (let record3 of text.split("\0")) {
     if (record3 === "") continue;
     let tab = record3.indexOf("	");
     if (tab === -1) continue;
@@ -44214,9 +42900,9 @@ var ID = /^[A-Za-z0-9_-]{1,64}$/, SHA256 = /^[0-9a-f]{64}$/, MAX_CRITERIA = 50, 
   }
   at;
 };
-function hasHiddenChar(text2) {
-  if (hasUnsafeChar(text2)) return !0;
-  for (let char of text2) if (isInvisibleCodePoint(char.codePointAt(0))) return !0;
+function hasHiddenChar(text) {
+  if (hasUnsafeChar(text)) return !0;
+  for (let char of text) if (isInvisibleCodePoint(char.codePointAt(0))) return !0;
   return !1;
 }
 function objectAt(value, at, keys) {
@@ -44229,11 +42915,11 @@ function stringAt(value, at, accepts) {
   if (value?.type !== "string" || !accepts(value.value) || hasHiddenChar(value.value)) throw new Invalid(at);
   return value.value;
 }
-var isId = (text2) => ID.test(text2), isTestId = (text2) => text2 !== "" && text2.length <= TEST_ID_MAX_UNITS && collapseWhitespace2(text2) === text2;
-function isGlob(text2) {
-  if (text2 === "" || text2.length > MAX_GLOB_UNITS) return !1;
+var isId = (text) => ID.test(text), isTestId = (text) => text !== "" && text.length <= TEST_ID_MAX_UNITS && collapseWhitespace2(text) === text;
+function isGlob(text) {
+  if (text === "" || text.length > MAX_GLOB_UNITS) return !1;
   try {
-    return parseExcludePattern(text2) === text2;
+    return parseExcludePattern(text) === text;
   } catch {
     return !1;
   }
@@ -44243,9 +42929,9 @@ function listAt(value, at, limits, accepts) {
     throw new Invalid(at);
   let seen = /* @__PURE__ */ new Set();
   for (let [i, item] of value.items.entries()) {
-    let text2 = stringAt(item, `${at}[${i}]`, accepts);
-    if (seen.has(text2)) throw new Invalid(`${at}[${i}]`);
-    seen.add(text2);
+    let text = stringAt(item, `${at}[${i}]`, accepts);
+    if (seen.has(text)) throw new Invalid(`${at}[${i}]`);
+    seen.add(text);
   }
   return [...seen];
 }
@@ -44253,11 +42939,11 @@ function criteriaAt(value) {
   if (value?.type !== "array" || value.items.length > MAX_CRITERIA) throw new Invalid("criteria");
   let ids = /* @__PURE__ */ new Set();
   return value.items.map((item, i) => {
-    let at = `criteria[${i}]`, object = objectAt(item, at, ["id", "text", "tests"]), id2 = stringAt(member(object, "id"), `${at}.id`, isId);
-    if (ids.has(id2)) throw new Invalid(`${at}.id`);
-    ids.add(id2);
-    let text2 = stringAt(member(object, "text"), `${at}.text`, (t) => t !== "" && t.length <= MAX_TEXT_UNITS), tests2 = listAt(member(object, "tests"), `${at}.tests`, { min: 0, max: MAX_CRITERION_TESTS }, isTestId);
-    return { id: id2, text: text2, tests: tests2 };
+    let at = `criteria[${i}]`, object = objectAt(item, at, ["id", "text", "tests"]), id = stringAt(member(object, "id"), `${at}.id`, isId);
+    if (ids.has(id)) throw new Invalid(`${at}.id`);
+    ids.add(id);
+    let text = stringAt(member(object, "text"), `${at}.text`, (t) => t !== "" && t.length <= MAX_TEXT_UNITS), tests2 = listAt(member(object, "tests"), `${at}.tests`, { min: 0, max: MAX_CRITERION_TESTS }, isTestId);
+    return { id, text, tests: tests2 };
   });
 }
 var WHOLE_KEYS = [
@@ -44271,18 +42957,18 @@ var WHOLE_KEYS = [
 ];
 function readDocument(root) {
   let document2 = objectAt(root, "", WHOLE_KEYS);
-  stringAt(member(document2, "schema"), "schema", (text2) => text2 === TASK_CONTRACT_SCHEMA);
+  stringAt(member(document2, "schema"), "schema", (text) => text === TASK_CONTRACT_SCHEMA);
   let whole = document2.members.has("criteria");
   if (!whole && document2.members.size !== 2) throw new Invalid("criteria");
   let task = objectAt(member(document2, "task"), "task", whole ? ["id", "sha256"] : ["id"]), taskId = stringAt(member(task, "id"), "task.id", isId);
   if (!whole) return { ok: !0, document: { form: "reference", taskId } };
   let contract = { taskId, criteria: criteriaAt(member(document2, "criteria")) }, sha256 = member(task, "sha256");
-  sha256 !== void 0 && (contract.taskSha256 = stringAt(sha256, "task.sha256", (text2) => SHA256.test(text2)));
+  sha256 !== void 0 && (contract.taskSha256 = stringAt(sha256, "task.sha256", (text) => SHA256.test(text)));
   let unassigned = member(document2, "unassigned_tests");
   unassigned !== void 0 && (contract.unassignedTests = listAt(unassigned, "unassigned_tests", { min: 0, max: MAX_UNASSIGNED_TESTS }, isTestId));
   let declaredBy = member(document2, "tests_declared_by");
   if (declaredBy !== void 0) {
-    let by = stringAt(declaredBy, "tests_declared_by", (text2) => text2 === "agent" || text2 === "person");
+    let by = stringAt(declaredBy, "tests_declared_by", (text) => text === "agent" || text === "person");
     contract.testsDeclaredBy = by;
   } else if (contract.criteria.some((criterion) => criterion.tests.length > 0))
     throw new Invalid("tests_declared_by");
@@ -44291,8 +42977,8 @@ function readDocument(root) {
   let protectedPaths = member(document2, "protected_paths");
   return protectedPaths !== void 0 && (contract.protectedPaths = listAt(protectedPaths, "protected_paths", globs, isGlob)), { ok: !0, document: { form: "whole", contract } };
 }
-function parseTaskContract(text2) {
-  let refused = (problem) => ({ ok: !1, problem }), parsed = parseSettingsJson(text2, { jsonc: !1 });
+function parseTaskContract(text) {
+  let refused = (problem) => ({ ok: !1, problem }), parsed = parseSettingsJson(text, { jsonc: !1 });
   if (!parsed.ok) return refused({ reason: "not-json" });
   if (parsed.duplicates.length > 0) return refused({ reason: "duplicate-key" });
   try {
@@ -44304,17 +42990,17 @@ function parseTaskContract(text2) {
 }
 
 // ../core/src/spec/block.ts
-var MAX_DESCRIPTION_UNITS = 262144, LONG_GAP = /[^\S\n\r]{41}/u, BRAILLE_BLANK = /\u2800/g, MAX_RAW_DEPTH = 20, MAX_TEXT_TAGS = 50, MAX_CONTAINERS = 30, MAX_EMPHASIS_MARKS = 200, OPENING2 = /^```pharn-task-contract *$/, CLOSING2 = /^``` *$/, LOOKALIKE = /^[ \t>*+\-0-9.)]*(?:`{3,}|~{3,})[ \t]*pharn-task-contract\b/i, BLANK = /^[ \t]*$/, INDENTED_FENCE = /^( {1,3})(`{3,}(?=[^`]*$)|~{3,})/, FENCE = /^(`{3,}(?=[^`]*$)|~{3,})/, LINE_TAG = /^ {0,3}<\/?[A-Za-z]/, BLOCK_TAG = /^<\/?(?:blockquote|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[ \t>]|\/>|$)/i, names = (list2) => new Set(list2.split(" ")), INLINE = names(
+var MAX_DESCRIPTION_UNITS = 262144, LONG_GAP = /[^\S\n\r]{41}/u, BRAILLE_BLANK = /\u2800/g, MAX_RAW_DEPTH = 20, MAX_TEXT_TAGS = 50, MAX_CONTAINERS = 30, MAX_EMPHASIS_MARKS = 200, OPENING2 = /^```pharn-task-contract *$/, CLOSING2 = /^``` *$/, LOOKALIKE = /^[ \t>*+\-0-9.)]*(?:`{3,}|~{3,})[ \t]*pharn-task-contract\b/i, BLANK = /^[ \t]*$/, INDENTED_FENCE = /^( {1,3})(`{3,}(?=[^`]*$)|~{3,})/, FENCE = /^(`{3,}(?=[^`]*$)|~{3,})/, LINE_TAG = /^ {0,3}<\/?[A-Za-z]/, BLOCK_TAG = /^<\/?(?:blockquote|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[ \t>]|\/>|$)/i, names = (list) => new Set(list.split(" ")), INLINE = names(
   "a abbr b big cite code del dfn em i ins kbd mark q s samp small span strike strong sub sup time tt u var"
 ), VOID = names("br hr img source wbr"), FORMATTING = names("a b big code em i s small strike strong tt u"), RAW = names(
   "blockquote caption center dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 li ol p picture summary table tbody td tfoot th thead tr ul"
 ), OTHER_ELEMENTS = names(
   "acronym address applet area article aside audio base basefont bdi bdo bgsound blink body button canvas col colgroup data datalist dialog dir embed fieldset font footer form frame frameset head header hgroup html iframe image input isindex keygen label legend link listing main map marquee math menu menuitem meta meter multicol nav nextid noembed nobr noframes noscript object optgroup option output param plaintext portal pre progress rb rbc rp rt rtc ruby script search section select selectedcontent shadow slot spacer style svg template textarea title track video xmp"
-), TAG = /<([A-Za-z][A-Za-z0-9-]*)(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"<>`]*"|'[^'<>`]*'|[^\s"'=<>`]+))?)*[ \t]*\/?>/y, CLOSING_TAG = /<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>/y, ODD_TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*[ \t]*(?:(?<=[ \t])[A-Za-z_:][\w.:-]*[ \t]*=[ \t]*(?:"[^"]*|'[^']*)?)?(\/?>|$)/y, TAG_NAME = /<(\/?)([A-Za-z][A-Za-z0-9-]*)/y, HIDING_ATTRIBUTE = /[ \t](?:hidden|style|popover|inert|class)\b/i, AUTOLINK = /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>`"']*|[\w.+-]+@[\w.-]+)>/y, PLAIN_COMMENT = /<!--(?!-?>)(?:(?!--)[^<>])*-->/y, RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>)[^\n])*-->/y, SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])/, FOOTNOTE_LABEL = /\[\^[^\]`]*(\]?)/g, BARE_URL = /(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*(`?)/gi, EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, WHOLE_EMPHASIS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~`\\[\]<>|]*[^\s*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g, WHOLE_EMPHASIS_WITH_SPANS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~\\[\]<>|]*[^\s*_~\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g, RAW_START = /^[ \t>*+\-0-9.)]*(?:\[\^[^\]]*\]:[ \t]*)?<[/A-Za-z!?]/, NESTED_OPENING = /^([ \t>*+\-0-9.)]+)```pharn-task-contract *$/, LIST_MARKER = /(?:^|[ \t>])(?:[-+*]|[0-9]{1,9}[.)])[ \t]/, LIST_ITEM = /^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)/, CONTRACT_TYPE = /["']task-contract\.v1["']/, matchAt = (pattern, text2, at) => (pattern.lastIndex = at, pattern.exec(text2));
-function breaksSpan(text2) {
-  if (SPAN_BREAKER.test(text2)) return !0;
-  for (let label of text2.matchAll(FOOTNOTE_LABEL)) if (label[1] === "") return !0;
-  for (let url of text2.matchAll(BARE_URL)) if (url[1] !== "") return !0;
+), TAG = /<([A-Za-z][A-Za-z0-9-]*)(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"<>`]*"|'[^'<>`]*'|[^\s"'=<>`]+))?)*[ \t]*\/?>/y, CLOSING_TAG = /<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>/y, ODD_TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*[ \t]*(?:(?<=[ \t])[A-Za-z_:][\w.:-]*[ \t]*=[ \t]*(?:"[^"]*|'[^']*)?)?(\/?>|$)/y, TAG_NAME = /<(\/?)([A-Za-z][A-Za-z0-9-]*)/y, HIDING_ATTRIBUTE = /[ \t](?:hidden|style|popover|inert|class)\b/i, AUTOLINK = /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>`"']*|[\w.+-]+@[\w.-]+)>/y, PLAIN_COMMENT = /<!--(?!-?>)(?:(?!--)[^<>])*-->/y, RAW_COMMENT = /<!--(?!-?>)(?:(?!--!?>)[^\n])*-->/y, SPAN_BREAKER = /[\\$|]|\]:|\]\((?![^\s()`<>"']*\))|\]\[(?![^\]`]*\])/, FOOTNOTE_LABEL = /\[\^[^\]`]*(\]?)/g, BARE_URL = /(?::\/\/|www\.|mailto:|xmpp:)[^ \t<`]*(`?)/gi, EMPHASIS_MARK = /[*~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, WHOLE_EMPHASIS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~`\\[\]<>|]*[^\s*_~`\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g, WHOLE_EMPHASIS_WITH_SPANS = /(?<=^|[ \t|(])(\*{1,3}|__?|~~)(?!\s)[^*_~\\[\]<>|]*[^\s*_~\\[\]<>|]\1(?=$|[ \t|.,:;)!?])/g, RAW_START = /^[ \t>*+\-0-9.)]*(?:\[\^[^\]]*\]:[ \t]*)?<[/A-Za-z!?]/, NESTED_OPENING = /^([ \t>*+\-0-9.)]+)```pharn-task-contract *$/, LIST_MARKER = /(?:^|[ \t>])(?:[-+*]|[0-9]{1,9}[.)])[ \t]/, LIST_ITEM = /^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)/, CONTRACT_TYPE = /["']task-contract\.v1["']/, matchAt = (pattern, text, at) => (pattern.lastIndex = at, pattern.exec(text));
+function breaksSpan(text) {
+  if (SPAN_BREAKER.test(text)) return !0;
+  for (let label of text.matchAll(FOOTNOTE_LABEL)) if (label[1] === "") return !0;
+  for (let url of text.matchAll(BARE_URL)) if (url[1] !== "") return !0;
   return !1;
 }
 function visibleText(line) {
@@ -44485,13 +43171,13 @@ function findBlock(description) {
   for (let end of description.matchAll(/\r\n|\n|\r/g))
     lines.push(description.slice(from, end.index)), starts.push(from), from = end.index + end[0].length;
   lines.push(description.slice(from)), starts.push(from);
-  let readable = textLines(lines), above = new Above(), text2 = { kind: "text" }, state = text2, mayBeRaw = !1, indented, blocks = 0, lookalikes = 0, nested2 = !1, inList = !1, afterBlank = !0, unclosed = !1, first = { kind: "none" };
+  let readable = textLines(lines), above = new Above(), text = { kind: "text" }, state = text, mayBeRaw = !1, indented, blocks = 0, lookalikes = 0, nested2 = !1, inList = !1, afterBlank = !0, unclosed = !1, first = { kind: "none" };
   /^\uFEFF|\0/.test(description) && (above.unclear = !0);
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i], blank = BLANK.test(line);
-    if (OPENING2.test(line) || [line, visibleText(line)].some((text3) => LOOKALIKE.test(text3) || CONTRACT_TYPE.test(text3)) && lookalikes++, state.kind === "fence") {
+    if (OPENING2.test(line) || [line, visibleText(line)].some((text2) => LOOKALIKE.test(text2) || CONTRACT_TYPE.test(text2)) && lookalikes++, state.kind === "fence") {
       let closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
-      closing?.[0] === state.char && closing.length >= state.length && (state = text2);
+      closing?.[0] === state.char && closing.length >= state.length && (state = text);
       continue;
     }
     let indent = /^ */.exec(line)[0].length;
@@ -44504,19 +43190,19 @@ function findBlock(description) {
         for (; end < lines.length && !CLOSING2.test(lines[end]); ) end++;
         unclosed ||= end === lines.length;
       }
-      let closed2 = !unclosed;
-      blocks === 1 && (state.kind !== "text" || mayBeRaw || above.hides ? first = refused("not-visible") : closed2 ? utf8ByteLength(description.slice(starts[i + 1], starts[end])) > 32768 ? first = refused("too-large") : first = { kind: "block", text: lines.slice(i + 1, end).join(`
-`) } : first = refused("not-closed")), state.kind === "text" && closed2 && (i = end);
+      let closed = !unclosed;
+      blocks === 1 && (state.kind !== "text" || mayBeRaw || above.hides ? first = refused("not-visible") : closed ? utf8ByteLength(description.slice(starts[i + 1], starts[end])) > 32768 ? first = refused("too-large") : first = { kind: "block", text: lines.slice(i + 1, end).join(`
+`) } : first = refused("not-closed")), state.kind === "text" && closed && (i = end);
       continue;
     }
     if (state.kind === "comment") {
       let end = line.indexOf("-->");
       if (line.slice(0, end === -1 ? void 0 : end).includes("--!>") && (above.unclear = !0), end === -1) continue;
-      state = text2, above.readRaw(line, end + 3);
+      state = text, above.readRaw(line, end + 3);
       continue;
     }
     if (blank) {
-      state.kind === "raw" && (state = text2), mayBeRaw = !1, above.endInline();
+      state.kind === "raw" && (state = text), mayBeRaw = !1, above.endInline();
       continue;
     }
     if (state.kind === "text" && line.startsWith("<!--")) {
@@ -44544,10 +43230,10 @@ function findBlock(description) {
   }
   return blocks === 0 && nested2 ? refused("nested") : blocks > 1 || first.kind === "block" && lookalikes > 0 ? refused("several-blocks") : first;
 }
-function hidesText(text2) {
-  if (text2 === "") return !1;
-  for (let pair of text2.matchAll(/\\[\s\S]/g)) if (pair[0] === "\\u") return !0;
-  return LONG_GAP.test(text2.replace(BRAILLE_BLANK, " ")) ? !0 : text2.split(`
+function hidesText(text) {
+  if (text === "") return !1;
+  for (let pair of text.matchAll(/\\[\s\S]/g)) if (pair[0] === "\\u") return !0;
+  return LONG_GAP.test(text.replace(BRAILLE_BLANK, " ")) ? !0 : text.split(`
 `).some((line) => BLANK.test(line) || hasHiddenChar(line.replaceAll("	", "")));
 }
 function readDescriptionContract(description) {
@@ -44612,12 +43298,12 @@ function textAtLabel(history, at) {
 }
 function canonical(document2) {
   if (document2.form === "reference") return JSON.stringify(["reference", document2.taskId]);
-  let { taskId, criteria, allowedPaths, protectedPaths } = document2.contract, sorted = (list2) => list2 === void 0 ? null : [...list2].sort();
+  let { taskId, criteria, allowedPaths, protectedPaths } = document2.contract, sorted = (list) => list === void 0 ? null : [...list].sort();
   return JSON.stringify([
     "whole",
     taskId,
     // The ids of a contract are distinct, so sorting the rows by their text sorts them by id.
-    criteria.map(({ id: id2, text: text2, tests: tests2 }) => JSON.stringify([id2, text2, sorted(tests2)])).sort(),
+    criteria.map(({ id, text, tests: tests2 }) => JSON.stringify([id, text, sorted(tests2)])).sort(),
     sorted(allowedPaths),
     sorted(protectedPaths)
   ]);
@@ -44638,9 +43324,9 @@ function decideContractApproval(input) {
     if (typeof login != "string" || !GITHUB_LOGIN.test(login) || author === void 0) return UNREADABLE;
     if (author !== null && sameName(login, author)) continue;
     if (!event.added) break;
-    let at = parseIsoInstant(event.at), text2 = at === void 0 ? void 0 : textAtLabel(history, at);
-    if (text2 === void 0) return UNREADABLE;
-    let approved = readDescriptionContract(text2);
+    let at = parseIsoInstant(event.at), text = at === void 0 ? void 0 : textAtLabel(history, at);
+    if (text === void 0) return UNREADABLE;
+    let approved = readDescriptionContract(text);
     if (approved.kind !== "document") return { state: "unusable", reason: "no-contract" };
     let now = readDescriptionContract(history.body);
     return [block, now].every((read2) => read2.kind === "document" && sameContract(approved.document, read2.document)) ? { state: "stands", by: login } : { state: "unusable", reason: "changed" };
@@ -44679,30 +43365,30 @@ var SWAP_RESULTS = ["proof", "tests-do-not-detect-change", "no-proof", "not-appl
 
 // ../core/src/swap/parse.ts
 var SWAP_REPORT_MAX_BYTES = 1048576;
-var OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, KEYS = /* @__PURE__ */ new Set(["result", "mode", "base", "reason", "runner", "lockfileChanged", "cases", "truncated"]), CASE_KEYS = /* @__PURE__ */ new Set(["path", "id", "outcome", "headPassed"]), isRecord3 = (value) => typeof value == "object" && value !== null && !Array.isArray(value), oneOf2 = (list2, value) => typeof value == "string" && list2.includes(value), hasControl2 = (text2) => {
-  for (let i = 0; i < text2.length; i++) {
-    let code2 = text2.charCodeAt(i);
+var OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, KEYS = /* @__PURE__ */ new Set(["result", "mode", "base", "reason", "runner", "lockfileChanged", "cases", "truncated"]), CASE_KEYS = /* @__PURE__ */ new Set(["path", "id", "outcome", "headPassed"]), isRecord3 = (value) => typeof value == "object" && value !== null && !Array.isArray(value), oneOf = (list, value) => typeof value == "string" && list.includes(value), hasControl = (text) => {
+  for (let i = 0; i < text.length; i++) {
+    let code2 = text.charCodeAt(i);
     if (code2 <= 31 || code2 >= 127 && code2 <= 159) return !0;
   }
   return !1;
 };
 function readCase(value) {
   if (!isRecord3(value) || Object.keys(value).some((key) => !CASE_KEYS.has(key))) return null;
-  let { path, id: id2, outcome, headPassed } = value;
-  return typeof path != "string" || path.length > 1024 || isUnsafeTestSourcePath(path) || typeof id2 != "string" || id2 === "" || id2.length > TEST_ID_MAX_UNITS || hasControl2(id2) || !oneOf2(SWAP_OUTCOMES, outcome) || typeof headPassed != "boolean" ? null : { path, id: id2, outcome, headPassed };
+  let { path, id, outcome, headPassed } = value;
+  return typeof path != "string" || path.length > 1024 || isUnsafeTestSourcePath(path) || typeof id != "string" || id === "" || id.length > TEST_ID_MAX_UNITS || hasControl(id) || !oneOf(SWAP_OUTCOMES, outcome) || typeof headPassed != "boolean" ? null : { path, id, outcome, headPassed };
 }
-function parseSwapReport(text2) {
-  if (utf8ByteLength(text2) > SWAP_REPORT_MAX_BYTES) return { ok: !1, reason: "too-large" };
+function parseSwapReport(text) {
+  if (utf8ByteLength(text) > SWAP_REPORT_MAX_BYTES) return { ok: !1, reason: "too-large" };
   let value;
   try {
-    value = JSON.parse(text2);
+    value = JSON.parse(text);
   } catch {
     return { ok: !1, reason: "not-json" };
   }
   let invalid = { ok: !1, reason: "invalid" };
   if (!isRecord3(value) || Object.keys(value).some((key) => !KEYS.has(key))) return invalid;
   let { result, mode, base, reason, runner, lockfileChanged, cases, truncated } = value;
-  if (!oneOf2(SWAP_RESULTS, result) || !oneOf2(SWAP_MODES, mode) || typeof base != "string" || !OBJECT_ID.test(base) || reason !== void 0 && !oneOf2(SWAP_REASONS, reason) || runner !== void 0 && !oneOf2(SWAP_RUNNERS, runner) || typeof lockfileChanged != "boolean" || typeof truncated != "boolean" || !Array.isArray(cases) || cases.length > 200) return invalid;
+  if (!oneOf(SWAP_RESULTS, result) || !oneOf(SWAP_MODES, mode) || typeof base != "string" || !OBJECT_ID.test(base) || reason !== void 0 && !oneOf(SWAP_REASONS, reason) || runner !== void 0 && !oneOf(SWAP_RUNNERS, runner) || typeof lockfileChanged != "boolean" || typeof truncated != "boolean" || !Array.isArray(cases) || cases.length > 200) return invalid;
   let read2 = [];
   for (let item of cases) {
     let one = readCase(item);
@@ -44743,7 +43429,7 @@ var BadOutput = class extends Error {
     super(detail), this.detail = detail;
   }
 };
-function isObject3(value) {
+function isObject2(value) {
   return typeof value == "object" && value !== null && !Array.isArray(value);
 }
 function hasExactKeys(value, keys) {
@@ -44765,7 +43451,7 @@ function checkBool(value, where, field) {
   return typeof value != "boolean" ? bad(where, `${field} is not a boolean`) : value;
 }
 function checkKeys(value, keys, where, what, optional = []) {
-  if (!isObject3(value)) return bad(where, `${what} is not an object`);
+  if (!isObject2(value)) return bad(where, `${what} is not an object`);
   let present = optional.filter((key) => Object.hasOwn(value, key));
   return hasExactKeys(value, [...keys, ...present]) ? value : bad(where, `${what} has missing or extra keys`);
 }
@@ -44773,8 +43459,8 @@ function checkKeys(value, keys, where, what, optional = []) {
 // ../core/src/testIndex/pythonSourceRaw.ts
 var REFUSAL_REASONS = ["syntax-error", "too-deep", "too-large", "parser-threw"], REFUSED_KEYS = ["id", "parsed", "reason"], PARSED_KEYS = ["id", "parsed", "defs", "binds", "star", "rebound", "reboundAttrs"], DEF_KEYS = ["name", "kind", "line", "endLine", "parent"], CLASS_DEF_KEYS = [...DEF_KEYS, "hasBases", "rebound"], BIND_KEYS = ["name", "level", "module", "attr", "plain"];
 function checkName(value, where, field) {
-  let text2 = checkString(value, where, field);
-  return text2 === "" ? bad(where, `${field} is empty`) : text2.length > 500 ? bad(where, `${field} is longer than ${500}`) : text2;
+  let text = checkString(value, where, field);
+  return text === "" ? bad(where, `${field} is empty`) : text.length > 500 ? bad(where, `${field} is longer than ${500}`) : text;
 }
 function firstPartOf(module) {
   let first = null, start = 0;
@@ -44786,7 +43472,7 @@ function firstPartOf(module) {
   return first;
 }
 function mapDef(value, position, defs, where) {
-  if (!isObject3(value)) return bad(where, "a definition is not an object");
+  if (!isObject2(value)) return bad(where, "a definition is not an object");
   let kind = checkString(value.kind, where, "definition kind");
   if (kind !== "def" && kind !== "class") return bad(where, "definition kind is unknown");
   let raw = checkKeys(value, kind === "class" ? CLASS_DEF_KEYS : DEF_KEYS, where, "a definition"), name = checkName(raw.name, where, "definition name"), line = checkInt(raw.line, where, "definition line", 1), endLine = checkInt(raw.endLine, where, "definition endLine", line), parent = null;
@@ -44843,7 +43529,7 @@ function mapReboundAttrs(value, where) {
 }
 function mapSourceEntry(value, index) {
   let where = `source entry ${index}`;
-  if (!isObject3(value)) return bad(where, "is not an object");
+  if (!isObject2(value)) return bad(where, "is not an object");
   if (value.parsed === !1) {
     let raw2 = checkKeys(value, REFUSED_KEYS, where, "a refused entry");
     if (raw2.id !== index) return bad(where, "id is not its position");
@@ -44916,9 +43602,9 @@ function mapBlock(value, normalized, where) {
     (entry) => cutName(checkString(entry, where, "path entry"))
   ), line = checkInt(raw.line, where, "block line", 1), endLine = checkInt(raw.endLine, where, "block endLine", line), modifiers = /* @__PURE__ */ new Set();
   for (let modifier of checkArray(raw.modifiers, where, "block modifiers")) {
-    let text2 = checkString(modifier, where, "block modifier");
-    if (!TEST_MODIFIER_ORDER.includes(text2)) return bad(where, "block modifier is unknown");
-    modifiers.add(text2);
+    let text = checkString(modifier, where, "block modifier");
+    if (!TEST_MODIFIER_ORDER.includes(text)) return bad(where, "block modifier is unknown");
+    modifiers.add(text);
   }
   let bodyStart = checkInt(raw.bodyStart, where, "block bodyStart", 0), bodyEnd = checkInt(raw.bodyEnd, where, "block bodyEnd", bodyStart);
   if (bodyEnd > normalized.length) return bad(where, "block bodyEnd is past the normalized text");
@@ -44947,16 +43633,16 @@ function mapMock(value, where) {
 }
 function mapImports(raw, where) {
   if (!Object.hasOwn(raw, "imports")) return;
-  let list2 = checkArray(raw.imports, where, "imports");
-  return list2.length > MAX_TEST_IMPORTS ? bad(where, `imports is longer than ${MAX_TEST_IMPORTS}`) : list2.map((name) => {
-    let text2 = checkString(name, where, "import");
-    return text2 === "" ? bad(where, "import is empty") : text2.length > 500 ? bad(where, `import is longer than ${500}`) : text2;
+  let list = checkArray(raw.imports, where, "imports");
+  return list.length > MAX_TEST_IMPORTS ? bad(where, `imports is longer than ${MAX_TEST_IMPORTS}`) : list.map((name) => {
+    let text = checkString(name, where, "import");
+    return text === "" ? bad(where, "import is empty") : text.length > 500 ? bad(where, `import is longer than ${500}`) : text;
   });
 }
 function mapAliases(raw, where) {
   if (!Object.hasOwn(raw, "aliases")) return;
-  let list2 = checkArray(raw.aliases, where, "aliases");
-  return list2.length > MAX_TEST_IMPORTS ? bad(where, `aliases is longer than ${MAX_TEST_IMPORTS}`) : list2.map((pair) => {
+  let list = checkArray(raw.aliases, where, "aliases");
+  return list.length > MAX_TEST_IMPORTS ? bad(where, `aliases is longer than ${MAX_TEST_IMPORTS}`) : list.map((pair) => {
     if (!Array.isArray(pair) || pair.length !== 2) return bad(where, "an alias is not a pair");
     let local = checkString(pair[0], where, "alias name"), target = checkString(pair[1], where, "alias target");
     return local === "" || target === "" ? bad(where, "an alias is empty") : local.length > 500 || target.length > 500 ? bad(where, `an alias is longer than ${500}`) : [local, target];
@@ -44964,15 +43650,15 @@ function mapAliases(raw, where) {
 }
 function mapSelfComparisons(raw, where) {
   if (!Object.hasOwn(raw, "selfComparisons")) return;
-  let list2 = checkArray(raw.selfComparisons, where, "selfComparisons");
-  return list2.length > MAX_SELF_COMPARISON_RECORDS ? bad(where, `selfComparisons is longer than ${MAX_SELF_COMPARISON_RECORDS}`) : list2.map((entry) => {
+  let list = checkArray(raw.selfComparisons, where, "selfComparisons");
+  return list.length > MAX_SELF_COMPARISON_RECORDS ? bad(where, `selfComparisons is longer than ${MAX_SELF_COMPARISON_RECORDS}`) : list.map((entry) => {
     let item = checkKeys(entry, SELF_COMPARISON_KEYS, where, "a self-comparison"), line = checkInt(item.line, where, "self-comparison line", 1), endLine = checkInt(item.endLine, where, "self-comparison endLine", line), key = checkString(item.key, where, "self-comparison key");
     return SELF_COMPARISON_KEY_HEX.test(key) ? { line, endLine, key } : bad(where, "self-comparison key is invalid");
   });
 }
 function mapEntry(value, index) {
   let where = `entry ${index}`;
-  if (!isObject3(value)) return bad(where, "is not an object");
+  if (!isObject2(value)) return bad(where, "is not an object");
   if (value.parsed === !1) {
     let raw2 = checkKeys(value, REFUSED_KEYS2, where, "a refused entry");
     if (raw2.id !== index) return bad(where, "id is not its position");
@@ -44997,7 +43683,7 @@ function mapEntry(value, index) {
     selfComparisons: mapSelfComparisons(raw, where)
   };
 }
-function pythonIndexFromRaw(stdout, count3, sources = 0) {
+function pythonIndexFromRaw(stdout, count2, sources = 0) {
   try {
     let parsed;
     try {
@@ -45006,9 +43692,9 @@ function pythonIndexFromRaw(stdout, count3, sources = 0) {
       return { available: !1, reason: "bad-output", detail: "the output is not valid JSON" };
     }
     let entries = checkArray(parsed, "output", "the top level");
-    if (entries.length !== count3 + sources)
+    if (entries.length !== count2 + sources)
       return bad("output", "the number of entries is not the number of files sent");
-    let mapped = entries.slice(0, count3).map((entry, index) => mapEntry(entry, index)), mappedSources = sources > 0 ? entries.slice(count3).map((entry, i) => mapSourceEntry(entry, count3 + i)) : [];
+    let mapped = entries.slice(0, count2).map((entry, index) => mapEntry(entry, index)), mappedSources = sources > 0 ? entries.slice(count2).map((entry, i) => mapSourceEntry(entry, count2 + i)) : [];
     return {
       available: !0,
       results: mapped.map((entry) => entry.result),
@@ -45024,11 +43710,11 @@ function pythonIndexFromRaw(stdout, count3, sources = 0) {
 }
 
 // ../core/src/testIndex/pythonOutcome.ts
-function oneLineDetail(text2) {
+function oneLineDetail(text) {
   let out = "", lastSpace = !0;
-  for (let i = 0; i < text2.length && out.length <= 300; i++) {
-    let code2 = text2.charCodeAt(i);
-    code2 <= 32 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233 ? (lastSpace || (out += " "), lastSpace = !0) : (out += text2[i], lastSpace = !1);
+  for (let i = 0; i < text.length && out.length <= 300; i++) {
+    let code2 = text.charCodeAt(i);
+    code2 <= 32 || code2 >= 127 && code2 <= 159 || code2 === 8232 || code2 === 8233 ? (lastSpace || (out += " "), lastSpace = !0) : (out += text[i], lastSpace = !1);
   }
   return (out.length > 300 ? out.slice(0, 300) : out).trim();
 }
@@ -45046,7 +43732,7 @@ function lastLine(stderr) {
   return "";
 }
 var TOO_OLD_LINE = /^pharn-guard-python-too-old (\S+)$/;
-function pythonRunOutcome(result, count3, command, sources = 0) {
+function pythonRunOutcome(result, count2, command, sources = 0) {
   if (result.errorCode === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" || result.stdout.length > 67108864 || utf8ByteLength(result.stdout) > 67108864)
     return unavailable("output-too-large", "the interpreter wrote more than 64 MiB");
   if (result.timedOut) return unavailable("timeout", `${command} did not finish within 30 s and was killed`);
@@ -45061,7 +43747,7 @@ function pythonRunOutcome(result, count3, command, sources = 0) {
   if (result.errorCode !== null) return unavailable("python-failed", `${command} could not run: ${result.errorCode}`);
   if (result.exitCode !== 0)
     return unavailable("python-failed", `${command} exited with code ${result.exitCode}: ${lastLine(result.stderr)}`);
-  let mapped = pythonIndexFromRaw(result.stdout, count3, sources);
+  let mapped = pythonIndexFromRaw(result.stdout, count2, sources);
   return mapped.available ? mapped : unavailable(mapped.reason, mapped.detail);
 }
 
@@ -45075,9 +43761,9 @@ function planPythonIndex(files) {
   }
   return { entries, send };
 }
-function hasLoneCr(text2) {
-  for (let i = text2.indexOf("\r"); i !== -1; i = text2.indexOf("\r", i + 1))
-    if (text2.charCodeAt(i + 1) !== 10) return !0;
+function hasLoneCr(text) {
+  for (let i = text.indexOf("\r"); i !== -1; i = text.indexOf("\r", i + 1))
+    if (text.charCodeAt(i + 1) !== 10) return !0;
   return !1;
 }
 function planPythonSources(files, firstId) {
@@ -45094,8 +43780,8 @@ function planPythonSources(files, firstId) {
       tripped = !0, entries.push({ path: file.path, refused: "too-large" });
     else {
       total += size2;
-      let id2 = firstId + send.length;
-      entries.push({ path: file.path, id: id2 }), send.push({ id: id2, text: file.text, source: !0 });
+      let id = firstId + send.length;
+      entries.push({ path: file.path, id }), send.push({ id, text: file.text, source: !0 });
     }
   }
   return { entries, send };
@@ -45152,8 +43838,8 @@ function decodeRequirementsText(bytes) {
   if (little && c === 0 && d === 0 || a === 0 && b === 0 && c === 254 && d === 255) return null;
   let wide = little || a === 254 && b === 255;
   if (!wide) {
-    let text2 = decodeTestSourceText(bytes);
-    if (text2 !== null) return text2;
+    let text = decodeTestSourceText(bytes);
+    if (text !== null) return text;
   }
   let size2 = wide ? 2 : 1, parts = [];
   for (let from = 0; from + size2 <= bytes.length; from += 8192 * size2) {
@@ -45165,247 +43851,6 @@ function decodeRequirementsText(bytes) {
     parts.push(String.fromCharCode(...units));
   }
   return parts.join("");
-}
-
-// ../core/src/upload/outcome.ts
-var UPLOAD_REPORT_MAX_BYTES = 5242880, UPLOAD_REFUSAL_CODES = ["repo_not_enabled", "repo_over_plan_limit", "installation_suspended"], TOO_LARGE_TAIL = "The check ran in full; only the history on pharn.dev misses this run.";
-function tooLargeText(maxBytes) {
-  return `The run was not uploaded to pharn.dev: the report is larger than the upload limit${typeof maxBytes == "number" ? ` (${maxBytes} bytes)` : ""}. ${TOO_LARGE_TAIL}`;
-}
-var CHANGES_OMITTED_TEXT = `The changed-files list (\`changes\`) was left out of the report uploaded to pharn.dev: with it the report is larger than the upload limit (${UPLOAD_REPORT_MAX_BYTES} bytes). The check ran in full; only the run on pharn.dev lacks the list.`;
-function changesOmittedMessage() {
-  return withMessageFix({ level: "info", code: "UPLOAD_CHANGES_OMITTED", text: CHANGES_OMITTED_TEXT });
-}
-function withUploadOutcome(report, outcome) {
-  if (report.meta === void 0) return report;
-  let upload = outcome.status === "ok" ? { status: "ok", runUrl: outcome.runUrl } : { status: outcome.status }, meta = { ...report.meta, upload };
-  if (outcome.status === "ok")
-    return {
-      ...report,
-      ...outcome.junit === !0 && report.flaky !== void 0 ? { flaky: { ...report.flaky, uploaded: !0 } } : {},
-      ...outcome.changesOmitted === !0 ? { messages: [...report.messages, changesOmittedMessage()] } : {},
-      meta
-    };
-  if (outcome.status !== "too_large") return { ...report, meta };
-  let message = withMessageFix({
-    level: "warn",
-    code: "UPLOAD_TOO_LARGE",
-    text: tooLargeText(outcome.maxBytes)
-  }), messages = [...report.messages, message], verdict = report.verdict === "pass" ? verdictOf(messages) : report.verdict;
-  return { ...report, messages, verdict, meta };
-}
-
-// ../core/src/upload/bundle.ts
-var isContainer = (value) => value !== null && typeof value == "object";
-function redactLeaves(root) {
-  let stack = [root];
-  for (let next = stack.pop(); next !== void 0; next = stack.pop()) {
-    let node = next;
-    for (let key of Object.keys(node)) {
-      let value = node[key], safeKey = Array.isArray(node) ? key : redactSecrets(key);
-      safeKey !== key && (delete node[key], node[safeKey] = value), typeof value == "string" ? node[safeKey] = redactSecrets(value) : isContainer(value) && stack.push(value);
-    }
-  }
-}
-function capField(items, key, cap) {
-  if (Array.isArray(items))
-    for (let item of items) {
-      if (!isContainer(item) || Array.isArray(item)) continue;
-      let value = item[key];
-      typeof value == "string" && (item[key] = truncateUtf8(value, cap));
-    }
-}
-function buildUploadBundle(report, meta, options) {
-  let cap = Math.min(options?.messageMaxBytes ?? MESSAGE_MAX_BYTES, MESSAGE_MAX_BYTES);
-  truncateUtf8("", cap);
-  let reportCopy = JSON.parse(JSON.stringify(report)), metaCopy = JSON.parse(JSON.stringify(meta));
-  options?.omitChanges === !0 && (delete reportCopy.changes, Array.isArray(reportCopy.messages) && reportCopy.messages.push(changesOmittedMessage())), redactLeaves(reportCopy), redactLeaves(metaCopy), capField(reportCopy.messages, "text", cap);
-  let integrity = reportCopy.testIntegrity;
-  if (isContainer(integrity) && !Array.isArray(integrity) && (capField(integrity.signals, "detail", cap), Array.isArray(integrity.signals)))
-    for (let signal2 of integrity.signals)
-      isContainer(signal2) && !Array.isArray(signal2) && (delete signal2.base, delete signal2.head);
-  let runMeta2 = reportCopy.meta;
-  isContainer(runMeta2) && !Array.isArray(runMeta2) && (runMeta2.upload = { status: "ok" });
-  let flaky2 = reportCopy.flaky;
-  return options?.junit === !0 && isContainer(flaky2) && !Array.isArray(flaky2) && (flaky2.uploaded = !0), {
-    reportJson: `${JSON.stringify(reportCopy, null, 2)}
-`,
-    metaJson: `${JSON.stringify(metaCopy, null, 2)}
-`
-  };
-}
-
-// ../core/src/upload/codeowners.ts
-var UPLOAD_CODEOWNERS_MAX_RULES = 1e3, UPLOAD_CODEOWNERS_MAX_BYTES = 196608, UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS = 512, UPLOAD_CODEOWNERS_MAX_OWNERS = 50, UPLOAD_CODEOWNERS_OWNER_PATTERN = "^@(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_-]{1,100})?|(?=[A-Za-z0-9_-]{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})$", OWNER = new RegExp(UPLOAD_CODEOWNERS_OWNER_PATTERN), FRAME_BYTES = 256, RULE_INDENT_BYTES = 6, RULE_SEPARATOR_BYTES = 2, ADDRESS = /^[^/]*[^/*?]@[^/*?]/;
-function hasStrayBackslash(pattern) {
-  return pattern.endsWith("\\") || /\\\\\s/.test(pattern) ? !0 : pattern.split("/").some((part) => {
-    let at = part.search(/\\\s/);
-    return at !== -1 && part.includes("@", at);
-  });
-}
-function isUsable({ opaque, unclear, pattern }) {
-  return !opaque && !unclear && codePointCount(pattern) <= UPLOAD_CODEOWNERS_MAX_PATTERN_CHARS && !ADDRESS.test(pattern) && !hasStrayBackslash(pattern) && !hasUnsafeChar(pattern) && redactSecrets(pattern) === pattern;
-}
-function usableOwners(owners) {
-  let seen = /* @__PURE__ */ new Set(), kept = [];
-  for (let owner of owners) {
-    let key = owner.toLowerCase();
-    seen.has(key) || (seen.add(key), kept.length < UPLOAD_CODEOWNERS_MAX_OWNERS && OWNER.test(owner) && redactSecrets(owner) === owner && kept.push(owner));
-  }
-  return { owners: kept, dropped: seen.size - kept.length };
-}
-function ruleBytes(rule2) {
-  let text2 = JSON.stringify(rule2, null, 2);
-  return utf8ByteLength(text2) + RULE_INDENT_BYTES * text2.split(`
-`).length + RULE_SEPARATOR_BYTES;
-}
-function buildUploadCodeowners(text2) {
-  let lines = parseCodeowners(text2), rules = [], droppedRules = 0, droppedLines = 0, droppedOwners = 0, bytes = FRAME_BYTES;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    let line = lines[i];
-    if (!isUsable(line)) {
-      droppedLines = 1, droppedRules = i;
-      break;
-    }
-    let { owners, dropped } = usableOwners(line.owners), rule2 = { pattern: line.pattern, owners };
-    if (bytes += ruleBytes(rule2), rules.length === UPLOAD_CODEOWNERS_MAX_RULES || bytes > UPLOAD_CODEOWNERS_MAX_BYTES) {
-      droppedRules = i + 1;
-      break;
-    }
-    rules.push(rule2), droppedOwners += dropped;
-  }
-  return { rules: rules.reverse(), droppedRules, droppedLines, droppedOwners };
-}
-
-// ../core/src/upload/junit.ts
-var UPLOAD_JUNIT_MAX_BYTES = 26214400, UPLOAD_JUNIT_NAME = "junit/results.xml";
-function isXmlForbidden(text2, i) {
-  let code2 = text2.charCodeAt(i);
-  if (code2 < 32) return code2 !== 9 && code2 !== 10 && code2 !== 13;
-  if (code2 === 65534 || code2 === 65535) return !0;
-  if (code2 >= 55296 && code2 <= 56319) {
-    let next = text2.charCodeAt(i + 1);
-    return !(next >= 56320 && next <= 57343);
-  }
-  if (code2 >= 56320 && code2 <= 57343) {
-    let prev = text2.charCodeAt(i - 1);
-    return !(prev >= 55296 && prev <= 56319);
-  }
-  return !1;
-}
-function xmlAttribute(text2) {
-  let out = "";
-  for (let i = 0; i < text2.length; i++) {
-    let char = text2.charAt(i);
-    isXmlForbidden(text2, i) ? out += "\uFFFD" : char === "&" ? out += "&amp;" : char === "<" ? out += "&lt;" : char === ">" ? out += "&gt;" : char === '"' ? out += "&quot;" : char === "	" ? out += "&#9;" : char === `
-` ? out += "&#10;" : char === "\r" ? out += "&#13;" : out += char;
-  }
-  return out;
-}
-function redactedName(text2) {
-  return truncateUtf8(redactSecrets(text2), 4096);
-}
-function caseElement(testCase, cap) {
-  let time = testCase.time === null ? "" : ` time="${String(testCase.time)}"`, head = `    <testcase id="${xmlAttribute(redactedName(testCase.id))}" classname="${xmlAttribute(redactedName(testCase.classname))}" name="${xmlAttribute(redactedName(testCase.name))}"${time}`;
-  if (testCase.status === "passed") return `${head}/>`;
-  if (testCase.status === "skipped") return `${head}>
-      <skipped/>
-    </testcase>`;
-  let tag = testCase.status === "failed" ? "failure" : "error", message = testCase.message === void 0 ? "" : ` message="${xmlAttribute(redactMessage(testCase.message, cap))}"`;
-  return `${head}>
-      <${tag}${message}/>
-    </testcase>`;
-}
-function buildJunitResultsXml(results, options) {
-  let cap = Math.min(options?.messageMaxBytes ?? MESSAGE_MAX_BYTES, MESSAGE_MAX_BYTES);
-  truncateUtf8("", cap);
-  let failures = 0, errors = 0, skipped = 0;
-  for (let testCase of results.cases)
-    testCase.status === "failed" ? failures++ : testCase.status === "error" ? errors++ : testCase.status === "skipped" && skipped++;
-  let lines = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    `<testsuites tests="${results.cases.length}" failures="${failures}" errors="${errors}" skipped="${skipped}">`
-  ], suite = null;
-  for (let testCase of results.cases)
-    testCase.suite !== suite && (suite !== null && lines.push("  </testsuite>"), suite = testCase.suite, lines.push(`  <testsuite name="${xmlAttribute(redactedName(suite))}">`)), lines.push(caseElement(testCase, cap));
-  return suite !== null && lines.push("  </testsuite>"), lines.push("</testsuites>"), `${lines.join(`
-`)}
-`;
-}
-
-// ../core/src/upload/meta.ts
-function buildUploadMeta(report, extra) {
-  let m = report.meta;
-  if (m === void 0) return null;
-  let has = (key) => Object.hasOwn(m, key);
-  return {
-    schemaVersion: 1,
-    tool: { name: "pharn-guard", version: extra.version },
-    createdAt: extra.createdAt,
-    event: m.event,
-    repository: m.repository,
-    ...has("repositoryId") ? { repositoryId: m.repositoryId } : {},
-    prNumber: m.prNumber ?? null,
-    headSha: m.headSha,
-    baseSha: m.baseSha ?? null,
-    mergeBase: m.mergeBase ?? null,
-    scope: m.scope,
-    runId: m.runId,
-    runAttempt: m.runAttempt,
-    ...has("actor") ? { actor: m.actor } : {},
-    ...has("prAuthor") ? { prAuthor: m.prAuthor === null || m.prAuthor === void 0 ? null : { ...m.prAuthor } } : {},
-    ...has("prLabels") ? { prLabels: [...m.prLabels] } : {},
-    ...has("coAuthors") ? { coAuthors: [...m.coAuthors] } : {},
-    ...has("agentHint") ? { agentHint: m.agentHint ?? null } : {},
-    ...has("isAgentPr") ? { isAgentPr: m.isAgentPr } : {},
-    ...has("fixes") ? { fixes: [...m.fixes] } : {},
-    ...extra.codeowners === void 0 ? {} : {
-      codeowners: {
-        ...extra.codeowners,
-        rules: extra.codeowners.rules.map(({ pattern, owners }) => ({ pattern, owners: [...owners] }))
-      }
-    },
-    commentUrl: extra.commentUrl
-  };
-}
-
-// ../core/src/upload/tar.ts
-var NAME2 = /^[a-z0-9._/-]{1,100}$/;
-function utf8Bytes(text2) {
-  let out = new Uint8Array(text2.length * 3), n = 0;
-  for (let i = 0; i < text2.length; i++) {
-    let point = text2.charCodeAt(i);
-    if (point >= 55296 && point <= 56319) {
-      let low = text2.charCodeAt(i + 1);
-      low >= 56320 && low <= 57343 ? (point = 65536 + (point - 55296 << 10) + (low - 56320), i++) : point = 65533;
-    } else point >= 56320 && point <= 57343 && (point = 65533);
-    point < 128 ? out[n++] = point : point < 2048 ? (out[n++] = 192 | point >> 6, out[n++] = 128 | point & 63) : point < 65536 ? (out[n++] = 224 | point >> 12, out[n++] = 128 | point >> 6 & 63, out[n++] = 128 | point & 63) : (out[n++] = 240 | point >> 18, out[n++] = 128 | point >> 12 & 63, out[n++] = 128 | point >> 6 & 63, out[n++] = 128 | point & 63);
-  }
-  return out.subarray(0, n);
-}
-function put2(block, offset, text2) {
-  for (let i = 0; i < text2.length; i++) block[offset + i] = text2.charCodeAt(i);
-}
-var octal = (value, digits) => value.toString(8).padStart(digits, "0");
-function header(name, size2) {
-  let block = new Uint8Array(512);
-  put2(block, 0, name), put2(block, 100, "0000644\0"), put2(block, 108, "0000000\0"), put2(block, 116, "0000000\0"), put2(block, 124, `${octal(size2, 11)}\0`), put2(block, 136, "00000000000\0"), put2(block, 148, "        "), put2(block, 156, "0"), put2(block, 257, "ustar\0"), put2(block, 263, "00"), put2(block, 329, "0000000\0"), put2(block, 337, "0000000\0");
-  let sum = 0;
-  for (let byte of block) sum += byte;
-  return put2(block, 148, `${octal(sum, 6)}\0 `), block;
-}
-function buildUploadTar(entries) {
-  for (let entry of entries)
-    if (!NAME2.test(entry.name))
-      throw new RangeError("a tar entry name must be 1 to 100 of a-z, 0-9, '.', '_', '/', '-'");
-  let contents = entries.map((entry) => utf8Bytes(entry.text)), total = 2 * 512;
-  for (let bytes of contents) total += 512 + Math.ceil(bytes.length / 512) * 512;
-  let out = new Uint8Array(total), at = 0;
-  for (let [i, entry] of entries.entries()) {
-    let bytes = contents[i];
-    out.set(header(entry.name, bytes.length), at), out.set(bytes, at + 512), at += 512 + Math.ceil(bytes.length / 512) * 512;
-  }
-  return out;
 }
 
 // ../core/src/version.ts
@@ -45484,7 +43929,7 @@ function createGitHubApi(opts) {
     },
     async getPullRequest(pullNumber) {
       let data = await getPull(pullNumber);
-      return { baseSha: data.base.sha, headSha: data.head.sha, headRef: data.head.ref };
+      return { baseSha: data.base.sha, headSha: data.head.sha };
     },
     async getPullRequestSignoff(pullNumber) {
       let data = await getPull(pullNumber);
@@ -45522,8 +43967,8 @@ function createGitHubApi(opts) {
       let { octokit, owner, repo } = connect();
       await octokit.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name });
     },
-    async listTree(sha2) {
-      let { octokit, owner, repo } = connect(), { data } = await octokit.rest.git.getTree({ owner, repo, tree_sha: sha2, recursive: "1" }), paths = data.tree.flatMap((entry) => entry.type === "blob" && entry.path ? [entry.path] : []), links = /* @__PURE__ */ new Map();
+    async listTree(sha) {
+      let { octokit, owner, repo } = connect(), { data } = await octokit.rest.git.getTree({ owner, repo, tree_sha: sha, recursive: "1" }), paths = data.tree.flatMap((entry) => entry.type === "blob" && entry.path ? [entry.path] : []), links = /* @__PURE__ */ new Map();
       for (let { path, mode } of data.tree) {
         let kind = linkModeOf2(mode);
         path && kind !== void 0 && links.set(path, kind);
@@ -45603,9 +44048,9 @@ async function batchRead(deps, oids, type = "blob") {
   for (let oid of oids) {
     let end = out.indexOf(10, at);
     if (end === -1) throw unreadable();
-    let header2 = OBJECT_LINE.exec(Buffer.from(out.subarray(at, end)).toString("utf8"));
-    if (header2 === null || header2[1] !== oid || header2[2] !== type) throw unreadable();
-    let size2 = Number(header2[3]), start = end + 1;
+    let header = OBJECT_LINE.exec(Buffer.from(out.subarray(at, end)).toString("utf8"));
+    if (header === null || header[1] !== oid || header[2] !== type) throw unreadable();
+    let size2 = Number(header[3]), start = end + 1;
     if (start + size2 >= out.length || out[start + size2] !== 10) throw unreadable();
     contents.set(oid, out.subarray(start, start + size2)), at = start + size2 + 1;
   }
@@ -45625,8 +44070,8 @@ async function readAgentConfigSources(deps, paths) {
     for (let path of plan.read) wanted.add(blobs.get(path));
     let contents = await batchRead(deps, [...wanted].sort(byCodeUnit)), files = [], dropped = [...plan.dropped];
     for (let path of plan.read) {
-      let text2 = decodeTestSourceText(contents.get(blobs.get(path)));
-      text2 === null ? dropped.push({ path, reason: "binary" }) : files.push({ path, text: text2 });
+      let text = decodeTestSourceText(contents.get(blobs.get(path)));
+      text === null ? dropped.push({ path, reason: "binary" }) : files.push({ path, text });
     }
     return dropped.sort((a, b) => byCodeUnit(a.path, b.path)), { files, dropped };
   } catch (err) {
@@ -45644,45 +44089,6 @@ async function readPolicySettingsSources(deps, paths, symlinks) {
   if ("unavailable" in read2) return read2;
   let dropped = [...linked, ...read2.dropped];
   return dropped.sort((a, b) => byCodeUnit(a.path, b.path)), { files: read2.files, dropped };
-}
-
-// ../node-io/src/codeownersAt.ts
-var CODEOWNERS_FILE_MAX_BYTES = 1048576, TREE_RECORD = /^([0-7]{6}) ([a-z]+) ([0-9a-f]{40}(?:[0-9a-f]{24})?) +([0-9]+|-)\t([\s\S]+)$/;
-function treeRecords(out) {
-  let records = /* @__PURE__ */ new Map();
-  for (let record3 of out.split("\0")) {
-    if (record3 === "") continue;
-    let match = TREE_RECORD.exec(record3);
-    if (match === null) return null;
-    let [, mode, type, oid, size2, path] = match;
-    records.set(path, { mode, type, oid, size: Number(size2) });
-  }
-  return records;
-}
-async function readCodeownersAt(deps, commit) {
-  try {
-    if (!OBJECT_ID2.test(commit)) return { unreadable: "the pushed commit is not a full commit id" };
-    let out;
-    try {
-      out = await deps.git(["ls-tree", "-l", "-z", "--full-tree", commit, "--", ...CODEOWNERS_PATHS]);
-    } catch (err) {
-      return { unreadable: `git ls-tree failed: ${firstLine(err)}` };
-    }
-    let records = treeRecords(out);
-    if (records === null) return { unreadable: "git ls-tree output could not be read" };
-    let file = CODEOWNERS_PATHS.map((path) => records.get(path)).find(
-      (record3) => record3 !== void 0 && record3.type !== "tree"
-    );
-    if (file === void 0) return { absent: !0 };
-    let link2 = linkModeOf2(file.mode);
-    if (link2 !== void 0) return { unreadable: `it is a ${link2 === "symlink" ? "symbolic link" : "submodule"}` };
-    if (file.type !== "blob") return { unreadable: "it is not a file" };
-    if (!(file.size <= CODEOWNERS_FILE_MAX_BYTES)) return { unreadable: "it is over 1 MiB" };
-    let bytes = (await batchRead(deps, [file.oid])).get(file.oid), text2 = bytes === void 0 ? null : decodeTestSourceText(bytes);
-    return text2 === null ? { unreadable: "it is not UTF-8 text" } : { text: text2 };
-  } catch (err) {
-    return { unreadable: err instanceof StepFailed ? err.message : `git could not be read: ${firstLine(err)}` };
-  }
 }
 
 // ../node-io/src/policyFile.ts
@@ -45729,16 +44135,16 @@ async function readPolicyFile(deps, options) {
     }
   }
   if (size2 > POLICY_FILE_MAX_BYTES) throw fail2("names a file that is too large (the limit is 1 MiB)");
-  let text2 = await deps.readFile(deps.resolvePath(options.root, ...segments));
-  if (text2 === null) throw fail2("names a file that does not exist");
-  let parsed = parsePolicyJson(text2);
+  let text = await deps.readFile(deps.resolvePath(options.root, ...segments));
+  if (text === null) throw fail2("names a file that does not exist");
+  let parsed = parsePolicyJson(text);
   if (!parsed.ok) {
     let lines = parsed.errors.slice(0, MAX_LISTED_PROBLEMS).map((error2) => `${error2.path === "" ? "(document)" : error2.path}: ${error2.message}`);
     throw fail2(`is not a valid policy document:
 ${lines.join(`
 `)}`);
   }
-  return { source: "file", version: null, path: segments.join("/"), document: parsed.policy };
+  return { source: "file", path: segments.join("/"), document: parsed.policy };
 }
 function isUsableRevision(rev) {
   if (rev === "" || rev.startsWith("-")) return !1;
@@ -45762,9 +44168,9 @@ async function readPolicyFileAt(deps, options) {
     if (object.object.type !== "blob" || object.object.size > POLICY_FILE_MAX_BYTES) return unreadable;
     let bytes = (await batchRead(deps, [object.oid])).get(object.oid);
     if (bytes === void 0) return unreadable;
-    let text2 = decodeTestSourceText(bytes);
-    if (text2 === null) return unreadable;
-    let parsed = parsePolicyJson(text2);
+    let text = decodeTestSourceText(bytes);
+    if (text === null) return unreadable;
+    let parsed = parsePolicyJson(text);
     return parsed.ok ? { kind: "document", document: parsed.policy } : unreadable;
   } catch {
     return unreadable;
@@ -45793,8 +44199,8 @@ async function readRegularFile(deps, folderOid, object, name) {
   if (entry === null || !REGULAR_FILE_MODES.has(entry.mode) || entry.oid !== object.oid) return unreadable;
   let bytes = (await batchRead(deps, [object.oid])).get(object.oid);
   if (bytes === void 0) return unreadable;
-  let text2 = decodeTestSourceText(bytes);
-  return text2 === null ? unreadable : { kind: "text", text: text2 };
+  let text = decodeTestSourceText(bytes);
+  return text === null ? unreadable : { kind: "text", text };
 }
 async function readConfigAtHead(deps, head, path) {
   let unreadable = { kind: "unreadable" }, segments = path.split("/"), prefixes = segments.map((_, at) => segments.slice(0, at + 1).join("/")), checked = await batchCheck(deps, [
@@ -45843,13 +44249,13 @@ async function configCopyInUse(deps, options) {
   return copy.kind === "text" ? { source: "merge-base", path, text: copy.text } : { source: "unreadable" };
 }
 async function loadConfig(deps, location) {
-  let text2 = await deps.readFile(location.path);
-  if (text2 === null) {
+  let text = await deps.readFile(location.path);
+  if (text === null) {
     if (location.explicit) throw new ConfigError(`config file not found: ${location.name}`);
     return {};
   }
   try {
-    return parseConfig(text2);
+    return parseConfig(text);
   } catch (err) {
     throw new ConfigError(`${location.name}: ${errorText(err)}`);
   }
@@ -45882,10 +44288,10 @@ async function committedCopies(deps, location, copy) {
   let headCopy = await readConfigFileAt(deps, { revisions: location.revisions, path: copy.path, at: "head" });
   return headCopy.kind === "text" ? { committedConfigCopies: { base: copy.text, head: headCopy.text } } : headCopy.kind === "absent" && location.diff !== null && configDiffState(location.diff, location.configPath, location.repoRoot) === "deleted" ? { committedConfigCopies: { base: copy.text, head: null } } : {};
 }
-function headExclusions(text2) {
-  if (text2 !== null)
+function headExclusions(text) {
+  if (text !== null)
     try {
-      return parseConfig(text2).coverage?.exclude;
+      return parseConfig(text).coverage?.exclude;
     } catch {
       return;
     }
@@ -45986,8 +44392,8 @@ async function readTestSources(deps, options) {
       for (let path of plan.read) {
         let oid = side.blobs.get(path), bytes = contents.get(oid);
         decode === void 0 && !decoded.has(oid) && decoded.set(oid, decodeTestSourceText(bytes));
-        let text2 = decode === void 0 ? decoded.get(oid) : decode(bytes, path);
-        text2 === null ? dropped.push({ path, reason: "binary" }) : files2.push({ path, text: text2 });
+        let text = decode === void 0 ? decoded.get(oid) : decode(bytes, path);
+        text === null ? dropped.push({ path, reason: "binary" }) : files2.push({ path, text });
       }
       return dropped.sort((a, b) => byCodeUnit(a.path, b.path)), { files: files2, dropped };
     }, head = build(1);
@@ -46026,7 +44432,7 @@ async function readLockfileLinks(deps, options) {
   for (let path of wanted) targets.set(path, NOT_KNOWN);
   let added = [...targets].filter(([path]) => !known2.has(path));
   if (added.length === 0) return sources;
-  let files = [...sources.head.files, ...added.map(([path, text2]) => ({ path, text: text2, link: !0 }))];
+  let files = [...sources.head.files, ...added.map(([path, text]) => ({ path, text, link: !0 }))];
   return files.sort((a, b) => byCodeUnit(a.path, b.path)), { base: sources.base, head: { files, dropped: sources.head.dropped } };
 }
 
@@ -49866,14 +48272,14 @@ async function gatherBinaryText(deps, options) {
   if (diffPaths.size === 0) return unreadOf([...notVerified, ...verified]);
   let ends = await diffEnds(revisions);
   try {
-    let text2 = await readBinaryTextChunks(
+    let text = await readBinaryTextChunks(
       deps.gitStream(gitDiffArgs(ends.base, ends.head, { text: !0, paths: [...diffPaths].sort(byCodeUnit) })),
       verified
     ), shown2 = new Set(
-      text2.filter((file) => file.binary !== !0 && file.addedText !== void 0).map((file) => file.path)
+      text.filter((file) => file.binary !== !0 && file.addedText !== void 0).map((file) => file.path)
     );
     return {
-      ...text2.length === 0 ? {} : { text: text2 },
+      ...text.length === 0 ? {} : { text },
       ...await unreadOf([...notVerified, ...[...verified].filter((path) => !shown2.has(path))])
     };
   } catch (err) {
@@ -49886,8 +48292,8 @@ async function headCopyStartsBinary(deps, head, path) {
     let out = await deps.gitBatch(["cat-file", "--batch"], `${head}:${path}
 `), end = out.indexOf(10);
     if (end < 0) return null;
-    let header2 = new TextDecoder().decode(out.subarray(0, end));
-    return /^[0-9a-f]{40,64} blob \d+$/.test(header2) ? out.subarray(end + 1, end + 1 + GIT_BINARY_SNIFF_BYTES).includes(0) : null;
+    let header = new TextDecoder().decode(out.subarray(0, end));
+    return /^[0-9a-f]{40,64} blob \d+$/.test(header) ? out.subarray(end + 1, end + 1 + GIT_BINARY_SNIFF_BYTES).includes(0) : null;
   } catch {
     return null;
   }
@@ -49999,7 +48405,7 @@ function headUnread(options, what) {
   return options.checkout === "head" ? null : options.checkout === "pr-number" ? `pr-number mode: the checkout is not the pull request head, so its committed ${what} were not read` : "text" in options.diff ? "the diff came from the GitHub compare API, so the checkout may not be the pull request head" : "the diff is unavailable, so the checkout may not be the pull request head";
 }
 function policyDocumentInForce(policy) {
-  return policy !== void 0 && (policy.source === "app" || policy.source === "file") && policy.document !== null;
+  return policy?.source === "file" && policy.document !== null;
 }
 var emptySources = () => ({ base: { files: [], dropped: [] }, head: { files: [], dropped: [] } });
 async function gatherTestSources(deps, options) {
@@ -50239,7 +48645,7 @@ async function* streamGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
   }), child.stderr.setEncoding("utf8"), child.stderr.on("data", (chunk) => {
     stderr += chunk;
   });
-  let closed2 = new Promise((done) => {
+  let closed = new Promise((done) => {
     child.on("error", (error2) => done({ code: null, error: error2 })), child.on("close", (code2) => done({ code: code2 }));
   }), timer = setTimeout(() => {
     timedOut = !0, child.kill();
@@ -50247,7 +48653,7 @@ async function* streamGit(cwd, gitArgs, timeoutMs = GIT_TIMEOUT_MS) {
   try {
     child.stdout.setEncoding("utf8");
     for await (let chunk of child.stdout) yield chunk;
-    let { code: code2, error: error2 } = await closed2;
+    let { code: code2, error: error2 } = await closed;
     if (timedOut) throw new Error(`git ${safe[0] ?? ""} timed out after ${timeoutMs / 1e3} s`);
     if (error2) throw error2;
     if (code2 !== 0) throw new Error(stderr || `Command failed: git ${safe.join(" ")}`);
@@ -50338,7 +48744,7 @@ async function listDir(path) {
 // ../node-io/src/junit.ts
 var MAX_JUNIT_GLOB_FILES = 1e3, MAX_JUNIT_WALK_ENTRIES = 1e5;
 async function readJunitFiles(deps, options) {
-  let { paths: matched2, walkLimit } = await matchJunitFiles(deps, options), tracked = options.tracked ?? (() => !1), paths = [...matched2.filter((path) => !tracked(path)), ...matched2.filter(tracked)], files = [], bytes = 0, overBytes = !1;
+  let { paths: matched, walkLimit } = await matchJunitFiles(deps, options), tracked = options.tracked ?? (() => !1), paths = [...matched.filter((path) => !tracked(path)), ...matched.filter(tracked)], files = [], bytes = 0, overBytes = !1;
   for (let [index, path] of paths.entries()) {
     if (index >= JUNIT_MAX_FILES) {
       files.push({ path, dropped: "file-cap" });
@@ -50412,9 +48818,9 @@ async function readSwapReport(deps, options) {
     if (stat2 === null) return { unusable: "not-found" };
     if (stat2.kind !== "file") return { unusable: "not-a-file" };
     if (stat2.size > SWAP_REPORT_MAX_BYTES) return { unusable: "too-large" };
-    let text2 = await deps.readFile(absolute);
-    if (text2 === null) return { unusable: "not-found" };
-    let parsed = parseSwapReport(text2);
+    let text = await deps.readFile(absolute);
+    if (text === null) return { unusable: "not-found" };
+    let parsed = parseSwapReport(text);
     return parsed.ok ? { check: parsed.check } : { unusable: parsed.reason };
   } catch {
     return { unusable: "unreadable" };
@@ -50423,17 +48829,17 @@ async function readSwapReport(deps, options) {
 
 // src/node-io.ts
 function createNodeIo(workspace2, opts = {}) {
-  let timeout = opts.gitTimeoutMs ?? GIT_TIMEOUT_MS, limit = (timeoutMs = timeout) => Math.max(1, Math.min(timeoutMs, timeout));
+  let timeout = opts.gitTimeoutMs ?? GIT_TIMEOUT_MS;
   return {
-    gitBatch: (args, input, timeoutMs) => runGitBatch(workspace2, args, input, limit(timeoutMs)),
+    gitBatch: (args, input) => runGitBatch(workspace2, args, input, timeout),
     gitStream: (args) => streamGit(workspace2, args, timeout),
     readFileStream,
-    git: (args, timeoutMs) => runGit(workspace2, args, limit(timeoutMs)),
+    git: (args) => runGit(workspace2, args, timeout),
     readFile,
     listDir,
     lstat: lstatPath,
-    writeFile: async (path, text2) => {
-      await mkdir2(dirname3(path), { recursive: !0 }), await writeFile2(path, text2);
+    writeFile: async (path, text) => {
+      await mkdir2(dirname3(path), { recursive: !0 }), await writeFile2(path, text);
     },
     resolvePath: (...segments) => resolve(...segments),
     writeSummary: async (markdown) => {
@@ -50572,7 +48978,7 @@ async function gatherAgentPrFacts(deps, target) {
       } catch {
       }
     }
-    let count3 = typeof rawCount == "number" && Number.isInteger(rawCount) && rawCount >= 0 ? rawCount : void 0, { commits, cut: cut2 } = await listCommits(deps, number), incomplete = cut2 || commits !== null && commits.length > MAX_PR_COMMITS || count3 !== void 0 && (count3 > MAX_PR_COMMITS || commits !== null && count3 !== commits.length);
+    let count2 = typeof rawCount == "number" && Number.isInteger(rawCount) && rawCount >= 0 ? rawCount : void 0, { commits, cut: cut2 } = await listCommits(deps, number), incomplete = cut2 || commits !== null && commits.length > MAX_PR_COMMITS || count2 !== void 0 && (count2 > MAX_PR_COMMITS || commits !== null && count2 !== commits.length);
     return {
       pr: {
         author: authorOf2(rawAuthor),
@@ -50628,234 +49034,37 @@ async function listCommits(deps, number) {
   return { commits, cut: !0 };
 }
 
-// src/app-client.ts
-var APP_AUDIENCE = "pharn.dev", DEFAULT_APP_URL = "https://pharn.dev", APP_TIMEOUT_MS = 1e4, APP_RETRY_WAIT_MS = 1e3, APP_RETRY_MIN_MS = 1e3, APP_TOKEN_TIMEOUT_MS = 3e4, APP_MAX_BODY_BYTES = 1048576, APP_URL_ERROR = "the app-url input must be an https origin such as https://pharn.dev, with no credentials, path, query or fragment";
-function parseAppUrl(value) {
-  let trimmed = value.trim();
-  if (trimmed === "") return new URL(DEFAULT_APP_URL);
-  let url;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    throw new Error(APP_URL_ERROR);
-  }
-  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "" || url.pathname !== "/")
-    throw new Error(APP_URL_ERROR);
-  return url;
+// src/removed-inputs.ts
+var REMOVED_INPUTS = Object.freeze(["upload", "upload-codeowners", "app-url"]), POLICY_REQUIRED_ERROR = 'the policy input "required" has no policy to fetch: the pharn.dev app is closed; set file:<path> to use a policy file of the repository, or never to use none', POLICY_AUTO_NOTICE = 'pharn-guard: the policy input "auto" uses no org policy: the pharn.dev app is closed, so nothing is fetched; remove the input, or set file:<path> to use a policy file of the repository';
+function noticePolicyAuto(deps) {
+  deps.notice(POLICY_AUTO_NOTICE);
 }
-var NO_TOKEN_LINE = "pharn-guard: no OIDC token is available for the org policy; grant the job `permissions: id-token: write` to use it";
-function oidcOffered(deps) {
-  return deps.hasOidcEnv === !0 && deps.getIDToken !== void 0 && deps.setSecret !== void 0;
-}
-async function tokenWithin(getIDToken2, ms) {
-  let timer, deadline = new Promise((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("the OIDC token request timed out")), ms);
-  });
-  try {
-    return await Promise.race([getIDToken2(APP_AUDIENCE), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-var ERROR_CLASS = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
-function errorClassOf(error2) {
-  let name = error2 instanceof Error ? error2.name : void 0;
-  return typeof name == "string" && ERROR_CLASS.test(name) ? name : "Error";
-}
-function tokenFailedLine(errorClass) {
-  return `pharn-guard: the job grants \`id-token: write\`, but the OIDC token request for the org policy failed (${errorClass})`;
-}
-async function requestAppToken(deps, noTokenLine) {
-  let { getIDToken: getIDToken2, setSecret: setSecret2 } = deps;
-  if (!oidcOffered(deps) || getIDToken2 === void 0 || setSecret2 === void 0)
-    return deps.info(noTokenLine ?? NO_TOKEN_LINE), { kind: "not-offered" };
-  let failed2 = (errorClass) => (deps.info(noTokenLine ?? tokenFailedLine(errorClass)), { kind: "failed", errorClass }), token;
-  try {
-    token = await tokenWithin(getIDToken2, deps.tokenTimeoutMs ?? APP_TOKEN_TIMEOUT_MS);
-  } catch (error2) {
-    return failed2(errorClassOf(error2));
-  }
-  return typeof token != "string" || token === "" ? failed2("empty token") : (setSecret2(token), { kind: "token", token });
-}
-var REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/, defaultSleep = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms));
-async function appRequest(deps, request2) {
-  let first = await attempt(deps, request2);
-  return !(first.kind === "network" || first.kind === "response" && first.status >= 500) || request2.remainingMs !== void 0 && request2.remainingMs() < APP_RETRY_WAIT_MS + APP_RETRY_MIN_MS ? first : (await (deps.sleep ?? defaultSleep)(APP_RETRY_WAIT_MS), attempt(deps, request2));
-}
-async function attempt(deps, request2) {
-  let timeoutMs = deps.timeoutMs ?? request2.timeoutMs ?? APP_TIMEOUT_MS;
-  if (request2.remainingMs !== void 0) {
-    let left = request2.remainingMs();
-    if (left <= 0) return { kind: "timeout" };
-    timeoutMs = Math.min(timeoutMs, left);
-  }
-  let signal2 = AbortSignal.timeout(timeoutMs), post = request2.method === "POST", response;
-  try {
-    response = await deps.fetch(request2.url.href, {
-      method: post ? "POST" : "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${request2.token}`,
-        ...post ? { "Content-Type": "application/json" } : {},
-        "User-Agent": `pharn-guard/${VERSION8}`
-      },
-      ...post && request2.body !== void 0 ? { body: request2.body } : {},
-      redirect: "error",
-      signal: signal2
-    });
-  } catch {
-    return signal2.aborted ? { kind: "timeout" } : { kind: "network" };
-  }
-  let requestIdHeader = response.headers.get("x-pharn-request-id"), answer = {
-    kind: "response",
-    status: response.status,
-    contentType: response.headers.get("content-type"),
-    ...requestIdHeader !== null && REQUEST_ID.test(requestIdHeader) ? { requestId: requestIdHeader } : {}
-  };
-  if (!(response.status >= 200 && response.status <= 299 && response.status !== 204 || (response.status === 403 || response.status === 429) && request2.readRefusalBody === !0))
-    return await response.body?.cancel().catch(() => {
-    }), answer;
-  try {
-    let read2 = await readCapped(response, APP_MAX_BODY_BYTES);
-    return read2 === null ? { ...answer, tooLarge: !0 } : { ...answer, body: read2 };
-  } catch {
-    return signal2.aborted ? { kind: "timeout" } : { kind: "network" };
-  }
-}
-
-// src/policy-fetch.ts
-var REPOSITORY = /^(?:[A-Za-z0-9-]{1,39}|(?=[A-Za-z0-9_-]{1,39}\/)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})\/[A-Za-z0-9._-]{1,100}$/, JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
-async function fetchAppPolicy(deps, options) {
-  let required = options.mode === "required", unavailable2 = (reason, extra = {}) => (extra.requestId !== void 0 && deps.info(`pharn-guard: the org policy request failed (request id ${extra.requestId})`), { policy: {
-    source: "none",
-    version: null,
-    document: null,
-    ...extra.noApp === !0 ? { noApp: !0 } : {},
-    ...extra.noInstallation === !0 ? { noInstallation: !0 } : {},
-    unavailable: {
-      reason,
-      ...extra.status === void 0 ? {} : { status: extra.status },
-      ...extra.requestId === void 0 ? {} : { requestId: extra.requestId },
-      required
-    }
-  } }), silent = (extra = {}) => ({
-    policy: {
-      source: "none",
-      version: null,
-      document: null,
-      ...extra.noApp === !0 ? { noApp: !0 } : {},
-      ...extra.noInstallation === !0 ? { noInstallation: !0 } : {}
-    }
-  });
-  if (oidcOffered(deps) && !REPOSITORY.test(options.repository)) return unavailable2("no-repository");
-  let tokenResult = await requestAppToken(deps);
-  if (tokenResult.kind === "not-offered") return required ? unavailable2("no-oidc-token") : silent();
-  if (tokenResult.kind === "failed") return unavailable2("no-oidc-token");
-  let { token } = tokenResult, url = new URL("/api/v1/policy", options.origin);
-  url.searchParams.set("repo", options.repository);
-  let result = await appRequest(deps, { url, token });
-  if (result.kind === "timeout") return unavailable2("timeout");
-  if (result.kind === "network") return unavailable2("network");
-  let { status } = result, id2 = result.requestId === void 0 ? {} : { requestId: result.requestId };
-  if (status === 204)
-    return required ? unavailable2("no-policy", { status, noApp: !0, ...id2 }) : silent({ noApp: !0 });
-  if (status === 404) {
-    let notInstalled = { noApp: !0, noInstallation: !0 };
-    return required ? unavailable2("installation_not_found", { status, ...notInstalled, ...id2 }) : silent(notInstalled);
-  }
-  if (status === 401) return unavailable2("token_invalid", { status, ...id2 });
-  if (status === 403) return unavailable2("repo_not_in_installation", { status, ...id2 });
-  if (status === 429) return unavailable2("rate-limited", { status, ...id2 });
-  if (status !== 200) return unavailable2("unexpected-status", { status, ...id2 });
-  if (result.tooLarge === !0) return unavailable2("response-too-large", { status, ...id2 });
-  if (result.contentType === null || !JSON_CONTENT_TYPE.test(result.contentType))
-    return unavailable2("invalid-response", { status, ...id2 });
-  let parsed;
-  try {
-    parsed = JSON.parse(result.body ?? "");
-  } catch {
-    return unavailable2("invalid-response", { status, ...id2 });
-  }
-  let validated = validatePolicyResponse(parsed);
-  if (!validated.ok) return unavailable2("invalid-response", { status, ...id2 });
-  let { response, unknown } = validated;
-  return {
-    policy: {
-      source: "app",
-      version: response.version,
-      fetchedAt: (deps.now?.() ?? /* @__PURE__ */ new Date()).toISOString(),
-      document: response.policy,
-      ...unknown.total > 0 ? { unknownKeys: unknown } : {}
-    },
-    messageMaxBytes: response.settings.messageMaxBytes,
-    quarantine: response.quarantine,
-    uploadJunit: response.settings.uploadJunit
-  };
-}
-
-// src/fix-task.ts
-var FIX_TASKS_PATH = "/api/v1/fix-tasks/", NO_TOKEN_LINE2 = "pharn-guard: no OIDC token is available, so pharn.dev is not asked for the fix task";
-async function fetchFixTask(deps, options) {
-  if (!REPOSITORY.test(options.repository)) return { reason: "not-asked" };
-  let token = await requestAppToken(deps, NO_TOKEN_LINE2);
-  if (token.kind !== "token") return { reason: "not-asked" };
-  let url = new URL(`${FIX_TASKS_PATH}${options.taskId}`, options.origin);
-  url.searchParams.set("repo", options.repository);
-  let result = await appRequest(deps, { url, token: token.token });
-  if (result.kind !== "response") return { reason: "no-answer" };
-  if (result.status === 204 || result.status === 404) return { reason: "unknown" };
-  if (result.status !== 200 || result.tooLarge === !0 || !JSON_CONTENT_TYPE.test(result.contentType ?? ""))
-    return { reason: "no-answer" };
-  let task = parseFixTask(result.body ?? "");
-  return task === void 0 ? { reason: "invalid" } : { task };
-}
-async function obtainFixTask(deps, options) {
-  let none = (taskId2, reason) => (deps.info(`pharn-guard: no fix task can be used (${reason})`), { state: "none", taskId: taskId2, reason }), named = namedFixTask(options.pr, options.fixes);
-  if ("reason" in named) return none(null, named.reason);
-  let { taskId, incident } = named, { full_name: fullName, id: repositoryId } = deps.context.payload.repository ?? {}, repository = typeof fullName == "string" ? fullName : "", answer = await fetchFixTask(deps, { origin: options.origin, repository, taskId });
-  if ("reason" in answer) return none(taskId, answer.reason);
-  let mismatch = fixTaskMismatch(answer.task, {
-    taskId,
-    incident,
-    repository,
-    ...typeof repositoryId == "number" ? { repositoryId } : {},
-    headRef: options.headRef
-  });
-  return mismatch !== void 0 ? none(taskId, mismatch) : (deps.info(`pharn-guard: read the fix task ${taskId} from pharn.dev`), { state: "in-use", task: answer.task });
+function noticeRemovedInputs(deps) {
+  let set = REMOVED_INPUTS.filter((name) => deps.getInput(name).trim() !== "");
+  set.length !== 0 && deps.notice(
+    `pharn-guard: ${set.join(", ")} ${set.length === 1 ? "does" : "do"} nothing: the pharn.dev app is closed and nothing is uploaded; remove ${set.length === 1 ? "the input" : "the inputs"}`
+  );
 }
 
 // src/policy-input.ts
-var POLICY_INPUT_ERROR = "the policy input must be auto, never, required or file:<path>";
-function parsePolicyInput(value) {
+var POLICY_INPUT_ERROR = "the policy input must be never or file:<path>";
+function parsePolicyInput(value, deps) {
   let trimmed = value.trim();
-  if (trimmed === "" || trimmed === "auto") return { kind: "auto" };
-  if (trimmed === "never") return { kind: "never" };
-  if (trimmed === "required") return { kind: "required" };
+  if (trimmed === "" || trimmed === "never") return { kind: "never" };
+  if (trimmed === "auto")
+    return noticePolicyAuto(deps), { kind: "never" };
+  if (trimmed === "required") throw new Error(POLICY_REQUIRED_ERROR);
   if (trimmed.startsWith("file:")) return { kind: "file", path: trimmed.slice(5).trim() };
   throw new Error(POLICY_INPUT_ERROR);
 }
 
 // src/policy-source.ts
-async function obtainPolicy(deps, choice, origin) {
-  if (choice.kind === "never") return { policy: void 0 };
-  if (choice.kind === "file")
-    return {
-      policy: await readPolicyFile(
-        { readFile: deps.readFile, resolvePath: deps.resolvePath, lstat: deps.lstat },
-        { root: deps.workspace, path: choice.path, label: "the policy input" }
-      )
-    };
-  let repository = deps.context.payload.repository?.full_name, { policy, messageMaxBytes, quarantine, uploadJunit } = await fetchAppPolicy(deps, {
-    mode: choice.kind,
-    origin,
-    repository: typeof repository == "string" ? repository : ""
-  });
-  return {
-    policy,
-    ...messageMaxBytes === void 0 ? {} : { uploadMessageMaxBytes: messageMaxBytes },
-    ...quarantine === void 0 ? {} : { quarantine },
-    ...uploadJunit === void 0 ? {} : { uploadJunit }
-  };
+async function obtainPolicy(deps, choice) {
+  if (choice.kind !== "never")
+    return readPolicyFile(
+      { readFile: deps.readFile, resolvePath: deps.resolvePath, lstat: deps.lstat },
+      { root: deps.workspace, path: choice.path, label: "the policy input" }
+    );
 }
 
 // src/pr-number.ts
@@ -50891,12 +49100,7 @@ async function resolvePrNumberTarget(deps, { prNumber, headSha }) {
     );
   return headSha === void 0 && deps.context.eventName === "workflow_run" && deps.warning(
     `head-sha is not set, so nothing checks that pr-number belongs to the commit that was tested; set head-sha to ${HEAD_SHA_EXPRESSION}`
-  ), {
-    number: prNumber,
-    baseSha: pr.baseSha,
-    headSha: actualHead,
-    ...typeof pr.headRef == "string" ? { headRef: pr.headRef } : {}
-  };
+  ), { number: prNumber, baseSha: pr.baseSha, headSha: actualHead };
 }
 
 // src/registry-lookup.ts
@@ -50994,23 +49198,6 @@ function runMeta(context3, opts) {
 }
 
 // src/task-contract.ts
-var TASK_CONTRACT_PATH = "/api/v1/task-contract", NO_TOKEN_LINE3 = "pharn-guard: no OIDC token is available, so pharn.dev is not asked for the task contract";
-async function fetchTaskContract(deps, options) {
-  if (!oidcOffered(deps) || !REPOSITORY.test(options.repository)) return { app: "not-asked" };
-  let token = await requestAppToken(deps, NO_TOKEN_LINE3);
-  if (token.kind !== "token") return { app: "not-asked" };
-  let url = new URL(TASK_CONTRACT_PATH, options.origin);
-  url.searchParams.set("repo", options.repository), url.searchParams.set("task", options.taskId);
-  let result = await appRequest(deps, { url, token: token.token });
-  if (result.kind !== "response") return { app: "no-answer" };
-  if (result.status === 204 || result.status === 404) return { app: "unknown" };
-  if (result.status !== 200 || result.tooLarge === !0 || !JSON_CONTENT_TYPE.test(result.contentType ?? ""))
-    return { app: "no-answer" };
-  let parsed = parseTaskContract(result.body ?? "");
-  if (!parsed.ok || parsed.document.form !== "whole") return { app: "no-answer" };
-  let { contract } = parsed.document;
-  return contract.taskId === options.taskId ? { app: "found", contract } : { app: "no-answer" };
-}
 async function readDescription(deps, pullNumber) {
   try {
     let body = await deps.api.getPullRequestBody?.(pullNumber);
@@ -51039,327 +49226,15 @@ async function obtainTaskContract(deps, options) {
   if (options.pullNumber === void 0) return { source: "none", reason: "no-pull-request" };
   let description = await readDescription(deps, options.pullNumber);
   if (description === void 0) return { source: "none", reason: "description-unreadable" };
-  let block = readDescriptionContract(description), approval = await readApproval(deps, options.pullNumber, block), contract = await contractOf(deps, options, block);
+  let block = readDescriptionContract(description), approval = await readApproval(deps, options.pullNumber, block), contract = contractOf(deps, block);
   return approval === void 0 ? contract : { ...contract, approval };
 }
-async function contractOf(deps, options, block) {
+function contractOf(deps, block) {
   if (block.kind === "none") return { source: "none", reason: "no-block" };
   if (block.kind === "unusable")
     return { source: "none", reason: "unusable", from: "description", problem: block.problem };
-  let { document: document2 } = block, taskId = document2.form === "whole" ? document2.contract.taskId : document2.taskId, repository = deps.context.payload.repository?.full_name, answer = options.policy === "auto" || options.policy === "required" ? await fetchTaskContract(deps, {
-    origin: options.origin,
-    repository: typeof repository == "string" ? repository : "",
-    taskId
-  }) : { app: "not-asked" }, used = answer.app === "found" ? { source: "app", contract: answer.contract, app: "found" } : document2.form === "whole" ? { source: "description", contract: document2.contract, app: answer.app } : { source: "none", reason: "reference-only", taskId, app: answer.app };
-  return deps.info(
-    used.source === "none" ? `pharn-guard: no task contract for the task ${taskId} (pharn.dev: ${answer.app})` : `pharn-guard: read the task contract of the task ${taskId} (source: ${used.source})`
-  ), used;
-}
-
-// src/upload.ts
-import { gzipSync } from "node:zlib";
-
-// src/upload-codeowners.ts
-var CODEOWNERS_NOT_DEFAULT_BRANCH_LINE = "pharn-guard: upload-codeowners is set, but CODEOWNERS rules are sent only from a push run of the default branch, so this run sends none; a workflow with no push trigger for that branch never sends them (docs/upload.md)", CODEOWNERS_UPLOAD_NEVER_LINE = "pharn-guard: upload-codeowners is set, but upload is never, so no CODEOWNERS rules are sent", CODEOWNERS_ABSENT_LINE = "pharn-guard: no CODEOWNERS file at the pushed commit, so the upload carries no rules", CODEOWNERS_GIT_TIMEOUT_MS = 1e4, unusableLine = (reason) => `pharn-guard: the CODEOWNERS file could not be used (${reason}), so the upload carries no rules`, sentLine = ({ rules, droppedRules, droppedLines, droppedOwners }) => `pharn-guard: the upload carries ${rules.length} CODEOWNERS rule(s); left out: ${droppedLines} line(s) that could not be used, ${droppedRules} rule(s) above such a line or over the limit, ${droppedOwners} owner(s) that could not be used`;
-function isDefaultBranchPush({ eventName, payload }) {
-  let branch = payload.repository?.default_branch;
-  return eventName === "push" && typeof branch == "string" && branch !== "" && payload.ref === `refs/heads/${branch}`;
-}
-async function gatherUploadCodeowners(deps, commit, gitTimeoutMs) {
-  try {
-    let file = await readCodeownersAt({ git: (args) => deps.git(args, gitTimeoutMs), gitBatch: (args, input) => deps.gitBatch(args, input, gitTimeoutMs) }, commit);
-    if (!("text" in file)) {
-      deps.info("absent" in file ? CODEOWNERS_ABSENT_LINE : unusableLine(file.unreadable));
-      return;
-    }
-    let section = buildUploadCodeowners(file.text);
-    return deps.info(sentLine(section)), section;
-  } catch {
-    deps.info(unusableLine("internal"));
-    return;
-  }
-}
-function codeownersUpload(deps, run2) {
-  if (run2.choice === "never") {
-    deps.info(CODEOWNERS_UPLOAD_NEVER_LINE);
-    return;
-  }
-  if (run2.prNumberRun || !isDefaultBranchPush(deps.context)) {
-    deps.info(CODEOWNERS_NOT_DEFAULT_BRANCH_LINE);
-    return;
-  }
-  return (gitTimeoutMs) => gatherUploadCodeowners(deps, deps.context.sha, gitTimeoutMs);
-}
-
-// src/upload.ts
-var UPLOAD_NO_TOKEN_LINE = "pharn-guard: the run is not uploaded to pharn.dev: no OIDC token is available", NO_INSTALLATION_LINE = "pharn-guard: the run is not uploaded to pharn.dev: the Pharn GitHub App is not installed for this repository", PULL_REQUEST_TARGET_LINE = "pharn-guard: the run is not uploaded to pharn.dev: a pull_request_target run is never uploaded", NO_COMMENT_LINE = "pharn-guard: could not read the pull request comments, so the upload carries no comment link", PUT_TIMEOUT_MS = 12e4, REQUEST_TIMEOUT_MS = 6e4, UPLOAD_DEADLINE_MS = 9e4, JSON_CONTENT_TYPE2 = /^application\/json\s*(?:;|$)/i, OBJECT_KEY = /^[A-Za-z0-9/_.=-]{1,512}$/, PUT_OK = [200, 201, 204], KNOWN_403_CODES = /* @__PURE__ */ new Set([
-  "repo_not_in_installation",
-  "run_mismatch",
-  "object_key_mismatch",
-  ...UPLOAD_REFUSAL_CODES
-]), KNOWN_429_CODES = ["workspace_daily_budget_exhausted", "run_scope_limit_reached"], LIMIT_LOG_REASON = {
-  workspace_daily_budget_exhausted: "the workspace stored its daily upload budget on pharn.dev; uploads resume after midnight UTC",
-  run_scope_limit_reached: "this workflow run already uploaded the most jobs pharn.dev records for one run"
-}, REPOSITORIES_PATH = /^\/[A-Za-z0-9._~-]{1,100}\/repos$/, REFUSAL_LOG_REASON = {
-  repo_not_enabled: "this repository is not checked by Pharn; turn it on at",
-  repo_over_plan_limit: "this repository is over the workspace plan's repository limit; see",
-  installation_suspended: "the Pharn GitHub App installation is suspended; see"
-};
-async function runUpload(deps, input) {
-  let step;
-  try {
-    let clock = () => (deps.now?.() ?? /* @__PURE__ */ new Date()).getTime(), deadlineAt = clock() + (deps.uploadDeadlineMs ?? UPLOAD_DEADLINE_MS);
-    step = await uploadSteps(deps, input, () => deadlineAt - clock());
-  } catch (err) {
-    step = { outcome: { status: "failed", reason: "internal" }, errorClass: errorClassOf(err) };
-  }
-  return logOutcome(deps, step), step.outcome;
-}
-function logOutcome(deps, step) {
-  let { outcome } = step, id2 = step.requestId;
-  if (outcome.status === "ok")
-    deps.info(`pharn-guard: the run was uploaded to pharn.dev${id2 === void 0 ? "" : ` (request id ${id2})`}`);
-  else if (outcome.status === "skipped")
-    outcome.reason === "no-installation" ? deps.info(NO_INSTALLATION_LINE) : outcome.reason === "pull-request-target" && deps.info(PULL_REQUEST_TARGET_LINE);
-  else if (outcome.status === "failed") {
-    let detail = (step.errorClass === void 0 ? "" : `, ${step.errorClass}`) + (id2 === void 0 ? "" : `, request id ${id2}`);
-    if (deps.warning(
-      `pharn-guard: the run was not uploaded to pharn.dev (failed: ${outcome.reason}${detail}); the check is not affected`
-    ), outcome.refusal !== void 0) {
-      let { code: code2, url } = outcome.refusal;
-      deps.info(`pharn-guard: pharn.dev refused the run with ${code2}: ${REFUSAL_LOG_REASON[code2]} ${url}`);
-    }
-    step.limit !== void 0 && deps.info(`pharn-guard: pharn.dev refused the run with ${step.limit}: ${LIMIT_LOG_REASON[step.limit]}`);
-  } else
-    deps.warning("pharn-guard: the run was not uploaded to pharn.dev (too_large); the check is not affected");
-}
-async function uploadSteps(deps, input, remainingMs) {
-  if (input.choice === "never") return { outcome: { status: "skipped", reason: "input-never" } };
-  if (input.pullRequestTarget === !0) return { outcome: { status: "skipped", reason: "pull-request-target" } };
-  if (input.report.meta === void 0) return { outcome: { status: "skipped", reason: "no-meta" } };
-  let tokenResult = await requestAppToken(deps, UPLOAD_NO_TOKEN_LINE);
-  if (tokenResult.kind !== "token") return { outcome: { status: "skipped", reason: "no-oidc" } };
-  let { token } = tokenResult, commentUrl = await findCommentUrl(deps, input.findOwnComment), gitTimeoutMs = Math.min(CODEOWNERS_GIT_TIMEOUT_MS, Math.floor(remainingMs() / 4)), codeowners = await input.codeowners?.(gitTimeoutMs).catch(() => {
-  }), createdAt = (deps.now?.() ?? /* @__PURE__ */ new Date()).toISOString(), meta = buildUploadMeta(input.report, {
-    version: VERSION8,
-    createdAt,
-    commentUrl,
-    ...codeowners === void 0 ? {} : { codeowners }
-  });
-  if (meta === null) return { outcome: { status: "skipped", reason: "no-meta" } };
-  let junit = input.junit !== void 0 && input.junit.parsed > 0 ? input.junit : void 0, bundleOptions = {
-    ...input.messageMaxBytes === void 0 ? {} : { messageMaxBytes: input.messageMaxBytes },
-    ...junit === void 0 ? {} : { junit: !0 }
-  }, { reportJson, metaJson } = buildUploadBundle(input.report, meta, bundleOptions), changesOmitted = !1;
-  if (Buffer.byteLength(reportJson, "utf8") > UPLOAD_REPORT_MAX_BYTES) {
-    if (!Object.hasOwn(input.report, "changes"))
-      return { outcome: { status: "too_large", maxBytes: UPLOAD_REPORT_MAX_BYTES } };
-    if ({ reportJson, metaJson } = buildUploadBundle(input.report, meta, { ...bundleOptions, omitChanges: !0 }), Buffer.byteLength(reportJson, "utf8") > UPLOAD_REPORT_MAX_BYTES)
-      return { outcome: { status: "too_large", maxBytes: UPLOAD_REPORT_MAX_BYTES } };
-    changesOmitted = !0;
-  }
-  let junitXml = junit === void 0 ? void 0 : buildJunitResultsXml(
-    junit,
-    input.messageMaxBytes === void 0 ? void 0 : { messageMaxBytes: input.messageMaxBytes }
-  );
-  if (junitXml !== void 0 && Buffer.byteLength(junitXml, "utf8") > UPLOAD_JUNIT_MAX_BYTES)
-    return { outcome: { status: "too_large", maxBytes: UPLOAD_JUNIT_MAX_BYTES } };
-  let gz = gzipSync(
-    buildUploadTar([
-      { name: "report.json", text: reportJson },
-      { name: "meta.json", text: metaJson },
-      ...junitXml === void 0 ? [] : [{ name: UPLOAD_JUNIT_NAME, text: junitXml }]
-    ]),
-    { level: 9 }
-  ), junitBytes = junitXml === void 0 ? 0 : gzipSync(junitXml, { level: 9 }).byteLength, m = JSON.parse(metaJson);
-  if (remainingMs() <= 0) return failed("upload-url:deadline", {});
-  let urlResult = await appRequest(deps, {
-    url: new URL("/api/v1/runs/upload-url", input.appOrigin),
-    token,
-    method: "POST",
-    timeoutMs: REQUEST_TIMEOUT_MS,
-    remainingMs,
-    readRefusalBody: !0,
-    body: JSON.stringify({
-      repository: m.repository,
-      headSha: m.headSha,
-      runId: m.runId,
-      runAttempt: m.runAttempt,
-      scope: m.scope,
-      sizes: { report: gz.byteLength, junit: junitBytes }
-    })
-  }), urlId = requestIdOf(urlResult);
-  if (urlResult.kind === "response" && urlResult.status === 404)
-    return { outcome: { status: "skipped", reason: "no-installation" }, ...urlId };
-  if (urlResult.kind === "response" && urlResult.status === 413)
-    return { outcome: { status: "too_large", maxBytes: null }, ...urlId };
-  if (urlResult.kind !== "response" || urlResult.status !== 200)
-    return failedRequest("upload-url", urlResult, remainingMs(), urlId, input.appOrigin);
-  let urlAnswer = readUploadUrlAnswer(urlResult);
-  if (urlAnswer === null) return failed("upload-url:malformed", urlId);
-  if (gz.byteLength > urlAnswer.maxBytes)
-    return { outcome: { status: "too_large", maxBytes: urlAnswer.maxBytes }, ...urlId };
-  if (deps.setSecret?.(urlAnswer.uploadUrl), remainingMs() <= 0) return failed("put:deadline", {});
-  let putFailure = await putBundle(deps, urlAnswer.uploadUrl, gz, remainingMs);
-  if (putFailure !== null) return failed(putFailure, {});
-  if (remainingMs() <= 0) return failed("runs:deadline", {});
-  let runsResult = await appRequest(deps, {
-    url: new URL("/api/v1/runs", input.appOrigin),
-    token,
-    method: "POST",
-    timeoutMs: REQUEST_TIMEOUT_MS,
-    remainingMs,
-    readRefusalBody: !0,
-    body: JSON.stringify({
-      objectKey: urlAnswer.objectKey,
-      repository: m.repository,
-      repositoryId: m.repositoryId ?? null,
-      prNumber: m.prNumber ?? null,
-      headSha: m.headSha,
-      baseSha: m.baseSha ?? null,
-      scope: m.scope,
-      runId: m.runId,
-      runAttempt: m.runAttempt,
-      event: m.event,
-      prHeadShaExpected: input.prHeadShaExpected ?? m.headSha
-    })
-  }), runsId = requestIdOf(runsResult);
-  if (runsResult.kind !== "response" || ![200, 201, 202].includes(runsResult.status))
-    return failedRequest("runs", runsResult, remainingMs(), runsId, input.appOrigin);
-  let runs = readRunsAnswer(runsResult, input.appOrigin);
-  return runs === null ? failed("runs:malformed", runsId) : {
-    outcome: {
-      status: "ok",
-      runUrl: runs.runUrl,
-      ...junitXml === void 0 ? {} : { junit: !0 },
-      ...runs.appCommented ? { appCommented: !0 } : {},
-      ...changesOmitted ? { changesOmitted: !0 } : {}
-    },
-    ...runsId
-  };
-}
-var failed = (reason, id2) => ({ outcome: { status: "failed", reason }, ...id2 });
-function requestIdOf(result) {
-  return result.kind === "response" && result.requestId !== void 0 ? { requestId: result.requestId } : {};
-}
-function failedRequest(step, result, remaining, id2, origin) {
-  let code2 = result.kind === "response" && result.status === 403 ? forbiddenCode(result) : void 0, refusal = code2 === void 0 ? void 0 : refusalOf2(code2, result, origin), limit = result.kind === "response" && result.status === 429 ? limitCode(result) : void 0;
-  return {
-    outcome: {
-      status: "failed",
-      reason: failReason(step, result, remaining, code2 ?? limit),
-      ...refusal ? { refusal } : {}
-    },
-    ...id2,
-    ...limit === void 0 ? {} : { limit }
-  };
-}
-function limitCode(result) {
-  let code2 = jsonObject(result)?.code;
-  return typeof code2 == "string" && KNOWN_429_CODES.includes(code2) ? code2 : void 0;
-}
-function forbiddenCode(result) {
-  let code2 = jsonObject(result)?.code;
-  return typeof code2 == "string" && KNOWN_403_CODES.has(code2) ? code2 : void 0;
-}
-function refusalOf2(code2, result, origin) {
-  if (!UPLOAD_REFUSAL_CODES.includes(code2)) return;
-  let fallback = `${origin.origin}/`, raw = result.kind === "response" ? jsonObject(result)?.url : void 0, url = typeof raw == "string" ? httpsUrl(raw, 2048) : null, usable = url !== null && url.origin === origin.origin && url.search === "" && REPOSITORIES_PATH.test(url.pathname);
-  return { code: code2, url: usable ? url.href : fallback };
-}
-function failReason(step, result, remaining, code2) {
-  if (result.kind === "timeout") return remaining <= 0 ? `${step}:deadline` : `${step}:timeout`;
-  if (result.kind === "network") return `${step}:network`;
-  switch (result.status) {
-    case 401:
-      return `${step}:token_invalid`;
-    case 403:
-      return `${step}:${code2 ?? "repo_not_in_installation"}`;
-    case 429:
-      return `${step}:${code2 ?? "rate-limited"}`;
-    case 409:
-      if (step === "runs") return "runs:pr_head_mismatch";
-      break;
-    case 422:
-      if (step === "runs") return "runs:report_invalid";
-      break;
-    default:
-  }
-  return `${step}:status-${result.status}`;
-}
-function httpsUrl(text2, maxChars, fragment = !1) {
-  if (text2.length > maxChars || !/^https:\/\/[!-~]+$/.test(text2) || !fragment && text2.includes("#")) return null;
-  let url;
-  try {
-    url = new URL(text2);
-  } catch {
-    return null;
-  }
-  return url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.hostname === "" ? null : url;
-}
-function jsonObject(result) {
-  if (result.tooLarge === !0 || result.contentType === null || !JSON_CONTENT_TYPE2.test(result.contentType))
-    return null;
-  let parsed;
-  try {
-    parsed = JSON.parse(result.body ?? "");
-  } catch {
-    return null;
-  }
-  return parsed !== null && typeof parsed == "object" && !Array.isArray(parsed) ? parsed : null;
-}
-function readUploadUrlAnswer(result) {
-  let answer = jsonObject(result);
-  if (answer === null) return null;
-  let { uploadUrl, objectKey, maxBytes, expiresAt } = answer;
-  return typeof uploadUrl != "string" || httpsUrl(uploadUrl, 8192) === null || typeof objectKey != "string" || !OBJECT_KEY.test(objectKey) || typeof maxBytes != "number" || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || typeof expiresAt != "string" || expiresAt.length < 1 || expiresAt.length > 64 ? null : { uploadUrl, objectKey, maxBytes };
-}
-function readRunsAnswer(result, origin) {
-  let answer = jsonObject(result);
-  if (answer === null || typeof answer.url != "string") return null;
-  let url = httpsUrl(answer.url, 2048);
-  if (url === null || url.origin !== origin.origin) return null;
-  let { commentUrl } = answer;
-  return {
-    runUrl: url.href,
-    appCommented: typeof commentUrl == "string" && httpsUrl(commentUrl, 2048, !0) !== null
-  };
-}
-async function putBundle(deps, url, bytes, remainingMs) {
-  let signal2 = AbortSignal.timeout(Math.min(deps.timeoutMs ?? PUT_TIMEOUT_MS, remainingMs())), response;
-  try {
-    response = await deps.fetch(url, {
-      method: "PUT",
-      headers: { "Content-Type": "application/gzip", "User-Agent": `pharn-guard/${VERSION8}` },
-      body: bytes,
-      redirect: "error",
-      signal: signal2
-    });
-  } catch {
-    return signal2.aborted ? remainingMs() <= 0 ? "put:deadline" : "put:timeout" : "put:network";
-  }
-  return await response.body?.cancel().catch(() => {
-  }), PUT_OK.includes(response.status) ? null : `put:status-${response.status}`;
-}
-async function findCommentUrl(deps, findOwnComment) {
-  if (findOwnComment === void 0) return null;
-  let comment;
-  try {
-    comment = await findOwnComment();
-  } catch {
-    return deps.info(NO_COMMENT_LINE), null;
-  }
-  let url = comment?.html_url;
-  return typeof url == "string" && httpsUrl(url, 2048, !0) !== null ? url : null;
-}
-
-// src/upload-input.ts
-var UPLOAD_INPUT_ERROR = "the upload input must be auto or never";
-function parseUploadInput(value) {
-  let trimmed = value.trim();
-  if (trimmed === "" || trimmed === "auto") return "auto";
-  if (trimmed === "never") return "never";
-  throw new Error(UPLOAD_INPUT_ERROR);
+  let { document: document2 } = block;
+  return document2.form !== "whole" ? (deps.info(`pharn-guard: no task contract for the task ${document2.taskId}: the description names only its id`), { source: "none", reason: "reference-only", taskId: document2.taskId, app: "not-asked" }) : (deps.info(`pharn-guard: read the task contract of the task ${document2.contract.taskId} (source: description)`), { source: "description", contract: document2.contract, app: "not-asked" });
 }
 
 // src/run.ts
@@ -51422,7 +49297,9 @@ async function runUnsafe(deps) {
     throw new Error(`pr-number ${prNumber} is not the pull request of this event (#${pr.number})`);
   let acceptLabel = validateAcceptLabel(input("accept-label"));
   if (!acceptLabel.ok) throw new Error(acceptLabel.error);
-  let policyChoice = parsePolicyInput(input("policy")), appOrigin = parseAppUrl(input("app-url")), uploadChoice = parseUploadInput(input("upload")), uploadCodeowners = parseBool(input("upload-codeowners"), "upload-codeowners") ?? !1, readSpec = parseBool(input("spec"), "spec") ?? !1, junitPatterns = splitPatternList(input("junit-paths"));
+  let policyChoice = parsePolicyInput(input("policy"), deps);
+  noticeRemovedInputs(deps);
+  let readSpec = parseBool(input("spec"), "spec") ?? !1, junitPatterns = splitPatternList(input("junit-paths"));
   for (let pattern of junitPatterns) parseExcludePattern(pattern, "junit-paths");
   let swapReportPath = input("swap-report"), configInput = input("config"), baseRefInput = input("base-ref"), prNumberMode = !pr && prNumber !== void 0, earlyDiff = prNumberMode ? void 0 : await getDiff(baseRefInput, deps, void 0, configInput), configName2 = configInput || DEFAULT_CONFIG, { config, configSource, headConfigExclude, baseConfigExclude, configCopies, committedConfigCopies } = await loadConfigInUse(deps, {
     path: deps.resolvePath(deps.workspace, configName2),
@@ -51451,10 +49328,10 @@ async function runUnsafe(deps) {
     { discoverCoverage: !0 }
   );
   if (!resolved.ok) throw resolved.errors[0];
-  let { policy, uploadMessageMaxBytes, quarantine, uploadJunit } = await obtainPolicy(deps, policyChoice, appOrigin), policyFileBase = await gatherPolicyFileBase(
+  let policy = await obtainPolicy(deps, policyChoice), policyFileBase = await gatherPolicyFileBase(
     deps,
     earlyDiff === void 0 ? { policy, diff: { unavailable: "pr-number mode" }, checkout: "pr-number", revisions: void 0 } : { policy, diff: earlyDiff.diff, checkout: earlyDiff.checkout, revisions: earlyDiff.revisions }
-  ), application = policy === void 0 ? void 0 : applyPolicy({ config, raw: rawInputs, resolved: resolved.inputs }, policy, policyFileBase), appliedPolicy = application?.policy ?? policy, effective2 = application?.inputs ?? resolved.inputs, {
+  ), application = policy === void 0 ? void 0 : applyPolicy({ resolved: resolved.inputs }, policy, policyFileBase), appliedPolicy = application?.policy ?? policy, effective2 = application?.inputs ?? resolved.inputs, {
     coverageFile,
     coverageFormat: format,
     threshold,
@@ -51511,16 +49388,7 @@ async function runUnsafe(deps) {
   swapCheck !== void 0 && deps.info(
     "check" in swapCheck ? `pharn-guard: read the swap check: ${swapCheck.check.result}` : `pharn-guard: the swap report could not be used (${swapCheck.unusable})`
   );
-  let pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number, taskContract = readSpec || policyReadsContract(appliedPolicy) ? await obtainTaskContract(deps, {
-    pullNumber: pullRequestNumber,
-    policy: policyChoice.kind,
-    origin: appOrigin
-  }) : void 0, fixes = pullRequestNumber === void 0 ? [] : incidentIdsOf(agentPrFacts.pr), incidentsUnread = pullRequestNumber !== void 0 && agentPrFacts.pr?.commits === null, fixTask = asksForFixTask(appliedPolicy, agentPrFacts, fixes) ? await obtainFixTask(deps, {
-    pr: agentPrFacts.pr,
-    fixes,
-    headRef: pr === void 0 ? target?.headRef : pr.head.ref,
-    origin: appOrigin
-  }) : void 0, specTestSources = await gatherSpecTestSources(deps, {
+  let pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number, taskContract = readSpec || policyReadsContract(appliedPolicy) ? await obtainTaskContract(deps, { pullNumber: pullRequestNumber }) : void 0, fixes = pullRequestNumber === void 0 ? [] : incidentIdsOf(agentPrFacts.pr), specTestSources = await gatherSpecTestSources(deps, {
     diff,
     revisions,
     checkout,
@@ -51556,12 +49424,8 @@ async function runUnsafe(deps) {
     signalOverrides: application?.signalOverrides,
     agentPrFacts,
     junit,
-    // Only the app's own answer carries a quarantine list; a pull request has no way to add one.
-    quarantine,
     swapCheck,
     taskContract,
-    fixTask,
-    incidentsUnread,
     specTestSources,
     dependencySettings,
     dependencyLookups
@@ -51569,52 +49433,23 @@ async function runUnsafe(deps) {
   runMetaBase === void 0 && deps.info("run metadata is incomplete, so report.json carries no meta");
   let mergeBase = runMetaBase === void 0 || localBase === void 0 ? null : await forkPoint(localBase, runMetaBase.headSha, deps), meta = runMetaBase === void 0 || mergeBase === null ? runMetaBase : { ...runMetaBase, mergeBase }, checked = withFixesMeta(check({ ...checkInput, meta, fixes }), fixes), parserFailure = deps.parserLoadFailure?.();
   if (parserFailure !== void 0) throw new Error(parserFailure);
-  let label = acceptLabel.label;
-  if (application?.acceptLabel !== void 0) {
-    let fromPolicy = validateAcceptLabel(application.acceptLabel);
-    fromPolicy.ok ? label = fromPolicy.label : deps.warning("pharn-guard: the org policy's accept label is not usable here, so the accept-label input applies");
-  }
-  let push2 = deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize" ? { at: pr.updated_at, labels: pr.labels } : void 0, report = await applyAcceptLabel(deps, checked, label, { pullNumber: pullRequestNumber, push: push2 }), issueNumber = pr?.number ?? target?.number, scopeLine = commentScopeLine(deps.context.workflow ?? "", deps.context.job ?? ""), commentNumber = comment ? issueNumber : void 0, listing, listOnce = (n) => (listing ??= listCommentsAndViewer(deps, n).catch((err) => {
-    throw listing = void 0, err;
-  }), listing), writers = prWriterLogins(agentPrFacts), findOwn = (n) => listOnce(n).then(({ comments, viewer }) => ownComments(comments, viewer, scopeLine, writers)[0]), codeowners = uploadCodeowners ? codeownersUpload(deps, { choice: uploadChoice, prNumberRun: target !== void 0 }) : void 0, outcome = await runUpload(deps, {
-    choice: uploadChoice,
-    ...deps.context.eventName === "pull_request_target" ? { pullRequestTarget: !0 } : {},
-    report,
-    appOrigin,
-    ...uploadMessageMaxBytes === void 0 ? {} : { messageMaxBytes: uploadMessageMaxBytes },
-    ...target !== void 0 && headSha !== void 0 ? { prHeadShaExpected: headSha } : {},
-    ...commentNumber === void 0 ? {} : { findOwnComment: () => findOwn(commentNumber) },
-    // The org can keep the JUnit results out of the upload (`settings.uploadJunit: false`); it cannot add them.
-    ...junit === void 0 || junit.parsed === 0 || uploadJunit === !1 ? {} : { junit },
-    ...codeowners === void 0 ? {} : { codeowners }
-  });
-  report = withUploadOutcome(report, outcome);
-  let refusal = outcome.status === "failed" ? outcome.refusal : void 0, notInstalled = refusal === void 0 && (policy?.noInstallation === !0 || outcome.status === "skipped" && outcome.reason === "no-installation"), render = notInstalled || refusal !== void 0 ? { render: { ...notInstalled ? { appHint: !0 } : {}, ...refusal ? { uploadRefusal: refusal } : {} } } : {}, summary2 = fitMarkdown(report, {
+  let push2 = deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize" ? { at: pr.updated_at, labels: pr.labels } : void 0, report = await applyAcceptLabel(deps, checked, acceptLabel.label, { pullNumber: pullRequestNumber, push: push2 }), summary2 = fitMarkdown(report, {
     prefix: "",
     note: SUMMARY_TRUNCATED_NOTE,
-    fits: (text2) => utf8Bytes2(text2) <= MAX_SUMMARY_BYTES,
-    ...render
+    fits: (text) => utf8Bytes(text) <= MAX_SUMMARY_BYTES
   }), reportPath = deps.resolvePath(deps.tempDir, "pharn-gate", "report.json");
-  if (await deps.writeFile(reportPath, `${JSON.stringify(report, null, 2)}
-`), deps.setOutput("report-path", reportPath), deps.setOutput("verdict", report.verdict), deps.setOutput("diff-coverage", report.diffCoverage?.percent?.toString() ?? ""), outcome.status === "ok" && deps.setOutput("run-url", outcome.runUrl), await deps.writeSummary(summary2).catch((err) => deps.warning(`could not write job summary: ${String(err)}`)), outcome.status === "ok" && outcome.appCommented === !0)
-    deps.info(
-      "pharn-guard: the Pharn GitHub App comments on the pull request for this run, so Pharn Guard posts no comment"
-    ), commentNumber !== void 0 && await pointOwnComment(deps, findOwn(commentNumber), `${COMMENT_MARKER}
-${scopeLine}
-`, outcome.runUrl);
-  else if (comment && issueNumber !== void 0) {
-    outcome.status === "ok" && deps.info(
-      "pharn-guard: the Pharn GitHub App did not comment on the pull request for this run, so Pharn Guard does"
-    );
-    let body = fitMarkdown(report, {
+  await deps.writeFile(reportPath, `${JSON.stringify(report, null, 2)}
+`), deps.setOutput("report-path", reportPath), deps.setOutput("verdict", report.verdict), deps.setOutput("diff-coverage", report.diffCoverage?.percent?.toString() ?? ""), await deps.writeSummary(summary2).catch((err) => deps.warning(`could not write job summary: ${String(err)}`));
+  let issueNumber = pr?.number ?? target?.number;
+  if (comment && issueNumber !== void 0) {
+    let scopeLine = commentScopeLine(deps.context.workflow ?? "", deps.context.job ?? ""), body = fitMarkdown(report, {
       prefix: `${COMMENT_MARKER}
 ${scopeLine}
 `,
       note: TRUNCATED_NOTE,
-      fits: (text2) => text2.length <= MAX_COMMENT_LENGTH,
-      ...render
+      fits: (text) => text.length <= MAX_COMMENT_LENGTH
     });
-    await upsertComment(deps, issueNumber, body, scopeLine, listOnce(issueNumber), writers);
+    await upsertComment(deps, issueNumber, body, scopeLine, prWriterLogins(agentPrFacts));
   }
   if (deps.info(`pharn-guard verdict: ${report.verdict}`), report.verdict === "fail" && failOnVerdict) {
     let errors = report.messages.filter((m) => m.level === "error").map((m) => m.text);
@@ -51658,14 +49493,14 @@ async function gatherJunit(deps, patterns, repoFiles) {
   ), results;
 }
 async function gatherDependencyLookups(deps, from) {
-  let settings2 = resolveDependencySettings(from.dependencySettings);
-  if (settings2.mode !== "lookup") return;
-  let plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings2);
+  let settings = resolveDependencySettings(from.dependencySettings);
+  if (settings.mode !== "lookup") return;
+  let plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings);
   if (plan === null) return;
   let siblings;
   plan.siblingManifests !== void 0 && from.revisions !== void 0 && (siblings = await readSiblingManifests(deps, { revisions: from.revisions, paths: plan.siblingManifests }), "unavailable" in siblings && deps.info(
     `pharn-guard: could not read the workspace package manifests from git, so the dependency lookups do not leave those packages out: ${siblings.unavailable}`
-  ), plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings2, siblings) ?? plan);
+  ), plan = planDependencyLookups(from.diff, from.sources, from.repoFiles, settings, siblings) ?? plan);
   let headTime = null;
   try {
     let seconds = Number((await deps.git(["log", "-1", "--format=%ct", "HEAD"])).trim());
@@ -51679,7 +49514,7 @@ async function gatherDependencyLookups(deps, from) {
   let results = await lookupDependencies(
     { fetch: deps.fetch, now: deps.now, registryTimeoutMs: deps.registryTimeoutMs },
     plan.planned,
-    settings2.minWeeklyDownloads
+    settings.minWeeklyDownloads
   );
   return { headTime, results, ...siblings === void 0 ? {} : { siblings } };
 }
@@ -51777,15 +49612,15 @@ async function resolveLocal(base, deps) {
   }
   return null;
 }
-var utf8Bytes2 = (text2) => Buffer.byteLength(text2, "utf8");
+var utf8Bytes = (text) => Buffer.byteLength(text, "utf8");
 function fitMarkdown(report, fit) {
-  let full = fit.prefix + renderMarkdown(report, { ...fit.render });
+  let full = fit.prefix + renderMarkdown(report);
   if (fit.fits(full)) return full;
   let minimal = "";
   for (let maxRows of FALLBACK_ROWS) {
-    minimal = fit.prefix + renderMarkdown(report, { ...fit.render, maxRows });
-    let text2 = minimal + fit.note;
-    if (fit.fits(text2)) return text2;
+    minimal = fit.prefix + renderMarkdown(report, { maxRows });
+    let text = minimal + fit.note;
+    if (fit.fits(text)) return text;
   }
   let cutAt = (length) => closeOpenDetails(minimal.slice(0, length)) + fit.note, low = 0, high = minimal.length;
   for (; low < high; ) {
@@ -51805,15 +49640,15 @@ function fitMarkdown(report, fit) {
   return end === low && end > 0 && /[\uD800-\uDBFF]/.test(minimal.charAt(end - 1)) && end--, cutAt(end);
 }
 var DETAILS_OPEN = /<details(?:\s[^>]*)?>/g, DETAILS_CLOSE = /<\/details>/g;
-function closeOpenDetails(text2) {
-  let open3 = (text2.match(DETAILS_OPEN)?.length ?? 0) - (text2.match(DETAILS_CLOSE)?.length ?? 0);
-  return open3 > 0 ? text2 + `
+function closeOpenDetails(text) {
+  let open3 = (text.match(DETAILS_OPEN)?.length ?? 0) - (text.match(DETAILS_CLOSE)?.length ?? 0);
+  return open3 > 0 ? text + `
 
-</details>`.repeat(open3) : text2;
+</details>`.repeat(open3) : text;
 }
-async function upsertComment(deps, issueNumber, body, scopeLine, listed2 = listCommentsAndViewer(deps, issueNumber), writers = null) {
+async function upsertComment(deps, issueNumber, body, scopeLine, writers = null) {
   try {
-    let { comments, viewer } = await listed2, [existing, ...rest] = ownComments(comments, viewer, scopeLine, writers);
+    let [comments, viewer] = await Promise.all([deps.api.listComments(issueNumber), deps.api.viewerLogin()]), [existing, ...rest] = ownComments(comments, viewer, scopeLine, writers);
     if (existing) {
       await deps.api.updateComment(existing.id, body), deps.info(`updated Pharn Guard comment ${existing.id}`);
       let scope = commentScope(existing, scopeLine);
@@ -51859,23 +49694,6 @@ function prWriterLogins(facts) {
   for (let commit of pr.commits)
     commit.authorLogin !== null && logins.add(commit.authorLogin.toLowerCase()), commit.committerLogin !== null && logins.add(commit.committerLogin.toLowerCase());
   return logins;
-}
-async function listCommentsAndViewer(deps, issueNumber) {
-  let [comments, viewer] = await Promise.all([deps.api.listComments(issueNumber), deps.api.viewerLogin()]);
-  return { comments, viewer };
-}
-var APP_POINTER_LINE = "This run is reported by the Pharn GitHub App:";
-async function pointOwnComment(deps, lookup2, prefix, runUrl) {
-  try {
-    let existing = await lookup2;
-    if (existing === void 0) return;
-    await deps.api.updateComment(existing.id, `${prefix}${APP_POINTER_LINE} ${runUrl}
-`), deps.info(`updated Pharn Guard comment ${existing.id} to point to the run on pharn.dev`);
-  } catch (err) {
-    deps.warning(
-      `could not update the earlier Pharn Guard comment (${errorText2(err)}); it may still show an earlier run's verdict`
-    );
-  }
 }
 async function removeRaceDuplicates(deps, issueNumber, createdLogin, body, scopeLine) {
   try {
@@ -51931,17 +49749,13 @@ await run({
   api: api2,
   ...createNodeIo(workspace),
   info,
+  notice,
   warning,
   setOutput,
   setFailed,
-  // The org policy: the runner's OIDC token for the audience pharn.dev, and the global fetch. Only a job that grants
-  // `id-token: write` has both request variables, and only then is a policy fetched (policy-fetch.ts).
+  // The registry lookups of dependency safety, mode lookup only (registry-lookup.ts).
   fetch: (input, init) => fetch(input, init),
-  getIDToken: (audience) => getIDToken(audience),
-  setSecret,
-  hasOidcEnv: !!process.env.ACTIONS_ID_TOKEN_REQUEST_URL && !!process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,
   now: () => /* @__PURE__ */ new Date(),
-  sleep: (ms) => new Promise((resolve2) => setTimeout(resolve2, ms)),
   // The vendored TypeScript parser, loaded on the first parse of a test file: a failed load fails the step (run.ts).
   parserLoadFailure: vendoredTypeScriptFailure
 });
