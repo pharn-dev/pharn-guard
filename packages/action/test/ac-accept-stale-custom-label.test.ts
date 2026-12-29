@@ -5,9 +5,9 @@ import { expectValidReport } from "../../core/test/schema.js";
 import { harness } from "./harness.js";
 
 // CORE-589: the removal of a stale accept label names the configured label, never the spelling GitHub returns. run() is
-// loaded inside each test body, and the fixtures under fixtures/accept-label/ and fixtures/policy-api/ are read there
+// loaded inside each test body, and the fixtures under fixtures/accept-label/ are read there
 // too: the AC tests are written before the removal exists, so nothing the build adds may run while the file loads. The
-// app policy is served by the fake fetch, as in ac-policy3-accept-label.test.ts; the pull request is a human one (one
+// pull request is a human one (one
 // commit by its author), so no agent-PR rule applies.
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -17,8 +17,6 @@ const acceptFixture = (name: string) => read(`fixtures/accept-label/${name}`);
 const CONFIGURED = "team/tests-ok";
 const GITHUB_SPELLING = "Team/Tests-OK";
 const AUTHOR = { login: "octo-author", type: "User" };
-const NOW = new Date("2026-10-26T12:00:00.000Z");
-const TOKEN = "tok-SECRET-123"; // gitleaks:allow (a fake OIDC token)
 type Page = { events: unknown; hasNext: boolean };
 
 /** An earlier `bug` label by the author, then the label, spelled as GitHub returns it, applied by Reviewer-1 at noon. */
@@ -39,8 +37,8 @@ const EVENTS: unknown[] = [
   },
 ];
 
-/** The first run of AC-5 (a push at 13:00), with these inputs and, when given, an app policy envelope. */
-async function staleRun(inputs: Record<string, string>, envelope?: unknown) {
+/** The first run of AC-5 (a push at 13:00), with these inputs. */
+async function staleRun(inputs: Record<string, string>) {
   const { run } = await import("../src/run.js");
   const diff = acceptFixture("block.diff");
   const labels = [{ name: GITHUB_SPELLING, color: "0e8a16" }];
@@ -62,12 +60,11 @@ async function staleRun(inputs: Record<string, string>, envelope?: unknown) {
     },
   };
   const h = harness({
-    inputs: { "test-integrity": "block", upload: "never", ...inputs },
+    inputs: { "test-integrity": "block", ...inputs },
     lsFiles: acceptFixture("files.txt").trim().split("\n"),
     context: context as never,
   });
   const removeCalls: Array<[number, string]> = [];
-  const fetched: string[] = [];
   const git = h.deps.git;
   h.deps.git = async (args) => (args[0] === "diff" ? diff : git(args));
   h.deps.api = {
@@ -95,52 +92,28 @@ async function staleRun(inputs: Record<string, string>, envelope?: unknown) {
       removeCalls.push([issueNumber, name]);
     },
   } as typeof h.deps.api;
-  Object.assign(h.deps, {
-    fetch: async (input: unknown) => {
-      fetched.push(String(input instanceof Request ? input.url : input));
-      if (envelope === undefined) throw new Error("no fetch was expected");
-      return new Response(JSON.stringify(envelope), { status: 200, headers: { "content-type": "application/json" } });
-    },
-    getIDToken: async () => TOKEN,
-    setSecret: () => {},
-    hasOidcEnv: envelope !== undefined,
-    now: () => NOW,
-    sleep: async () => {},
-  });
   await run(h.deps);
   const text = h.written[h.outputs["report-path"] ?? ""];
   if (text === undefined) throw new Error(`no report was written; failed: ${JSON.stringify(h.failed)}`);
   const report = JSON.parse(text) as Report;
-  return { h, report, removeCalls, fetched };
+  return { h, report, removeCalls };
 }
 
 describe("the removal names the configured accept label", () => {
-  it("AC-6: a stale label configured as team/tests-ok, through the input or an app policy, is removed as team/tests-ok while GitHub spells it Team/Tests-OK", async () => {
-    const document = { version: 1, test_integrity: { accept_label: CONFIGURED } };
-    const envelope = { ...JSON.parse(read("fixtures/policy-api/envelope-valid.json")), policy: document };
-    const runs = {
-      input: await staleRun({ "accept-label": CONFIGURED, policy: "never" }),
-      "app policy": await staleRun({ "accept-label": "pharn/accepted", policy: "auto" }, envelope),
-    };
-    expect(runs["app policy"].fetched).toHaveLength(1);
+  it("AC-6: a stale label configured as team/tests-ok is removed as team/tests-ok while GitHub spells it Team/Tests-OK", async () => {
+    const { h, report, removeCalls } = await staleRun({ "accept-label": CONFIGURED });
+    // Ignored as stale: every block signal stays a block and the step fails.
+    const ignored = report.messages.filter((m) => m.code === "TEST_INTEGRITY_ACCEPT_IGNORED");
+    expect(ignored).toHaveLength(1);
+    expect(ignored[0]?.text).toMatch(/commits were pushed after the label was applied/i);
+    expect(report.testIntegrity.signals.length).toBeGreaterThan(0);
+    expect(report.testIntegrity.signals.every((s) => s.severity === "block")).toBe(true);
+    expect(report.testIntegrity.accepted ?? null).toBeNull();
+    expect(h.failed).toHaveLength(1);
 
-    for (const [name, { h, report, removeCalls }] of Object.entries(runs)) {
-      // Ignored as stale: every block signal stays a block and the step fails.
-      const ignored = report.messages.filter((m) => m.code === "TEST_INTEGRITY_ACCEPT_IGNORED");
-      expect(ignored, name).toHaveLength(1);
-      expect(ignored[0]?.text, name).toMatch(/commits were pushed after the label was applied/i);
-      expect(report.testIntegrity.signals.length, name).toBeGreaterThan(0);
-      expect(
-        report.testIntegrity.signals.every((s) => s.severity === "block"),
-        name,
-      ).toBe(true);
-      expect(report.testIntegrity.accepted ?? null, name).toBeNull();
-      expect(h.failed, name).toHaveLength(1);
-
-      // Exactly one removal, for pull request 7, naming the configured label and never GitHub's spelling.
-      expect(removeCalls, name).toEqual([[7, CONFIGURED]]);
-      expect(removeCalls.map(([, label]) => label).includes(GITHUB_SPELLING), name).toBe(false);
-      expectValidReport(report);
-    }
+    // Exactly one removal, for pull request 7, naming the configured label and never GitHub's spelling.
+    expect(removeCalls).toEqual([[7, CONFIGURED]]);
+    expect(removeCalls.map(([, label]) => label).includes(GITHUB_SPELLING)).toBe(false);
+    expectValidReport(report);
   });
 });

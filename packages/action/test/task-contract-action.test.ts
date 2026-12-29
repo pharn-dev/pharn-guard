@@ -5,13 +5,9 @@ import type { ActionContext, ActionDeps } from "../src/run.js";
 import { run } from "../src/run.js";
 import { fixture, type HarnessOptions, harness, WORKSPACE } from "./harness.js";
 
-// CORE-473 (L4.2): the Action's `spec` input. It reads the pull request description through the API and asks pharn.dev for
-// the task a block names; the app's contract wins. Here the app is a fake fetch that serves task-contract.v1 fixtures; the
-// request over real HTTP is task-contract-http.test.ts. Off, the run is the one it was.
+// CORE-473 (L4.2): the Action's `spec` input. It reads the pull request description through the API, and the one block of it
+// is the contract. Nobody else is asked (CORE-1927): a block with only a task id gives none. Off, the run is the one it was.
 
-/** A fake OIDC token, assembled at run time. */
-const TOKEN = ["oidc", "SPEC", "beef", "0473"].join("-");
-const ROUTE = "https://pharn.dev/api/v1/task-contract";
 const PULL_REQUEST = { number: 7, base: { sha: "a".repeat(40) }, head: { sha: "b".repeat(40) } };
 const context = (extra: Partial<ActionContext> = {}): ActionContext => ({
   eventName: "pull_request",
@@ -32,18 +28,9 @@ const whole = (): Json => ({
 });
 const reference = (id = "tsk_8f2c1a"): Json => ({ schema: "task-contract.v1", task: { id } });
 const block = (document: unknown) => `\`\`\`pharn-task-contract\n${JSON.stringify(document, null, 2)}\n\`\`\`\n`;
-const answer = (status: number, body?: unknown, type = "application/json") =>
-  new Response(body === undefined ? null : typeof body === "string" ? body : JSON.stringify(body), {
-    status,
-    headers: { "content-type": type },
-  });
-
 interface Setup {
   /** What the API returns as the description; an Error rejects. Absent: the API has no such call. */
   body?: unknown;
-  /** What pharn.dev answers on the task contract route. */
-  app?: () => Response;
-  oidc?: boolean;
   inputs?: Record<string, string>;
   context?: ActionContext;
   options?: HarnessOptions;
@@ -53,10 +40,10 @@ interface Setup {
 async function action(setup: Setup) {
   const h = harness({
     context: setup.context ?? context(),
-    inputs: { spec: "on", upload: "never", ...setup.inputs },
+    inputs: { spec: "on", ...setup.inputs },
     ...setup.options,
   });
-  const requests: { url: string; init: RequestInit }[] = [];
+  const requests: string[] = [];
   const reads: string[] = [];
   const bodyReads: number[] = [];
   const { readFile } = h.deps;
@@ -74,14 +61,8 @@ async function action(setup: Setup) {
     };
   }
   if (setup.lstat) h.deps.lstat = setup.lstat;
-  h.deps.hasOidcEnv = setup.oidc ?? true;
-  h.deps.getIDToken = async () => TOKEN;
-  h.deps.setSecret = () => {};
-  h.deps.sleep = async () => {};
-  h.deps.fetch = async (url, init) => {
-    requests.push({ url, init });
-    if (url.startsWith(ROUTE) && setup.app) return setup.app();
-    if (url.startsWith("https://pharn.dev/api/v1/policy")) return answer(204);
+  h.deps.fetch = async (url) => {
+    requests.push(url);
     throw new Error("network");
   };
   await run(h.deps);
@@ -95,7 +76,7 @@ async function action(setup: Setup) {
     written,
     spec: report.spec,
     codes: report.messages.map((m) => m.code).filter((code) => code.startsWith("TASK_CONTRACT_")),
-    contractRequests: requests.filter((r) => r.url.includes("task-contract")),
+    requests,
     bodyReads,
     reads,
     everything: [written, ...h.posted, ...h.summary, ...h.infos, ...h.warnings, ...h.failed].join("\n"),
@@ -110,13 +91,13 @@ const COUNTS = { criteria: 1, tests: 1, allowedPaths: 2, protectedPaths: 1 };
 
 describe("action: spec is off", { timeout: 60_000 }, () => {
   it("adds no key, reads no description and makes no call, whatever the description holds", async () => {
-    const without = await action({ inputs: { spec: "" }, body: block(whole()), app: () => answer(200, whole()) });
+    const without = await action({ inputs: { spec: "" }, body: block(whole()) });
     expect(without.report).not.toHaveProperty("spec");
     expect(without.codes).toEqual([]);
     expect(without.bodyReads).toEqual([]);
-    expect(without.contractRequests).toEqual([]);
+    expect(without.requests).toEqual([]);
     for (const spec of ["off", "false"]) {
-      const off = await action({ inputs: { spec }, body: block(whole()), app: () => answer(200, whole()) });
+      const off = await action({ inputs: { spec }, body: block(whole()) });
       expect(off.written).toBe(without.written);
       expect(off.h.posted).toEqual(without.h.posted);
       expect(off.h.infos).toEqual(without.h.infos);
@@ -139,48 +120,50 @@ describe("action: spec is off", { timeout: 60_000 }, () => {
 });
 
 describe("action: the contract of the description", { timeout: 60_000 }, () => {
-  it("uses a whole contract the app does not know, and says so", async () => {
-    const { spec, codes, h, contractRequests } = await action({ body: block(whole()), app: () => answer(404) });
+  it("is used whole, and nobody is asked about it", async () => {
+    const { spec, codes, h, requests } = await action({ body: block(whole()) });
     expect(spec).toEqual({
       source: "description",
       taskId: "CORE-1234",
-      app: "unknown",
+      app: "not-asked",
       counts: COUNTS,
       testResults: NO_JUNIT,
       scope: IN_SCOPE,
       signals: [],
     });
     expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
-    expect(contractRequests).toHaveLength(1);
-    expect(h.posted[0]).toContain("pharn.dev has no contract for this id in this repository.");
+    expect(requests).toEqual([]);
+    expect(h.posted[0]).toContain("It is the author's own statement.");
     expect(h.infos).toContain("pharn-guard: read the task contract of the task CORE-1234 (source: description)");
   });
 
-  it.each<[string, Setup]>([
-    ["no OIDC token", { oidc: false }],
-    ["policy: never", { inputs: { policy: "never" } }],
-  ])("does not ask the app with %s", async (_name, setup) => {
-    const { spec, contractRequests } = await action({
-      ...setup,
+  it("is used the same under a policy file", async () => {
+    const { spec, report, requests } = await action({
       body: block(whole()),
-      app: () => answer(200, whole()),
-    });
-    expect(spec).toMatchObject({ source: "description", app: "not-asked" });
-    expect(contractRequests).toEqual([]);
-  });
-
-  it("does not ask the app under a file: policy", async () => {
-    const path = `${WORKSPACE}/policy.json`;
-    const { spec, contractRequests, report } = await action({
-      inputs: { policy: "file:policy.json" },
-      body: block(whole()),
-      app: () => answer(200, whole()),
-      options: { files: { [path]: '{"version":1}' } },
-      lstat: async (asked) => (asked === path ? { kind: "file", size: 20 } : null),
+      options: { policyFile: { version: 1 } },
     });
     expect(report.policy?.source).toBe("input");
     expect(spec).toMatchObject({ source: "description", app: "not-asked" });
-    expect(contractRequests).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+
+  it("a block with only a task id gives no contract and one message that says what to do", async () => {
+    const { spec, codes, report, requests, h } = await action({ body: block(reference()) });
+    expect(spec).toEqual({
+      source: "none",
+      taskId: "tsk_8f2c1a",
+      reason: "reference-only",
+      app: "not-asked",
+      signals: [],
+    });
+    expect(codes).toEqual(["TASK_CONTRACT_UNAVAILABLE"]);
+    expect(report.messages.find((m) => m.code === "TASK_CONTRACT_UNAVAILABLE")?.text).toContain(
+      "put the whole contract there",
+    );
+    expect(requests).toEqual([]);
+    expect(h.infos).toContain(
+      "pharn-guard: no task contract for the task tsk_8f2c1a: the description names only its id",
+    );
   });
 
   it("reads the description from the API, not from the event a re-run replays", async () => {
@@ -193,10 +176,10 @@ describe("action: the contract of the description", { timeout: 60_000 }, () => {
 
   it("reads nothing where there is no block, also for an empty description", async () => {
     for (const body of ["Adds the check.", "", null]) {
-      const { spec, codes, contractRequests, h } = await action({ body, app: () => answer(200, whole()) });
+      const { spec, codes, requests, h } = await action({ body });
       expect(spec).toEqual({ source: "none", taskId: null, reason: "no-block", signals: [] });
       expect(codes).toEqual([]);
-      expect(contractRequests).toEqual([]);
+      expect(requests).toEqual([]);
       expect(h.posted[0]).toContain("### 📋 Spec\n\n_No task contract block in the pull request description._");
     }
   });
@@ -207,10 +190,10 @@ describe("action: the contract of the description", { timeout: 60_000 }, () => {
     ["two blocks", `${block(whole())}\n${block(whole())}`],
     ["a block in open details", `<details>\n\n${block(whole())}`],
   ])("%s is one warning, no contract and no call", async (_name, body) => {
-    const { spec, codes, contractRequests, report, h } = await action({ body, app: () => answer(200, whole()) });
+    const { spec, codes, requests, report, h } = await action({ body });
     expect(spec).toEqual({ source: "none", taskId: null, reason: "unusable", signals: [] });
     expect(codes).toEqual(["TASK_CONTRACT_UNUSABLE"]);
-    expect(contractRequests).toEqual([]);
+    expect(requests).toEqual([]);
     expect(report.verdict).not.toBe("pass");
     expect(h.failed.join()).not.toContain("task contract");
   });
@@ -223,73 +206,6 @@ describe("action: the contract of the description", { timeout: 60_000 }, () => {
     const { spec, codes } = await action(setup);
     expect(spec).toMatchObject({ source: "none", reason: "description-unreadable" });
     expect(codes).toEqual(["TASK_CONTRACT_UNAVAILABLE"]);
-  });
-});
-
-describe("action: the contract of pharn.dev", { timeout: 60_000 }, () => {
-  it("reads a task the block only names", async () => {
-    const served = { ...whole(), task: { id: "tsk_8f2c1a" } };
-    const { spec, codes, contractRequests, h } = await action({
-      body: block(reference()),
-      app: () => answer(200, served),
-    });
-    expect(spec).toEqual({
-      source: "app",
-      taskId: "tsk_8f2c1a",
-      app: "found",
-      counts: COUNTS,
-      testResults: NO_JUNIT,
-      scope: IN_SCOPE,
-      signals: [],
-    });
-    expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
-    expect(h.infos).toContain("pharn-guard: read the task contract of the task tsk_8f2c1a (source: app)");
-    expect(contractRequests.map((r) => r.url)).toEqual([`${ROUTE}?repo=acme%2Fwidgets&task=tsk_8f2c1a`]);
-  });
-
-  it("wins over the block: wider paths in the description change nothing", async () => {
-    const wide = { ...whole(), allowed_paths: ["**", "a", "b", "c"], protected_paths: undefined };
-    const served = { ...reference("CORE-1234"), criteria: [], allowed_paths: ["src/auth/**"] };
-    const { spec, contractRequests } = await action({ body: block(wide), app: () => answer(200, served) });
-    expect(spec).toEqual({
-      source: "app",
-      taskId: "CORE-1234",
-      app: "found",
-      counts: { criteria: 0, tests: 0, allowedPaths: 1, protectedPaths: 0 },
-      testResults: { checked: false, reason: "no-tests" },
-      scope: { checked: true, paths: 6, outside: 6, protected: 0 },
-      signals: expect.any(Array),
-    });
-    expect(spec?.signals).toHaveLength(6);
-    // The request holds the repository and the id, and nothing else of the block.
-    const [request] = contractRequests;
-    expect(request?.url).toBe(`${ROUTE}?repo=acme%2Fwidgets&task=CORE-1234`);
-    expect(request?.init.body).toBeUndefined();
-    expect(request?.init.redirect).toBe("error");
-    expect([...new Headers(request?.init.headers).keys()]).toEqual(["accept", "authorization", "user-agent"]);
-  });
-
-  it.each<[string, (() => Response) | undefined, string]>([
-    ["the route is unreachable", undefined, "no-answer"],
-    ["the task is another repository's", () => answer(404, { code: "not_found" }), "unknown"],
-    ["the app has none", () => answer(204), "unknown"],
-    ["the app refuses", () => answer(403, { code: "repo_not_in_installation" }), "no-answer"],
-    ["the app is broken", () => answer(500), "no-answer"],
-    ["the answer names another task", () => answer(200, whole()), "no-answer"],
-    ["the answer is a reference", () => answer(200, reference()), "no-answer"],
-    ["the answer breaks a rule", () => answer(200, { ...whole(), task: { id: "tsk_8f2c1a" }, x: 1 }), "no-answer"],
-    ["the answer is not JSON", () => answer(200, "<html>"), "no-answer"],
-    ["the answer is HTML by type", () => answer(200, reference(), "text/html"), "no-answer"],
-  ])("gives no contract and one message when %s", async (_name, app, said) => {
-    const { spec, codes } = await action({ body: block(reference()), ...(app === undefined ? {} : { app }) });
-    expect(spec).toEqual({ source: "none", taskId: "tsk_8f2c1a", reason: "reference-only", app: said, signals: [] });
-    expect(codes).toEqual(["TASK_CONTRACT_UNAVAILABLE"]);
-  });
-
-  it("falls back to a whole block when the app gives no usable answer", async () => {
-    const { spec, codes } = await action({ body: block(whole()), app: () => answer(500) });
-    expect(spec).toMatchObject({ source: "description", app: "no-answer" });
-    expect(codes).toEqual(["TASK_CONTRACT_TESTS_NOT_CHECKED"]);
   });
 });
 
@@ -308,18 +224,18 @@ describe("action: which runs read a contract, and from where", { timeout: 60_000
     ],
     ["pull_request_target", context({ eventName: "pull_request_target" })],
   ])("a %s run says not checked and reads nothing", async (_name, ctx) => {
-    const { spec, codes, bodyReads, contractRequests, h } = await action({ context: ctx, body: block(whole()) });
+    const { spec, codes, bodyReads, requests, h } = await action({ context: ctx, body: block(whole()) });
     expect(spec).toEqual({ source: "none", taskId: null, reason: "no-pull-request", signals: [] });
     expect(codes).toEqual([]);
     expect(bodyReads).toEqual([]);
-    expect(contractRequests).toEqual([]);
+    expect(requests).toEqual([]);
     expect(h.summary[0]).toContain("_Not checked: this run is not for a pull request._");
   });
 
   it("a pr-number run reads the description of that pull request", async () => {
     const h = harness({
       context: context({ eventName: "workflow_dispatch", payload: { repository: { full_name: "acme/widgets" } } }),
-      inputs: { spec: "on", "pr-number": "31", policy: "never", upload: "never" },
+      inputs: { spec: "on", "pr-number": "31" },
     });
     const asked: number[] = [];
     h.deps.api.getPullRequest = async () => ({ baseSha: "a".repeat(40), headSha: "b".repeat(40) });
@@ -357,14 +273,11 @@ describe("action: the contract's text stays in the job", { timeout: 60_000 }, ()
   };
 
   it.each<[string, Setup]>([
-    ["used from the description", { body: block(seeded), app: () => answer(404) }],
-    ["replaced by the app's", { body: block(seeded), app: () => answer(200, { ...seeded, criteria: [] }) }],
+    ["used from the description", { body: block(seeded) }],
     ["refused", { body: block({ ...seeded, [MARK]: MARK }) }],
-    ["answered with a broken document", { body: block(reference()), app: () => answer(200, { ...seeded, [MARK]: 1 }) }],
   ])("%s: none of it is in the report, the comment, the summary or the log", async (_name, setup) => {
     const { everything, spec } = await action(setup);
     expect(spec).toBeDefined();
     expect(everything).not.toContain(MARK);
-    expect(everything).not.toContain(TOKEN);
   });
 });

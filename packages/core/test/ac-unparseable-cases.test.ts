@@ -57,7 +57,7 @@ async function run(c: Case, files: { path: string; text: string }[], dropped: Dr
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: [...new Set(["AGENTS.md", "policy/org.json", "src/a.ts", ...Object.keys(c.map), ...c.edits])],
-    policy: { source: "file", version: null, path: "policy/org.json", document: c.document },
+    policy: { source: "file", path: "policy/org.json", document: c.document },
     policySettingsSources: { files, dropped },
   });
   expectValidReport(report);

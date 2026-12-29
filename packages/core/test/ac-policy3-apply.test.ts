@@ -12,10 +12,9 @@ import { expectValidReport } from "./schema.js";
 // applyPolicy(), check() and resolveInputs() are loaded inside each test body: the AC tests are written before the
 // policy precedence exists, so nothing the build adds may run while the file loads. The layers are built the way the
 // adapters build them: a PharnConfig, the raw inputs, and resolveInputs() over both. A policy is passed as a
-// ResolvedPolicy of source "app" (served) or "file" (the PR-carried file: document).
+// ResolvedPolicy of source "file" (the document the pull request carries).
 
-// CORE-123 (R5.6): POLICY_OVERRIDE_IGNORED names the setting and no layer. An app policy's looser record keeps the
-// layer it beat (input or config), which P09 reads; a policy file's record has none.
+// CORE-123 (R5.6): POLICY_OVERRIDE_IGNORED names the setting and no layer.
 const LAYER_WORD = /\((?:input|config|policy-file)\)/;
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
@@ -28,15 +27,8 @@ const TEXT = {
 };
 
 type Document = Omit<PolicyDocument, "version">;
-const app = (document: Document): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
-  document: { version: 1, ...document },
-});
 const file = (document: Document): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document: { version: 1, ...document },
 });
@@ -48,7 +40,7 @@ async function layersFor(config: PharnConfig, raw: Partial<RawInputs>): Promise<
   const fullRaw = { coverageFile: "coverage/lcov.info", ...raw };
   const result = resolveInputs(config, fullRaw, TEXT);
   if (!result.ok) throw new Error(`the layers do not resolve: ${result.errors.map((e) => e.message).join("; ")}`);
-  return { config, raw: fullRaw, resolved: result.inputs };
+  return { resolved: result.inputs };
 }
 
 async function apply(layers: PolicyLayers, policy: Policy): Promise<Application> {
@@ -78,28 +70,10 @@ const overrideMessages = (report: { messages: Message[] }) =>
   report.messages.filter((m) => m.code === "POLICY_OVERRIDE_IGNORED");
 
 describe("applyPolicy: the coverage and setup keys", () => {
-  it("AC-17: coverage.threshold is the max of the policy and the given values; an app value above a given one, or a file value below today's, is recorded with both numbers", async () => {
+  it("AC-17: coverage.threshold is the max of the policy and the given values; a value below today's is recorded with both numbers", async () => {
     const cases: Array<[string, PharnConfig, Partial<RawInputs>, Policy, number, IgnoredSetting[], string?]> = [
-      [
-        "app 80 over input 70",
-        {},
-        { threshold: "70" },
-        app({ coverage: { threshold: 80 } }),
-        80,
-        [{ setting: "coverage.threshold", layer: "input", reason: "looser", given: 70, applied: 80 }],
-        "coverage.threshold 70 → 80",
-      ],
-      [
-        "app 80 over config 70, no input",
-        { coverage: { threshold: 70 } },
-        {},
-        app({ coverage: { threshold: 80 } }),
-        80,
-        [{ setting: "coverage.threshold", layer: "config", reason: "looser", given: 70, applied: 80 }],
-        "coverage.threshold 70 → 80",
-      ],
-      ["app 60 under input 70", {}, { threshold: "70" }, app({ coverage: { threshold: 60 } }), 70, []],
-      ["app 80, nothing given", {}, {}, app({ coverage: { threshold: 80 } }), 80, []],
+      ["file 80, nothing given", {}, {}, file({ coverage: { threshold: 80 } }), 80, []],
+      ["file 80 over config 70", { coverage: { threshold: 70 } }, {}, file({ coverage: { threshold: 80 } }), 80, []],
       ["file 80 over input 70", {}, { threshold: "70" }, file({ coverage: { threshold: 80 } }), 80, []],
       [
         "file 60 under input 70",
@@ -126,50 +100,22 @@ describe("applyPolicy: the coverage and setup keys", () => {
     }
   });
 
-  it("AC-18: coverage.exclude from the app replaces every lower layer's; a file can never add exclusions; no record carries numbers and no message quotes a pattern", async () => {
+  it("AC-18: a policy file can never add exclusions; no record carries numbers and no message quotes a pattern", async () => {
     const config = { coverage: { exclude: ["docs/**"] } };
-    const cases: Array<[string, PharnConfig, Partial<RawInputs>, Policy, string[] | "today", IgnoredSetting[]]> = [
-      [
-        "app gen/** over input src/** and config docs/**",
-        config,
-        { exclude: ["src/**"] },
-        app({ coverage: { exclude: ["gen/**"] } }),
-        ["gen/**"],
-        [
-          { setting: "coverage.exclude", layer: "config", reason: "looser" },
-          { setting: "coverage.exclude", layer: "input", reason: "looser" },
-        ],
-      ],
-      [
-        "app [] over config docs/**",
-        config,
-        {},
-        app({ coverage: { exclude: [] } }),
-        [],
-        [{ setting: "coverage.exclude", layer: "config", reason: "looser" }],
-      ],
-      [
-        "app gen/** with input gen/**",
-        {},
-        { exclude: ["gen/**"] },
-        app({ coverage: { exclude: ["gen/**"] } }),
-        ["gen/**"],
-        [],
-      ],
+    const cases: Array<[string, PharnConfig, Partial<RawInputs>, Policy, IgnoredSetting[]]> = [
       [
         "file src/**",
         config,
         {},
         file({ coverage: { exclude: ["src/**"] } }),
-        "today",
         [{ setting: "coverage.exclude", reason: "not-allowed" }],
       ],
-      ["file []", config, {}, file({ coverage: { exclude: [] } }), "today", []],
+      ["file []", config, {}, file({ coverage: { exclude: [] } }), []],
     ];
-    for (const [name, cfg, raw, policy, exclude, ignored] of cases) {
+    for (const [name, cfg, raw, policy, ignored] of cases) {
       const layers = await layersFor(cfg, raw);
       const application = await apply(layers, policy);
-      expect(application.inputs.exclude, name).toEqual(exclude === "today" ? layers.resolved.exclude : exclude);
+      expect(application.inputs.exclude, name).toEqual(layers.resolved.exclude);
       expect(application.ignored, name).toEqual(ignored);
       for (const record of application.ignored) {
         expect("given" in record, name).toBe(false);
@@ -184,44 +130,16 @@ describe("applyPolicy: the coverage and setup keys", () => {
     }
   });
 
-  it("AC-19: coverage.root from the app is authoritative (null is the repo root); a file root is never applied; no message quotes a root", async () => {
-    const cases: Array<[string, PharnConfig, Partial<RawInputs>, Policy, string | "repo" | "today", IgnoredSetting[]]> =
-      [
-        [
-          "app pkg over input other",
-          {},
-          { coverageRoot: "other" },
-          app({ coverage: { root: "pkg" } }),
-          "pkg",
-          [{ setting: "coverage.root", layer: "input", reason: "looser" }],
-        ],
-        [
-          "app null over config pkg",
-          { coverage: { root: "pkg" } },
-          {},
-          app({ coverage: { root: null } }),
-          "repo",
-          [{ setting: "coverage.root", layer: "config", reason: "looser" }],
-        ],
-        ["app pkg with input pkg", {}, { coverageRoot: "pkg" }, app({ coverage: { root: "pkg" } }), "pkg", []],
-        [
-          "file pkg",
-          {},
-          { coverageRoot: "other" },
-          file({ coverage: { root: "pkg" } }),
-          "today",
-          [{ setting: "coverage.root", reason: "not-allowed" }],
-        ],
-      ];
-    for (const [name, cfg, raw, policy, root, ignored] of cases) {
-      const layers = await layersFor(cfg, raw);
+  it("AC-19: a policy file's coverage.root is never applied; no message quotes a root", async () => {
+    for (const root of ["pkg", null]) {
+      const name = `file ${root}`;
+      const policy = file({ coverage: { root } });
+      const layers = await layersFor({}, { coverageRoot: "other" });
       const application = await apply(layers, policy);
-      if (root === "repo") expect([undefined, "."], name).toContain(application.inputs.coverageRoot);
-      else if (root === "today") expect(application.inputs.coverageRoot, name).toBe(layers.resolved.coverageRoot);
-      else expect(application.inputs.coverageRoot, name).toBe(root);
-      expect(application.ignored, name).toEqual(ignored);
+      expect(application.inputs.coverageRoot, name).toBe("other");
+      expect(application.ignored, name).toEqual([{ setting: "coverage.root", reason: "not-allowed" }]);
       const messages = overrideMessages(await checkWith(application, policy));
-      expect(messages, name).toHaveLength(ignored.length === 0 ? 0 : 1);
+      expect(messages, name).toHaveLength(1);
       for (const message of messages) {
         expect(message.text, name).toContain("coverage.root");
         expect(message.text, name).not.toMatch(/\bpkg\b/);
@@ -232,22 +150,8 @@ describe("applyPolicy: the coverage and setup keys", () => {
 
   it("AC-20: setup.require true wins over any lower false; setup.expect is the union of every layer, lower layers first", async () => {
     const requireCases: Array<[string, PharnConfig, Partial<RawInputs>, Policy, IgnoredSetting[]]> = [
-      [
-        "app true over an explicit input false",
-        {},
-        { requireAgentSetup: false },
-        app({ setup: { require: true } }),
-        [{ setting: "setup.require", layer: "input", reason: "looser" }],
-      ],
-      [
-        "app true over an explicit config false",
-        { setup: { require: false } },
-        {},
-        app({ setup: { require: true } }),
-        [{ setting: "setup.require", layer: "config", reason: "looser" }],
-      ],
-      ["app true, nothing given", {}, {}, app({ setup: { require: true } }), []],
-      ["app false under input true", {}, { requireAgentSetup: true }, app({ setup: { require: false } }), []],
+      ["file true over an input false", {}, { requireAgentSetup: false }, file({ setup: { require: true } }), []],
+      ["file true over a config false", { setup: { require: false } }, {}, file({ setup: { require: true } }), []],
       ["file true, nothing given", {}, {}, file({ setup: { require: true } }), []],
       [
         "file false under input true",
@@ -268,16 +172,14 @@ describe("applyPolicy: the coverage and setup keys", () => {
     // Not an AgentTool on purpose (see above): the cast lets the hand-set layers carry it.
     const CLAUDE = "claude" as unknown as AgentTool;
     const lower = await layersFor({}, {});
-    const appExpect = await apply(
+    const handExpect = await apply(
       {
-        config: { setup: { expect: [CLAUDE] } },
-        raw: { ...lower.raw, expectAgentSetup: ["cursor"] },
         resolved: { ...lower.resolved, expectAgentSetup: [CLAUDE, "cursor"] },
       },
-      app({ setup: { expect: [CLAUDE, "copilot"] } }),
+      file({ setup: { expect: [CLAUDE, "copilot"] } }),
     );
-    expect(appExpect.inputs.expectAgentSetup).toEqual(["claude", "cursor", "copilot"]);
-    expect(appExpect.ignored).toEqual([]);
+    expect(handExpect.inputs.expectAgentSetup).toEqual(["claude", "cursor", "copilot"]);
+    expect(handExpect.ignored).toEqual([]);
 
     const fileExpect = await apply(
       await layersFor({}, { expectAgentSetup: ["cursor"] }),

@@ -12,7 +12,7 @@ import { check } from "./text-coverage.js";
 // text and a login is a reviewer's, so each stands in one code span; a glob of the contract is never shown.
 
 const HINT =
-  "Hint: Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected, or in a fix held to its fix task.";
+  "Hint: Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected.";
 const STANDS: ContractApproval = { state: "stands", by: "Reviewer-1" };
 
 function rendered(report: Report, maxRows?: number) {
@@ -70,15 +70,13 @@ describe("the Spec section", () => {
       "Paths not checked: the contract names no allowed and no protected paths.\n\nHint: Name the paths",
     );
     expect(none.messages).not.toContain("TASK_CONTRACT_SCOPE_NOT_CHECKED");
-    const error = rendered(sc03(null, { source: "app", policy: specPolicy({ SC03: "block" }) }));
+    const error = rendered(sc03(null, { source: "approved", policy: specPolicy({ SC03: "block" }) }));
     expect(error.section).toContain("Paths not checked: the diff is unavailable.");
     expect(error.messages).toContain("so this fails the check");
-    const off = rendered(sc03("outside", { policy: specPolicy({ SC03: "off" }) }));
-    expect(off.section).toMatch(/Paths not checked: the org policy switches this check off\.$/);
   });
 
   it("names the signals whose block was lowered", () => {
-    const applies = "which applies only to a contract from pharn.dev or one a reviewer approved.";
+    const applies = "which applies only to a contract a reviewer approved.";
     const run = (signals: Parameters<typeof specPolicy>[0], approval?: ContractApproval) =>
       rendered(sc03("outside", { policy: specPolicy(signals), ...(approval === undefined ? {} : { approval }) }))
         .section;
@@ -94,9 +92,6 @@ describe("the approval", () => {
     const { section, messages } = rendered(sc03("inside", { approval: STANDS }));
     expect(section.startsWith("✅ `Reviewer-1` approved this contract with `pharn/contract-approved`.\n\n")).toBe(true);
     expect(messages).not.toContain("APPROVAL");
-    expect(rendered(sc03("inside", { approval: STANDS, source: "app" })).section).toContain(
-      "✅ `Reviewer-1` approved the contract in the pull request description with `pharn/contract-approved`.",
-    );
   });
 
   it("any other is a message, with a contract and without one", () => {
@@ -137,7 +132,7 @@ describe("how much is listed", () => {
   });
 
   it("blocks first", () => {
-    const report = sc03(many(3), { source: "app", policy: specPolicy({ SC03: "block" }) });
+    const report = sc03(many(3), { source: "approved", policy: specPolicy({ SC03: "block" }) });
     const last = report.spec?.signals[2];
     if (last === undefined) throw new Error("no signal");
     const signals = (report.spec?.signals ?? []).map((s) => (s === last ? s : { ...s, severity: "warn" as const }));
@@ -181,7 +176,7 @@ it("a report another build or a hand wrote shows none of the text this code does
       ],
     },
   ]) {
-    const spec = { source: "app", taskId: "T", counts: {}, signals: [], ...extra };
+    const spec = { source: "description", taskId: "T", counts: {}, signals: [], ...extra };
     const { markdown } = rendered({ ...report, spec } as unknown as Report);
     expect(markdown).toContain("### 📋 Spec");
     expect(markdown).not.toContain(marked);

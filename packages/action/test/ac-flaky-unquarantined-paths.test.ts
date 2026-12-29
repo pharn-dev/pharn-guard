@@ -2,29 +2,23 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
 import type { Report } from "@pharn-guard/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectValidReport } from "../../core/test/schema.js";
 import { fixture, harness, WORKSPACE } from "./harness.js";
 
-// flaky-unquarantined-failures (CORE-419), AC-3: fixtures/junit/failing.xml holds two failed tests, one of them on the
-// quarantine list (fixtures/junit/quarantine-one.json, or the app's list). The CLI (`check --junit` with
-// `--quarantine-file`, real Node deps over a temporary git repository) and the Action (`junit-paths`, a fake app's
-// quarantine list, an upload) each write flaky.unquarantined with only the unlisted id, name it in the Flaky section's
-// not-quarantined block, and the Action's uploaded report.json holds the same field. No real network.
+// flaky-unquarantined-failures (CORE-419), AC-3: fixtures/junit/failing.xml holds two failed tests. The CLI (`check --junit`,
+// real Node deps over a temporary git repository) and the Action (`junit-paths`) each write flaky.unquarantined with both
+// ids and name them in the Flaky section.
 
-const UNLISTED = "api.orders::cancels an order";
-const LISTED = "api.users::creates a user";
+const FAILED = ["api.orders::cancels an order", "api.users::creates a user"];
 const BLOCK = [
-  "<details><summary>1 failed test not quarantined</summary>",
+  "<details><summary>2 failed tests</summary>",
   "",
-  `- \`${UNLISTED}\``,
+  ...FAILED.map((id) => `- \`${id}\``),
   "",
   "</details>",
 ].join("\n");
-const QUARANTINE_FILE = fileURLToPath(new URL("../../../fixtures/junit/quarantine-one.json", import.meta.url));
 
 /** The report's flaky.unquarantined, read without assuming the key is declared on the report's type. */
 function unquarantinedOf(report: Report): unknown {
@@ -38,13 +32,6 @@ function flakySection(md: string): string {
   expect(start, "the markdown has a Flaky section").toBeGreaterThanOrEqual(0);
   const next = md.indexOf("\n### ", start + 1);
   return md.slice(start, next === -1 ? md.length : next);
-}
-
-function expectNamesUnlisted(md: string) {
-  const section = flakySection(md);
-  expect(section).toContain(BLOCK);
-  const block = section.slice(section.indexOf(BLOCK), section.indexOf(BLOCK) + BLOCK.length);
-  expect(block).not.toContain(LISTED);
 }
 
 // --- The CLI, with its real Node deps over a temporary git repository ---
@@ -89,17 +76,12 @@ async function cli(format: "json" | "md"): Promise<string> {
     err += text;
   };
   const argv = ["check", "--base", "main", "--coverage", "coverage/lcov.info", "--junit", "reports/*.xml"];
-  const code = await main([...argv, "--quarantine-file", QUARANTINE_FILE, "--format", format], deps as never);
+  const code = await main([...argv, "--format", format], deps as never);
   expect(code, err).not.toBe(2);
   return out;
 }
 
-// --- The Action, in the in-memory harness with a fake app (the junit-action.test.ts pattern) ---
-
-const APP = "https://pharn.dev";
-const TOKEN = ["oidc", "UNQ", "beef", "4190"].join("-");
-const NOW = new Date("2026-12-09T12:00:00.000Z");
-const SIGNED = `https://${["bkt-u4", "blob-store", "example"].join(".")}/o/acme/run.tgz?X-Sig=Q1w2`;
+// --- The Action, in the in-memory harness (the junit-action.test.ts pattern) ---
 
 const META_CONTEXT = {
   eventName: "pull_request",
@@ -114,61 +96,6 @@ const META_CONTEXT = {
     pull_request: { number: 7, base: { sha: "a".repeat(40) }, head: { sha: "b".repeat(40) } },
   },
 };
-
-const ENVELOPE = {
-  version: 7,
-  etag: "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
-  updatedAt: "2026-12-09T10:00:00Z",
-  policy: { version: 1 },
-  quarantine: [LISTED],
-  settings: { uploadJunit: true, redactMessages: true, messageMaxBytes: 2048 },
-};
-
-interface Call {
-  url: string;
-  method: string;
-  body: unknown;
-}
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-function fakeApp() {
-  const calls: Call[] = [];
-  const fetch = async (input: unknown, init?: RequestInit): Promise<Response> => {
-    const call = { url: String(input), method: (init?.method ?? "GET").toUpperCase(), body: init?.body ?? null };
-    calls.push(call);
-    if (call.method === "PUT") return new Response(null, { status: 200 });
-    const path = new URL(call.url).pathname;
-    if (path === "/api/v1/policy") return json(200, ENVELOPE);
-    if (path === "/api/v1/runs/upload-url") {
-      return json(200, {
-        uploadUrl: SIGNED,
-        objectKey: "runs/acme/widgets/9-1.tar.gz",
-        maxBytes: 31_457_280,
-        expiresAt: "2026-12-09T12:15:00Z",
-      });
-    }
-    if (path === "/api/v1/runs") return json(201, { url: `${APP}/acme/widgets/runs/9-1` });
-    throw new TypeError("fetch failed");
-  };
-  return { fetch, calls };
-}
-
-/** The entries of a ustar archive: name and UTF-8 contents, in order, up to the first zero block. */
-function untar(bytes: Uint8Array): Array<{ name: string; text: string }> {
-  const entries: Array<{ name: string; text: string }> = [];
-  let at = 0;
-  while (at + 512 <= bytes.length) {
-    const header = bytes.subarray(at, at + 512);
-    if (header.every((b) => b === 0)) break;
-    const name = Buffer.from(header.subarray(0, 100)).toString("latin1").replace(/\0+$/, "");
-    const size = Number.parseInt(Buffer.from(header.subarray(124, 135)).toString("latin1"), 8);
-    entries.push({ name, text: Buffer.from(bytes.subarray(at + 512, at + 512 + size)).toString("utf8") });
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-}
 
 /** A directory listing of the harness's files: each workspace path's directories and files. */
 function listDirOf(files: Record<string, string>) {
@@ -186,47 +113,26 @@ function listDirOf(files: Record<string, string>) {
 }
 
 describe("flaky.unquarantined through the CLI and the Action", { timeout: 120_000 }, () => {
-  it("AC-3: the CLI's report and markdown, and the Action's report, job summary and uploaded report.json, hold only the unlisted failed test", async () => {
-    // The CLI: check --junit with --quarantine-file, as JSON and as markdown.
+  it("AC-3: the CLI's report and markdown, and the Action's report and job summary, hold both failed tests", async () => {
     const cliReport = JSON.parse(await cli("json")) as Report;
     expectValidReport(cliReport);
-    expect(unquarantinedOf(cliReport)).toEqual([UNLISTED]);
-    expectNamesUnlisted(await cli("md"));
+    expect(unquarantinedOf(cliReport)).toEqual(FAILED);
+    expect(flakySection(await cli("md"))).toContain(BLOCK);
 
-    // The Action: junit-paths, the app's quarantine list, and the upload.
     const { run } = await import("../src/run.js");
     const files = { [`${WORKSPACE}/reports/junit/api.xml`]: fixture("junit/failing.xml") };
-    const h = harness({
-      inputs: { policy: "auto", "junit-paths": "reports/**/*.xml" },
-      files,
-      context: META_CONTEXT as never,
-    });
+    const h = harness({ inputs: { "junit-paths": "reports/**/*.xml" }, files, context: META_CONTEXT as never });
     h.deps.api = {
       ...h.deps.api,
       listPullRequestCommits: async () => ({ commits: [], hasNext: false }),
     } as typeof h.deps.api;
-    const app = fakeApp();
-    Object.assign(h.deps, {
-      listDir: listDirOf({ [`${WORKSPACE}/coverage/lcov.info`]: fixture("golden/coverage.info"), ...files }),
-      fetch: app.fetch,
-      getIDToken: async () => TOKEN,
-      setSecret: () => {},
-      hasOidcEnv: true,
-      now: () => NOW,
-      sleep: async () => {},
-    });
+    h.deps.listDir = listDirOf({ [`${WORKSPACE}/coverage/lcov.info`]: fixture("golden/coverage.info"), ...files });
     await run(h.deps);
     const written = h.written[h.outputs["report-path"] ?? ""];
     expect(written, `the Action wrote no report; failed: ${JSON.stringify(h.failed)}`).toBeDefined();
     const actionReport = JSON.parse(written as string) as Report;
     expectValidReport(actionReport);
-    expect(unquarantinedOf(actionReport)).toEqual([UNLISTED]);
-    expectNamesUnlisted(h.summary[0] ?? "");
-
-    const put = app.calls.find((c) => c.method === "PUT");
-    expect(put, "the Action uploaded the run").toBeDefined();
-    const entries = untar(gunzipSync(put?.body as Uint8Array));
-    const uploaded = JSON.parse(entries.find((e) => e.name === "report.json")?.text ?? "") as Report;
-    expect(unquarantinedOf(uploaded)).toEqual([UNLISTED]);
+    expect(unquarantinedOf(actionReport)).toEqual(FAILED);
+    expect(flakySection(h.summary[0] ?? "")).toContain(BLOCK);
   });
 });

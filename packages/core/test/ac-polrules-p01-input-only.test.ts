@@ -30,7 +30,7 @@ async function run(extra: Partial<TextCheckInput>): Promise<Report> {
 describe("org policy rule P01: requirements from inputs only", { timeout: 60_000 }, () => {
   it("AC-3: a policy document with no setup key adds no P01 violation, and the messages equal the no-policy run's", async () => {
     const withPolicy = await run({
-      policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: { version: 1 } },
+      policy: { source: "file", path: "policy/org.json", document: { version: 1 } },
     });
     const without = await run({});
 

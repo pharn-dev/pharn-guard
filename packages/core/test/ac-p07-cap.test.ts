@@ -11,9 +11,8 @@ type Source = { path: string; text: string };
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
 const APP: ResolvedPolicy = {
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
+  source: "file",
+  path: "policy/org.json",
   document: { version: 1 },
 };
 /** `pnpm install` on line 3. */

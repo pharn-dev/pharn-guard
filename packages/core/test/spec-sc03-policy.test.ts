@@ -19,7 +19,7 @@ import { check, type TextCheckInput } from "./text-coverage.js";
 const STANDS: ContractApproval = { state: "stands", by: "Reviewer-1" };
 const CHANGED: ContractApproval = { state: "unusable", reason: "changed" };
 const LIMITED =
-  "The org policy sets SC03 to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.";
+  "The org policy sets SC03 to block, which applies only to a contract a reviewer approved, so this is a warning.";
 const FAILS = "The org policy sets SC03 to block, so this fails the check.";
 const named = (name: string) => `test/auth.test.ts::${name}`;
 /** The run's JUnit results: all of them read, and with one file that could not be. */
@@ -35,18 +35,16 @@ function checked(extra: Partial<TextCheckInput>) {
 
 describe("the level of SC03", () => {
   it.each<[PolicySeverity | undefined, Source, ContractApproval | undefined, string]>([
-    [undefined, "app", undefined, "warn"],
-    ["info", "app", undefined, "info"],
-    ["warn", "app", undefined, "warn"],
-    ["block", "app", undefined, "error"],
+    [undefined, "description", STANDS, "warn"],
     ["block", "description", undefined, "warn"],
     ["block", "file", undefined, "warn"],
     ["block", "description", STANDS, "error"],
     ["block", "description", { state: "not-counted" }, "warn"],
     ["block", "description", CHANGED, "warn"],
     ["warn", "description", STANDS, "warn"],
-    ["info", "description", STANDS, "info"],
-  ])("an app policy with %s, a contract from %s and the approval %o give %s", (severity, source, approval, level) => {
+    ["info", "description", STANDS, "warn"],
+    ["off", "description", STANDS, "warn"],
+  ])("a policy with %s, a contract from %s and the approval %o give %s", (severity, source, approval, level) => {
     const report = sc03("outside", {
       source,
       ...(approval === undefined ? {} : { approval }),
@@ -60,18 +58,14 @@ describe("the level of SC03", () => {
     if (level === "error") expect(report.verdict).toBe("fail");
   });
 
-  it("off checks nothing, and leaves SC02 as it is; SC02's off leaves SC03", () => {
-    const off = sc03("outside", { policy: specPolicy({ SC03: "off", SC02: "block" }), source: "app" });
-    expect(off.spec?.scope).toEqual({ checked: false, reason: "policy-off" });
-    expect(off.spec?.testResults).toMatchObject({ checked: false, reason: "no-tests" });
-    expect(codesOf(off)).toEqual([]);
-    const other = sc03("outside", { policy: specPolicy({ SC02: "off" }) });
-    expect(other.spec?.testResults).toEqual({ checked: false, reason: "policy-off" });
-    expect(codesOf(other)).toEqual([["warn", "TASK_CONTRACT_SC03"]]);
+  it("off switches neither signal off", () => {
+    const report = sc03("outside", { policy: specPolicy({ SC02: "off", SC03: "off" }) });
+    expect(report.spec?.testResults).toMatchObject({ checked: false, reason: "no-tests" });
+    expect(codesOf(report)).toEqual([["warn", "TASK_CONTRACT_SC03"]]);
   });
 
   it("the accept label, which lowers test-integrity blocks, does not lift it", () => {
-    const report = sc03("outside", { source: "app", policy: specPolicy({ SC03: "block" }) });
+    const report = sc03("outside", { source: "approved", policy: specPolicy({ SC03: "block" }) });
     const accepted = acceptTestIntegrity(report, { label: "pharn/accepted", by: "Reviewer-1" });
     expect(codesOf(accepted)).toEqual([["error", "TASK_CONTRACT_SC03"]]);
     expect(accepted.verdict).toBe("fail");
@@ -144,15 +138,12 @@ describe("block, and a run that cannot tell", () => {
   const block = specPolicy({ SC03: "block" });
 
   it("no diff is an error where the block binds and the contract has lists", () => {
-    const bound = sc03(null, { source: "app", policy: block });
+    const bound = sc03(null, { source: "approved", policy: block });
     expect(codesOf(bound)).toEqual([["error", "TASK_CONTRACT_SCOPE_NOT_CHECKED"]]);
     expect(textOf(bound, "TASK_CONTRACT_SCOPE_NOT_CHECKED").endsWith(FAILS)).toBe(true);
-    expect(codesOf(sc03(null, { approval: STANDS, policy: block }))).toEqual([
-      ["error", "TASK_CONTRACT_SCOPE_NOT_CHECKED"],
-    ]);
     expect(codesOf(sc03(null, { policy: block }))).toEqual([["info", "TASK_CONTRACT_SCOPE_NOT_CHECKED"]]);
     for (const diff of [null, "outside"]) {
-      const none = sc03(diff, { source: "app", lists: {}, policy: block });
+      const none = sc03(diff, { source: "approved", lists: {}, policy: block });
       expect(codesOf(none)).toEqual([["info", "TASK_CONTRACT_SCOPE_NOT_CHECKED"]]);
     }
   });
@@ -161,13 +152,11 @@ describe("block, and a run that cannot tell", () => {
     return checked({ taskContract, ...(policy === undefined ? {} : { policy }) });
   };
 
-  it("an unreadable description fails under any policy's block, with one message that names the signals", () => {
+  it("an unreadable description fails under a policy's block, with one message that names the signals", () => {
     const taskContract: TaskContractInput = { source: "none", reason: "description-unreadable" };
-    for (const source of ["app", "file"] as const) {
-      const report = reading(taskContract, specPolicy({ SC02: "block", SC03: "block" }, source));
-      expect(codesOf(report, /^TASK_CONTRACT_/)).toEqual([["error", "TASK_CONTRACT_UNAVAILABLE"]]);
-      expect(textOf(report, "TASK_CONTRACT_UNAVAILABLE")).toContain("The org policy sets SC02 and SC03 to block");
-    }
+    const report = reading(taskContract, specPolicy({ SC02: "block", SC03: "block" }));
+    expect(codesOf(report, /^TASK_CONTRACT_/)).toEqual([["error", "TASK_CONTRACT_UNAVAILABLE"]]);
+    expect(textOf(report, "TASK_CONTRACT_UNAVAILABLE")).toContain("The org policy sets SC02 and SC03 to block");
     expect(codesOf(reading(taskContract, specPolicy({ SC03: "warn" })), /^TASK_CONTRACT_/)).toEqual([
       ["warn", "TASK_CONTRACT_UNAVAILABLE"],
     ]);
@@ -178,7 +167,6 @@ describe("block, and a run that cannot tell", () => {
     (reason) => {
       const approval: ContractApproval = { state: "unusable", reason };
       const inputs: TaskContractInput[] = [
-        { ...contractInput({ ...contractOf({}), ...LISTS }, "app"), approval },
         { ...contractInput({ ...contractOf({}), ...LISTS }, "description"), approval },
         { source: "none", reason: "no-block", approval },
         { source: "none", reason: "unusable", from: "description", problem: { reason: "not-json" }, approval },
@@ -190,19 +178,16 @@ describe("block, and a run that cannot tell", () => {
           return report.messages.find((m) => m.code === "TASK_CONTRACT_APPROVAL_UNUSABLE")?.level;
         };
         expect(level(specPolicy({ SC03: "block" }))).toBe("error");
-        expect(level(specPolicy({ SC02: "block" }, "file"))).toBe("error");
+        expect(level(specPolicy({ SC02: "block" }))).toBe("error");
         expect(level(specPolicy({ SC03: "warn" }))).toBe("warn");
         expect(level()).toBe("warn");
       }
     },
   );
 
-  it("a label nobody who counts applied is a note; with both signals off nothing is said of an approval", () => {
+  it("a label nobody who counts applied is a note", () => {
     const ignored = sc03("inside", { approval: { state: "not-counted" }, policy: block });
     expect(codesOf(ignored)).toEqual([["info", "TASK_CONTRACT_APPROVAL_IGNORED"]]);
-    const off = sc03("inside", { approval: CHANGED, policy: specPolicy({ SC02: "off", SC03: "off" }) });
-    expect(off.spec).not.toHaveProperty("approval");
-    expect(codesOf(off)).toEqual([]);
   });
 });
 
@@ -215,9 +200,9 @@ describe("a policy file, which the pull request carries", () => {
     const words = { coverageFormat: () => "", threshold: "", exclude: "", coverageRoot: "", noCoverageFile: "" };
     const resolved = resolveInputs({}, { coverageFile: "lcov.info" }, words);
     if (!resolved.ok) throw new Error("resolveInputs failed");
-    const layers = { config: {}, raw: { coverageFile: "lcov.info" }, resolved: resolved.inputs };
+    const layers = { resolved: resolved.inputs };
     const policyOf = (severity: PolicySeverity | undefined) =>
-      specPolicy(severity === undefined ? {} : { SC03: severity }, "file");
+      specPolicy(severity === undefined ? {} : { SC03: severity });
     const policyFileBase =
       base === "absent"
         ? ({ kind: "absent" } as const)
@@ -247,7 +232,7 @@ describe("a policy file, which the pull request carries", () => {
     ["an edit can raise it", "block", "warn", false, true],
   ])("%s", (_name, head, base, looser, block) => {
     expect(run(head, base)).toMatchObject({ level: "warn", looser });
-    // An approval binds under a policy file too, and shows that the block was kept.
+    // An approval binds the contract, and shows that the block was kept.
     expect(run(head, base, STANDS).level).toBe(block ? "error" : "warn");
   });
 
@@ -262,7 +247,7 @@ describe("a policy file, which the pull request carries", () => {
     const run = (policy: ResolvedPolicy) => codesOf(checked({ policy }), /^TASK_CONTRACT_/);
     const tests = ["info", "TASK_CONTRACT_TESTS_NOT_CHECKED"];
     const paths = ["info", "TASK_CONTRACT_SCOPE_NOT_CHECKED"];
-    expect(run(specPolicy({ SC02: "block", SC03: "block" }, "file"))).toEqual([tests, paths]);
+    expect(run(specPolicy({ SC02: "block", SC03: "block" }))).toEqual([tests, paths]);
     expect(run(specPolicy({ SC03: "warn" }))).toEqual([paths]);
     expect(run(specPolicy({ SC02: "warn", SC03: "off" }))).toEqual([tests]);
   });
@@ -285,7 +270,7 @@ describe("an approval never lowers anything", () => {
     [scoped({}), undefined, { checked: false, reason: "no-tests" }, { checked: false, reason: "no-scope" }],
   ];
   const inputs: Array<{ taskContract: TaskContractInput; junit?: JunitResults | undefined }> = [
-    ...(["app", "description", "file"] as const).flatMap((source) =>
+    ...(["description", "file"] as const).flatMap((source) =>
       rows.map(([contract, junit]) => ({ taskContract: contractInput(contract, source), junit })),
     ),
     { taskContract: { source: "none", reason: "no-block" } },
@@ -294,12 +279,7 @@ describe("an approval never lowers anything", () => {
     { taskContract: { source: "none", reason: "reference-only", taskId: "T-1", app: "not-asked" } },
   ];
   const levels = ["off", "info", "warn", "block"] as const;
-  const policies = [
-    undefined,
-    ...(["app", "file"] as const).flatMap((source) =>
-      levels.flatMap((SC02) => levels.map((SC03) => specPolicy({ SC02, SC03 }, source))),
-    ),
-  ];
+  const policies = [undefined, ...levels.flatMap((SC02) => levels.map((SC03) => specPolicy({ SC02, SC03 })))];
   const diffs = [
     { parsed: [{ path: "src/x.ts", oldPath: "src/x.ts", status: "modified" as const, addedLines: [1] }] },
     { unavailable: "no base" },
@@ -348,7 +328,7 @@ describe("an approval never lowers anything", () => {
     ]);
   });
 
-  const everywhere = (code: string) => ["app", "description", "file", "none"].map((source) => `${source} ${code}`);
+  const everywhere = (code: string) => ["description", "file", "none"].map((source) => `${source} ${code}`);
   // What each approval raises or adds, and for which contract. Only one that stands raises a level, and only the
   // description's; the others add their own message.
   it.each<[ContractApproval, string[]]>([

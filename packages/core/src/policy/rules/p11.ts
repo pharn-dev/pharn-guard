@@ -19,7 +19,7 @@ export const P11_BASE_UNREADABLE_DETAIL =
  */
 export function detectP11(input: PolicyRuleInput): RuleFinding[] {
   const { policy, agentPolicy, agentPr } = input;
-  if ((policy.source !== "app" && policy.source !== "file") || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   if (agentPolicy === undefined || agentPolicy.severity === null) return [];
   if (agentPolicy.protectedPaths.length === 0) return [];
   if (agentPr?.isAgentPr !== true) return [];

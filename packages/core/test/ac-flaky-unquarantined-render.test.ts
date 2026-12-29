@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Report } from "../src/index.js";
 
-// flaky-unquarantined-failures (CORE-419), AC-2: the Flaky section lists the failed tests that are not quarantined in
-// one collapsed block after its counts line: at most 20 ids, each one inert code span on its own line, then how many
+// flaky-unquarantined-failures (CORE-419), AC-2: the Flaky section lists the failed tests in one collapsed
+// block after its counts line: at most 20 ids, each one inert code span on its own line, then how many
 // more there are. The reports are check() reports whose flaky object is replaced by a hand-built one.
 
 const FAILING = '<testsuite><testcase classname="x" name="y"><failure/></testcase></testsuite>';
@@ -20,7 +20,7 @@ async function baseReport(): Promise<Report> {
   });
 }
 
-/** A report whose flaky object lists `ids` as failed and not quarantined (the key is set as the built type will allow). */
+/** A report whose flaky object lists `ids` as failed (the key is set as the built type will allow). */
 function withUnquarantined(report: Report, ids: string[]): Report {
   const flaky = {
     uploaded: false,
@@ -43,9 +43,9 @@ function flakySection(md: string): string[] {
 }
 
 /** The summary line's index and the lines of the block up to its closing tag, blank lines left out. */
-function notQuarantinedBlock(section: string[]) {
-  const summaries = section.flatMap((line, i) => (line.includes("not quarantined</summary>") ? [i] : []));
-  expect(summaries, "exactly one not-quarantined block").toHaveLength(1);
+function failedBlock(section: string[]) {
+  const summaries = section.flatMap((line, i) => (line.includes("failed tests</summary>") ? [i] : []));
+  expect(summaries, "exactly one block").toHaveLength(1);
   const at = summaries[0] as number;
   const end = section.indexOf("</details>", at);
   expect(end, "the block is closed").toBeGreaterThan(at);
@@ -55,7 +55,7 @@ function notQuarantinedBlock(section: string[]) {
 const SPECIAL = ["a.mod::renders <img src=x>", "b.mod::a`tick", "c.mod::pipe|here", "d.mod::line\nbreak"];
 const PLAIN = Array.from({ length: 21 }, (_, i) => `e.mod::t${String(i + 5).padStart(2, "0")}`);
 
-describe("the not-quarantined block of the Flaky section", () => {
+describe("the failed tests of the Flaky section", () => {
   it("AC-2: lists the first 20 ids as inert code spans after the counts line, then says how many more there are", async () => {
     const { renderMarkdown } = await import("../src/index.js");
     const base = await baseReport();
@@ -65,9 +65,9 @@ describe("the not-quarantined block of the Flaky section", () => {
     const md = renderMarkdown(withUnquarantined(base, ids));
     const section = flakySection(md);
     const counts = section.findIndex((line, i) => i > 0 && line !== "");
-    const block = notQuarantinedBlock(section);
+    const block = failedBlock(section);
     expect(block.at, "the block comes after the counts line").toBeGreaterThan(counts);
-    expect(block.summary).toBe("<details><summary>25 failed tests not quarantined</summary>");
+    expect(block.summary).toBe("<details><summary>25 failed tests</summary>");
     expect(block.body).toHaveLength(21);
     expect(block.body.slice(0, 3)).toEqual([
       "- `a.mod::renders <img src=x>`",
@@ -86,7 +86,7 @@ describe("the not-quarantined block of the Flaky section", () => {
     const few = renderMarkdown(withUnquarantined(base, ["x.one::a", "x.two::b", "x.three::c"]));
     expect(flakySection(few).join("\n")).toContain(
       [
-        "<details><summary>3 failed tests not quarantined</summary>",
+        "<details><summary>3 failed tests</summary>",
         "",
         "- `x.one::a`",
         "- `x.two::b`",

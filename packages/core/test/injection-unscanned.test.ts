@@ -47,11 +47,8 @@ const binary = (path: string) =>
 const addedBinary = (path: string) =>
   `diff --git a/${path} b/${path}\nnew file mode 100644\nindex 0000000..2222222\nBinary files /dev/null and b/${path} differ\n`;
 
-const app = (injection: PolicyInjection): Partial<TextCheckInput> => ({
-  policy: { source: "app", version: 3, document: { version: 1, injection } },
-});
 const file = (injection: PolicyInjection): Partial<TextCheckInput> => ({
-  policy: { source: "file", version: null, path: "policy.json", document: { version: 1, injection } },
+  policy: { source: "file", path: "policy.json", document: { version: 1, injection } },
 });
 
 describe("INJECTION_TEXT_UNSCANNED", () => {
@@ -127,34 +124,33 @@ describe("INJECTION_TEXT_UNSCANNED", () => {
 
   const OFF = { PI01: "off", PI02: "off", PI03: "off", PI04: "off", PI05: "off" } as const;
   const INFO = { PI01: "info", PI02: "info", PI03: "info", PI04: "info", PI05: "info" } as const;
-  const cases: [string, Partial<TextCheckInput>, string, string | null][] = [
-    ["no policy", {}, "AGENTS.md", "error"],
-    ["app: PI01 warn", app({ signals: { PI01: "warn" } }), "AGENTS.md", "warn"],
-    ["app: PI01 warn, PI02 block", app({ signals: { PI01: "warn", PI02: "block" } }), "AGENTS.md", "error"],
-    ["app: all info", app({ signals: INFO }), "AGENTS.md", "info"],
-    ["app: all off", app({ signals: OFF }), "AGENTS.md", null],
-    ["app: only PI04, an instruction file", app({ signals: { ...OFF, PI04: "block" } }), "AGENTS.md", "error"],
-    ["app: only PI04, another Markdown file", app({ signals: { ...OFF, PI04: "block" } }), "docs/a.md", null],
-    ["app: only PI03, a locale file", app({ signals: { ...OFF, PI03: "block" } }), "i18n/a.md", null],
-    ["app: only PI05, which reads no text", app({ signals: { ...OFF, PI05: "block" } }), "AGENTS.md", null],
-    ["app: the file is exempt", app({ exempt: ["AGENTS.md"] }), "AGENTS.md", null],
-    ["file: all off", file({ signals: OFF }), "AGENTS.md", "error"],
-    ["file: the file is exempt", file({ exempt: ["AGENTS.md"] }), "AGENTS.md", "error"],
+  const cases: [string, Partial<TextCheckInput>, string][] = [
+    ["no policy", {}, "AGENTS.md"],
+    ["every signal at info", file({ signals: INFO }), "AGENTS.md"],
+    ["every signal off", file({ signals: OFF }), "AGENTS.md"],
+    ["the file exempt", file({ exempt: ["AGENTS.md"] }), "AGENTS.md"],
+    ["every signal off, another Markdown file", file({ signals: OFF }), "docs/a.md"],
+    ["every signal off, a locale file", file({ signals: OFF }), "i18n/a.md"],
   ];
-  it.each(cases)("takes the level of the signals that would have read the file: %s", (_name, over, path, level) => {
+
+  it.each(cases)("is an error whatever a policy file asks for: %s", (_name, over, path) => {
     const report = run({ text: binary(path) }, over);
-    expect(unscanned(report).map((m) => m.level)).toEqual(level === null ? [] : [level]);
-    if (level === "error") expect(report.verdict).toBe("fail");
-    else expect(report.verdict).not.toBe("fail");
+    expect(unscanned(report).map((m) => m.level)).toEqual(["error"]);
+    expect(report.verdict).toBe("fail");
   });
 
   it("names the files of the highest severity first, so others cannot push them out of the text", () => {
-    const others = ["a", "b", "c", "d", "e", "f"].map((name) => binary(`docs/${name}.md`)).join("");
-    const over = app({ signals: { PI01: "warn", PI04: "block" } });
-    const [message] = unscanned(run({ text: `${others}${binary("z/AGENTS.md")}` }, over));
+    // A text file whose binary marking the merge base already has is a warning at most.
+    const others = ["a", "b", "c", "d", "e", "f"].map((name) => `docs/${name}.txt`);
+    const [message] = unscanned(
+      run(
+        { text: `${others.map(binary).join("")}${binary("z/AGENTS.md")}` },
+        { binaryTextUnread: others, binaryTextUnreadAtMostWarn: others },
+      ),
+    );
     expect(message?.level).toBe("error");
     expect(message?.text).toContain(
-      " to `z/AGENTS.md`, `docs/a.md`, `docs/b.md`, `docs/c.md`, `docs/d.md` and 2 more: ",
+      " to `z/AGENTS.md`, `docs/a.txt`, `docs/b.txt`, `docs/c.txt`, `docs/d.txt` and 2 more: ",
     );
   });
 

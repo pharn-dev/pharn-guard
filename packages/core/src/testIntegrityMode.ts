@@ -27,12 +27,8 @@ export interface TestIntegrityModeSettings {
   input?: TestIntegrityMode;
   /** `test_integrity.mode` from `.pharn/ci.yml`, which the pull request carries. */
   config?: TestIntegrityMode;
-  /**
-   * `test_integrity.mode` from an org policy (see `applyPolicy`): an app policy (`app`) replaces the default, and
-   * the input and the config can only raise it; a policy file (`file`) can only raise what the input and the config
-   * give.
-   */
-  policy?: { mode: TestIntegrityMode; kind: "app" | "file" };
+  /** `test_integrity.mode` from an org policy (see `applyPolicy`), which can only raise what the input and the config give. */
+  policy?: TestIntegrityMode;
 }
 
 export interface ResolvedTestIntegrityMode {
@@ -57,19 +53,11 @@ export function resolveTestIntegrityMode(settings: TestIntegrityModeSettings = {
   const today = withoutPolicy(settings);
   const policy = settings.policy;
   if (policy === undefined) return today;
-  // The policy layer: an app mode replaces the default, so the input and the config can only raise it; a file mode
-  // can only raise what they gave. The source is `policy` when the mode in force is the policy's own.
-  let mode = policy.mode;
-  if (policy.kind === "app") {
-    for (const given of [settings.input, settings.config]) {
-      if (given !== undefined && STRICTNESS[given] > STRICTNESS[mode]) mode = given;
-    }
-  } else if (STRICTNESS[today.mode] > STRICTNESS[mode]) {
-    mode = today.mode;
-  }
+  // The policy can only raise what the input and the config gave. The source is `policy` when the mode in force is its own.
+  const mode = STRICTNESS[today.mode] > STRICTNESS[policy] ? today.mode : policy;
   return {
     mode,
-    source: mode === policy.mode ? "policy" : today.source,
+    source: mode === policy ? "policy" : today.source,
     ...(today.ignoredConfig === undefined ? {} : { ignoredConfig: today.ignoredConfig }),
     baseMode: today.mode,
   };

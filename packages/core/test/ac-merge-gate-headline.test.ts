@@ -25,7 +25,6 @@ const MORE_CHECKS_WORDS = [
   "flaky",
   "dependency",
   "org policy",
-  "upload",
   "agent setup",
 ] as const;
 
@@ -109,7 +108,8 @@ describe("the README leads with the merge gate", () => {
       "README.md ## More checks: indented continuation lines",
     ).toEqual([]);
     const items = body.filter((line) => line.startsWith("- "));
-    expect(items, "README.md ## More checks: list items").toHaveLength(8);
+    // One less since CORE-1927: the upload to the closed pharn.dev app is gone.
+    expect(items, "README.md ## More checks: list items").toHaveLength(7);
     body.forEach((line, i) => {
       if (!line.startsWith("- ")) return;
       const next = body[i + 1];

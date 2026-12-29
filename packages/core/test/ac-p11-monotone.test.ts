@@ -137,7 +137,7 @@ function genPolicy(g: Gen): { policy: ResolvedPolicy; policyFileBase?: PolicyFil
   const document: PolicyDocument = { version: 1, agents: genAgents(g) };
   if (g.chance(0.5)) {
     return {
-      policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document },
+      policy: { source: "file", path: "policy/org.json", document },
       editsPolicy: false,
     };
   }
@@ -149,7 +149,7 @@ function genPolicy(g: Gen): { policy: ResolvedPolicy; policyFileBase?: PolicyFil
   ];
   const base = g.pick(bases);
   return {
-    policy: { source: "file", version: null, path: POLICY_PATH, document },
+    policy: { source: "file", path: POLICY_PATH, document },
     ...(base === undefined ? {} : { policyFileBase: base }),
     editsPolicy: g.chance(0.5),
   };

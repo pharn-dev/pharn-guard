@@ -22,7 +22,11 @@ const diffText = (count: number) => `${Array.from({ length: count }, (_, i) => m
 
 describe("org policy rule P14: linear time", { timeout: 180_000 }, () => {
   it("the P14 rule over a 4,000-entry diff takes under 8 times as long as over a 1,000-entry diff", async () => {
-    const policy = { source: "app", version: 3, document: { version: 1, agents: { max_files: 1 } } } as never;
+    const policy = {
+      source: "file",
+      path: "policy/org.json",
+      document: { version: 1, agents: { max_files: 1 } },
+    } as never;
     const agentPr = detectAgentPr({
       pr: { author: { login: "claude[bot]", type: "Bot" }, labels: [], commits: [] },
     } as never);

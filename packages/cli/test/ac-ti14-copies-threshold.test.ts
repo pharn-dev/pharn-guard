@@ -98,7 +98,6 @@ async function actionRun(repo: Repo, mode: string): Promise<Report> {
     "test-integrity": mode,
     comment: "false",
     policy: "never",
-    upload: "never",
   };
   const written = new Map<string, string>();
   const outputs: Record<string, string> = {};

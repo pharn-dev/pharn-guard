@@ -1,7 +1,7 @@
 /**
  * The allow-lists a package name or version spec must pass to appear in the report (A13). Anything else is left out of
  * the report: a name or spec that fails is never quoted, so a URL with a token in it, a control character or a long
- * string from the pull request cannot reach the report, the comment or the upload. Hand-written character checks, no
+ * string from the pull request cannot reach the report or the comment. Hand-written character checks, no
  * regular expression, so the cost is linear on any input.
  */
 

@@ -90,7 +90,7 @@ describe("an allowed private registry host through the adapters", { timeout: 120
         sha: headSha,
         payload: { pull_request: { number: 7, base: { sha: baseSha }, head: { sha: headSha } } },
       } as never,
-      inputs: { policy: "never", upload: "never", comment: "false", "dependency-allowed-hosts": HOST },
+      inputs: { policy: "never", comment: "false", "dependency-allowed-hosts": HOST },
       files: { [`${WORKSPACE}/coverage/lcov.info`]: "SF:src/index.ts\nDA:1,1\nend_of_record\n" },
     });
     Object.assign(h.deps, {

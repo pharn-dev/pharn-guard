@@ -23,8 +23,6 @@ const RANK: Readonly<Record<PolicySeverity, number>> = { off: 0, info: 1, warn: 
 
 /** The prompt-injection settings in effect for one run. */
 export interface InjectionSettings {
-  /** Extra exempt globs: an app policy's `injection.exempt`. Never from a policy file. */
-  exempt: string[];
   /** Extra phrases: the policy's `injection.phrases` (a policy file's united with its list at the base commit). */
   phrases: string[];
   /**
@@ -33,8 +31,8 @@ export interface InjectionSettings {
    * is scanned and the order does not matter.
    */
   basePhrases?: string[];
-  /** The severity of each signal, or null when an app policy switched it off. */
-  severities: Record<InjectionSignalId, InjectionSeverity | null>;
+  /** The severity of each signal. */
+  severities: Record<InjectionSignalId, InjectionSeverity>;
   /** The policy-file settings that were not applied: its exemptions (`not-allowed`) and lowered severities (`looser`). */
   ignored: IgnoredSetting[];
 }
@@ -51,8 +49,7 @@ function tidy(...lists: (readonly unknown[] | undefined)[]): string[] {
 
 /**
  * The prompt-injection settings of a run, from the org policy's `injection` key. Without a policy document the
- * defaults apply. An app policy is authoritative: its exemptions and phrases apply and its `injection.signals` replace
- * the default severities (`off` switches a signal off). A `file:` policy is carried by the pull request, so it can only
+ * defaults apply. A policy file is carried by the pull request, so it can only
  * tighten: its phrases apply united with the merge-base list when the caller read it, and its severities and the merge
  * base's apply only above the default (a head value below the default or the base's is recorded as `looser`); its
  * exemptions are never applied (recorded as `not-allowed`). The merge base's phrases and raised severities apply
@@ -60,23 +57,12 @@ function tidy(...lists: (readonly unknown[] | undefined)[]): string[] {
  * layer (inputs, `.pharn/ci.yml`) sets anything here. Pure.
  */
 export function injectionSettingsOf(policy: ResolvedPolicy | undefined, base?: PolicyFileBase): InjectionSettings {
-  const severities: Record<InjectionSignalId, InjectionSeverity | null> = { ...DEFAULT_INJECTION_SEVERITIES };
-  const settings: InjectionSettings = { exempt: [], phrases: [], severities, ignored: [] };
+  const severities: Record<InjectionSignalId, InjectionSeverity> = { ...DEFAULT_INJECTION_SEVERITIES };
+  const settings: InjectionSettings = { phrases: [], severities, ignored: [] };
   const document = policy?.document;
-  if (policy === undefined || policy.source === "none" || document === null || document === undefined) return settings;
+  if (policy === undefined || policy.source !== "file" || document === null || document === undefined) return settings;
   const injection = document.injection;
-  if (policy.source === "app") {
-    if (injection === undefined) return settings;
-    const wanted = injection.signals ?? {};
-    settings.exempt = tidy(injection.exempt);
-    settings.phrases = tidy(injection.phrases);
-    for (const id of INJECTION_SIGNAL_IDS) {
-      const value = Object.hasOwn(wanted, id) ? wanted[id] : undefined;
-      if (value !== undefined) severities[id] = value === "off" ? null : value;
-    }
-    return settings;
-  }
-  // A `file:` policy: the head copy's `injection` key may be missing, while the merge base's still applies.
+  // The head copy's `injection` key may be missing, while the merge base's still applies.
   const baseInjection = base?.kind === "document" ? base.document.injection : undefined;
   settings.phrases = tidy(injection?.phrases, baseInjection?.phrases);
   if (settings.phrases.length > MAX_POLICY_PHRASES) {
@@ -100,7 +86,7 @@ export function injectionSettingsOf(policy: ResolvedPolicy | undefined, base?: P
     const value = Object.hasOwn(wanted, id) ? wanted[id] : undefined;
     if (value === undefined) continue;
     // Below the default or below the merge base's raised value: not applied, recorded as `looser`.
-    const current = severities[id] as InjectionSeverity;
+    const current = severities[id];
     if (RANK[value] > RANK[current]) severities[id] = value as InjectionSeverity;
     const headValue = Object.hasOwn(headWanted, id) ? headWanted[id] : undefined;
     const below = policy.copies === undefined ? value : headValue;

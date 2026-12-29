@@ -10,7 +10,7 @@ import type { PolicyRuleInput, RuleFinding } from "./types.js";
  */
 export function detectP08(input: PolicyRuleInput): RuleFinding[] {
   const { policy } = input;
-  if ((policy.source !== "app" && policy.source !== "file") || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   const patterns = policy.document.setup?.forbidden_files;
   if (!Array.isArray(patterns) || patterns.length === 0) return [];
   const compiled = patterns.map((pattern) => ({ shown: shownPattern(pattern), matches: compileGlob(pattern) }));

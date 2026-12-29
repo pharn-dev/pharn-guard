@@ -62,15 +62,8 @@ function ti17Case(): Case {
 }
 
 // The signal ids are keys of a record, so the casts say it is a policy document.
-const app = (signals: Record<string, string>): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-12-01T12:00:00.000Z",
-  document: { version: 1, test_integrity: { signals } } as PolicyDocument,
-});
 const file = (signals: Record<string, string>): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: ".pharn/policy.json",
   document: { version: 1, test_integrity: { signals } } as PolicyDocument,
 });
@@ -99,7 +92,7 @@ async function runWithPolicy(c: Case, policy: ResolvedPolicy): Promise<Report> {
   const resolved = resolveInputs({}, raw, TEXT);
   expect(resolved.ok).toBe(true);
   const application = applyPolicy(
-    { config: {}, raw, resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
+    { resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
     policy,
   );
   const report = check({
@@ -125,23 +118,20 @@ const messages = (report: Report, id: string) =>
   report.messages.filter((m) => String(m.code) === `TEST_INTEGRITY_${id}`);
 
 describe("TI07 and TI17 at block under a policy and a looser config", () => {
-  it("AC-5: in mode block, with no policy TI07 and TI17 are block; an app policy setting them to warn gives warn and no failed verdict; an app policy setting them to off drops the finding and its message", async () => {
+  it("AC-5: in mode block, with no policy TI07 and TI17 are block; a policy file setting them to warn or off changes neither", async () => {
     for (const c of [ti07Case(), ti17Case()]) {
       const none = await runNoPolicy(c);
       expect(severities(none, c.id), `${c.id} no policy: severity`).toEqual(["block"]);
 
-      const warned = await runWithPolicy(c, app({ TI07: "warn", TI17: "warn" }));
-      expect(severities(warned, c.id), `${c.id} app warn: severity`).toEqual(["warn"]);
-      expect(
-        messages(warned, c.id).map((m) => m.level),
-        `${c.id} app warn: message level`,
-      ).toEqual(["warn"]);
-      expect(warned.verdict, `${c.id} app warn: verdict`).not.toBe("fail");
-
-      const dropped = await runWithPolicy(c, app({ TI07: "off", TI17: "off" }));
-      expect(severities(dropped, c.id), `${c.id} app off: no finding`).toEqual([]);
-      expect(messages(dropped, c.id), `${c.id} app off: no message`).toEqual([]);
-      expect(severities(dropped, c.id === "TI07" ? "TI17" : "TI07"), `${c.id} app off: no other`).toEqual([]);
+      for (const value of ["warn", "off"]) {
+        const report = await runWithPolicy(c, file({ TI07: value, TI17: value }));
+        expect(severities(report, c.id), `${c.id} file ${value}: severity`).toEqual(["block"]);
+        expect(
+          messages(report, c.id).map((m) => m.level),
+          `${c.id} file ${value}: message level`,
+        ).toEqual(["error"]);
+        expect(report.verdict, `${c.id} file ${value}: verdict`).toBe("fail");
+      }
     }
   });
 

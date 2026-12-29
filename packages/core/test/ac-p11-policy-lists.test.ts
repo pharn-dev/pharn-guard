@@ -12,7 +12,6 @@ import type { TextCheckInput } from "./text-coverage.js";
 // this file loads.
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
-const FETCHED_AT = "2026-10-26T12:00:00.000Z";
 const META: ReportMeta = {
   event: "pull_request",
   repository: "pharn-dev/pharn-guard",
@@ -33,9 +32,8 @@ const humanPr = (labels: string[], author: Author = { login: "octocat", type: "U
 });
 const lists = (name: string) => JSON.parse(fixture(`policy-rules/p11/lists/${name}`));
 const app = (document: PolicyDocument): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: FETCHED_AT,
+  source: "file",
+  path: "policy/org.json",
   document,
 });
 
@@ -72,11 +70,10 @@ describe("org policy rule P11: the policy's agent lists add to the defaults", { 
       ["default label ai-generated", await run(app(lists("labels.json")), humanPr(["ai-generated"]))],
       [
         "base-only label bot-pr",
-        await run(
-          { source: "file", version: null, path: ".pharn/policy.json", document: lists("head.json") },
-          humanPr(["bot-pr"]),
-          { kind: "document", document: lists("base.json") },
-        ),
+        await run({ source: "file", path: ".pharn/policy.json", document: lists("head.json") }, humanPr(["bot-pr"]), {
+          kind: "document",
+          document: lists("base.json"),
+        }),
       ],
     ];
     for (const [label, report] of cases) {

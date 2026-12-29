@@ -71,11 +71,8 @@ const entriesOf = (name: string): [string, string][] =>
     .map((entry) => [/^diff --git a\/.* b\/(.*)$/m.exec(entry)?.[1] ?? "", entry]);
 const linkDiff = (path: string, target: string) =>
   addedFileDiff(path, [target]).replace("new file mode 100644", "new file mode 120000");
-const app = (injection: PolicyInjection): Partial<TextCheckInput> => ({
-  policy: { source: "app", version: 3, document: { version: 1, injection } },
-});
 const file = (injection: PolicyInjection): Partial<TextCheckInput> => ({
-  policy: { source: "file", version: null, path: "policy.json", document: { version: 1, injection } },
+  policy: { source: "file", path: "policy.json", document: { version: 1, injection } },
 });
 
 const GROUPS: [string, string, number, number][] = [
@@ -105,7 +102,7 @@ describe.each(GROUPS)("INJECTION_TEXT_UNSCANNED: %s", (group, clause, triggers, 
     expect(injectionCodes(run({ text }))).toEqual([]);
   });
 
-  it("gives the same result for a streamed diff, and no setting but an app policy lowers it", async () => {
+  it("gives the same result for a streamed diff, and no setting lowers it", async () => {
     const text = trigger.map(([, entry]) => entry).join("");
     async function* chunks() {
       for (let i = 0; i < text.length; i += 7) yield text.slice(i, i + 7);
@@ -116,7 +113,6 @@ describe.each(GROUPS)("INJECTION_TEXT_UNSCANNED: %s", (group, clause, triggers, 
     const off = { PI01: "off", PI02: "off", PI03: "off", PI04: "off", PI05: "off" } as const;
     expect(unscanned(run({ text }, { testIntegrityMode: { input: "off" } }))).toEqual(whole);
     expect(unscanned(run({ text }, file({ signals: off, exempt: ["**"] })))).toEqual(whole);
-    expect(unscanned(run({ text }, app({ signals: off })))).toEqual([]);
   });
 });
 
@@ -177,12 +173,6 @@ describe("links", () => {
     expect(injectionCodes(run({ text }))).toEqual(["INJECTION_PI03"]);
   });
 
-  it("follows an app policy's exemptions: an exempt link passes, a link to an exempt target does not", () => {
-    const text = linkDiff("CLAUDE.md", "AGENTS.md");
-    expect(unscanned(run({ text }, app({ exempt: ["AGENTS.md"] })))).toHaveLength(1);
-    expect(unscanned(run({ text: linkDiff("CLAUDE.md", "notes.txt") }, app({ exempt: ["CLAUDE.md"] })))).toEqual([]);
-  });
-
   it("takes an agent directory in a package, and an exempt name inside one, as the scan of a file does", () => {
     expect(unscanned(run({ text: linkDiff("apps/w/.github/prompts", "../../../stuff") }))).toHaveLength(1);
     expect(unscanned(run({ text: linkDiff("apps/w/.claude/rules", "../../../pages") }))).toEqual([]);
@@ -206,7 +196,7 @@ describe("links", () => {
 
   it("looks at a bounded number of files below linked directories, and fails closed past it", () => {
     const files = Array.from({ length: MAX_LINKED_FILES / 2 }, (_, i) => `big/${i}.ts`);
-    const judge = createLinkJudge({ files }, pathRules([]));
+    const judge = createLinkJudge({ files }, pathRules());
     const [link] = parseForInjection(linkDiff("lib", "big"));
     if (link === undefined) throw new Error("no entry");
     expect([judge(link, "symlink"), judge(link, "symlink")]).toEqual([[], []]);
@@ -216,7 +206,7 @@ describe("links", () => {
   it("looks at a bounded length of paths below linked directories, and fails closed past it", () => {
     const name = "n".repeat(4_000);
     const files = Array.from({ length: Math.ceil(MAX_LINKED_CHARS / 4 / name.length) }, (_, i) => `big/${name}${i}.ts`);
-    const judge = createLinkJudge({ files }, pathRules([]));
+    const judge = createLinkJudge({ files }, pathRules());
     const [link] = parseForInjection(linkDiff("lib", "big"));
     if (link === undefined) throw new Error("no entry");
     expect(judge(link, "symlink")).toEqual([]);
@@ -515,7 +505,7 @@ describe("a .gitattributes encoding", () => {
   const judge = (lines: readonly string[], path = ".gitattributes") => {
     const [entry] = parseForInjection(addedFileDiff(path, lines));
     if (entry === undefined) throw new Error("no entry");
-    return createEncodingJudge(TRACKED, pathRules([]))(entry);
+    return createEncodingJudge(TRACKED, pathRules())(entry);
   };
 
   it("takes a macro in quotes for one, as git does, and a quoted pattern for a pattern", () => {
@@ -553,7 +543,7 @@ describe("a .gitattributes encoding", () => {
 
   it("cannot be exempted by exempting the attributes file", () => {
     const text = addedFileDiff(".gitattributes", ["*.md working-tree-encoding=UTF-16"]);
-    expect(unscanned(run({ text }, app({ exempt: [".gitattributes"] })))).toHaveLength(1);
+    expect(unscanned(run({ text }, file({ exempt: [".gitattributes"] })))).toHaveLength(1);
   });
 
   // Over 8,000,000 characters to scan: 2 to 5.5 s with coverage on a CI runner, and the default timeout is 5 s. This one

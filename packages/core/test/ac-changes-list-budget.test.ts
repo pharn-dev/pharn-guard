@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ReportMeta } from "../src/report.js";
-import type { UploadMeta } from "../src/upload/meta.js";
 import { expectValidReport } from "./schema.js";
 
 // changes-list (CORE-466), AC-5: a 3000-file diff whose entries together pass the 2 MiB budget fills `changes` close to
-// the budget and no further, and both the report.json the CLI and the Action write and the upload's report.json stay
-// under the 5 MiB upload limit. The diff and the coverage report are generated here, so no long line is committed.
-// check() (through text-coverage.ts), buildUploadMeta() and buildUploadBundle() are loaded inside the test body: the
-// test is written before the build adds `changes`.
+// the budget and no further, and the report.json the CLI and the Action write stays under 5 MiB. The diff and the
+// coverage report are generated here, so no long line is committed.
 
 type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number };
 type ChangedFile = { path: string; status: string; addedLines: number[][]; hunks: Hunk[] };
@@ -17,7 +14,7 @@ type Changes = { files: ChangedFile[]; truncated?: number };
 const changesOf = (report: object): Changes | undefined => (report as { changes?: Changes }).changes;
 
 const BUDGET = 2_097_152;
-const UPLOAD_LIMIT = 5_242_880;
+const REPORT_LIMIT = 5_242_880;
 const FILES = 3000;
 /** The new line numbers each file gains, one line each, never two adjacent. */
 const ADDED = [2, 5, 8, 11];
@@ -66,11 +63,9 @@ function generated(): { diff: string; lcov: string; paths: string[] } {
   return { diff: `${diff.join("\n")}\n`, lcov: `${lcov.join("\n")}\n`, paths };
 }
 
-describe("the size budget of changes keeps report.json under the upload limit (CORE-466)", { timeout: 300_000 }, () => {
-  it("AC-5: a 3000-file diff over the budget gives a changes of more than 2,000,000 and at most 2,097,152 bytes with truncated set, and the report.json and the upload's report.json stay under 5 MiB", async () => {
+describe("the size budget of changes keeps report.json small (CORE-466)", { timeout: 300_000 }, () => {
+  it("AC-5: a 3000-file diff over the budget gives a changes of more than 2,000,000 and at most 2,097,152 bytes with truncated set, and the report.json stays under 5 MiB", async () => {
     const { check } = await import("./text-coverage.js");
-    const { buildUploadBundle } = await import("../src/upload/bundle.js");
-    const { buildUploadMeta } = await import("../src/upload/meta.js");
     const { diff, lcov, paths } = generated();
 
     // The Given: every path is about 300 characters, no entry is over 90,000 bytes, and together they pass the budget.
@@ -105,12 +100,8 @@ describe("the size budget of changes keeps report.json under the upload limit (C
     for (const entry of changes?.files ?? []) expect(size(entry), entry.path).toBeLessThan(90_000);
 
     const reportJson = `${JSON.stringify(report, null, 2)}\n`;
-    expect(bytes(reportJson), "report.json").toBeLessThan(UPLOAD_LIMIT);
+    expect(bytes(reportJson), "report.json").toBeLessThan(REPORT_LIMIT);
 
-    const meta = buildUploadMeta(report, { version: "0.1.0", createdAt: "2026-12-08T12:00:00.000Z", commentUrl: null });
-    expect(meta, "the upload meta").not.toBeNull();
-    const bundle = buildUploadBundle(report, meta as UploadMeta);
-    expect(bytes(bundle.reportJson), "the upload's report.json").toBeLessThan(UPLOAD_LIMIT);
     expectValidReport(report);
   });
 });

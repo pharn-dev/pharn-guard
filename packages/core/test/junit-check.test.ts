@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  type JunitSources,
-  parseJunitSources,
-  type Report,
-  type ResolvedPolicy,
-  renderMarkdown,
-} from "../src/index.js";
+import { type JunitSources, parseJunitSources, type Report, renderMarkdown } from "../src/index.js";
+import type { PolicyDocument } from "../src/policy/types.js";
+import { validatePolicy } from "../src/policy/validate.js";
 import { fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
 import { type TextCheckInput as CheckInput, check } from "./text-coverage.js";
@@ -13,8 +9,8 @@ import { type TextCheckInput as CheckInput, check } from "./text-coverage.js";
 // Flaky tests (A6) through check(): the report's flaky object, the JUnit messages and the Flaky section, validated
 // against schema/report.v2.json. Test results never make a check fail.
 
+const PASSING = '<testsuite><testcase name="a"/></testsuite>';
 const file = (name: string, path = `reports/${name}`) => ({ path, text: fixture(`junit/${name}`) });
-const QUARANTINE = ["api.users::creates a user", "api.orders::cancels an order", "io.read::reads a file"];
 
 function input(sources?: JunitSources, extra: Partial<CheckInput> = {}): CheckInput {
   return {
@@ -38,53 +34,44 @@ describe("check() with JUnit results", () => {
   it("adds nothing without JUnit: the report is the one it was", () => {
     const without = check(input());
     expect(without.flaky).toBeUndefined();
-    expect(JSON.stringify(without)).toBe(JSON.stringify(check({ ...input(), quarantine: QUARANTINE })));
+    expect(junitMessages(without)).toEqual([]);
     expectValidReport(without);
   });
 
-  it("fills flaky from the parsed files and applies the quarantine list", () => {
-    const report = check(input({ files: [file("failing.xml"), file("basic.xml")] }, { quarantine: QUARANTINE }));
+  it("fills flaky from the parsed files; the fields of the former quarantine list stay empty", () => {
+    const report = check(input({ files: [file("failing.xml"), file("basic.xml")] }));
     expectValidReport(report);
     expect(report.flaky).toEqual({
       uploaded: false,
       testCount: 10,
       failed: 5,
-      quarantined: ["api.orders::cancels an order", "api.users::creates a user", "io.read::reads a file"],
-      quarantinedFailures: 3,
-      unquarantinedFailures: 2,
-      unquarantined: ["io.read::reads a stream", "math.add::adds <negative> numbers & zero"],
+      quarantined: [],
+      quarantinedFailures: 0,
+      unquarantinedFailures: 5,
+      unquarantined: [
+        "api.orders::cancels an order",
+        "api.users::creates a user",
+        "io.read::reads a file",
+        "io.read::reads a stream",
+        "math.add::adds <negative> numbers & zero",
+      ],
     });
-    expect(codes(report)).toEqual([["info", "FLAKY_QUARANTINED_FAILURES"]]);
-    expect(firstText(report)).toBe(
-      "3 of 5 failed tests are on the org's quarantine list. Pharn Guard never fails a check because a test failed; the test step decides.",
-    );
+    expect(codes(report)).toEqual([]);
     // Five failed tests and the verdict is still a pass: Pharn Guard never fails because a test failed.
     expect(report.verdict).toBe("pass");
     // The key sits after setupHealth and before meta, as the schema orders it.
     expect(Object.keys(report).at(-1)).toBe("flaky");
   });
 
-  it("applies no quarantine when the org policy sets flaky.quarantine to false", () => {
-    const policy: ResolvedPolicy = {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-11-08T00:00:00.000Z",
-      document: { version: 1, flaky: { quarantine: false } },
-    };
-    const report = check(input({ files: [file("failing.xml")] }, { quarantine: QUARANTINE, policy }));
-    expectValidReport(report);
-    expect(report.flaky?.quarantinedFailures).toBe(0);
-    expect(report.flaky?.unquarantinedFailures).toBe(2);
-    expect(report.flaky?.quarantined).toEqual([]);
-    expect(report.messages.some((m) => m.code === "FLAKY_QUARANTINED_FAILURES")).toBe(false);
-    // flaky.quarantine true, or no flaky key, applies the list.
-    const on = check(
-      input(
-        { files: [file("failing.xml")] },
-        { quarantine: QUARANTINE, policy: { ...policy, document: { version: 1 } } },
-      ),
-    );
-    expect(on.flaky?.quarantinedFailures).toBe(2);
+  it("a policy file's flaky.quarantine is still valid and changes nothing, whatever it says", () => {
+    const run = (document: PolicyDocument) =>
+      check(input({ files: [file("failing.xml")] }, { policy: { source: "file", path: "policy/org.json", document } }));
+    const without = run({ version: 1 });
+    for (const quarantine of [true, false]) {
+      const document = { version: 1, flaky: { quarantine } } as const;
+      expect(validatePolicy(document)).toEqual({ ok: true, policy: document });
+      expect(run(document)).toEqual(without);
+    }
   });
 
   it("warns JUNIT_NOT_FOUND when nothing matched, with no flaky object", () => {
@@ -139,40 +126,25 @@ describe("check() with JUnit results", () => {
       "The JUnit results are over the limits of one run (50 files, 25 MiB, 20,000 test cases). The search for JUnit files stopped at its limit, so some may not have been found.",
     );
   });
-
-  it("caps flaky.quarantined at 200 ids while the counts stay whole", () => {
-    const xml = `<testsuite name="s">${Array.from({ length: 250 }, (_, i) => `<testcase classname="c" name="t${String(i).padStart(3, "0")}"><failure/></testcase>`).join("")}</testsuite>`;
-    const ids = Array.from({ length: 250 }, (_, i) => `c::t${String(i).padStart(3, "0")}`);
-    const report = check(input({ files: [{ path: "a.xml", text: xml }] }, { quarantine: ids }));
-    expectValidReport(report);
-    expect(report.flaky?.quarantined).toHaveLength(200);
-    expect(report.flaky?.quarantined.at(-1)).toBe("c::t199");
-    expect(report.flaky?.quarantinedFailures).toBe(250);
-  });
 });
 
 describe("the Flaky section", () => {
-  it("shows the counts and the quarantined ids, and leaves FLAKY_QUARANTINED_FAILURES out of the messages", () => {
-    const report = check(input({ files: [file("failing.xml"), file("basic.xml")] }, { quarantine: QUARANTINE }));
+  it("shows the counts and the failed tests", () => {
+    const report = check(input({ files: [file("failing.xml"), file("basic.xml")] }));
     const md = renderMarkdown(report);
     expect(md).toContain(
       [
         "### 🧫 Flaky",
         "",
-        "10 tests · 5 failed · 3 of 5 failures quarantined",
+        "10 tests · 5 failed",
         "",
-        "<details><summary>2 failed tests not quarantined</summary>",
-        "",
-        "- `io.read::reads a stream`",
-        "- `math.add::adds <negative> numbers & zero`",
-        "",
-        "</details>",
-        "",
-        "<details><summary>Quarantined failures (3)</summary>",
+        "<details><summary>5 failed tests</summary>",
         "",
         "- `api.orders::cancels an order`",
         "- `api.users::creates a user`",
         "- `io.read::reads a file`",
+        "- `io.read::reads a stream`",
+        "- `math.add::adds <negative> numbers & zero`",
         "",
         "</details>",
         "",
@@ -180,26 +152,22 @@ describe("the Flaky section", () => {
         "",
       ].join("\n"),
     );
-    expect(md).not.toContain("FLAKY_QUARANTINED_FAILURES");
+    expect(md).not.toContain("quarantine");
     // The section comes before the agent setup inventory.
     expect(md.indexOf("### 🧫 Flaky")).toBeLessThan(md.indexOf("### 🤖 Agent setup"));
   });
 
   it("says none failed for a green run and lists nothing", () => {
-    const md = renderMarkdown(
-      check(input({ files: [{ path: "a.xml", text: '<testsuite><testcase name="a"/></testsuite>' }] })),
-    );
+    const md = renderMarkdown(check(input({ files: [{ path: "a.xml", text: PASSING }] })));
     expect(md).toContain("### 🧫 Flaky\n\n1 test · none failed\n\n");
-    expect(md).not.toContain("Quarantined failures");
+    expect(md).not.toContain("failed test");
     expect(md).not.toContain("never change the verdict");
   });
 
   it("puts a hostile test id in one code span", () => {
     const xml =
       '<testsuite><testcase classname="a`b|c" name="@user [x](http://e.io) &lt;b&gt;"><failure/></testcase></testsuite>';
-    const report = check(
-      input({ files: [{ path: "a.xml", text: xml }] }, { quarantine: ["a`b|c::@user [x](http://e.io) <b>"] }),
-    );
+    const report = check(input({ files: [{ path: "a.xml", text: xml }] }));
     const md = renderMarkdown(report);
     expect(md).toContain("- `a'b\\|c::@user [x](http://e.io) <b>`");
   });
@@ -209,25 +177,16 @@ describe("the Flaky section", () => {
     const bad = { ...report, flaky: { ...report.flaky, testCount: -1 } } as Report;
     expect(renderMarkdown(bad)).not.toContain("🧫");
     expect(
-      // Invalid on purpose: a number in the quarantined list.
-      renderMarkdown({ ...report, flaky: { ...report.flaky, quarantined: [1] } } as unknown as Report),
-    ).not.toContain("🧫");
-    expect(
       // Invalid on purpose: a number in the unquarantined list.
       renderMarkdown({ ...report, flaky: { ...report.flaky, unquarantined: [1] } } as unknown as Report),
     ).not.toContain("🧫");
   });
 
-  it("has no unquarantined key and no not-quarantined block when every failure is listed", () => {
-    const report = check(
-      input(
-        { files: [file("failing.xml")] },
-        { quarantine: ["api.orders::cancels an order", "api.users::creates a user"] },
-      ),
-    );
+  it("has no unquarantined key and no block when nothing failed", () => {
+    const report = check(input({ files: [{ path: "a.xml", text: PASSING }] }));
     expectValidReport(report);
     expect(report.flaky).toBeDefined();
     expect(report.flaky).not.toHaveProperty("unquarantined");
-    expect(renderMarkdown(report)).not.toContain("not quarantined</summary>");
+    expect(renderMarkdown(report)).not.toContain("failed test");
   });
 });

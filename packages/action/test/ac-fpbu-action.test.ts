@@ -69,7 +69,7 @@ describe("action: a file: policy's pull request cannot lower the threshold its b
     const { run } = await import("../src/run.js");
     const { createNodeIo } = await import("../src/node-io.js");
     const h = harness({
-      inputs: { policy: `file:${POLICY_PATH}`, upload: "never", comment: "false" },
+      inputs: { policy: `file:${POLICY_PATH}`, comment: "false" },
       files: { [`${dir}/coverage/lcov.info`]: LCOV() },
       context: {
         ...PR_CONTEXT,

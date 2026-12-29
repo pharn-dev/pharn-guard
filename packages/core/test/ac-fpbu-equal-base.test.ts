@@ -51,14 +51,14 @@ describe("a file: policy whose merge-base copy equals its head copy", { timeout:
   it("AC-13: the united document is the head copy and the report equals the run without a base", async () => {
     const core = { ...(await import("@pharn-guard/core")), check: (await import("./text-coverage.js")).check };
     const applyPolicy: Uniting = core.applyPolicy;
-    const policy: ResolvedPolicy = { source: "file", version: null, path: "policy/org.json", document: DOCUMENT };
+    const policy: ResolvedPolicy = { source: "file", path: "policy/org.json", document: DOCUMENT };
     const base: PolicyFileBase = { kind: "document", document: structuredClone(DOCUMENT) };
     const raw: RawInputs = { coverageFile: "coverage/lcov.info", testIntegrity: "warn" };
     const resolved = core.resolveInputs({}, raw, TEXT);
     expect(resolved.ok).toBe(true);
     // Narrows the type only: the expect above has already failed the test when resolveInputs did not succeed.
     if (!resolved.ok) throw new Error("resolveInputs failed");
-    const layers: PolicyLayers = { config: {}, raw, resolved: resolved.inputs };
+    const layers: PolicyLayers = { resolved: resolved.inputs };
 
     const runCheck = (
       application: PolicyApplication,

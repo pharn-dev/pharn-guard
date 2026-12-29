@@ -98,7 +98,7 @@ async function actionRun(repo: Repo): Promise<{ report: Report; failed: string[]
   const { run } = await import("../src/run.js");
   const { createNodeIo } = await import("../src/node-io.js");
   const h = harness({
-    inputs: { "test-integrity": "block", policy: "never", upload: "never", comment: "false" },
+    inputs: { "test-integrity": "block", policy: "never", comment: "false" },
     context: {
       ...PR_CONTEXT,
       payload: {

@@ -89,7 +89,6 @@ async function actionRun(repo: Repo, exclude?: string): Promise<Report> {
     "test-integrity": "block",
     comment: "false",
     policy: "never",
-    upload: "never",
     ...(exclude === undefined ? {} : { exclude }),
   };
   const written = new Map<string, string>();

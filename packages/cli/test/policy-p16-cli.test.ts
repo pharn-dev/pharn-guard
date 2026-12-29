@@ -110,7 +110,7 @@ describe("cli: P16", { timeout: 60_000 }, () => {
     expect(broken.code).toBe(EXIT_FAIL);
     const reference = await cli(contract("reference.json"));
     expect(reference.p16).toEqual([
-      ["block", "agent PR has no usable task contract: the file names only a task id, and the CLI asks nobody"],
+      ["block", "agent PR has no usable task contract: the file names only a task id, not the whole contract"],
     ]);
     expect(reference.code).toBe(EXIT_FAIL);
   });

@@ -12,7 +12,6 @@ import { withoutFix } from "./without-fix.js";
 // this file loads.
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
-const FETCHED_AT = "2026-10-26T12:00:00.000Z";
 const META: ReportMeta = {
   event: "pull_request",
   repository: "pharn-dev/pharn-guard",
@@ -54,9 +53,8 @@ async function run(policy: ResolvedPolicy, agentPrFacts: AgentPrFacts): Promise<
 const p11 = (report: Report) => withoutFix((report.policy?.violations ?? []).filter((v) => v.id === "P11"));
 const withCode = (report: Report, code: string) => withoutFix(report.messages.filter((m) => m.code === code));
 const app = (document: PolicyDocument): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: FETCHED_AT,
+  source: "file",
+  path: "policy/org.json",
   document,
 });
 
@@ -81,7 +79,6 @@ describe("the AGENT_PR_DETECTION_INCOMPLETE message", { timeout: 60_000 }, () =>
     const file = await run(
       {
         source: "file",
-        version: null,
         path: ".pharn/policy.json",
         document: { ...protecting, agents: { ...protecting.agents, protected_paths_mode: "warn" } },
       },

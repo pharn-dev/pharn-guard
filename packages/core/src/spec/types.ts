@@ -48,17 +48,11 @@ export type TaskContractProblem =
     }
   | { reason: "invalid"; at: string };
 
-/** A document that passed the rules: a whole contract, or only the id of a task on pharn.dev. */
+/** A document that passed the rules: a whole contract, or only the id of a task, which is no contract. */
 export type TaskContractDocument = { form: "whole"; contract: TaskContract } | { form: "reference"; taskId: string };
 
 export type ParsedTaskContract =
   { ok: true; document: TaskContractDocument } | { ok: false; problem: TaskContractProblem };
-
-/**
- * What pharn.dev said about the task id: `found` (its contract is used), `unknown` (it has none for this repository),
- * `not-asked` (the job may not call it) or `no-answer` (nothing usable came back).
- */
-export type TaskContractAppAnswer = "found" | "unknown" | "not-asked" | "no-answer";
 
 /**
  * What became of the reviewer's approval of the description's contract (`decideContractApproval`). `stands`: a reviewer
@@ -76,16 +70,11 @@ export type TaskContractInput = TaskContractSource & {
   approval?: ContractApproval;
 };
 
+/** `app` is the report's `spec.app`: releases up to 0.19.0 asked a hosted app about the id, and now nobody is asked. */
 type TaskContractSource =
-  | { source: "app"; contract: TaskContract; app: "found" }
-  | { source: "description"; contract: TaskContract; app: Exclude<TaskContractAppAnswer, "found"> }
+  | { source: "description"; contract: TaskContract; app: "not-asked" }
   | { source: "file"; contract: TaskContract }
   | { source: "none"; reason: "no-pull-request" | "no-block" | "description-unreadable" }
   | { source: "none"; reason: "unusable"; from: "description" | "file"; problem: TaskContractProblem }
-  | {
-      source: "none";
-      reason: "reference-only";
-      taskId: string;
-      /** Absent for the CLI's file: the CLI asks nobody. */
-      app?: Exclude<TaskContractAppAnswer, "found">;
-    };
+  /** `app` is absent for the CLI's file. */
+  | { source: "none"; reason: "reference-only"; taskId: string; app?: "not-asked" };

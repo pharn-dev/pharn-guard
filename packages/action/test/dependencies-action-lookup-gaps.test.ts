@@ -65,7 +65,7 @@ async function actionRun(
       sha: repo.head,
       payload: { pull_request: { number: 7, base: { sha: repo.base }, head: { sha: repo.head } } },
     } as never,
-    inputs: { policy: "never", upload: "never", comment: "false", dependencies: "lookup", ...inputs },
+    inputs: { policy: "never", comment: "false", dependencies: "lookup", ...inputs },
   });
   const calls: string[] = [];
   const reads: string[] = [];

@@ -51,7 +51,7 @@ async function run(document: PolicyDocument, files: Record<string, string>, edit
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", "policy/org.json", "src/a.ts", ...Object.keys(files)],
-    policy: { source: "file", version: null, path: "policy/org.json", document },
+    policy: { source: "file", path: "policy/org.json", document },
     policySettingsSources: { files: Object.entries(files).map(([path, text]) => ({ path, text })), dropped: [] },
   });
   expectValidReport(report);

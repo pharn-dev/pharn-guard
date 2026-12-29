@@ -44,7 +44,7 @@ async function runPr(pullRequest: Record<string, unknown>, commits: ApiCommit[],
     ...(policy === undefined
       ? {}
       : {
-          inputs: { policy: "file:policy.json", upload: "never" },
+          inputs: { policy: "file:policy.json" },
           files: { [`${WORKSPACE}/policy.json`]: policy },
           lsFiles: [...fixture("golden/files.txt").trim().split("\n"), "policy.json"],
         }),

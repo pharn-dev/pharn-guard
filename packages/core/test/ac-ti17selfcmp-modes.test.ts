@@ -40,10 +40,9 @@ const DIFF = [
 ].join("\n");
 
 // The signal id is built at run time, so `signals` is keyed by string; the cast says it is a policy document.
-const APP_POLICY: ResolvedPolicy = {
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-12-01T12:00:00.000Z",
+const POLICY: ResolvedPolicy = {
+  source: "file",
+  path: "policy/org.json",
   document: { version: 1, test_integrity: { signals: { [ID]: "block" } } } as PolicyDocument,
 };
 
@@ -63,8 +62,8 @@ async function runMode(mode: "block" | "warn" | "off"): Promise<Report> {
   return report;
 }
 
-/** check() on the change in mode block, with the app policy applied through resolveInputs() and applyPolicy(). */
-async function runWithAppPolicy(): Promise<Report> {
+/** check() on the change in mode block, with the policy applied through resolveInputs() and applyPolicy(). */
+async function runWithPolicy(): Promise<Report> {
   const { resolveInputs } = await import("../src/inputs.js");
   const { applyPolicy } = await import("../src/policy/apply.js");
   const { check } = await import("./text-coverage.js");
@@ -72,8 +71,8 @@ async function runWithAppPolicy(): Promise<Report> {
   const resolved = resolveInputs({}, raw, TEXT);
   expect(resolved.ok).toBe(true);
   const application = applyPolicy(
-    { config: {}, raw, resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
-    APP_POLICY,
+    { resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
+    POLICY,
   );
   const report = check({
     version: "0.1.0",
@@ -85,7 +84,7 @@ async function runWithAppPolicy(): Promise<Report> {
     ...(application.inputs.testIntegrityMode === undefined
       ? {}
       : { testIntegrityMode: application.inputs.testIntegrityMode }),
-    policy: APP_POLICY,
+    policy: POLICY,
     policyIgnored: application.ignored,
     signalOverrides: application.signalOverrides,
   });
@@ -97,8 +96,8 @@ const severities = (report: Report) =>
   report.testIntegrity.signals.filter((s) => String(s.id) === ID).map((s) => s.severity);
 const levels = (report: Report) => report.messages.filter((m) => String(m.code) === CODE).map((m) => m.level);
 
-describe("TI17 self-comparison in the test-integrity modes and under an app policy", () => {
-  it("AC-8: in mode block the self-comparison gives a TI17 block signal, an error message and the verdict fail, in mode warn a TI17 warn signal and the verdict warn; in mode off no TI17 signal, no message and the verdict pass; an app policy TI17 block gives severity block, message level error and the verdict fail", async () => {
+describe("TI17 self-comparison in the test-integrity modes and under a policy file", () => {
+  it("AC-8: in mode block the self-comparison gives a TI17 block signal, an error message and the verdict fail, in mode warn a TI17 warn signal and the verdict warn; in mode off no TI17 signal, no message and the verdict pass; a policy file TI17 block gives severity block, message level error and the verdict fail", async () => {
     const off = await runMode("off");
     expect(severities(off), "off: no TI17 signal").toEqual([]);
     expect(levels(off), "off: no TEST_INTEGRITY_TI17 message").toEqual([]);
@@ -114,9 +113,9 @@ describe("TI17 self-comparison in the test-integrity modes and under an app poli
       expect(report.verdict, `${mode}: verdict`).toBe(verdict);
     }
 
-    const raised = await runWithAppPolicy();
-    expect(severities(raised), "app block: severity").toEqual(["block"]);
-    expect(levels(raised), "app block: message level").toEqual(["error"]);
-    expect(raised.verdict, "app block: verdict").toBe("fail");
+    const raised = await runWithPolicy();
+    expect(severities(raised), "file block: severity").toEqual(["block"]);
+    expect(levels(raised), "file block: message level").toEqual(["error"]);
+    expect(raised.verdict, "file block: verdict").toBe("fail");
   });
 });

@@ -11,7 +11,6 @@ export {
 export { type AgentPrFacts, detectAgentPr, LOGIN_PATTERN } from "./agents.js";
 export { type CheckInput, type CoverageFileInput, check } from "./check.js";
 export { readBinaryTextChunks, readCoverageChunks, readDiffChunks, readWholeTextChunks } from "./chunkInputs.js";
-export { CODEOWNERS_PATHS } from "./codeowners.js";
 export { ConfigError, type PharnConfig, parseConfig, parseExcludePattern } from "./config.js";
 export { coverageChoiceLine } from "./coverage/detect.js";
 export { COVERAGE_FORMAT_SELECTIONS, type CoverageFormatSelection } from "./coverage/types.js";
@@ -46,14 +45,13 @@ export {
 export { type RequirementGraphMemo, requirementGraph } from "./dependencies/requirementIncludes.js";
 export { type DependencySettingsLayers, resolveDependencySettings } from "./dependencies/settings.js";
 export { type DiffFile, type DiffLinkMode, parseUnifiedDiff } from "./diff/unified.js";
-export { incidentIdsOf, namedFixTask, withFixesMeta } from "./fixes.js";
+export { incidentIdsOf, withFixesMeta } from "./fixes.js";
 export { type ConfigSource, configDiffState, configRepoPath, trackedFileTest } from "./gateInputs.js";
 export { type DirEntry, type WalkBudget, WalkLimitError, walkGlob } from "./globWalk.js";
 export { selectBinaryInjectionPaths, selectNonTextBinaryPaths, selectRenamedTextPaths } from "./injection/scan.js";
 export { gitDiffArgs, type InputErrorText, type RawInputs, resolveInputs } from "./inputs.js";
-export { failuresAllQuarantined, junitReport, tallyJunit } from "./junit/flaky.js";
+export { junitReport, tallyJunit } from "./junit/flaky.js";
 export type { JunitCase } from "./junit/parse.js";
-export { parseQuarantineList, QUARANTINE_FILE_MAX_BYTES } from "./junit/quarantine.js";
 export {
   JUNIT_MAX_FILES,
   JUNIT_MAX_TOTAL_BYTES,
@@ -64,14 +62,12 @@ export {
 export type { PolicyFileBase } from "./policy/agents.js";
 export { applyPolicy } from "./policy/apply.js";
 export { parsePolicyJson } from "./policy/parse.js";
-export type { PolicyUnavailableReason, ResolvedPolicy } from "./policy/resolved.js";
-export { validatePolicyResponse } from "./policy/response.js";
+export type { ResolvedPolicy } from "./policy/resolved.js";
 export { consistencySeverity } from "./policy/rules/p07.js";
 export { selectSelfModificationPaths } from "./policy/selfmod/paths.js";
 export { policySettingsPaths } from "./policy/settings/paths.js";
 export type { PolicySettingsDrop, PolicySettingsSources } from "./policy/settings/types.js";
-export { asksForFixTask } from "./policy/unattended.js";
-export { type RenderMarkdownOptions, renderMarkdown } from "./render/markdown.js";
+export { renderMarkdown } from "./render/markdown.js";
 export type { Report, ReportMeta, ReportMetaEvent } from "./report.js";
 export { type AgentConfigSources, agentConfigSecretPaths } from "./secrets/scan.js";
 export { agentInstructionPaths } from "./setup/instructions.js";
@@ -84,15 +80,12 @@ export { diffHasJsTsTestFile } from "./signals/tsPathAliases.js";
 export { SOURCE_COPY_LIMITS, selectSourceCopyPaths } from "./sourceCopies.js";
 export { decideContractApproval, needsDescriptionHistory } from "./spec/approval.js";
 export { type DescriptionContract, readDescriptionContract } from "./spec/block.js";
-export { type FixTask, type FixTaskInput, type FixTaskReason, fixTaskMismatch, parseFixTask } from "./spec/fixTask.js";
 export { parseTaskContract } from "./spec/parse.js";
 export { policyReadsContract } from "./spec/policy.js";
 export { selectTodoSourcePaths } from "./spec/todo.js";
 export {
   type ContractApproval,
   TASK_CONTRACT_MAX_BYTES,
-  type TaskContract,
-  type TaskContractAppAnswer,
   type TaskContractInput,
   type TaskContractProblem,
 } from "./spec/types.js";
@@ -139,18 +132,5 @@ export {
 } from "./testSources.js";
 export { decodeRequirementsText, decodeTestSourceText } from "./testSourceText.js";
 export { byCodeUnit, escapeLogLine, escapeLogText, utf8ByteLength } from "./text.js";
-export { buildUploadBundle } from "./upload/bundle.js";
-export { buildUploadCodeowners, type UploadCodeowners } from "./upload/codeowners.js";
-export { buildJunitResultsXml, UPLOAD_JUNIT_MAX_BYTES, UPLOAD_JUNIT_NAME } from "./upload/junit.js";
-export { buildUploadMeta } from "./upload/meta.js";
-export {
-  UPLOAD_REFUSAL_CODES,
-  UPLOAD_REPORT_MAX_BYTES,
-  type UploadOutcome,
-  type UploadRefusal,
-  type UploadRefusalCode,
-  withUploadOutcome,
-} from "./upload/outcome.js";
-export { buildUploadTar } from "./upload/tar.js";
 export { VERSION } from "./version.js";
 export { mergeWorkflowSources, selectWorkflowReadPaths } from "./workflowSources.js";

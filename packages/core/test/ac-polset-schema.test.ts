@@ -47,7 +47,7 @@ describe("report v2 with the P02–P06 violations and the six codes", { timeout:
         repoRoot: "/home/runner/work/demo/demo",
         threshold: 80,
         repoFiles: [...fixture("golden/files.txt").trim().split("\n"), ".claude/settings.json", ".mcp.json"],
-        policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: DOCUMENT },
+        policy: { source: "file", path: "policy/org.json", document: DOCUMENT },
         policySettingsSources: sources,
       });
       expectValidReport(report);

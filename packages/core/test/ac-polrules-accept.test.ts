@@ -40,9 +40,8 @@ describe("the accept label and policy violations", { timeout: 60_000 }, () => {
     expect(acceptedControl.verdict).not.toBe("fail");
 
     const report = run({
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: JSON.parse(fixture("policy-rules/p08-violates/policy.json")),
     });
     expect(report.testIntegrity.signals.some((s) => s.severity === "block")).toBe(true);

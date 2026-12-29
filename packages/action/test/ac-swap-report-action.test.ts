@@ -12,7 +12,7 @@ const PROOF = fixture("swap/reports/proof.json");
 
 async function actionRun(inputs: Record<string, string>, files: Record<string, string>, links: string[] = []) {
   const { run } = await import("../src/run.js");
-  const h = harness({ inputs: { policy: "never", upload: "never", ...inputs }, files });
+  const h = harness({ inputs: { policy: "never", ...inputs }, files });
   const all: Record<string, string> = {
     [`${WORKSPACE}/coverage/lcov.info`]: fixture("golden/coverage.info"),
     ...files,
@@ -52,7 +52,7 @@ describe("action: the swap-report input", { timeout: 120_000 }, () => {
   it("has no .pharn/ci.yml key: a pull request cannot name a swap report there", async () => {
     const { run } = await import("../src/run.js");
     const h = harness({
-      inputs: { policy: "never", upload: "never" },
+      inputs: { policy: "never" },
       files: { [`${WORKSPACE}/out/swap.json`]: PROOF, [`${WORKSPACE}/.pharn/ci.yml`]: "swap_report: out/swap.json\n" },
     });
     await run(h.deps);

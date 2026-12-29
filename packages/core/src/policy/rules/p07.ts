@@ -30,7 +30,7 @@ export function p07MissingDetail(n: number): string {
 }
 
 /**
- * The severity of P07 under a policy: `null` when there is no app or file policy document, or the app switched it off;
+ * The severity of P07 under a policy: `null` when there is no policy document;
  * otherwise `setup.consistency` and `policy.rules.P07` resolved like the other keyed rules, with `warn` as the default.
  * A policy file never gets below `warn`; what it asked for below that is returned in `ignored` and `lowered`.
  */
@@ -39,11 +39,7 @@ export function consistencySeverity(policy: ResolvedPolicy): {
   ignored: IgnoredSetting[];
   lowered: boolean;
 } {
-  if (
-    (policy.source !== "app" && policy.source !== "file") ||
-    policy.document === null ||
-    policy.document === undefined
-  ) {
+  if (policy.source !== "file" || policy.document === null) {
     return { severity: null, ignored: [], lowered: false };
   }
   return resolveKeyedSeverity(policy, "P07", {

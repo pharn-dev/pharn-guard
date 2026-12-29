@@ -30,7 +30,6 @@ const POLICY_PATH = ".pharn/policy.json";
 const doc = (path: string): PolicyDocument => JSON.parse(fixture(path));
 const file = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: POLICY_PATH,
   document,
 });
@@ -39,7 +38,7 @@ const baseOf = (path: string): PolicyFileBase => ({ kind: "document", document: 
 function layers(raw: RawInputs) {
   const resolved = resolveInputs({}, raw, TEXT);
   if (!resolved.ok) throw new Error("resolveInputs failed");
-  return { config: {}, raw, resolved: resolved.inputs };
+  return { resolved: resolved.inputs };
 }
 
 describe("coverage.threshold: the record carries both numbers when the base's value replaces a lower head value", () => {
@@ -95,7 +94,7 @@ describe("test_integrity.mode: a head mode below the base's mode is named agains
 
   it("input off, base warn, head off: the base's warn applies and test_integrity.mode is recorded looser", () => {
     const application = applyPolicy(layers({ coverageFile: "coverage/lcov.info", testIntegrity: "off" }), head, base);
-    expect(application.inputs.testIntegrityMode?.policy?.mode).toBe("warn");
+    expect(application.inputs.testIntegrityMode?.policy).toBe("warn");
     expect(application.ignored).toContainEqual({ setting: "test_integrity.mode", reason: "looser" });
   });
 

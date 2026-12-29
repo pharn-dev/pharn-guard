@@ -23,7 +23,6 @@ const TEXT: InputErrorText = {
 };
 const POLICY: ResolvedPolicy = {
   source: "file",
-  version: null,
   path: "policy/org.json",
   document: {
     version: 1,
@@ -50,7 +49,7 @@ describe("a file: policy with no readable merge-base copy is applied as today", 
     expect(resolved.ok).toBe(true);
     // Narrows the type only: the expect above has already failed the test when resolveInputs did not succeed.
     if (!resolved.ok) throw new Error("resolveInputs failed");
-    const layers: PolicyLayers = { config: {}, raw, resolved: resolved.inputs };
+    const layers: PolicyLayers = { resolved: resolved.inputs };
 
     const runCheck = (
       application: PolicyApplication,

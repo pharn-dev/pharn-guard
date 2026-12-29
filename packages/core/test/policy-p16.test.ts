@@ -4,7 +4,6 @@ import type { PolicyDocument } from "../src/policy/types.js";
 import { policyReadsContract } from "../src/spec/policy.js";
 import type { TaskContractInput } from "../src/spec/types.js";
 import {
-  appPolicy,
   contractFrom,
   DECLARED,
   filePolicy,
@@ -36,20 +35,15 @@ describe("P16: what violates it", () => {
       none({ reason: "unusable", from: "file", problem: { reason: "not-found" } }),
       "the file the caller named cannot be used",
     ],
-    ...(["unknown", "no-answer"] as const).map((app): [string, TaskContractInput, string] => [
-      `only an id, pharn.dev: ${app}`,
-      none({ reason: "reference-only", taskId: TASK, app }),
-      "its description names only a task id, and pharn.dev gave no contract for it",
-    ]),
     [
-      "only an id, pharn.dev: not-asked",
+      "a block with only an id",
       none({ reason: "reference-only", taskId: TASK, app: "not-asked" }),
-      "its description names only a task id, and this run could not ask pharn.dev for its contract",
+      "its description names only a task id, not the whole contract",
     ],
     [
       "a file with only an id",
       none({ reason: "reference-only", taskId: TASK }),
-      "the file names only a task id, and the CLI asks nobody",
+      "the file names only a task id, not the whole contract",
     ],
     ["an unreadable description", none({ reason: "description-unreadable" }), "its description could not be read"],
     [
@@ -61,7 +55,7 @@ describe("P16: what violates it", () => {
   ];
 
   it.each(CASES)("%s", (_name, contract, words) => {
-    const report = runP16({ policy: appPolicy(BLOCK), contract });
+    const report = runP16({ policy: filePolicy(BLOCK), contract });
     expect(p16(report)).toEqual([
       {
         id: "P16",
@@ -86,13 +80,13 @@ describe("P16: what violates it", () => {
 });
 
 describe("P16: what meets it", () => {
-  it.each(["app", "description", "file"] as const)("a contract in use from the %s", (source) => {
-    const report = runP16({ policy: appPolicy(BLOCK), contract: contractFrom(source) });
+  it.each(["description", "file"] as const)("a contract in use from the %s", (source) => {
+    const report = runP16({ policy: filePolicy(BLOCK), contract: contractFrom(source) });
     expect(p16(report)).toEqual([]);
     expect(messagesOf(report, "POLICY_P16")).toEqual([]);
   });
 
-  it("the description's contract, whatever pharn.dev said and whoever approved it", () => {
+  it("the description's contract, whoever approved it", () => {
     const own = contractFrom("description");
     const approvals = [
       undefined,
@@ -100,11 +94,9 @@ describe("P16: what meets it", () => {
       { state: "not-counted" },
       { state: "unusable", reason: "changed" },
     ] as const;
-    for (const app of ["unknown", "not-asked", "no-answer"] as const) {
-      for (const approval of approvals) {
-        const contract = { ...own, app, ...(approval === undefined ? {} : { approval }) } as TaskContractInput;
-        expect(p16Finding(runP16({ policy: appPolicy(BLOCK), contract }))).toBeUndefined();
-      }
+    for (const approval of approvals) {
+      const contract = { ...own, ...(approval === undefined ? {} : { approval }) } as TaskContractInput;
+      expect(p16Finding(runP16({ policy: filePolicy(BLOCK), contract }))).toBeUndefined();
     }
   });
 });
@@ -112,7 +104,7 @@ describe("P16: what meets it", () => {
 describe("P16: whom it judges, and at which level", () => {
   it("not a person's pull request, and no pull request at all", () => {
     for (const facts of [PERSON, { pr: null }]) {
-      const report = runP16({ policy: appPolicy(BLOCK), facts, contract: UNUSABLE });
+      const report = runP16({ policy: filePolicy(BLOCK), facts, contract: UNUSABLE });
       expect(p16(report)).toEqual([]);
       expect(messagesOf(report, "TASK_CONTRACT_UNUSABLE")).toMatchObject([{ level: "warn" }]);
     }
@@ -120,19 +112,18 @@ describe("P16: whom it judges, and at which level", () => {
 
   it("a pull request whose evidence could not be read counts as an agent's", () => {
     const facts = { pr: { author: { login: "octocat", type: "User" as const }, labels: [], commits: null } };
-    expect(p16Finding(runP16({ policy: appPolicy(BLOCK), facts }))?.[0]).toBe("block");
+    expect(p16Finding(runP16({ policy: filePolicy(BLOCK), facts }))?.[0]).toBe("block");
   });
 
   it("nothing without a key: the report is the one it was, and nobody reads a contract", () => {
-    for (const policy of [appPolicy(p16Policy("no-key")), filePolicy(p16Policy("no-key"))]) {
-      expect(policyReadsContract(policy)).toBe(false);
-      const report = runP16({ policy, contract: null });
-      expect(JSON.stringify(report)).not.toMatch(/P16|TASK_CONTRACT|"spec"/);
-    }
+    const policy = filePolicy(p16Policy("no-key"));
+    expect(policyReadsContract(policy)).toBe(false);
+    const report = runP16({ policy, contract: null });
+    expect(JSON.stringify(report)).not.toMatch(/P16|TASK_CONTRACT|"spec"/);
   });
 
   it("the accept label does not lift it, nor the error about an unusable block", () => {
-    const report = runP16({ policy: appPolicy(BLOCK), contract: UNUSABLE });
+    const report = runP16({ policy: filePolicy(BLOCK), contract: UNUSABLE });
     const accepted = acceptTestIntegrity(report, { label: "pharn/accepted", by: "Reviewer-1" });
     expectValidReport(accepted);
     expect(p16Finding(accepted)?.[0]).toBe("block");
@@ -162,19 +153,18 @@ describe("P16: whom it judges, and at which level", () => {
       ...(feature === undefined ? {} : { agents: { task_contract: feature } }),
       ...(rule === undefined ? {} : { policy: { rules: { P16: rule } } }),
     };
-    for (const policy of [appPolicy(document), filePolicy(document)]) {
-      expect(policyReadsContract(policy)).toBe(applied !== null);
-      const report = runP16({ policy, contract: UNUSABLE });
-      expect(p16Finding(report)?.[0] ?? null).toBe(applied);
-      const level = applied === null ? [] : [{ block: "error", warn: "warn", info: "info" }[applied]];
-      expect(messagesOf(report, "POLICY_P16").map((m) => m.level)).toEqual(level);
-      // An unusable contract is an error only where P16 blocks the pull request for it.
-      const [unusable] = messagesOf(report, "TASK_CONTRACT_UNUSABLE");
-      const words = " The org policy requires a task contract (P16), so this fails the check.";
-      expect(unusable?.level).toBe(applied === "block" ? "error" : "warn");
-      expect(unusable?.text.endsWith(words)).toBe(applied === "block");
-      expect(report.verdict === "fail").toBe(applied === "block");
-    }
+    const policy = filePolicy(document);
+    expect(policyReadsContract(policy)).toBe(applied !== null);
+    const report = runP16({ policy, contract: UNUSABLE });
+    expect(p16Finding(report)?.[0] ?? null).toBe(applied);
+    const level = applied === null ? [] : [{ block: "error", warn: "warn", info: "info" }[applied]];
+    expect(messagesOf(report, "POLICY_P16").map((m) => m.level)).toEqual(level);
+    // An unusable contract is an error only where P16 blocks the pull request for it.
+    const [unusable] = messagesOf(report, "TASK_CONTRACT_UNUSABLE");
+    const words = " The org policy requires a task contract (P16), so this fails the check.";
+    expect(unusable?.level).toBe(applied === "block" ? "error" : "warn");
+    expect(unusable?.text.endsWith(words)).toBe(applied === "block");
+    expect(report.verdict === "fail").toBe(applied === "block");
   });
 });
 

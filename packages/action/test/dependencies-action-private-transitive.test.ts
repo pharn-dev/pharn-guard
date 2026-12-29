@@ -66,7 +66,7 @@ async function actionRun(inputs: Record<string, string>, head = headSha) {
       sha: head,
       payload: { pull_request: { number: 7, base: { sha: baseSha }, head: { sha: head } } },
     } as never,
-    inputs: { policy: "never", upload: "never", comment: "false", dependencies: "lookup", ...inputs },
+    inputs: { policy: "never", comment: "false", dependencies: "lookup", ...inputs },
   });
   const calls: string[] = [];
   Object.assign(h.deps, {

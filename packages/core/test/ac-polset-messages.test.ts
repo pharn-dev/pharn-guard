@@ -14,7 +14,6 @@ import { withoutFix } from "./without-fix.js";
 const REPO_ROOT = "/home/runner/work/demo/demo";
 const FILE = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document,
 });
@@ -188,7 +187,6 @@ describe("the P02–P06 and POLICY_SETTINGS_INVALID messages", { timeout: 60_000
       repoFiles: ["AGENTS.md", ".claude/settings.json"],
       diff: [],
       configPath: null,
-      ignored: [],
       settingsSources: sourcesOf(files),
     });
     expect(evaluation.violations.filter((v) => v.id === "P02")).toHaveLength(50);

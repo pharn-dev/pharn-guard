@@ -63,6 +63,7 @@ async function compared(diff: string, tree?: Awaited<ReturnType<ActionDeps["api"
     resolvePath: (...segments) => resolve(...segments),
     info: () => {},
     warning: () => {},
+    notice: () => {},
     setOutput: () => {},
     setFailed: () => {},
     writeSummary: async () => {},

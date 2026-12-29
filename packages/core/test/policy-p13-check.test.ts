@@ -50,9 +50,8 @@ function run(over: Partial<TextCheckInput>): Report {
     threshold: null,
     repoFiles: ["AGENTS.md", ...PATHS, "src/a.ts"],
     policy: {
-      source: "app",
-      version: 4,
-      fetchedAt: "2026-11-08T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: JSON.parse(p13("check/policy.json")),
     },
     agentPrFacts: AGENT_FACTS,

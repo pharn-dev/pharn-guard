@@ -1,4 +1,3 @@
-import type { PolicyRegistry } from "../policy/types.js";
 import type { TestSourceSide } from "../testSources.js";
 import { byCodeUnit } from "../text.js";
 import { isReportableNpmName, isReportablePypiName, isScopedNpmName, normalizePypiName } from "./names.js";
@@ -222,21 +221,17 @@ function specNames(
  * workspace package of the repository; `offRegistry` names (`ecosystem:name`) a lockfile read at HEAD resolves outside
  * the public registries and not also, by an explicit URL, on one, are left out (a private package name must not reach a
  * public registry; D05 judges the new and moved entries), except the package a declared URL names on the public
- * registry, which the install asks for by that URL; so are ecosystems the org policy's `dependencies.registries` leaves
- * out.
+ * registry, which the install asks for by that URL.
  */
 export function planLookups(
   added: readonly AddedDependency[],
   offRegistry: ReadonlySet<string>,
-  registries: readonly PolicyRegistry[],
 ): { planned: PlannedLookup[]; overCap: number } {
-  const all = [...dependenciesByLookup(added, offRegistry).values()]
-    .map((found) => {
-      const { added, name } = found[0] as (typeof found)[number];
-      const isDeclared = found.some((each) => each.added.shown !== true);
-      return { planned: { ecosystem: added.ecosystem, name: name.name }, isDeclared };
-    })
-    .filter(({ planned }) => registries.includes(planned.ecosystem));
+  const all = [...dependenciesByLookup(added, offRegistry).values()].map((found) => {
+    const { added, name } = found[0] as (typeof found)[number];
+    const isDeclared = found.some((each) => each.added.shown !== true);
+    return { planned: { ecosystem: added.ecosystem, name: name.name }, isDeclared };
+  });
   const inOrder = (a: PlannedLookup, b: PlannedLookup) =>
     byCodeUnit(a.ecosystem, b.ecosystem) || byCodeUnit(a.name, b.name);
   all.sort((a, b) => Number(b.isDeclared) - Number(a.isDeclared) || inOrder(a.planned, b.planned));

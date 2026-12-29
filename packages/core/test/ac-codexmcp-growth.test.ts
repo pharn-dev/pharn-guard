@@ -60,7 +60,7 @@ describe("reading .codex/config.toml grows close to linearly", { timeout: 300_00
         repoRoot: REPO_ROOT,
         threshold: null,
         repoFiles: ["AGENTS.md", "policy/org.json", "src/a.ts", CODEX],
-        policy: { source: "file", version: null, path: "policy/org.json", document },
+        policy: { source: "file", path: "policy/org.json", document },
         policySettingsSources: { files: [{ path: CODEX, text }], dropped: [] },
       });
     const p04 = (report: Report) =>

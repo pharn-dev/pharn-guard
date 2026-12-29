@@ -28,15 +28,8 @@ type Rule = keyof typeof LISTS;
 type Severity = "block" | "warn" | "off";
 
 // The documents are built by hand below, from readonly lists and computed rule keys; they are read as policy documents.
-const app = (document: unknown): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
-  document: document as PolicyDocument,
-});
 const file = (document: unknown): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document: document as PolicyDocument,
 });
@@ -49,34 +42,25 @@ function settingsMessage(policy: ResolvedPolicy): Message[] {
     repoFiles: [".claude/settings.json"],
     diff: [],
     configPath: null,
-    ignored: [],
     settingsSources: { unavailable: REASON },
   });
   return withoutFix(policyRuleMessages(evaluation).filter((m) => m.code === "POLICY_SETTINGS_INVALID")) as Message[];
 }
 
 describe("POLICY_SETTINGS_INVALID for unread settings: P02 to P06 fail closed at block", () => {
-  // The five lists times severity. An app policy's severity applies as written; a policy file can only raise a rule's
-  // default (block), so its warn and off are not applied (`lowered`) and the rule stays at block.
-  const rows: [rule: Rule, severity: Severity, appLevel: string, fileLevel: string][] = [];
-  for (const rule of Object.keys(LISTS) as Rule[]) {
-    rows.push([rule, "block", "error", "error"], [rule, "warn", "warn", "error"], [rule, "off", "warn", "error"]);
-  }
-  it.each(rows)("%s at %s with its list: app policy %s, policy file %s", (rule, severity, appLevel, fileLevel) => {
+  // The five lists times severity. A policy file can only raise a rule's default (block), so its warn and off are not
+  // applied (`lowered`) and the rule stays at block.
+  const rows = (Object.keys(LISTS) as Rule[]).flatMap((rule) =>
+    (["block", "warn", "off"] as const).map((severity): [Rule, Severity] => [rule, severity]),
+  );
+  it.each(rows)("%s at %s with its list is an error", (rule, severity) => {
     const document = { version: 1, setup: LISTS[rule], policy: { rules: { [rule]: severity } } };
-    expect(settingsMessage(app(document))).toEqual([{ level: appLevel, code: "POLICY_SETTINGS_INVALID", text: TEXT }]);
-    expect(settingsMessage(file(document))).toEqual([
-      { level: fileLevel, code: "POLICY_SETTINGS_INVALID", text: TEXT },
-    ]);
+    expect(settingsMessage(file(document))).toEqual([{ level: "error", code: "POLICY_SETTINGS_INVALID", text: TEXT }]);
   });
 
   it("each list at its default severity (block) gives an error, with no rules set", () => {
     for (const rule of Object.keys(LISTS) as Rule[]) {
       const document = { version: 1, setup: LISTS[rule] };
-      expect(
-        settingsMessage(app(document)).map((m) => m.level),
-        rule,
-      ).toEqual(["error"]);
       expect(
         settingsMessage(file(document)).map((m) => m.level),
         rule,
@@ -92,18 +76,8 @@ describe("POLICY_SETTINGS_INVALID for unread settings: P02 to P06 fail closed at
       { version: 1, setup: { forbidden_permissions: [], allowed_mcp_servers: [] } },
       { version: 1, policy: { rules } },
     ]) {
-      expect(settingsMessage(app(document))).toEqual([{ level: "warn", code: "POLICY_SETTINGS_INVALID", text: TEXT }]);
       expect(settingsMessage(file(document))).toEqual([{ level: "warn", code: "POLICY_SETTINGS_INVALID", text: TEXT }]);
     }
-  });
-
-  it("an app policy that turns the listed rules down keeps the warning only when every listed rule is below block", () => {
-    const setup = { ...LISTS.P02, ...LISTS.P05 };
-    const level = (rules: Record<string, Severity>) =>
-      settingsMessage(app({ version: 1, setup, policy: { rules } })).map((m) => m.level);
-    expect(level({ P02: "warn", P05: "off" })).toEqual(["warn"]);
-    expect(level({ P02: "warn" })).toEqual(["error"]);
-    expect(level({ P05: "off" })).toEqual(["error"]);
   });
 
   it("check(): a blocking forbidden_permissions list with unavailable settings fails the run and says how to fix it, naming no file content", () => {
@@ -114,7 +88,7 @@ describe("POLICY_SETTINGS_INVALID for unread settings: P02 to P06 fail closed at
       repoRoot: "/home/runner/work/demo/demo",
       threshold: null,
       repoFiles: ["AGENTS.md", "src/a.ts", ".claude/settings.json"],
-      policy: app(JSON.parse(fixture("policy-settings/p02/violates-forbidden-allow/policy.json"))),
+      policy: file(JSON.parse(fixture("policy-settings/p02/violates-forbidden-allow/policy.json"))),
       policySettingsSources: { unavailable: REASON },
     });
     expectValidReport(report);

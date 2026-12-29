@@ -561,10 +561,7 @@ describe("planLookups and the off-registry names", () => {
       { ecosystem: "npm" as const, dep: dep("corp-utils") },
       { ecosystem: "npm" as const, dep: dep("left-pad") },
     ];
-    expect(planLookups(added, new Set(["npm:corp-utils"]), ["npm", "pypi"])).toEqual(LEFT_PAD_ONLY);
-    expect(planLookups(added, new Set(), ["npm", "pypi"]).planned.map((p) => p.name)).toEqual([
-      "corp-utils",
-      "left-pad",
-    ]);
+    expect(planLookups(added, new Set(["npm:corp-utils"]))).toEqual(LEFT_PAD_ONLY);
+    expect(planLookups(added, new Set()).planned.map((p) => p.name)).toEqual(["corp-utils", "left-pad"]);
   });
 });

@@ -33,7 +33,7 @@ export interface JunitCase {
   status: JunitStatus;
   /**
    * For a failure or an error: its `message` attribute, else its text, cut to 8192 UTF-16 code units as it is read. Not
-   * redacted here: the upload redacts it and cuts it to its byte budget, and the report never carries it.
+   * redacted: the swap check reads how it starts, and the report never carries it.
    */
   message?: string;
   /** With `details` only: the `file` attribute as written ("" when absent). The swap check maps a case to its file. */

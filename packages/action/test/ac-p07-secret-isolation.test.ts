@@ -87,7 +87,7 @@ function checkInput(configText: string): TextCheckInput {
     repoRoot: GOLDEN_ROOT,
     threshold: null,
     repoFiles: TRACKED,
-    policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: { version: 1 } },
+    policy: { source: "file", path: "policy/org.json", document: { version: 1 } },
     agentConfigSources: { files: [{ path: ".mcp.json", text: configText }], dropped: [] },
     agentInstructionSources: {
       files: [

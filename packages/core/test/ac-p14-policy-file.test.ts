@@ -43,7 +43,7 @@ describe("org policy rule P14: a policy file the PR edits can lower a cap, never
     expect(detailsOf("edited-file/head-raised.json", { kind: "absent" })).toEqual([]);
   });
 
-  it("agentPolicyOf gives the smaller value of each cap; an app policy's caps apply as given", () => {
+  it("agentPolicyOf gives the smaller value of each cap", () => {
     const diff = parseUnifiedDiff(fixture("policy-rules/p14/edited-file/edit.diff"));
     const raised = agentPolicyOf(filePolicy(policyFixture("edited-file/head-raised.json")) as never, {
       base: base as never,
@@ -55,11 +55,6 @@ describe("org policy rule P14: a policy file the PR edits can lower a cap, never
       diff,
     });
     expect([lowered.maxFiles, lowered.maxChangedLines]).toEqual([2, 10]);
-    const app = agentPolicyOf(
-      { source: "app", version: 3, document: policyFixture("edited-file/head-raised.json") } as never,
-      { base: base as never, diff },
-    );
-    expect([app.maxFiles, app.maxChangedLines]).toEqual([50, 1000]);
     const none = agentPolicyOf(filePolicy({ version: 1 }) as never, { base: undefined, diff });
     expect([none.maxFiles, none.maxChangedLines]).toEqual([null, null]);
   });

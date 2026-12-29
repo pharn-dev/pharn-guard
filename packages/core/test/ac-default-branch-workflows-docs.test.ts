@@ -103,7 +103,7 @@ describe("published workflows: a run on the default branch", () => {
     const section = (end === -1 ? rest : rest.slice(0, end)).join("\n");
     expect(section, "the fail-on-verdict expression").toContain(REPORT_ONLY);
     expect(section, "the group line").toContain(GROUP.replace("group: ", ""));
-    expect(section, "the upload's event").toContain("`meta.event: push`");
-    expect(section, "the upload's pull request number").toContain("`meta.prNumber: null`");
+    expect(section, "the report's event").toContain("`meta.event: push`");
+    expect(section, "the report's pull request number").toContain("`meta.prNumber: null`");
   });
 });

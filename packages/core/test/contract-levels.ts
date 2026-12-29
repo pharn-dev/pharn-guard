@@ -84,7 +84,7 @@ function violations(rules: NonNullable<PolicySettings["rules"]>) {
   const report = run({
     diff: { parsed: paths.map((path) => ({ path, oldPath: path, status: "added", addedLines: [1] })) },
     repoFiles: ["AGENTS.md", "CLAUDE.md", ...paths],
-    policy: { source: "app", version: 1, document: { ...POLICY, policy: { rules } } },
+    policy: { source: "file", path: "policy/org.json", document: { ...POLICY, policy: { rules } } },
     policySettingsSources: added,
     agentInstructionSources: { files: instructions, dropped: [] },
     selfModificationSources: { base: { files: [], dropped: [] }, head: added },
@@ -95,20 +95,13 @@ function violations(rules: NonNullable<PolicySettings["rules"]>) {
   return report.policy?.violations ?? [];
 }
 
-/** P10: a policy that could not be read, in a workflow that does not say `policy: required`. */
-function unread() {
-  const unavailable = { reason: "timeout", required: false } as const;
-  const policy = { source: "none", version: null, document: null, unavailable } as const;
-  return run({ diff: { parsed: [] }, policy }).policy?.violations ?? [];
-}
-
 /** Every id's default level: `off` when it reports only if a policy sets it, `none` when nothing emits it. */
 export function codeLevels(): Record<string, string> {
   const levels: Record<string, string> = {};
   for (const id of [...signalIds(), ...POLICY_RULE_IDS]) levels[id] = "none";
   for (const { id } of violations({ P15: "warn", P16: "warn" })) levels[id] = "off";
   const rank = ["none", "off", "info", "warn", "block"];
-  for (const { id, severity } of [...SIGNAL_CHANGES.flatMap(signals), ...violations({}), ...unread()]) {
+  for (const { id, severity } of [...SIGNAL_CHANGES.flatMap(signals), ...violations({})]) {
     if (rank.indexOf(severity) > rank.indexOf(levels[id] ?? "none")) levels[id] = severity;
   }
   const at = { path: "AGENTS.md", line: 1, kind: "path" } as const;

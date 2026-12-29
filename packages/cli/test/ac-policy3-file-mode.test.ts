@@ -8,18 +8,16 @@ import { harness, PR_CONTEXT } from "../../action/test/harness.js";
 import { expectValidReport } from "../../core/test/schema.js";
 import { requiredDeps, type StreamedFake } from "../../node-io/test/required-deps.js";
 
-// run(), main(), readPolicyFile() and the fixtures under fixtures/policy-api/ and fixtures/policy-precedence/ are
+// run(), main(), readPolicyFile() and the fixtures under fixtures/policy-precedence/ are
 // loaded inside each test body: the AC tests are written before the file: policy mode exists, so nothing the build
 // adds may run while the file loads. Each test builds a real temporary repository (the file: reader lstats every path
 // segment, so symbolic links and directories must be real), and the Action and the CLI read it through real file
-// reads; git and the GitHub API stay fakes that serve fixtures/golden. The Action's policy deps are injected: a fake
-// fetch that records every call and a fake getIDToken that records its audience.
+// reads; git and the GitHub API stay fakes that serve fixtures/golden. The Action gets a fake
+// fetch that records every call.
 
 const ROOT = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
 
-const TOKEN = "tok-SECRET-123"; // gitleaks:allow (a fake OIDC token the test proves is never printed)
-const NOW = new Date("2026-10-26T12:00:00.000Z");
 const GOLDEN_ROOT = "/home/runner/work/demo/demo";
 
 async function realReadFile(path: string): Promise<string | null> {
@@ -45,32 +43,22 @@ function put(dir: string, path: string, text: string) {
   writeFileSync(join(dir, path), text);
 }
 
-async function actionRun(dir: string, policy: string, envelope?: string) {
+async function actionRun(dir: string, policy: string) {
   const { run } = await import("../../action/src/run.js");
   const context = { ...PR_CONTEXT, payload: { ...PR_CONTEXT.payload, repository: { full_name: "acme/widgets" } } };
   const h = harness({ inputs: { policy }, context: context as never });
   const calls: string[] = [];
-  const tokenCalls: unknown[] = [];
   Object.assign(h.deps, {
     workspace: dir,
     readFile: realReadFile,
     fetch: async (input: unknown) => {
       calls.push(String(input instanceof Request ? input.url : input));
-      if (envelope === undefined) throw new Error("no fetch was expected");
-      return new Response(envelope, { status: 200, headers: { "content-type": "application/json" } });
+      throw new Error("no fetch was expected");
     },
-    getIDToken: async (audience?: string) => {
-      tokenCalls.push(audience);
-      return TOKEN;
-    },
-    setSecret: () => {},
-    hasOidcEnv: true,
-    now: () => NOW,
-    sleep: async () => {},
   });
   await run(h.deps);
   const text = h.written[h.outputs["report-path"] ?? ""];
-  return { h, report: text === undefined ? undefined : (JSON.parse(text) as Report), calls, tokenCalls };
+  return { h, report: text === undefined ? undefined : (JSON.parse(text) as Report), calls };
 }
 
 async function cliRun(dir: string, extra: string[]) {
@@ -111,29 +99,15 @@ function reportOf<T extends { report: Report | undefined }>(r: T, label: string)
 const policyMessages = (report: Report) => report.messages.filter((m) => m.code.startsWith("POLICY_"));
 
 describe("the file: policy mode", () => {
-  it("AC-14: one tightening document as file:, as a served envelope and as --policy-file gives the same effective settings; file mode never fetches", async () => {
+  it("AC-14: one tightening document as file: and as --policy-file gives the same effective settings; file mode never fetches", async () => {
     const dir = makeRepo();
     try {
       const document = read("fixtures/policy-precedence/tighten.json");
       put(dir, "policy/org.json", document);
-      const envelope = read("fixtures/policy-api/envelope-tighten.json");
-      expect(JSON.parse(envelope).policy).toEqual(JSON.parse(document));
-
       const file = await actionRun(dir, "file:policy/org.json");
-      const app = await actionRun(dir, "auto", envelope);
       const fileReport = reportOf(file, "file");
-      const appReport = reportOf(app, "app");
-      // E3 item 22 (policy rules): the reports now carry a `policy` object whose source differs ("input" for a file,
-      // "app" for a served policy); the violations and everything else are still equal.
-      const { policy: filePolicy, ...fileRest } = fileReport;
-      const { policy: appPolicy, ...appRest } = appReport;
-      expect(filePolicy?.source).toBe("input");
-      expect(appPolicy?.source).toBe("app");
-      expect(filePolicy?.violations).toEqual(appPolicy?.violations);
-      expect(fileRest).toEqual(appRest);
+      expect(fileReport.policy?.source).toBe("input");
       expect(file.calls).toEqual([]);
-      expect(file.tokenCalls).toEqual([]);
-      expect(app.calls).toHaveLength(1);
 
       const tightened = JSON.parse(document) as {
         coverage?: { threshold?: number };
@@ -158,9 +132,7 @@ describe("the file: policy mode", () => {
         { root: dir, path: "policy/org.json", label: "the policy input" },
       );
       expect(resolved.source).toBe("file");
-      expect(resolved.version).toBeNull();
       expect(resolved.path).toBe("policy/org.json");
-      expect("fetchedAt" in resolved).toBe(false);
       expect(resolved.document).toEqual(JSON.parse(document));
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -211,7 +183,6 @@ describe("the file: policy mode", () => {
         const failure = action.h.failed.join("\n");
         expect(failure, name).toMatch(/policy/);
         expect(action.calls, name).toEqual([]);
-        expect(action.tokenCalls, name).toEqual([]);
 
         const cli = await cliRun(dir, ["--policy-file", path]);
         expect(cli.code, name).toBe(2);

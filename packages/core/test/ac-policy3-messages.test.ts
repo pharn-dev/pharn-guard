@@ -11,7 +11,7 @@ import type { TextCheckInput } from "./text-coverage.js";
 // shuffled order, as 23 distinct settings (two of them given twice).
 //
 // CORE-123 (R5.6): the message names no layer: the same setting given twice (it was named once per layer) is named
-// once. The records here carry no layer, which only P09 reads.
+// once.
 
 type Ignored = { setting: string; reason: "looser" | "not-allowed" };
 
@@ -61,20 +61,19 @@ async function checkWith(extra: Partial<TextCheckInput>) {
   return report;
 }
 
-const APP: ResolvedPolicy = {
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
+const FILE: ResolvedPolicy = {
+  source: "file",
+  path: "policy/org.json",
   document: { version: 1 },
 };
 
-describe("the two policy messages", () => {
-  it("AC-25: one POLICY_OVERRIDE_IGNORED lists the first 20 settings sorted with no duplicate, then the count of the rest; POLICY_UNAVAILABLE comes directly before it, after every other message", async () => {
+describe("the POLICY_OVERRIDE_IGNORED message", () => {
+  it("AC-25: one POLICY_OVERRIDE_IGNORED lists the first 20 settings sorted with no duplicate, then the count of the rest, after every other message", async () => {
     expect(new Set(IGNORED.map((r) => r.setting)).size).toBe(23);
     expect(IGNORED).toHaveLength(25);
     expect(shuffled.map((r) => r.setting)).not.toEqual(sorted.map((r) => r.setting));
 
-    const report = await checkWith({ policy: APP, policyIgnored: shuffled });
+    const report = await checkWith({ policy: FILE, policyIgnored: shuffled });
     const messages = report.messages.filter((m) => m.code === "POLICY_OVERRIDE_IGNORED");
     expect(messages).toHaveLength(1);
     const message = messages[0] as Message;
@@ -99,21 +98,7 @@ describe("the two policy messages", () => {
     expect(message.text.indexOf("and 3 more")).toBeGreaterThan(at);
     expect(message.text).toMatch(/policy['’]s value applies/i);
 
-    // Both messages: POLICY_UNAVAILABLE directly before POLICY_OVERRIDE_IGNORED, both after every other message.
-    const combined = await checkWith({
-      policy: {
-        source: "none",
-        version: null,
-        document: null,
-        unavailable: { reason: "timeout", required: false },
-      },
-      policyIgnored: shuffled.slice(0, 2),
-    });
-    const codes = combined.messages.map((m) => m.code);
-    expect(codes.filter((c) => c === "POLICY_UNAVAILABLE")).toHaveLength(1);
-    expect(codes.filter((c) => c === "POLICY_OVERRIDE_IGNORED")).toHaveLength(1);
-    expect(codes.slice(-2)).toEqual(["POLICY_UNAVAILABLE", "POLICY_OVERRIDE_IGNORED"]);
     const without = await checkWith({});
-    expect(codes.slice(0, -2)).toEqual(without.messages.map((m) => m.code));
+    expect(report.messages.slice(0, -1).map((m) => m.code)).toEqual(without.messages.map((m) => m.code));
   });
 });

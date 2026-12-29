@@ -12,7 +12,6 @@ import { withoutFix } from "./without-fix.js";
 // the fixtures, so nothing the build adds may run while this file loads.
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
-const FETCHED_AT = "2026-10-26T12:00:00.000Z";
 const META: ReportMeta = {
   event: "pull_request",
   repository: "pharn-dev/pharn-guard",
@@ -32,7 +31,7 @@ const order = (a: Violation, b: Violation) =>
   byCodeUnit(a.detail, b.detail);
 
 describe("the report's policy object", { timeout: 60_000 }, () => {
-  it("AC-12: app, file and unavailable policies write source, version, fetchedAt and sorted violations right before meta, and evaluatePolicyRules returns the same violations", async () => {
+  it("AC-12: a policy file writes source, version and sorted violations right before meta, and evaluatePolicyRules returns the same violations", async () => {
     const core = {
       ...(await import("./text-coverage.js")),
       ...(await import("../src/diff/unified.js")),
@@ -61,13 +60,11 @@ describe("the report's policy object", { timeout: 60_000 }, () => {
       return report;
     };
 
-    const APP: ResolvedPolicy = { source: "app", version: 3, fetchedAt: FETCHED_AT, document };
-    const app = run(APP);
-    expect(Object.keys(app.policy ?? {})).toEqual(["source", "version", "fetchedAt", "violations"]);
-    expect(app.policy?.source).toBe("app");
-    expect(app.policy?.version).toBe(3);
-    expect(app.policy?.fetchedAt).toBe(FETCHED_AT);
-    const violations = app.policy?.violations ?? [];
+    const POLICY: ResolvedPolicy = { source: "file", path: "policy/org.json", document };
+    const file = run(POLICY);
+    expect(Object.keys(file.policy ?? {})).toEqual(["source", "version", "violations"]);
+    const violations = file.policy?.violations ?? [];
+    expect(file.policy).toEqual({ source: "input", version: null, violations });
     expect(violations.map((v) => [v.id, v.path])).toEqual([
       ["P08", "CLAUDE.local.md"],
       ["P09", ".claude/settings.json"],
@@ -76,38 +73,20 @@ describe("the report's policy object", { timeout: 60_000 }, () => {
     ]);
     expect([...violations].sort(order)).toEqual(violations);
 
-    const file = run({ source: "file", version: null, path: "policy/org.json", document });
-    expect(Object.keys(file.policy ?? {})).toEqual(["source", "version", "violations"]);
-    expect(file.policy).toEqual({ source: "input", version: null, violations });
-
-    const none = run(JSON.parse(fixture("policy-rules/p10-violates/resolved.json")));
-    expect(Object.keys(none.policy ?? {})).toEqual(["source", "version", "violations"]);
-    // fix-hints (H6): every finding now carries a `fix`; the pinned literal is unchanged, so it is read without it.
-    expect(withoutFix(none.policy)).toEqual({
-      source: "none",
-      version: null,
-      violations: [
-        { id: "P10", severity: "block", path: null, line: null, detail: "org policy could not be read (timeout)" },
-      ],
-    });
-
-    for (const report of [app, file, none]) {
-      const keys = Object.keys(report);
-      expect(keys).toContain("meta");
-      expect(keys.indexOf("policy")).toBe(keys.indexOf("meta") - 1);
-      expect(keys.indexOf("policy")).toBeGreaterThan(keys.indexOf("testIntegrity"));
-    }
+    const keys = Object.keys(file);
+    expect(keys).toContain("meta");
+    expect(keys.indexOf("policy")).toBe(keys.indexOf("meta") - 1);
+    expect(keys.indexOf("policy")).toBeGreaterThan(keys.indexOf("testIntegrity"));
 
     // The exported evaluator gives the report's violations for the same inputs.
     const inventory = core.scanAgentSetup(repoFiles);
     const evaluation = core.evaluatePolicyRules({
-      policy: APP,
+      policy: POLICY,
       agentSetupFileCount: inventory.files.length,
       agentTools: core.summarizeAgentSetup(inventory.files).tools,
       repoFiles,
       diff: core.parseUnifiedDiff(diffText),
       configPath: ".pharn/ci.yml",
-      ignored: [],
     });
     // The evaluator gives violations with no `fix`; the report's carry one (fix-hints, H6), so they are read without it.
     expect(evaluation.violations).toEqual(withoutFix(violations));

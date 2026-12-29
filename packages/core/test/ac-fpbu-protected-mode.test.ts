@@ -86,8 +86,8 @@ describe("a file: policy's head copy cannot lower the protected-paths mode", { t
       ["head deletes the mode", { version: 1, agents: { protected_paths: ["migrations/**"] } }],
     ];
     for (const [name, head] of heads) {
-      const policy: ResolvedPolicy = { source: "file", version: null, path: POLICY_PATH, document: head };
-      const application = applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy, base);
+      const policy: ResolvedPolicy = { source: "file", path: POLICY_PATH, document: head };
+      const application = applyPolicy({ resolved: resolved.inputs }, policy, base);
       expect(application.policy, `${name}: applyPolicy returns the policy the run uses`).toBeDefined();
 
       const report = core.check({

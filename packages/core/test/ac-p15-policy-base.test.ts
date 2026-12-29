@@ -9,7 +9,7 @@ import {
   policyFileBaseUnknown,
 } from "../src/policy/rules/p15.js";
 import type { PolicyDocument } from "../src/policy/types.js";
-import { appPolicy, filePolicy, p15, p15Messages, runP15 } from "./p15-run.js";
+import { filePolicy, p15, p15Messages, runP15 } from "./p15-run.js";
 
 // CORE-470, the gap PR #408's second review left open: a fix pull request that edits the `file:` policy whose merge-base
 // copy cannot be read (no local diff, as in PR-number mode or with a compare-API diff, or a copy that cannot be parsed)
@@ -106,8 +106,9 @@ describe("P15 fails closed when a fix pull request edits a file: policy whose me
     expect(p15(unnamed), "no incident named").toEqual([]);
     const untouched = runP15({ case: "no-test", policy: filePolicy(document()), base: UNREADABLE, fixes: FIX });
     expect(p15(untouched), "the diff does not edit .pharn/policy.json").toEqual([]);
-    const app = runP15({ case: "edits-policy-file", policy: appPolicy(document()), base: UNREADABLE, fixes: FIX });
-    expect(p15(app), "an app policy is not the file the pull request edits").toEqual([]);
+    const elsewhere = { ...filePolicy(document()), path: "policy/org.json" };
+    const other = runP15({ case: "edits-policy-file", policy: elsewhere, base: UNREADABLE, fixes: FIX });
+    expect(p15(other), "a policy at another path is not the file the pull request edits").toEqual([]);
   });
 
   it("must not trigger: a fix pull request whose changed test exercises the change gets nothing, the base finding included", () => {
@@ -140,8 +141,5 @@ describe("P15 fails closed when a fix pull request edits a file: policy whose me
       false,
     );
     expect(policyFileBaseUnknown(policy, null, UNREADABLE), "no diff").toBe(false);
-    expect(
-      policyFileBaseUnknown(appPolicy(document()), rename(".pharn/old.json", ".pharn/policy.json"), UNREADABLE),
-    ).toBe(false);
   });
 });

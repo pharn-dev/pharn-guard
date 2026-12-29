@@ -32,7 +32,7 @@ async function run(forbidden: string[], allow: string[]): Promise<Report> {
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", "src/a.ts", ".claude/settings.json", ".mcp.json"],
-    policy: { source: "file", version: null, path: "policy/org.json", document },
+    policy: { source: "file", path: "policy/org.json", document },
     policySettingsSources: {
       files: [
         { path: ".claude/settings.json", text: settings },

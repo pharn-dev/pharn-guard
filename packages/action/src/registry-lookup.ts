@@ -1,6 +1,6 @@
 /**
- * The registry lookups of dependency safety (A13, D01 to D03): the Action's only calls to hosts other than GitHub and
- * pharn.dev, made only when the effective `dependencies` mode is `lookup` (docs/THREAT-MODEL.md, AGENTS.md rule 5).
+ * The registry lookups of dependency safety (A13, D01 to D03): the Action's only calls to hosts other than GitHub,
+ * made only when the effective `dependencies` mode is `lookup` (docs/THREAT-MODEL.md, AGENTS.md rule 5).
  *
  * Each request is a GET to one of `REGISTRY_LOOKUP_HOSTS` (registry.npmjs.org, api.npmjs.org, pypi.org) with the package
  * name in the path and nothing else: no query, no body, no credentials, no repository name, only the headers `Accept`

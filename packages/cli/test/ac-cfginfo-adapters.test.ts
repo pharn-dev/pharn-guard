@@ -159,7 +159,6 @@ async function actionRun(repo: Repository): Promise<{ report: Report; compareCal
     "coverage-file": "coverage/lcov.info",
     comment: "false",
     policy: "never",
-    upload: "never",
   };
   const written = new Map<string, string>();
   const outputs: Record<string, string> = {};

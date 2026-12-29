@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// readme-merge-gate-no-id-token-2 (CORE-417), AC-1. The README, the example workflows and the two opt-in pages are read
-// as text inside the test body, CRLF folded to LF; nothing the build adds is loaded while this file loads.
+// readme-merge-gate-no-id-token-2 (CORE-417), AC-1. The README, the example workflows and the policy page are read
+// as text inside the test body, CRLF folded to LF; nothing the build adds is loaded while this file loads. Since CORE-1927
+// nothing needs `id-token: write`: the org policy is a file of the repository, and the upload is gone.
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const EXAMPLES = ["vitest", "jest", "pytest", "dotnet", "cargo"] as const;
@@ -47,21 +48,13 @@ function yamlFences(lines: readonly string[]): string[][] {
   return fences;
 }
 
-/** Whether a yaml fence is a complete workflow that grants `id-token: write` under its top-level `permissions:`. */
+/** Whether a yaml fence is a complete workflow that names a policy file and grants no `id-token: write`. */
 function isOptInWorkflow(body: readonly string[]): boolean {
   const hasOn = body.some((line) => /^on:/.test(line));
   const hasJobs = body.some((line) => /^jobs:/.test(line));
   const hasUses = body.some((line) => /uses: pharn-dev\/pharn-guard@/.test(line));
-  const perms = body.findIndex((line) => /^permissions:\s*(#.*)?$/.test(line));
-  let grants = false;
-  if (perms !== -1) {
-    for (const line of body.slice(perms + 1)) {
-      if (line.trim() === "") continue;
-      if (!/^\s/.test(line)) break;
-      if (ID_TOKEN_KEY.test(line)) grants = true;
-    }
-  }
-  return hasOn && hasJobs && hasUses && grants;
+  const names = body.some((line) => /^\s+policy: file:\S/.test(line));
+  return hasOn && hasJobs && hasUses && names && !body.some((line) => ID_TOKEN_KEY.test(line));
 }
 
 /** An example's header comment: its leading `#` lines, each without the `#` and its spaces, joined with spaces. */
@@ -74,8 +67,8 @@ function headerComment(lines: readonly string[]): string {
   return fold(header.join(" "));
 }
 
-describe("a first run grants no id-token: write; the org policy and the upload are opt-in", () => {
-  it("AC-1: no first-run snippet has an id-token: write line, the example headers and the README name the opt-in, and docs/policy.md and docs/upload.md each show a complete workflow granting it", () => {
+describe("a first run grants no id-token: write; the org policy is opt-in", () => {
+  it("AC-1: no first-run snippet has an id-token: write line, the example headers name the opt-in, the README links docs/policy.md, and that page shows a complete workflow with a policy file", () => {
     const readme = linesOf("README.md");
     const quickStart = sectionOf(readme, (line) => line.startsWith("## Quick start"), "README.md ## Quick start");
     const fence = firstYamlFence(quickStart, "README.md ## Quick start");
@@ -88,47 +81,18 @@ describe("a first run grants no id-token: write; the org policy and the upload a
       const keys = example.filter((line) => ID_TOKEN_KEY.test(line));
       expect(keys, `examples/workflows/${name}.yml: id-token: write key lines`).toEqual([]);
 
-      // (2) Its header comment says the org policy is opt-in, needs id-token: write and is described in docs/policy.md.
+      // (2) Its header comment says the org policy is opt-in, is a file and is described in docs/policy.md.
       const header = headerComment(example);
       expect(header, `examples/workflows/${name}.yml header names opt-in`).toContain("opt-in");
-      expect(header, `examples/workflows/${name}.yml header names id-token: write`).toContain("id-token: write");
+      expect(header, `examples/workflows/${name}.yml header names the policy file`).toContain("policy: file:");
       expect(header, `examples/workflows/${name}.yml header names docs/policy.md`).toContain("docs/policy.md");
     }
 
-    // (3) The first non-blank line after the bullet list that follows the fence: one physical line, linking both pages.
-    const after = quickStart.slice(fence.close + 1);
-    const firstBullet = after.findIndex((line) => line.startsWith("- "));
-    expect(firstBullet, "README.md quick start: a bullet list after the fence").toBeGreaterThanOrEqual(0);
-    let i = firstBullet;
-    while (i < after.length) {
-      const line = after[i] as string;
-      if (line.startsWith("- ") || /^\s+\S/.test(line)) {
-        i++;
-        continue;
-      }
-      if (line.trim() === "") {
-        let next = i + 1;
-        while (next < after.length && (after[next] as string).trim() === "") next++;
-        if (next < after.length && (after[next] as string).startsWith("- ")) {
-          i = next;
-          continue;
-        }
-      }
-      break;
-    }
-    while (i < after.length && (after[i] as string).trim() === "") i++;
-    expect(i, "README.md quick start: a line after the bullet list").toBeLessThan(after.length);
-    const optIn = after[i] as string;
-    const following = after[i + 1];
-    expect(following === undefined || following.trim() === "", "the opt-in line is one physical line").toBe(true);
-    expect(optIn).toContain("id-token: write");
-    expect(optIn).toContain("](docs/policy.md)");
-    expect(optIn).toContain("](docs/upload.md)");
+    // (3) The README links the policy page.
+    expect(readme.some((line) => line.includes("](docs/policy.md)"))).toBe(true);
 
-    // (4) docs/policy.md and docs/upload.md each hold a complete workflow that grants id-token: write.
-    for (const page of ["docs/policy.md", "docs/upload.md"]) {
-      const fences = yamlFences(linesOf(page));
-      expect(fences.some(isOptInWorkflow), `${page}: a complete yaml workflow granting id-token: write`).toBe(true);
-    }
+    // (4) docs/policy.md holds a complete workflow that names a policy file and grants nothing more.
+    const fences = yamlFences(linesOf("docs/policy.md"));
+    expect(fences.some(isOptInWorkflow), "docs/policy.md: a complete yaml workflow with a policy file").toBe(true);
   });
 });

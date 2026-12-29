@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { REMOVED_INPUTS } from "../src/removed-inputs.js";
 import { INPUT_ALIASES, readInput } from "../src/run.js";
 
 const actionYml = readFileSync(new URL("../../../action.yml", import.meta.url), "utf8");
@@ -19,8 +20,9 @@ function declared(section: "inputs" | "outputs"): string[] {
 }
 
 /**
- * Every input and output Pharn Guard has shipped. Before 1.0 none is removed (docs/RELEASING.md); a
- * rename keeps the old name in INPUT_ALIASES and in action.yml. Add new names here, never delete one.
+ * Every input and output Pharn Guard has shipped and still declares. Before 1.0 none is removed (docs/RELEASING.md); a
+ * rename keeps the old name in INPUT_ALIASES and in action.yml. Add new names here, never delete one. The names below
+ * them are the one exception: the owner removed them with the closed pharn.dev app (CORE-1927).
  */
 const SHIPPED_INPUTS = [
   "coverage-file",
@@ -42,9 +44,6 @@ const SHIPPED_INPUTS = [
   "accept-label",
   // Added by E3 item 20 (the org policy).
   "policy",
-  "app-url",
-  // Added by E3 item 21 (the run upload).
-  "upload",
   // The current name of fail-on-threshold (review 2026-11-01, finding 27).
   "fail-on-verdict",
   // Added by A6 (flaky tests: JUnit results).
@@ -55,13 +54,12 @@ const SHIPPED_INPUTS = [
   "dependency-allowed-hosts",
   // Added by L3.5 (the swap check's report file, CORE-786).
   "swap-report",
-  // Added by CORE-1163 (the CODEOWNERS rules in the upload).
-  "upload-codeowners",
   // Added by L4.2 (the task contract, CORE-473).
   "spec",
 ];
-// "run-url" was added by E3 item 21 (the run upload).
-const SHIPPED_OUTPUTS = ["report-path", "verdict", "diff-coverage", "run-url"];
+const SHIPPED_OUTPUTS = ["report-path", "verdict", "diff-coverage"];
+/** Shipped up to 0.19.0 and removed: a workflow that still sets one gets a notice (src/removed-inputs.ts). */
+const REMOVED = { inputs: ["app-url", "upload", "upload-codeowners"], outputs: ["run-url"] };
 
 function deps(inputs: Record<string, string>) {
   const warnings: string[] = [];
@@ -126,7 +124,13 @@ describe("input aliases (F-19)", () => {
     }
   });
 
-  it("never removes a shipped input or output from action.yml", () => {
+  it("declares none of the removed names, and gives a notice for each removed input", () => {
+    for (const name of REMOVED.inputs) expect(declared("inputs")).not.toContain(name);
+    for (const name of REMOVED.outputs) expect(declared("outputs")).not.toContain(name);
+    expect([...REMOVED_INPUTS].sort()).toEqual(REMOVED.inputs);
+  });
+
+  it("never removes another shipped input or output from action.yml", () => {
     expect(declared("inputs")).toEqual(expect.arrayContaining(SHIPPED_INPUTS));
     expect(declared("outputs")).toEqual(expect.arrayContaining(SHIPPED_OUTPUTS));
     // The other way round too: an input or output action.yml declares is shipped once released, so it must be listed

@@ -46,7 +46,6 @@ describe("a caller-declared agent pull request", () => {
       repoFiles: ["AGENTS.md", "src/a.ts"],
       policy: {
         source: "file",
-        version: null,
         path: "policy/org.json",
         document: { version: 1, agents: { protected_paths: ["src/**"] } },
       },
@@ -100,7 +99,7 @@ async function checked(
     repoRoot: "/home/runner/work/demo/demo",
     threshold: null,
     repoFiles: ["AGENTS.md", "src/a.ts"],
-    policy: { source: "file", version: null, path: "policy/org.json", document: { version: 1, agents } },
+    policy: { source: "file", path: "policy/org.json", document: { version: 1, agents } },
     meta: META,
     agentPrFacts: facts,
     ...over,

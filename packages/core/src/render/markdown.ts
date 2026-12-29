@@ -2,7 +2,6 @@ import { DEFAULT_ACCEPT_LABEL, GITHUB_LOGIN, isLiftableUnreadableError } from ".
 import { isBinaryDetail } from "../binaryDetails.js";
 import type { CoverageFormat } from "../coverage/types.js";
 import { messageFix } from "../fix/attach.js";
-import type { PolicyUnavailableReason } from "../policy/resolved.js";
 import { NO_SETUP_DETAIL } from "../policy/rules/p01.js";
 import {
   formatNumber,
@@ -13,7 +12,6 @@ import {
   type ReportInjectionSignal,
   type ReportPolicyViolation,
   type ReportSpecApproval,
-  type ReportSpecFixTask,
   type ReportSpecScope,
   type ReportSpecScopeSignal,
   type ReportSpecTestResults,
@@ -24,44 +22,11 @@ import { summarizeAgentSetup } from "../setup/summary.js";
 import { testIntegritySignal } from "../signals/registry.js";
 import { CONTRACT_APPROVAL_LABEL } from "../spec/types.js";
 import { replaceUnsafeChars } from "../text.js";
-import type { UploadRefusal } from "../upload/outcome.js";
 import { logoMarkup } from "./logo.js";
 
 export interface RenderMarkdownOptions {
   /** Maximum file rows per table; the rest are summarized. Keeps PR comments under GitHub's size limit. */
   maxRows?: number;
-  /** When true, a line before the footer says the Pharn GitHub App adds org policy, history and flaky detection. */
-  appHint?: boolean;
-  /**
-   * A refused upload (CORE-443): a line before the footer says why pharn.dev refused the run, names the code and links
-   * where to act. Fixed words per code; the link only when it passes `REFUSAL_LINK`.
-   */
-  uploadRefusal?: UploadRefusal;
-}
-
-/** Fixed words per refusal code; a code outside the list renders nothing. */
-const REFUSAL_REASON: Record<UploadRefusal["code"], string> = {
-  repo_not_enabled: "this repository is not checked by Pharn",
-  repo_over_plan_limit: "this repository is over the workspace plan's repository limit",
-  installation_suspended: "the Pharn GitHub App installation is suspended",
-};
-/**
- * A link the footer may carry: an https origin of plain host characters, then `/` or `/<slug>/repos` with a slug of
- * unreserved characters — nothing that can end the Markdown link or inject markup.
- */
-const REFUSAL_LINK = /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?\/(?:[A-Za-z0-9._~-]{1,100}\/repos)?$/;
-
-/** The footer line of a refused upload, or null for a code outside the list. */
-function refusalLine(refusal: UploadRefusal): string | null {
-  if (!Object.hasOwn(REFUSAL_REASON, refusal.code)) return null;
-  const sentence = `The run was not uploaded to pharn.dev: ${REFUSAL_REASON[refusal.code]} (\`${refusal.code}\`).`;
-  if (!REFUSAL_LINK.test(refusal.url)) return sentence;
-  const text = refusal.url.endsWith("/repos")
-    ? refusal.code === "repo_not_enabled"
-      ? "Turn it on in the workspace's repository list"
-      : "Open the workspace's repository list"
-    : "Open pharn.dev";
-  return `${sentence} [${text}](${refusal.url}).`;
 }
 
 const VERDICT_ICON = { pass: "✅", warn: "⚠️", fail: "❌" } as const;
@@ -331,22 +296,6 @@ function exerciseLines(report: Report, maxRows: number): string[] {
   return lines;
 }
 
-/** The reasons an org policy can be unavailable; only these words reach the Policy header. */
-const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set([
-  "no-policy",
-  "installation_not_found",
-  "token_invalid",
-  "repo_not_in_installation",
-  "rate-limited",
-  "unexpected-status",
-  "timeout",
-  "network",
-  "response-too-large",
-  "invalid-response",
-  "no-oidc-token",
-  "no-repository",
-] satisfies readonly PolicyUnavailableReason[]);
-
 /** The rule messages of the org policy (`POLICY_P08`, `POLICY_P09`, ...). */
 const POLICY_RULE_MESSAGE_CODE = /^POLICY_P\d\d$/;
 
@@ -395,31 +344,11 @@ function policyViolationsOf(report: Report): ReportPolicyViolation[] {
   return Array.isArray(violations) ? (violations as ReportPolicyViolation[]) : [];
 }
 
-/** The header line of the Policy section: where the policy came from, in fixed words and a version number. */
-function policyHeader(report: Report, violations: readonly ReportPolicyViolation[]): string {
-  const policy = report.policy;
-  const source: unknown = policy?.source;
-  if (source === "app") {
-    const version = policy?.version;
-    return typeof version === "number" && Number.isSafeInteger(version) && version >= 1
-      ? `Org policy v${version}`
-      : "Org policy";
-  }
-  if (source === "input") return "Policy file — the pull request can edit this file, so it can only tighten the check";
-  if (source === "config") return "Policy from the check config";
-  if (source === "none") {
-    const unavailable = violations.find((v) => v.id === "P10");
-    if (unavailable !== undefined) {
-      const reason =
-        typeof unavailable.detail === "string"
-          ? /^org policy could not be read \(([a-z_-]+)\)$/.exec(unavailable.detail)?.[1]
-          : undefined;
-      return reason !== undefined && UNAVAILABLE_REASONS.has(reason)
-        ? `Org policy unavailable (${reason})`
-        : "Org policy unavailable";
-    }
-  }
-  return "No org policy";
+/** The header line of the Policy section: where the policy came from, in fixed words. */
+function policyHeader(report: Report): string {
+  return report.policy?.source === "input"
+    ? "Policy file — the pull request can edit this file, so it can only tighten the check"
+    : "Org policy";
 }
 
 /** The hint under a policy violation, or undefined when its rule has none. */
@@ -436,19 +365,14 @@ function policyViolationHint(violation: ReportPolicyViolation, label: string): s
 }
 
 /**
- * The Policy section after the Test integrity section: where the policy came from, the unavailable text when there is
- * one, then each violation (blocks first) with its hint, and the ignored-settings line.
+ * The Policy section after the Test integrity section: where the policy came from, then each violation (blocks first) with its hint, and the ignored-settings line.
  */
 function policyLines(report: Report, maxRows: number): string[] {
   const label = acceptLabelOf(report);
   const violations = policyViolationsOf(report);
-  const lines: string[] = ["### 📜 Policy", "", policyHeader(report, violations)];
-  const unavailable = report.messages.find((m) => m.code === "POLICY_UNAVAILABLE");
-  if (unavailable !== undefined) lines.push("", inlineText(unavailable.text));
-  lines.push("");
-  if (violations.length === 0) {
-    if (report.policy?.source !== "none") lines.push("No policy violations.", "");
-  } else {
+  const lines: string[] = ["### 📜 Policy", "", policyHeader(report), ""];
+  if (violations.length === 0) lines.push("No policy violations.", "");
+  else {
     const listed = listedPolicyViolations(report, maxRows);
     const violationLines = (violation: ReportPolicyViolation) => {
       const icon = SEVERITY_ICON[violation.severity as keyof typeof SEVERITY_ICON] ?? LEVEL_ICON.info;
@@ -620,9 +544,7 @@ function flakyOf(report: Report): ReportFlaky | null {
   const flaky: unknown = report.flaky;
   if (typeof flaky !== "object" || flaky === null) return null;
   const f = flaky as ReportFlaky;
-  const counts = [f.testCount, f.failed, f.quarantinedFailures, f.unquarantinedFailures];
-  if (!counts.every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
-  if (!Array.isArray(f.quarantined) || !f.quarantined.every((id) => typeof id === "string")) return null;
+  if (![f.testCount, f.failed].every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
   if (f.unquarantined !== undefined) {
     if (!Array.isArray(f.unquarantined) || !f.unquarantined.every((id) => typeof id === "string")) return null;
   }
@@ -630,23 +552,14 @@ function flakyOf(report: Report): ReportFlaky | null {
 }
 
 const SPEC_SOURCE_WORDS = {
-  app: "pharn.dev",
   description: "the pull request description",
   file: "the file the caller named",
-} as const;
-
-/** Why the contract of a description is the author's and not the app's. */
-const SPEC_APP_WORDS = {
-  unknown: "pharn.dev has no contract for this id in this repository.",
-  "not-asked": "pharn.dev was not asked for this id.",
-  "no-answer": "pharn.dev gave no usable answer for this id.",
 } as const;
 
 const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Why the tests of the criteria were not looked up. */
 const SPEC_NOT_CHECKED_WORDS = {
-  "policy-off": "the org policy switches this check off",
   "no-tests": "no criterion names a test",
   "no-junit": "no JUnit paths were given",
   "no-results": "no JUnit XML file could be used",
@@ -654,14 +567,12 @@ const SPEC_NOT_CHECKED_WORDS = {
 
 const SPEC_RESULT_WORDS = {
   missing: "not in the JUnit results",
-  quarantined: "on the org's quarantine list",
   failed: "failed",
   skipped: "skipped",
 } as const;
 
 /** Why the changed paths were not compared with the contract. */
 const SPEC_SCOPE_NOT_CHECKED_WORDS = {
-  "policy-off": "the org policy switches this check off",
   "no-scope": "the contract names no allowed and no protected paths",
   "no-diff": "the diff is unavailable",
 } as const;
@@ -704,47 +615,6 @@ function knownScopeSignals(signals: readonly Record<string, unknown>[]): ReportS
   return signals.filter(
     (s) => s.id === "SC03" && typeof s.path === "string" && Object.hasOwn(SPEC_RULE_WORDS, String(s.rule)),
   ) as unknown as ReportSpecScopeSignal[];
-}
-
-/** The fix task of an unattended fix, when the report has one this code can read. */
-function fixTaskOf(report: Report): Partial<ReportSpecFixTask> | null {
-  const task: unknown = report.spec?.fixTask;
-  return typeof task === "object" && task !== null && !Array.isArray(task) ? task : null;
-}
-
-/** The SC03 findings against the fix task that this code knows. */
-function fixTaskSignals(report: Report): ReportSpecScopeSignal[] {
-  return knownScopeSignals(shownSignals(fixTaskOf(report)?.signals));
-}
-
-/** How many paths are outside the fix task's, listed in the report or not. */
-const fixTaskOutside = (report: Report): number => count(fixTaskOf(report)?.scope?.outside);
-
-/**
- * The fix task an unattended fix is held to: its id, how many paths it allows, and the changed paths outside them. A
- * path it allows is never printed, and why no task is in use is P16's to say.
- */
-function specFixTaskLines(report: Report, maxRows: number): string[] {
-  const task = fixTaskOf(report);
-  if (task === null) return [];
-  if (task.inUse !== true) return ["No fix task could be used: see P16.", ""];
-  if (typeof task.taskId !== "string" || !TASK_ID.test(task.taskId)) return [];
-  const allowed = countOf(count(task.allowedPaths), "allowed path", "allowed paths");
-  const lines = [`Fix task ${code(task.taskId)} from pharn.dev: ${allowed}.`, ""];
-  if (task.scope?.checked !== true) return [...lines, "Its paths were not compared with the change.", ""];
-  const total = count(task.scope.paths);
-  const found = fixTaskOutside(report);
-  if (found === 0) {
-    return [...lines, `✅ ${total === 1 ? "The changed path is" : `All ${total} changed paths are`} inside them.`, ""];
-  }
-  const listed = listedSpec(fixTaskSignals(report), maxRows);
-  lines.push(`${found} of ${countOf(total, "changed path is", "changed paths are")} outside them:`, "");
-  for (const { severity, path } of listed) {
-    lines.push(`- ${SEVERITY_ICON[severity]} **SC03** ${code(path)}: ${SPEC_RULE_WORDS["outside-allowed"]}`);
-  }
-  lines.push(...moreFindings(found - listed.length));
-  if (listed.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC03", acceptLabelOf(report))}`);
-  return [...lines, ""];
 }
 
 /** The findings of one signal the Spec section lists: blocks first, cut at MAX_FINDINGS or `maxRows` (the Messages filter uses the same list). */
@@ -790,7 +660,7 @@ function specTestLines(report: Report, maxRows: number): string[] {
     const listed = listedSpec(signals, maxRows);
     for (const { severity, criterion, test, result } of listed) {
       lines.push(
-        `- ${SEVERITY_ICON[severity]} **SC02** ${code(criterion)} · ${code(test)}: ${SPEC_RESULT_WORDS[result]}`,
+        `- ${SEVERITY_ICON[severity]} **SC02** ${code(criterion)} · ${code(test)}: ${SPEC_RESULT_WORDS[result as keyof typeof SPEC_RESULT_WORDS]}`,
       );
     }
     // `signalsOmitted` counts both signals; the SC03 part is what its own counts say is missing.
@@ -799,8 +669,8 @@ function specTestLines(report: Report, maxRows: number): string[] {
     lines.push(...moreFindings(signals.length - listed.length + omitted));
     if (listed.length > 0) lines.push("", `Hint: ${hintFor("TASK_CONTRACT_SC02", label)}`);
   } else if (reason !== undefined && Object.hasOwn(SPEC_NOT_CHECKED_WORDS, reason)) {
-    lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason]}.`);
-    if (reason !== "policy-off") lines.push("", `Hint: ${hintFor("TASK_CONTRACT_TESTS_NOT_CHECKED", label)}`);
+    lines.push(`Tests not checked: ${SPEC_NOT_CHECKED_WORDS[reason as keyof typeof SPEC_NOT_CHECKED_WORDS]}.`);
+    lines.push("", `Hint: ${hintFor("TASK_CONTRACT_TESTS_NOT_CHECKED", label)}`);
   } else {
     return [];
   }
@@ -835,9 +705,8 @@ function specScopeLines(report: Report, maxRows: number): string[] {
   const label = acceptLabelOf(report);
   if (checked !== true) {
     if (reason === undefined || !Object.hasOwn(SPEC_SCOPE_NOT_CHECKED_WORDS, reason)) return [];
-    const lines = [`Paths not checked: ${SPEC_SCOPE_NOT_CHECKED_WORDS[reason]}.`, ""];
-    if (reason !== "policy-off") lines.push(`Hint: ${hintFor("TASK_CONTRACT_SCOPE_NOT_CHECKED", label)}`, "");
-    return lines;
+    const words = SPEC_SCOPE_NOT_CHECKED_WORDS[reason as keyof typeof SPEC_SCOPE_NOT_CHECKED_WORDS];
+    return [`Paths not checked: ${words}.`, "", `Hint: ${hintFor("TASK_CONTRACT_SCOPE_NOT_CHECKED", label)}`, ""];
   }
   const total = count(paths);
   const skipped = count(generated);
@@ -875,9 +744,7 @@ function specApprovalLines(report: Report): string[] {
   if (typeof approval !== "object" || approval === null) return [];
   const { state, by } = approval as ReportSpecApproval;
   if (state !== "stands" || typeof by !== "string" || !GITHUB_LOGIN.test(by)) return [];
-  // With pharn.dev's contract in use, what the reviewer approved is still the description's.
-  const what = report.spec?.source === "app" ? "the contract in the pull request description" : "this contract";
-  return [`✅ ${code(by)} approved ${what} with ${code(CONTRACT_APPROVAL_LABEL)}.`, ""];
+  return [`✅ ${code(by)} approved this contract with ${code(CONTRACT_APPROVAL_LABEL)}.`, ""];
 }
 
 /** The note for each signal whose `block` was applied as a warning, or would have been where nothing was checked. */
@@ -890,7 +757,7 @@ function specLimitedLines(report: Report): string[] {
   ];
   if (ids.length === 0) return [];
   return [
-    `The org policy sets ${ids.join(" and ")} to block, which applies only to a contract from pharn.dev or one a reviewer approved.`,
+    `The org policy sets ${ids.join(" and ")} to block, which applies only to a contract a reviewer approved.`,
     "",
   ];
 }
@@ -904,12 +771,9 @@ function specLimitedLines(report: Report): string[] {
 function specLines(report: Report, maxRows: number): string[] {
   const spec: unknown = report.spec;
   if (typeof spec !== "object" || spec === null) return [];
-  const { source, taskId, reason, app, counts } = spec as NonNullable<Report["spec"]>;
-  const fixTask = specFixTaskLines(report, maxRows);
-  const heading = ["### 📋 Spec", "", ...fixTask];
+  const { source, taskId, reason, counts } = spec as NonNullable<Report["spec"]>;
+  const heading = ["### 📋 Spec", ""];
   if (source === "none") {
-    // Nobody asked for a task contract: the section is the fix task's alone.
-    if (reason === undefined && fixTaskOf(report) !== null) return fixTask.length === 0 ? [] : heading;
     const words =
       reason === "no-block"
         ? "No task contract block in the pull request description."
@@ -925,19 +789,10 @@ function specLines(report: Report, maxRows: number): string[] {
     countOf(count(counts?.allowedPaths), "allowed path", "allowed paths"),
     countOf(count(counts?.protectedPaths), "protected path", "protected paths"),
   ].join(", ");
-  const own =
-    source === "app"
-      ? ""
-      : source === "file"
-        ? " It is the caller's own statement."
-        : ` It is the author's own statement${
-            app !== undefined && Object.hasOwn(SPEC_APP_WORDS, app)
-              ? `: ${SPEC_APP_WORDS[app as keyof typeof SPEC_APP_WORDS]}`
-              : "."
-          }`;
+  const own = source === "file" ? "It is the caller's own statement." : "It is the author's own statement.";
   return [
     ...heading,
-    `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source]}: ${listed}.${own}`,
+    `Task contract ${code(taskId)} from ${SPEC_SOURCE_WORDS[source as keyof typeof SPEC_SOURCE_WORDS]}: ${listed}. ${own}`,
     "",
     ...specApprovalLines(report),
     ...specTestLines(report, maxRows),
@@ -946,40 +801,26 @@ function specLines(report: Report, maxRows: number): string[] {
   ];
 }
 
-/** Most ids the not-quarantined block lists; the rest are counted. */
-const UNQUARANTINED_ROWS = 20;
+/** Most failed tests the Flaky section lists; the rest are counted. */
+const FAILED_TEST_ROWS = 20;
 
 /**
- * The Flaky section: the test and failure counts, how many failures the org's quarantine list covers, the failed
- * tests that are not quarantined (the first 20, collapsed), and the quarantined ids that failed, collapsed. Test ids
- * are untrusted text, so each is one code span.
+ * The Flaky section: the test and failure counts, and the failed tests (the first 20, collapsed). Test ids are untrusted
+ * text, so each is one code span.
  */
-function flakyLines(report: Report, maxRows: number): string[] {
+function flakyLines(report: Report): string[] {
   const flaky = flakyOf(report);
   if (flaky === null) return [];
   const tests = countOf(flaky.testCount, "test", "tests");
-  const failed =
-    flaky.failed === 0
-      ? "none failed"
-      : `${flaky.failed} failed · ${flaky.quarantinedFailures} of ${countOf(flaky.failed, "failure", "failures")} quarantined`;
+  const failed = flaky.failed === 0 ? "none failed" : `${flaky.failed} failed`;
   const lines: string[] = ["### 🧫 Flaky", "", `${tests} · ${failed}`, ""];
   const open = flaky.unquarantined ?? [];
   if (open.length > 0) {
-    lines.push(
-      `<details><summary>${countOf(open.length, "failed test", "failed tests")} not quarantined</summary>`,
-      "",
-    );
-    for (const id of open.slice(0, UNQUARANTINED_ROWS)) lines.push(`- ${code(id)}`);
-    if (open.length > UNQUARANTINED_ROWS) {
-      lines.push(`- _…and ${open.length - UNQUARANTINED_ROWS} more not shown; report.json lists them._`);
+    lines.push(`<details><summary>${countOf(open.length, "failed test", "failed tests")}</summary>`, "");
+    for (const id of open.slice(0, FAILED_TEST_ROWS)) lines.push(`- ${code(id)}`);
+    if (open.length > FAILED_TEST_ROWS) {
+      lines.push(`- _…and ${open.length - FAILED_TEST_ROWS} more not shown; report.json lists them._`);
     }
-    lines.push("", "</details>", "");
-  }
-  const ids = flaky.quarantined;
-  if (ids.length > 0) {
-    lines.push(`<details><summary>Quarantined failures (${ids.length})</summary>`, "");
-    for (const id of ids.slice(0, maxRows)) lines.push(`- ${code(id)}`);
-    if (ids.length > maxRows) lines.push(`- _…and ${ids.length - maxRows} more in report.json._`);
     lines.push("", "</details>", "");
   }
   if (flaky.failed > 0) {
@@ -1152,7 +993,7 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
   out.push(...stale);
   const dependencySection = hasDependencySection(report);
   if (dependencySection) out.push(...dependencyLines(report, maxRows));
-  const flaky = flakyLines(report, maxRows);
+  const flaky = flakyLines(report);
   out.push(...flaky);
 
   // Before the agent setup inventory: when the Action has to drop rows to fit a size limit, the
@@ -1173,7 +1014,6 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
   const inPolicySection = (m: Message): boolean =>
     hasPolicy(report) &&
     ((POLICY_RULE_MESSAGE_CODE.test(m.code) && listedRuleCodes.has(m.code)) ||
-      m.code === "POLICY_UNAVAILABLE" ||
       m.code === "POLICY_OVERRIDE_IGNORED" ||
       m.code === "POLICY_SETTINGS_INVALID" ||
       p01MessageListed(m, report, listedViolations));
@@ -1190,13 +1030,7 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
       code === "DEPENDENCY_CHECK_INCOMPLETE");
   // The Spec section lists the findings of SC02 and SC03, or says why the tests or the paths were not checked. A
   // not-checked error stays: only its text says that it fails the check. What it says of an approval always stays.
-  // Both the contract and a fix task can give an SC03 message: it goes only when the findings of each are listed.
-  const contractListed = listedSpec(specScopeSignals(report), maxRows).length > 0;
-  const fixTaskListed = listedSpec(fixTaskSignals(report), maxRows).length > 0;
-  const scopeListed =
-    (contractListed || fixTaskListed) &&
-    (contractListed || scopeFindingCount(report) === 0) &&
-    (fixTaskListed || fixTaskOutside(report) === 0);
+  const scopeListed = listedSpec(specScopeSignals(report), maxRows).length > 0;
   const inSpecSection = (m: Message): boolean =>
     spec.length > 0 &&
     ((m.code === "TASK_CONTRACT_SC02" && listedSpec(specTestSignals(report), maxRows).length > 0) ||
@@ -1210,7 +1044,6 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
       !inDependencySection(m.code) &&
       !inPolicySection(m) &&
       !(stale.length > 0 && m.code.startsWith("SETUP_STALE_")) &&
-      !(flaky.length > 0 && m.code === "FLAKY_QUARANTINED_FAILURES") &&
       !inSpecSection(m) &&
       !(m.code === "TEST_INTEGRITY_ACCEPTED" && acceptedShown(report)) &&
       !(m.code === "TESTS_NOT_EXERCISING_CHANGES" && exercisePaths(report) !== null),
@@ -1253,11 +1086,6 @@ export function renderMarkdown(report: Report, options: RenderMarkdownOptions = 
     format !== undefined && Object.hasOwn(COVERAGE_FORMAT_LABEL, format)
       ? ` · coverage format ${COVERAGE_FORMAT_LABEL[format]}`
       : "";
-  const refusal = options.uploadRefusal === undefined ? null : refusalLine(options.uploadRefusal);
-  if (refusal !== null) out.push(refusal, "");
-  if (options.appHint === true) {
-    out.push("Install the Pharn GitHub App for org policy, history and flaky detection.", "");
-  }
   out.push("---", "");
   out.push(`<sub>pharn-guard ${report.tool.version} · report schema v${report.schemaVersion}${formatNote}</sub>`);
   return `${out.join("\n")}\n`;
@@ -1363,7 +1191,7 @@ function summaryLines(report: Report): string[] {
 /** The Policy cell of the summary table: a fixed word or a count of violations. Fixed words and numbers. */
 function policyCell(report: Report): string {
   const violations = policyViolationsOf(report);
-  if (violations.length === 0) return report.policy?.source === "none" ? "no org policy" : "✅ none";
+  if (violations.length === 0) return "✅ none";
   const blocking = violations.filter((v) => v.severity === "block").length;
   const icon =
     blocking > 0 ? LEVEL_ICON.error : violations.some((v) => v.severity === "warn") ? LEVEL_ICON.warn : LEVEL_ICON.info;

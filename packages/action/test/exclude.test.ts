@@ -69,6 +69,7 @@ function harness(inputs: Record<string, string>, files: Record<string, string> =
       segments.reduce((acc, s) => (s.startsWith("/") ? s : `${acc.replace(/\/$/, "")}/${s.replace(/^\.\//, "")}`), ""),
     info: () => {},
     warning: () => {},
+    notice: () => {},
     setOutput: (name, value) => {
       h.outputs[name] = value;
     },

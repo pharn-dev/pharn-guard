@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pharn.dev/schemas/ci/policy.v1.json",
   "title": "pharn-guard policy document, version 1",
-  "description": "An organization's policy for pharn-guard: what safe to merge means for a repository. Served by pharn.dev (the policy field of the GET /policy response) or read from a JSON file in the repository. Untrusted input: every object is closed, every list and string is bounded. Every key except version is optional, and this schema implies no default. Tighten rules describe how item 20 merges layers; nothing in this schema merges.",
+  "description": "An organization's policy for pharn-guard: what safe to merge means for a repository, read from a JSON file in the repository (the Action's policy: file:<path> input, the CLI's --policy-file). Untrusted input: every object is closed, every list and string is bounded. Every key except version is optional, and this schema implies no default. Tighten rules describe how item 20 merges layers; nothing in this schema merges.",
   "type": "object",
   "required": ["version"],
   "additionalProperties": false,
@@ -202,7 +202,7 @@
           }
         },
         "accept_label": {
-          "description": "LABEL that signs off test-integrity blocks on a pull request; feeds the TI sign-off. Never read from .pharn/ci.yml. pharn/contract-approved is reserved for the task contract and is not applied here: the accept-label input then applies. Tighten: POLICY-SPEC gives no rule for this key; item 20 decides.",
+          "description": "LABEL that signs off test-integrity blocks on a pull request; feeds the TI sign-off. Never read from .pharn/ci.yml. Not allowed from a policy file (named in POLICY_OVERRIDE_IGNORED): the accept-label input applies.",
           "$ref": "#/$defs/label"
         }
       }
@@ -213,7 +213,7 @@
       "additionalProperties": false,
       "properties": {
         "quarantine": {
-          "description": "Whether known flaky tests are quarantined; feeds flaky test handling. Tighten: booleans, true wins.",
+          "description": "No effect. It said whether the quarantine list of the closed pharn.dev app applied (releases up to 0.19.0). It stays valid, so that a policy that sets it is not refused.",
           "type": "boolean"
         }
       }
@@ -224,7 +224,7 @@
       "additionalProperties": false,
       "properties": {
         "required": {
-          "description": "In an app policy, true makes agent settings files that could not be read (so P02 to P06 did not run) a POLICY_SETTINGS_INVALID error instead of a warning. It does not make a policy that could not be fetched block the check: a policy that is not there cannot ask for that, and only the workflow input `policy: required` turns a fetch failure into a failing POLICY_UNAVAILABLE (P10). Not allowed in a `file:` policy (named in POLICY_OVERRIDE_IGNORED). Tighten: booleans, true wins.",
+          "description": "No effect. It was a setting of a policy the closed pharn.dev app served (releases up to 0.19.0). Not allowed from a policy file (named in POLICY_OVERRIDE_IGNORED).",
           "type": "boolean"
         },
         "rules": {
@@ -333,19 +333,19 @@
           "type": "boolean"
         },
         "max_files": {
-          "description": "Most files an agent pull request may change, an integer 1-100000; feeds P14, which runs only when this or max_changed_lines is set (there is no default cap, except for a pull request agents.unattended_fixes holds: 25 files and 800 lines, each where its key is not set). A rename counts once; lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow, unless the app policy sets the exclusions). For a pull request agents.unattended_fixes holds, all of these count but a lockfile the fix task lists by its own path. Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
+          "description": "Most files an agent pull request may change, an integer 1-100000; feeds P14, which runs only when this or max_changed_lines is set (there is no default cap). A rename counts once; lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow). Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
           "type": "integer",
           "minimum": 1,
           "maximum": 100000
         },
         "max_changed_lines": {
-          "description": "Most changed lines (added plus removed, as the diff shows them; a binary file has none) an agent pull request may have, an integer 1-10000000; feeds P14, which runs only when this or max_files is set (there is no default cap, except for a pull request agents.unattended_fixes holds: 25 files and 800 lines, each where its key is not set). The lines of lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow, unless the app policy sets the exclusions). For a pull request agents.unattended_fixes holds, all of these count but a lockfile the fix task lists by its own path. Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
+          "description": "Most changed lines (added plus removed, as the diff shows them; a binary file has none) an agent pull request may have, an integer 1-10000000; feeds P14, which runs only when this or max_files is set (there is no default cap). The lines of lockfiles, snapshots, *.generated.* files and coverage.exclude paths do not count (coverage.exclude paths do when the pull request edits the config or a workflow). Tighten: a cap, so the smaller limit wins: a policy file the pull request edits applies the smaller of its merge-base and head values, so it can lower the cap but never raise or remove it.",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000000
         },
         "task_contract": {
-          "description": "What an agent pull request that carries no usable task contract does: block, warn, info or off; feeds P16, together with policy.rules.P16 (the stricter of the two applies). Unset means off. A contract from pharn.dev, from the pull request description or from the file the CLI's caller names meets it, whoever approved it; a contract that could not be read does not. Any value but off also makes the Action read the contract of every pull request, whatever the workflow's spec input says. Tighten: block > warn > info > off; a policy file the pull request edits applies the stricter of its merge-base and head values.",
+          "description": "What an agent pull request that carries no usable task contract does: block, warn, info or off; feeds P16, together with policy.rules.P16 (the stricter of the two applies). Unset means off. A contract from the pull request description or from the file the CLI's caller names meets it, whoever approved it; a contract that could not be read does not. Any value but off also makes the Action read the contract of every pull request, whatever the workflow's spec input says. Tighten: block > warn > info > off; a policy file the pull request edits applies the stricter of its merge-base and head values.",
           "$ref": "#/$defs/severity"
         },
         "task_contract_exempt": {
@@ -355,7 +355,7 @@
           "items": { "$ref": "#/$defs/glob" }
         },
         "unattended_fixes": {
-          "description": "Holds an agent pull request that names an incident (meta.fixes) to the fix task pharn.dev wrote for it (schema/fix-task.v1.json, source incident). The Action fetches the task its commits name with a Pharn-Fix-Task trailer; without exactly one usable task the check fails (P16). So does a pull request whose author or label shows an agent when its commits could not be read and no label names an incident. Every changed path must be in the task's allowed_paths (SC03), a test must come with the change (P15), the size caps apply to every changed file but a lockfile the task lists by its own path (P14) and the agent's own settings must not widen (P13), each at block whatever policy.rules, spec.signals or the other agents keys set. Unset or false: nothing. Only an app policy can set it: from a policy file it is not applied and named in POLICY_OVERRIDE_IGNORED. See docs/unattended-fixes.md.",
+          "description": "No effect. It held an agent pull request that names an incident to a fix task of the closed pharn.dev app (releases up to 0.19.0). It stays valid, so that a policy that sets it is not refused; true is named in POLICY_OVERRIDE_IGNORED.",
           "type": "boolean"
         }
       }
@@ -388,7 +388,7 @@
           "maximum": 1000000000
         },
         "allowed_hosts": {
-          "description": "Registry hosts a team runs (Artifactory, Nexus, a private PyPI index), besides the four public ones, whose URLs D05 accepts: exact host names matched case-insensitively, at most 50, each 1-253 characters of the letters A-Z and a-z, digits, . and -, with no scheme, path, port, user name or wildcard. A URL still has to be https with no user name, password or port. Tighten: an app policy's list replaces the dependency-allowed-hosts workflow input's, so an input host the list leaves out is ignored; a policy file may not set it (it is recorded and not applied), and .pharn/ci.yml may not set it either. The Action never calls an allowed host, and never looks up a package name resolved from one.",
+          "description": "Registry hosts a team runs (Artifactory, Nexus, a private PyPI index), besides the four public ones, whose URLs D05 accepts: exact host names matched case-insensitively, at most 50, each 1-253 characters of the letters A-Z and a-z, digits, . and -, with no scheme, path, port, user name or wildcard. A URL still has to be https with no user name, password or port. A policy file may not set it (it is named in POLICY_OVERRIDE_IGNORED and not applied), and .pharn/ci.yml may not set it either: use the dependency-allowed-hosts workflow input. The Action never calls an allowed host, and never looks up a package name resolved from one.",
           "type": "array",
           "maxItems": 50,
           "items": { "$ref": "#/$defs/host" }
@@ -401,7 +401,7 @@
       "additionalProperties": false,
       "properties": {
         "exempt": {
-          "description": "GLOB patterns of files no PI signal reads, added to the built-in exemptions (fixtures, test data, test files). Applied from an app policy only: a policy file is carried by the pull request, so its exemptions are not-allowed and never applied. Tighten: not merged; the app policy's list applies.",
+          "description": "GLOB patterns of files no PI signal reads, added to the built-in exemptions (fixtures, test data, test files). Never applied: the pull request carries the policy file, so its exemptions are not allowed (named in POLICY_OVERRIDE_IGNORED).",
           "type": "array",
           "maxItems": 1000,
           "items": {
@@ -417,7 +417,7 @@
           }
         },
         "signals": {
-          "description": "Per-signal severity overrides, keyed by signal id PI01-PI05; any other key is an error. An app policy replaces the default (PI01 block, PI02-PI05 warn; off switches a signal off); a policy file can only raise it. Tighten: per-signal severities, block > warn > info > off.",
+          "description": "Per-signal severity overrides, keyed by signal id PI01-PI05; any other key is an error. A policy file can only raise the default (PI01 block, PI02-PI05 warn). Tighten: per-signal severities, block > warn > info > off.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -451,16 +451,16 @@
       "additionalProperties": false,
       "properties": {
         "signals": {
-          "description": "Per-signal severity overrides, keyed by signal id SC02 or SC03; any other key is an error. An app policy replaces the default (off switches the signal off); a policy file can only raise it. Tighten: per-signal severities, block > warn > info > off.",
+          "description": "Per-signal severity overrides, keyed by signal id SC02 or SC03; any other key is an error. A policy file can only raise the default (warn). Tighten: per-signal severities, block > warn > info > off.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "SC02": {
-              "description": "Severity of signal SC02, a test a criterion of the task contract names did not run or did not pass (default warn). Any value but off makes the Action read the contract whatever the workflow's spec input says. block binds a contract from pharn.dev, and one from the pull request description that a reviewer other than the author approved with the label pharn/contract-approved; any other contract is the author's own statement and warns. Tighten: block > warn > info > off.",
+              "description": "Severity of signal SC02, a test a criterion of the task contract names did not run or did not pass (default warn). Any value but off makes the Action read the contract whatever the workflow's spec input says. block binds a contract from the pull request description that a reviewer other than the author approved with the label pharn/contract-approved; any other contract is the author's own statement and warns. Tighten: block > warn > info > off.",
               "$ref": "#/$defs/severity"
             },
             "SC03": {
-              "description": "Severity of signal SC03, the change touches a path outside the task contract's allowed_paths or inside its protected_paths (default warn). Any value but off makes the Action read the contract whatever the workflow's spec input says. block binds a contract from pharn.dev, and one from the pull request description that a reviewer other than the author approved with the label pharn/contract-approved; any other contract is the author's own statement and warns. Tighten: block > warn > info > off.",
+              "description": "Severity of signal SC03, the change touches a path outside the task contract's allowed_paths or inside its protected_paths (default warn). Any value but off makes the Action read the contract whatever the workflow's spec input says. block binds a contract from the pull request description that a reviewer other than the author approved with the label pharn/contract-approved; any other contract is the author's own statement and warns. Tighten: block > warn > info > off.",
               "$ref": "#/$defs/severity"
             }
           }

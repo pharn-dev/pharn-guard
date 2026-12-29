@@ -21,7 +21,7 @@ describe("Report v2 compatibility", () => {
       .map((name) => `fixtures/${name.split("\\").join("/")}`)
       .filter((path) => /(?:^|\/)report[^/]*\.json$/.test(path))
       .sort();
-    expect(files.length, "the committed report fixtures").toBeGreaterThanOrEqual(12);
+    expect(files.length, "the committed report fixtures").toBeGreaterThanOrEqual(11);
     for (const path of files) {
       const report = JSON.parse(read(path)) as { schemaVersion?: unknown };
       expect(report.schemaVersion, `${path}: schemaVersion`).toBe(2);

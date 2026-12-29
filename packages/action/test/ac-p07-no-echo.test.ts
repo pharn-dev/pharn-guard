@@ -111,7 +111,7 @@ describe("P07 never echoes instruction file text", { timeout: 180_000 }, () => {
       repoRoot: GOLDEN_ROOT,
       threshold: null,
       repoFiles: TRACKED,
-      policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: { version: 1 } },
+      policy: { source: "file", path: "policy/org.json", document: { version: 1 } },
       agentInstructionSources: {
         files: [
           { path: "AGENTS.md", text: agents },

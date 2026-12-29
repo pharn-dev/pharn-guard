@@ -12,15 +12,13 @@ import { nodeDeps } from "../src/nodeDeps.js";
 import { recordJunitFiles, runTestCommand, staleJunitFiles } from "../src/testCommand.js";
 import { fixture } from "./fake-deps.js";
 
-// CORE-121: `pharn-guard test` trusts only a JUnit file this run wrote. Before the command starts it records each matched
-// file's modification time and sha256; after a non-zero exit, a matched file with both unchanged is stale, and then the
-// command's own code is kept and stderr names the file. A fake file system and a fake `runCommand` stand in for disk and
-// child process: each test says which files the command writes (new bytes, a new time, or both) and its exit code.
+// CORE-121: which JUnit files a run wrote. Before the command starts, each matched file's modification time and sha256 are
+// recorded; afterwards a matched file with both unchanged is stale. The swap check leaves a stale file out. The exit code is
+// always the command's own (CORE-1927 took out the quarantine list, the one thing that could turn a failure into 0). A fake
+// file system and a fake `runCommand` stand in for disk and child process: each test says which files the command writes
+// (new bytes, a new time, or both) and its exit code.
 
-/** Every failed test of this file is on quarantine.json; failing.xml with quarantine-one.json is a mixed failure. */
 const FAILING = fixture("junit/failing.xml");
-const QUARANTINE = fixture("junit/quarantine.json");
-const QUARANTINE_ONE = fixture("junit/quarantine-one.json");
 
 interface FakeFile {
   text: string;
@@ -97,127 +95,84 @@ function fakeFs(files: Record<string, string>, writes: Write[], exit: number): F
   return fs;
 }
 
-const QUARANTINE_FILE = { "/repo/quarantine.json": QUARANTINE };
-const run = (fs: Fs, junit: string[] = ["out/*.xml"]) =>
-  runTestCommand([...junit.flatMap((j) => ["--junit", j]), "--quarantine-file", "quarantine.json", "--", "npm"], fs);
+const PATTERNS = ["out/*.xml"];
+const run = (fs: Fs) => runTestCommand(["--junit", ...PATTERNS, "--", "npm"], fs);
 
-describe("pharn-guard test: a JUnit file this run did not write cannot turn a failure into 0 (CORE-121)", () => {
-  it("row 1: a stale file with only quarantined failures and a command that exits 1 without writing: exit 1, stderr names it", async () => {
-    const fs = fakeFs({ ...QUARANTINE_FILE, "/repo/out/old.xml": FAILING }, [], 1);
-    expect(await run(fs)).toBe(1);
-    expect(fs.ran).toBe(1);
-    expect(fs.err).toContain(
-      "pharn-guard: stale JUnit file(s), unchanged since before the command ran, so this run did not write them: out/old.xml; pharn-guard keeps exit 1",
-    );
-    expect(fs.err).not.toContain("so pharn-guard exits 0");
+/** The matched files that are stale once the command ran: recorded before it, compared after it. */
+async function staleAfter(fs: Fs, paths: string[]) {
+  const before = await recordJunitFiles(fs, PATTERNS);
+  if (before === null) return null;
+  await fs.runCommand?.("npm", []);
+  return staleJunitFiles(fs, before, paths);
+}
+
+describe("pharn-guard test: which JUnit files this run wrote (CORE-121)", () => {
+  it("row 1: a file the command did not write is stale", async () => {
+    expect(await staleAfter(fakeFs({ "/repo/out/old.xml": FAILING }, [], 1), ["out/old.xml"])).toEqual(["out/old.xml"]);
   });
 
-  it("row 2: a fresh file with only quarantined failures, command exits 1: exit 0, as today", async () => {
-    const fs = fakeFs(QUARANTINE_FILE, [{ path: "/repo/out/new.xml", text: FAILING }], 1);
-    expect(await run(fs)).toBe(0);
-    expect(fs.err).toContain("the command exited 1 and every failed test is quarantined, so pharn-guard exits 0");
-    expect(fs.err).not.toContain("stale");
+  it("row 2: a file that was not there before is fresh", async () => {
+    const fs = fakeFs({}, [{ path: "/repo/out/new.xml", text: FAILING }], 1);
+    expect(await staleAfter(fs, ["out/new.xml"])).toEqual([]);
   });
 
   it("row 2b: a file that was there before and that the command rewrote with other bytes is fresh", async () => {
-    const fs = fakeFs(
-      { ...QUARANTINE_FILE, "/repo/out/a.xml": "<testsuites/>" },
-      [{ path: "/repo/out/a.xml", text: FAILING }],
-      1,
-    );
-    expect(await run(fs)).toBe(0);
+    const fs = fakeFs({ "/repo/out/a.xml": "<testsuites/>" }, [{ path: "/repo/out/a.xml", text: FAILING }], 1);
+    expect(await staleAfter(fs, ["out/a.xml"])).toEqual([]);
   });
 
-  it("row 3: one fresh and one stale matched file: the command's exit code", async () => {
-    const fs = fakeFs(
-      { ...QUARANTINE_FILE, "/repo/out/b-old.xml": FAILING },
-      [{ path: "/repo/out/a-new.xml", text: FAILING }],
-      3,
-    );
-    expect(await run(fs)).toBe(3);
-    expect(fs.err).toContain("so this run did not write them: out/b-old.xml; pharn-guard keeps exit 3");
-    expect(fs.err).not.toContain("out/a-new.xml;");
+  it("row 3: of one fresh and one stale matched file only the stale one is named", async () => {
+    const fs = fakeFs({ "/repo/out/b-old.xml": FAILING }, [{ path: "/repo/out/a-new.xml", text: FAILING }], 3);
+    expect(await staleAfter(fs, ["out/a-new.xml", "out/b-old.xml"])).toEqual(["out/b-old.xml"]);
   });
 
   it("row 4: a report rewritten with the same bytes (a reporter without timestamps) is fresh: only the time differs", async () => {
-    const fs = fakeFs(
-      { ...QUARANTINE_FILE, "/repo/out/same.xml": FAILING },
-      [{ path: "/repo/out/same.xml", text: FAILING }],
-      1,
-    );
-    expect(await run(fs)).toBe(0);
-    expect(fs.err).not.toContain("stale");
+    const fs = fakeFs({ "/repo/out/same.xml": FAILING }, [{ path: "/repo/out/same.xml", text: FAILING }], 1);
+    expect(await staleAfter(fs, ["out/same.xml"])).toEqual([]);
   });
 
   it("row 4b: a report rewritten with other bytes and the old time (a tool that keeps it) is fresh: only the hash differs", async () => {
-    const stale = FAILING.replace("timeout after 5000 ms", "timeout after 4000 ms");
+    const old = FAILING.replace("timeout after 5000 ms", "timeout after 4000 ms");
     const fs = fakeFs(
-      { ...QUARANTINE_FILE, "/repo/out/kept.xml": stale },
+      { "/repo/out/kept.xml": old },
       [{ path: "/repo/out/kept.xml", text: FAILING, keepTime: true }],
       1,
     );
-    expect(await run(fs)).toBe(0);
+    expect(await staleAfter(fs, ["out/kept.xml"])).toEqual([]);
   });
 
-  it("row 5: no matched file: the command's exit code, as today", async () => {
-    const fs = fakeFs(QUARANTINE_FILE, [], 1);
-    expect(await run(fs)).toBe(1);
-    expect(fs.err).toContain("pharn-guard: JUNIT_NOT_FOUND:");
-    expect(fs.err).not.toContain("stale");
-  });
-
-  it("row 6: a quarantined and an unrelated failure in a fresh file: non-zero, as today", async () => {
-    const fs = fakeFs({ "/repo/quarantine.json": QUARANTINE_ONE }, [{ path: "/repo/out/mixed.xml", text: FAILING }], 1);
-    expect(await run(fs)).toBe(1);
-    expect(fs.err).toContain("2 failed (1 quarantined, 1 not quarantined)");
-    expect(fs.err).not.toContain("stale");
-  });
-
-  it("row 7: a command that exits 0: exit 0, whatever the files are (stale, fresh, or none)", async () => {
-    const stale = fakeFs({ ...QUARANTINE_FILE, "/repo/out/old.xml": FAILING }, [], 0);
-    expect(await run(stale)).toBe(0);
-    expect(stale.err).not.toContain("stale");
-    const fresh = fakeFs(QUARANTINE_FILE, [{ path: "/repo/out/new.xml", text: FAILING }], 0);
-    expect(await run(fresh)).toBe(0);
-    expect(await run(fakeFs(QUARANTINE_FILE, [], 0))).toBe(0);
-  });
-
-  it("names at most 10 stale files on its one line, then counts the rest", async () => {
-    const old = Object.fromEntries(
-      Array.from({ length: 12 }, (_, i) => [`/repo/out/f${String(i).padStart(2, "0")}.xml`, FAILING]),
-    );
-    const fs = fakeFs({ ...QUARANTINE_FILE, ...old }, [], 1);
-    expect(await run(fs)).toBe(1);
-    const lines = fs.err.split("\n").filter((line) => line.includes("stale JUnit file(s)"));
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("out/f00.xml, out/f01.xml");
-    expect(lines[0]).toContain("out/f09.xml, +2 more; pharn-guard keeps exit 1");
-  });
-
-  it("keeps the command's code when the files could not be recorded before the command ran", async () => {
-    const fs = fakeFs(QUARANTINE_FILE, [{ path: "/repo/out/new.xml", text: FAILING }], 1);
+  it("records nothing when a file could not be stamped", async () => {
+    const fs = fakeFs({ "/repo/out/old.xml": "<testsuites/>" }, [], 1);
     fs.fileStamp = async () => {
       throw new Error("EACCES");
     };
-    // Nothing matched before the run, so nothing was stamped: the new file is fresh and the run exits 0.
-    expect(await run(fs)).toBe(0);
-    const blocked = fakeFs(
-      { ...QUARANTINE_FILE, "/repo/out/old.xml": "<testsuites/>" },
-      [{ path: "/repo/out/old.xml", text: FAILING }],
-      1,
-    );
-    blocked.fileStamp = async () => {
-      throw new Error("EACCES");
-    };
-    expect(await run(blocked)).toBe(1);
-    expect(blocked.err).toContain(
-      "pharn-guard: could not record the JUnit files before the command ran, so no file can be shown to be this run's; pharn-guard keeps exit 1",
-    );
+    expect(await recordJunitFiles(fs, PATTERNS)).toBeNull();
   });
 });
 
-describe("pharn-guard test with its real Node deps", { timeout: 60_000 }, () => {
-  it("keeps exit 1 for a JUnit file left on disk, and exits 0 once the command rewrites the same bytes", async () => {
+describe("pharn-guard test: the exit code is the command's own, whatever the JUnit files say", () => {
+  it.each<[string, Record<string, string>, Write[]]>([
+    ["a stale file", { "/repo/out/old.xml": FAILING }, []],
+    ["a fresh file", {}, [{ path: "/repo/out/new.xml", text: FAILING }]],
+    ["no matched file", {}, []],
+  ])("with %s", async (_name, files, writes) => {
+    for (const exit of [0, 1, 3]) {
+      const fs = fakeFs(files, writes, exit);
+      expect(await run(fs)).toBe(exit);
+      expect(fs.ran).toBe(1);
+      expect(fs.err).not.toContain("exits 0");
+    }
+  });
+
+  it("names a pattern that matched no file", async () => {
+    const fs = fakeFs({}, [], 1);
+    await run(fs);
+    expect(fs.err).toContain("pharn-guard: JUNIT_NOT_FOUND:");
+  });
+});
+
+describe("recordJunitFiles with the real Node deps", { timeout: 60_000 }, () => {
+  it("a JUnit file left on disk is stale, and fresh once the command rewrites the same bytes", async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-stale-junit-")));
     try {
       const junitDir = fileURLToPath(new URL("../../../fixtures/junit/", import.meta.url));
@@ -225,16 +180,15 @@ describe("pharn-guard test with its real Node deps", { timeout: 60_000 }, () => 
       writeFileSync(join(dir, "out/old.xml"), FAILING);
       utimesSync(join(dir, "out/old.xml"), 1_700_000_000, 1_700_000_000);
       const deps = nodeDeps(dir);
-      let err = "";
-      deps.stderr = (text) => {
-        err += text;
-      };
-      const command = join(junitDir, "command.mjs");
-      const quarantine = ["--junit", "out/old.xml", "--quarantine-file", join(junitDir, "quarantine.json"), "--"];
-      expect(await runTestCommand([...quarantine, process.execPath, command, "exit", "1"], deps)).toBe(1);
-      expect(err).toContain("so this run did not write them: out/old.xml; pharn-guard keeps exit 1");
-      const rewrite = [process.execPath, command, "junit", join(junitDir, "failing.xml"), "out/old.xml", "1"];
-      expect(await runTestCommand([...quarantine, ...rewrite], deps)).toBe(0);
+      deps.stderr = () => {};
+      const command = [process.execPath, join(junitDir, "command.mjs")];
+      const before = await recordJunitFiles(deps, PATTERNS);
+      if (before === null) throw new Error("the JUnit files were not recorded");
+      expect(await runTestCommand(["--junit", "out/old.xml", "--", ...command, "exit", "1"], deps)).toBe(1);
+      expect(await staleJunitFiles(deps, before, ["out/old.xml"])).toEqual(["out/old.xml"]);
+      const rewrite = [...command, "junit", join(junitDir, "failing.xml"), "out/old.xml", "1"];
+      expect(await runTestCommand(["--junit", "out/old.xml", "--", ...rewrite], deps)).toBe(1);
+      expect(await staleJunitFiles(deps, before, ["out/old.xml"])).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -267,9 +221,9 @@ describe("recordJunitFiles and staleJunitFiles", () => {
   });
 });
 
-describe("pharn-guard test: the paths that end before the JUnit verdict", () => {
+describe("pharn-guard test: the paths that end before the JUnit summary", () => {
   it("exits 2 and names the cause when this environment cannot run a command", async () => {
-    const fs = fakeFs(QUARANTINE_FILE, [], 1);
+    const fs = fakeFs({}, [], 1);
     const { runCommand: _runCommand, ...noRun } = fs;
     let err = "";
     const deps: CliDeps = { ...noRun, stderr: (text) => (err += text) };
@@ -278,7 +232,7 @@ describe("pharn-guard test: the paths that end before the JUnit verdict", () => 
   });
 
   it("keeps the command's exit code and names the error when the JUnit files cannot be read", async () => {
-    const fs = fakeFs(QUARANTINE_FILE, [{ path: "/repo/out/new.xml", text: FAILING }], 1);
+    const fs = fakeFs({}, [{ path: "/repo/out/new.xml", text: FAILING }], 1);
     fs.readFileStream = () => {
       throw new Error("EACCES: permission denied");
     };

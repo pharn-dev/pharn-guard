@@ -112,7 +112,7 @@ async function actionRun(base: string): Promise<string[][]> {
     "coverage-file": "coverage/lcov.info",
     "base-ref": base,
     policy: "file:policy/org.json",
-    upload: "never",
+
     comment: "false",
     "fail-on-verdict": "false",
   };
@@ -122,6 +122,7 @@ async function actionRun(base: string): Promise<string[][]> {
   };
   await run({
     getInput: (name) => inputs[name] ?? "",
+    notice: () => {},
     context: { eventName: "push", sha: headSha, payload: {} },
     workspace: dir,
     tempDir: join(dir, ".tmp-runner"),

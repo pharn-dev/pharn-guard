@@ -1,6 +1,6 @@
 /**
  * A response body as UTF-8 text, or null when it is longer than `maxBytes` (the stream is cancelled at once). An absent
- * body is the empty string. A read that fails rejects. Used by the Action for the app's and the registries' answers; it
+ * body is the empty string. A read that fails rejects. Used by the Action for the registries' answers; it
  * makes no request itself.
  */
 export async function readCapped(response: Response, maxBytes: number): Promise<string | null> {

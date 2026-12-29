@@ -35,9 +35,8 @@ describe("org policy rule P11: linear time", { timeout: 180_000 }, () => {
     };
     const { detectP11 } = await import("../src/policy/rules/p11.js");
     const policy: ResolvedPolicy = {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: { version: 1, agents: { protected_paths: GLOBS } },
     };
     const agentPr = core.detectAgentPr({

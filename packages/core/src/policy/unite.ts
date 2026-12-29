@@ -10,7 +10,6 @@ import type {
   PolicyCoverage,
   PolicyDependencies,
   PolicyDocument,
-  PolicyFlaky,
   PolicyInjection,
   PolicyProtectedPathsMode,
   PolicyRequiredHook,
@@ -105,11 +104,6 @@ function namedByBoth(head: readonly string[] | undefined, base: readonly string[
 /** `true` when either copy says `true`; otherwise the head's value. */
 function eitherTrue(head: boolean | undefined, base: boolean | undefined): boolean | undefined {
   return head === true || base === true ? true : head;
-}
-
-/** `false` when either copy says `false`; otherwise the head's value. */
-function eitherFalse(head: boolean | undefined, base: boolean | undefined): boolean | undefined {
-  return head === false || base === false ? false : head;
 }
 
 const hookKey = (hook: PolicyRequiredHook): string => JSON.stringify([hook.event, hook.matcher ?? null]);
@@ -224,13 +218,8 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
     if (h !== undefined || Object.keys(out).length > 0) united.test_integrity = out;
   }
 
-  // flaky: a quarantine of false from either copy switches it off.
-  {
-    const out: PolicyFlaky = {};
-    put(out, "quarantine", eitherFalse(head.flaky?.quarantine, base.flaky?.quarantine));
-    if (base.flaky?.quarantine === false && head.flaky?.quarantine !== false) looser("flaky.quarantine");
-    if (head.flaky !== undefined || Object.keys(out).length > 0) united.flaky = out;
-  }
+  // flaky: its one key has no effect, so the head's is carried and nothing is compared.
+  if (head.flaky !== undefined) united.flaky = head.flaky;
 
   // policy: the rules are the strictest; `required` is head only.
   {
@@ -356,7 +345,7 @@ function uniteDocuments(head: PolicyDocument, base: PolicyDocument, ignored: Ign
  * inputs can give `off`, below it). `test_integrity.signals.*` and `policy.rules.*` have no static default (the finding's severity is
  * the default), so they are compared where the finding is resolved, from `copies`.
  *
- * An app policy, a policy of source none, and a `file:` policy whose base is `absent`, `unreadable` or not read are
+ * A policy of source none, and a `file:` policy whose base is `absent`, `unreadable` or not read are
  * returned unchanged, with no records. Pure.
  */
 export function uniteFilePolicy(policy: ResolvedPolicy, base: PolicyFileBase | undefined): UnitedPolicy {

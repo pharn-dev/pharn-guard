@@ -53,14 +53,14 @@ describe("a file: policy's head copy may raise a signal over its merge-base copy
       kind: "document",
       document: { version: 1, test_integrity: { mode: "block", signals: { TI06: "warn" } } },
     };
-    const policy: ResolvedPolicy = { source: "file", version: null, path: "policy/org.json", document: head };
+    const policy: ResolvedPolicy = { source: "file", path: "policy/org.json", document: head };
     const raw: RawInputs = { coverageFile: "coverage/lcov.info", testIntegrity: "block" };
     const resolved = core.resolveInputs({}, raw, TEXT);
     expect(resolved.ok).toBe(true);
     // Narrows the type only: the expect above has already failed the test when resolveInputs did not succeed.
     if (!resolved.ok) throw new Error("resolveInputs failed");
     const applyPolicy: Uniting = core.applyPolicy;
-    const application = applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy, base);
+    const application = applyPolicy({ resolved: resolved.inputs }, policy, base);
     expect(application.policy, "applyPolicy returns the policy the run uses").toBeDefined();
     expect(application.policy?.source).toBe("file");
     expect(application.ignored.map((r) => r.setting)).not.toContain("test_integrity.signals.TI06");

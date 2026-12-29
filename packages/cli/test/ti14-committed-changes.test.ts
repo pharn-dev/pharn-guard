@@ -85,7 +85,6 @@ async function actionRun(repo: Repo, extraInputs: Record<string, string> = {}): 
     "test-integrity": "block",
     comment: "false",
     policy: "never",
-    upload: "never",
     ...extraInputs,
   };
   const written = new Map<string, string>();

@@ -144,8 +144,8 @@ describe("the prompt-injection scan reads a line in linear time", { timeout: 300
   it.each(JUDGED)("%s: four times as many take under 8 times as long", async (label, make) => {
     const judge = (diff: ReturnType<typeof parseForInjection>) => {
       const changed = new Map(diff.map((file) => [file.path, file]));
-      const links = createLinkJudge({ files: [...FILES, ...changed.keys()], changed }, pathRules([]));
-      const encodes = createEncodingJudge(FILES, pathRules([]));
+      const links = createLinkJudge({ files: [...FILES, ...changed.keys()], changed }, pathRules());
+      const encodes = createEncodingJudge(FILES, pathRules());
       for (const file of diff) {
         if (file.linkMode === undefined) encodes(file);
         else links(file, file.linkMode);

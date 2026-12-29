@@ -66,7 +66,7 @@ describe("CORE-695: the page and the script", () => {
     const page = read(PAGE);
     expect(page).toContain(`](../${SCRIPT})`);
     expect(page).toContain("https://github.com/pharn-dev/pharn-loop");
-    expect(page).toContain("not yet released");
+    expect(page).toContain("on npm as `pharn-loop`");
   });
 
   it("the pinned pharn-guard version is the version of this repository", () => {

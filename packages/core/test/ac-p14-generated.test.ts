@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { parseUnifiedDiff } from "../src/index.js";
 import { agentPrSize, P14_GENERATED_FILES } from "../src/policy/rules/p14.js";
 import { fixture } from "./helpers.js";
-import { appPolicy, filePolicy, p14, policyFixture, runP14 } from "./p14-run.js";
+import { filePolicy, p14, policyFixture, runP14 } from "./p14-run.js";
 
 // Policy rule P14 (agent PR size cap): what counts. Generated files (lockfiles, snapshots, *.generated.*) and paths the
 // run's coverage.exclude matches are left out; a rename is one file; a binary file is a file with no lines; a deleted
 // file's lines are removed lines. Every report is validated against schema/report.v2.json.
 
-const policy = () => appPolicy(policyFixture("generated/policy.json"));
+const policy = () => filePolicy(policyFixture("generated/policy.json"));
 const sizeOf = (name: string, excluded: (path: string) => boolean = () => false) =>
   agentPrSize(parseUnifiedDiff(fixture(`policy-rules/p14/${name}`)), excluded);
 
@@ -53,7 +53,7 @@ describe("org policy rule P14: generated files do not count", () => {
     ]);
   });
 
-  it("a PR that edits the config in use or a workflow cannot exclude its own files, unless the exclusions are the app policy's", () => {
+  it("a PR that edits the config in use or a workflow cannot exclude its own files", () => {
     // A file policy cannot set exclusions, so these come from the workflow inputs and the config the PR edits.
     const edited = runP14({
       diff: "generated/excluded-config-edited.diff",
@@ -64,20 +64,13 @@ describe("org policy rule P14: generated files do not count", () => {
       "agent PR changes 14 lines (cap 10); split it by area: .pharn, src, vendor",
       "agent PR changes 3 files (cap 2); split it by area: .pharn, src, vendor",
     ]);
-    // An app policy's coverage.exclude replaces every lower layer's, so the PR cannot change it: it applies.
-    const app = runP14({
+    // Nor does the policy file's own coverage.exclude, which a file may not set.
+    const own = runP14({
       diff: "generated/excluded-config-edited.diff",
-      policy: appPolicy({ ...policyFixture("generated/policy.json"), coverage: { exclude: ["vendor/**"] } }),
+      policy: filePolicy({ ...policyFixture("generated/policy.json"), coverage: { exclude: ["vendor/**"] } }),
       exclude: ["vendor/**"],
     });
-    expect(p14(app)).toEqual([]);
-    // An app policy without exclusions leaves them to the lower layers, which the PR edits: every file counts.
-    const appWithout = runP14({
-      diff: "generated/excluded-config-edited.diff",
-      policy: policy(),
-      exclude: ["vendor/**"],
-    });
-    expect(p14(appWithout)).toHaveLength(2);
+    expect(p14(own)).toEqual(p14(edited));
   });
 
   it("renaming a file to a generated name does not hide it: an entry is left out only when both its paths are", () => {
@@ -102,14 +95,14 @@ describe("org policy rule P14: generated files do not count", () => {
 describe("org policy rule P14: renames, binary and deleted files", () => {
   it("a rename counts once, by its added and removed lines, and names both its areas", () => {
     expect(sizeOf("kinds/rename.diff")).toEqual({ files: 2, lines: 4, areas: ["lib", "src"] });
-    expect(p14(runP14({ diff: "kinds/rename.diff", policy: appPolicy(policyFixture("kinds/policy.json")) }))).toEqual(
+    expect(p14(runP14({ diff: "kinds/rename.diff", policy: filePolicy(policyFixture("kinds/policy.json")) }))).toEqual(
       [],
     );
   });
 
   it("a binary file counts as a file with no lines", () => {
     expect(sizeOf("kinds/binary.diff")).toEqual({ files: 3, lines: 4, areas: ["assets", "src"] });
-    const report = runP14({ diff: "kinds/binary.diff", policy: appPolicy(policyFixture("kinds/policy.json")) });
+    const report = runP14({ diff: "kinds/binary.diff", policy: filePolicy(policyFixture("kinds/policy.json")) });
     expect(p14(report).map((v) => v.detail)).toEqual([
       "agent PR changes 3 files (cap 2); split it by area: assets, src",
     ]);
@@ -117,7 +110,7 @@ describe("org policy rule P14: renames, binary and deleted files", () => {
 
   it("a deleted file counts its removed lines", () => {
     expect(sizeOf("kinds/delete.diff")).toEqual({ files: 1, lines: 5, areas: ["src"] });
-    const report = runP14({ diff: "kinds/delete.diff", policy: appPolicy(policyFixture("kinds/policy.json")) });
+    const report = runP14({ diff: "kinds/delete.diff", policy: filePolicy(policyFixture("kinds/policy.json")) });
     expect(p14(report).map((v) => v.detail)).toEqual(["agent PR changes 5 lines (cap 4); split it by area: src"]);
   });
 });

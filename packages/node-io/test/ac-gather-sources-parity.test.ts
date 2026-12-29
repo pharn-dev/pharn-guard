@@ -177,7 +177,6 @@ async function actionRun(settings: Settings) {
     "test-integrity": settings.testIntegrity,
     dependencies: settings.dependencies,
     policy: settings.policy ? "file:policy/org.json" : "never",
-    upload: "never",
     comment: "false",
     "fail-on-verdict": "false",
     ...(settings.contract === undefined ? {} : { spec: "on", "junit-paths": "reports/junit.xml" }),
@@ -190,6 +189,7 @@ async function actionRun(settings: Settings) {
   };
   await run({
     getInput: (name) => inputs[name] ?? "",
+    notice: () => {},
     context:
       settings.contract === undefined
         ? { eventName: "push", sha: headSha, payload: {} }

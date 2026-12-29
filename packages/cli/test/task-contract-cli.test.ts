@@ -134,14 +134,6 @@ describe("cli: --task-contract with --junit", () => {
     expect([failed.level, failed.code]).toEqual(["warn", EXIT_OK]);
   });
 
-  it("does not count a test on the --quarantine-file list", async () => {
-    const { report } = await check(["--quarantine-file", "q.json"], {
-      "/repo/sub/j.xml": results(),
-      "/repo/sub/q.json": JSON.stringify([TEST]),
-    });
-    expect(report.spec?.signals).toMatchObject([{ result: "quarantined" }]);
-  });
-
   it("a policy file's block warns: the contract is the caller's own", async () => {
     const { report, level, code } = await check(["--policy-file", "sub/p.json"], {
       "/repo/sub/j.xml": results("<failure/>"),

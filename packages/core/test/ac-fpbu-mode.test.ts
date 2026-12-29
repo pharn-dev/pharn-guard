@@ -45,8 +45,8 @@ describe("a file: policy's head copy cannot lower the mode its merge-base copy s
       ["head deletes test_integrity", { version: 1 }],
     ];
     for (const [name, head] of heads) {
-      const policy: ResolvedPolicy = { source: "file", version: null, path: "policy/org.json", document: head };
-      const application = applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy, base);
+      const policy: ResolvedPolicy = { source: "file", path: "policy/org.json", document: head };
+      const application = applyPolicy({ resolved: resolved.inputs }, policy, base);
       expect(application.policy, `${name}: applyPolicy returns the policy the run uses`).toBeDefined();
       expect(application.ignored, name).toContainEqual(
         expect.objectContaining({ setting: "test_integrity.mode", reason: "looser" }),

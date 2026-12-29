@@ -20,7 +20,6 @@ const HEAD = load("head.json");
 
 const file = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: ".pharn/policy.json",
   document,
 });
@@ -66,8 +65,8 @@ describe("uniteFilePolicy over the key table", () => {
     });
   });
 
-  it("switches quarantine off when either copy does, and takes the strictest rules and the head's `required`", () => {
-    expect(document.flaky).toEqual({ quarantine: false });
+  it("keeps the head's `flaky` key, which has no effect, and takes the strictest rules and the head's `required`", () => {
+    expect(document.flaky).toEqual(HEAD.flaky);
     expect(document.policy).toEqual({ required: false, rules: { P02: "block", P05: "block" } });
   });
 
@@ -119,7 +118,6 @@ describe("uniteFilePolicy over the key table", () => {
       "dependencies.lookup",
       "dependencies.min_age_days",
       "dependencies.min_weekly_downloads",
-      "flaky.quarantine",
       "injection.phrases",
       "injection.signals.PI02",
       "injection.signals.PI03",
@@ -341,9 +339,7 @@ describe("uniteFilePolicy, the single rules", () => {
       expect(result.policy).toBe(policy);
       expect(result.ignored).toEqual([]);
     }
-    const app: ResolvedPolicy = { source: "app", version: 3, document: HEAD };
-    expect(uniteFilePolicy(app, documentBase(BASE))).toEqual({ policy: app, ignored: [] });
-    const none: ResolvedPolicy = { source: "none", version: null, document: null };
+    const none: ResolvedPolicy = { source: "none", document: null };
     expect(uniteFilePolicy(none, documentBase(BASE))).toEqual({ policy: none, ignored: [] });
   });
 });

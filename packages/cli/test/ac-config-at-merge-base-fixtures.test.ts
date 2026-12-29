@@ -85,7 +85,7 @@ interface ActionOptions {
 
 async function actionRun(repo: { dir: string; baseSha: string; headSha: string }, options: ActionOptions = {}) {
   const { run } = await import("../../action/src/run.js");
-  const inputs: Record<string, string> = { comment: "false", policy: "never", upload: "never", ...options.inputs };
+  const inputs: Record<string, string> = { comment: "false", policy: "never", ...options.inputs };
   const written = new Map<string, string>();
   const outputs: Record<string, string> = {};
   const failed: string[] = [];

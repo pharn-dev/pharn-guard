@@ -42,7 +42,7 @@ import {
   uncommittedConfig,
 } from "@pharn-guard/node-io";
 import { commitProbe, fallbackLine, findDefaultBase, noDefaultBaseMessage } from "./defaultBase.js";
-import { readJunit, readQuarantineFile, runTestCommand } from "./testCommand.js";
+import { readJunit, runTestCommand } from "./testCommand.js";
 
 /** Everything the CLI touches outside itself; injected so tests can fake it. */
 export interface CliDeps {
@@ -109,7 +109,7 @@ const HELP = `pharn-guard ${VERSION} — can AI coding agents safely work in thi
 
 Usage:
   pharn-guard check [options]
-  pharn-guard test [--junit <glob>]... [--quarantine-file <path>] [--dry-run] [--swap-check ...] -- <command> [args...]
+  pharn-guard test [--junit <glob>]... [--dry-run] [--swap-check ...] -- <command> [args...]
                        Run a test command (and the swap check); see pharn-guard test --help
 
 Options:
@@ -126,11 +126,10 @@ Options:
   --dependencies <m>   Dependency safety: auto (lockfile drift D04, off-registry sources D05), lookup or never. Default: auto. The CLI never looks packages up in a registry, so lookup runs as auto
   --dependency-allowed-host <host>  A registry host your team runs (Artifactory, Nexus, a private PyPI index) whose https URLs D05 accepts (repeatable; a host name only, at most 50)
   --config <path>      Config file. Default: <repo>/.pharn/ci.yml if present
-  --policy-file <path> Org policy document to apply, relative to the repo root. It can only tighten; the CLI never fetches a policy
+  --policy-file <path> Org policy document to apply, relative to the repo root. It can only tighten
   --agent-pr           Declare this change an agent pull request, so P11, P13, P14 and, with --task-contract, P16 can run under a policy. It only adds findings; the evidence is a declaration by the caller
   --no-policy          Apply no org policy (the default; cannot be combined with --policy-file)
   --junit <file|glob>  JUnit XML to report in the Flaky section, relative to where you run the CLI (repeatable)
-  --quarantine-file <path>  A JSON array of test ids to treat as quarantined in the JUnit results
   --swap-report <path>  The swap check result pharn-guard test --swap-check wrote, read into the report's swapCheck
   --task-contract <path>  A task contract (JSON) the change was built for: checks that the change stays inside its paths and, with --junit, that the tests its criteria name ran and passed. With --agent-pr it is the contract that rule P16 of a policy asks for
   -h, --help           Show this help
@@ -224,7 +223,6 @@ function parseOptions(argv: string[]) {
       "agent-pr": { type: "boolean" },
       "no-policy": { type: "boolean" },
       junit: { type: "string", multiple: true },
-      "quarantine-file": { type: "string" },
       "swap-report": { type: "string" },
       "task-contract": { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -323,8 +321,6 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   // A --junit pattern outside the working directory, or one the matcher does not support, is refused before any git call.
   const junitPatterns = values.junit ?? [];
   for (const pattern of junitPatterns) parseExcludePattern(pattern, "--junit");
-  const quarantineFile = values["quarantine-file"];
-  const quarantine = quarantineFile === undefined ? undefined : await readQuarantineFile(deps, quarantineFile);
 
   const repoRoot = (await git(deps, ["rev-parse", "--show-toplevel"], "not inside a git repository")).trim();
 
@@ -396,8 +392,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   // With no coverage path set anywhere, the report is looked for at the discovery candidates.
   const resolved = resolveInputs(config, raw, FLAG_ERRORS, { discoverCoverage: true });
   if (!resolved.ok) throw resolved.errors[0];
-  // A --policy-file document is read before anything is measured and applied over the flags and the config; the CLI
-  // never fetches a policy. A problem with the file is an Error, so exit 2. --no-policy and no flag change nothing.
+  // A --policy-file document is read before anything is measured and applied over the flags and the config. A problem with the file is an Error, so exit 2. --no-policy and no flag change nothing.
   const policyFile = values["policy-file"];
   const policy =
     policyFile === undefined
@@ -410,7 +405,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   // head copy for every key a file may set (a `file:` policy only; undefined otherwise).
   const policyFileBase = await gatherPolicyFileBase(deps, { policy, diff, checkout: "head", revisions });
   const application =
-    policy === undefined ? undefined : applyPolicy({ config, raw, resolved: resolved.inputs }, policy, policyFileBase);
+    policy === undefined ? undefined : applyPolicy({ resolved: resolved.inputs }, policy, policyFileBase);
   // The policy the rest of the run uses: the united one for a `file:` policy with a base copy.
   const appliedPolicy = application?.policy ?? policy;
   const effective = application?.inputs ?? resolved.inputs;
@@ -511,7 +506,7 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
   const swapCheck =
     swapReport === undefined ? undefined : await readSwapReport(deps, { baseDir: deps.cwd, path: swapReport });
   // The task contract the caller names, never one looked for in the repository: a file that cannot be used is a
-  // TASK_CONTRACT_UNUSABLE warning (an error where P16 blocks), never an exit 2. The CLI asks pharn.dev for nothing.
+  // TASK_CONTRACT_UNUSABLE warning (an error where P16 blocks), never an exit 2.
   const contractPath = values["task-contract"];
   const taskContract =
     contractPath === undefined
@@ -564,8 +559,6 @@ async function runCheck(values: Values, deps: CliDeps): Promise<number> {
       : {}),
     junit,
     junitBaseDir: deps.cwd,
-    // A quarantine list applies only to JUnit results.
-    quarantine,
     swapCheck,
     taskContract,
     specTestSources,

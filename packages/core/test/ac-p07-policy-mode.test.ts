@@ -12,20 +12,12 @@ import { expectValidReport } from "./schema.js";
 type Core = Omit<typeof import("@pharn-guard/core"), "check"> & { check: typeof import("./text-coverage.js")["check"] };
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
-const APP: ResolvedPolicy = {
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
+const FILE: ResolvedPolicy = {
+  source: "file",
+  path: "policy/org.json",
   document: { version: 1 },
 };
-const NONE: ResolvedPolicy = { source: "none", version: null, document: null };
-const UNAVAILABLE: ResolvedPolicy = {
-  source: "none",
-  version: null,
-  document: null,
-  unavailable: { reason: "timeout", required: false },
-};
-
+const NONE: ResolvedPolicy = { source: "none", document: null };
 function run(core: Core, policy: ResolvedPolicy | undefined, withSources: boolean): Report {
   const report = core.check({
     version: "0.1.0",
@@ -55,19 +47,17 @@ const p07 = (report: Report) => (report.policy?.violations ?? []).filter((v) => 
 const p07Messages = (report: Report) => report.messages.filter((m) => m.code === "POLICY_P07");
 
 describe("org policy rule P07: policy mode only", { timeout: 60_000 }, () => {
-  it("AC-11: with no policy, a none policy or an unavailable one, instruction sources change no byte of the report; an app policy with no sources adds nothing; consistencySeverity is null for none and unavailable", async () => {
+  it("AC-11: with no policy or a none policy, instruction sources change no byte of the report; a policy with no sources adds nothing; consistencySeverity is null for none", async () => {
     const core = {
       ...(await import("@pharn-guard/core")),
       check: (await import("./text-coverage.js")).check,
     };
 
     expect(core.consistencySeverity(NONE).severity, "none").toBeNull();
-    expect(core.consistencySeverity(UNAVAILABLE).severity, "unavailable").toBeNull();
 
     for (const [label, policy] of [
       ["no policy", undefined],
       ["none", NONE],
-      ["unavailable", UNAVAILABLE],
     ] as const) {
       const withSources = run(core, policy, true);
       const without = run(core, policy, false);
@@ -76,8 +66,8 @@ describe("org policy rule P07: policy mode only", { timeout: 60_000 }, () => {
       expect(p07Messages(withSources), label).toEqual([]);
     }
 
-    const appWithout = run(core, APP, false);
-    expect(p07(appWithout)).toEqual([]);
-    expect(p07Messages(appWithout)).toEqual([]);
+    const fileWithout = run(core, FILE, false);
+    expect(p07(fileWithout)).toEqual([]);
+    expect(p07Messages(fileWithout)).toEqual([]);
   });
 });

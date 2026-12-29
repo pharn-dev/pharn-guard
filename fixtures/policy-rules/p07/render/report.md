@@ -19,7 +19,7 @@ No test-integrity findings (mode: warn).
 
 ### 📜 Policy
 
-Org policy v3
+Policy file — the pull request can edit this file, so it can only tighten the check
 
 - ⚠️ **P07** — 1 agent instruction file was not compared (binary, too large, past the read caps or an unsafe path)
   - Hint: A maintainer should make the agent instruction files in one directory agree on one package manager and test runner, or move a file into the package it describes.

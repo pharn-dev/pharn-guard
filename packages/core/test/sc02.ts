@@ -30,22 +30,22 @@ export function contractOf(criteria: Record<string, readonly string[]>): TaskCon
 export const junitFile = (name: string) => ({ path: `${name}.xml`, text: fixture(`task-contract/junit/${name}.xml`) });
 export const junitText = (text: string, path = "junit.xml") => ({ path, text });
 
-export type Source = "app" | "description" | "file";
+/** Where the contract comes from; `approved` is the description's with a reviewer's approval, the only one a block binds. */
+export type Source = "approved" | "description" | "file";
 
 export function contractInput(contract: TaskContract, source: Source): TaskContractInput {
-  if (source === "app") return { source, contract, app: "found" };
-  return source === "file" ? { source, contract } : { source, contract, app: "unknown" };
+  if (source === "file") return { source, contract };
+  const own = { source: "description", contract, app: "not-asked" } as const;
+  return source === "approved" ? { ...own, approval: { state: "stands", by: "Reviewer-1" } } : own;
 }
 
 export function policyOf(
   severity: PolicySeverity | undefined,
-  source: "app" | "file" = "app",
   extra: Partial<NonNullable<ResolvedPolicy["document"]>> = {},
 ): ResolvedPolicy {
   return {
-    source,
-    version: source === "app" ? 3 : null,
-    ...(source === "app" ? { fetchedAt: "2026-12-22T00:00:00.000Z" } : { path: "policy.json" }),
+    source: "file",
+    path: "policy.json",
     document: { version: 1, ...(severity === undefined ? {} : { spec: { signals: { SC02: severity } } }), ...extra },
   };
 }

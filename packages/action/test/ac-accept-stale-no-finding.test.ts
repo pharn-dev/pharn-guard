@@ -6,10 +6,9 @@ import { harness } from "./harness.js";
 
 // CORE-589: a `synchronize` run in test-integrity block looks at the accept label also with no block finding, and
 // removes it when it is stale, so a stale label never survives to a later run; it asks nothing when the pull request
-// does not carry the label. run() is loaded inside each test body, and the fixtures under fixtures/accept-label/ and
-// fixtures/policy-api/ are read there too: the AC tests are written before that path exists, so nothing the build adds
-// may run while the file loads. The app policy is served by the fake fetch, as in ac-policy3-accept-label.test.ts; the
-// pull request is a human one (one commit by its author), so no agent-PR rule applies.
+// does not carry the label. run() is loaded inside each test body, and the fixtures under fixtures/accept-label/ are
+// read there too: the AC tests are written before that path exists, so nothing the build adds may run while the file
+// loads. The pull request is a human one (one commit by its author), so no agent-PR rule applies.
 
 const ROOT = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
@@ -17,8 +16,6 @@ const acceptFixture = (name: string) => read(`fixtures/accept-label/${name}`);
 
 const LABEL = "pharn/accepted";
 const AUTHOR = { login: "octo-author", type: "User" };
-const NOW = new Date("2026-10-26T12:00:00.000Z");
-const TOKEN = "tok-SECRET-123"; // gitleaks:allow (a fake OIDC token)
 const CARRIED = [{ name: LABEL, color: "0e8a16" }];
 const OTHER = [{ name: "bug", color: "d73a4a" }];
 type Page = { events: unknown; hasNext: boolean };
@@ -50,7 +47,7 @@ interface SweepOptions {
   payloadLabels?: unknown;
   /** The labels the pull request read returns (default: holds the label). */
   prLabels?: unknown;
-  /** An app policy whose `test_integrity.mode` is block. */
+  /** A policy file whose `test_integrity.mode` is block. */
   policyBlock?: boolean;
 }
 
@@ -75,25 +72,15 @@ async function sweepRun(options: SweepOptions = {}) {
       },
     },
   };
-  const envelope = options.policyBlock
-    ? {
-        ...JSON.parse(read("fixtures/policy-api/envelope-valid.json")),
-        policy: { version: 1, test_integrity: { mode: "block" } },
-      }
-    : undefined;
   const h = harness({
-    inputs: {
-      "test-integrity": options.mode ?? "block",
-      upload: "never",
-      policy: envelope === undefined ? "never" : "auto",
-    },
+    inputs: { "test-integrity": options.mode ?? "block" },
+    ...(options.policyBlock ? { policyFile: { version: 1, test_integrity: { mode: "block" } } } : {}),
     lsFiles: acceptFixture("files.txt").trim().split("\n"),
     context: context as never,
   });
   const signoffCalls: number[] = [];
   const eventCalls: Array<[number, number]> = [];
   const removeCalls: Array<[number, string]> = [];
-  const fetched: string[] = [];
   const git = h.deps.git;
   h.deps.git = async (args) => (args[0] === "diff" ? diff : git(args));
   h.deps.api = {
@@ -123,24 +110,12 @@ async function sweepRun(options: SweepOptions = {}) {
       removeCalls.push([issueNumber, name]);
     },
   } as typeof h.deps.api;
-  Object.assign(h.deps, {
-    fetch: async (input: unknown) => {
-      fetched.push(String(input instanceof Request ? input.url : input));
-      if (envelope === undefined) throw new Error("no fetch was expected");
-      return new Response(JSON.stringify(envelope), { status: 200, headers: { "content-type": "application/json" } });
-    },
-    getIDToken: async () => TOKEN,
-    setSecret: () => {},
-    hasOidcEnv: envelope !== undefined,
-    now: () => NOW,
-    sleep: async () => {},
-  });
   await run(h.deps);
   const text = h.written[h.outputs["report-path"] ?? ""];
   if (text === undefined) throw new Error(`no report was written; failed: ${JSON.stringify(h.failed)}`);
   const report = JSON.parse(text) as Report;
   expectValidReport(report);
-  return { h, report, signoffCalls, eventCalls, removeCalls, fetched };
+  return { h, report, signoffCalls, eventCalls, removeCalls };
 }
 
 type SweepRun = Awaited<ReturnType<typeof sweepRun>>;
@@ -191,9 +166,8 @@ describe("a synchronize run in test-integrity block with no block finding", () =
     expect(d.h.failed, "(d)").toEqual([]);
   });
 
-  it("AC-11: (f) mode block from an app policy over the input warn removes the stale label as (a) does; (e) block findings on a pull request without the label ask for no events and remove nothing", async () => {
+  it("AC-11: (f) mode block from a policy file over the input warn removes the stale label as (a) does; (e) block findings on a pull request without the label ask for no events and remove nothing", async () => {
     const f = await sweepRun({ mode: "warn", policyBlock: true });
-    expect(f.fetched, "(f)").toHaveLength(1);
     expect(f.report.testIntegrity.source, "(f)").not.toBe("input");
     expectSwept("(f)", f);
 

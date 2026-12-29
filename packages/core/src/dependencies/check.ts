@@ -1224,7 +1224,7 @@ export function planDependencyLookups(
   if (analysis === null) return null;
   const siblingManifests = [...analysis.siblingManifests].sort(byCodeUnit);
   return {
-    ...planLookups(analysis.added, analysis.offRegistry, settings.registries),
+    ...planLookups(analysis.added, analysis.offRegistry),
     ...(siblingManifests.length === 0 ? {} : { siblingManifests }),
   };
 }
@@ -1265,7 +1265,7 @@ export function checkDependencies(input: {
   let lookups: ReportDependencies["lookups"] = "off";
   let unavailable: Message | null = null;
   if (settings.mode === "lookup" && input.lookups !== undefined) {
-    const { planned, overCap } = planLookups(analysis.added, analysis.offRegistry, settings.registries);
+    const { planned, overCap } = planLookups(analysis.added, analysis.offRegistry);
     const results = new Map(input.lookups.results.map((result) => [`${result.ecosystem}:${result.name}`, result]));
     const byLookup = dependenciesByLookup(analysis.added, analysis.offRegistry);
     const headTime = input.lookups.headTime;

@@ -67,12 +67,15 @@ export interface Report {
 
 /** The `spec` object of the report. */
 export interface ReportSpec {
-  /** Where the contract in use came from; `none` when there is none, and `reason` then says why. */
+  /** Where the contract in use came from; `none` when there is none, and `reason` then says why. `app`: up to 0.19.0. */
   source: "app" | "description" | "file" | "none";
-  /** The task's id. With `none`, the id of a task pharn.dev gave no contract for, else null. */
+  /** The task's id. With `none`, the id of a block that holds no contract, else null. */
   taskId: string | null;
   reason?: "no-pull-request" | "no-block" | "description-unreadable" | "unusable" | "reference-only";
-  /** What pharn.dev said about the id a block names; absent when no usable block was read, and for the CLI's file. */
+  /**
+   * `not-asked`, or absent when no usable block was read and for the CLI's file. Up to 0.19.0 it said what the hosted app
+   * answered about the id a block names.
+   */
   app?: "found" | "unknown" | "not-asked" | "no-answer";
   /** Present only when a contract is in use. `tests` counts the distinct test ids its criteria name. */
   counts?: { criteria: number; tests: number; allowedPaths: number; protectedPaths: number };
@@ -86,14 +89,11 @@ export interface ReportSpec {
   signals: ReportSpecSignal[];
   /** How many findings the 200-entry cap left out of `signals`; absent when none were. */
   signalsOmitted?: number;
-  /**
-   * The fix task an unattended fix is held to, beside the task contract and apart from it; present only for an agent pull
-   * request that names an incident under an app policy with `agents.unattended_fixes`.
-   */
+  /** The fix task of an unattended fix. No longer written: only releases up to 0.19.0 did, under a hosted policy. */
   fixTask?: ReportSpecFixTask;
 }
 
-/** The incident's fix task, as pharn.dev answered it, and SC03's findings against its `allowed_paths`. */
+/** The incident's fix task and SC03's findings against its `allowed_paths`, up to 0.19.0. */
 export interface ReportSpecFixTask {
   /** The task the pull request's commits name; null when they name none, or several. */
   taskId: string | null;
@@ -133,7 +133,7 @@ export interface ReportSpecTestResults {
   incomplete?: true;
   /** How many JUnit files prove no pass because the repository holds them (a failure in one counts); absent when none. */
   committedFiles?: number;
-  /** `true` when the org policy's `block` was applied as `warn`: the contract is not from pharn.dev and no reviewer approved it. */
+  /** `true` when the org policy's `block` was applied as `warn`: no reviewer approved the contract. */
   limitedBySource?: true;
 }
 
@@ -172,7 +172,7 @@ export interface ReportSpecTestSignal {
   severity: "block" | "warn" | "info";
   criterion: string;
   test: string;
-  /** `quarantined`: the test is on the org's quarantine list, whatever its result. */
+  /** `quarantined` (the test was on the org's quarantine list) is no longer written: only releases up to 0.19.0 did. */
   result: "missing" | "quarantined" | "failed" | "skipped";
   /** How to fix it; set by `buildReport`. */
   fix?: FixHint;
@@ -233,11 +233,9 @@ export interface ReportInjection {
 }
 
 /**
- * The `flaky` object of the report: the run's JUnit results under the org's quarantine list. `quarantined` holds the
- * distinct ids of the quarantined tests that failed in this run, sorted in code-unit order, at most 200; `uploaded` is
- * true only when the normalised results were stored on pharn.dev. `unquarantined` holds the distinct ids
- * of the other failed tests, sorted the same way, at most 200; it is absent when every failed test is quarantined or
- * none failed.
+ * The `flaky` object of the report: the run's JUnit results. `unquarantined` holds the distinct ids of the failed tests,
+ * sorted in code-unit order, at most 200; it is absent when none failed. There is no quarantine list and no upload since
+ * the release after 0.19.0, so `quarantined` is always empty, `quarantinedFailures` 0 and `uploaded` false.
  */
 export interface ReportFlaky {
   uploaded: boolean;
@@ -262,7 +260,10 @@ export interface ReportPolicyViolation {
 
 /** The `policy` object of the report: where the policy came from and what the rules found. */
 export interface ReportPolicy {
-  /** `config` is reserved by the schema and never produced: no policy is read from `.pharn/ci.yml`. */
+  /**
+   * `input`: a policy file. `config` is reserved by the schema and never produced. `app` and `none`, with `version` and
+   * `fetchedAt`, are of the hosted policy, which only releases up to 0.19.0 fetched.
+   */
   source: "app" | "input" | "config" | "none";
   version: number | null;
   fetchedAt?: string;

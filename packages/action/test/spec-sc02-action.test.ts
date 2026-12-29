@@ -3,14 +3,12 @@ import { describe, expect, it } from "vitest";
 import { expectValidReport } from "../../core/test/schema.js";
 import type { ActionContext } from "../src/run.js";
 import { run } from "../src/run.js";
-import { harness, WORKSPACE } from "./harness.js";
+import { approvedDescription, harness, WORKSPACE } from "./harness.js";
 
 // CORE-475 (SC02) in the Action: the contract, the JUnit files and the org policy come together in one run. An org policy
-// that sets SC02 turns the read on whatever the `spec` input says. A test's name never reaches the log or an output.
+// that sets SC02 turns the read on whatever the `spec` input says; its `block` binds a contract that a reviewer approved. A test's name never reaches the log or an output.
 
-const TOKEN = ["oidc", "SC02", "beef", "0475"].join("-");
 const JUNIT = `${WORKSPACE}/reports/junit.xml`;
-const POLICY = `${WORKSPACE}/policy.json`;
 /** Stands in a test's name and in a criterion's id: allowed in the report and the comment, never in the log. */
 const MARK = "SEEDEDTESTNAME";
 const context: ActionContext = {
@@ -37,30 +35,25 @@ const contract = (tests: string[]) => ({
 const NAMED = contract([`auth::${MARK} passes`, `auth::${MARK} fails`]);
 const RESULTS = `<testsuite name="s"><testcase classname="auth" name="${MARK} passes"/><testcase classname="auth" name="${MARK} fails"><failure message="${MARK}"/></testcase></testsuite>`;
 const block = (document: unknown) => `\`\`\`pharn-task-contract\n${JSON.stringify(document, null, 2)}\n\`\`\`\n`;
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const appPolicy = (severity?: string, quarantine: string[] = []) => ({
-  version: 7,
-  policy: { version: 1, ...(severity === undefined ? {} : { spec: { signals: { SC02: severity } } }) },
-  quarantine,
-  settings: { uploadJunit: true, messageMaxBytes: 2048 },
+/** A policy file that sets SC02 to this severity, or sets nothing of the spec. */
+const sc02Policy = (severity?: string) => ({
+  version: 1,
+  ...(severity === undefined ? {} : { spec: { signals: { SC02: severity } } }),
 });
 
 async function action(setup: {
   inputs?: Record<string, string>;
-  policy?: unknown;
-  /** The app's contract; absent: it has none. */
-  app?: unknown;
-  body?: string | Error;
-  results?: string;
   policyFile?: unknown;
+  body?: string | Error;
+  /** Reviewer-1 approved the description as it is. */
+  approved?: boolean;
+  results?: string;
   /** Files beside `junit.xml` in `reports/`, by name, that the repository tracks. */
   tracked?: Record<string, string>;
 }) {
   const files: Record<string, string> = {
     [JUNIT]: setup.results ?? RESULTS,
     ...Object.fromEntries(Object.entries(setup.tracked ?? {}).map(([n, text]) => [`${WORKSPACE}/reports/${n}`, text])),
-    ...(setup.policyFile === undefined ? {} : { [POLICY]: JSON.stringify(setup.policyFile) }),
   };
   const h = harness({
     context,
@@ -68,34 +61,26 @@ async function action(setup: {
     ...(setup.tracked === undefined
       ? {}
       : { lsFiles: ["AGENTS.md", ...Object.keys(setup.tracked).map((n) => `reports/${n}`)] }),
-    inputs: { upload: "never", "junit-paths": "reports/junit.xml", ...setup.inputs },
+    ...(setup.policyFile === undefined ? {} : { policyFile: setup.policyFile }),
+    inputs: { "junit-paths": "reports/junit.xml", ...setup.inputs },
   });
-  const requests: string[] = [];
   let bodyReads = 0;
   const body = setup.body ?? block(NAMED);
-  h.deps.api.listIssueEvents = async () => ({ events: [], hasNext: false });
+  const approval = approvedDescription(typeof body === "string" ? body : "");
+  h.deps.api.listIssueEvents = async () => ({ events: setup.approved ? approval.events : [], hasNext: false });
+  h.deps.api.getDescriptionHistory = async () => approval.history;
   h.deps.api.getPullRequestBody = async () => {
     bodyReads++;
     if (body instanceof Error) throw body;
     return body;
   };
-  Object.assign(h.deps, {
-    lstat: async (path: string) =>
-      files[path] === undefined ? null : { kind: "file", size: Buffer.byteLength(files[path]) },
-    listDir: async (dir: string) =>
-      dir.replace(/\/$/, "") === WORKSPACE
-        ? [{ name: "reports", kind: "directory" }]
-        : ["junit.xml", ...Object.keys(setup.tracked ?? {})].map((name) => ({ name, kind: "file" })),
-    hasOidcEnv: true,
-    getIDToken: async () => TOKEN,
-    setSecret: () => {},
-    sleep: async () => {},
-    fetch: async (url: string) => {
-      requests.push(new URL(url).pathname);
-      if (url.includes("/api/v1/policy")) return json(200, setup.policy ?? appPolicy());
-      return setup.app === undefined ? new Response(null, { status: 404 }) : json(200, setup.app);
-    },
-  });
+  h.deps.listDir = (async (dir: string) =>
+    dir.replace(/\/$/, "") === WORKSPACE
+      ? [{ name: "reports", kind: "directory" }]
+      : ["junit.xml", ...Object.keys(setup.tracked ?? {})].map((name) => ({
+          name,
+          kind: "file",
+        }))) as typeof h.deps.listDir;
   await run(h.deps);
   const report = JSON.parse(h.written[h.outputs["report-path"] ?? ""] ?? "null") as Report | null;
   if (report === null) throw new Error(`no report: ${JSON.stringify(h.failed)}`);
@@ -105,7 +90,6 @@ async function action(setup: {
     report,
     results: report.spec?.testResults,
     codes: report.messages.filter((m) => m.code.startsWith("TASK_CONTRACT_")).map((m) => [m.level, m.code]),
-    contractCalls: requests.filter((path) => path === "/api/v1/task-contract").length,
     bodyReads,
     log: [...h.infos, ...h.warnings, ...h.failed, ...Object.values(h.outputs)].join("\n"),
   };
@@ -121,14 +105,6 @@ describe("action: SC02 with spec: on", { timeout: 60_000 }, () => {
     expect(h.posted[0]).toContain(`- ⚠️ **SC02** \`AC-${MARK}\` · \`auth::${MARK} fails\`: failed`);
   });
 
-  it("applies the app's quarantine list", async () => {
-    const { report } = await action({
-      inputs: { spec: "on" },
-      policy: appPolicy(undefined, [`auth::${MARK} passes`]),
-    });
-    expect(report.spec?.signals.map((s) => (s.id === "SC02" ? s.result : s.id))).toEqual(["quarantined", "failed"]);
-  });
-
   it("says that nothing was checked without junit-paths", async () => {
     const { results, codes } = await action({ inputs: { spec: "on", "junit-paths": "" } });
     expect(results).toEqual({ checked: false, reason: "no-junit" });
@@ -137,42 +113,42 @@ describe("action: SC02 with spec: on", { timeout: 60_000 }, () => {
 });
 
 describe("action: SC02 under an org policy", { timeout: 60_000 }, () => {
-  it("block fails the step for pharn.dev's contract, also with spec: off", async () => {
+  it("block fails the step for a contract a reviewer approved, also with spec: off", async () => {
     for (const spec of ["", "off"]) {
-      const run = await action({ inputs: { spec }, policy: appPolicy("block"), app: NAMED });
-      expect(run.report.spec?.source).toBe("app");
+      const run = await action({ inputs: { spec }, policyFile: sc02Policy("block"), approved: true });
+      expect(run.report.spec).toMatchObject({ source: "description", app: "not-asked", approval: { state: "stands" } });
       expect(run.codes).toEqual([["error", "TASK_CONTRACT_SC02"]]);
       expect(run.h.failed.join()).toContain(
         "1 of 2 tests the task contract's criteria name did not run or did not pass",
       );
-      expect([run.bodyReads, run.contractCalls]).toEqual([1, 1]);
+      expect(run.bodyReads).toBe(1);
     }
   });
 
   it("block does not bind the author's own contract", async () => {
-    const { h, codes, results } = await action({ policy: appPolicy("block") });
+    const { h, codes, results } = await action({ policyFile: sc02Policy("block") });
     expect(codes).toEqual([["warn", "TASK_CONTRACT_SC02"]]);
     expect(results?.limitedBySource).toBe(true);
     expect(h.failed).toEqual([]);
   });
 
   it("a workflow edit cannot take the evidence away: no junit-paths, or no right to read the description", async () => {
-    const policy = appPolicy("block");
-    const noJunit = await action({ inputs: { "junit-paths": "" }, policy, app: NAMED });
+    const policyFile = sc02Policy("block");
+    const noJunit = await action({ inputs: { "junit-paths": "" }, policyFile, approved: true });
     expect(noJunit.codes).toEqual([["error", "TASK_CONTRACT_TESTS_NOT_CHECKED"]]);
     expect(noJunit.h.failed).toHaveLength(1);
-    const unreadable = await action({ policy, app: NAMED, body: new Error("403") });
+    const unreadable = await action({ policyFile, body: new Error("403") });
     expect(unreadable.codes).toEqual([["error", "TASK_CONTRACT_UNAVAILABLE"]]);
     expect(unreadable.h.failed).toHaveLength(1);
   });
 
   it("files the repository tracks neither fail a block nor take the room of this run's results", async () => {
-    const passes = contract([`auth::${MARK} passes`]);
     const names = Array.from({ length: 60 }, (_, i) => `a${String(i).padStart(2, "0")}.xml`);
     const { results, codes, h } = await action({
       inputs: { "junit-paths": "reports/*.xml" },
-      policy: appPolicy("block"),
-      app: passes,
+      policyFile: sc02Policy("block"),
+      body: block(contract([`auth::${MARK} passes`])),
+      approved: true,
       tracked: Object.fromEntries(names.map((name, i) => [name, i === 0 ? "<broken" : "<testsuites/>"])),
     });
     expect(results).toMatchObject({ checked: true, passed: 1, notPassed: 0 });
@@ -181,37 +157,23 @@ describe("action: SC02 under an org policy", { timeout: 60_000 }, () => {
     expect(h.failed).toEqual([]);
   });
 
-  it("without the key, or with off, nothing is read and nothing is asked", async () => {
-    for (const policy of [appPolicy(), appPolicy("off")]) {
-      const { report, bodyReads, contractCalls, codes } = await action({ policy, app: NAMED });
-      expect(report).not.toHaveProperty("spec");
-      expect([bodyReads, contractCalls]).toEqual([0, 0]);
-      expect(codes).toEqual([]);
-    }
-  });
-
-  it("a file: policy turns the read on and asks pharn.dev for nothing", async () => {
-    const { report, bodyReads, contractCalls, codes } = await action({
-      inputs: { policy: "file:policy.json" },
-      policyFile: { version: 1, spec: { signals: { SC02: "block" } } },
-      app: NAMED,
-    });
-    expect(report.spec).toMatchObject({ source: "description", app: "not-asked" });
-    expect([bodyReads, contractCalls]).toEqual([1, 0]);
-    expect(codes).toEqual([["warn", "TASK_CONTRACT_SC02"]]);
+  it("without the key nothing is read", async () => {
+    const { report, bodyReads, codes } = await action({ policyFile: sc02Policy(), approved: true });
+    expect(report).not.toHaveProperty("spec");
+    expect(bodyReads).toBe(0);
+    expect(codes).toEqual([]);
   });
 });
 
 describe("action: test names stay out of the log", { timeout: 60_000 }, () => {
   it.each([
     ["a warning", { inputs: { spec: "on" } }],
-    ["a failed step", { policy: appPolicy("block"), app: NAMED }],
-    ["a missing test", { policy: appPolicy("block"), app: NAMED, results: "<testsuite/>" }],
+    ["a failed step", { policyFile: sc02Policy("block"), approved: true }],
+    ["a missing test", { policyFile: sc02Policy("block"), approved: true, results: "<testsuite/>" }],
   ])("with %s", async (_name, setup) => {
     const { log, report } = await action(setup);
     expect(JSON.stringify(report.spec)).toContain(MARK);
     expect(JSON.stringify(report.messages)).not.toContain(MARK);
     expect(log).not.toContain(MARK);
-    expect(log).not.toContain(TOKEN);
   });
 });

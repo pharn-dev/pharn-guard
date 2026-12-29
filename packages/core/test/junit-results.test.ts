@@ -1,18 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  failuresAllQuarantined,
-  JUNIT_MAX_FILES,
-  JUNIT_MAX_TOTAL_BYTES,
-  type JunitSources,
-  parseJunitSources,
-  parseQuarantineList,
-  tallyJunit,
-} from "../src/index.js";
+import { JUNIT_MAX_FILES, JUNIT_MAX_TOTAL_BYTES, parseJunitSources, tallyJunit } from "../src/index.js";
 import { JUNIT_MAX_CASES } from "../src/junit/results.js";
 import { fixture } from "./helpers.js";
 
-// Flaky tests (A6): several JUnit files under the run's caps, the tally under a quarantine list, and the quarantine list
-// the CLI reads from --quarantine-file.
+// Flaky tests (A6): several JUnit files under the run's caps, and the tally of what failed.
 
 const file = (name: string, path = `reports/${name}`) => ({ path, text: fixture(`junit/${name}`) });
 const caseXml = (n: number) =>
@@ -91,65 +82,19 @@ describe("parseJunitSources", () => {
   });
 });
 
-describe("tallyJunit and failuresAllQuarantined", () => {
-  const sources: JunitSources = { files: [file("failing.xml"), file("basic.xml")] };
-  const results = parseJunitSources(sources);
-
-  it("counts failures and errors, and the quarantined ones by exact id", () => {
-    const tally = tallyJunit(results, [
+it("tallyJunit counts failures and errors, and gives each failed id once", () => {
+  const results = parseJunitSources({
+    files: [file("failing.xml"), file("basic.xml"), file("failing.xml", "again.xml")],
+  });
+  expect(tallyJunit(results)).toEqual({
+    testCount: 13,
+    failed: 7,
+    failedIds: [
+      "api.orders::cancels an order",
       "api.users::creates a user",
       "io.read::reads a file",
-      "math.add::adds two numbers",
-    ]);
-    expect(tally).toEqual({
-      testCount: 10,
-      failed: 5,
-      quarantinedFailures: 2,
-      unquarantinedFailures: 3,
-      quarantinedIds: ["api.users::creates a user", "io.read::reads a file"],
-      unquarantinedIds: [
-        "api.orders::cancels an order",
-        "io.read::reads a stream",
-        "math.add::adds <negative> numbers & zero",
-      ],
-    });
-    expect(tallyJunit(results, undefined).quarantinedFailures).toBe(0);
-  });
-
-  it("is true only when every failure is quarantined and every file was read whole", () => {
-    const only = parseJunitSources({ files: [file("failing.xml")] });
-    const both = ["api.users::creates a user", "api.orders::cancels an order"];
-    expect(failuresAllQuarantined(only, tallyJunit(only, both))).toBe(true);
-    expect(failuresAllQuarantined(only, tallyJunit(only, both.slice(0, 1)))).toBe(false);
-    // No failure at all: the command failed for some other reason.
-    const passing = parseJunitSources({ files: [{ path: "p.xml", text: caseXml(2) }] });
-    expect(failuresAllQuarantined(passing, tallyJunit(passing, both))).toBe(false);
-    // A refused or dropped file could hide an unquarantined failure.
-    const withBad = parseJunitSources({ files: [file("failing.xml"), file("malformed.xml")] });
-    expect(failuresAllQuarantined(withBad, tallyJunit(withBad, both))).toBe(false);
-    const withDropped = parseJunitSources({ files: [file("failing.xml"), { path: "x.xml", dropped: "file-cap" }] });
-    expect(failuresAllQuarantined(withDropped, tallyJunit(withDropped, both))).toBe(false);
-    const walked = parseJunitSources({ files: [file("failing.xml")], walkLimit: true });
-    expect(failuresAllQuarantined(walked, tallyJunit(walked, both))).toBe(false);
-  });
-});
-
-describe("parseQuarantineList", () => {
-  it("takes a JSON array of test ids", () => {
-    expect(parseQuarantineList(JSON.parse(fixture("junit/quarantine.json")))).toEqual({
-      ok: true,
-      ids: ["api.users::creates a user", "api.orders::cancels an order", "api.other::never runs"],
-    });
-    expect(parseQuarantineList([])).toEqual({ ok: true, ids: [] });
-  });
-
-  it("refuses anything else with a fixed text that never repeats a value", () => {
-    const secret = "do-not-echo";
-    for (const bad of [{ ids: [] }, "x", null, [1], [""], [`a\n${secret}`], ["x".repeat(1025)]]) {
-      const result = parseQuarantineList(bad);
-      expect(result.ok).toBe(false);
-      expect(JSON.stringify(result)).not.toContain(secret);
-    }
-    expect(parseQuarantineList(Array.from({ length: 10_001 }, () => "a")).ok).toBe(false);
+      "io.read::reads a stream",
+      "math.add::adds <negative> numbers & zero",
+    ],
   });
 });

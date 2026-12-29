@@ -22,7 +22,7 @@ async function run(repoFiles: string[], document: PolicyDocument): Promise<Repor
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles,
-    policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document },
+    policy: { source: "file", path: "policy/org.json", document },
   });
   expectValidReport(report);
   return report;
@@ -31,7 +31,7 @@ async function run(repoFiles: string[], document: PolicyDocument): Promise<Repor
 const lines = (path: string) => fixture(path).trim().split("\n");
 
 describe("org policy rule P01: setup.require", { timeout: 60_000 }, () => {
-  it("AC-1: an app policy with setup.require and an empty inventory gives a P01 block violation and NO_AGENT_SETUP_FILES at error with the org-policy text; AGENTS.md tracked gives none", async () => {
+  it("AC-1: an org policy with setup.require and an empty inventory gives a P01 block violation and NO_AGENT_SETUP_FILES at error with the org-policy text; AGENTS.md tracked gives none", async () => {
     const document = JSON.parse(fixture("policy-rules/p01-violates/policy.json"));
     expect(document.setup?.require).toBe(true);
 

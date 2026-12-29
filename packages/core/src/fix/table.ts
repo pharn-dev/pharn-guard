@@ -121,7 +121,7 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   P13: { kind: "revert-config", hint: "Revert the edit that widens what an agent may do." },
   P14: {
     kind: "split-pr",
-    hint: "Split the change into smaller pull requests within `agents.max_files` and `agents.max_changed_lines`; lockfiles, snapshots and `*.generated.*` files count only in a fix held to its fix task.",
+    hint: "Split the change into smaller pull requests within `agents.max_files` and `agents.max_changed_lines`; lockfiles, snapshots and `*.generated.*` files do not count.",
   },
   P15: {
     kind: "add-test",
@@ -129,7 +129,7 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   },
   P16: {
     kind: "request-review",
-    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md.",
+    hint: "Ask a person which task this pull request is for, then put that task's `pharn-task-contract` block at the top of its description (docs/checks/spec.md).",
   },
   SI01: {
     kind: "none",
@@ -174,11 +174,11 @@ export const SIGNAL_FIXES: Readonly<Record<FixSignalId, FixEntry>> = {
   },
   SC02: {
     kind: "add-test",
-    hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count.",
+    hint: "Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped test does not count.",
   },
   SC03: {
     kind: "split-pr",
-    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected, or in a fix held to its fix task.",
+    hint: "Move the named paths into a pull request of their own, or revert them. Lockfiles, snapshots and `*.generated.*` files count only when protected.",
   },
 };
 
@@ -309,7 +309,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   POLICY_UNAVAILABLE: {
     kind: "none",
-    hint: "Check that the job has `permissions: id-token: write` (fork pull requests get no OIDC token) and that the pharn.dev app is installed for this repository.",
+    hint: "Update Pharn Guard: only releases up to 0.19.0 fetched an org policy. Name a policy file of the repository in the `policy` input instead.",
   },
   POLICY_OVERRIDE_IGNORED: {
     kind: "none",
@@ -379,7 +379,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   FLAKY_QUARANTINED_FAILURES: {
     kind: "none",
-    hint: "Check the quarantined tests that failed and whether they are still flaky.",
+    hint: "Update Pharn Guard: only releases up to 0.19.0 had a quarantine list.",
   },
   SWAP_CHECK_RESULT: {
     kind: "none",
@@ -413,7 +413,7 @@ export const MESSAGE_FIXES: Readonly<Record<MessageCode, FixEntry>> = {
   },
   TASK_CONTRACT_UNAVAILABLE: {
     kind: "none",
-    hint: "Check the task id, and that the job has `pull-requests: read`, `id-token: write` and `policy: auto`; or give the whole contract (docs/checks/spec.md).",
+    hint: "Put the whole contract in the pull request description, or in the file `--task-contract` names; in the Action the job needs `pull-requests: read` (docs/checks/spec.md).",
   },
   DEPENDENCY_D01: S.D01,
   DEPENDENCY_D02: S.D02,

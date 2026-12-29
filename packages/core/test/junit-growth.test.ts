@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildJunitResultsXml, parseJunitSources } from "../src/index.js";
 import { parseJunitXml } from "../src/junit/parse.js";
 import { measureGrowth, threadCpuMs } from "./growth.js";
 
-// Flaky tests (A6): the JUnit reader and the normalised results take time linear in their input on shapes that would
+// Flaky tests (A6): the JUnit reader takes time linear in their input on shapes that would
 // make a backtracking pattern or a nested loop quadratic. Growth is measured on this thread's CPU time with
 // measureGrowth (growth.ts), after a warm-up call: 400,000 characters must take under 8 times as long as 100,000 (near 4
 // is linear, near 16 quadratic), and the slowest call must finish within 15 s.
@@ -64,13 +63,4 @@ describe("the JUnit reader runs in linear time", { timeout: 300_000 }, () => {
       await linear(label, make, parse);
     });
   }
-
-  it("buildJunitResultsXml on many failing cases: linear", async () => {
-    await linear(
-      "normalised results",
-      (size) =>
-        inSuite(sized('<testcase classname="c&amp;d" name="t"><failure message="a &lt;b&gt; c"/></testcase>', size)),
-      (text) => buildJunitResultsXml(parseJunitSources({ files: [{ path: "a.xml", text }] })),
-    );
-  });
 });

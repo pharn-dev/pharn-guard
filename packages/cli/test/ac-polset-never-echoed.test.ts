@@ -155,7 +155,7 @@ describe("policy mode never echoes file text", () => {
       repoRoot: GOLDEN_ROOT,
       threshold: 80,
       repoFiles: [...read("fixtures/golden/files.txt").trim().split("\n"), ".claude/settings.json", ".mcp.json"],
-      policy: { source: "file", version: null, path: "policy/org.json", document: POLICY },
+      policy: { source: "file", path: "policy/org.json", document: POLICY },
       policySettingsSources: {
         files: [
           { path: ".claude/settings.json", text: SETTINGS },

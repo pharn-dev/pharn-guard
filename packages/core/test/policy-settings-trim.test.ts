@@ -50,7 +50,6 @@ describe("a hostile allow entry with a long run of inner whitespace", () => {
       repoFiles: ["AGENTS.md", ".claude/settings.json"],
       policy: {
         source: "file",
-        version: null,
         path: "policy/org.json",
         document: { version: 1, setup: { forbidden_permissions: ["Bash(curl:*)"] } },
       },

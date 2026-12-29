@@ -22,14 +22,14 @@ async function run(repoFiles: string[]): Promise<Report> {
     threshold: null,
     repoFiles,
     expectAgentSetup: ["cursor"],
-    policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: DOCUMENT },
+    policy: { source: "file", path: "policy/org.json", document: DOCUMENT },
   });
   expectValidReport(report);
   return report;
 }
 
 describe("org policy rule P01: setup.expect", { timeout: 60_000 }, () => {
-  it("AC-2: an app policy expecting cursor with only CLAUDE.md tracked gives a P01 block violation and AGENT_SETUP_EXPECTED_MISSING at error; a cursor rules file gives none", async () => {
+  it("AC-2: an org policy expecting cursor with only CLAUDE.md tracked gives a P01 block violation and AGENT_SETUP_EXPECTED_MISSING at error; a cursor rules file gives none", async () => {
     const report = await run(["CLAUDE.md"]);
     // fix-hints (H6): every finding now carries a `fix`; the pinned literal is unchanged, so it is read without it.
     expect(withoutFix(report.policy?.violations.filter((v) => v.id === "P01"))).toEqual([

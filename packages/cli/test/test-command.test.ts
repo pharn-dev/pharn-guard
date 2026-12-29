@@ -13,14 +13,11 @@ import { expectValidReport } from "../../core/test/schema.js";
 const FIXTURES = fileURLToPath(new URL("../../../fixtures/junit/", import.meta.url));
 const COMMAND = join(FIXTURES, "command.mjs");
 const FAILING = join(FIXTURES, "failing.xml");
-const QUARANTINE = join(FIXTURES, "quarantine.json");
 
 let dir: string;
 
 beforeAll(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-test-cmd-")));
-  writeFileSync(join(dir, "partial.json"), JSON.stringify(["api.users::creates a user"]));
-  writeFileSync(join(dir, "bad.json"), JSON.stringify({ ids: [] }));
 });
 
 afterAll(() => {
@@ -44,12 +41,11 @@ async function cli(args: string[], cwd = dir) {
 }
 
 /** `pharn-guard test` running the fixture command that writes `out/<name>` from failing.xml and exits with `exit`. */
-const withJunit = (name: string, exit: number, options: string[]) =>
+const withJunit = (name: string, exit: number) =>
   cli([
     "test",
     "--junit",
     `out/${name}`,
-    ...options,
     "--",
     process.execPath,
     COMMAND,
@@ -72,20 +68,12 @@ describe("pharn-guard test", { timeout: 60_000 }, () => {
     expect(JSON.parse(readFileSync(join(dir, "args.json"), "utf8"))).toEqual(tricky);
   });
 
-  it("exits 0 when the command failed and every failed test is quarantined", async () => {
-    const { code, err } = await withJunit("all.xml", 1, ["--quarantine-file", QUARANTINE]);
-    expect(code).toBe(0);
-    expect(err).toContain("pharn-guard: JUnit: 3 test(s) in 1 file(s), 2 failed (2 quarantined, 0 not quarantined)");
-    expect(err).toContain(
-      "pharn-guard: the command exited 1 and every failed test is quarantined, so pharn-guard exits 0",
-    );
-  });
-
-  it("keeps the command's code when a failed test is not quarantined, or there is no list", async () => {
-    const partial = await withJunit("partial.xml", 1, ["--quarantine-file", "partial.json"]);
-    expect(partial.code).toBe(1);
-    expect(partial.err).toContain("2 failed (1 quarantined, 1 not quarantined)");
-    expect((await withJunit("none.xml", 2, [])).code).toBe(2);
+  it("keeps the command's code when tests failed, and prints the counts", async () => {
+    const { code, err } = await withJunit("all.xml", 2);
+    expect(code).toBe(2);
+    expect(err).toContain("pharn-guard: JUnit: 3 test(s) in 1 file(s), 2 failed\n");
+    // The command decides, also when it exits 0 with failed tests in its report.
+    expect((await withJunit("ignored.xml", 0)).code).toBe(0);
   });
 
   it("keeps the command's code when no JUnit file was found", async () => {
@@ -93,8 +81,6 @@ describe("pharn-guard test", { timeout: 60_000 }, () => {
       "test",
       "--junit",
       "out/missing.xml",
-      "--quarantine-file",
-      QUARANTINE,
       "--",
       process.execPath,
       COMMAND,
@@ -117,8 +103,6 @@ describe("pharn-guard test", { timeout: 60_000 }, () => {
       "--dry-run",
       "--junit",
       "out/x.xml",
-      "--quarantine-file",
-      QUARANTINE,
       "--",
       process.execPath,
       COMMAND,
@@ -130,7 +114,6 @@ describe("pharn-guard test", { timeout: 60_000 }, () => {
     expect(out).toContain(`pharn-guard test (dry run): would run: ${process.execPath} ${COMMAND} args`);
     expect(out).toContain('"a b"');
     expect(out).toContain("pharn-guard test (dry run): would read JUnit from: out/x.xml");
-    expect(out).toContain("pharn-guard test (dry run): quarantine list: 3 test id(s)");
     expect(() => readFileSync(join(dir, "dry.json"))).toThrow();
   });
 
@@ -139,10 +122,10 @@ describe("pharn-guard test", { timeout: 60_000 }, () => {
     expect((await cli(["test", "--"])).code).toBe(2);
     expect((await cli(["test", "--bogus", "--", "x"])).code).toBe(2);
     expect((await cli(["test", "--junit", "../up/*.xml", "--", "x"])).code).toBe(2);
-    const bad = await cli(["test", "--quarantine-file", "bad.json", "--", "x"]);
-    expect(bad.code).toBe(2);
-    expect(bad.err).toContain("must be a JSON array of test ids");
-    expect((await cli(["test", "--quarantine-file", "nope.json", "--", "x"])).code).toBe(2);
+    // Removed with the quarantine list (CORE-1927): an unknown option, like any other.
+    const removed = await cli(["test", "--quarantine-file", "q.json", "--", "x"]);
+    expect(removed.code).toBe(2);
+    expect(removed.err).toContain("--quarantine-file");
     const missing = await cli(["test", "--", join(dir, "no-such-command")]);
     expect(missing.code).toBe(2);
     expect(missing.err).toContain("pharn-guard: could not run");
@@ -184,8 +167,8 @@ describe("pharn-guard check --junit", { timeout: 60_000 }, () => {
   const check = (extra: string[]) =>
     cli(["check", "--base", "main", "--coverage", "coverage/lcov.info", "--format", "json", ...extra], repo);
 
-  it("fills flaky and applies --quarantine-file; the verdict ignores the failed tests", async () => {
-    const { code, out } = await check(["--junit", "reports/*.xml", "--quarantine-file", QUARANTINE]);
+  it("fills flaky; the verdict ignores the failed tests", async () => {
+    const { code, out } = await check(["--junit", "reports/*.xml"]);
     expect(code).toBe(0);
     const report = JSON.parse(out);
     expectValidReport(report);
@@ -193,9 +176,10 @@ describe("pharn-guard check --junit", { timeout: 60_000 }, () => {
       uploaded: false,
       testCount: 3,
       failed: 2,
-      quarantined: ["api.orders::cancels an order", "api.users::creates a user"],
-      quarantinedFailures: 2,
-      unquarantinedFailures: 0,
+      quarantined: [],
+      quarantinedFailures: 0,
+      unquarantinedFailures: 2,
+      unquarantined: ["api.orders::cancels an order", "api.users::creates a user"],
     });
     expect(report.verdict).not.toBe("fail");
   });
@@ -206,5 +190,6 @@ describe("pharn-guard check --junit", { timeout: 60_000 }, () => {
     const outside = await check(["--junit", "/tmp/*.xml"]);
     expect(outside.code).toBe(2);
     expect(outside.err).toContain('--junit "/tmp/*.xml"');
+    expect((await check(["--junit", "reports/*.xml", "--quarantine-file", "q.json"])).code).toBe(2);
   });
 });

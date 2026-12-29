@@ -6,8 +6,8 @@ import { harness, PR_CONTEXT } from "./harness.js";
 
 // E3 item 24a part B (P11), AC-19. check(), renderMarkdown() and run() are loaded inside the test body and
 // fixtures/policy-rules/p11/sentinel/ is read there too: the AC test is written before the build adds rule P11 and its
-// fixtures, so nothing the build adds may run while this file loads. The Action run uses the in-memory harness, a fake
-// policy fetch serving the sentinel policy as an app policy, and a fake listPullRequestCommits.
+// fixtures, so nothing the build adds may run while this file loads. The Action run uses the in-memory harness with
+// the sentinel policy as a policy file, and a fake listPullRequestCommits.
 
 const ROOT = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
@@ -61,7 +61,7 @@ describe("P11 never echoes a glob, label, login or commit text", { timeout: 120_
         runAttempt: 1,
         upload: { status: "skipped" },
       },
-      policy: { source: "app", version: 7, fetchedAt: "2026-10-26T12:00:00.000Z", document },
+      policy: { source: "file", path: "policy/org.json", document },
       agentPrFacts: {
         pr: {
           author: { login: "claude[bot]", type: "Bot" },
@@ -99,7 +99,7 @@ describe("P11 never echoes a glob, label, login or commit text", { timeout: 120_
         },
       },
     };
-    const h = harness({ context: context as never, inputs: { policy: "auto" } });
+    const h = harness({ context: context as never, policyFile: document });
     const git = h.deps.git;
     h.deps.git = async (args) => (args[0] === "diff" ? DIFF : git(args));
     h.deps.api = {
@@ -117,16 +117,6 @@ describe("P11 never echoes a glob, label, login or commit text", { timeout: 120_
         return { commits: page === 1 ? commits : [], hasNext: false };
       },
     } as typeof h.deps.api;
-    const envelope = { ...JSON.parse(read("fixtures/policy-api/envelope-valid.json")), policy: document };
-    Object.assign(h.deps, {
-      fetch: async () =>
-        new Response(JSON.stringify(envelope), { status: 200, headers: { "content-type": "application/json" } }),
-      getIDToken: async () => "tok-SECRET-123",
-      setSecret: () => {},
-      hasOidcEnv: true,
-      now: () => new Date("2026-10-26T12:00:00.000Z"),
-      sleep: async () => {},
-    });
     await run(h.deps);
     const text = h.written[h.outputs["report-path"] ?? ""];
     if (text === undefined) throw new Error(`no report was written; failed: ${JSON.stringify(h.failed)}`);

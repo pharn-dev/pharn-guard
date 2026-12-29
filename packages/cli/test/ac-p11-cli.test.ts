@@ -100,7 +100,7 @@ describe("the CLI never sets the agent flag", { timeout: 60_000 }, () => {
       repoRoot: GOLDEN_ROOT,
       threshold: null,
       repoFiles: ["AGENTS.md", "src/a.ts"],
-      policy: { source: "file", version: null, path: POLICY_PATH, document: POLICY },
+      policy: { source: "file", path: POLICY_PATH, document: POLICY },
       agentPrFacts: { pr: { author: { login: "acme-agent", type: "User" }, labels: [], commits: [] } },
     });
     expect(p11(control).map((v) => v.path)).toEqual(["src/a.ts"]);

@@ -3,7 +3,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { GITHUB_LOGIN } from "../src/acceptLabel.js";
 import { type AgentPrFacts, agentPrMetaFields } from "../src/agents.js";
-import { decideAcceptLabel, detectAgentPr, LOGIN_PATTERN, validatePolicyResponse } from "../src/index.js";
+import { decideAcceptLabel, detectAgentPr, LOGIN_PATTERN } from "../src/index.js";
 import { POLICY_PATTERNS } from "../src/policy/grammar.js";
 import type { ResolvedPolicy } from "../src/policy/resolved.js";
 import type { PolicyDocument } from "../src/policy/types.js";
@@ -16,7 +16,7 @@ import { check } from "./text-coverage.js";
 // CORE-44 (R1.6): Enterprise Managed User logins (`handle_shortcode`) are valid logins. The table in
 // fixtures/emu-logins/logins.json is run through every place that reads a login: the PR author (LOGIN_PATTERN and the
 // report meta), the accept label's actor (GITHUB_LOGIN and decideAcceptLabel), and agents.extra_logins (the policy
-// grammar, validatePolicy, the app's envelope and schema/policy.v1.json).
+// grammar, validatePolicy and schema/policy.v1.json).
 
 type Case = { name: string; login: string; user: boolean; author: boolean };
 
@@ -52,8 +52,7 @@ const prBy = (login: string): AgentPrFacts => ({
     commits: [{ authorLogin: login, committerLogin: login, message: "Refactor the parser\n" }],
   },
 });
-const app: ResolvedPolicy = { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: POLICY };
-const file: ResolvedPolicy = { source: "file", version: null, path: ".pharn/policy.json", document: POLICY };
+const file: ResolvedPolicy = { source: "file", path: ".pharn/policy.json", document: POLICY };
 
 function run(policy: ResolvedPolicy, agentPrFacts: AgentPrFacts): Report {
   const report = check({
@@ -123,38 +122,28 @@ describe("CORE-44: Enterprise Managed User logins", () => {
     );
   });
 
-  it("agents.extra_logins: ['dev_acme'] validates in a policy file, in the app's envelope and against the schema", () => {
+  it("agents.extra_logins: ['dev_acme'] validates in a policy file and against the schema", () => {
     const document = extraLogins("dev_acme");
     expect(validatePolicy(document)).toEqual({ ok: true, policy: document });
     expect(validateSchema(document), JSON.stringify(validateSchema.errors)).toBe(true);
     expect(validatePolicy(POLICY).ok).toBe(true);
     expect(validateSchema(POLICY)).toBe(true);
-
-    const envelope = JSON.parse(fixture("policy-response/valid.json")) as Record<string, unknown>;
-    const accepted = validatePolicyResponse({ ...envelope, policy: POLICY });
-    expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
-    if (accepted.ok) expect(accepted.response.policy).toEqual(POLICY);
   });
 
   it("a PR by mona-lisa_acme is not an agent PR, so P11 and P14 do not apply to it; dev_acme from the policy makes one", () => {
-    for (const [source, policy] of [
-      ["app", app],
-      ["file", file],
-    ] as const) {
-      const human = run(policy, prBy("mona-lisa_acme"));
-      expect(human.meta?.isAgentPr, source).toBe(false);
-      expect(human.meta?.prAuthor, source).toEqual({ login: "mona-lisa_acme", type: "User" });
-      const humanRules = ruleIds(human);
-      for (const id of ["P11", "P13", "P14"]) expect(humanRules, `${source} ${id}`).not.toContain(id);
-      expect(human.messages.map((m) => m.code)).not.toContain("AGENT_PR_DETECTION_INCOMPLETE");
+    const human = run(file, prBy("mona-lisa_acme"));
+    expect(human.meta?.isAgentPr).toBe(false);
+    expect(human.meta?.prAuthor).toEqual({ login: "mona-lisa_acme", type: "User" });
+    const humanRules = ruleIds(human);
+    for (const id of ["P11", "P13", "P14"]) expect(humanRules, id).not.toContain(id);
+    expect(human.messages.map((m) => m.code)).not.toContain("AGENT_PR_DETECTION_INCOMPLETE");
 
-      // The same pull request by the login the policy lists is an agent PR, and the agent rules apply.
-      const agent = run(policy, prBy("dev_acme"));
-      expect(agent.meta?.isAgentPr, source).toBe(true);
-      expect(agent.meta?.prAuthor, source).toEqual({ login: "dev_acme", type: "User" });
-      const agentRules = ruleIds(agent);
-      expect(agentRules, source).toContain("P11");
-      expect(agentRules, source).toContain("P14");
-    }
+    // The same pull request by the login the policy lists is an agent PR, and the agent rules apply.
+    const agent = run(file, prBy("dev_acme"));
+    expect(agent.meta?.isAgentPr).toBe(true);
+    expect(agent.meta?.prAuthor).toEqual({ login: "dev_acme", type: "User" });
+    const agentRules = ruleIds(agent);
+    expect(agentRules).toContain("P11");
+    expect(agentRules).toContain("P14");
   });
 });

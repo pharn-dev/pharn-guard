@@ -8,16 +8,13 @@ import { expectValidReport } from "../../core/test/schema.js";
 import { harness, PR_CONTEXT } from "./harness.js";
 
 // CORE-44 (R1.6): Enterprise Managed User logins (`handle_shortcode`) through the Action. The PR author is read from
-// the API with LOGIN_PATTERN, the accept label's actor with GITHUB_LOGIN, agents.extra_logins from an app policy and a
-// file: policy, and the repository name the policy request sends may have an EMU owner. run() is loaded inside each
-// test body like the other Action tests; fixtures/emu-logins/ holds the policy and the label events.
+// the API with LOGIN_PATTERN, the accept label's actor with GITHUB_LOGIN, and agents.extra_logins from a
+// policy file. run() is loaded inside each test body like the other Action tests; fixtures/emu-logins/ holds the policy and the label events.
 
 const ROOT = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
 const GOLDEN_ROOT = "/home/runner/work/demo/demo";
 const POLICY_PATH = ".pharn/policy.json";
-const TOKEN = "tok-SECRET-123"; // gitleaks:allow (a fake OIDC token)
-const NOW = new Date("2026-10-26T12:00:00.000Z");
 
 async function realReadFile(path: string): Promise<string | null> {
   try {
@@ -65,18 +62,14 @@ interface PrRunOptions {
   inputs: Record<string, string>;
   /** A real workspace for a file: policy; the in-memory one otherwise. */
   workspace?: string;
-  /** The body the fake fetch answers with (an app policy envelope). */
-  envelope?: unknown;
 }
 
 async function prRun(options: PrRunOptions) {
   const { run } = await import("../src/run.js");
   const h = harness({
     context: prContext(options.author, options.repository ?? "acme/widgets") as never,
-    // No upload: only the policy request may call the app.
-    inputs: { upload: "never", ...options.inputs },
+    inputs: options.inputs,
   });
-  const fetched: string[] = [];
   h.deps.api = {
     ...h.deps.api,
     async listPullRequestCommits(_pullNumber: number, page: number) {
@@ -85,26 +78,13 @@ async function prRun(options: PrRunOptions) {
   } as typeof h.deps.api;
   Object.assign(h.deps, {
     ...(options.workspace === undefined ? {} : { workspace: options.workspace, readFile: realReadFile }),
-    fetch: async (input: unknown) => {
-      fetched.push(String(input instanceof Request ? input.url : input));
-      if (options.envelope === undefined) throw new Error("no fetch was expected");
-      return new Response(JSON.stringify(options.envelope), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    },
-    getIDToken: async () => TOKEN,
-    setSecret: () => {},
-    hasOidcEnv: options.envelope !== undefined,
-    now: () => NOW,
-    sleep: async () => {},
   });
   await run(h.deps);
   const text = h.written[h.outputs["report-path"] ?? ""];
   if (text === undefined) throw new Error(`no report was written; failed: ${JSON.stringify(h.failed)}`);
   const report = JSON.parse(text) as Report;
   expectValidReport(report);
-  return { h, report, fetched };
+  return { h, report };
 }
 
 const ruleIds = (report: Report) => (report.policy?.violations ?? []).map((v) => v.id);
@@ -116,7 +96,6 @@ function expectHumanAndAgent(human: Report, agent: Report, label: string) {
   expect(human.meta?.prAuthor, label).toEqual({ login: "mona-lisa_acme", type: "User" });
   for (const id of ["P11", "P13", "P14"]) expect(ruleIds(human), `${label} ${id}`).not.toContain(id);
   expect(codes(human), label).not.toContain("AGENT_PR_DETECTION_INCOMPLETE");
-  expect(codes(human), label).not.toContain("POLICY_UNAVAILABLE");
 
   expect(agent.meta?.isAgentPr, label).toBe(true);
   expect(agent.meta?.prAuthor, label).toEqual({ login: "dev_acme", type: "User" });
@@ -139,48 +118,8 @@ describe("action: Enterprise Managed User logins", { timeout: 120_000 }, () => {
       const human = await prRun({ author: "mona-lisa_acme", inputs, workspace: dir });
       const agent = await prRun({ author: "dev_acme", inputs, workspace: dir });
       expectHumanAndAgent(human.report, agent.report, "file:");
-      expect(human.fetched).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("an app policy with agents.extra_logins ['dev_acme'] applies, fetched for a repository whose owner is an EMU login", async () => {
-    const envelope = {
-      ...(JSON.parse(read("fixtures/policy-api/envelope-valid.json")) as Record<string, unknown>),
-      policy: JSON.parse(read("fixtures/emu-logins/policy.json")),
-    };
-    const inputs = { policy: "required" };
-    const repository = "mona-cat_octo/widgets";
-    const human = await prRun({ author: "mona-lisa_acme", repository, inputs, envelope });
-    const agent = await prRun({ author: "dev_acme", repository, inputs, envelope });
-    expectHumanAndAgent(human.report, agent.report, "app");
-    expect(human.fetched).toHaveLength(1);
-    expect(new URL(human.fetched[0] as string).searchParams.get("repo")).toBe(repository);
-  });
-
-  it("a repository owner that is neither a login nor an EMU login still requests no token: no-repository", async () => {
-    const envelope = JSON.parse(read("fixtures/policy-api/envelope-valid.json"));
-    for (const repository of [
-      "_acme/widgets",
-      "mona_ac/widgets",
-      "mona_lisa_acme/widgets",
-      "mona acme_x/widgets",
-      `${"o".repeat(31)}_acmecorp/widgets`,
-    ]) {
-      const { report, fetched } = await prRun({
-        author: "mona-lisa_acme",
-        repository,
-        inputs: { policy: "required" },
-        envelope,
-      });
-      expect(fetched, repository).toEqual([]);
-      const unavailable = report.messages.filter((m) => m.code === "POLICY_UNAVAILABLE");
-      expect(
-        unavailable.map((m) => m.level),
-        repository,
-      ).toEqual(["error"]);
-      expect(unavailable[0]?.text, repository).toContain("no-repository");
     }
   });
 

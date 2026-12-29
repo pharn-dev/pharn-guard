@@ -21,7 +21,7 @@ async function p03Of(files: Record<string, string>): Promise<Violation[]> {
     threshold: null,
     // CORE-825: P03 requires the root unit only when the repository uses Claude Code.
     repoFiles: ["AGENTS.md", "CLAUDE.md", "src/a.ts", ...Object.keys(files)],
-    policy: { source: "file", version: null, path: "policy/org.json", document: DOCUMENT },
+    policy: { source: "file", path: "policy/org.json", document: DOCUMENT },
     policySettingsSources: { files: Object.entries(files).map(([path, text]) => ({ path, text })), dropped: [] },
   });
   expectValidReport(report);

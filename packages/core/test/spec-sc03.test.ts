@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkContractScope, checkPathScope } from "../src/spec/scope.js";
+import { checkContractScope } from "../src/spec/scope.js";
 import { sc02 } from "./sc02.js";
 import { codesOf, diffOf, edits, outside, sc03, scoped, textOf } from "./sc03.js";
 import { validateReport } from "./schema.js";
@@ -41,7 +41,6 @@ describe("one changed path at a time", () => {
   });
 
   it("names the source of the lists in the message", () => {
-    expect(textOf(sc03("outside", { source: "app" }), "TASK_CONTRACT_SC03")).toContain("task contract from pharn.dev:");
     expect(textOf(sc03("outside", { source: "file" }), "TASK_CONTRACT_SC03")).toContain(
       "task contract from the file the caller named:",
     );
@@ -95,15 +94,6 @@ describe("the lists", () => {
     ] as const) {
       expect(inside(glob, path)).toEqual([`${path} outside-allowed`]);
     }
-  });
-
-  it("the walk knows nothing of globs: a caller's literal path keeps its brackets", () => {
-    const allows = (path: string) => path === "app/[id]/page.tsx";
-    expect(checkPathScope(edits("app/[id]/page.tsx", "app/i/page.tsx"), { allows })).toEqual({
-      paths: 2,
-      findings: [{ path: "app/i/page.tsx", rule: "outside-allowed" }],
-      generated: 0,
-    });
   });
 });
 

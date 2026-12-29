@@ -44,7 +44,7 @@ function layersFor(raw: RawInputs): PolicyLayers {
   const fullRaw: RawInputs = { coverageFile: "coverage/lcov.info", ...raw };
   const result = resolveInputs({}, fullRaw, TEXT);
   if (!result.ok) throw new Error(`the layers do not resolve: ${result.errors.map((e) => e.message).join("; ")}`);
-  return { config: {}, raw: fullRaw, resolved: result.inputs };
+  return { resolved: result.inputs };
 }
 
 describe("a policy file's allowed hosts", () => {
@@ -52,7 +52,6 @@ describe("a policy file's allowed hosts", () => {
   it("AC-10: a file: policy's dependencies.allowed_hosts allows nothing (the entry is D05) and POLICY_OVERRIDE_IGNORED names dependencies.allowed_hosts", () => {
     const policy: ResolvedPolicy = {
       source: "file",
-      version: null,
       path: ".github/pharn-policy.json",
       document: { version: 1, dependencies: { allowed_hosts: [HOST] } },
     };

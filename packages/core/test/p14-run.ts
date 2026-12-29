@@ -40,17 +40,9 @@ export const HUMAN_FACTS: AgentPrFacts = {
 export const policyFixture = (name: string): PolicyDocument =>
   JSON.parse(fixture(`policy-rules/p14/${name}`)) as PolicyDocument;
 
-/** An app policy with the given document. */
-export const appPolicy = (document: PolicyDocument): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-11-08T12:00:00.000Z",
-  document,
-});
 /** A `file:` policy at POLICY_PATH with the given document. */
 export const filePolicy = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: POLICY_PATH,
   document,
 });

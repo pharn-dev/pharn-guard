@@ -29,9 +29,8 @@ async function p11Text(pr: AgentPrFacts["pr"]): Promise<string> {
     threshold: null,
     repoFiles: ["AGENTS.md", "infra/main.tf"],
     policy: {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: { version: 1, agents: { protected_paths: ["infra/**"] } },
     },
     agentPrFacts: { pr },
@@ -76,9 +75,8 @@ describe("org policy rule P11: the evidence sentence", { timeout: 60_000 }, () =
       threshold: null,
       repoFiles: ["AGENTS.md", "infra/main.tf"],
       policy: {
-        source: "app",
-        version: 3,
-        fetchedAt: "2026-10-26T12:00:00.000Z",
+        source: "file",
+        path: "policy/org.json",
         document: { version: 1, agents: { protected_paths: ["infra/**"] } },
       },
       agentPrFacts: { declaredByCaller: true, pr: { author: null, labels: [], commits: [] } },

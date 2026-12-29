@@ -27,9 +27,8 @@ function run(files: string): Report {
     threshold: null,
     repoFiles: fixture(`${DIR}/${files}`).trim().split("\n"),
     policy: {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-12-17T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: JSON.parse(fixture(`${DIR}/policy.json`)),
     },
   });

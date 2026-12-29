@@ -610,9 +610,9 @@ function headUnread(options: GatherSourcesOptions, what: string): string | null 
     : "the diff is unavailable, so the checkout may not be the pull request head";
 }
 
-/** An app or file policy with a document: the policy whose settings rules (P02 to P06) and P13 can run. */
+/** A policy file with a document: the policy whose settings rules (P02 to P06) and P13 can run. */
 function policyDocumentInForce(policy: ResolvedPolicy | undefined): boolean {
-  return policy !== undefined && (policy.source === "app" || policy.source === "file") && policy.document !== null;
+  return policy?.source === "file" && policy.document !== null;
 }
 
 const emptySources = (): TestSources => ({ base: { files: [], dropped: [] }, head: { files: [], dropped: [] } });

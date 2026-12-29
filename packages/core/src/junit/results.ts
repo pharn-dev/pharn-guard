@@ -22,7 +22,7 @@ export interface JunitSources {
   walkLimit?: boolean;
 }
 
-/** The JUnit results of a run, as `check()` and the upload take them. */
+/** The JUnit results of a run, as `check()` takes them. */
 export interface JunitResults {
   /** How many files were parsed. */
   parsed: number;

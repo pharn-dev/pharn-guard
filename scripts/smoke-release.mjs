@@ -6,15 +6,13 @@
 //   verdict  the `verdict` output is `pass`
 //   summary  every line of fixtures/smoke/expected-summary.txt is a whole line of the job summary
 //   footer   the summary footer names `pharn-guard <version>`, the version in <action-dir>/packages/action/package.json
-//   offline  a second run of the same bundle in the same repository, with the network forbidden, ends the same but
-//            for the failed token: the OIDC request variables are set (the token URL is a closed 127.0.0.1 port), a
-//            run context (a synthetic event file with a repository name, a run id and the head SHA) lets the org
-//            policy and the upload reach their token request, and a preload makes the global fetch throw. It must
-//            exit as the first run did, with the verdict `warn` (an offered token request that fails is one
-//            POLICY_UNAVAILABLE warning, CORE-122), log the policy's failed-token line and that the upload found no
-//            OIDC token, and write a report.json equal to the first run's except `meta` (only this run has a run
-//            context, and `meta.upload` must be `skipped`), the verdict, the `policy` object (source none, version
-//            null; the first run has none) and exactly one POLICY_UNAVAILABLE warning naming no-oidc-token.
+//   offline  a second run of the same bundle in the same repository, with the network forbidden, ends the same: the OIDC
+//            request variables are set (the token URL is a closed 127.0.0.1 port), the inputs `policy: auto` and
+//            `upload: auto` of the closed pharn.dev app are set, there is a run context (a synthetic event file with a
+//            repository name, a run id and the head SHA), and a preload makes the global fetch throw. It must exit as the
+//            first run did with the same verdict, log one notice for each of the two inputs and nothing about an OIDC
+//            token, and write a report.json equal to the first run's except `meta` (only this run has a run context, and
+//            `meta.upload` must be `skipped`).
 //   push     a third run of the same bundle, as a run on the default branch (CORE-463): the event `push` with a
 //            synthetic event file whose `before` is the base commit, no base-ref input, comments on and the network
 //            forbidden. It must exit as the first run did with the same verdict, call no GitHub API (with no token any
@@ -37,13 +35,10 @@ const DEAD_TOKEN_URL = "http://127.0.0.1:1/token";
 /** A preload for the offline run: every call of the global fetch rejects, as it does with no network. */
 const NO_FETCH_PRELOAD =
   "data:text/javascript,globalThis.fetch = async () => { throw new TypeError('smoke: the network is forbidden'); };";
-/** The line the upload logs when it asked for an OIDC token and got none. */
-const UPLOAD_NO_TOKEN_LINE = "pharn-guard: the run is not uploaded to pharn.dev: no OIDC token is available";
+/** What the notices for the two inputs of the closed app hold. */
+const REMOVED_NOTICES = ['the policy input "auto" uses no org policy', "upload does nothing"];
 /** What every GitHub API call of a run without a token rejects with, and so what its warning names. */
 const NO_TOKEN_API_ERROR = "the github-token input is empty";
-/** The start of the line the org policy logs when the runner offered an OIDC token and the request failed. */
-const POLICY_TOKEN_FAILED_LINE =
-  "pharn-guard: the job grants `id-token: write`, but the OIDC token request for the org policy failed (";
 const GIT_TIMEOUT_MS = 30_000;
 const FIXTURES = fileURLToPath(new URL("../fixtures/smoke/", import.meta.url));
 
@@ -226,8 +221,8 @@ function exitText(run) {
 }
 
 /**
- * The offline run (see the header): null when it ends as `first` did, else the failure. The run context is what lets
- * the policy and the upload get as far as the token request; without a repository name the policy stops earlier.
+ * The offline run (see the header): null when it ends as `first` did, else the failure. The run context, the token
+ * variables and the two inputs are what an earlier release needed to call the app; this one must ask for nothing.
  */
 function offlineCheck(repo, dir, first) {
   mkdirSync(dir, { recursive: true });
@@ -240,6 +235,8 @@ function offlineCheck(repo, dir, first) {
     {
       ACTIONS_ID_TOKEN_REQUEST_URL: DEAD_TOKEN_URL,
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: "smoke-not-a-token",
+      INPUT_POLICY: "auto",
+      INPUT_UPLOAD: "auto",
       GITHUB_EVENT_PATH: eventPath,
       GITHUB_RUN_ID: "1",
       GITHUB_RUN_ATTEMPT: "1",
@@ -252,48 +249,25 @@ function offlineCheck(repo, dir, first) {
   if (run.status !== first.status) return fail(`${exitText(run)}, expected ${exitText(first)} as the first run`);
   const verdict = run.verdict();
   const firstVerdict = first.verdict();
-  // The first run is a pass (checked before); the policy's one warning makes this run a warn, never a fail.
-  const expectedVerdict = firstVerdict === "pass" ? "warn" : firstVerdict;
-  if (verdict !== expectedVerdict) {
-    return fail(`verdict "${verdict ?? ""}", expected "${expectedVerdict}" (the first run's plus the policy warning)`);
+  if (verdict !== firstVerdict) {
+    return fail(`verdict "${verdict ?? ""}", expected "${firstVerdict ?? ""}" as the first run`);
   }
-  const lines = run.output.split("\n").map((line) => line.replace(/\r$/, ""));
-  if (!lines.some((line) => line.startsWith(POLICY_TOKEN_FAILED_LINE))) {
-    return fail(`no line starting "${POLICY_TOKEN_FAILED_LINE}": the policy did not report its failed token request`);
+  const notices = run.output.split("\n").filter((line) => line.startsWith("::notice"));
+  for (const text of REMOVED_NOTICES) {
+    if (notices.filter((line) => line.includes(text)).length !== 1) return fail(`not one notice that says "${text}"`);
   }
-  if (!lines.includes(UPLOAD_NO_TOKEN_LINE)) {
-    return fail(`no line "${UPLOAD_NO_TOKEN_LINE}": the upload did not reach its token request`);
-  }
+  if (/oidc|id-token/i.test(run.output)) return fail("the log speaks of an OIDC token: the bundle asked for one");
   const report = run.report();
   const firstReport = first.report();
   if (report === null || firstReport === null) return fail("a run wrote no readable report.json");
   if (report.meta?.upload?.status !== "skipped") return fail("report.json meta.upload is not skipped");
   if ("meta" in firstReport) return fail("the first run's report.json has meta, expected none");
-  const messages = Array.isArray(report.messages) ? report.messages : [];
-  const unavailable = messages.filter((message) => message?.code === "POLICY_UNAVAILABLE");
-  if (
-    unavailable.length !== 1 ||
-    unavailable[0].level !== "warn" ||
-    typeof unavailable[0].text !== "string" ||
-    !unavailable[0].text.includes("(no-oidc-token)")
-  ) {
-    return fail("report.json does not hold exactly one POLICY_UNAVAILABLE warning naming no-oidc-token");
-  }
-  if ("policy" in firstReport) return fail("the first run's report.json has a policy, expected none");
-  if (report.policy?.source !== "none" || report.policy?.version !== null) {
-    return fail("report.json policy is not source none with version null");
-  }
-  const { meta: _meta, verdict: _verdict, policy: _policy, ...rest } = report;
-  rest.messages = messages.filter((message) => message?.code !== "POLICY_UNAVAILABLE");
-  const { verdict: _firstVerdict, ...firstRest } = firstReport;
-  if (report.verdict !== expectedVerdict || firstReport.verdict !== firstVerdict) {
-    return fail("report.json verdicts do not match the verdict outputs");
-  }
-  if (!isDeepStrictEqual(rest, firstRest)) {
-    const keys = [...new Set([...Object.keys(rest), ...Object.keys(firstRest)])].filter(
-      (key) => !isDeepStrictEqual(rest[key], firstRest[key]),
+  const { meta: _meta, ...rest } = report;
+  if (!isDeepStrictEqual(rest, firstReport)) {
+    const keys = [...new Set([...Object.keys(rest), ...Object.keys(firstReport)])].filter(
+      (key) => !isDeepStrictEqual(rest[key], firstReport[key]),
     );
-    return fail(`report.json differs from the first run's beyond meta, verdict and the policy, in: ${keys.join(", ")}`);
+    return fail(`report.json differs from the first run's beyond meta, in: ${keys.join(", ")}`);
   }
   return null;
 }

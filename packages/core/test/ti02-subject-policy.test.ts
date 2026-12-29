@@ -8,7 +8,7 @@ import { expectValidReport } from "./schema.js";
 import { check } from "./text-coverage.js";
 
 // TI02's subject-gone finding (CORE-413) goes through the existing severity precedence like every other finding: a
-// policy file's `raise` may only lift it, an app policy's `replace` sets it, and mode `warn` caps `block` afterwards.
+// policy file may only lift it, and mode `warn` caps `block` afterwards.
 // The input is the change of AC-1, from fixtures/ti02-subject-gone/info-subject-gone-ts.
 
 const CASE = join(FIXTURES, "ti02-subject-gone", "info-subject-gone-ts");
@@ -40,31 +40,30 @@ const level = (report: Report) => report.messages.find((m) => m.code === "TEST_I
 
 describe("TI02 at info under signal overrides", () => {
   it("a raise to block lifts it to block with an error message", () => {
-    const report = run("block", { kind: "raise", severities: { TI02: "block" } });
+    const report = run("block", { severities: { TI02: "block" } });
     expect(ti02(report)).toEqual(["block"]);
     expect(level(report)).toBe("error");
   });
 
   it("a raise to warn lifts it to warn", () => {
-    const report = run("block", { kind: "raise", severities: { TI02: "warn" } });
+    const report = run("block", { severities: { TI02: "warn" } });
     expect(ti02(report)).toEqual(["warn"]);
     expect(level(report)).toBe("warn");
   });
 
   it("a raise to info leaves it at info", () => {
-    const report = run("block", { kind: "raise", severities: { TI02: "info" } });
+    const report = run("block", { severities: { TI02: "info" } });
     expect(ti02(report)).toEqual(["info"]);
     expect(level(report)).toBe("info");
   });
 
-  it("a replace to block sets block, which mode warn caps to warn", () => {
-    expect(ti02(run("block", { kind: "replace", severities: { TI02: "block" } }))).toEqual(["block"]);
-    expect(ti02(run("warn", { kind: "replace", severities: { TI02: "block" } }))).toEqual(["warn"]);
+  it("mode warn caps a raise to block at warn", () => {
+    expect(ti02(run("warn", { severities: { TI02: "block" } }))).toEqual(["warn"]);
   });
 
-  it("a replace to off drops the finding and its message", () => {
-    const report = run("block", { kind: "replace", severities: { TI02: "off" } });
-    expect(ti02(report)).toEqual([]);
-    expect(level(report)).toBeUndefined();
+  it("off leaves it at info", () => {
+    const report = run("block", { severities: { TI02: "off" } });
+    expect(ti02(report)).toEqual(["info"]);
+    expect(level(report)).toBe("info");
   });
 });

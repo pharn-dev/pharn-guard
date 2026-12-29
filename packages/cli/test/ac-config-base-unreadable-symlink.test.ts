@@ -86,7 +86,6 @@ async function actionRun(repo: { dir: string; baseSha: string; headSha: string }
   const inputs: Record<string, string> = {
     comment: "false",
     policy: "never",
-    upload: "never",
     "coverage-file": "coverage/lcov.info",
     "test-integrity": "warn",
     ...extra,

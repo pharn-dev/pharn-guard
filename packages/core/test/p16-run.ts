@@ -32,15 +32,8 @@ export const DECLARED: AgentPrFacts = {
 
 export const p16Policy = (name: string): PolicyDocument =>
   JSON.parse(fixture(`policy-rules/p16/policy-${name}.json`)) as PolicyDocument;
-export const appPolicy = (document: PolicyDocument): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-12-22T12:00:00.000Z",
-  document,
-});
 export const filePolicy = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: POLICY_PATH,
   document,
 });
@@ -54,7 +47,7 @@ export const UNUSABLE: TaskContractInput = {
   problem: { reason: "not-json" },
 };
 /** A contract in use with no criterion's test: P16 asks no more of it. */
-export const contractFrom = (source: "app" | "description" | "file"): TaskContractInput =>
+export const contractFrom = (source: "description" | "file"): TaskContractInput =>
   contractInput(contractOf({ AC1: [] }), source);
 
 export interface P16Run {
@@ -79,7 +72,7 @@ export function runP16(options: P16Run): Report {
   const raw: RawInputs = { coverageFile: "coverage/lcov.info" };
   const resolved = resolveInputs({}, raw, TEXT);
   if (!resolved.ok) throw new Error("resolveInputs failed");
-  const application = applyPolicy({ config: {}, raw, resolved: resolved.inputs }, options.policy, options.base);
+  const application = applyPolicy({ resolved: resolved.inputs }, options.policy, options.base);
   const { diff = "code", contract = NO_BLOCK } = options;
   const report = check({
     version: "0.18.0",

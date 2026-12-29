@@ -18,7 +18,6 @@ const order = (a: Violation, b: Violation) =>
 
 const FILE = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document,
 });
@@ -26,7 +25,7 @@ const allowFile = (rules: string[]) =>
   `{\n  "permissions": {\n    "allow": [\n${rules.map((r) => `      ${JSON.stringify(r)}`).join(",\n")}\n    ]\n  }\n}\n`;
 
 describe("evaluatePolicyRules: lines, order and the per-rule cap", { timeout: 60_000 }, () => {
-  it("AC-20: every violation has a line (null for P01, P08, P09, P10), the order is id, path, line, detail, both caps are 50 and every rule id is capped, and P08 is unchanged", async () => {
+  it("AC-20: every violation has a line (null for P01, P08 and P09), the order is id, path, line, detail, both caps are 50 and every rule id is capped, and P08 is unchanged", async () => {
     const core = {
       ...(await import("../src/diff/unified.js")),
       ...(await import("../src/policy/rules/evaluate.js")),
@@ -39,7 +38,6 @@ describe("evaluatePolicyRules: lines, order and the per-rule cap", { timeout: 60
       agentSetupFileCount: 0,
       agentTools: [],
       configPath: null,
-      ignored: [],
     };
 
     // P01, P08, P09 and P02/P03 together. The root file's two P02 violations differ in line and in detail, in
@@ -66,14 +64,8 @@ describe("evaluatePolicyRules: lines, order and the per-rule cap", { timeout: 60
         dropped: [],
       },
     });
-    const unavailable = core.evaluatePolicyRules({
-      ...base,
-      policy: JSON.parse(fixture("policy-rules/p10-violates/resolved.json")),
-      repoFiles: ["src/a.ts"],
-      diff: null,
-    });
-    const all = [...mixed.violations, ...unavailable.violations];
-    for (const id of ["P01", "P02", "P03", "P08", "P09", "P10"]) {
+    const all = mixed.violations;
+    for (const id of ["P01", "P02", "P03", "P08", "P09"]) {
       expect(
         all.some((v) => v.id === id),
         `control: a ${id} violation`,
@@ -81,7 +73,7 @@ describe("evaluatePolicyRules: lines, order and the per-rule cap", { timeout: 60
     }
     for (const v of all) {
       expect(Object.hasOwn(v, "line"), `${v.id} ${v.path}: has a line`).toBe(true);
-      if (["P01", "P08", "P09", "P10"].includes(v.id)) expect(v.line, `${v.id} ${v.path}: line null`).toBeNull();
+      if (["P01", "P08", "P09"].includes(v.id)) expect(v.line, `${v.id} ${v.path}: line null`).toBeNull();
     }
     expect(mixed.violations).toEqual([...mixed.violations].sort(order));
     const rootP02 = mixed.violations.filter((v) => v.id === "P02" && v.path === ".claude/settings.json");

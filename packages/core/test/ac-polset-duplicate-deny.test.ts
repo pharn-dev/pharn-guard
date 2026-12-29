@@ -31,7 +31,6 @@ describe("a repeated deny key: the last one counts", { timeout: 60_000 }, () => 
       repoFiles: ["AGENTS.md", "src/a.ts", ".claude/settings.json"],
       policy: {
         source: "file",
-        version: null,
         path: "policy/org.json",
         document: { version: 1, setup: { required_permissions_deny: ["Bash(rm -rf:*)"] } },
       },

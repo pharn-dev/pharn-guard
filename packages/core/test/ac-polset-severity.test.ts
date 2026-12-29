@@ -28,15 +28,8 @@ const documentWith = (P02: PolicySeverity): PolicyDocument => ({
   setup: { forbidden_permissions: ["Bash(curl:*)"] },
   policy: { rules: { P02 } },
 });
-const app = (P02: PolicySeverity): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
-  document: documentWith(P02),
-});
 const file = (P02: PolicySeverity): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document: documentWith(P02),
 });
@@ -65,29 +58,12 @@ const p02 = (report: Report) =>
 const withCode = (report: Report, code: string) => report.messages.filter((m) => m.code === code);
 
 describe("org policy rule P02: severity from policy.rules", { timeout: 60_000 }, () => {
-  it("AC-18: app warn lowers every P02 violation, app off removes them and the allow-entry problem, app block raises additionalDirectories, and a file warn leaves the defaults and is reported lowered", async () => {
+  it("AC-18: P02 at block raises additionalDirectories, and warn or off leaves the defaults and is reported lowered", async () => {
     const curl = at('"Bash(curl:*)"');
     const mode = at("bypassPermissions");
     const dirs = at("additionalDirectories");
 
-    const warned = await run(app("warn"));
-    expect(p02(warned)).toEqual([
-      [curl, "warn"],
-      [mode, "warn"],
-      [dirs, "warn"],
-    ]);
-    expect(
-      withCode(warned, "POLICY_SETTINGS_INVALID").map((m) => m.level),
-      "the unknown allow entry still warns",
-    ).toEqual(["warn"]);
-
-    const off = await run(app("off"));
-    expect(off.policy, "app off: the policy object stays").toBeDefined();
-    expect(p02(off)).toEqual([]);
-    expect(withCode(off, "POLICY_P02")).toEqual([]);
-    expect(withCode(off, "POLICY_SETTINGS_INVALID"), "app off: no rule reads the allow entries").toEqual([]);
-
-    const raised = await run(app("block"));
+    const raised = await run(file("block"));
     expect(p02(raised)).toEqual([
       [curl, "block"],
       [mode, "block"],
@@ -95,6 +71,8 @@ describe("org policy rule P02: severity from policy.rules", { timeout: 60_000 },
     ]);
 
     const fileWarn = await run(file("warn"));
+    expect(p02(await run(file("off"))), "off is no lower than warn").toEqual(p02(fileWarn));
+    expect(withCode(fileWarn, "POLICY_SETTINGS_INVALID").map((m) => m.level)).toEqual(["warn"]);
     expect(p02(fileWarn), "a file can only raise: the defaults stay").toEqual([
       [curl, "block"],
       [mode, "block"],
@@ -113,7 +91,6 @@ describe("org policy rule P02: severity from policy.rules", { timeout: 60_000 },
       repoFiles: ["AGENTS.md", ".claude/settings.json"],
       diff: [],
       configPath: null,
-      ignored: [],
       settingsSources: SOURCES,
     });
     expect(evaluation.lowered).toContain("P02");

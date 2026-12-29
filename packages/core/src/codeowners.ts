@@ -1,6 +1,6 @@
 /**
- * The CODEOWNERS reader that rule P13 (`policy/selfmod/codeowners.ts`) and the upload (`upload/codeowners.ts`) share.
- * The text is untrusted. Nothing here judges a rule: each caller decides what an `opaque` or `unclear` line means for it.
+ * The CODEOWNERS reader of rule P13 (`policy/selfmod/codeowners.ts`). The text is untrusted. Nothing here judges a rule:
+ * the caller decides what an `opaque` or `unclear` line means for it.
  */
 
 /** The three places GitHub looks for a CODEOWNERS file, in its order: only the first one found counts. */

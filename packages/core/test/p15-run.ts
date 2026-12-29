@@ -38,17 +38,9 @@ export function sideFiles(dir: string): Array<{ path: string; text: string }> {
 export const p15Policy = (name: string): PolicyDocument =>
   JSON.parse(fixture(`policy-rules/p15/${name}`)) as PolicyDocument;
 
-/** An app policy with the given document. */
-export const appPolicy = (document: PolicyDocument): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-12-16T12:00:00.000Z",
-  document,
-});
 /** A `file:` policy at POLICY_PATH with the given document. */
 export const filePolicy = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: POLICY_PATH,
   document,
 });
@@ -95,7 +87,7 @@ export function p15Input(options: P15Run): TextCheckInput {
   const raw: RawInputs = { coverageFile: "coverage/lcov.info" };
   const resolved = resolveInputs({}, raw, TEXT);
   if (!resolved.ok) throw new Error("resolveInputs failed");
-  const application = applyPolicy({ config: {}, raw, resolved: resolved.inputs }, options.policy, options.base);
+  const application = applyPolicy({ resolved: resolved.inputs }, options.policy, options.base);
   return {
     ...input,
     policy: application.policy ?? options.policy,

@@ -63,18 +63,14 @@ const defaultOf = (entry: string[] | undefined) => {
 
 describe("org policy metadata", () => {
   it("AC-28: action.yml, the schemas, the hints and the manifests describe the org policy", () => {
-    // action.yml: the two inputs with their defaults, and no new output.
+    // action.yml: the input with its default, and no output beside the base's. Re-pinned for CORE-1927: the pharn.dev app is
+    // closed, so `app-url` and the upload's `run-url` are gone and `policy` is `never` unless a workflow names a file.
     const actionYml = read("action.yml");
     const inputs = yamlSection(actionYml, "inputs");
     expect(inputs.has("policy")).toBe(true);
-    expect(inputs.has("app-url")).toBe(true);
-    expect(defaultOf(inputs.get("policy"))).toBe("auto");
-    expect(defaultOf(inputs.get("app-url"))).toBe("https://pharn.dev");
-    // Re-pinned for the run upload (E3 item 21), which adds exactly the `run-url` output: it must be declared, and with
-    // it set aside the outputs are the base's.
-    const outputsNow = [...yamlSection(actionYml, "outputs").keys()].sort();
-    expect(outputsNow).toContain("run-url");
-    expect(outputsNow.filter((name) => name !== "run-url")).toEqual(OUTPUTS_AT_BASE);
+    expect(inputs.has("app-url")).toBe(false);
+    expect(defaultOf(inputs.get("policy"))).toBe("never");
+    expect([...yamlSection(actionYml, "outputs").keys()].sort()).toEqual(OUTPUTS_AT_BASE);
 
     // The code table documents the two codes with their levels (CORE-140: the schema's code description is one
     // sentence and a link to that table).

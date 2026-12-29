@@ -97,7 +97,7 @@ async function strictPolicy(): Promise<ResolvedPolicy> {
   const parsed = parsePolicyJson(readFileSync(new URL(EXAMPLE_PATH, ROOT), "utf8"));
   expect(parsed.ok, JSON.stringify(parsed.ok ? [] : parsed.errors)).toBe(true);
   if (!parsed.ok) throw new Error("the strict example policy did not parse");
-  return { source: "file", version: null, path: EXAMPLE_PATH, document: parsed.policy };
+  return { source: "file", path: EXAMPLE_PATH, document: parsed.policy };
 }
 
 /** check() on the case in mode block, with the strict policy applied through applyPolicy(). */
@@ -108,7 +108,7 @@ async function runStrict(c: Case, policy: ResolvedPolicy): Promise<Report> {
   expect(resolved.ok).toBe(true);
   // Narrows the type only: the expect above has already failed the test when resolveInputs did not succeed.
   if (!resolved.ok) throw new Error("resolveInputs failed");
-  const application: PolicyApplication = core.applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy);
+  const application: PolicyApplication = core.applyPolicy({ resolved: resolved.inputs }, policy);
   const report = core.check({
     version: "0.1.0",
     coverage: { text: fixture("test-files-deleted/coverage.info"), format: "lcov" },

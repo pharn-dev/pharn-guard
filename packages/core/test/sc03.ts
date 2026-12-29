@@ -22,11 +22,8 @@ export const diffOf = (name: string) => parseUnifiedDiff(fixture(`task-contract/
 export const edits = (...paths: string[]) =>
   paths.map((path) => ({ path, oldPath: path, status: "modified" as const, addedLines: [1] }));
 
-export function specPolicy(
-  signals: Partial<Record<SpecSignalId, PolicySeverity>>,
-  source: "app" | "file" = "app",
-): ResolvedPolicy {
-  return policyOf(undefined, source, { spec: { signals } });
+export function specPolicy(signals: Partial<Record<SpecSignalId, PolicySeverity>>): ResolvedPolicy {
+  return policyOf(undefined, { spec: { signals } });
 }
 
 /** check() with a contract and a diff (a fixture's name, or the files); the report is validated against the schema. */

@@ -1,6 +1,5 @@
 import type { InjectionSignalId } from "../policy/types.js";
 import {
-  anyGlob,
   DEFAULT_EXEMPT_DIRS,
   DEFAULT_PI03_EXEMPT,
   instructionKindOf,
@@ -23,7 +22,7 @@ import {
 export interface KnownRules {
   known: Knowledge;
   exempt: (path: string) => boolean;
-  /** Exempt by a directory or by an app policy, so not because of a test-file name alone. */
+  /** Exempt by a directory, so not because of a test-file name alone. */
   exemptTree: (path: string) => boolean;
   pi03Exempt: (path: string) => boolean;
   locale: (path: string) => boolean;
@@ -31,23 +30,20 @@ export interface KnownRules {
 
 /**
  * The effective path checks of a run: the default exemptions (`isDefaultExemptPath`, the same predicate the diff
- * reader uses) and an app policy's exempt globs, which apply to every path as written. `before` is what an earlier run
- * read.
+ * reader uses). `before` is what an earlier run read.
  */
 export interface PathRules extends KnownRules {
   before: KnownRules;
 }
 
-export function pathRules(extraExempt: readonly string[]): PathRules {
-  const policyExempt = anyGlob(extraExempt);
+export function pathRules(): PathRules {
   const rulesOf = (known: Knowledge): KnownRules => {
-    const inExemptTree = outsideAgentDirs(DEFAULT_EXEMPT_DIRS, known);
     const pi03Only = outsideAgentDirs(DEFAULT_PI03_EXEMPT, known);
     const locale = outsideAgentDirs(LOCALE_PATHS, known);
     return {
       known,
-      exempt: (path) => isDefaultExemptPath(path, known) || policyExempt(path),
-      exemptTree: (path) => inExemptTree(path) || policyExempt(path),
+      exempt: (path) => isDefaultExemptPath(path, known),
+      exemptTree: outsideAgentDirs(DEFAULT_EXEMPT_DIRS, known),
       pi03Exempt: (path) => pi03Only(path) || locale(path),
       locale,
     };

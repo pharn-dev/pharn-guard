@@ -30,39 +30,21 @@ const withCode = (report: Report, code: string) => report.messages.filter((m) =>
 const p01 = (report: Report) => (report.policy?.violations ?? []).filter((v) => v.id === "P01");
 
 describe("org policy rule P01: severity from policy.rules", { timeout: 60_000 }, () => {
-  it("AC-4: app warn lowers P01 and NO_AGENT_SETUP_FILES to warn, app off removes the violation and keeps today's level, a file warn stays block and is reported ignored", async () => {
+  it("AC-4: a policy file's warn or off for P01 is not applied: the violation stays block and the setting is reported ignored", async () => {
     const document = JSON.parse(fixture("policy-rules/p01-violates/policy.json"));
-    const rules = (P01: string) => ({ ...document, policy: { rules: { P01 } } });
-    const app = (P01: string): ResolvedPolicy => ({
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
-      document: rules(P01),
-    });
-
-    // App warn: every P01 violation is warn, and so is NO_AGENT_SETUP_FILES.
-    const warned = await run(app("warn"));
-    expect(p01(warned).length).toBeGreaterThan(0);
-    expect(p01(warned).map((v) => v.detail)).toContain("no agent setup files found");
-    expect(new Set(p01(warned).map((v) => v.severity))).toEqual(new Set(["warn"]));
-    expect(withCode(warned, "NO_AGENT_SETUP_FILES").map((m) => m.level)).toEqual(["warn"]);
-
-    // App off: no P01 violation; NO_AGENT_SETUP_FILES keeps the level and text it has today with requireAgentSetup.
-    const today = await run(undefined);
-    const todayNoFiles = withCode(today, "NO_AGENT_SETUP_FILES");
-    expect(todayNoFiles.map((m) => m.level)).toEqual(["error"]);
-    const off = await run(app("off"));
-    expect(off.policy).toBeDefined();
-    expect(p01(off)).toEqual([]);
-    expect(withCode(off, "NO_AGENT_SETUP_FILES")).toEqual(todayNoFiles);
-
-    // File warn: a policy file can only raise, so the violation stays block and the setting is reported ignored.
-    const file = await run({ source: "file", version: null, path: "policy/org.json", document: rules("warn") });
-    expect(p01(file).length).toBeGreaterThan(0);
-    expect(new Set(p01(file).map((v) => v.severity))).toEqual(new Set(["block"]));
-    const ignored = withCode(file, "POLICY_OVERRIDE_IGNORED");
-    expect(ignored).toHaveLength(1);
-    // CORE-123: the setting and no layer (it was "policy.rules.P01 (policy-file)").
-    expect(ignored[0]?.text).toContain("applies: policy.rules.P01.");
+    for (const value of ["warn", "off"]) {
+      const file = await run({
+        source: "file",
+        path: "policy/org.json",
+        document: { ...document, policy: { rules: { P01: value } } },
+      });
+      expect(p01(file).map((v) => v.detail)).toContain("no agent setup files found");
+      expect(new Set(p01(file).map((v) => v.severity))).toEqual(new Set(["block"]));
+      expect(withCode(file, "NO_AGENT_SETUP_FILES").map((m) => m.level)).toEqual(["error"]);
+      const ignored = withCode(file, "POLICY_OVERRIDE_IGNORED");
+      expect(ignored).toHaveLength(1);
+      // CORE-123: the setting and no layer (it was "policy.rules.P01 (policy-file)").
+      expect(ignored[0]?.text).toContain("applies: policy.rules.P01.");
+    }
   });
 });

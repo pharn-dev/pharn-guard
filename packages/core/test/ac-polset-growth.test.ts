@@ -64,7 +64,7 @@ describe("policy settings grow close to linearly", { timeout: 300_000 }, () => {
         repoRoot: REPO_ROOT,
         threshold: null,
         repoFiles: ["AGENTS.md", path],
-        policy: { source: "file", version: null, path: "policy/org.json", document },
+        policy: { source: "file", path: "policy/org.json", document },
         policySettingsSources: { files: [{ path, text }], dropped: [] },
       });
     const expectRule = (report: Report, id: string, label: string) =>

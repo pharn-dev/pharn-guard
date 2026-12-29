@@ -117,12 +117,6 @@ describe("lookups through check()", () => {
       ],
       overCap: 0,
     });
-    const npmOnly = resolveDependencySettings({ input: "lookup", policy: { kind: "app", registries: ["npm"] } });
-    expect(
-      planDependencyLookups(diff, input.dependencySources as never, input.repoFiles, npmOnly)?.planned.map(
-        (p) => p.name,
-      ),
-    ).toEqual(["fresh-thing", "left-pad", "reqeusts-helper", "tiny-thing"]);
     expect(
       planDependencyLookups(diff, input.dependencySources as never, input.repoFiles, resolveDependencySettings()),
     ).toEqual({

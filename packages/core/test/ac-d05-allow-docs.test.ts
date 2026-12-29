@@ -14,8 +14,7 @@ describe("the allowed hosts in the policy schema", () => {
     };
     const description = schema.properties?.dependencies?.properties?.allowed_hosts?.description ?? "";
     expect(description.length, "allowed_hosts has no description").toBeGreaterThan(0);
-    expect(description, "the app policy replaces the input").toMatch(/replac/i);
-    expect(description, "the app policy replaces the input").toMatch(/\binput\b/i);
+    expect(description, "it names the input that can set them").toContain("dependency-allowed-hosts workflow input");
     expect(description, "a policy file may not set it").toMatch(/\bfile\b[^.]*\b(?:not|never)\b/i);
   });
 });

@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ReportMeta } from "../src/report.js";
-import type { UploadMeta } from "../src/upload/meta.js";
 import { expectValidReport } from "./schema.js";
 
 // changes-list (CORE-466), AC-6: `changes` carries paths and numbers only. A diff that adds an AWS access key ID shape
 // (S05) and a marker word to a JavaScript source file and to a Markdown file lists both files with the ranges of those
-// lines, and neither string reaches the serialized report or the upload's report.json. No complete secret is written in
+// lines, and neither string reaches the serialized report. No complete secret is written in
 // this file (gitleaks, GitHub push protection): the key is assembled at run time from a prefix and a run cut from an
-// alphabet, as packages/core/test/ac-upload-redaction.test.ts does. check() (through text-coverage.ts),
-// buildUploadMeta() and buildUploadBundle() are loaded inside the test body: the test is written before the build adds
-// `changes`.
+// alphabet.
 
 type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number };
 type ChangedFile = { path: string; status: string; addedLines: number[][]; hunks: Hunk[] };
@@ -45,10 +42,8 @@ const covers = (ranges: number[][] | undefined, line: number) =>
   (ranges ?? []).some(([start, end]) => start !== undefined && end !== undefined && start <= line && line <= end);
 
 describe("changes holds paths and numbers only (CORE-466)", { timeout: 60_000 }, () => {
-  it("AC-6: a key-shaped string and a marker word on added lines of a source file and a Markdown file never reach the report or the upload, while both files are listed with the ranges of those lines", async () => {
+  it("AC-6: a key-shaped string and a marker word on added lines of a source file and a Markdown file never reach the report, while both files are listed with the ranges of those lines", async () => {
     const { check } = await import("./text-coverage.js");
-    const { buildUploadBundle } = await import("../src/upload/bundle.js");
-    const { buildUploadMeta } = await import("../src/upload/meta.js");
 
     const key = `AK${"IA"}${cut(16, 8)}`;
     expect(key, "the S05 shape").toMatch(/^AKIA[A-Z0-9]{16}$/);
@@ -89,31 +84,15 @@ describe("changes holds paths and numbers only (CORE-466)", { timeout: 60_000 },
     });
     expectValidReport(report);
     const reportJson = JSON.stringify(report, null, 2);
-    const meta = buildUploadMeta(report, { version: "0.1.0", createdAt: "2026-12-08T12:00:00.000Z", commentUrl: null });
-    expect(meta, "the upload meta").not.toBeNull();
-    const uploaded = buildUploadBundle(report, meta as UploadMeta).reportJson;
 
-    for (const [label, changes] of [
-      ["report", changesOf(report)],
-      ["upload", changesOf(JSON.parse(uploaded) as object)],
-    ] as const) {
-      const files = changes?.files ?? [];
-      expect(
-        files.map((f) => f.path),
-        `${label}: both files are listed`,
-      ).toEqual(["src/cache.js", "docs/cache.md"]);
-      const source = files[0]?.addedLines;
-      const notes = files[1]?.addedLines;
-      expect(covers(source, 4) && covers(source, 5), `${label}: src/cache.js lines 4 and 5`).toBe(true);
-      expect(covers(notes, 2) && covers(notes, 3), `${label}: docs/cache.md lines 2 and 3`).toBe(true);
-    }
+    const files = changesOf(report)?.files ?? [];
+    expect(files.map((f) => f.path)).toEqual(["src/cache.js", "docs/cache.md"]);
+    const source = files[0]?.addedLines;
+    const notes = files[1]?.addedLines;
+    expect(covers(source, 4) && covers(source, 5), "src/cache.js lines 4 and 5").toBe(true);
+    expect(covers(notes, 2) && covers(notes, 3), "docs/cache.md lines 2 and 3").toBe(true);
 
-    for (const [label, json] of [
-      ["report", reportJson],
-      ["upload", uploaded],
-    ] as const) {
-      expect(json.includes(key), `${label}: no key-shaped string`).toBe(false);
-      expect(json.includes(marker), `${label}: no marker word`).toBe(false);
-    }
+    expect(reportJson.includes(key), "no key-shaped string").toBe(false);
+    expect(reportJson.includes(marker), "no marker word").toBe(false);
   });
 });

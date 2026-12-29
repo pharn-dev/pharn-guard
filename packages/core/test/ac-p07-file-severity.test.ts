@@ -19,7 +19,7 @@ async function run(extra: Omit<PolicyDocument, "version">): Promise<Report> {
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", "CLAUDE.md", ".pharn/policy.json", "src/a.ts"],
-    policy: { source: "file", version: null, path: ".pharn/policy.json", document: { version: 1, ...extra } },
+    policy: { source: "file", path: ".pharn/policy.json", document: { version: 1, ...extra } },
     agentInstructionSources: {
       files: [
         { path: "AGENTS.md", text: fixture("policy-rules/p07/contradiction/agents.txt") },

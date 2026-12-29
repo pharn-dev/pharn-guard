@@ -55,7 +55,7 @@ async function run(c: Case, document: PolicyDocument = c.document): Promise<Repo
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", "policy/org.json", "src/a.ts", ...Object.keys(c.map)],
-    policy: { source: "file", version: null, path: "policy/org.json", document },
+    policy: { source: "file", path: "policy/org.json", document },
     policySettingsSources: { files, dropped: [] },
   });
   expectValidReport(report);
@@ -213,7 +213,7 @@ describe("CORE-825: P03 and P06 in repositories without Claude Code setup", { ti
       repoRoot: REPO_ROOT,
       threshold: 80,
       repoFiles: ["AGENTS.md", "policy/org.json", "src/math.ts", CODEX],
-      policy: { source: "file", version: null, path: "policy/org.json", document: c.document },
+      policy: { source: "file", path: "policy/org.json", document: c.document },
       policySettingsSources: { files: [{ path: CODEX, text: c.read("codex-config.toml.txt") }], dropped: [] },
     });
     expectValidReport(codexCovered);
@@ -229,7 +229,6 @@ describe("CORE-825: P03 and P06 in repositories without Claude Code setup", { ti
       repoFiles: ["README.md", "policy/org.json", "src/math.ts"],
       policy: {
         source: "file",
-        version: null,
         path: "policy/org.json",
         document: {
           version: 1,
@@ -257,7 +256,7 @@ describe("CORE-825: P03 and P06 in repositories without Claude Code setup", { ti
       diff: { text: fixture("diff/empty.diff") },
       repoRoot: REPO_ROOT,
       threshold: null,
-      policy: { source: "file" as const, version: null, path: "policy/org.json", document: c.document },
+      policy: { source: "file" as const, path: "policy/org.json", document: c.document },
       policySettingsSources: { files: [codexFile], dropped: [] },
     });
 
@@ -336,7 +335,7 @@ describe("CORE-825: P03 and P06 in repositories without Claude Code setup", { ti
         repoRoot: REPO_ROOT,
         threshold: null,
         repoFiles: ["AGENTS.md", "policy/org.json", "src/a.ts", CODEX, ...extraHead],
-        policy: { source: "file", version: null, path: "policy/org.json", document: c.document },
+        policy: { source: "file", path: "policy/org.json", document: c.document },
         policySettingsSources: { files: [codexFile], dropped: [] },
       });
       expectValidReport(report);
@@ -374,7 +373,7 @@ describe("CORE-825: P03 and P06 in repositories without Claude Code setup", { ti
       repoRoot: REPO_ROOT,
       threshold: null,
       repoFiles: ["AGENTS.md", "policy/org.json", "src/a.ts", CODEX],
-      policy: { source: "file", version: null, path: "policy/org.json", document: c.document },
+      policy: { source: "file", path: "policy/org.json", document: c.document },
       policySettingsSources: { files: [{ path: CODEX, text: c.read("codex-config.toml.txt") }], dropped: [] },
     });
     expectValidReport(report);

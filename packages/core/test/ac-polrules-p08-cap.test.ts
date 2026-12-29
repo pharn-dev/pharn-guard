@@ -18,9 +18,8 @@ async function run(repoFiles: string[], forbidden: string[]): Promise<Report> {
     threshold: null,
     repoFiles,
     policy: {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: { version: 1, setup: { forbidden_files: forbidden } },
     },
   });

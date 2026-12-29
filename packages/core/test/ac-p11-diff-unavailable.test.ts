@@ -30,11 +30,12 @@ async function run(agentPrFacts: AgentPrFacts): Promise<Report> {
     threshold: null,
     repoFiles: ["AGENTS.md", "src/a.ts"],
     policy: {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: JSON.parse(fixture("policy-rules/p11/src/policy.json")),
     },
+    // The merge base has no policy file, so the lists are known in full whether or not this pull request adds it.
+    policyFileBase: { kind: "absent" },
     agentPrFacts,
   });
   expectValidReport(report);

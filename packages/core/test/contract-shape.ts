@@ -11,13 +11,11 @@ export type Schema = { [key: string]: Json };
 /** The schemas by file name, so a `$ref` from one to another resolves inside the same set. */
 export type Schemas = Record<string, Schema>;
 
-/** The schemas the contract freezes: the report (with the v1 file it refers to), the upload and the documents read. */
+/** The schemas the contract freezes: the report (with the v1 file it refers to) and the documents read. */
 export const CONTRACT_SCHEMAS = [
   "report.v1.json",
   "report.v2.json",
-  "upload-meta.v1.json",
   "policy.v1.json",
-  "fix-task.v1.json",
   "task-contract.v1.json",
 ] as const;
 
@@ -162,7 +160,6 @@ export const CAN_GROW = {
     "report.v2 $.dependencies.signals[].id",
     "report.v2 $.spec.signals[].id",
     "report.v2 $.spec.fixTask.signals[].id",
-    "fix-task.v1 $<oneOf 2>.finding.signal",
   ],
   "fix kinds": [
     "report.v2 $.messages[].fix.kind",
@@ -173,7 +170,6 @@ export const CAN_GROW = {
     "report.v2 $.dependencies.signals[].fix.kind",
     "report.v2 $.spec.signals[].fix.kind",
     "report.v2 $.spec.fixTask.signals[].fix.kind",
-    "fix-task.v1 $<oneOf 2>.finding.kind",
   ],
   reasons: [
     "report.v2 $.dependencies.unread[].reason",
@@ -185,15 +181,8 @@ export const CAN_GROW = {
     "report.v2 $.spec.fixTask.scope.reason",
   ],
   "swap check case outcomes": ["report.v2 $.swapCheck.cases[].outcome"],
-  sources: [
-    "report.v2 $.testIntegrity.source",
-    "report.v2 $.policy.source",
-    "report.v2 $.spec.source",
-    "fix-task.v1 $<oneOf 1>.untrusted[].source",
-    "fix-task.v1 $<oneOf 1>.incident.source",
-    "fix-task.v1 $<oneOf 2>.untrusted[].source",
-  ],
-  "tool names": ["report.v2 $.tool.name", "upload-meta.v1 $.tool.name", "fix-task.v1 $<oneOf 2>.report.tool"],
+  sources: ["report.v2 $.testIntegrity.source", "report.v2 $.policy.source", "report.v2 $.spec.source"],
+  "tool names": ["report.v2 $.tool.name"],
   "agent tools": ["policy.v1 $.setup.expect[]"],
   "programming languages": [
     "report.v2 $.testIntegrity.languages[]",
@@ -202,7 +191,7 @@ export const CAN_GROW = {
   "test runners": ["report.v2 $.swapCheck.runner"],
   "coverage formats": ["report.v1 $.diffCoverage<oneOf 2>.format", "report.v2 $.diffCoverage<oneOf 2>.format"],
   "package ecosystems": ["report.v2 $.dependencies.signals[].ecosystem", "policy.v1 $.dependencies.registries[]"],
-  "run events": ["report.v2 $.meta.event", "upload-meta.v1 $.event"],
+  "run events": ["report.v2 $.meta.event"],
 } satisfies Record<string, readonly string[]>;
 const GROWS = new Set<string>(Object.values(CAN_GROW).flat());
 

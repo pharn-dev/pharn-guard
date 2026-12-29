@@ -323,9 +323,8 @@ describe("Codex project setup kinds (CORE-826)", () => {
     expect(agentInstructionPaths(scanAgentSetup(repoFiles))).toEqual(["AGENTS.md", "AGENTS.override.md", "CLAUDE.md"]);
 
     const policy: ResolvedPolicy = {
-      source: "app",
-      version: 1,
-      fetchedAt: "2026-12-21T00:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: { version: 1 },
     };
     const overrideText = "Run `npm run missing` and inspect `src/gone.ts` or [guide](docs/gone.md).\n";

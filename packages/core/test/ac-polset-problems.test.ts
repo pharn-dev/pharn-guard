@@ -38,7 +38,7 @@ async function invalidOf(
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", "src/a.ts", ...Object.keys(files), ...dropped.map((d) => d.path)],
-    policy: { source: "file", version: null, path: "policy/org.json", document },
+    policy: { source: "file", path: "policy/org.json", document },
     policySettingsSources: { files: Object.entries(files).map(([path, text]) => ({ path, text })), dropped },
   });
   expectValidReport(report);

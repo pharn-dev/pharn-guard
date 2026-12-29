@@ -28,9 +28,8 @@ async function run(diffName: string): Promise<Report> {
     threshold: null,
     repoFiles: ["AGENTS.md", "src/a.ts"],
     policy: {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: JSON.parse(fixture("policy-rules/p11/kinds/policy.json")),
     },
     agentPrFacts: AGENT_FACTS,

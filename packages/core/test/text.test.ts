@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { renderMarkdown } from "../src/render/markdown.js";
 import { byCodeUnit, cutCodeUnits, isUnsafeCode, replaceUnsafeChars, utf8ByteLength } from "../src/text.js";
-import { buildUploadTar } from "../src/upload/tar.js";
 import { fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
 import { check } from "./text-coverage.js";
@@ -133,7 +132,7 @@ describe("text.ts: utf8ByteLength", () => {
     expect(utf8ByteLength(text)).toBe(bytes);
   });
 
-  it("agrees with the size the upload tar writes for the same text", () => {
+  it("agrees with the bytes TextEncoder gives for the same text", () => {
     const fixtures = [
       "",
       "abc",
@@ -148,9 +147,7 @@ describe("text.ts: utf8ByteLength", () => {
       "😀".repeat(200),
     ];
     for (const text of fixtures) {
-      const tar = buildUploadTar([{ name: "a.txt", text }]);
-      const size = Number.parseInt(new TextDecoder().decode(tar.subarray(124, 135)), 8);
-      expect(size, JSON.stringify(text)).toBe(utf8ByteLength(text));
+      expect(utf8ByteLength(text), JSON.stringify(text)).toBe(new TextEncoder().encode(text).length);
     }
   });
 });

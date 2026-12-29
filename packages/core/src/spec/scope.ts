@@ -3,16 +3,11 @@ import { compileGlob } from "../glob.js";
 import { P14_GENERATED_FILES } from "../policy/rules/p14.js";
 import type { TaskContract } from "./types.js";
 
-/**
- * What a change may touch, as tests over one repo-relative path: the caller decides what an entry of a list means. A
- * contract's lists are globs; another list may hold literal paths, whose brackets and stars are plain characters.
- */
-export interface PathScope {
+/** What a change may touch, as tests over one repo-relative path. */
+interface PathScope {
   /** Absent: every path is allowed that is not protected. */
   allows?: (path: string) => boolean;
   protects?: (path: string) => boolean;
-  /** A lockfile or a generated file outside the allowed paths is a finding too (a fix task lists all it allows). */
-  countsGenerated?: true;
 }
 
 /** One changed path outside the scope. */
@@ -44,7 +39,7 @@ export type ContractScope = { checked: false; reason: "no-scope" | "no-diff" } |
  * they would be `outside-allowed`, and by their own name only: a file renamed to a generated name is still judged by its
  * old path. Pure; one pass.
  */
-export function checkPathScope(diff: readonly DiffFile[], scope: PathScope): ScopeResult {
+function checkPathScope(diff: readonly DiffFile[], scope: PathScope): ScopeResult {
   const isGenerated = P14_GENERATED_FILES.map((glob) => compileGlob(glob));
   const seen = new Set<string>();
   const findings: ScopeFinding[] = [];
@@ -57,7 +52,7 @@ export function checkPathScope(diff: readonly DiffFile[], scope: PathScope): Sco
       return;
     }
     if (scope.allows === undefined || scope.allows(path)) return;
-    if (scope.countsGenerated !== true && isGenerated.some((matches) => matches(path))) generated++;
+    if (isGenerated.some((matches) => matches(path))) generated++;
     else findings.push({ path, rule: "outside-allowed" });
   };
   for (const { path, oldPath } of diff) {

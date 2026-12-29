@@ -93,6 +93,7 @@ describe("run() with a compare API that answers JSON (F-14)", () => {
       resolvePath: (...segments) => resolve(...segments),
       info: () => {},
       warning: (m) => warnings.push(m),
+      notice: () => {},
       setOutput: (name, value) => {
         outputs[name] = value;
       },

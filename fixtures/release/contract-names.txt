@@ -1,6 +1,7 @@
 # The names the 1.0 contract freezes (docs/RELEASING.md, The 1.0 contract). Edited by hand: no test or script writes this
-# file. A line is never deleted. A release PR adds a line for each name the release adds. Until 1.0 a changed default or level
-# edits its line, and so does a name that no release has shipped.
+# file. A line is never deleted; the one exception, the names of the closed pharn.dev app, is in docs/RELEASING.md. A release PR
+# adds a line for each name the release adds. Until 1.0 a changed default or level edits its line, and so does a name that no
+# release has shipped.
 # contract.test.ts (packages/core/test) and contract-cli.test.ts (packages/cli/test) fail when a line is no longer true.
 # Lines: input <name> <default, or -> | output <name> | cli <command> <flag> <type> | cli <command> <flag> repeatable |
 # cli <command> <short flag> <flag> | exit check <code> <meaning> |
@@ -19,10 +20,7 @@ input test-integrity -
 input dependencies -
 input dependency-allowed-hosts -
 input accept-label pharn/accepted
-input policy auto
-input app-url https://pharn.dev
-input upload auto
-input upload-codeowners false
+input policy never
 input junit-paths -
 input swap-report -
 input spec off
@@ -34,7 +32,6 @@ input github-token ${{ github.token }}
 output report-path
 output verdict
 output diff-coverage
-output run-url
 config coverage.file
 config coverage.format
 config coverage.threshold
@@ -281,7 +278,7 @@ level S10 warn
 level SC02 warn
 level SC03 warn
 level P07 warn
-level P10 warn
+level P10 none
 level TI16 info
 level S11 info
 level P15 off
@@ -306,13 +303,11 @@ cli check --policy-file string
 cli check --agent-pr boolean
 cli check --no-policy boolean
 cli check --junit string
-cli check --quarantine-file string
 cli check --swap-report string
 cli check --task-contract string
 cli check --help boolean
 cli check --version boolean
 cli test --junit string
-cli test --quarantine-file string
 cli test --dry-run boolean
 cli test --help boolean
 cli test --swap-check boolean

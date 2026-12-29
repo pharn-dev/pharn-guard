@@ -23,7 +23,7 @@ import { TAIL_TRIGGER_TABLES } from "../signals/tailTriggers.js";
  * that", so a run of 60,000 letters is one atom read in constant memory.
  *
  * Nothing of the line is kept: the ring, the current atom and the hash state live only while `scan` runs, and no
- * message, signal detail or upload carries text from it.
+ * message or signal detail carries text from it.
  *
  * The word filter: for a JS/TS or Python test file, every word atom of a scanned line is hashed with FNV-1a (32 bits,
  * computed as the atom is read, so it needs no copy of the word) and sets two bits of a 1,024-bit filter, bits `h & 1023`

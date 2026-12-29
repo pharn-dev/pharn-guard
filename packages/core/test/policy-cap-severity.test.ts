@@ -22,7 +22,7 @@ const POLICY_PATH = "policy/org.json";
 const POLICY_DOCUMENT = JSON.parse(fixture(`${DIR}policy.json`)) as PolicyDocument;
 const REAL_TEXT = fixture(`${DIR}real-settings.json.txt`);
 const DECOY_TEXT = fixture(`${DIR}decoy-settings.json.txt`);
-const FILE_POLICY = { source: "file", version: null, path: POLICY_PATH, document: POLICY_DOCUMENT } as const;
+const FILE_POLICY = { source: "file", path: POLICY_PATH, document: POLICY_DOCUMENT } as const;
 const RANK: Record<string, number> = { block: 0, warn: 1, info: 2 };
 
 const decoyPaths = (count: number) =>
@@ -80,13 +80,12 @@ describe("the per-rule policy cap keeps blocking violations first", { timeout: 6
     const decoys = decoyPaths(59);
     const files = [{ path: REAL, text: REAL_TEXT }, ...decoys.map((path) => ({ path, text: DECOY_TEXT }))];
     const input: PolicyRuleInput = {
-      policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: POLICY_DOCUMENT },
+      policy: { source: "file", path: "policy/org.json", document: POLICY_DOCUMENT },
       agentSetupFileCount: 1,
       agentTools: [],
       repoFiles: files.map((file) => file.path),
       diff: [],
       configPath: null,
-      ignored: [],
       settingsSources: { files, dropped: [] },
     };
     const evaluation = evaluatePolicyRules(input);

@@ -11,30 +11,21 @@ const RANK: Record<PolicySeverity, number> = { off: 0, info: 1, warn: 2, block: 
 const MAX_DETAIL = 300;
 
 /**
- * The severity a rule's finding gets: the policy's `policy.rules` value for the id, or the finding's default. `null`
- * means the rule is off, so there is no violation. A policy from the app replaces the default; a policy file can only
- * raise it, and a lower value is reported as `lowered` and not applied. Every rule but P10 reaches this function.
- * For a `file:` policy united with its merge-base copy (`policy.copies`), the severity reads the united value (the
- * strictest of the two copies) and `lowered` reads the copies: the head copy's value is below the fallback, or its
+ * The severity a rule's finding gets: the policy's `policy.rules` value for the id when it is stricter than the finding's
+ * default, else the default. A policy file can only raise it: a lower value, `off` included, is reported as `lowered`
+ * and not applied. For a policy united with its merge-base copy (`policy.copies`), the severity reads the united value
+ * (the strictest of the two copies) and `lowered` reads the copies: the head copy's value is below the fallback, or its
  * effective value `max(fallback, head)` is below the base copy's.
  */
 export function resolveSeverity(
   policy: ResolvedPolicy,
   id: PolicyRuleId,
   fallback: PolicyViolationSeverity,
-): { severity: PolicyViolationSeverity | null; lowered: boolean } {
-  const rules = policy.document?.policy?.rules;
-  const value = rules !== undefined && Object.hasOwn(rules, id) ? rules[id] : undefined;
-  if (value === undefined) return { severity: fallback, lowered: false };
-  if (policy.source === "app") {
-    return value === "off" ? { severity: null, lowered: false } : { severity: value, lowered: false };
-  }
-  if (policy.source === "file") {
-    const lowered = ruleLowered(policy, id, fallback);
-    if (RANK[value] > RANK[fallback]) return { severity: value as PolicyViolationSeverity, lowered };
-    return { severity: fallback, lowered };
-  }
-  return { severity: fallback, lowered: false };
+): { severity: PolicyViolationSeverity; lowered: boolean } {
+  const value = ruleOf(policy.document ?? undefined, id);
+  if (value === undefined || policy.source !== "file") return { severity: fallback, lowered: false };
+  const lowered = ruleLowered(policy, id, fallback);
+  return { severity: RANK[value] > RANK[fallback] ? (value as PolicyViolationSeverity) : fallback, lowered };
 }
 
 /** A rule value of one copy of a policy document. */
@@ -62,30 +53,25 @@ function ruleLowered(policy: ResolvedPolicy, id: PolicyRuleId, fallback: PolicyS
 
 /**
  * The severity of an opt-in rule, one whose default is `off` (P15): the policy's `policy.rules.<id>` value, or null when
- * it is not set or `off`, so a policy that does not name the rule changes nothing. An app policy's value applies as
- * given. A `file:` policy's value applies too, since any value raises `off`; with `policy.copies` (a policy file the pull
- * request edits, united with its merge-base copy) the united value applies, the stricter of the two copies, and
- * `lowered` says the head copy's value is below the base copy's (a deleted key counts as `off`). Without an app or file
- * policy document: null.
+ * it is not set or `off`, so a policy that does not name the rule changes nothing. A policy file's value applies, since
+ * any value raises `off`; with `policy.copies` (a policy file the pull request edits, united with its merge-base copy)
+ * the united value applies, the stricter of the two copies, and `lowered` says the head copy's value is below the base
+ * copy's (a deleted key counts as `off`). Without a policy document: null.
  */
 export function resolveOptInSeverity(
   policy: ResolvedPolicy,
   id: PolicyRuleId,
 ): { severity: PolicyViolationSeverity | null; lowered: boolean } {
-  if ((policy.source !== "app" && policy.source !== "file") || policy.document === null) {
-    return { severity: null, lowered: false };
-  }
+  if (policy.source !== "file" || policy.document === null) return { severity: null, lowered: false };
   const value = ruleOf(policy.document, id);
   const severity = value === undefined || value === "off" ? null : value;
-  return { severity, lowered: policy.source === "file" && ruleLowered(policy, id, "off") };
+  return { severity, lowered: ruleLowered(policy, id, "off") };
 }
 
 /**
  * The severity of a rule that has a second, feature-specific setting next to `policy.rules.<id>` (P11 and its
  * `agents.protected_paths_mode`). `fallback` is the default of the finding's class, `off` for an opt-in rule (P16), whose
- * severity is then null until a value raises it. An app policy: with neither value
- * set the fallback applies, with one set that value applies (`off` means no violation), with both set the stricter of
- * the two applies. A policy file can only raise: the result is the strictest of the fallback and every set value, null
+ * severity is then null until a value raises it. A policy file can only raise: the result is the strictest of the fallback and every set value, null
  * only when that is `off`; a feature value below the fallback is recorded in `ignored`, and a `policy.rules` value below it is
  * reported as `lowered`. Without a policy document the fallback applies and nothing is recorded. `feature` reads the
  * setting from a document; with `policy.copies` the severity reads the united document and the records read the head
@@ -101,40 +87,27 @@ export function resolveKeyedSeverity(
   },
 ): { severity: PolicyViolationSeverity | null; ignored: IgnoredSetting[]; lowered: boolean } {
   const { feature, featureSetting, fallback } = keyed;
-  const rules = policy.document?.policy?.rules;
-  const ruleValue = rules !== undefined && Object.hasOwn(rules, id) ? rules[id] : undefined;
-  const none = { severity: fallback === "off" ? null : fallback, ignored: [] as IgnoredSetting[], lowered: false };
-  if (policy.document === null || policy.document === undefined) return none;
-  // The feature value that applies is the document's (united with the merge-base copy for a `file:` policy that has one);
-  // the one a record is made from is the head copy's.
+  if (policy.source !== "file" || policy.document === null) {
+    return { severity: fallback === "off" ? null : fallback, ignored: [], lowered: false };
+  }
+  // The feature value that applies is the document's (united with the merge-base copy when there is one); the one a record
+  // is made from is the head copy's.
   const featureValue = feature(policy.document);
   const headFeatureValue = feature(policy.copies?.head ?? policy.document);
-  if (policy.source === "app") {
-    const set = [featureValue, ruleValue].filter((value): value is PolicySeverity => value !== undefined);
-    if (set.length === 0) return none;
-    if (set.length === 1) {
-      const only = set[0] as PolicySeverity;
-      return { severity: only === "off" ? null : only, ignored: [], lowered: false };
-    }
-    const strict = RANK[set[0] as PolicySeverity] >= RANK[set[1] as PolicySeverity] ? set[0] : set[1];
-    return { severity: strict === "off" ? null : (strict as PolicyViolationSeverity), ignored: [], lowered: false };
+  const ruleValue = ruleOf(policy.document, id);
+  let severity: PolicySeverity = fallback;
+  for (const value of [featureValue, ruleValue]) {
+    if (value !== undefined && RANK[value] > RANK[severity]) severity = value;
   }
-  if (policy.source === "file") {
-    let severity: PolicySeverity = fallback;
-    for (const value of [featureValue, ruleValue]) {
-      if (value !== undefined && RANK[value] > RANK[severity]) severity = value;
-    }
-    const ignored: IgnoredSetting[] =
-      headFeatureValue !== undefined && RANK[headFeatureValue] < RANK[fallback]
-        ? [{ setting: featureSetting, reason: "looser" }]
-        : [];
-    return {
-      severity: severity === "off" ? null : severity,
-      ignored,
-      lowered: ruleValue !== undefined && ruleLowered(policy, id, fallback),
-    };
-  }
-  return none;
+  const ignored: IgnoredSetting[] =
+    headFeatureValue !== undefined && RANK[headFeatureValue] < RANK[fallback]
+      ? [{ setting: featureSetting, reason: "looser" }]
+      : [];
+  return {
+    severity: severity === "off" ? null : severity,
+    ignored,
+    lowered: ruleValue !== undefined && ruleLowered(policy, id, fallback),
+  };
 }
 
 /** The message level of a violation severity. */

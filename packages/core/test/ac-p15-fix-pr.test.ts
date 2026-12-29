@@ -13,7 +13,7 @@ import type { PolicyRuleInput } from "../src/policy/rules/types.js";
 import { renderMarkdown } from "../src/render/markdown.js";
 import { parseSwapReport } from "../src/swap/parse.js";
 import { fixture } from "./helpers.js";
-import { appPolicy, filePolicy, p15, p15Messages, p15Policy, runP15 } from "./p15-run.js";
+import { filePolicy, p15, p15Messages, p15Policy, runP15 } from "./p15-run.js";
 import type { TextCheckInput } from "./text-coverage.js";
 
 // CORE-470 (L3.3): policy rule P15. A pull request that names an incident it fixes (`meta.fixes`, L3.2) must change a
@@ -23,7 +23,7 @@ import type { TextCheckInput } from "./text-coverage.js";
 // below under the block policy carry warn findings. Every report is validated against schema/report.v2.json.
 
 const FIX = ["INC-42"];
-const BLOCK = appPolicy(p15Policy("policy-block.json"));
+const BLOCK = filePolicy(p15Policy("policy-block.json"));
 const CAPPED =
   "The policy sets P15 to block; this release applies P15 as a warning at most, because its evidence (a direct import and an assertion count) blocks too many pull requests whose tests do exercise the change.";
 const pathFinding = (path: string, severity = "warn") => ({
@@ -91,12 +91,10 @@ describe("P15 on a fix pull request (the issue's fixtures)", () => {
 describe("P15 severity: off by default, set by policy.rules.P15", () => {
   it("a policy that does not name P15, or sets it off, gives the report of a run without incident ids, byte for byte", () => {
     for (const name of ["policy-no-key.json", "policy-off.json"]) {
-      for (const policy of [appPolicy(p15Policy(name)), filePolicy(p15Policy(name))]) {
-        const fixed = runP15({ case: "no-test", policy, fixes: FIX });
-        const plain = runP15({ case: "no-test", policy });
-        expect(JSON.stringify(fixed), `${policy.source} ${name}`).toBe(JSON.stringify(plain));
-        expect(p15(fixed)).toEqual([]);
-      }
+      const policy = filePolicy(p15Policy(name));
+      const fixed = runP15({ case: "no-test", policy, fixes: FIX });
+      expect(JSON.stringify(fixed), name).toBe(JSON.stringify(runP15({ case: "no-test", policy })));
+      expect(p15(fixed)).toEqual([]);
     }
   });
 
@@ -107,26 +105,22 @@ describe("P15 severity: off by default, set by policy.rules.P15", () => {
   });
 
   it("warn gives a warn finding and a warning, and does not fail the check; the message names no cap", () => {
-    for (const policy of [appPolicy(p15Policy("policy-warn.json")), filePolicy(p15Policy("policy-warn.json"))]) {
-      const report = runP15({ case: "no-test", policy, fixes: FIX });
-      expect(p15(report)).toEqual([pathFinding("src/cart.ts", "warn")]);
-      expect(p15Messages(report)[0]?.level).toBe("warn");
-      expect(p15Messages(report)[0]?.text).not.toContain("sets P15 to block");
-      expect(report.verdict).not.toBe("fail");
-    }
+    const report = runP15({ case: "no-test", policy: filePolicy(p15Policy("policy-warn.json")), fixes: FIX });
+    expect(p15(report)).toEqual([pathFinding("src/cart.ts", "warn")]);
+    expect(p15Messages(report)[0]?.level).toBe("warn");
+    expect(p15Messages(report)[0]?.text).not.toContain("sets P15 to block");
+    expect(report.verdict).not.toBe("fail");
   });
 
   it("P15 ships at warn only: block applies as warn and the message says so; info applies as info", () => {
     expect(P15_STRICTEST).toBe("warn");
-    for (const policy of [BLOCK, filePolicy(p15Policy("policy-block.json"))]) {
-      const report = runP15({ case: "no-test", policy, fixes: FIX });
-      expect(p15(report)).toEqual([pathFinding("src/cart.ts", "warn")]);
-      expect(p15Messages(report)[0]?.text.endsWith(CAPPED)).toBe(true);
-      expect(report.verdict).toBe("warn");
-    }
+    const report = runP15({ case: "no-test", policy: BLOCK, fixes: FIX });
+    expect(p15(report)).toEqual([pathFinding("src/cart.ts", "warn")]);
+    expect(p15Messages(report)[0]?.text.endsWith(CAPPED)).toBe(true);
+    expect(report.verdict).toBe("warn");
     const info = runP15({
       case: "no-test",
-      policy: appPolicy({ version: 1, policy: { rules: { P15: "info" } } }),
+      policy: filePolicy({ version: 1, policy: { rules: { P15: "info" } } }),
       fixes: FIX,
     });
     expect(p15(info)).toEqual([pathFinding("src/cart.ts", "info")]);
@@ -221,7 +215,6 @@ describe("P15 fails closed when it cannot check", () => {
       repoFiles: ["src/cart.ts"],
       diff: [],
       configPath: null,
-      ignored: [],
       fixes: FIX,
     });
     expect(evaluation.violations.map((v) => v.detail)).toEqual([P15_SOURCES_UNAVAILABLE_DETAIL]);
@@ -352,7 +345,6 @@ describe("P15 takes the swap check's result as evidence (L3.5, CORE-786)", () =>
         repoFiles: ["src/a.ts", "src/b.ts"],
         diff: [],
         configPath: null,
-        ignored: [],
         fixes: FIX,
         ...(fixExercise === undefined ? {} : { fixExercise }),
         ...(swapResult === undefined ? {} : { swapResult }),

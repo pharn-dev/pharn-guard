@@ -14,7 +14,7 @@ const REPO_ROOT = "/home/runner/work/demo/demo";
 const asFile = (report: unknown) => `${JSON.stringify(report, null, 2)}\n`;
 
 describe("reports without a policy in force", { timeout: 60_000 }, () => {
-  it("AC-13: no policy, a source-none policy and a source-none noApp policy write no policy key and match the golden byte for byte; an app policy writes one", async () => {
+  it("AC-13: no policy and a source-none policy write no policy key and match the golden byte for byte; a policy file writes one", async () => {
     const { check } = await import("./text-coverage.js");
     const golden = readFileSync(new URL("fixtures/golden/report.json", ROOT), "utf8");
     const inputs: TextCheckInput = {
@@ -31,19 +31,13 @@ describe("reports without a policy in force", { timeout: 60_000 }, () => {
     expect("policy" in plain).toBe(false);
     expect(asFile(plain)).toBe(golden);
 
-    for (const [name, policy] of [
-      ["source none", { source: "none", version: null, document: null }],
-      ["source none, noApp", { source: "none", version: null, document: null, noApp: true }],
-    ] as const) {
-      const report = check({ ...inputs, policy });
-      expectValidReport(report);
-      expect("policy" in report, name).toBe(false);
-      expect(asFile(report), name).toBe(asFile(plain));
-      expect(asFile(report), name).toBe(golden);
-    }
+    const none = check({ ...inputs, policy: { source: "none", document: null } });
+    expectValidReport(none);
+    expect("policy" in none).toBe(false);
+    expect(asFile(none)).toBe(golden);
 
-    const app = check({ ...inputs, policy: { source: "app", version: 3, document: { version: 1 } } });
-    expectValidReport(app);
-    expect("policy" in app).toBe(true);
+    const file = check({ ...inputs, policy: { source: "file", path: "policy/org.json", document: { version: 1 } } });
+    expectValidReport(file);
+    expect("policy" in file).toBe(true);
   });
 });

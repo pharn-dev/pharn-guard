@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { junitTestId } from "../src/junit/testId.js";
 import { found, junitFile, junitText, policyOf, sc02, specCodes, specText } from "./sc02.js";
 import { validateReport } from "./schema.js";
-import type { check } from "./text-coverage.js";
 
 // CORE-475 (SC02): every test a criterion of the task contract names is in the run's JUnit results and passed. The level
 // under an org policy is spec-sc02-policy.test.ts, the comment spec-sc02-render.test.ts.
@@ -17,7 +16,7 @@ describe("the result of a named test", () => {
     expect(report.spec).toEqual({
       source: "description",
       taskId: "T-1",
-      app: "unknown",
+      app: "not-asked",
       counts: { criteria: 2, tests: 2, allowedPaths: 1, protectedPaths: 0 },
       testResults: { checked: true, passed: 2, notPassed: 0 },
       scope: { checked: true, paths: 1, outside: 0, protected: 0 },
@@ -53,30 +52,6 @@ describe("the result of a named test", () => {
     expect(report.verdict).toBe("warn");
   });
 
-  it("a quarantined test proves nothing, whether it failed or passed", () => {
-    const quarantine = [id("passes"), id("fails"), id("not here"), "another::test"];
-    const criteria = { AC1: [id("passes"), id("fails")], AC2: [id("not here"), id("passes too")] };
-    const report = sc02(criteria, outcomes, { extra: { quarantine } });
-    expect(found(report)).toEqual([
-      `AC1 ${id("passes")} quarantined`,
-      `AC1 ${id("fails")} quarantined`,
-      `AC2 ${id("not here")} missing`,
-    ]);
-    expect(specText(report)).toContain("3 of 4 tests");
-    expect(specText(report)).toContain(": 1 missing, 2 quarantined.");
-  });
-
-  it("applies the same quarantine list as the Flaky section: none under flaky.quarantine: false", () => {
-    const report = sc02({ AC1: [id("passes"), id("fails")] }, outcomes, {
-      extra: {
-        quarantine: [id("passes"), id("fails")],
-        policy: policyOf(undefined, "app", { flaky: { quarantine: false } }),
-      },
-    });
-    expect(found(report)).toEqual([`AC1 ${id("fails")} failed`]);
-    expect(report.flaky?.quarantinedFailures).toBe(0);
-  });
-
   it("names a test once for each criterion, and counts it once", () => {
     const report = sc02({ AC1: [id("fails")], AC2: [id("fails"), id("passes")] }, outcomes);
     expect(found(report)).toEqual([`AC1 ${id("fails")} failed`, `AC2 ${id("fails")} failed`]);
@@ -95,7 +70,10 @@ describe("the result of a named test", () => {
 
 describe("a JUnit file the repository tracks", () => {
   const run = (repoFiles: string[], extra: object = {}, files = outcomes) =>
-    sc02({ AC1: [id("passes")] }, files, { source: "app", extra: { repoFiles, policy: policyOf("block"), ...extra } });
+    sc02({ AC1: [id("passes")] }, files, {
+      source: "approved",
+      extra: { repoFiles, policy: policyOf("block"), ...extra },
+    });
 
   it("does not count: a pull request cannot bring its results along", () => {
     const report = run(["AGENTS.md", "outcomes.xml"]);
@@ -183,20 +161,9 @@ describe("the rest of the report", () => {
     expect(report.verdict).toBe("pass");
   });
 
-  it("keeps the sentence that a failed test never fails the check only while it is true", () => {
-    const sentence = "Pharn Guard never fails a check because a test failed; the test step decides.";
-    const text = (report: ReturnType<typeof check>) =>
-      report.messages.find((m) => m.code === "FLAKY_QUARANTINED_FAILURES")?.text;
-    const extra = { quarantine: [id("fails")] };
-    expect(text(sc02({ AC1: [id("fails")] }, outcomes, { extra }))).toBe(
-      "1 of 3 failed tests are on the org's quarantine list.",
-    );
-    expect(text(sc02({ AC1: [] }, outcomes, { extra }))).toContain(sentence);
-  });
-
   it("no message names a criterion or a test: the Action logs the text of an error", () => {
     const report = sc02({ SEEDEDCRITERION: ["SEEDEDTEST::x"] }, outcomes, {
-      source: "app",
+      source: "approved",
       extra: { policy: policyOf("block") },
     });
     expect(found(report)).toEqual(["SEEDEDCRITERION SEEDEDTEST::x missing"]);

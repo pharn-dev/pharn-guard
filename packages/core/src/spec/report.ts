@@ -8,7 +8,6 @@ import {
   CONTRACT_APPROVAL_LABEL,
   type ContractApproval,
   type TaskContract,
-  type TaskContractAppAnswer,
   type TaskContractInput,
   type TaskContractProblem,
 } from "./types.js";
@@ -34,7 +33,7 @@ const NOT_CHECKED_WORDS = {
 } as const;
 
 /** The order a message counts the results in. */
-const RESULTS: readonly ContractTestResult[] = ["missing", "failed", "skipped", "quarantined"];
+const RESULTS: readonly ContractTestResult[] = ["missing", "failed", "skipped"];
 
 const SCOPE_NOT_CHECKED_WORDS = {
   "no-scope": "it names no allowed and no protected paths",
@@ -42,7 +41,6 @@ const SCOPE_NOT_CHECKED_WORDS = {
 } as const;
 
 const SOURCE_WORDS = {
-  app: "from pharn.dev",
   description: "from the pull request description",
   file: "from the file the caller named",
 } as const;
@@ -56,19 +54,13 @@ const UNUSABLE_APPROVAL_WORDS: Readonly<Record<Extract<ContractApproval, { state
 const failsClosed = (ids: readonly SpecSignalId[]) =>
   ` The org policy sets ${ids.join(" and ")} to block, so this fails the check.`;
 const limitedTo = (id: SpecSignalId) =>
-  ` The org policy sets ${id} to block, which applies only to a contract from pharn.dev or one a reviewer approved, so this is a warning.`;
+  ` The org policy sets ${id} to block, which applies only to a contract a reviewer approved, so this is a warning.`;
 
 const REQUIRED_WORDS = " The org policy requires a task contract (P16), so this fails the check.";
 
 /** The most findings `spec.signals` holds, and the part of it that is kept for SC03 when both have many. */
 const SPEC_SIGNALS_CAP = 200;
 const SCOPE_SIGNALS_SHARE = 100;
-
-const ANSWER_WORDS: Readonly<Record<Exclude<TaskContractAppAnswer, "found">, string>> = {
-  unknown: "pharn.dev has no contract for it in this repository",
-  "not-asked": "pharn.dev was not asked (the job has no OIDC token, or the policy input is never or file:)",
-  "no-answer": "pharn.dev gave no usable answer",
-};
 
 /** The words for a problem: fixed, but for the position of a broken field, which is made of the schema's own names. */
 function problemWords(problem: TaskContractProblem): string {
@@ -137,11 +129,14 @@ function readMessages(input: TaskContractInput, settings: SpecSettings, required
       ];
     }
     case "reference-only": {
-      const why =
-        input.app === undefined
-          ? `The task contract file holds only the id of a task on pharn.dev (${input.taskId}), and the CLI makes no network call`
-          : `The pull request description holds only the id of a task on pharn.dev (${input.taskId}), and ${ANSWER_WORDS[input.app]}`;
-      return [{ level: "warn", code: "TASK_CONTRACT_UNAVAILABLE", text: `${why}, so no task contract was read.` }];
+      const where = input.app === undefined ? "task contract file" : "pull request description";
+      return [
+        {
+          level: "warn",
+          code: "TASK_CONTRACT_UNAVAILABLE",
+          text: `The ${where} holds only the id of a task (${input.taskId}), so no task contract was read: put the whole contract there.`,
+        },
+      ];
     }
   }
 }
@@ -153,21 +148,19 @@ export interface SpecReport {
 }
 
 /**
- * Whether an org policy's `block` applies to this contract: it is pharn.dev's own, or a reviewer who is not the author
- * approved the description's. Any other is the statement of whoever wrote it, so a `block` warns. One rule for every
- * signal.
+ * Whether an org policy's `block` applies to this contract: a reviewer who is not the author approved the
+ * description's. Any other is the statement of whoever wrote it, so a `block` warns. One rule for every signal.
  */
 function binds(input: TaskContractInput): boolean {
-  return input.source === "app" || (input.source === "description" && input.approval?.state === "stands");
+  return input.source === "description" && input.approval?.state === "stands";
 }
 
-/** The approval's part: nothing while every signal is off. It adds a message and never lowers another one. */
+/** The approval's part. It adds a message and never lowers another one. */
 function approvalPart(
   approval: ContractApproval | undefined,
   settings: SpecSettings,
 ): { approval?: ContractApproval; messages: Message[] } {
-  const off = Object.values(settings.severity).every((severity) => severity === null);
-  if (approval === undefined || off) return { messages: [] };
+  if (approval === undefined) return { messages: [] };
   if (approval.state === "stands") return { approval, messages: [] };
   if (approval.state === "not-counted") {
     return {
@@ -210,9 +203,6 @@ function testsPart(
   policySeverity: SpecSettings["severity"]["SC02"],
   bound: boolean,
 ): SignalPart<ReportSpecTestResults> {
-  if (policySeverity === null) {
-    return { outcome: { checked: false, reason: "policy-off" }, signals: [], messages: [] };
-  }
   const limited = policySeverity === "block" && !bound;
   const severity = limited ? "warn" : policySeverity;
   const notes = {
@@ -284,9 +274,6 @@ function scopePart(
   policySeverity: SpecSettings["severity"]["SC03"],
   bound: boolean,
 ): SignalPart<ReportSpecScope> {
-  if (policySeverity === null) {
-    return { outcome: { checked: false, reason: "policy-off" }, signals: [], messages: [] };
-  }
   const limited = policySeverity === "block" && !bound;
   const severity = limited ? "warn" : policySeverity;
   const note = limited ? { limitedBySource: true as const } : {};

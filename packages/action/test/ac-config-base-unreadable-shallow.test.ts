@@ -112,7 +112,7 @@ async function actionRun(repo: Shallow, options: RunOptions = {}) {
     "coverage-file": "coverage/lcov.info",
     comment: "false",
     policy: "never",
-    upload: "never",
+
     ...options.inputs,
   };
   const written = new Map<string, string>();

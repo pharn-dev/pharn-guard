@@ -12,7 +12,6 @@ import { withoutFix } from "./without-fix.js";
 const REPO_ROOT = "/home/runner/work/demo/demo";
 const FILE_POLICY: ResolvedPolicy = {
   source: "file",
-  version: null,
   path: "policy/org.json",
   document: { version: 1 },
 };

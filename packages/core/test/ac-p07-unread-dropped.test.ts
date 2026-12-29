@@ -11,11 +11,10 @@ import type { TextCheckInput } from "./text-coverage.js";
 type Sources = NonNullable<TextCheckInput["agentInstructionSources"]>;
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
-const NOW = "2026-10-26T12:00:00.000Z";
 const POLICIES = {
-  app: { source: "app", version: 3, fetchedAt: NOW, document: { version: 1 } },
-  file: { source: "file", version: null, path: ".pharn/policy.json", document: { version: 1 } },
-  blocking: { source: "app", version: 3, fetchedAt: NOW, document: { version: 1, setup: { consistency: "block" } } },
+  app: { source: "file", path: "policy/org.json", document: { version: 1 } },
+  file: { source: "file", path: ".pharn/policy.json", document: { version: 1 } },
+  blocking: { source: "file", path: "policy/org.json", document: { version: 1, setup: { consistency: "block" } } },
 } as const;
 type PolicyName = keyof typeof POLICIES;
 

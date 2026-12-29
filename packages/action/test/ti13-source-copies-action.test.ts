@@ -67,7 +67,7 @@ describe("action: TI13 reads the changed source files", () => {
     const { run } = await import("../src/run.js");
     const { createNodeIo } = await import("../src/node-io.js");
     const h = harness({
-      inputs: { "test-integrity": "block", policy: "never", upload: "never", comment: "false" },
+      inputs: { "test-integrity": "block", policy: "never", comment: "false" },
       context: {
         ...PR_CONTEXT,
         payload: {

@@ -125,7 +125,7 @@ describe("CORE-144: TI15 and SI04 are not emitted", () => {
       const application =
         policy === undefined
           ? { inputs: resolved.inputs, ignored: [], signalOverrides: undefined }
-          : core.applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy);
+          : core.applyPolicy({ resolved: resolved.inputs }, policy);
       const report = core.check({
         version: "0.1.0",
         coverage: { text: fixture(`${DIR}/coverage.info`), format: "lcov" },
@@ -148,18 +148,11 @@ describe("CORE-144: TI15 and SI04 are not emitted", () => {
     const base = run(undefined);
     expect(new Set(severities(base, "TI06"))).toEqual(new Set(["warn"]));
     const count = severities(base, "TI06").length;
-    for (const source of ["app", "file"] as const) {
-      const policy: ResolvedPolicy =
-        source === "app"
-          ? { source, version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document }
-          : { source, version: null, path: "policy/org.json", document };
-      const report = run(policy);
-      expect(severities(report, "TI06"), source).toEqual(Array(count).fill("block"));
-      expect(severities(report, "TI15"), source).toEqual([]);
-      const codes = report.messages.map((m) => m.code);
-      expect(codes, source).not.toContain("TEST_INTEGRITY_TI15");
-      expect(codes, source).not.toContain("POLICY_OVERRIDE_IGNORED");
-      expect(codes, source).not.toContain("POLICY_KEYS_UNKNOWN");
-    }
+    const report = run({ source: "file", path: "policy/org.json", document });
+    expect(severities(report, "TI06")).toEqual(Array(count).fill("block"));
+    expect(severities(report, "TI15")).toEqual([]);
+    const codes = report.messages.map((m) => m.code);
+    expect(codes).not.toContain("TEST_INTEGRITY_TI15");
+    expect(codes).not.toContain("POLICY_OVERRIDE_IGNORED");
   });
 });

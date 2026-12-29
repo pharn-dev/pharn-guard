@@ -153,7 +153,7 @@ function policyInput(): TextCheckInput {
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", ".github/workflows/ci.yml", "README.md", "docs/guide.md", "src/a.ts", "src/b.ts"],
-    policy: { source: "app", version: 3, fetchedAt: "2026-11-08T12:00:00.000Z", document },
+    policy: { source: "file", path: "policy/org.json", document },
     agentPrFacts: AGENT_FACTS,
   };
 }

@@ -1,8 +1,0 @@
-{
-  "status": 403,
-  "headers": {
-    "content-type": "application/json",
-    "x-pharn-request-id": "req-fixture-0403"
-  },
-  "body": "{\"code\":\"repo_not_enabled\",\"url\":\"https://pharn.dev/acme-team/repos\"}"
-}

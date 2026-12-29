@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import type { AgentPrFacts } from "../src/agents.js";
 import type { Report, ReportMeta } from "../src/report.js";
@@ -8,7 +6,7 @@ import { expectValidReport } from "./schema.js";
 import type { TextCheckInput } from "./text-coverage.js";
 
 // CORE-469 (L3.2): the incident ids a pull request names, from its head commits' `Pharn-Incident:` trailers and its
-// `pharn/incident-<id>` labels, into `meta.fixes` of the report and the upload's `meta.json`. The commit messages are
+// `pharn/incident-<id>` labels, into `meta.fixes` of the report. The commit messages are
 // fixtures/fixes/*.txt. The modules are loaded inside each test body, like the other AC tests.
 
 type Commit = NonNullable<NonNullable<AgentPrFacts["pr"]>["commits"]>[number];
@@ -16,7 +14,6 @@ type Pr = NonNullable<AgentPrFacts["pr"]>;
 
 const load = async () => await import("../src/fixes.js");
 
-const ROOT = new URL("../../../", import.meta.url);
 const message = (name: string) => fixture(`fixes/${name}`);
 const commit = (text: string): Commit => ({ authorLogin: "octocat", committerLogin: "octocat", message: text });
 const pr = (messages: string[], labels: string[] = []): Pr => ({
@@ -42,8 +39,6 @@ const META: ReportMeta = {
   upload: { status: "skipped" },
 };
 
-const EXTRA = { version: "9.8.7-test", createdAt: "2026-12-16T12:00:00.000Z", commentUrl: null };
-
 /** fixtures/golden as check() reports it, with `META` or, for `"none"`, with no meta (a CLI run). Built once each. */
 const golden = new Map<string, Report>();
 async function goldenReport(which: "meta" | "none" = "meta"): Promise<Report> {
@@ -64,11 +59,6 @@ async function goldenReport(which: "meta" | "none" = "meta"): Promise<Report> {
   golden.set(which, report);
   return structuredClone(report);
 }
-
-const uploadMetaValidator = () =>
-  new Ajv2020({ strict: true, allErrors: true, validateFormats: false }).compile(
-    JSON.parse(readFileSync(new URL("schema/upload-meta.v1.json", ROOT), "utf8")),
-  );
 
 // The first test of a file loads core cold, which can take seconds on a loaded host.
 describe("meta.fixes: the Pharn-Incident trailer reader", { timeout: 60_000 }, () => {
@@ -310,29 +300,23 @@ describe("meta.fixes: the ids of a pull request", { timeout: 60_000 }, () => {
   });
 });
 
-describe("meta.fixes in the report and the upload", { timeout: 60_000 }, () => {
-  it("no id: the report is returned as it is, with no fixes key, and the upload meta has none", async () => {
+describe("meta.fixes in the report", { timeout: 60_000 }, () => {
+  it("no id: the report is returned as it is, with no fixes key", async () => {
     const { withFixesMeta, incidentIdsOf } = await load();
-    const { buildUploadMeta } = await import("../src/upload/meta.js");
     const report = await goldenReport();
     const same = withFixesMeta(report, incidentIdsOf(pr([message("no-id.txt")])));
     expect(same).toBe(report);
     expect(Object.hasOwn(same.meta as ReportMeta, "fixes")).toBe(false);
     expect(JSON.stringify(same)).toBe(JSON.stringify(await goldenReport()));
-    const meta = buildUploadMeta(same, EXTRA);
-    expect(Object.hasOwn(meta as object, "fixes")).toBe(false);
     // A report without meta (the CLI's) never gains one.
     const cli = await goldenReport("none");
     expect(cli.meta).toBeUndefined();
     expect(withFixesMeta(cli, ["INC-42"])).toBe(cli);
   });
 
-  it("the ids reach meta.fixes of the report, meta.json and the bundle, and every document validates", async () => {
+  it("the ids reach meta.fixes of the report, which validates", async () => {
     const { withFixesMeta, incidentIdsOf } = await load();
-    const { buildUploadMeta } = await import("../src/upload/meta.js");
-    const { buildUploadBundle } = await import("../src/upload/bundle.js");
     const { renderMarkdown } = await import("../src/render/markdown.js");
-    const validateMeta = uploadMetaValidator();
     const sources: Array<[string, Pr]> = [
       ["one id", pr([message("one-id.txt")])],
       ["several ids", pr([message("several-ids.txt")])],
@@ -348,17 +332,6 @@ describe("meta.fixes in the report and the upload", { timeout: 60_000 }, () => {
       const report = withFixesMeta(await goldenReport(), ids);
       expect(report.meta?.fixes, name).toEqual(ids);
       expectValidReport(report);
-      const meta = buildUploadMeta(report, EXTRA);
-      expect(meta?.fixes, name).toEqual(ids);
-      expect(Object.keys(meta as object).slice(-2), name).toEqual(["fixes", "commentUrl"]);
-      expect(validateMeta(meta), `${name}: ${JSON.stringify(validateMeta.errors)}`).toBe(true);
-      const bundle = buildUploadBundle(report, meta as NonNullable<typeof meta>);
-      const bundledReport = JSON.parse(bundle.reportJson) as Report;
-      const bundledMeta = JSON.parse(bundle.metaJson);
-      expect(bundledReport.meta?.fixes, name).toEqual(ids);
-      expect(bundledMeta.fixes, name).toEqual(ids);
-      expectValidReport(bundledReport);
-      expect(validateMeta(bundledMeta), `${name}: ${JSON.stringify(validateMeta.errors)}`).toBe(true);
       // Not in the rendered comment or summary, nor in the verdict or messages.
       const markdown = renderMarkdown(report);
       for (const id of ids) expect(markdown, `${name}: ${id}`).not.toContain(id);
@@ -376,12 +349,9 @@ describe("meta.fixes in the report and the upload", { timeout: 60_000 }, () => {
     expect(withFixesMeta(report, ["bad id", ""])).toBe(report);
   });
 
-  it("both schemas refuse a fixes list that is empty, too long, repeated or malformed", async () => {
+  it("the schema refuses a fixes list that is empty, too long, repeated or malformed", async () => {
     const { validateReport } = await import("./schema.js");
-    const { buildUploadMeta } = await import("../src/upload/meta.js");
-    const validateMeta = uploadMetaValidator();
     const report = await goldenReport();
-    const base = buildUploadMeta(report, EXTRA) as object;
     const bad: Array<[string, unknown]> = [
       ["empty", []],
       ["eleven", Array.from({ length: 11 }, (_, i) => `INC-${i}`)],
@@ -394,9 +364,7 @@ describe("meta.fixes in the report and the upload", { timeout: 60_000 }, () => {
     ];
     for (const [name, fixes] of bad) {
       expect(validateReport({ ...report, meta: { ...report.meta, fixes } }), `report: ${name}`).toBe(false);
-      expect(validateMeta({ ...base, fixes }), `meta.json: ${name}`).toBe(false);
     }
     expect(validateReport({ ...report, meta: { ...report.meta, fixes: ["a".repeat(64), "INC_1", "x"] } })).toBe(true);
-    expect(validateMeta({ ...base, fixes: ["a".repeat(64), "INC_1", "x"] })).toBe(true);
   });
 });

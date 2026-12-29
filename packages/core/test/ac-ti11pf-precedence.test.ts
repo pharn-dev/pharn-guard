@@ -68,7 +68,6 @@ const CASE: Pick<CheckInput, "repoFiles" | "testSources"> = {
 // The signal ids are keys of a record, so the cast says it is a policy document.
 const filePolicy: ResolvedPolicy = {
   source: "file",
-  version: null,
   path: ".pharn/policy.json",
   document: { version: 1, test_integrity: { signals: { TI11: "warn" } } } as PolicyDocument,
 };
@@ -101,7 +100,7 @@ describe("TI11: nothing the pull request carries lowers a total path filter's bl
     const resolved = resolveInputs({}, raw, TEXT);
     expect(resolved.ok).toBe(true);
     const application = applyPolicy(
-      { config: {}, raw, resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
+      { resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
       filePolicy,
     );
     const policed = check({

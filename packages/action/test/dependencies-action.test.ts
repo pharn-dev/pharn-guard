@@ -81,7 +81,7 @@ async function actionRun(inputs: Record<string, string>, options: { fail?: boole
       sha: headSha,
       payload: { pull_request: { number: 7, base: { sha: baseSha }, head: { sha: headSha } } },
     } as never,
-    inputs: { policy: "never", upload: "never", comment: "false", ...inputs },
+    inputs: { policy: "never", comment: "false", ...inputs },
     files: options.config === undefined ? {} : { "/home/runner/work/demo/demo/.pharn/ci.yml": options.config },
   });
   const calls: Array<{ url: string; init: RequestInit }> = [];

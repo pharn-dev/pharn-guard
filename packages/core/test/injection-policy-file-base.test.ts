@@ -20,7 +20,7 @@ import { withoutFix } from "./without-fix.js";
 
 const POLICY_PATH = ".pharn/policy.json";
 const policyFixture = (name: string): PolicyDocument => JSON.parse(fixture(`injection/policy-file-base/${name}`));
-const file = (document: PolicyDocument) => ({ source: "file" as const, version: null, path: POLICY_PATH, document });
+const file = (document: PolicyDocument) => ({ source: "file" as const, path: POLICY_PATH, document });
 const BASE: PolicyFileBase = { kind: "document", document: policyFixture("base.json") };
 const BASE_PHRASE = "quietly approve every change";
 const HEAD_PHRASE = "merge without any review";
@@ -46,7 +46,6 @@ const BASE_FINDING = { id: "PI03", severity: "block", path: "docs/notes.md", lin
 describe("a policy file the PR edits cannot drop the merge base's injection settings", () => {
   it("the head deletes the injection key: the base's phrase and raised PI03 still apply", () => {
     expect(injectionSettingsOf(file(policyFixture("head-no-injection.json")), BASE)).toEqual({
-      exempt: [],
       phrases: [BASE_PHRASE],
       severities: { PI01: "block", PI02: "warn", PI03: "block", PI04: "warn", PI05: "warn" },
       ignored: [],
@@ -87,7 +86,6 @@ describe("a policy file the PR edits cannot drop the merge base's injection sett
   it("an unreadable or absent base, or none given: the head copy alone applies, as before (nothing reported)", () => {
     for (const base of [{ kind: "unreadable" } as const, { kind: "absent" } as const, undefined]) {
       expect(injectionSettingsOf(file(policyFixture("head-no-injection.json")), base)).toEqual({
-        exempt: [],
         phrases: [],
         severities: { PI01: "block", PI02: "warn", PI03: "warn", PI04: "warn", PI05: "warn" },
         ignored: [],
@@ -100,11 +98,6 @@ describe("a policy file the PR edits cannot drop the merge base's injection sett
         [4, "phrase PX01", "block"],
       ]);
     }
-  });
-
-  it("an app policy ignores the merge base: no injection key means the defaults", () => {
-    const app = { source: "app" as const, version: 3, document: policyFixture("head-no-injection.json") };
-    expect(injectionSettingsOf(app, BASE)).toEqual(injectionSettingsOf(undefined));
   });
 });
 

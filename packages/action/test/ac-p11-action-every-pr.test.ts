@@ -81,11 +81,6 @@ async function actionRun(options: RunOptions) {
       fetch: async () => {
         throw new Error("no fetch was expected");
       },
-      getIDToken: async () => "tok-SECRET-123",
-      setSecret: () => {},
-      hasOidcEnv: true,
-      now: () => new Date("2026-10-26T12:00:00.000Z"),
-      sleep: async () => {},
     });
   }
   await run(h.deps);

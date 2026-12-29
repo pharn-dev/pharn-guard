@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PolicySeverity } from "../src/policy/types.js";
 import {
   AGENT_FACTS,
-  appPolicy,
   filePolicy,
   HUMAN_FACTS,
   p14Messages,
@@ -22,7 +20,7 @@ const sizeFinding = (detail: string, severity = "block") => ({ id: "P14", severi
 
 describe("org policy rule P14: the caps", () => {
   it("max_files: a PR of exactly N files passes and one of N+1 files fails, naming the count, the cap and the areas", () => {
-    const policy = appPolicy(policyFixture("files/policy.json"));
+    const policy = filePolicy(policyFixture("files/policy.json"));
     const atCap = runP14({ diff: "files/at-cap.diff", policy });
     expect(p14(atCap)).toEqual([]);
     expect(p14Messages(atCap)).toEqual([]);
@@ -34,7 +32,7 @@ describe("org policy rule P14: the caps", () => {
   });
 
   it("max_changed_lines: added plus removed lines, N passes and N+1 fails", () => {
-    const policy = appPolicy(policyFixture("lines/policy.json"));
+    const policy = filePolicy(policyFixture("lines/policy.json"));
     // 6 added and 4 removed lines.
     expect(p14(runP14({ diff: "lines/at-cap.diff", policy }))).toEqual([]);
     const over = runP14({ diff: "lines/over-cap.diff", policy });
@@ -43,7 +41,7 @@ describe("org policy rule P14: the caps", () => {
   });
 
   it("both caps exceeded: two path-less findings and one message naming both", () => {
-    const report = runP14({ diff: "both/over-both.diff", policy: appPolicy(policyFixture("both/policy.json")) });
+    const report = runP14({ diff: "both/over-both.diff", policy: filePolicy(policyFixture("both/policy.json")) });
     expect(p14(report)).toEqual([
       sizeFinding("agent PR changes 12 lines (cap 10); split it by area: docs, fixtures, packages"),
       sizeFinding("agent PR changes 4 files (cap 3); split it by area: docs, fixtures, packages"),
@@ -60,7 +58,10 @@ describe("org policy rule P14: the caps", () => {
   });
 
   it("the areas: distinct top-level directories in code-unit order, `.` for a root file, at most 10 then a count", () => {
-    const report = runP14({ diff: "areas/thirteen-areas.diff", policy: appPolicy(policyFixture("areas/policy.json")) });
+    const report = runP14({
+      diff: "areas/thirteen-areas.diff",
+      policy: filePolicy(policyFixture("areas/policy.json")),
+    });
     expect(p14(report)).toEqual([
       sizeFinding(
         "agent PR changes 13 files (cap 1); split it by area: ., alpha, bravo, charlie, delta, echo, foxtrot, golf, hotel, india and 3 more",
@@ -73,7 +74,7 @@ describe("org policy rule P14: where it applies", () => {
   it("a person's pull request over the cap gets no finding", () => {
     const report = runP14({
       diff: "both/over-both.diff",
-      policy: appPolicy(policyFixture("both/policy.json")),
+      policy: filePolicy(policyFixture("both/policy.json")),
       facts: HUMAN_FACTS,
     });
     expect(report.meta?.isAgentPr).toBe(false);
@@ -84,9 +85,9 @@ describe("org policy rule P14: where it applies", () => {
   it("no policy, a policy of source none, and a policy with no cap give no finding: there is no default cap", () => {
     for (const [label, policy] of [
       ["no policy", undefined],
-      ["source none", { source: "none", version: null, document: null }],
-      ["app policy without caps", appPolicy({ version: 1, agents: { labels: ["bot-pr"] } })],
-      ["file policy without caps", filePolicy({ version: 1 })],
+      ["source none", { source: "none", document: null }],
+      ["agents without caps", filePolicy({ version: 1, agents: { labels: ["bot-pr"] } })],
+      ["no agents key", filePolicy({ version: 1 })],
     ] as const) {
       const report = runP14({ diff: "areas/thirteen-areas.diff", policy, facts: AGENT_FACTS });
       expect(p14(report), label).toEqual([]);
@@ -95,35 +96,20 @@ describe("org policy rule P14: where it applies", () => {
   });
 
   it("an unavailable diff fails closed with one path-less finding, only when a cap is set and the PR is an agent PR", () => {
-    const policy = appPolicy(policyFixture("both/policy.json"));
+    const policy = filePolicy(policyFixture("both/policy.json"));
     const report = runP14({ diff: null, policy });
     expect(p14(report)).toEqual([sizeFinding("diff unavailable; the size of the agent PR could not be checked")]);
     expect(p14Messages(report)[0]?.text).toContain(
       "This agent pull request could not be checked against the org policy's size caps, because the diff is unavailable.",
     );
-    expect(p14(runP14({ diff: null, policy, facts: HUMAN_FACTS }))).toEqual([]);
-    expect(p14(runP14({ diff: null, policy: appPolicy({ version: 1 }) }))).toEqual([]);
+    // With no diff and no merge-base copy nobody can tell whether the policy file was edited, and a person's pull request
+    // then counts as an agent's; a file the merge base does not have leaves nothing open.
+    expect(p14(runP14({ diff: null, policy, facts: HUMAN_FACTS, base: { kind: "absent" } }))).toEqual([]);
+    expect(p14(runP14({ diff: null, policy: filePolicy({ version: 1 }) }))).toEqual([]);
   });
 });
 
 describe("org policy rule P14: severity", () => {
-  it("block by default; an app policy may set warn, info or off", () => {
-    const document = policyFixture("files/policy.json");
-    const withRule = (rule: PolicySeverity) => appPolicy({ ...document, policy: { rules: { P14: rule } } });
-
-    const warned = runP14({ diff: "files/over-cap.diff", policy: withRule("warn") });
-    expect(p14(warned).map((v) => v.severity)).toEqual(["warn"]);
-    expect(p14Messages(warned).map((m) => m.level)).toEqual(["warn"]);
-    expect(warned.verdict).not.toBe("fail");
-
-    const info = runP14({ diff: "files/over-cap.diff", policy: withRule("info") });
-    expect(p14Messages(info).map((m) => m.level)).toEqual(["info"]);
-
-    const off = runP14({ diff: "files/over-cap.diff", policy: withRule("off") });
-    expect(p14(off)).toEqual([]);
-    expect(p14Messages(off)).toEqual([]);
-  });
-
   it("a policy file cannot lower it: P14 off in the file still blocks and is named in POLICY_OVERRIDE_IGNORED", () => {
     const report = runP14({
       diff: "edited-file/no-edit.diff",

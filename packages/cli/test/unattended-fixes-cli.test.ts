@@ -7,10 +7,9 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { expectValidReport } from "../../core/test/schema.js";
 import { EXIT_OK, main } from "../src/main.js";
 import { nodeDeps } from "../src/nodeDeps.js";
-import { fixture } from "./fake-deps.js";
 
-// CORE-481 in the CLI: only an app policy turns `agents.unattended_fixes` on, so under --policy-file the key is named as
-// not applied, and nothing is asked of pharn.dev.
+// CORE-1927 in the CLI: a policy file that sets `agents.unattended_fixes`, a key of the hosted policy, still works. The key
+// has no effect and is named as not applied, and nothing is asked of any host.
 
 let root: string;
 const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -22,7 +21,7 @@ beforeAll(() => {
   git("config", "user.name", "test");
   git("config", "commit.gpgsign", "false");
   writeFileSync(join(root, "a.ts"), "export const a = 1;\n");
-  writeFileSync(join(root, "policy.json"), fixture("unattended-fixes/policy.json"));
+  writeFileSync(join(root, "policy.json"), '{ "version": 1, "agents": { "unattended_fixes": true } }');
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   git("checkout", "-q", "-b", "feature");

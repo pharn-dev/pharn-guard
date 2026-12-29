@@ -349,13 +349,12 @@ describe("P13 over evaluatePolicyRules", () => {
   };
   const run = (over: Partial<PolicyRuleInput>) =>
     evaluatePolicyRules({
-      policy: { source: "app", version: 1, document: { version: 1 } },
+      policy: { source: "file", path: "policy/org.json", document: { version: 1 } },
       agentSetupFileCount: 1,
       agentTools: [],
       repoFiles: [],
       diff,
       configPath: null,
-      ignored: [],
       agentPr: AGENT,
       selfModification: sources(WIDENED),
       ...over,
@@ -405,14 +404,10 @@ describe("P13 over evaluatePolicyRules", () => {
     expect(findings({ selfModification: sources(NARROWED) })).toEqual([]);
   });
 
-  it("no policy, no sources and an app policy that switches P13 off give no finding; an app policy may set warn", () => {
+  it("no policy and no sources give no finding", () => {
     expect(findings({ policy: { source: "none", document: null } as never })).toEqual([]);
     // An explicit undefined on purpose (no sources at all), which Partial<PolicyRuleInput> does not spell.
     expect(findings({ selfModification: undefined } as unknown as Partial<PolicyRuleInput>)).toEqual([]);
-    const app = (value: string) =>
-      ({ source: "app", version: 1, document: { version: 1, policy: { rules: { P13: value } } } }) as never;
-    expect(findings({ policy: app("off") })).toEqual([]);
-    expect(findings({ policy: app("warn") }).map((v) => v.severity)).toEqual(["warn", "warn", "warn", "warn"]);
   });
 
   it("a policy file cannot lower P13: off or warn stays block and is recorded as lowered", () => {

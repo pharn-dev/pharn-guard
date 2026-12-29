@@ -108,7 +108,7 @@ export async function readPolicyFile(
       .map((error) => `${error.path === "" ? "(document)" : error.path}: ${error.message}`);
     throw fail(`is not a valid policy document:\n${lines.join("\n")}`);
   }
-  return { source: "file", version: null, path: segments.join("/"), document: parsed.policy };
+  return { source: "file", path: segments.join("/"), document: parsed.policy };
 }
 
 /**

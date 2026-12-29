@@ -57,23 +57,20 @@ describe("a contract in use", () => {
   const only =
     "Tests not checked: no JUnit paths were given.\n\nHint: Point `junit-paths` (CLI: `--junit`) at the JUnit XML of the test step, and name each criterion's tests in the contract (docs/checks/spec.md).\n\n1 criterion names no test, so nothing is checked for it.\n\n✅ The changed path is inside its scope.";
 
-  it("names pharn.dev as the source", () => {
-    const { spec, messages, section } = run({ source: "app", contract, app: "found" });
-    expect(spec).toEqual({ source: "app", taskId: "a-B_9", app: "found", counts, testResults, scope, signals: [] });
-    expect(messages).toMatchObject(notChecked);
-    expect(section).toBe(`Task contract \`a-B_9\` from pharn.dev: ${listed}\n\n${only}`);
-  });
-
-  it.each([
-    ["unknown", "pharn.dev has no contract for this id in this repository."],
-    ["not-asked", "pharn.dev was not asked for this id."],
-    ["no-answer", "pharn.dev gave no usable answer for this id."],
-  ] as const)("names the description, and why it is not the app's: %s", (app, words) => {
-    const { spec, messages, section } = run({ source: "description", contract, app });
-    expect(spec).toEqual({ source: "description", taskId: "a-B_9", app, counts, testResults, scope, signals: [] });
+  it("names the description", () => {
+    const { spec, messages, section } = run({ source: "description", contract, app: "not-asked" });
+    expect(spec).toEqual({
+      source: "description",
+      taskId: "a-B_9",
+      app: "not-asked",
+      counts,
+      testResults,
+      scope,
+      signals: [],
+    });
     expect(messages).toMatchObject(notChecked);
     expect(section).toBe(
-      `Task contract \`a-B_9\` from the pull request description: ${listed} It is the author's own statement: ${words}\n\n${only}`,
+      `Task contract \`a-B_9\` from the pull request description: ${listed} It is the author's own statement.\n\n${only}`,
     );
   });
 
@@ -86,7 +83,7 @@ describe("a contract in use", () => {
   });
 
   it("does not change the verdict", () => {
-    expect(run({ source: "app", contract, app: "found" }).report.verdict).toBe(check(input()).verdict);
+    expect(run({ source: "description", contract, app: "not-asked" }).report.verdict).toBe(check(input()).verdict);
   });
 });
 
@@ -109,28 +106,16 @@ describe("no contract", () => {
       "The pull request description could not be read through the GitHub API, so no task contract was read.",
     ],
     [
-      "an id pharn.dev does not know",
-      { source: "none", reason: "reference-only", taskId: "T-1", app: "unknown" },
-      "TASK_CONTRACT_UNAVAILABLE",
-      "The pull request description holds only the id of a task on pharn.dev (T-1), and pharn.dev has no contract for it in this repository, so no task contract was read.",
-    ],
-    [
-      "an id nobody asked for",
+      "a block with only an id",
       { source: "none", reason: "reference-only", taskId: "T-1", app: "not-asked" },
       "TASK_CONTRACT_UNAVAILABLE",
-      "The pull request description holds only the id of a task on pharn.dev (T-1), and pharn.dev was not asked (the job has no OIDC token, or the policy input is never or file:), so no task contract was read.",
+      "The pull request description holds only the id of a task (T-1), so no task contract was read: put the whole contract there.",
     ],
     [
-      "an id with no usable answer",
-      { source: "none", reason: "reference-only", taskId: "T-1", app: "no-answer" },
-      "TASK_CONTRACT_UNAVAILABLE",
-      "The pull request description holds only the id of a task on pharn.dev (T-1), and pharn.dev gave no usable answer, so no task contract was read.",
-    ],
-    [
-      "a reference in the CLI's file",
+      "a file with only an id",
       { source: "none", reason: "reference-only", taskId: "T-1" },
       "TASK_CONTRACT_UNAVAILABLE",
-      "The task contract file holds only the id of a task on pharn.dev (T-1), and the CLI makes no network call, so no task contract was read.",
+      "The task contract file holds only the id of a task (T-1), so no task contract was read: put the whole contract there.",
     ],
     [
       "a broken block",
@@ -221,10 +206,10 @@ describe("a report another build or a hand wrote", () => {
   const rendered = (spec: unknown) => renderMarkdown({ ...check(input()), spec } as Report);
 
   it("gets no section for a spec this code does not know, and never its text", () => {
-    for (const spec of [null, "x", { source: "git" }, { source: "app", taskId: "<img src=x>" }, { source: "app" }]) {
+    for (const spec of [null, "x", { source: "git" }, { source: "file", taskId: "<img src=x>" }, { source: "app" }]) {
       expect(rendered(spec)).not.toContain("📋");
     }
-    expect(rendered({ source: "app", taskId: "T", counts: { criteria: "<b>" }, signals: [] })).toContain("0 criteria");
+    expect(rendered({ source: "file", taskId: "T", counts: { criteria: "<b>" }, signals: [] })).toContain("0 criteria");
   });
 
   it("is refused by the schema with text of a contract in it", () => {

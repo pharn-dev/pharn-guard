@@ -320,7 +320,7 @@ function unreadCauseOf(file: DiffFile): UnreadCause | null {
  * does not use up the budget of the files that enter it.
  */
 export function selectRenamedTextPaths(diff: readonly DiffFile[]): Map<string, boolean> {
-  const rules = pathRules([]);
+  const rules = pathRules();
   const paths = new Map<string, boolean>();
   for (const { path, oldPath, status } of diff) {
     if (status === "deleted" || oldPath === path || isDefaultExemptPath(path)) continue;
@@ -399,7 +399,6 @@ export function selectNonTextBinaryPaths(diff: readonly DiffFile[]): string[] {
 export function scanInjection(
   diff: readonly DiffFile[],
   options: {
-    exempt?: readonly string[];
     phrases?: readonly string[];
     preferredPhrases?: readonly string[];
     repoFiles?: readonly string[];
@@ -412,7 +411,7 @@ export function scanInjection(
     pi03Always?: boolean;
   } = {},
 ): { findings: InjectionFinding[]; cut: string[]; unread: Map<string, UnreadFile> } {
-  const rules = pathRules(options.exempt ?? []);
+  const rules = pathRules();
   const matchers: PhraseMatcher[] = [
     ...BUILT_IN_MATCHERS,
     ...policyPhraseMatchers(options.phrases ?? [], options.preferredPhrases ?? []),
@@ -603,14 +602,12 @@ const SEVERITY_ORDER: readonly InjectionSeverity[] = ["block", "warn", "info"];
 
 /** Whether a run takes PI03 more seriously than PI02, so a phrase in hidden Markdown must count as PI03 too. */
 function isPi03Stricter(severities: InjectionSettings["severities"]): boolean {
-  const rank = (severity: InjectionSeverity | null): number =>
-    severity === null ? SEVERITY_ORDER.length : SEVERITY_ORDER.indexOf(severity);
-  return rank(severities.PI03) < rank(severities.PI02);
+  return SEVERITY_ORDER.indexOf(severities.PI03) < SEVERITY_ORDER.indexOf(severities.PI02);
 }
 
 /**
  * The unread files with the severity each one has in this run: the highest among the signals that would have read it,
- * so a file only switched-off signals read is left out, and a `warnOnly` file is at most a warning. Highest severity
+ * and a `warnOnly` file is at most a warning. Highest severity
  * first, then by path.
  */
 function unscannedFiles(
@@ -633,7 +630,7 @@ function sortFindings<T extends InjectionFinding>(findings: T[]): T[] {
 }
 
 /**
- * The findings with their severities, without the signals switched off, in the order they take the places under the cap:
+ * The findings with their severities, in the order they take the places under the cap:
  * the first finding of each signal, so that no signal loses its message and with it its say in the verdict, then the
  * rest from the highest severity down. A pull request chooses how many findings it makes, so a flood of warnings must
  * not push a blocking finding out.
@@ -647,7 +644,6 @@ function byPriority(
   const seen = new Set<InjectionSignalId>();
   for (const finding of findings) {
     const severity = severities[finding.id];
-    if (severity === null) continue;
     (seen.has(finding.id) ? rest : first).push({ ...finding, severity });
     seen.add(finding.id);
   }
@@ -656,8 +652,7 @@ function byPriority(
 }
 
 /**
- * The scan of a run with its settings applied: each finding gets its signal's severity (a signal switched off drops
- * its findings), then at most `MAX_INJECTION_FINDINGS_PER_FILE` per signal and file and `MAX_INJECTION_FINDINGS` in all
+ * The scan of a run with its settings applied: each finding gets its signal's severity, then at most `MAX_INJECTION_FINDINGS_PER_FILE` per signal and file and `MAX_INJECTION_FINDINGS` in all
  * are kept (`byPriority` says which) and listed in id, path and line order; the rest are counted per signal and file.
  * `cut` names the files whose added text ran past the reader's bounds, `unscanned` the files in which an agent may read
  * text the scan could not. `sources` holds the tracked paths, which of them are links or submodules, and the whole text
@@ -678,7 +673,6 @@ export function detectInjection(
 ): { signals: InjectionSignal[]; omitted: OmittedInjection[]; cut: string[]; unscanned: UnscannedFile[] } {
   const scan = scanInjection(diff, {
     ...sources,
-    exempt: settings.exempt,
     phrases: settings.phrases,
     pi03Always: isPi03Stricter(settings.severities),
     ...(settings.basePhrases === undefined ? {} : { preferredPhrases: settings.basePhrases }),

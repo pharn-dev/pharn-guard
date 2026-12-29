@@ -59,7 +59,8 @@ async function helpLines(command: string): Promise<string[]> {
 describe("the CLI's frozen surface", () => {
   it("takes every recorded flag of check and test, with the recorded type", async () => {
     const flags = recordedFlags();
-    expect(flags.length).toBeGreaterThanOrEqual(31);
+    // 31 before CORE-1927 took `--quarantine-file` out of both commands.
+    expect(flags.length).toBeGreaterThanOrEqual(29);
     const refused: string[] = [];
     for (const { command, flag, type } of flags) {
       if (!(await accepts(command, flag, type))) refused.push(`${command} ${flag} ${type}`);

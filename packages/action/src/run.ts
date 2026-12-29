@@ -1,7 +1,6 @@
 import {
   type AgentPrFacts,
   applyPolicy,
-  asksForFixTask,
   type CheckInput,
   check,
   type DependencyLookups,
@@ -24,7 +23,6 @@ import {
   policyReadsContract,
   type RawInputs,
   REGISTRY_LOOKUP_HOSTS,
-  type RenderMarkdownOptions,
   type Report,
   readDiffChunks,
   renderMarkdown,
@@ -36,7 +34,6 @@ import {
   VERSION,
   validateAcceptLabel,
   withFixesMeta,
-  withUploadOutcome,
 } from "@pharn-guard/core";
 import {
   diffEnds,
@@ -58,17 +55,13 @@ import {
 } from "@pharn-guard/node-io";
 import { applyAcceptLabel } from "./accept-label.js";
 import { gatherAgentPrFacts } from "./agent-pr.js";
-import { parseAppUrl } from "./app-client.js";
-import { obtainFixTask } from "./fix-task.js";
 import { parsePolicyInput } from "./policy-input.js";
 import { obtainPolicy } from "./policy-source.js";
 import { COMMIT_SHA, type PrNumberTarget, parsePrNumberInputs, resolvePrNumberTarget } from "./pr-number.js";
 import { lookupDependencies } from "./registry-lookup.js";
+import { noticeRemovedInputs } from "./removed-inputs.js";
 import { resolveBase, runMeta } from "./run-meta.js";
 import { obtainTaskContract } from "./task-contract.js";
-import { runUpload } from "./upload.js";
-import { codeownersUpload } from "./upload-codeowners.js";
-import { parseUploadInput } from "./upload-input.js";
 
 /** Identifies the single sticky comment Pharn Guard owns on a PR. */
 export const COMMENT_MARKER = "<!-- pharn-guard -->";
@@ -105,18 +98,13 @@ export interface IssueComment {
   id: number;
   body?: string | null | undefined;
   user?: { login: string } | null | undefined;
-  /** The comment's page on GitHub, as the API returns it; untrusted, so the upload checks it before using it. */
-  html_url?: string | null | undefined;
 }
 
 /** The slice of the GitHub API the action uses. */
 export interface GitHubApi {
   compareDiff(basehead: string): Promise<string>;
-  /**
-   * Read-only: the base and head commit SHAs of a pull request (PR-number mode) and its head branch (`headRef`,
-   * untrusted: only compared with a fix task's branch prefix).
-   */
-  getPullRequest(pullNumber: number): Promise<{ baseSha: string; headSha: string; headRef?: unknown }>;
+  /** Read-only: the base and head commit SHAs of a pull request (PR-number mode). */
+  getPullRequest(pullNumber: number): Promise<{ baseSha: string; headSha: string }>;
   /**
    * Read-only: a pull request's author (`user`), labels and commit count (`commits`), as GitHub returned them.
    * Untrusted: the accept label code and the agent PR detection check their shape. Called when the accept label may
@@ -187,15 +175,11 @@ export interface ActionContext {
     before?: string;
     /** Untrusted: only compared with `synchronize`. */
     action?: unknown;
-    /** Untrusted: a push's full ref, only compared with the default branch's (`upload-codeowners.ts`). */
-    ref?: unknown;
-    /** `default_branch` is untrusted: shape-checked where it is compared with `ref`. */
-    repository?: { full_name?: string; id?: number; default_branch?: unknown };
+    repository?: { full_name?: string; id?: number };
     pull_request?: {
       number: number;
       base: { sha: string };
-      /** `ref` is untrusted: only compared with a fix task's branch prefix. */
-      head: { sha: string; ref?: unknown };
+      head: { sha: string };
       /** Untrusted: shape-checked by the agent PR detection (`agent-pr.ts`). */
       user?: unknown;
       labels?: unknown;
@@ -213,8 +197,8 @@ export interface ActionDeps {
   workspace: string;
   tempDir: string;
   api: GitHubApi;
-  /** Runs git and resolves its stdout. `timeoutMs` can only shorten the runner's own limit (`GIT_TIMEOUT_MS`). */
-  git(args: string[], timeoutMs?: number): Promise<string>;
+  /** Runs git and resolves its stdout. */
+  git(args: string[]): Promise<string>;
   /**
    * git's stdout as UTF-8 text chunks, without holding it whole. Iteration throws an Error whose message is git's
    * stderr (or says that git timed out) when git fails.
@@ -222,9 +206,9 @@ export interface ActionDeps {
   gitStream(args: string[]): AsyncIterable<string>;
   /**
    * Runs git with `input` on its stdin and resolves its stdout as bytes; rejects with stderr on failure. Reads the text
-   * of the test files from committed git objects (`cat-file`). `timeoutMs` as for `git`.
+   * of the test files from committed git objects (`cat-file`).
    */
-  gitBatch(args: string[], input: string, timeoutMs?: number): Promise<Uint8Array>;
+  gitBatch(args: string[], input: string): Promise<Uint8Array>;
   /**
    * Indexes `.py` test files with the Python test index (one run, base files then head files). Absent: node-io's
    * `indexPythonTests`, which runs the interpreter found on PATH. Only called when the test sources hold a `.py` test
@@ -246,6 +230,8 @@ export interface ActionDeps {
   writeFile(path: string, text: string): Promise<void>;
   resolvePath(...segments: string[]): string;
   info(message: string): void;
+  /** A notice annotation on the run (`core.notice`): for an input that no longer does anything. */
+  notice(message: string): void;
   warning(message: string): void;
   setOutput(name: string, value: string): void;
   setFailed(message: string): void;
@@ -254,24 +240,12 @@ export interface ActionDeps {
    * `lstat` of a path without following a symbolic link; null when it does not exist. Used to read a `file:` policy.
    */
   lstat(path: string): Promise<PathStat | null>;
-  /**
-   * The org policy deps (see app-client.ts). An absent `getIDToken`, `setSecret` or `hasOidcEnv` means there is no OIDC
-   * and no policy is fetched. Absent `now`, `sleep` and `timeoutMs` use the clock, a timer and the default timeout.
-   */
+  /** Sends one registry lookup of dependency safety (registry-lookup.ts, mode `lookup` only); nothing else uses it. */
   fetch(input: string, init: RequestInit): Promise<Response>;
-  getIDToken?: ((audience?: string) => Promise<string>) | undefined;
-  setSecret?: ((secret: string) => void) | undefined;
-  hasOidcEnv?: boolean | undefined;
+  /** The clock the lookups read; the system's when absent. */
   now?: (() => Date) | undefined;
-  timeoutMs?: number | undefined;
-  /**
-   * The timeout of one registry lookup in milliseconds (registry-lookup.ts, mode `lookup` only); `REGISTRY_TIMEOUT_MS`
-   * when absent. The lookups use `fetch` and `now` too.
-   */
+  /** The timeout of one registry lookup in milliseconds; `REGISTRY_TIMEOUT_MS` when absent. */
   registryTimeoutMs?: number | undefined;
-  /** The upload's overall deadline in milliseconds, read with `now`; `UPLOAD_DEADLINE_MS` (upload.ts) when absent. */
-  uploadDeadlineMs?: number | undefined;
-  sleep?: ((ms: number) => Promise<void>) | undefined;
   /**
    * The error text of a failed load of the vendored TypeScript parser, or undefined (index.ts wires
    * `vendoredTypeScriptFailure`). Absent: no parser is vendored.
@@ -319,9 +293,9 @@ export async function run(actionDeps: ActionDeps): Promise<Report | undefined> {
 }
 
 /**
- * Renamed Action inputs: old name -> current name. Before 1.0 an input is never removed; a renamed
+ * Renamed Action inputs: old name -> current name. Before 1.0 an input is not removed; a renamed
  * one keeps its old name here, and declared in action.yml, for at least one minor release
- * (docs/RELEASING.md, "Inputs, outputs and message codes").
+ * (docs/RELEASING.md, "Inputs, outputs and message codes"; the one exception is `removed-inputs.ts`).
  *
  * `fail-on-threshold` became `fail-on-verdict`: it gates on the verdict, whatever made it fail (diff coverage, a
  * test-integrity block or an org policy finding), not only on the coverage threshold.
@@ -365,13 +339,10 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   // Validated before the config is read or anything is measured; the error never repeats the value.
   const acceptLabel = validateAcceptLabel(input("accept-label"));
   if (!acceptLabel.ok) throw new Error(acceptLabel.error);
-  // Also validated before the config is read or anything is fetched: the errors are fixed texts, never the values.
-  const policyChoice = parsePolicyInput(input("policy"));
-  const appOrigin = parseAppUrl(input("app-url"));
-  const uploadChoice = parseUploadInput(input("upload"));
-  // The workflow's alone (never .pharn/ci.yml or an org policy): it widens what leaves the job.
-  const uploadCodeowners = parseBool(input("upload-codeowners"), "upload-codeowners") ?? false;
-  // The workflow's alone too: it adds a read of the pull request and a request to pharn.dev.
+  // Also validated before the config is read: the errors are fixed texts, never the values.
+  const policyChoice = parsePolicyInput(input("policy"), deps);
+  noticeRemovedInputs(deps);
+  // The workflow's alone (never .pharn/ci.yml): it adds a read of the pull request.
   const readSpec = parseBool(input("spec"), "spec") ?? false;
   // The JUnit paths are the workflow's alone (never .pharn/ci.yml); a bad pattern fails here, before anything is read.
   const junitPatterns = splitPatternList(input("junit-paths"));
@@ -426,13 +397,12 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     { discoverCoverage: true },
   );
   if (!resolved.ok) throw resolved.errors[0];
-  // The org policy is obtained after the config (and the local diff that decides which copy of it applies) and before
-  // anything else is read or measured, and applied over the layers.
-  // A `file:` problem throws here; an unavailable app policy never does: the check then runs with the inputs and the config.
-  const { policy, uploadMessageMaxBytes, quarantine, uploadJunit } = await obtainPolicy(deps, policyChoice, appOrigin);
+  // The org policy is read after the config (and the local diff that decides which copy of it applies) and before
+  // anything else is read or measured, and applied over the layers. A `file:` problem throws here.
+  const policy = await obtainPolicy(deps, policyChoice);
   // The merge-base copy of a `file:` policy is read before the policy is applied, so `applyPolicy` can unite it with the
   // head copy for every key a file may set. It comes from the early local diff; in PR-number mode, where there is none,
-  // it is `unreadable` (`gatherPolicyFileBase`). Undefined for any other policy.
+  // it is `unreadable` (`gatherPolicyFileBase`). Undefined with no policy.
   const policyFileBase = await gatherPolicyFileBase(
     deps,
     earlyDiff === undefined
@@ -440,9 +410,7 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
       : { policy, diff: earlyDiff.diff, checkout: earlyDiff.checkout, revisions: earlyDiff.revisions },
   );
   const application =
-    policy === undefined
-      ? undefined
-      : applyPolicy({ config, raw: rawInputs, resolved: resolved.inputs }, policy, policyFileBase);
+    policy === undefined ? undefined : applyPolicy({ resolved: resolved.inputs }, policy, policyFileBase);
   // The policy the rest of the run uses: the united one for a `file:` policy with a base copy.
   const appliedPolicy = application?.policy ?? policy;
   const effective = application?.inputs ?? resolved.inputs;
@@ -548,37 +516,20 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   // Only a pull_request event with its payload, or a pr-number target, is a pull request run (not pull_request_target,
   // push or merge_group): the task contract, the incidents and the accept label are read for no other.
   const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
-  // The task contract, from the description and pharn.dev; never a file of the repository. Read with `spec: on`, or when
+  // The task contract, from the description; never a file of the repository. Read with `spec: on`, or when
   // the org policy asks for SC02 or SC03 or sets P16: a pull request can edit the workflow, so the input cannot switch a
   // policy's check off.
   const taskContract =
     readSpec || policyReadsContract(appliedPolicy)
-      ? await obtainTaskContract(deps, {
-          pullNumber: pullRequestNumber,
-          policy: policyChoice.kind,
-          origin: appOrigin,
-        })
+      ? await obtainTaskContract(deps, { pullNumber: pullRequestNumber })
       : undefined;
   // The incidents the pull request names (`meta.fixes`, L3.1): read from the facts the agent PR detection gathered, its
   // commits' `Pharn-Incident:` trailers and its `pharn/incident-<id>` labels, and only on a pull request run as
   // `pullRequestNumber` defines one above. A push, a merge_group or a pull_request_target run records none, even when a
-  // commit carries the trailer. The ids reach `report.json` and the upload's `meta.json` only: nothing here logs them, and
+  // commit carries the trailer. The ids reach `report.json` only: nothing here logs them, and
   // the comment and summary never render them. The same ids are check()'s `fixes`: rule P15 judges the pull request as a
   // fix only when the report names an incident.
   const fixes = pullRequestNumber === undefined ? [] : incidentIdsOf(agentPrFacts.pr);
-  // With the commits unread the trailers are unknown, so `fixes` may miss an incident. There is no task id to ask with
-  // then; check() fails an agent's pull request for it under `agents.unattended_fixes`.
-  const incidentsUnread = pullRequestNumber !== undefined && agentPrFacts.pr?.commits === null;
-  // The fix task of an unattended fix (CORE-481), only from pharn.dev and only under an app policy that asks for it.
-  // check() decides again whether it applies, so a task missing here fails the check.
-  const fixTask = asksForFixTask(appliedPolicy, agentPrFacts, fixes)
-    ? await obtainFixTask(deps, {
-        pr: agentPrFacts.pr,
-        fixes,
-        headRef: pr === undefined ? target?.headRef : pr.head.ref,
-        origin: appOrigin,
-      })
-    : undefined;
   const specTestSources = await gatherSpecTestSources(deps, {
     diff,
     revisions,
@@ -617,12 +568,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     signalOverrides: application?.signalOverrides,
     agentPrFacts,
     junit,
-    // Only the app's own answer carries a quarantine list; a pull request has no way to add one.
-    quarantine,
     swapCheck,
     taskContract,
-    fixTask,
-    incidentsUnread,
     specTestSources,
     dependencySettings,
     dependencyLookups,
@@ -643,79 +590,17 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   const parserFailure = deps.parserLoadFailure?.();
   if (parserFailure !== undefined) throw new Error(parserFailure);
   // The accept label is the Action's alone: check() and the CLI never see it.
-  // An app policy's accept label replaces the input's when it passes the same check; otherwise the input's applies,
-  // with one fixed warning that never names the value. The label that approves a task contract never passes it: the rest
-  // of the policy still holds.
-  let label = acceptLabel.label;
-  if (application?.acceptLabel !== undefined) {
-    const fromPolicy = validateAcceptLabel(application.acceptLabel);
-    if (fromPolicy.ok) label = fromPolicy.label;
-    else
-      deps.warning("pharn-guard: the org policy's accept label is not usable here, so the accept-label input applies");
-  }
   // A push started the run only for a `pull_request` event with payload action `synchronize`: its `updated_at` is the push
   // time, and a label applied before it is stale. A `labeled` run, a pr-number run and every other event know no push.
   const push =
     deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize"
       ? { at: pr.updated_at, labels: pr.labels }
       : undefined;
-  const labelled = await applyAcceptLabel(deps, checked, label, { pullNumber: pullRequestNumber, push });
-  // The agent PR detection ran inside check() (see the facts above): its agent fields are already in `meta`.
-  let report = labelled;
-  // The upload is the last thing that reads the report before it is rendered and written: its outcome is part of it.
-  // It never throws and never changes the step's pass or fail (a too-large report only adds a warning), under debug
-  // logging too (CORE-123).
-  const issueNumber = pr?.number ?? target?.number;
-  const scopeLine = commentScopeLine(deps.context.workflow ?? "", deps.context.job ?? "");
-  const commentNumber = comment ? issueNumber : undefined;
-  // The pull request's comments and the token's login are read at most once: the upload's comment link, the pointer
-  // after an ok upload and the sticky comment all start from the same listing.
-  let listing: Promise<CommentListing> | undefined;
-  const listOnce = (n: number) => {
-    // A failed listing is not kept: the next reader asks again, as it did before the listing was shared.
-    listing ??= listCommentsAndViewer(deps, n).catch((err: unknown) => {
-      listing = undefined;
-      throw err;
-    });
-    return listing;
-  };
-  // Who wrote the pull request, from the facts the agent PR detection read: their comments are never Pharn Guard's own.
-  const writers = prWriterLogins(agentPrFacts);
-  const findOwn = (n: number) =>
-    listOnce(n).then(({ comments, viewer }) => ownComments(comments, viewer, scopeLine, writers)[0]);
-  const codeowners = uploadCodeowners
-    ? codeownersUpload(deps, { choice: uploadChoice, prNumberRun: target !== undefined })
-    : undefined;
-  const outcome = await runUpload(deps, {
-    choice: uploadChoice,
-    ...(deps.context.eventName === "pull_request_target" ? { pullRequestTarget: true } : {}),
-    report,
-    appOrigin,
-    ...(uploadMessageMaxBytes === undefined ? {} : { messageMaxBytes: uploadMessageMaxBytes }),
-    ...(target !== undefined && headSha !== undefined ? { prHeadShaExpected: headSha } : {}),
-    ...(commentNumber === undefined ? {} : { findOwnComment: () => findOwn(commentNumber) }),
-    // The org can keep the JUnit results out of the upload (`settings.uploadJunit: false`); it cannot add them.
-    ...(junit === undefined || junit.parsed === 0 || uploadJunit === false ? {} : { junit }),
-    ...(codeowners === undefined ? {} : { codeowners }),
-  });
-  report = withUploadOutcome(report, outcome);
-  // Only a run that found the org has not installed the app gets the install hint: the policy request or the upload
-  // was answered 404. Either way it is one line.
-  // A refused upload (CORE-443) means the App is installed: its explanation replaces the install hint, which a
-  // suspended installation's policy 404 would otherwise add.
-  const refusal = outcome.status === "failed" ? outcome.refusal : undefined;
-  const notInstalled =
-    refusal === undefined &&
-    (policy?.noInstallation === true || (outcome.status === "skipped" && outcome.reason === "no-installation"));
-  const render =
-    notInstalled || refusal !== undefined
-      ? { render: { ...(notInstalled ? { appHint: true } : {}), ...(refusal ? { uploadRefusal: refusal } : {}) } }
-      : {};
+  const report = await applyAcceptLabel(deps, checked, acceptLabel.label, { pullNumber: pullRequestNumber, push });
   const summary = fitMarkdown(report, {
     prefix: "",
     note: SUMMARY_TRUNCATED_NOTE,
     fits: (text) => utf8Bytes(text) <= MAX_SUMMARY_BYTES,
-    ...render,
   });
 
   // The folder keeps its pre-rename name: `$RUNNER_TEMP/pharn-gate/report.json` is a path workflows read (CORE-1222).
@@ -724,34 +609,19 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   deps.setOutput("report-path", reportPath);
   deps.setOutput("verdict", report.verdict);
   deps.setOutput("diff-coverage", report.diffCoverage?.percent?.toString() ?? "");
-  if (outcome.status === "ok") deps.setOutput("run-url", outcome.runUrl);
 
   await deps.writeSummary(summary).catch((err: unknown) => deps.warning(`could not write job summary: ${String(err)}`));
 
-  // The App commented on the pull request for this uploaded run exactly when its answer carried a usable comment URL
-  // (CORE-119); a second comment would only repeat it. Without one (null, absent, malformed) the run comments as a run
-  // without an upload does, so the pull request is never left without a comment.
-  if (outcome.status === "ok" && outcome.appCommented === true) {
-    deps.info(
-      "pharn-guard: the Pharn GitHub App comments on the pull request for this run, so Pharn Guard posts no comment",
-    );
-    // An own comment an earlier run left would still show its old verdict beside the app's: it becomes a pointer.
-    if (commentNumber !== undefined) {
-      await pointOwnComment(deps, findOwn(commentNumber), `${COMMENT_MARKER}\n${scopeLine}\n`, outcome.runUrl);
-    }
-  } else if (comment && issueNumber !== undefined) {
-    if (outcome.status === "ok") {
-      deps.info(
-        "pharn-guard: the Pharn GitHub App did not comment on the pull request for this run, so Pharn Guard does",
-      );
-    }
+  const issueNumber = pr?.number ?? target?.number;
+  if (comment && issueNumber !== undefined) {
+    const scopeLine = commentScopeLine(deps.context.workflow ?? "", deps.context.job ?? "");
     const body = fitMarkdown(report, {
       prefix: `${COMMENT_MARKER}\n${scopeLine}\n`,
       note: TRUNCATED_NOTE,
       fits: (text) => text.length <= MAX_COMMENT_LENGTH,
-      ...render,
     });
-    await upsertComment(deps, issueNumber, body, scopeLine, listOnce(issueNumber), writers);
+    // Who wrote the pull request, from the facts the agent PR detection read: their comments are never Pharn Guard's own.
+    await upsertComment(deps, issueNumber, body, scopeLine, prWriterLogins(agentPrFacts));
   }
 
   deps.info(`pharn-guard verdict: ${report.verdict}`);
@@ -1065,15 +935,14 @@ export function fitMarkdown(
     prefix: string;
     note: string;
     fits(text: string): boolean;
-    render?: Pick<RenderMarkdownOptions, "appHint" | "uploadRefusal">;
   },
 ): string {
-  const full = fit.prefix + renderMarkdown(report, { ...fit.render });
+  const full = fit.prefix + renderMarkdown(report);
   if (fit.fits(full)) return full;
 
   let minimal = "";
   for (const maxRows of FALLBACK_ROWS) {
-    minimal = fit.prefix + renderMarkdown(report, { ...fit.render, maxRows });
+    minimal = fit.prefix + renderMarkdown(report, { maxRows });
     const text = minimal + fit.note;
     if (fit.fits(text)) return text;
   }
@@ -1123,13 +992,11 @@ export async function upsertComment(
   issueNumber: number,
   body: string,
   scopeLine: string,
-  /** The run's one listing of the comments and the login (see run()); read here when absent. */
-  listed: Promise<CommentListing> = listCommentsAndViewer(deps, issueNumber),
   /** The logins that wrote the pull request (see prWriterLogins); null, the default, when they are not all known. */
   writers: ReadonlySet<string> | null = null,
 ) {
   try {
-    const { comments, viewer } = await listed;
+    const [comments, viewer] = await Promise.all([deps.api.listComments(issueNumber), deps.api.viewerLogin()]);
     const [existing, ...rest] = ownComments(comments, viewer, scopeLine, writers);
     if (existing) {
       await deps.api.updateComment(existing.id, body);
@@ -1239,48 +1106,6 @@ export function prWriterLogins(facts: AgentPrFacts): ReadonlySet<string> | null 
     if (commit.committerLogin !== null) logins.add(commit.committerLogin.toLowerCase());
   }
   return logins;
-}
-
-/** A pull request's comments and the login the token comments as (null when unknown, see GitHubApi.viewerLogin). */
-export interface CommentListing {
-  comments: IssueComment[];
-  viewer: string | null;
-}
-
-/**
- * The comments and the viewer login, in two parallel requests. Rejects when the comments cannot be read: the upload
- * turns that into "no link", the pointer and the sticky comment into one warning each.
- */
-async function listCommentsAndViewer(deps: Pick<ActionDeps, "api">, issueNumber: number): Promise<CommentListing> {
-  const [comments, viewer] = await Promise.all([deps.api.listComments(issueNumber), deps.api.viewerLogin()]);
-  return { comments, viewer };
-}
-
-/** The line that replaces an earlier run's verdict in its own comment once a run is uploaded. */
-export const APP_POINTER_LINE = "This run is reported by the Pharn GitHub App:";
-
-/**
- * After an ok upload: the own comment of this scope that an earlier run left (`lookup`, the one the upload's comment
- * link came from) is updated to `prefix` plus one line with the run's page, so the pull request shows no stale verdict
- * beside the app's comment. Updated, never deleted (the upload's comment link points at it), and nothing is created
- * when there is none. A failure is one warning; the step's result does not change.
- */
-async function pointOwnComment(
-  deps: Pick<ActionDeps, "api" | "info" | "warning">,
-  lookup: Promise<IssueComment | undefined>,
-  prefix: string,
-  runUrl: string,
-): Promise<void> {
-  try {
-    const existing = await lookup;
-    if (existing === undefined) return;
-    await deps.api.updateComment(existing.id, `${prefix}${APP_POINTER_LINE} ${runUrl}\n`);
-    deps.info(`updated Pharn Guard comment ${existing.id} to point to the run on pharn.dev`);
-  } catch (err) {
-    deps.warning(
-      `could not update the earlier Pharn Guard comment (${errorText(err)}); it may still show an earlier run's verdict`,
-    );
-  }
 }
 
 /**

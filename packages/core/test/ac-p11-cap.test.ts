@@ -39,9 +39,8 @@ async function run(count: number): Promise<{ report: Report; paths: string[] }> 
     threshold: null,
     repoFiles: ["AGENTS.md", ...paths],
     policy: {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: { version: 1, agents: { protected_paths: ["gen/**"] } },
     },
     agentPrFacts: AGENT_FACTS,

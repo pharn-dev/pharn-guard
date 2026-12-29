@@ -38,7 +38,7 @@ const context = (eventName: string) => ({
 async function runAction(message: string, eventName = "pull_request") {
   const { run } = await import("../src/run.js");
   const h = harness({
-    inputs: { threshold: "0", policy: "file:policy.json", upload: "never" },
+    inputs: { threshold: "0", policy: "file:policy.json" },
     files: { [`${WORKSPACE}/policy.json`]: POLICY },
     lsFiles: [...fixture("golden/files.txt").trim().split("\n"), "policy.json"],
     context: context(eventName) as never,

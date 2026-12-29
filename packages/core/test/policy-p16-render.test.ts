@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderMarkdown } from "../src/render/markdown.js";
-import { appPolicy, p16Policy, runP16, UNUSABLE } from "./p16-run.js";
+import { filePolicy, p16Policy, runP16, UNUSABLE } from "./p16-run.js";
 
 // P16 (CORE-477) in the comment: the Policy section shows the violation with its hint, and Messages does not repeat it.
 
@@ -8,7 +8,7 @@ const section = (markdown: string, title: string) =>
   new RegExp(`### [^\\n]*${title}[^\\n]*\\n\\n([\\s\\S]*?)\\n\\n(?:###|<sub>)`).exec(markdown)?.[1] ?? "";
 
 describe("P16 in the comment", () => {
-  const markdown = renderMarkdown(runP16({ policy: appPolicy(p16Policy("block")), contract: UNUSABLE }));
+  const markdown = renderMarkdown(runP16({ policy: filePolicy(p16Policy("block")), contract: UNUSABLE }));
 
   it("shows the violation and its hint in the Policy section", () => {
     const policy = section(markdown, "📜 Policy");
@@ -16,10 +16,8 @@ describe("P16 in the comment", () => {
     expect(policy).toContain("Hint: Ask a person which task this pull request is for");
   });
 
-  it("the hint ends with where a fix of an incident is described (CORE-481)", () => {
-    expect(section(markdown, "📜 Policy")).toContain(
-      "(docs/checks/spec.md). Fix of an incident: docs/unattended-fixes.md.",
-    );
+  it("the hint ends with where the block is described", () => {
+    expect(section(markdown, "📜 Policy")).toMatch(/at the top of its description \(docs\/checks\/spec\.md\)\.$/m);
   });
 
   it("does not repeat POLICY_P16 in Messages, and keeps what is wrong with the block there", () => {

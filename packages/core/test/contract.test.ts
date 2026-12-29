@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { messageCodes } from "./codeTable.js";
 import { codeLevels } from "./contract-levels.js";
@@ -46,7 +45,7 @@ const manifest = (): Released[] =>
     const [file = "", blob = "", , tags = ""] = row.split("  ");
     return { file, blob, tags: tags.split(" ") };
   });
-const isMeta = ({ file }: Released) => file.endsWith("/bundle-meta.json");
+const isBundle = ({ file }: Released) => file.endsWith("/bundle-report.json");
 const parsed = ({ file }: Released) => JSON.parse(read(`${RELEASED}/${file}`)) as Record<string, unknown>;
 
 /** Releases of CHANGELOG.md, newest first, as tags. */
@@ -58,12 +57,8 @@ const REPORT_V1 = {
   refusedAt: ["/schemaVersion"],
   reason: 'Report v1 has the string "1" as schemaVersion and v2 the number 2; every other v1 field is valid in v2',
 };
-/** The releases with no upload bundle: the upload came in v0.4.0. */
+/** The releases with no uploaded report: the upload came in v0.4.0. */
 const NO_BUNDLE = ["v0.1.0", "v0.2.0", "v0.3.0"];
-
-const validateMeta = new Ajv2020({ strict: true, allErrors: true, validateFormats: false }).compile(
-  JSON.parse(read("schema/upload-meta.v1.json")),
-);
 
 describe("what released versions wrote", () => {
   it("is stored for every release but the newest, byte for byte as in its tag", () => {
@@ -83,8 +78,8 @@ describe("what released versions wrote", () => {
     expect(older.length).toBeGreaterThanOrEqual(18);
     // The newest release has no tag yet in its own release PR; the PR after the tag adds it (docs/RELEASING.md, step 5).
     expect(older.filter((tag) => !stored.has(tag))).toEqual([]);
-    const bundled = new Set(rows.filter(isMeta).flatMap((row) => row.tags));
-    expect([...stored].filter((tag) => !bundled.has(tag)).sort(), "the releases with no upload bundle").toEqual(
+    const bundled = new Set(rows.filter(isBundle).flatMap((row) => row.tags));
+    expect([...stored].filter((tag) => !bundled.has(tag)).sort(), "the releases with no uploaded report").toEqual(
       NO_BUNDLE,
     );
   });
@@ -92,9 +87,7 @@ describe("what released versions wrote", () => {
   it("validates against today's schemas, or differs only as listed", () => {
     for (const row of manifest()) {
       const document = parsed(row);
-      if (isMeta(row)) {
-        expect(validateMeta(document), `${row.file}: ${JSON.stringify(validateMeta.errors)}`).toBe(true);
-      } else if (row.tags.some((tag) => REPORT_V1.tags.includes(tag))) {
+      if (row.tags.some((tag) => REPORT_V1.tags.includes(tag))) {
         expect(validateReportV1(document), `${row.file}: ${JSON.stringify(validateReportV1.errors)}`).toBe(true);
         expect(validateReport(document), `${row.file}: ${REPORT_V1.reason}`).toBe(false);
         const refused = new Set(validateReport.errors?.map((error) => error.instancePath));
@@ -171,8 +164,8 @@ const set = (node: Schema, key: string, value: Schema[string]) => {
 const list = (node: Schema, key: string) => node[key] as string[];
 
 const V2 = "report.v2.json";
-const META = "upload-meta.v1.json";
-const TASK = "fix-task.v1.json";
+const CONTRACT = "task-contract.v1.json";
+const POLICY = "policy.v1.json";
 /** The path of the signals in a part of Report v2, such as `spec`. */
 const signals = (...part: string[]) => [
   V2,
@@ -194,17 +187,18 @@ describe("tests of the test: a change the contract refuses is found", () => {
     [
       "a field renamed",
       (s) => {
-        const properties = at(s, META, "properties");
+        const meta = at(s, V2, "properties", "meta");
+        const properties = meta.properties as Schema;
         properties.head = properties.headSha as Schema;
         delete properties.headSha;
-        s[META] = { ...s[META], required: list(at(s, META), "required").map((n) => (n === "headSha" ? "head" : n)) };
+        meta.required = list(meta, "required").map((n) => (n === "headSha" ? "head" : n));
       },
-      "upload-meta.v1 $.headSha: removed",
+      "report.v2 $.meta.headSha: removed",
     ],
     [
       "a field retyped",
-      (s) => void set(at(s, META, "properties", "createdAt"), "type", "integer"),
-      'upload-meta.v1 $.createdAt: type was "string" and is "integer"',
+      (s) => void set(at(s, V2, "properties", "tool", "properties", "version"), "type", "integer"),
+      'report.v2 $.tool.version: type was "string" and is "integer"',
     ],
     [
       "a new field that is required",
@@ -245,9 +239,10 @@ describe("tests of the test: a change the contract refuses is found", () => {
       'report.v2 $.swapCheck.result: a closed list gained "partial"',
     ],
     [
-      "a wider network for an unattended fix",
-      (s) => void list(at(s, TASK, "$defs", "allowed_actions", "properties", "network_egress"), "enum").push("any"),
-      'fix-task.v1 $<oneOf 1>.allowed_actions.network_egress: a closed list gained "any"',
+      "a third way to declare the tests of a contract",
+      (s) =>
+        void list(at(s, CONTRACT, "$defs", "whole_contract", "properties", "tests_declared_by"), "enum").push("ci"),
+      'task-contract.v1 $<oneOf 1>.tests_declared_by: a closed list gained "ci"',
     ],
     [
       "an id its pattern no longer takes",
@@ -276,8 +271,8 @@ describe("tests of the test: a change the contract refuses is found", () => {
     ],
     [
       "a pattern that holds no ids widened",
-      (s) => void set(at(s, META, "properties", "headSha"), "pattern", "^[0-9a-f]+$"),
-      'upload-meta.v1 $.headSha: pattern was "^([0-9a-f]{40}|[0-9a-f]{64})$" and is "^[0-9a-f]+$"',
+      (s) => void set(at(s, V2, "properties", "meta", "properties", "headSha"), "pattern", "^[0-9a-f]+$"),
+      'report.v2 $.meta.headSha: pattern was "^([0-9a-f]{40}|[0-9a-f]{64})$" and is "^[0-9a-f]+$"',
     ],
     ["the condition of an id changed", (s) => void conditions(s).splice(0, 1, forId("SC02")), CONDITIONS_CHANGED],
     ["the condition of an id removed", (s) => void conditions(s).pop(), CONDITIONS_CHANGED],
@@ -289,8 +284,8 @@ describe("tests of the test: a change the contract refuses is found", () => {
     ],
     [
       "another version number",
-      (s) => void set(at(s, META, "properties", "schemaVersion"), "const", 2),
-      "upload-meta.v1 $.schemaVersion: const was 1 and is 2",
+      (s) => void set(at(s, POLICY, "properties", "version"), "const", 2),
+      "policy.v1 $.version: const was 1 and is 2",
     ],
     [
       "a limit added",
@@ -320,7 +315,7 @@ describe("tests of the test: a change the contract refuses is found", () => {
       );
     const open = new Set<string>(Object.values(CAN_GROW).flat());
     const lists = [...parseShape(read(SCHEMAS))].filter(([, { facts }]) => Array.isArray(facts.enum));
-    expect(lists.length).toBeGreaterThan(100);
+    expect(lists.length).toBeGreaterThan(90);
     for (const [key, entry] of lists) {
       expect(gain(key, entry), key).toEqual(open.has(key) ? [] : [`${key}: a closed list gained "new"`]);
     }
@@ -351,7 +346,7 @@ describe("tests of the test: a change the contract allows passes", () => {
     [
       "an optional object added, with a required field of its own",
       (s) =>
-        void set(at(s, META, "properties"), "extra", {
+        void set(at(s, POLICY, "properties"), "extra", {
           type: "object",
           required: ["id"],
           properties: { id: { type: "string" } },

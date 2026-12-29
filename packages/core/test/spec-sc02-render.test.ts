@@ -10,7 +10,7 @@ import { check } from "./text-coverage.js";
 const id = (name: string) => `test/auth.test.ts::${name}`;
 const outcomes = [junitFile("outcomes")];
 const HINT =
-  "Hint: Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped or quarantined test does not count.";
+  "Hint: Make each test the contract names run and pass in this job, in a JUnit file `junit-paths` or `--junit` reads. A skipped test does not count.";
 /** SC03's line (CORE-476): the contract of these runs allows the one path they change. */
 const PATHS = "✅ The changed path is inside its scope.";
 
@@ -35,7 +35,7 @@ describe("the Spec section", () => {
       AC3: [id("errors")],
       AC4: [],
     };
-    const { section, messages } = rendered(sc02(criteria, outcomes, { extra: { quarantine: [id("errors")] } }));
+    const { section, messages } = rendered(sc02(criteria, outcomes));
     expect(section).toBe(
       [
         "4 of 5 tests its criteria name did not run or did not pass:",
@@ -43,7 +43,7 @@ describe("the Spec section", () => {
         "- ⚠️ **SC02** `AC1` · `test/auth.test.ts::fails`: failed",
         "- ⚠️ **SC02** `AC2` · `test/auth.test.ts::is skipped`: skipped",
         "- ⚠️ **SC02** `AC2` · `test/auth.test.ts::gone`: not in the JUnit results",
-        "- ⚠️ **SC02** `AC3` · `test/auth.test.ts::errors`: on the org's quarantine list",
+        "- ⚠️ **SC02** `AC3` · `test/auth.test.ts::errors`: failed",
         "",
         HINT,
         "",
@@ -56,13 +56,13 @@ describe("the Spec section", () => {
   });
 
   it("marks a block, and says why a policy's block only warns", () => {
-    const run = (source: "app" | "description") =>
+    const run = (source: "approved" | "description") =>
       rendered(sc02({ AC1: [id("fails")] }, outcomes, { source, extra: { policy: policyOf("block") } })).section;
-    expect(run("app")).toContain("- ❌ **SC02** `AC1`");
-    expect(run("app")).not.toContain("applies only to");
+    expect(run("approved")).toContain("- ❌ **SC02** `AC1`");
+    expect(run("approved")).not.toContain("applies only to");
     expect(run("description")).toContain("- ⚠️ **SC02** `AC1`");
     expect(run("description")).toContain(
-      "The org policy sets SC02 to block, which applies only to a contract from pharn.dev or one a reviewer approved.",
+      "The org policy sets SC02 to block, which applies only to a contract a reviewer approved.",
     );
   });
 
@@ -70,11 +70,11 @@ describe("the Spec section", () => {
     const note = rendered(sc02({ AC1: [id("passes")] }));
     expect(note.section).toContain("Tests not checked: no JUnit paths were given.\n\nHint: Point `junit-paths`");
     expect(note.messages).not.toContain("TASK_CONTRACT_TESTS_NOT_CHECKED");
-    const error = rendered(sc02({ AC1: [id("passes")] }, [], { source: "app", extra: { policy: policyOf("block") } }));
+    const error = rendered(
+      sc02({ AC1: [id("passes")] }, [], { source: "approved", extra: { policy: policyOf("block") } }),
+    );
     expect(error.section).toContain("Tests not checked: no JUnit XML file could be used.");
     expect(error.messages).toContain("so this fails the check");
-    const off = rendered(sc02({ AC1: [id("passes")] }, outcomes, { extra: { policy: policyOf("off") } }));
-    expect(off.section).toBe(`Tests not checked: the org policy switches this check off.\n\n${PATHS}`);
   });
 
   it("says that a missing test may be in results that were not read", () => {
@@ -131,7 +131,7 @@ describe("the Flaky section's last line", () => {
 describe("a report another build or a hand wrote", () => {
   it("shows none of the text it does not know", () => {
     const report = check(input());
-    const spec = { source: "app", taskId: "T", counts: {}, signals: [] };
+    const spec = { source: "description", taskId: "T", counts: {}, signals: [] };
     const marked = "SEEDED";
     for (const extra of [
       { testResults: marked },

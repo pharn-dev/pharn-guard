@@ -7,7 +7,7 @@ import type { ResolvedPolicy } from "../src/policy/resolved.js";
 import { validatePolicy } from "../src/policy/validate.js";
 
 // A13 (dependency safety): who decides the mode and the minimums. The input is the trusted base; .pharn/ci.yml and a
-// policy file are carried by the pull request and may only tighten; an app policy is authoritative. Lookups send package
+// policy file are carried by the pull request and may only tighten. Lookups send package
 // names to a third party, so they are opt-in and `never` stays the workflow's choice against anything the PR carries.
 
 const TEXT: InputErrorText = {
@@ -19,25 +19,18 @@ const TEXT: InputErrorText = {
   noCoverageFile: "no coverage file",
 };
 
-const appPolicy = (dependencies: object): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  document: { version: 1, dependencies },
-});
 const filePolicy = (dependencies: object): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: ".github/pharn-policy.json",
   document: { version: 1, dependencies },
 });
 
 describe("resolveDependencySettings", () => {
-  it("defaults to auto, 30 days, 100 downloads and both registries", () => {
+  it("defaults to auto, 30 days and 100 downloads", () => {
     expect(resolveDependencySettings()).toEqual({
       mode: "auto",
       minAgeDays: 30,
       minWeeklyDownloads: 100,
-      registries: ["npm", "pypi"],
     });
   });
 
@@ -51,22 +44,14 @@ describe("resolveDependencySettings", () => {
     expect([raised.minAgeDays, raised.minWeeklyDownloads]).toEqual([90, 1000]);
   });
 
-  it("lets an app policy require the check and lookups, set its own minimums and narrow the registries", () => {
-    expect(resolveDependencySettings({ input: "never", policy: { kind: "app" } }).mode).toBe("auto");
-    expect(resolveDependencySettings({ input: "never", policy: { kind: "app", lookup: true } }).mode).toBe("lookup");
-    expect(resolveDependencySettings({ input: "lookup", policy: { kind: "app", lookup: false } }).mode).toBe("lookup");
-    const app = resolveDependencySettings({
-      config: { minAgeDays: 10 },
-      policy: { kind: "app", minAgeDays: 7, minWeeklyDownloads: 50, registries: ["pypi"] },
-    });
-    expect(app).toEqual({ mode: "auto", minAgeDays: 10, minWeeklyDownloads: 50, registries: ["pypi"] });
-  });
-
-  it("treats a policy file like the config: it may raise, never require over never, never narrow", () => {
-    expect(resolveDependencySettings({ input: "never", policy: { kind: "file", lookup: true } }).mode).toBe("never");
-    expect(resolveDependencySettings({ policy: { kind: "file", lookup: true } }).mode).toBe("lookup");
-    const file = resolveDependencySettings({ policy: { kind: "file", minAgeDays: 1, registries: ["npm"] } });
-    expect([file.minAgeDays, file.registries]).toEqual([30, ["npm", "pypi"]]);
+  it("treats a policy file like the config: it may raise, never require over never", () => {
+    expect(resolveDependencySettings({ input: "never", policy: { lookup: true } }).mode).toBe("never");
+    expect(resolveDependencySettings({ policy: { lookup: true } }).mode).toBe("lookup");
+    expect(resolveDependencySettings({ input: "lookup", policy: { lookup: false } }).mode).toBe("lookup");
+    const lowered = resolveDependencySettings({ policy: { minAgeDays: 1, minWeeklyDownloads: 1 } });
+    expect([lowered.minAgeDays, lowered.minWeeklyDownloads]).toEqual([30, 100]);
+    const raised = resolveDependencySettings({ config: { minAgeDays: 60 }, policy: { minAgeDays: 90 } });
+    expect(raised.minAgeDays).toBe(90);
   });
 });
 
@@ -111,10 +96,8 @@ describe("the org policy", () => {
     expect(validatePolicy({ version: 1, dependencies: { lookup: "yes" } }).ok).toBe(false);
   });
 
-  it("carries the app policy's dependencies into the settings and records a beaten never input", () => {
+  it("carries the policy's dependencies into the settings, and never over a never input", () => {
     const layers = {
-      config: {},
-      raw: { coverageFile: "c", dependencies: "never" },
       resolved: {
         coverageFile: { path: "c", fromConfig: false },
         coverageFormat: "auto" as const,
@@ -125,17 +108,8 @@ describe("the org policy", () => {
         dependencies: { input: "never" as const },
       },
     };
-    const app = applyPolicy(layers, appPolicy({ lookup: true, registries: ["npm"], min_age_days: 14 }));
-    expect(app.inputs.dependencies).toEqual({
-      input: "never",
-      policy: { kind: "app", lookup: true, minAgeDays: 14, registries: ["npm"] },
-    });
-    // CORE-123: an app policy's record keeps the layer it beat; a policy file's has none (it was "policy-file").
-    expect(app.ignored).toEqual([{ setting: "dependencies", layer: "input", reason: "looser" }]);
-    expect(resolveDependencySettings(app.inputs.dependencies).mode).toBe("lookup");
-
-    const file = applyPolicy(layers, filePolicy({ lookup: true, registries: ["npm"] }));
-    expect(file.inputs.dependencies).toEqual({ input: "never", policy: { kind: "file", lookup: true } });
+    const file = applyPolicy(layers, filePolicy({ lookup: true, registries: ["npm"], min_age_days: 14 }));
+    expect(file.inputs.dependencies).toEqual({ input: "never", policy: { lookup: true, minAgeDays: 14 } });
     expect(file.ignored).toEqual([{ setting: "dependencies.registries", reason: "not-allowed" }]);
     expect(resolveDependencySettings(file.inputs.dependencies).mode).toBe("never");
   });
@@ -143,8 +117,6 @@ describe("the org policy", () => {
 
 describe("the allowed registry hosts", () => {
   const layersWith = (hosts: string[]) => ({
-    config: {},
-    raw: { coverageFile: "c", dependencyAllowedHosts: hosts },
     resolved: {
       coverageFile: { path: "c", fromConfig: false },
       coverageFormat: "auto" as const,
@@ -165,37 +137,9 @@ describe("the allowed registry hosts", () => {
     ]);
   });
 
-  it("lets an app policy's list replace the input's, and never reads a policy file's", () => {
-    const input = ["a.example", "b.example"];
-    expect(
-      resolveDependencySettings({ allowedHosts: input, policy: { kind: "app", allowedHosts: ["c.example"] } })
-        .allowedHosts,
-    ).toEqual(["c.example"]);
-    expect(
-      resolveDependencySettings({ allowedHosts: input, policy: { kind: "app", allowedHosts: [] } }),
-    ).not.toHaveProperty("allowedHosts");
-    expect(resolveDependencySettings({ allowedHosts: input, policy: { kind: "app" } }).allowedHosts).toEqual(input);
-    expect(
-      resolveDependencySettings({ allowedHosts: input, policy: { kind: "file", allowedHosts: ["c.example"] } })
-        .allowedHosts,
-    ).toEqual(input);
-    expect(resolveDependencySettings({ policy: { kind: "file", allowedHosts: ["c.example"] } })).not.toHaveProperty(
-      "allowedHosts",
-    );
-  });
-
   // CORE-123: a policy file's record has no layer (it was "policy-file").
-  it("records the input hosts an app policy leaves out, and a policy file's list, by setting and layer only", () => {
+  it("records a policy file's list by setting only, and never applies it", () => {
     const layers = layersWith(["a.example", "b.example"]);
-    const app = applyPolicy(layers, appPolicy({ allowed_hosts: ["A.example", "b.EXAMPLE", "c.example"] }));
-    expect(app.ignored).toEqual([]);
-    expect(app.inputs.dependencies).toEqual({
-      allowedHosts: ["a.example", "b.example"],
-      policy: { kind: "app", allowedHosts: ["A.example", "b.EXAMPLE", "c.example"] },
-    });
-    const narrower = applyPolicy(layers, appPolicy({ allowed_hosts: ["a.example"] }));
-    expect(narrower.ignored).toEqual([{ setting: "dependencies.allowed_hosts", layer: "input", reason: "looser" }]);
-    expect(resolveDependencySettings(narrower.inputs.dependencies).allowedHosts).toEqual(["a.example"]);
     const file = applyPolicy(layers, filePolicy({ allowed_hosts: ["c.example"] }));
     expect(file.ignored).toEqual([{ setting: "dependencies.allowed_hosts", reason: "not-allowed" }]);
     expect(resolveDependencySettings(file.inputs.dependencies).allowedHosts).toEqual(["a.example", "b.example"]);

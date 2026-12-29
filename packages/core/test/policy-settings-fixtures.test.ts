@@ -38,7 +38,7 @@ describe("fixtures/policy-settings cases", () => {
         repoRoot: REPO_ROOT,
         threshold: 80,
         repoFiles: [...fixture("golden/files.txt").trim().split("\n"), ...Object.keys(map)],
-        policy: { source: "file", version: null, path: "policy/org.json", document },
+        policy: { source: "file", path: "policy/org.json", document },
         policySettingsSources: { files, dropped: [] },
       });
       expectValidReport(report);

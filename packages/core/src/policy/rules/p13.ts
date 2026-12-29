@@ -4,7 +4,6 @@ import { mcpWidenings, parseSide, settingsWidenings } from "../selfmod/jsonFiles
 import { type SelfModificationClass, selfModificationClass } from "../selfmod/paths.js";
 import { workflowWidenings } from "../selfmod/workflows.js";
 import { isJsoncMcpPath } from "../settings/paths.js";
-import { resolveSeverity } from "./severity.js";
 import type { PolicyRuleInput, RuleFinding } from "./types.js";
 
 /** The detail of the one violation a missing diff gives. */
@@ -42,21 +41,20 @@ function wideningsOf(cls: SelfModificationClass, path: string, base: string | nu
 }
 
 /**
- * P13, agent self-modification. Runs only for an agent PR (a person's pull request is never subject to it), under an
- * app or file policy whose P13 severity is not off, and only when the caller gave the merge-base and head text of the
+ * P13, agent self-modification. Runs only for an agent PR (a person's pull request is never subject to it), under a
+ * policy, and only when the caller gave the merge-base and head text of the
  * files it compares (`selfModification`). Each agent settings file, MCP config, workflow and CODEOWNERS file the diff
  * adds, modifies, renames or deletes is compared between the merge base and HEAD (an added file against nothing, a
  * deleted one against nothing; a rename is the old path deleted and the new path added). One finding per file that
  * widens what an agent may do, whose detail names the kinds of widening in fixed words; one finding with a fixed detail
  * per file that could not be read or parsed on a side it exists on; one path-less finding for a missing diff (fail
- * closed). The default severity is block, and an unattended fix is held to it whatever the policy sets. Nothing here repeats a rule, server, secret, owner or command.
+ * closed). The severity is block. Nothing here repeats a rule, server, secret, owner or command.
  */
 export function detectP13(input: PolicyRuleInput): RuleFinding[] {
   const { policy, agentPr, selfModification } = input;
-  if ((policy.source !== "app" && policy.source !== "file") || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   if (agentPr?.isAgentPr !== true) return [];
   if (selfModification === undefined) return [];
-  if (input.unattendedFix === undefined && resolveSeverity(policy, "P13", "block").severity === null) return [];
   if (input.diff === null) {
     return [{ id: "P13", fallback: "block", path: null, line: null, detail: P13_DIFF_UNAVAILABLE_DETAIL }];
   }

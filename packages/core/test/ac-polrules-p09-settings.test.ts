@@ -29,10 +29,9 @@ async function run(policy: ResolvedPolicy): Promise<Report> {
   return report;
 }
 
-const app = (document: PolicyDocument): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
+const file = (document: PolicyDocument): ResolvedPolicy => ({
+  source: "file",
+  path: "policy/org.json",
   document,
 });
 // fix-hints (H6): every message and finding now carries a `fix`; the pinned literals are unchanged, so these read without it.
@@ -40,11 +39,11 @@ const p09 = (report: Report) => withoutFix((report.policy?.violations ?? []).fil
 const p09Messages = (report: Report) => withoutFix(report.messages.filter((m) => m.code === "POLICY_P09"));
 
 describe("org policy rule P09: a file the policy will read", { timeout: 60_000 }, () => {
-  it("AC-10: editing three agent-settings files under a policy with an agent-settings list gives three P09 warn violations and a POLICY_P09 warning; empty lists, no lists, app off and an unavailable policy give none; a file block raises them", async () => {
+  it("AC-10: editing three agent-settings files under a policy with an agent-settings list gives three P09 warn violations and a POLICY_P09 warning; empty lists and no lists give none; P09 at block raises them and P09 at off lowers nothing", async () => {
     const violates = JSON.parse(fixture("policy-rules/p09-violates/policy.json"));
     const complies = JSON.parse(fixture("policy-rules/p09-complies/policy.json"));
 
-    const warned = await run(app(violates));
+    const warned = await run(file(violates));
     expect(p09(warned)).toEqual(
       PATHS.map((path) => ({ id: "P09", severity: "warn", path, line: null, detail: DETAIL })),
     );
@@ -55,31 +54,19 @@ describe("org policy rule P09: a file the policy will read", { timeout: 60_000 }
     for (const path of PATHS) expect(messages[0]?.text).toContain(path);
 
     for (const document of [complies, { version: 1 }]) {
-      const none = await run(app(document));
+      const none = await run(file(document));
       expect(none.policy).toBeDefined();
       expect(p09(none)).toEqual([]);
       expect(p09Messages(none)).toEqual([]);
     }
 
-    const raised = await run({
-      source: "file",
-      version: null,
-      path: "org-policy.json",
-      document: { ...violates, policy: { rules: { P09: "block" } } },
-    });
+    const raised = await run(file({ ...violates, policy: { rules: { P09: "block" } } }));
     expect(p09(raised)).toEqual(
       PATHS.map((path) => ({ id: "P09", severity: "block", path, line: null, detail: DETAIL })),
     );
     expect(p09Messages(raised).map((m) => m.level)).toEqual(["error"]);
 
-    const off = await run(app({ ...violates, policy: { rules: { P09: "off" } } }));
-    expect(off.policy).toBeDefined();
-    expect(p09(off)).toEqual([]);
-    expect(p09Messages(off)).toEqual([]);
-
-    const unavailable = await run(JSON.parse(fixture("policy-rules/p10-violates/resolved.json")));
-    expect(unavailable.policy).toBeDefined();
-    expect(p09(unavailable)).toEqual([]);
-    expect(p09Messages(unavailable)).toEqual([]);
+    const off = await run(file({ ...violates, policy: { rules: { P09: "off" } } }));
+    expect(p09(off)).toEqual(p09(warned));
   });
 });

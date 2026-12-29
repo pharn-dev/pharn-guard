@@ -1,8 +1,0 @@
-{
-  "status": 403,
-  "headers": {
-    "content-type": "application/json",
-    "x-pharn-request-id": "req-fixture-0404"
-  },
-  "body": "{\"code\":\"installation_suspended\"}"
-}

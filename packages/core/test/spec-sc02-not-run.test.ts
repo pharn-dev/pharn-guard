@@ -11,7 +11,7 @@ import { found, junitFile, junitText, policyOf, sc02, specCodes } from "./sc02.j
 // CORE-475 (SC02), from the review of #465: a test that never ran is not a pass, whatever its runner writes for it, and a file
 // that is not a result of this run never makes the check fail.
 
-const block = { source: "app" as const, extra: { policy: policyOf("block") } };
+const block = { source: "approved" as const, extra: { policy: policyOf("block") } };
 const headOf = (files: { path: string; text: string }[]): TestSources => ({
   base: { files: [], dropped: [] },
   head: { files, dropped: [] },

@@ -22,7 +22,7 @@ async function run(document: PolicyDocument, reason: PolicySettingsDrop["reason"
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", "policy/org.json", "src/a.ts", CODEX],
-    policy: { source: "file", version: null, path: "policy/org.json", document },
+    policy: { source: "file", path: "policy/org.json", document },
     policySettingsSources: { files: [], dropped: [{ path: CODEX, reason }] },
   });
   expectValidReport(report);

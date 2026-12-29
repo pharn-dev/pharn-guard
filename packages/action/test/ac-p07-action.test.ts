@@ -113,8 +113,6 @@ interface RunOptions {
   inputs: Record<string, string>;
   localGit?: boolean;
   api?: Record<string, unknown>;
-  /** The served policy document for an app run. */
-  appPolicy?: unknown;
   /** Makes the batch call that names AGENTS.md reject. */
   failInstructions?: boolean;
 }
@@ -135,10 +133,6 @@ async function actionRun(options: RunOptions) {
     ...options.api,
   } as typeof h.deps.api;
   const batchCalls: BatchCall[] = [];
-  const envelope =
-    options.appPolicy === undefined
-      ? undefined
-      : JSON.stringify({ ...JSON.parse(read("fixtures/policy-api/envelope-valid.json")), policy: options.appPolicy });
   Object.assign(h.deps, {
     workspace: dir,
     readFile: realReadFile,
@@ -147,15 +141,6 @@ async function actionRun(options: RunOptions) {
       if (options.failInstructions && input.includes("HEAD:AGENTS.md")) throw new Error("fatal: simulated failure");
       return runGitBatch(dir, args, input);
     },
-    fetch: async () => {
-      if (envelope === undefined) throw new Error("no fetch was expected");
-      return new Response(envelope, { status: 200, headers: { "content-type": "application/json" } });
-    },
-    getIDToken: async () => "tok-SECRET-123",
-    setSecret: () => {},
-    hasOidcEnv: true,
-    now: () => new Date("2026-10-26T12:00:00.000Z"),
-    sleep: async () => {},
   });
   await run(h.deps);
   const text = h.written[h.outputs["report-path"] ?? ""];
@@ -189,7 +174,7 @@ const PR_NUMBER_API = {
 describe("action: the agent instruction files are read for P07 only in policy mode with a local diff", {
   timeout: 180_000,
 }, () => {
-  it("AC-16: a local-diff file: policy run reads AGENTS.md and CLAUDE.md in a batch call of their own; P07 off and policy never read nothing; pr-number and compare-API runs read nothing and give one info violation; a failing read gives the info violation and one log line", async () => {
+  it("AC-16: a local-diff file: policy run reads AGENTS.md and CLAUDE.md in a batch call of their own; policy never reads nothing; pr-number and compare-API runs read nothing and give one info violation; a failing read gives the info violation and one log line", async () => {
     // pull_request, local diff, file: policy.
     const local = await actionRun({ inputs: { policy: `file:${POLICY_PATH}` } });
     const instructionCalls = namingInstructions(local.batchCalls);
@@ -209,21 +194,10 @@ describe("action: the agent instruction files are read for P07 only in policy mo
       { path: "CLAUDE.md", line: 4, severity: "warn" },
     ]);
 
-    // An app policy setting policy.rules.P07 off.
-    const off = await actionRun({
-      inputs: { policy: "auto" },
-      appPolicy: { version: 1, policy: { rules: { P07: "off" } } },
-    });
-    expect(off.report.policy, "the app policy applied").toBeDefined();
-    // Re-pinned for stale instructions (Horizon 2 item H3): the one remaining call is the stale-instruction read; P07
-    // adds none (two calls with P07 on, above).
-    expect(namingInstructions(off.batchCalls)).toHaveLength(1);
-    expect(p07(off.report)).toEqual([]);
-    expect(p07Messages(off.report)).toEqual([]);
-
     // policy: never.
     const never = await actionRun({ inputs: { policy: "never" } });
-    // Re-pinned for stale instructions (Horizon 2 item H3): only the stale-instruction read, as above.
+    // Re-pinned for stale instructions (Horizon 2 item H3): the one call is the stale-instruction read; P07 adds none (two
+    // calls with P07 on, above).
     expect(namingInstructions(never.batchCalls)).toHaveLength(1);
     expect(p07(never.report)).toEqual([]);
     expect(p07Messages(never.report)).toEqual([]);

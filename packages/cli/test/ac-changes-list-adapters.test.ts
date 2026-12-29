@@ -192,7 +192,6 @@ async function actionReport(repo: Repository, mode: "pull_request" | "pr-number"
     inputs: {
       comment: "false",
       policy: "never",
-      upload: "never",
       "github-token": "test-token",
       ...(mode === "pr-number" ? { "pr-number": "7", "head-sha": repo.headSha } : {}),
     },

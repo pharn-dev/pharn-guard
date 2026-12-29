@@ -71,7 +71,6 @@ async function actionReport(state: State, threshold: boolean, mode: Mode): Promi
     "test-integrity": mode,
     comment: "false",
     policy: "never",
-    upload: "never",
   };
   const written = new Map<string, string>();
   const outputs: Record<string, string> = {};

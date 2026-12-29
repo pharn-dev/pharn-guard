@@ -160,13 +160,14 @@ describe("the prompt-injection scan in check()", { timeout: 120_000 }, () => {
       { text: injectionFixture("trojan-source.diff.txt") },
       {
         agentConfigSources: { unavailable: "no git" },
-        policy: { source: "none", version: null, document: null, unavailable: { reason: "network", required: false } },
+        policy: { source: "file", path: "policy/org.json", document: { version: 1 } },
+        policyIgnored: [{ setting: "coverage.exclude", reason: "not-allowed" }],
       },
     );
     const order = report.messages.map((m) => m.code);
     const secret = order.indexOf("AGENT_CONFIG_SECRET_UNSCANNED");
     const pi01 = order.indexOf("INJECTION_PI01");
-    const policy = order.indexOf("POLICY_UNAVAILABLE");
+    const policy = order.indexOf("POLICY_OVERRIDE_IGNORED");
     expect(secret).toBeGreaterThan(-1);
     expect(secret).toBeLessThan(pi01);
     expect(pi01).toBeLessThan(policy);

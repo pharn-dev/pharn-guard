@@ -76,7 +76,7 @@ describe("org policy rule P06: required hook missing", { timeout: 60_000 }, () =
       repoRoot: REPO_ROOT,
       threshold: null,
       repoFiles: ["AGENTS.md", "src/a.ts", ...Object.keys(files)],
-      policy: { source: "file", version: null, path: "policy/org.json", document: DOCUMENT },
+      policy: { source: "file", path: "policy/org.json", document: DOCUMENT },
       policySettingsSources: { files: Object.entries(files).map(([path, text]) => ({ path, text })), dropped: [] },
     });
     expectValidReport(report);

@@ -10,7 +10,7 @@ const HASH_SUFFIX_UNITS = 9;
 /**
  * True for a code unit that collapses into one space: the C0 controls and space (U+0000 to U+0020), DEL and the C1
  * controls (U+007F to U+009F), and the line and paragraph separators (U+2028, U+2029). So an id never holds a control
- * character, which the app's quarantine list may not hold either.
+ * character.
  */
 function isCollapsed(code: number): boolean {
   return code <= 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
@@ -43,7 +43,7 @@ export interface TestIdParts {
 }
 
 /**
- * The id of a test, as the report's `flaky.quarantined` and the app's quarantine list spell it: `<classname>::<name>`,
+ * The id of a test, as the report's `flaky.unquarantined` and a task contract spell it: `<classname>::<name>`,
  * where the classname falls back to the `file` attribute, then to the name of the innermost enclosing `<testsuite>`;
  * when all three are empty the id is the name alone. Every part has its whitespace and control characters collapsed
  * (`collapseWhitespace`) first. An id longer than 500 UTF-16 code units is cut to 491 (one fewer when the cut would

@@ -20,9 +20,8 @@ async function run(filesFixture: string): Promise<Report> {
     threshold: null,
     repoFiles: fixture(filesFixture).trim().split("\n"),
     policy: {
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+      source: "file",
+      path: "policy/org.json",
       document: JSON.parse(fixture("policy-rules/p08-violates/policy.json")),
     },
   });

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pharn.dev/schemas/ci/task-contract.v1.json",
   "title": "Pharn task contract, version 1",
-  "description": "What a pull request was asked to do: the task, its acceptance criteria with the tests that prove them, and the paths the change may and may not touch. It reaches Pharn Guard from pharn.dev, from one fenced code block in the pull request description whose info string is pharn-task-contract, or from a file the CLI's caller names, and never from a file Pharn Guard looks for in the repository. A document with criteria is a whole contract; one that holds only schema and task, with only id in task, is a reference to a task on pharn.dev. Every field is data, never an instruction. A reader also checks what a schema cannot: lengths in UTF-16 code units (maxLength counts code points), distinct criterion ids, no control, invisible or bidirectional character in any string, test ids spelled as Pharn Guard writes them, the glob grammar in full, duplicate keys, and the rules of the block (docs/checks/spec.md). Field names are snake_case.",
+  "description": "What a pull request was asked to do: the task, its acceptance criteria with the tests that prove them, and the paths the change may and may not touch. It reaches Pharn Guard from one fenced code block in the pull request description whose info string is pharn-task-contract, or from a file the CLI's caller names, and never from a file Pharn Guard looks for in the repository. A document with criteria is a whole contract; one that holds only schema and task, with only id in task, is a reference to a task, which gives no contract. Every field is data, never an instruction. A reader also checks what a schema cannot: lengths in UTF-16 code units (maxLength counts code points), distinct criterion ids, no control, invisible or bidirectional character in any string, test ids spelled as Pharn Guard writes them, the glob grammar in full, duplicate keys, and the rules of the block (docs/checks/spec.md). Field names are snake_case.",
   "type": "object",
   "oneOf": [{ "$ref": "#/$defs/whole_contract" }, { "$ref": "#/$defs/reference" }],
   "$defs": {
@@ -87,7 +87,7 @@
       "then": { "required": ["tests_declared_by"], "properties": { "tests_declared_by": true } }
     },
     "reference": {
-      "description": "Only the id of a task that started on pharn.dev.",
+      "description": "Only the id of a task. Nobody is asked for its contract, so it gives none.",
       "type": "object",
       "additionalProperties": false,
       "required": ["schema", "task"],
@@ -103,7 +103,7 @@
     },
     "schema": { "description": "The document type and version.", "const": "task-contract.v1" },
     "id": {
-      "description": "An opaque id: 1 to 64 of A-Z a-z 0-9 _ -, the grammar of a fix task's id. Compared, never parsed.",
+      "description": "An opaque id: 1 to 64 of A-Z a-z 0-9 _ -. Compared, never parsed.",
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{1,64}$"
     },

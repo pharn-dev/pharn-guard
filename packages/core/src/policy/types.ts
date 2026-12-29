@@ -60,6 +60,7 @@ export interface PolicyTestIntegrity {
 }
 
 export interface PolicyFlaky {
+  /** Valid, so that a policy file which sets it still works, and without effect: there is no quarantine list. */
   quarantine?: boolean;
 }
 
@@ -81,11 +82,7 @@ export interface PolicyAgents {
   task_contract?: PolicySeverity;
   /** The globs of the paths rule P16 asks no contract for: a change is exempt when every path of it matches one. */
   task_contract_exempt?: string[];
-  /**
-   * Holds an agent pull request that names an incident to the fix task pharn.dev wrote for it, and P13 to P16 and SC03 to
-   * `block` there. An agent's pull request whose commits could not be read fails P16. Only an app policy sets it
-   * (`policy/unattended.ts`).
-   */
+  /** Valid, so that a policy file which sets it still works, and without effect: it is recorded as `not-allowed`. */
   unattended_fixes?: boolean;
 }
 
@@ -97,7 +94,7 @@ export interface PolicyDependencies {
   min_weekly_downloads?: number;
   /**
    * Registry hosts, besides the four public ones, whose https URLs D05 accepts (a private npm or PyPI registry the team
-   * runs). From an app policy it replaces the workflow input's list; a policy file may not set it.
+   * runs). A policy file may not set it.
    */
   allowed_hosts?: string[];
 }

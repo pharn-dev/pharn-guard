@@ -47,8 +47,8 @@ describe("a file: policy's head copy cannot lower the threshold its merge-base c
       ["head 95", { version: 1, coverage: { threshold: 95 } }, 95, false],
     ];
     for (const [name, head, threshold, recorded] of cases) {
-      const policy: ResolvedPolicy = { source: "file", version: null, path: "policy/org.json", document: head };
-      const application = applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy, base);
+      const policy: ResolvedPolicy = { source: "file", path: "policy/org.json", document: head };
+      const application = applyPolicy({ resolved: resolved.inputs }, policy, base);
       expect(application.policy, `${name}: applyPolicy returns the policy the run uses`).toBeDefined();
       expect(application.inputs.threshold, name).toBe(threshold);
       const records = application.ignored.filter((r) => r.setting === "coverage.threshold");

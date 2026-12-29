@@ -15,7 +15,7 @@ export function expectDetail(tool: string): string {
  */
 export function detectP01(input: PolicyRuleInput): RuleFinding[] {
   const { policy } = input;
-  if ((policy.source !== "app" && policy.source !== "file") || policy.document === null) return [];
+  if (policy.source !== "file" || policy.document === null) return [];
   const setup = policy.document.setup;
   const findings: RuleFinding[] = [];
   if (setup?.require === true && input.agentSetupFileCount === 0) {

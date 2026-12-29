@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { InputErrorText, RawInputs } from "../src/inputs.js";
 import type { ResolvedPolicy } from "../src/policy/resolved.js";
-import type { PolicyDocument, PolicySeverity } from "../src/policy/types.js";
+import type { PolicyDocument } from "../src/policy/types.js";
 import type { Report } from "../src/report.js";
 import { fixture } from "./helpers.js";
 import { expectValidReport } from "./schema.js";
 
-// CORE-1251. The workflow (the inputs, or `.pharn/ci.yml`) requires agent setup and expects Gemini; the app policy expects
-// Cursor and runs P01 at warn. P01's level is the level of the policy's own requirement only: it never lowers what the
-// workflow requires. The run goes through resolveInputs, applyPolicy and check() the way the Action and the CLI call them.
-// The fixtures are under fixtures/policy-rules/p01-workflow-setup/: four app policies (expect cursor; require and
-// expect cursor; require only, each with P01 at warn; require and expect cursor with P01 at info), a ci.yml that
+// CORE-1251. The workflow (the inputs, or `.pharn/ci.yml`) requires agent setup and expects Gemini; the policy file expects
+// Cursor. It names P01 at warn, which a policy file cannot do, so P01 blocks. P01's level is the level of the policy's own
+// requirement only: it never replaces what the workflow requires. The run goes through resolveInputs, applyPolicy and check() the way the Action and the CLI call them.
+// The fixtures are under fixtures/policy-rules/p01-workflow-setup/: three policies (expect cursor; require and
+// expect cursor; require only, each with P01 at warn), a ci.yml that
 // requires setup and expects gemini, and four inventories (only CLAUDE.md; CLAUDE.md and AGENTS.md, which configures
 // cursor; CLAUDE.md and GEMINI.md; no setup file).
 
@@ -26,10 +26,9 @@ const TEXT: InputErrorText = {
 const FOUND = "No agent setup files (CLAUDE.md, AGENTS.md, .cursor/rules, ...) were found";
 const SETUP_CODES = new Set(["NO_AGENT_SETUP_FILES", "AGENT_SETUP_EXPECTED_MISSING"]);
 
-const appPolicy = (name: string): ResolvedPolicy => ({
-  source: "app",
-  version: 4,
-  fetchedAt: "2026-12-16T12:00:00.000Z",
+const policyFrom = (name: string): ResolvedPolicy => ({
+  source: "file",
+  path: "policy/org.json",
   document: JSON.parse(fixture(`${DIR}/${name}`)),
 });
 const files = (name: string) => fixture(`${DIR}/${name}`).trim().split("\n");
@@ -45,7 +44,7 @@ async function run(workflow: Workflow, policy: ResolvedPolicy, repoFiles: string
   const raw: RawInputs = { coverageFile: "coverage/lcov.info", ...workflow.raw };
   const resolved = core.resolveInputs(config, raw, TEXT);
   if (!resolved.ok) throw new Error("resolveInputs failed");
-  const application = core.applyPolicy({ config, raw, resolved: resolved.inputs }, policy);
+  const application = core.applyPolicy({ resolved: resolved.inputs }, policy);
   const report = core.check({
     version: "0.1.0",
     coverage: { text: fixture("golden/coverage.info"), format: "lcov" },
@@ -94,18 +93,18 @@ const policyNoFiles = (level: string) => ({
   rule: "P01",
 });
 
-describe("P01 below block keeps the workflow's own setup requirement (CORE-1251)", { timeout: 60_000 }, () => {
+describe("P01 keeps the workflow's own setup requirement (CORE-1251)", { timeout: 60_000 }, () => {
   for (const [name, workflow] of [
     ["the inputs", INPUTS],
     [".pharn/ci.yml", CI_YML],
   ] as const) {
     it(`AC-1 (${name}): with Gemini missing both inventories fail, and the missing list names every expected tool`, async () => {
-      const policy = appPolicy("policy-expect.json");
+      const policy = policyFrom("policy-expect.json");
 
       const claude = await run(workflow, policy, files("files-claude.txt"));
-      expect(p01(claude)).toEqual(["warn no setup file for cursor"]);
+      expect(p01(claude)).toEqual(["block no setup file for cursor"]);
       expect(claude.agentSetup.missing).toEqual(["cursor", "gemini"]);
-      expect(setupMessages(claude)).toEqual([settingsTools("error", "gemini"), policyTools("warn", "cursor")]);
+      expect(setupMessages(claude)).toEqual([settingsTools("error", "gemini"), policyTools("error", "cursor")]);
       expect(claude.verdict).toBe("fail");
 
       // AGENTS.md configures cursor: the policy's requirement is met, the workflow's unchanged one is not.
@@ -116,13 +115,13 @@ describe("P01 below block keeps the workflow's own setup requirement (CORE-1251)
       expect(agents.verdict).toBe("fail");
     });
 
-    it(`AC-2 (${name}): with the workflow's requirements met and only the policy's Cursor missing, P01 stays a warning`, async () => {
-      const policy = appPolicy("policy-expect.json");
+    it(`AC-2 (${name}): with the workflow's requirements met and only the policy's Cursor missing, P01 alone fails the run`, async () => {
+      const policy = policyFrom("policy-expect.json");
       const gemini = await run(workflow, policy, files("files-claude-gemini.txt"));
-      expect(p01(gemini)).toEqual(["warn no setup file for cursor"]);
+      expect(p01(gemini)).toEqual(["block no setup file for cursor"]);
       expect(gemini.agentSetup.missing).toEqual(["cursor"]);
-      expect(setupMessages(gemini)).toEqual([policyTools("warn", "cursor")]);
-      expect(gemini.verdict).toBe("warn");
+      expect(setupMessages(gemini)).toEqual([policyTools("error", "cursor")]);
+      expect(gemini.verdict).toBe("fail");
 
       // Control: with AGENTS.md as well, nothing is missing and the run passes.
       const all = await run(workflow, policy, [...files("files-claude-gemini.txt"), "AGENTS.md"]);
@@ -133,102 +132,77 @@ describe("P01 below block keeps the workflow's own setup requirement (CORE-1251)
     });
 
     it(`empty inventory (${name}): the workflow's requirement still fails the run whatever the policy requires`, async () => {
-      // The policy requires setup and expects cursor, at warn.
-      const both = await run(workflow, appPolicy("policy-require-expect.json"), files("files-none.txt"));
-      expect(p01(both)).toEqual(["warn no agent setup files found", "warn no setup file for cursor"]);
+      // The policy requires setup and expects cursor.
+      const both = await run(workflow, policyFrom("policy-require-expect.json"), files("files-none.txt"));
+      expect(p01(both)).toEqual(["block no agent setup files found", "block no setup file for cursor"]);
       expect(both.agentSetup.missing).toEqual(["cursor", "gemini"]);
+      // Both require setup at error, so the policy's message speaks for both.
       expect(setupMessages(both)).toEqual([
-        configNoFiles,
-        policyNoFiles("warn"),
+        policyNoFiles("error"),
         settingsTools("error", "gemini"),
-        policyTools("warn", "cursor"),
+        policyTools("error", "cursor"),
       ]);
       expect(both.verdict).toBe("fail");
 
       // The policy only expects cursor: no P01 no-files finding, so the config's message is the only one.
-      const expectOnly = await run(workflow, appPolicy("policy-expect.json"), files("files-none.txt"));
-      expect(p01(expectOnly)).toEqual(["warn no setup file for cursor"]);
+      const expectOnly = await run(workflow, policyFrom("policy-expect.json"), files("files-none.txt"));
+      expect(p01(expectOnly)).toEqual(["block no setup file for cursor"]);
       expect(setupMessages(expectOnly)).toEqual([
         configNoFiles,
         settingsTools("error", "gemini"),
-        policyTools("warn", "cursor"),
+        policyTools("error", "cursor"),
       ]);
       expect(expectOnly.verdict).toBe("fail");
 
-      // The policy only requires setup, at warn.
-      const requireOnly = await run(workflow, appPolicy("policy-require.json"), files("files-none.txt"));
-      expect(p01(requireOnly)).toEqual(["warn no agent setup files found"]);
+      // The policy only requires setup.
+      const requireOnly = await run(workflow, policyFrom("policy-require.json"), files("files-none.txt"));
+      expect(p01(requireOnly)).toEqual(["block no agent setup files found"]);
       expect(requireOnly.agentSetup.missing).toEqual(["gemini"]);
-      expect(setupMessages(requireOnly)).toEqual([
-        configNoFiles,
-        policyNoFiles("warn"),
-        settingsTools("error", "gemini"),
-      ]);
+      expect(setupMessages(requireOnly)).toEqual([policyNoFiles("error"), settingsTools("error", "gemini")]);
       expect(requireOnly.verdict).toBe("fail");
     });
   }
 
-  it("the workflow requiring only setup (no expected tool) still fails an empty inventory under P01 at warn", async () => {
+  it("the workflow requiring only setup (no expected tool) still fails an empty inventory beside P01", async () => {
     const workflow: Workflow = { raw: { requireAgentSetup: true }, ciYml: false };
-    const report = await run(workflow, appPolicy("policy-require.json"), files("files-none.txt"));
-    expect(setupMessages(report)).toEqual([configNoFiles, policyNoFiles("warn")]);
+    const report = await run(workflow, policyFrom("policy-require.json"), files("files-none.txt"));
+    expect(setupMessages(report)).toEqual([policyNoFiles("error")]);
     expect(report.verdict).toBe("fail");
   });
 
-  it("P01 never lowers a tool both sides expect, and still raises one only the policy makes stricter", async () => {
-    const document = (P01: PolicySeverity): PolicyDocument => ({
-      version: 1,
-      setup: { expect: ["cursor"] },
-      policy: { rules: { P01 } },
-    });
-    const app = (P01: PolicySeverity): ResolvedPolicy => ({ source: "app", version: 4, document: document(P01) });
+  it("P01 names a tool both sides expect once, at the policy's own level, whatever the workflow gives it", async () => {
+    const document: PolicyDocument = { version: 1, setup: { expect: ["cursor"] } };
     const claude = files("files-claude.txt");
-
-    // The workflow expects cursor without requiring setup (warn); P01 at info keeps the workflow's warn.
-    const info = await run({ raw: { expectAgentSetup: ["cursor"] }, ciYml: false }, app("info"), claude);
-    expect(setupMessages(info)).toEqual([settingsTools("warn", "cursor"), policyTools("info", "cursor")]);
-    expect(info.verdict).toBe("warn");
-
-    // The workflow requires setup and expects cursor (error); P01 at warn keeps the error.
-    const required = { raw: { requireAgentSetup: true, expectAgentSetup: ["cursor"] }, ciYml: false };
-    const warn = await run(required, app("warn"), claude);
-    expect(setupMessages(warn)).toEqual([settingsTools("error", "cursor"), policyTools("warn", "cursor")]);
-    expect(warn.verdict).toBe("fail");
-
-    // The workflow expects cursor at warn; P01 at its default (block) raises it, and its message is the only one.
-    const block = await run({ raw: { expectAgentSetup: ["cursor"] }, ciYml: false }, app("block"), claude);
-    expect(setupMessages(block)).toEqual([policyTools("error", "cursor")]);
-    expect(block.verdict).toBe("fail");
+    for (const raw of [
+      { expectAgentSetup: ["cursor"] },
+      { requireAgentSetup: true, expectAgentSetup: ["cursor"] },
+    ] satisfies RawInputs[]) {
+      const report = await run({ raw, ciYml: false }, { source: "file", path: "policy/org.json", document }, claude);
+      expect(setupMessages(report)).toEqual([policyTools("error", "cursor")]);
+      expect(report.verdict).toBe("fail");
+    }
   });
 
-  it("the policy's setup.require makes a tool the workflow expects an error, whatever P01's level", async () => {
-    // The policy requires setup and expects cursor. applyPolicy folds its require into the run's settings, so a
-    // missing tool the workflow expects without requiring setup is an error with P01 at warn or info too, as it already
-    // was when P01 flagged no tool. Before CORE-1251 a P01 finding put every missing tool at P01's level, so these runs
-    // warned (CHANGELOG). The policy's own tool keeps P01's level in its own message.
-    const policy = appPolicy("policy-require-expect.json");
+  it("the policy's setup.require makes a tool the workflow expects an error too", async () => {
+    // The policy requires setup and expects cursor. applyPolicy folds its require into the run's settings, so a missing
+    // tool the workflow expects without requiring setup is an error too.
+    const policy = policyFrom("policy-require-expect.json");
     const expectCursor: Workflow = { raw: { expectAgentSetup: ["cursor"] }, ciYml: false };
     const expectGemini: Workflow = { raw: { expectAgentSetup: ["gemini"] }, ciYml: false };
     const claude = files("files-claude.txt");
 
     // Both expect cursor.
     const both = await run(expectCursor, policy, claude);
-    expect(p01(both)).toEqual(["warn no setup file for cursor"]);
+    expect(p01(both)).toEqual(["block no setup file for cursor"]);
     expect(both.agentSetup.missing).toEqual(["cursor"]);
-    expect(setupMessages(both)).toEqual([settingsTools("error", "cursor"), policyTools("warn", "cursor")]);
+    expect(setupMessages(both)).toEqual([policyTools("error", "cursor")]);
     expect(both.verdict).toBe("fail");
-
-    // The same with P01 at info.
-    const info = await run(expectCursor, appPolicy("policy-require-expect-info.json"), claude);
-    expect(p01(info)).toEqual(["info no setup file for cursor"]);
-    expect(setupMessages(info)).toEqual([settingsTools("error", "cursor"), policyTools("info", "cursor")]);
-    expect(info.verdict).toBe("fail");
 
     // The workflow expects gemini, the policy cursor.
     const apart = await run(expectGemini, policy, claude);
-    expect(p01(apart)).toEqual(["warn no setup file for cursor"]);
+    expect(p01(apart)).toEqual(["block no setup file for cursor"]);
     expect(apart.agentSetup.missing).toEqual(["cursor", "gemini"]);
-    expect(setupMessages(apart)).toEqual([settingsTools("error", "gemini"), policyTools("warn", "cursor")]);
+    expect(setupMessages(apart)).toEqual([settingsTools("error", "gemini"), policyTools("error", "cursor")]);
     expect(apart.verdict).toBe("fail");
 
     // AGENTS.md configures cursor: no P01 finding, and gemini stays the same error, as before CORE-1251.
@@ -250,10 +224,10 @@ describe("P01 below block keeps the workflow's own setup requirement (CORE-1251)
       repoFiles: files("files-claude.txt"),
       requireAgentSetup: true,
       expectAgentSetup: ["gemini", "cursor"],
-      policy: appPolicy("policy-expect.json"),
+      policy: policyFrom("policy-expect.json"),
     });
     expectValidReport(report);
-    expect(setupMessages(report)).toEqual([settingsTools("error", "gemini"), policyTools("warn", "cursor")]);
+    expect(setupMessages(report)).toEqual([settingsTools("error", "gemini"), policyTools("error", "cursor")]);
     expect(report.verdict).toBe("fail");
   });
 
@@ -266,19 +240,19 @@ describe("P01 below block keeps the workflow's own setup requirement (CORE-1251)
     const before = { require: true, expect: ["gemini", "codex"] };
     const document: PolicyDocument = { version: 1, setup: { require: true, expect: ["cursor"] } };
     const policies: ResolvedPolicy[] = [
-      { source: "app", version: 4, document },
-      { source: "file", version: null, path: "policy/org.json", document },
-      { source: "none", version: null, document: null },
+      { source: "file", path: "policy/org.json", document },
+      { source: "file", path: "policy/org.json", document },
+      { source: "none", document: null },
     ];
     for (const policy of policies) {
-      const application = applyPolicy({ config, raw, resolved: resolved.inputs }, policy);
+      const application = applyPolicy({ resolved: resolved.inputs }, policy);
       expect(application.agentSetupBeforePolicy, policy.source).toEqual(before);
     }
 
     // With nothing required by the layers: require false, expect empty, whatever the policy adds.
     const bare = resolveInputs({}, { coverageFile: "coverage/lcov.info" }, TEXT);
     if (!bare.ok) throw new Error("resolveInputs failed");
-    const application = applyPolicy({ config: {}, raw: {}, resolved: bare.inputs }, policies[0] as ResolvedPolicy);
+    const application = applyPolicy({ resolved: bare.inputs }, policies[0] as ResolvedPolicy);
     expect(application.inputs.requireAgentSetup).toBe(true);
     expect(application.agentSetupBeforePolicy).toEqual({ require: false, expect: [] });
   });

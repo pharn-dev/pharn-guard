@@ -1,5 +1,5 @@
 # Every path of the schemas the 1.0 contract freezes (docs/RELEASING.md, The 1.0 contract). Edited by hand: no test or script
-# writes this file. A line is never deleted. A release PR adds a line for each field the release adds, and edits one only for
+# writes this file. A line is never deleted, but for the two schemas CORE-1927 removed (docs/RELEASING.md). A release PR adds a line for each field the release adds, and edits one only for
 # a change the contract allows, such as a new value in a list that can grow. Until 1.0 a field no release has shipped may change.
 # Line: <schema> <path> <presence> <constraints as JSON>. A $ref is followed. packages/core/test/contract-shape.ts reads it.
 report.v1 $ root {"$id":"https://pharn.dev/schemas/ci/report.v1.json","type":"object","closed":true}
@@ -350,46 +350,6 @@ report.v2 $.spec.fixTask.signals[].fix.kind required {"enum":["add-test","restor
 report.v2 $.spec.fixTask.signals[].fix.target optional {"type":"string"}
 report.v2 $.spec.fixTask.signals[].fix.hint required {"maxLength":200,"minLength":1,"type":"string"}
 report.v2 $.spec.fixTask.signalsOmitted optional {"minimum":1,"type":"integer"}
-upload-meta.v1 $ root {"$id":"https://pharn.dev/schemas/ci/upload-meta.v1.json","type":"object","closed":true}
-upload-meta.v1 $.schemaVersion required {"const":1,"type":"integer"}
-upload-meta.v1 $.tool required {"type":"object","closed":true}
-upload-meta.v1 $.tool.name required {"enum":["pharn-ci","pharn-gate","pharn-guard"]}
-upload-meta.v1 $.tool.version required {"minLength":1,"type":"string"}
-upload-meta.v1 $.createdAt required {"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?Z$","type":"string"}
-upload-meta.v1 $.event required {"enum":["pull_request","merge_group","push","workflow_run","workflow_dispatch","other"]}
-upload-meta.v1 $.repository required {"minLength":1,"type":"string"}
-upload-meta.v1 $.repositoryId optional {"type":"integer"}
-upload-meta.v1 $.prNumber required {"minimum":1,"type":["integer","null"]}
-upload-meta.v1 $.headSha required {"pattern":"^([0-9a-f]{40}|[0-9a-f]{64})$","type":"string"}
-upload-meta.v1 $.baseSha required {"type":["string","null"]}
-upload-meta.v1 $.mergeBase required {"type":["string","null"]}
-upload-meta.v1 $.scope required {"type":"string"}
-upload-meta.v1 $.runId required {"type":"integer"}
-upload-meta.v1 $.runAttempt required {"minimum":1,"type":"integer"}
-upload-meta.v1 $.actor optional {"type":"string"}
-upload-meta.v1 $.prAuthor optional {}
-upload-meta.v1 $.prAuthor<oneOf 1> branch {"type":"null"}
-upload-meta.v1 $.prAuthor<oneOf 2> branch {"type":"object","closed":true}
-upload-meta.v1 $.prAuthor<oneOf 2>.login required {"type":"string"}
-upload-meta.v1 $.prAuthor<oneOf 2>.type required {"enum":["User","Bot","Organization"]}
-upload-meta.v1 $.prLabels optional {"type":"array"}
-upload-meta.v1 $.prLabels[] item {"type":"string"}
-upload-meta.v1 $.coAuthors optional {"type":"array"}
-upload-meta.v1 $.coAuthors[] item {"type":"string"}
-upload-meta.v1 $.agentHint optional {"type":["string","null"]}
-upload-meta.v1 $.isAgentPr optional {"type":"boolean"}
-upload-meta.v1 $.fixes optional {"maxItems":10,"minItems":1,"type":"array","uniqueItems":true}
-upload-meta.v1 $.fixes[] item {"pattern":"^[A-Za-z0-9_-]{1,64}$","type":"string"}
-upload-meta.v1 $.codeowners optional {"type":"object","closed":true}
-upload-meta.v1 $.codeowners.rules required {"maxItems":1000,"type":"array"}
-upload-meta.v1 $.codeowners.rules[] item {"type":"object","closed":true}
-upload-meta.v1 $.codeowners.rules[].pattern required {"maxLength":512,"minLength":1,"pattern":"^[^\\u0000-\\u001f\\u007f-\\u009f]+$","type":"string"}
-upload-meta.v1 $.codeowners.rules[].owners required {"maxItems":50,"type":"array","uniqueItems":true}
-upload-meta.v1 $.codeowners.rules[].owners[] item {"pattern":"^@(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_-]{1,100})?|(?=[A-Za-z0-9_-]{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*_[A-Za-z0-9]{3,8})$","type":"string"}
-upload-meta.v1 $.codeowners.droppedRules required {"minimum":0,"type":"integer"}
-upload-meta.v1 $.codeowners.droppedLines required {"minimum":0,"type":"integer"}
-upload-meta.v1 $.codeowners.droppedOwners required {"minimum":0,"type":"integer"}
-upload-meta.v1 $.commentUrl required {"type":["string","null"]}
 policy.v1 $ root {"$id":"https://pharn.dev/schemas/ci/policy.v1.json","type":"object","closed":true}
 policy.v1 $.version required {"const":1,"type":"integer"}
 policy.v1 $.coverage optional {"type":"object","closed":true}
@@ -498,130 +458,6 @@ policy.v1 $.spec optional {"type":"object","closed":true}
 policy.v1 $.spec.signals optional {"type":"object","closed":true}
 policy.v1 $.spec.signals.SC02 optional {"enum":["block","warn","info","off"],"type":"string"}
 policy.v1 $.spec.signals.SC03 optional {"enum":["block","warn","info","off"],"type":"string"}
-fix-task.v1 $ root {"$id":"https://pharn.dev/schemas/ci/fix-task.v1.json","type":"object"}
-fix-task.v1 $<oneOf 1> branch {"allOf":[{"if":{"properties":{"decided_by":{"properties":{"started_by":{"const":"rule"}},"required":["started_by"],"type":"object"}},"required":["decided_by"]},"then":{"properties":{"decided_by":{"properties":{"rule":{"const":"FIX-NEW"}},"type":"object"}}}},{"if":{"properties":{"decided_by":{"properties":{"rule":{"enum":["FIX-NEW","WARN-NOT-OPTED-IN","WARN-CANNOT-TELL"]}},"required":["rule"],"type":"object"}},"required":["decided_by"]},"then":{"properties":{"incident":{"properties":{"trust":{"const":"keyed"}},"type":"object"}}}},{"if":{"properties":{"decided_by":{"properties":{"rule":{"const":"WARN-PUBLIC-SOURCE"}},"required":["rule"],"type":"object"}},"required":["decided_by"]},"then":{"properties":{"incident":{"properties":{"trust":{"const":"public"}},"type":"object"}}}},{"if":{"properties":{"decided_by":{"properties":{"rule":{"enum":["FIX-NEW","WARN-PUBLIC-SOURCE","WARN-NOT-OPTED-IN"]}},"required":["rule"],"type":"object"}},"required":["decided_by"]},"then":{"properties":{"match":{"properties":{"outcome":{"const":"matched"}},"type":"object"}}}},{"if":{"properties":{"decided_by":{"properties":{"rule":{"const":"WARN-CANNOT-TELL"}},"required":["rule"],"type":"object"}},"required":["decided_by"]},"then":{"properties":{"match":{"properties":{"outcome":{"enum":["file_changed_later","history_gap","list_truncated","ambiguous"]}},"type":"object"}}}},{"if":{"properties":{"must_prove":{"contains":{"const":"lines_covered"},"type":"array"}},"required":["must_prove"]},"then":{"properties":{"frames":{"contains":{"properties":{"matched":{"const":true}},"type":"object"},"type":"array"}}}},{"if":{"properties":{"incident":{"properties":{"trust":{"const":"public"}},"required":["trust"],"type":"object"}},"required":["incident"]},"then":{"properties":{"frames":{"items":{"properties":{"matched":{"const":true}},"type":"object"},"type":"array"}}}}],"dependentRequired":{"untrusted":["nonce"],"nonce":["untrusted"]},"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.schema required {"const":"fix-task.v1"}
-fix-task.v1 $<oneOf 1>.id required {"pattern":"^[A-Za-z0-9_-]{1,64}$","type":"string"}
-fix-task.v1 $<oneOf 1>.source required {"const":"incident"}
-fix-task.v1 $<oneOf 1>.created_at required {"pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$","type":"string"}
-fix-task.v1 $<oneOf 1>.repository required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.repository.owner required {"pattern":"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$","type":"string"}
-fix-task.v1 $<oneOf 1>.repository.name required {"pattern":"^(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$","type":"string"}
-fix-task.v1 $<oneOf 1>.repository.github_repo_id required {"maximum":9007199254740991,"minimum":1,"type":"integer"}
-fix-task.v1 $<oneOf 1>.base_commit required {"pattern":"^([0-9a-f]{40}|[0-9a-f]{64})$","type":"string"}
-fix-task.v1 $<oneOf 1>.must_prove required {"contains":{"const":"gate_not_blocked"},"maxItems":3,"minItems":1,"type":"array","uniqueItems":true}
-fix-task.v1 $<oneOf 1>.must_prove[] item {"enum":["regression_test","lines_covered","gate_not_blocked"]}
-fix-task.v1 $<oneOf 1>.launch required {"enum":["local","customer_ci","hosted"]}
-fix-task.v1 $<oneOf 1>.allowed_paths optional {"maxItems":20,"minItems":1,"type":"array","uniqueItems":true}
-fix-task.v1 $<oneOf 1>.allowed_paths[] item {"maxLength":257,"pattern":"^(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))[A-Za-z0-9._@$+=,~()\\[\\]-]+(?:/[A-Za-z0-9._@$+=,~()\\[\\]-]+)*/?$","type":"string"}
-fix-task.v1 $<oneOf 1>.allowed_actions required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.allowed_actions.repository required {"pattern":"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$","type":"string"}
-fix-task.v1 $<oneOf 1>.allowed_actions.branch_prefix required {"pattern":"^(?![a-z0-9._-]{0,31}\\.\\.)(?![a-z0-9._-]{0,27}\\.lock/$)[a-z0-9][a-z0-9._-]{0,31}/$","type":"string"}
-fix-task.v1 $<oneOf 1>.allowed_actions.may_open_pull_request required {"type":"boolean"}
-fix-task.v1 $<oneOf 1>.allowed_actions.may_push_default_branch required {"const":false}
-fix-task.v1 $<oneOf 1>.allowed_actions.network_egress required {"enum":["none"]}
-fix-task.v1 $<oneOf 1>.nonce optional {"pattern":"^[0-9a-f]{16}$","type":"string"}
-fix-task.v1 $<oneOf 1>.untrusted optional {"maxItems":3,"minItems":1,"type":"array"}
-fix-task.v1 $<oneOf 1>.untrusted[] item {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.untrusted[].field required {"enum":["error_message","log_message"]}
-fix-task.v1 $<oneOf 1>.untrusted[].source required {"enum":["phargus","otlp","sentry","posthog"]}
-fix-task.v1 $<oneOf 1>.untrusted[].sha256 required {"pattern":"^[0-9a-f]{64}$","type":"string"}
-fix-task.v1 $<oneOf 1>.untrusted[].truncated required {"type":"boolean"}
-fix-task.v1 $<oneOf 1>.untrusted[].text required {"maxLength":570,"pattern":"^<<untrusted-([0-9a-f]{16}) (?:(?!untrusted-)(?:[\\u0020-\\u005b\\u005d-\\u007e\\u00a0-\\u00ac\\u00ae-\\u034e\\u0350-\\u05ff\\u0606-\\u061b\\u061d-\\u06dc\\u06de-\\u070e\\u0710-\\u088f\\u0892-\\u08e1\\u08e3-\\u115e\\u1161-\\u180d\\u180f-\\u200a\\u2010-\\u2027\\u202f-\\u205f\\u2070-\\u3163\\u3165-\\ud7ff\\ue000-\\ufdff\\ufe10-\\ufefe\\uff00-\\uff9f\\uffa1-\\ufff8\\ufffc-\\ufffd]|\\\\(?:[\\\\nrt]|u(?:00[01][0-9a-f]|007f|00[89][0-9a-f]|00ad|034f|060[0-5]|061c|06dd|070f|089[01]|08e2|115f|1160|180e|200[b-f]|202[89a-e]|206[0-9a-f]|3164|d[89a-f][0-9a-f]{2}|fe0[0-9a-f]|feff|ffa0|fff[9abef]))))+ untrusted-\\1>>$","type":"string"}
-fix-task.v1 $<oneOf 1>.decided_by required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.decided_by.rule required {"enum":["FIX-NEW","WARN-PUBLIC-SOURCE","WARN-CANNOT-TELL","WARN-NOT-OPTED-IN"]}
-fix-task.v1 $<oneOf 1>.decided_by.rules_version required {"maximum":65535,"minimum":1,"type":"integer"}
-fix-task.v1 $<oneOf 1>.decided_by.decided_at required {"pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$","type":"string"}
-fix-task.v1 $<oneOf 1>.decided_by.started_by required {"enum":["rule","member"]}
-fix-task.v1 $<oneOf 1>.incident required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.incident.id required {"pattern":"^[A-Za-z0-9_-]{1,64}$","type":"string"}
-fix-task.v1 $<oneOf 1>.incident.source required {"enum":["phargus","otlp","sentry","posthog"]}
-fix-task.v1 $<oneOf 1>.incident.trust required {"enum":["keyed","public"]}
-fix-task.v1 $<oneOf 1>.incident.environment required {"pattern":"^[a-z][a-z0-9_-]{0,31}$","type":"string"}
-fix-task.v1 $<oneOf 1>.incident.commit required {"pattern":"^([0-9a-f]{40}|[0-9a-f]{64})$","type":"string"}
-fix-task.v1 $<oneOf 1>.incident.signature required {"pattern":"^v1:[0-9a-f]{64}$","type":"string"}
-fix-task.v1 $<oneOf 1>.incident.class_name required {"pattern":"^(?:[*][A-Za-z_$][A-Za-z0-9_$.:]{0,62}|[A-Za-z_$][A-Za-z0-9_$.:]{0,63})$","type":"string"}
-fix-task.v1 $<oneOf 1>.incident.error_code required {"pattern":"^[A-Za-z0-9_]{1,64}$","type":["string","null"]}
-fix-task.v1 $<oneOf 1>.incident.origin required {"enum":["uncaught","rejection","handled"]}
-fix-task.v1 $<oneOf 1>.incident.runtime required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.incident.runtime.name required {"pattern":"^[a-z][a-z0-9_.-]{0,31}$","type":"string"}
-fix-task.v1 $<oneOf 1>.incident.runtime.version required {"pattern":"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$","type":["string","null"]}
-fix-task.v1 $<oneOf 1>.frames required {"maxItems":10,"minItems":1,"type":"array"}
-fix-task.v1 $<oneOf 1>.frames[] item {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.frames[].path required {"maxLength":256,"pattern":"^(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))[A-Za-z0-9._@$+=,~()\\[\\]-]+(?:/[A-Za-z0-9._@$+=,~()\\[\\]-]+)*$","type":"string"}
-fix-task.v1 $<oneOf 1>.frames[].line required {"maximum":9007199254740991,"minimum":1,"type":"integer"}
-fix-task.v1 $<oneOf 1>.frames[].column optional {"maximum":9007199254740991,"minimum":1,"type":["integer","null"]}
-fix-task.v1 $<oneOf 1>.frames[].function required {"pattern":"^[A-Za-z_$<][A-Za-z0-9_$.<>()*\\[\\]:/?!-]{0,127}$","type":["string","null"]}
-fix-task.v1 $<oneOf 1>.frames[].matched required {"type":"boolean"}
-fix-task.v1 $<oneOf 1>.match required {}
-fix-task.v1 $<oneOf 1>.match<oneOf 1> branch {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.outcome required {"const":"matched"}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.landed_sha required {"pattern":"^([0-9a-f]{40}|[0-9a-f]{64})$","type":"string"}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.pull_request required {"maximum":9007199254740991,"minimum":1,"type":"integer"}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.author_kind required {"enum":["agent","human","unknown"]}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.merged_at required {"pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$","type":"string"}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.line_uncovered required {"type":["boolean","null"]}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.gate required {}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.gate<oneOf 1> branch {"type":"null"}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.gate<oneOf 2> branch {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.gate<oneOf 2>.verdict required {"enum":["pass","warn","fail"]}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.gate<oneOf 2>.finding_codes required {"maxItems":20,"type":"array","uniqueItems":true}
-fix-task.v1 $<oneOf 1>.match<oneOf 1>.gate<oneOf 2>.finding_codes[] item {"pattern":"^[A-Z][A-Z0-9_]{0,63}$","type":"string"}
-fix-task.v1 $<oneOf 1>.match<oneOf 2> branch {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.match<oneOf 2>.outcome required {"enum":["file_changed_later","history_gap","list_truncated","ambiguous"]}
-fix-task.v1 $<oneOf 1>.evidence required {"maxItems":10,"minItems":1,"type":"array"}
-fix-task.v1 $<oneOf 1>.evidence[] item {"type":"object","closed":true}
-fix-task.v1 $<oneOf 1>.evidence[].commit required {"pattern":"^([0-9a-f]{40}|[0-9a-f]{64})$","type":"string"}
-fix-task.v1 $<oneOf 1>.evidence[].first_seen required {}
-fix-task.v1 $<oneOf 1>.evidence[].first_seen<oneOf 1> branch {"type":"null"}
-fix-task.v1 $<oneOf 1>.evidence[].first_seen<oneOf 2> branch {"pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$","type":"string"}
-fix-task.v1 $<oneOf 1>.evidence[].last_seen required {}
-fix-task.v1 $<oneOf 1>.evidence[].last_seen<oneOf 1> branch {"type":"null"}
-fix-task.v1 $<oneOf 1>.evidence[].last_seen<oneOf 2> branch {"pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$","type":"string"}
-fix-task.v1 $<oneOf 1>.evidence[].errors required {"maximum":9007199254740991,"minimum":0,"type":"integer"}
-fix-task.v1 $<oneOf 1>.evidence[].requests required {"maximum":9007199254740991,"minimum":0,"type":["integer","null"]}
-fix-task.v1 $<oneOf 2> branch {"dependentRequired":{"untrusted":["nonce"],"nonce":["untrusted"]},"if":{"properties":{"must_prove":{"contains":{"const":"lines_covered"},"type":"array"}},"required":["must_prove"]},"then":{"properties":{"finding":{"properties":{"lines":true},"required":["lines"],"type":"object"}}},"type":"object","closed":true}
-fix-task.v1 $<oneOf 2>.schema required {"const":"fix-task.v1"}
-fix-task.v1 $<oneOf 2>.id required {"pattern":"^[A-Za-z0-9_-]{1,64}$","type":"string"}
-fix-task.v1 $<oneOf 2>.source required {"const":"finding"}
-fix-task.v1 $<oneOf 2>.created_at required {"pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$","type":"string"}
-fix-task.v1 $<oneOf 2>.repository required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 2>.repository.owner required {"pattern":"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$","type":"string"}
-fix-task.v1 $<oneOf 2>.repository.name required {"pattern":"^(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$","type":"string"}
-fix-task.v1 $<oneOf 2>.repository.github_repo_id required {"maximum":9007199254740991,"minimum":1,"type":"integer"}
-fix-task.v1 $<oneOf 2>.base_commit required {"pattern":"^([0-9a-f]{40}|[0-9a-f]{64})$","type":"string"}
-fix-task.v1 $<oneOf 2>.must_prove required {"contains":{"const":"gate_not_blocked"},"maxItems":3,"minItems":1,"type":"array","uniqueItems":true}
-fix-task.v1 $<oneOf 2>.must_prove[] item {"enum":["finding_resolved","lines_covered","gate_not_blocked"]}
-fix-task.v1 $<oneOf 2>.launch required {"enum":["local","customer_ci","hosted"]}
-fix-task.v1 $<oneOf 2>.allowed_paths optional {"maxItems":20,"minItems":1,"type":"array","uniqueItems":true}
-fix-task.v1 $<oneOf 2>.allowed_paths[] item {"maxLength":257,"pattern":"^(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))[A-Za-z0-9._@$+=,~()\\[\\]-]+(?:/[A-Za-z0-9._@$+=,~()\\[\\]-]+)*/?$","type":"string"}
-fix-task.v1 $<oneOf 2>.allowed_actions required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 2>.allowed_actions.repository required {"pattern":"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$","type":"string"}
-fix-task.v1 $<oneOf 2>.allowed_actions.branch_prefix required {"pattern":"^(?![a-z0-9._-]{0,31}\\.\\.)(?![a-z0-9._-]{0,27}\\.lock/$)[a-z0-9][a-z0-9._-]{0,31}/$","type":"string"}
-fix-task.v1 $<oneOf 2>.allowed_actions.may_open_pull_request required {"type":"boolean"}
-fix-task.v1 $<oneOf 2>.allowed_actions.may_push_default_branch required {"const":false}
-fix-task.v1 $<oneOf 2>.allowed_actions.network_egress required {"enum":["none"]}
-fix-task.v1 $<oneOf 2>.nonce optional {"pattern":"^[0-9a-f]{16}$","type":"string"}
-fix-task.v1 $<oneOf 2>.untrusted optional {"maxItems":3,"minItems":1,"type":"array"}
-fix-task.v1 $<oneOf 2>.untrusted[] item {"type":"object","closed":true}
-fix-task.v1 $<oneOf 2>.untrusted[].field required {"enum":["report_message"]}
-fix-task.v1 $<oneOf 2>.untrusted[].source required {"enum":["report"]}
-fix-task.v1 $<oneOf 2>.untrusted[].sha256 required {"pattern":"^[0-9a-f]{64}$","type":"string"}
-fix-task.v1 $<oneOf 2>.untrusted[].truncated required {"type":"boolean"}
-fix-task.v1 $<oneOf 2>.untrusted[].text required {"maxLength":570,"pattern":"^<<untrusted-([0-9a-f]{16}) (?:(?!untrusted-)(?:[\\u0020-\\u005b\\u005d-\\u007e\\u00a0-\\u00ac\\u00ae-\\u034e\\u0350-\\u05ff\\u0606-\\u061b\\u061d-\\u06dc\\u06de-\\u070e\\u0710-\\u088f\\u0892-\\u08e1\\u08e3-\\u115e\\u1161-\\u180d\\u180f-\\u200a\\u2010-\\u2027\\u202f-\\u205f\\u2070-\\u3163\\u3165-\\ud7ff\\ue000-\\ufdff\\ufe10-\\ufefe\\uff00-\\uff9f\\uffa1-\\ufff8\\ufffc-\\ufffd]|\\\\(?:[\\\\nrt]|u(?:00[01][0-9a-f]|007f|00[89][0-9a-f]|00ad|034f|060[0-5]|061c|06dd|070f|089[01]|08e2|115f|1160|180e|200[b-f]|202[89a-e]|206[0-9a-f]|3164|d[89a-f][0-9a-f]{2}|fe0[0-9a-f]|feff|ffa0|fff[9abef]))))+ untrusted-\\1>>$","type":"string"}
-fix-task.v1 $<oneOf 2>.report required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 2>.report.tool required {"enum":["pharn-ci","pharn-gate","pharn-guard"]}
-fix-task.v1 $<oneOf 2>.report.version required {"pattern":"^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.-]{1,32})?$","type":"string"}
-fix-task.v1 $<oneOf 2>.report.pull_request required {"maximum":9007199254740991,"minimum":1,"type":["integer","null"]}
-fix-task.v1 $<oneOf 2>.finding required {"type":"object","closed":true}
-fix-task.v1 $<oneOf 2>.finding.code required {"pattern":"^[A-Z][A-Z0-9_]{0,63}$","type":"string"}
-fix-task.v1 $<oneOf 2>.finding.signal optional {"pattern":"^(TI(0[1-9]|1[0-7])|P(0[1-9]|1[013-4])|SI0[1-4]|PI0[1-5]|D0[1-5])$","type":"string"}
-fix-task.v1 $<oneOf 2>.finding.kind required {"enum":["add-test","restore-test","restore-assertion","revert-config","remove-dependency"]}
-fix-task.v1 $<oneOf 2>.finding.path required {"maxLength":256,"pattern":"^(?!\\.{1,2}(?:/|$))(?!.*/\\.{1,2}(?:/|$))[A-Za-z0-9._@$+=,~()\\[\\]-]+(?:/[A-Za-z0-9._@$+=,~()\\[\\]-]+)*$","type":"string"}
-fix-task.v1 $<oneOf 2>.finding.lines optional {"maxItems":50,"minItems":1,"type":"array"}
-fix-task.v1 $<oneOf 2>.finding.lines[] item {"type":"object","closed":true}
-fix-task.v1 $<oneOf 2>.finding.lines[].start required {"maximum":9007199254740991,"minimum":1,"type":"integer"}
-fix-task.v1 $<oneOf 2>.finding.lines[].end required {"maximum":9007199254740991,"minimum":1,"type":"integer"}
 task-contract.v1 $ root {"$id":"https://pharn.dev/schemas/ci/task-contract.v1.json","type":"object"}
 task-contract.v1 $<oneOf 1> branch {"if":{"properties":{"criteria":{"contains":{"properties":{"tests":{"minItems":1,"type":"array"}},"required":["tests"],"type":"object"},"type":"array"}}},"then":{"properties":{"tests_declared_by":true},"required":["tests_declared_by"]},"type":"object","closed":true}
 task-contract.v1 $<oneOf 1>.schema required {"const":"task-contract.v1"}

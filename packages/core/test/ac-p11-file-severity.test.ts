@@ -32,7 +32,7 @@ async function run(extra: { mode?: string; rule?: string }): Promise<Report> {
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", ".github/workflows/ci.yml", ".pharn/policy.json", "src/a.ts"],
-    policy: { source: "file", version: null, path: ".pharn/policy.json", document },
+    policy: { source: "file", path: ".pharn/policy.json", document },
     agentPrFacts: AGENT_FACTS,
   });
   expectValidReport(report);

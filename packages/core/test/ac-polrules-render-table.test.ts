@@ -17,7 +17,7 @@ const ROOT = new URL("../../../", import.meta.url);
 const REPO_ROOT = "/home/runner/work/demo/demo";
 const HEADER = "| Verdict | Diff coverage | Test integrity | Agent setup | Policy |";
 const SEPARATOR = "| --- | --- | --- | --- | --- |";
-const POLICY_CODES = ["POLICY_P08", "POLICY_P09", "POLICY_UNAVAILABLE", "POLICY_OVERRIDE_IGNORED"];
+const POLICY_CODES = ["POLICY_P08", "POLICY_P09", "POLICY_OVERRIDE_IGNORED"];
 const P01_CODES = ["NO_AGENT_SETUP_FILES", "AGENT_SETUP_EXPECTED_MISSING"];
 
 /** The lines of the Messages section, from its heading to the next heading or rule (exclusive). */
@@ -51,10 +51,9 @@ describe("the summary table and the Messages section with a policy", { timeout: 
       expectValidReport(report);
       return report;
     };
-    const app = (document: PolicyDocument): ResolvedPolicy => ({
-      source: "app",
-      version: 3,
-      fetchedAt: "2026-10-26T12:00:00.000Z",
+    const file = (document: PolicyDocument): ResolvedPolicy => ({
+      source: "file",
+      path: "policy/org.json",
       document,
     });
 
@@ -64,7 +63,7 @@ describe("the summary table and the Messages section with a policy", { timeout: 
     // P08: CLAUDE.local.md tracked under a policy forbidding it.
     const p08Report = run({
       repoFiles: [...goldenFiles, "CLAUDE.local.md"],
-      policy: app(JSON.parse(fixture("policy-rules/p08-violates/policy.json"))),
+      policy: file(JSON.parse(fixture("policy-rules/p08-violates/policy.json"))),
     });
     expect(codes(p08Report)).toContain("POLICY_P08");
     const p08Md = core.renderMarkdown(p08Report);
@@ -80,7 +79,7 @@ describe("the summary table and the Messages section with a policy", { timeout: 
     expect(noSetup).toEqual(["README.md", "src/math.ts", "src/new.ts", "src/utils/new-name.ts"]);
     const p01Report = run({
       repoFiles: noSetup,
-      policy: app(JSON.parse(fixture("policy-rules/p01-violates/policy.json"))),
+      policy: file(JSON.parse(fixture("policy-rules/p01-violates/policy.json"))),
     });
     expect(p01Report.policy?.violations.some((v) => v.id === "P01")).toBe(true);
     expect(codes(p01Report)).toContain("NO_AGENT_SETUP_FILES");
@@ -95,7 +94,6 @@ describe("the summary table and the Messages section with a policy", { timeout: 
       repoFiles: noSetup,
       policy: {
         source: "file",
-        version: null,
         path: "src/math.ts",
         document: { ...document, policy: { rules: { P01: "warn" } } },
       },
@@ -105,13 +103,5 @@ describe("the summary table and the Messages section with a policy", { timeout: 
     }
     const fileMessages = messagesSection(core.renderMarkdown(fileReport)).join("\n");
     for (const code of [...POLICY_CODES, ...P01_CODES]) expect(fileMessages, code).not.toContain(`\`${code}\``);
-
-    // An unavailable policy: POLICY_UNAVAILABLE is in the report, not in the Messages section.
-    const resolved = JSON.parse(fixture("policy-rules/p10-violates/resolved.json"));
-    const unavailable = run({ policy: { ...resolved, unavailable: { reason: "timeout", required: false } } });
-    expect(codes(unavailable)).toContain("POLICY_UNAVAILABLE");
-    const unavailableMd = core.renderMarkdown(unavailable);
-    expect(unavailableMd.split("\n")).toContain(HEADER);
-    expect(messagesSection(unavailableMd).join("\n")).not.toContain("`POLICY_UNAVAILABLE`");
   });
 });

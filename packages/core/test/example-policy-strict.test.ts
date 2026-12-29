@@ -36,7 +36,7 @@ async function strictPolicy(): Promise<ResolvedPolicy> {
   const parsed = parsePolicyJson(readRepo(EXAMPLE_PATH));
   expect(parsed.ok, JSON.stringify(parsed.ok ? [] : parsed.errors)).toBe(true);
   if (!parsed.ok) throw new Error("the strict example policy did not parse");
-  return { source: "file", version: null, path: EXAMPLE_PATH, document: parsed.policy };
+  return { source: "file", path: EXAMPLE_PATH, document: parsed.policy };
 }
 
 /** check() on the fixture in mode block, with the policy (if any) applied through applyPolicy(). */
@@ -50,7 +50,7 @@ async function run(policy: ResolvedPolicy | undefined): Promise<{ report: Report
   const application: PolicyApplication =
     policy === undefined
       ? { inputs: resolved.inputs, ignored: [] }
-      : core.applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy);
+      : core.applyPolicy({ resolved: resolved.inputs }, policy);
   const report = core.check({
     version: "0.1.0",
     coverage: { text: fixture(`${DIR}/coverage.info`), format: "lcov" },
@@ -102,7 +102,6 @@ describe("examples/policy-strict.json", () => {
     const policy = await strictPolicy();
     const strict = await run(policy);
     expect(strict.application.ignored).toEqual([]);
-    expect(strict.application.signalOverrides?.kind).toBe("raise");
     for (const id of RAISED_TI) expect(strict.application.signalOverrides?.severities[id], id).toBe("block");
     expect(strict.report.testIntegrity.mode).toBe("block");
     expect(severities(strict.report, "TI06")).toEqual(["block"]);

@@ -52,9 +52,8 @@ describe("the schema sentence and the hints for POLICY_P11 and AGENT_PR_DETECTIO
       threshold: null,
       repoFiles: ["AGENTS.md", "src/a.ts"],
       policy: {
-        source: "app",
-        version: 3,
-        fetchedAt: "2026-10-26T12:00:00.000Z",
+        source: "file",
+        path: "policy/org.json",
         document: { version: 1, agents: { protected_paths: ["src/**"] } },
       },
       agentPrFacts: { pr: { author: { login: "octocat", type: "User" }, labels: ["ai-generated"], commits: null } },

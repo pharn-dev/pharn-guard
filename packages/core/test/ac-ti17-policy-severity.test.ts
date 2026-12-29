@@ -24,15 +24,8 @@ const TEXT = {
 };
 
 // The signal id is built at run time, so `signals` is keyed by string; the casts say it is a policy document.
-const app = (signals: Record<string, string>): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-11-09T12:00:00.000Z",
-  document: { version: 1, test_integrity: { signals } } as PolicyDocument,
-});
 const file = (signals: Record<string, string>): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document: { version: 1, test_integrity: { signals } } as PolicyDocument,
 });
@@ -46,7 +39,7 @@ async function run(policy: ResolvedPolicy, inputMode: "block" | "warn"): Promise
   const resolved = resolveInputs({}, raw, TEXT);
   expect(resolved.ok).toBe(true);
   const application = applyPolicy(
-    { config: {}, raw, resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
+    { resolved: (resolved as Extract<ResolveInputsResult, { ok: true }>).inputs },
     policy,
   );
   const report = check({
@@ -71,23 +64,21 @@ const severities = (report: Report) => report.testIntegrity.signals.filter((s) =
 const levels = (report: Report) => report.messages.filter((m) => m.code === CODE).map((m) => m.level);
 
 describe("TI17 severity from an org policy", () => {
-  it("AC-15: an app policy TI17 block fails the check and off drops the finding; a policy file's info is ignored with POLICY_OVERRIDE_IGNORED naming test_integrity.signals.TI17; mode warn caps an app block at warn", async () => {
-    const raised = await run(app({ [ID]: "block" }), "block");
-    expect(severities(raised), "app block: severity").toEqual(["block"]);
-    expect(levels(raised), "app block: message level").toEqual(["error"]);
-    expect(raised.verdict, "app block: verdict").toBe("fail");
+  it("AC-15: a policy file's TI17 block fails the check; info and off are ignored with POLICY_OVERRIDE_IGNORED naming test_integrity.signals.TI17; mode warn caps a block at warn", async () => {
+    const raised = await run(file({ [ID]: "block" }), "block");
+    expect(severities(raised), "file block: severity").toEqual(["block"]);
+    expect(levels(raised), "file block: message level").toEqual(["error"]);
+    expect(raised.verdict, "file block: verdict").toBe("fail");
 
-    const dropped = await run(app({ [ID]: "off" }), "block");
-    expect(severities(dropped), "app off: no signal").toEqual([]);
-    expect(levels(dropped), "app off: no message").toEqual([]);
+    for (const value of ["info", "off"]) {
+      const lowered = await run(file({ [ID]: value }), "block");
+      expect(severities(lowered), `${value}: severity stays block`).toEqual(["block"]);
+      const ignored = lowered.messages.filter((m) => m.code === "POLICY_OVERRIDE_IGNORED");
+      expect(ignored, `${value}: one POLICY_OVERRIDE_IGNORED`).toHaveLength(1);
+      expect(ignored[0]?.text).toContain(`test_integrity.signals.${ID}`);
+    }
 
-    const lowered = await run(file({ [ID]: "info" }), "block");
-    expect(severities(lowered), "file info: severity stays block").toEqual(["block"]);
-    const ignored = lowered.messages.filter((m) => m.code === "POLICY_OVERRIDE_IGNORED");
-    expect(ignored, "file info: one POLICY_OVERRIDE_IGNORED").toHaveLength(1);
-    expect(ignored[0]?.text).toContain(`test_integrity.signals.${ID}`);
-
-    const capped = await run(app({ [ID]: "block" }), "warn");
-    expect(severities(capped), "mode warn with app block: severity").toEqual(["warn"]);
+    const capped = await run(file({ [ID]: "block" }), "warn");
+    expect(severities(capped), "mode warn with file block: severity").toEqual(["warn"]);
   });
 });

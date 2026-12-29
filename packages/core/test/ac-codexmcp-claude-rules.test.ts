@@ -52,7 +52,7 @@ async function run(over: Partial<TextCheckInput> & { document: PolicyDocument; t
     repoRoot: REPO_ROOT,
     threshold: null,
     repoFiles: ["AGENTS.md", "policy/org.json", "src/a.ts", CODEX],
-    policy: { source: "file", version: null, path: "policy/org.json", document },
+    policy: { source: "file", path: "policy/org.json", document },
     policySettingsSources: { files: [{ path: CODEX, text }], dropped: [] },
     ...rest,
   });

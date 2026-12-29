@@ -22,15 +22,8 @@ const TEXT: InputErrorText = {
   noCoverageFile: "no coverage file",
 };
 
-const app = (testIntegrity: PolicyTestIntegrity): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: "2026-10-26T12:00:00.000Z",
-  document: { version: 1, test_integrity: testIntegrity },
-});
 const file = (testIntegrity: PolicyTestIntegrity): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document: { version: 1, test_integrity: testIntegrity },
 });
@@ -52,7 +45,7 @@ async function signalsRun(policy: ResolvedPolicy | undefined, inputMode: string 
   const application: PolicyApplication =
     policy === undefined
       ? { inputs: resolved.inputs, ignored: [] }
-      : core.applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy);
+      : core.applyPolicy({ resolved: resolved.inputs }, policy);
   const report = core.check({
     version: "0.1.0",
     coverage: { text: fixture(`${DIR}/coverage.info`), format: "lcov" },
@@ -77,7 +70,7 @@ const severities = (report: Report, id: string) =>
 const withCode = (report: Report, code: string) => report.messages.filter((m) => m.code === code);
 
 describe("per-signal severities from a policy", () => {
-  it("AC-22: an app severity replaces the computed one, a file severity only raises, mode warn caps and off runs nothing, and the accept label downgrades last", async () => {
+  it("AC-22: a policy file's severity only raises the computed one, mode warn caps and off runs nothing, and the accept label downgrades last", async () => {
     const base = await signalsRun(undefined, "block");
     expect(severities(base, "TI01").length).toBeGreaterThan(0);
     expect(new Set(severities(base, "TI01"))).toEqual(new Set(["block"]));
@@ -87,17 +80,18 @@ describe("per-signal severities from a policy", () => {
     expect(withCode(base, "TEST_INTEGRITY_TI15")).toEqual([]);
     const ti06Count = severities(base, "TI06").length;
 
-    // App TI06: block replaces warn and fails.
-    const raised = await signalsRun(app({ signals: { TI06: "block" } }), "block");
+    // TI06: block raises warn and fails.
+    const raised = await signalsRun(file({ signals: { TI06: "block" } }), "block");
     expect(severities(raised, "TI06")).toEqual(Array(ti06Count).fill("block"));
     expect(severities(raised, "TI01")).toEqual(severities(base, "TI01"));
     expect(severities(raised, "TI15")).toEqual(severities(base, "TI15"));
+    expect(withCode(raised, "POLICY_OVERRIDE_IGNORED")).toEqual([]);
     expect(raised.testIntegrity.verdict).toBe("fail");
     expect(raised.verdict).toBe("fail");
 
-    // App TI15: off is still a valid setting; with TI15 no longer emitted (CORE-144) there is nothing to drop, and the
+    // TI15: off is still a valid setting; with TI15 no longer emitted (CORE-144) there is nothing to lower, and the
     // other signals are as without it.
-    const dropped = await signalsRun(app({ signals: { TI15: "off" } }), "block");
+    const dropped = await signalsRun(file({ signals: { TI15: "off" } }), "block");
     expect(severities(dropped, "TI15")).toEqual([]);
     expect(withCode(dropped, "TEST_INTEGRITY_TI15")).toEqual([]);
     for (const message of dropped.messages) expect(message.text).not.toContain("TI15");
@@ -111,26 +105,21 @@ describe("per-signal severities from a policy", () => {
     // CORE-123: the setting and no layer (it was "test_integrity.signals.TI01 (policy-file)").
     expect(ignored[0]?.text).toContain("applies: test_integrity.signals.TI01.");
 
-    // File TI06: block raises warn to block.
-    const fileRaised = await signalsRun(file({ signals: { TI06: "block" } }), "block");
-    expect(severities(fileRaised, "TI06")).toEqual(Array(ti06Count).fill("block"));
-    expect(withCode(fileRaised, "POLICY_OVERRIDE_IGNORED")).toEqual([]);
-
     // Mode warn caps the raised TI06 at warn and does not fail.
-    const capped = await signalsRun(app({ mode: "warn", signals: { TI06: "block" } }), undefined);
+    const capped = await signalsRun(file({ mode: "warn", signals: { TI06: "block" } }), undefined);
     expect(capped.testIntegrity.mode).toBe("warn");
     expect(severities(capped, "TI06")).toEqual(Array(ti06Count).fill("warn"));
     expect(capped.testIntegrity.signals.some((s) => s.severity === "block")).toBe(false);
     expect(capped.testIntegrity.verdict).not.toBe("fail");
 
-    // Mode off reports no signal.
-    const off = await signalsRun(app({ mode: "off", signals: { TI06: "block" } }), undefined);
+    // Mode off, which only the input can give, reports no signal.
+    const off = await signalsRun(file({ signals: { TI06: "block" } }), "off");
     expect(off.testIntegrity.mode).toBe("off");
     expect(off.testIntegrity.signals).toEqual([]);
 
     // Mode block and the accept label honoured: the label downgrades the raised block last.
     const { acceptTestIntegrity } = await import("@pharn-guard/core");
-    const blocked = await signalsRun(app({ mode: "block", signals: { TI06: "block" } }), undefined);
+    const blocked = await signalsRun(file({ mode: "block", signals: { TI06: "block" } }), undefined);
     expect(severities(blocked, "TI06")).toEqual(Array(ti06Count).fill("block"));
     const accepted = acceptTestIntegrity(blocked, { label: "pharn/accepted", by: "Reviewer-1" });
     expectValidReport(accepted);

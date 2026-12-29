@@ -36,7 +36,7 @@ describe("the schema sentence and the hint for POLICY_P07", { timeout: 60_000 },
       repoRoot: "/home/runner/work/demo/demo",
       threshold: null,
       repoFiles: ["AGENTS.md", "CLAUDE.md", "src/a.ts"],
-      policy: { source: "app", version: 3, fetchedAt: "2026-10-26T12:00:00.000Z", document: { version: 1 } },
+      policy: { source: "file", path: "policy/org.json", document: { version: 1 } },
       agentInstructionSources: {
         files: [
           { path: "AGENTS.md", text: "# Agents\n\nRun `pnpm install`.\n" },

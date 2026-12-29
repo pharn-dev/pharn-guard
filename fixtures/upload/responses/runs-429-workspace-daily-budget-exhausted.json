@@ -1,9 +1,0 @@
-{
-  "status": 429,
-  "headers": {
-    "content-type": "application/json",
-    "retry-after": "3600",
-    "x-pharn-request-id": "req-fixture-0429"
-  },
-  "body": "{\"code\":\"workspace_daily_budget_exhausted\"}"
-}

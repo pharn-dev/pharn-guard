@@ -38,7 +38,6 @@ async function run(input: {
 
 const file = (document: PolicyDocument): ResolvedPolicy => ({
   source: "file",
-  version: null,
   path: "policy/org.json",
   document,
 });
@@ -69,12 +68,6 @@ describe("policySettingsSources absent: item 22's reports", { timeout: 60_000 },
         policy: file(JSON.parse(fixture("policy-rules/p09-violates/policy.json"))),
         repoFiles: ["AGENTS.md", "src/a.ts"],
         diff: p09Diff,
-      },
-      {
-        label: "p10",
-        policy: JSON.parse(fixture("policy-rules/p10-violates/resolved.json")),
-        repoFiles: ["AGENTS.md", "src/a.ts"],
-        diff: emptyDiff,
       },
     ];
     for (const c of cases) {

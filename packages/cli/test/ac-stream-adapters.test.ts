@@ -189,6 +189,7 @@ async function runAction(inputs: Record<string, string>, fakes: Fakes & { compar
   const deps: ActionDeps = {
     ...shared,
     listDir: () => Promise.reject(new Error("unexpected listDir")),
+    notice: () => {},
     getInput: (name: string) => inputs[name] ?? INPUT_DEFAULTS[name] ?? "",
     context: {
       eventName: "pull_request",

@@ -12,7 +12,6 @@ import type { TextCheckInput } from "./text-coverage.js";
 // fixtures, so nothing the build adds may run while this file loads.
 
 const REPO_ROOT = "/home/runner/work/demo/demo";
-const FETCHED_AT = "2026-10-26T12:00:00.000Z";
 const META: ReportMeta = {
   event: "pull_request",
   repository: "pharn-dev/pharn-guard",
@@ -34,9 +33,8 @@ const AGENT_FACTS: AgentPrFacts = {
   },
 };
 const app = (document: PolicyDocument): ResolvedPolicy => ({
-  source: "app",
-  version: 3,
-  fetchedAt: FETCHED_AT,
+  source: "file",
+  path: "policy/org.json",
   document,
 });
 
@@ -93,7 +91,6 @@ describe("org policy rule P11: when it is not in effect", { timeout: 60_000 }, (
       repoFiles: ["AGENTS.md", "src/a.ts"],
       diff: core.parseUnifiedDiff(diffText),
       configPath: ".pharn/ci.yml",
-      ignored: [],
     });
     expect(evaluation.violations.filter((v) => v.id === "P11")).toEqual([]);
     expect(evaluation.ignored).toEqual([]);

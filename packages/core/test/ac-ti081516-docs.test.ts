@@ -39,15 +39,8 @@ describe("TI08, TI15 and TI16: schemas and action.yml", () => {
     // CORE-140: the schema's code description became one sentence and a link to the code table of docs/output.md.
     for (const id of IDS) expect(codeRow(code(id)), code(id)).toContain(`\`${LEVELS[id] as string}\``);
 
-    const POLICY_INPUTS = [
-      "policy",
-      "app-url",
-      "upload",
-      "fail-on-verdict",
-      "junit-paths",
-      "dependencies",
-      "dependency-allowed-hosts",
-    ];
+    // `app-url` and `upload` were of the closed pharn.dev app (CORE-1927).
+    const POLICY_INPUTS = ["policy", "fail-on-verdict", "junit-paths", "dependencies", "dependency-allowed-hosts"];
     const inputsNow = actionInputs(read("action.yml"));
     for (const name of POLICY_INPUTS) expect(inputsNow, `action.yml declares ${name}`).toContain(name);
   });

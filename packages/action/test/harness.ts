@@ -33,6 +33,7 @@ export interface Harness {
   failed: string[];
   warnings: string[];
   infos: string[];
+  notices: string[];
   summary: string[];
   written: Record<string, string>;
   comments: IssueComment[];
@@ -67,7 +68,31 @@ export interface HarnessOptions {
   diffError?: Error;
   /** Makes the job summary write reject. */
   summaryError?: Error;
+  /** An org policy document, as `policy.json` of the workspace; the `policy` input then names it unless a test sets one. */
+  policyFile?: unknown;
 }
+
+/**
+ * What GitHub gives for a description that Reviewer-1, who is not its author, approved as it is (`pharn/contract-approved`)
+ * and nobody edited: the labeling events and the description's history.
+ */
+export const approvedDescription = (body: string) => ({
+  events: [
+    {
+      id: 1,
+      event: "labeled",
+      actor: { login: "Reviewer-1", id: 10, type: "User" },
+      created_at: "2026-12-20T10:00:00Z",
+      label: { name: "pharn/contract-approved", color: "0e8a16" },
+    },
+  ],
+  history: {
+    author: { __typename: "User", login: "octo-author" },
+    body,
+    lastEditedAt: null,
+    userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] },
+  },
+});
 
 export function harness(opts: HarnessOptions = {}): Harness {
   const h: Harness = {
@@ -75,6 +100,7 @@ export function harness(opts: HarnessOptions = {}): Harness {
     failed: [],
     warnings: [],
     infos: [],
+    notices: [],
     summary: [],
     written: {},
     comments: [...(opts.existingComments ?? [])],
@@ -87,10 +113,13 @@ export function harness(opts: HarnessOptions = {}): Harness {
     [`${WORKSPACE}/coverage/lcov.info`]: fixture("golden/coverage.info"),
     ...opts.files,
   };
+  const policyPath = `${WORKSPACE}/policy.json`;
+  if (opts.policyFile !== undefined) files[policyPath] = JSON.stringify(opts.policyFile);
   const inputs: Record<string, string> = {
     "coverage-file": "coverage/lcov.info",
     comment: "true",
     config: "",
+    ...(opts.policyFile === undefined ? {} : { policy: "file:policy.json" }),
     ...opts.inputs,
   };
   const localGit = opts.localGit ?? true;
@@ -157,6 +186,12 @@ export function harness(opts: HarnessOptions = {}): Harness {
       throw new Error("no directory listing in this harness");
     },
     ...requiredDeps(() => h.deps),
+    ...(opts.policyFile === undefined
+      ? {}
+      : {
+          lstat: async (path: string) =>
+            path === policyPath ? { kind: "file" as const, size: Buffer.byteLength(files[path] ?? "") } : null,
+        }),
     async writeFile(p, text) {
       h.written[p] = text;
     },
@@ -165,6 +200,7 @@ export function harness(opts: HarnessOptions = {}): Harness {
     info: (m) => {
       h.infos.push(m);
     },
+    notice: (m) => h.notices.push(m),
     warning: (m) => h.warnings.push(m),
     setOutput: (name, value) => {
       h.outputs[name] = value;

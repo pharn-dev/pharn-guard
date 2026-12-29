@@ -78,8 +78,8 @@ describe("a file: policy's head copy cannot drop the base copy's setup settings"
       ["head deletes setup", { version: 1 }],
     ];
     for (const [name, head] of heads) {
-      const policy: ResolvedPolicy = { source: "file", version: null, path: "policy/org.json", document: head };
-      const application = applyPolicy({ config: {}, raw, resolved: resolved.inputs }, policy, base);
+      const policy: ResolvedPolicy = { source: "file", path: "policy/org.json", document: head };
+      const application = applyPolicy({ resolved: resolved.inputs }, policy, base);
       expect(application.policy, `${name}: applyPolicy returns the policy the run uses`).toBeDefined();
       expect(application.inputs.requireAgentSetup, `${name}: agent setup stays required`).toBe(true);
       expect(application.inputs.expectAgentSetup ?? [], `${name}: cursor stays expected`).toContain("cursor");

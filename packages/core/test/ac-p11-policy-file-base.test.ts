@@ -51,7 +51,6 @@ async function run(
     meta: META,
     policy: {
       source: "file",
-      version: null,
       path: POLICY_PATH,
       document: JSON.parse(fixture("policy-rules/p11/edited-file/head.json")),
     },

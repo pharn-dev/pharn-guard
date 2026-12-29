@@ -67,8 +67,6 @@ interface RunOptions {
   context: Record<string, unknown>;
   inputs: Record<string, string>;
   api?: Record<string, unknown>;
-  /** The served policy envelope for an app run. */
-  envelope?: string;
 }
 
 async function actionRun(options: RunOptions) {
@@ -85,7 +83,6 @@ async function actionRun(options: RunOptions) {
     ...options.api,
   } as typeof h.deps.api;
   const batchCalls: BatchCall[] = [];
-  const envelope = options.envelope;
   Object.assign(h.deps, {
     workspace: options.dir,
     readFile: realReadFile,
@@ -93,15 +90,6 @@ async function actionRun(options: RunOptions) {
       batchCalls.push({ args: [...args], input });
       return new Uint8Array();
     },
-    fetch: async () => {
-      if (envelope === undefined) throw new Error("no fetch was expected");
-      return new Response(envelope, { status: 200, headers: { "content-type": "application/json" } });
-    },
-    getIDToken: async () => "tok-SECRET-123",
-    setSecret: () => {},
-    hasOidcEnv: true,
-    now: () => new Date("2026-10-26T12:00:00.000Z"),
-    sleep: async () => {},
   });
   await run(h.deps);
   const text = h.written[h.outputs["report-path"] ?? ""];
@@ -150,7 +138,7 @@ const WORKFLOW_RUN_CONTEXT = {
 };
 
 describe("action: the file: policy read at the merge base", { timeout: 120_000 }, () => {
-  it("AC-16: a local-diff run under a file: policy asks the git batch reader once for <local base>:<policy path>; an app-policy run and a pr-number run never do, and the pr-number run fails closed with a path-less P11 and policy-lists-unreadable", async () => {
+  it("AC-16: a local-diff run under a file: policy asks the git batch reader once for <local base>:<policy path>; a pr-number run never does, and it fails closed with a path-less P11 and policy-lists-unreadable", async () => {
     const dir = workspace();
     try {
       // pull_request, local diff, file: policy that the diff edits.
@@ -158,16 +146,6 @@ describe("action: the file: policy read at the merge base", { timeout: 120_000 }
       const asked = naming(local.batchCalls);
       expect(asked, JSON.stringify(local.batchCalls)).toHaveLength(1);
       expect(asked[0]?.input.split("\n")).toContain(`${LOCAL_BASE}:${POLICY_PATH}`);
-
-      // The same run under an app policy: no batch request names the policy path.
-      const envelope = { ...JSON.parse(read("fixtures/policy-api/envelope-valid.json")), policy: POLICY };
-      const app = await actionRun({
-        dir,
-        context: PR_PAYLOAD_CONTEXT,
-        inputs: { policy: "auto" },
-        envelope: JSON.stringify(envelope),
-      });
-      expect(naming(app.batchCalls)).toEqual([]);
 
       // pr-number mode: the diff comes from the compare API, so the base cannot be read; a person's PR fails closed.
       const prNumber = await actionRun({

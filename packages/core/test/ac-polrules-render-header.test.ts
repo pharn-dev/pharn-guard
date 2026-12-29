@@ -33,7 +33,7 @@ function expectPlacement(md: string): void {
 }
 
 describe("the Policy section header", { timeout: 60_000 }, () => {
-  it("AC-15: app v12, file, unavailable (timeout) and a hand-built source-none policy render their header lines, between Test integrity and Messages", async () => {
+  it("AC-15: a policy file renders its header line, between Test integrity and Messages, and never its path", async () => {
     const core = {
       ...(await import("@pharn-guard/core")),
       check: (await import("./text-coverage.js")).check,
@@ -52,15 +52,7 @@ describe("the Policy section header", { timeout: 60_000 }, () => {
       return report;
     };
 
-    const app = core.renderMarkdown(
-      run({ source: "app", version: 12, fetchedAt: "2026-10-26T12:00:00.000Z", document: { version: 1 } }),
-    );
-    expect(policySection(app).slice(0, 3)).toEqual([HEADING, "", "Org policy v12"]);
-    expectPlacement(app);
-
-    const file = core.renderMarkdown(
-      run({ source: "file", version: null, path: "policy/org.json", document: { version: 1 } }),
-    );
+    const file = core.renderMarkdown(run({ source: "file", path: "policy/org.json", document: { version: 1 } }));
     expect(policySection(file).slice(0, 3)).toEqual([
       HEADING,
       "",
@@ -68,24 +60,5 @@ describe("the Policy section header", { timeout: 60_000 }, () => {
     ]);
     expect(policySection(file).join("\n")).not.toContain("policy/org.json");
     expectPlacement(file);
-
-    const resolved = JSON.parse(fixture("policy-rules/p10-violates/resolved.json"));
-    const timedOut = run({ ...resolved, unavailable: { reason: "timeout", required: false } });
-    const unavailable = timedOut.messages.find((m) => m.code === "POLICY_UNAVAILABLE");
-    expect(unavailable).toBeDefined();
-    const unavailableMd = core.renderMarkdown(timedOut);
-    const section = policySection(unavailableMd);
-    expect(section.slice(0, 4)).toEqual([HEADING, "", "Org policy unavailable (timeout)", ""]);
-    // The POLICY_UNAVAILABLE text, on one line, through the renderer's inline escaping.
-    const textLine = section[4] ?? "";
-    expect(textLine.replace(/\\/g, "")).toBe((unavailable?.text ?? "").replace(/\\/g, ""));
-    expectPlacement(unavailableMd);
-
-    const plain = run();
-    const handBuilt = { ...plain, policy: { source: "none" as const, version: null, violations: [] } };
-    expectValidReport(handBuilt);
-    const noneMd = core.renderMarkdown(handBuilt);
-    expect(policySection(noneMd).slice(0, 3)).toEqual([HEADING, "", "No org policy"]);
-    expectPlacement(noneMd);
   });
 });

@@ -7,19 +7,15 @@ import { run } from "../src/run.js";
 import { fixture, harness, WORKSPACE } from "./harness.js";
 
 // CORE-477 (P16) in the Action: an agent pull request under a policy that requires a task contract. The policy turns the
-// read of the description on whatever `spec` says; a contract from pharn.dev or in the description meets it.
+// read of the description on whatever `spec` says; a usable contract in the description meets it.
 //
 // descriptions/pharn-loop.md is written from schema/task-contract.v1.json, not copied from a run: pharn-loop does not
 // write this block yet. Its JSON is validated against the schema below.
 
-const TOKEN = ["oidc", "P16", "beef", "0477"].join("-");
 const description = (name: string) => fixture(`policy-rules/p16/descriptions/${name}.md`);
 const REFERENCE = '```pharn-task-contract\n{ "schema": "task-contract.v1", "task": { "id": "CORE-1234" } }\n```\n';
 const WHOLE = JSON.parse(fixture("task-contract/valid/whole.json")) as Record<string, unknown>;
 const policy = (name: string) => JSON.parse(fixture(`policy-rules/p16/policy-${name}.json`)) as Record<string, unknown>;
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
 const AGENT = { login: "claude[bot]", type: "Bot" };
 const PERSON = { login: "octocat", type: "User" };
 
@@ -30,8 +26,6 @@ interface Setup {
   policy?: string;
   user?: { login: string; type: string };
   inputs?: Record<string, string>;
-  /** pharn.dev's answer for the task; absent: 404. */
-  app?: () => Response;
   diff?: string;
   event?: string;
   files?: Record<string, string>;
@@ -67,7 +61,8 @@ async function action(setup: Setup) {
     files: committed,
     lsFiles: ["AGENTS.md", "src/a.ts", ...Object.keys(setup.files ?? {})],
     ...(setup.noDiff === true ? { localGit: false, compareError: new Error("diff too large") } : {}),
-    inputs: { upload: "never", policy: "auto", ...setup.inputs },
+    policyFile: policy(setup.policy ?? "block"),
+    inputs: { ...setup.inputs },
   });
   const { git, readFile } = h.deps;
   h.deps.git = async (args) =>
@@ -92,28 +87,6 @@ async function action(setup: Setup) {
     hasNext: false,
   });
   h.deps.api.listIssueEvents = async () => ({ events: [], hasNext: false });
-  const asked: string[] = [];
-  Object.assign(h.deps, {
-    lstat: async (path: string) =>
-      committed[path] === undefined ? null : { kind: "file", size: Buffer.byteLength(committed[path]) },
-    hasOidcEnv: true,
-    getIDToken: async () => TOKEN,
-    setSecret: () => {},
-    sleep: async () => {},
-    fetch: async (url: string) => {
-      const { pathname, searchParams } = new URL(url);
-      if (pathname === "/api/v1/policy") {
-        return json(200, {
-          version: 7,
-          policy: policy(setup.policy ?? "block"),
-          quarantine: [],
-          settings: { uploadJunit: true, messageMaxBytes: 2048 },
-        });
-      }
-      asked.push(`${pathname} ${searchParams.get("task") ?? ""}`);
-      return setup.app?.() ?? new Response(null, { status: 404 });
-    },
-  });
   await run(h.deps);
   const report = JSON.parse(h.written[h.outputs["report-path"] ?? ""] ?? "null") as Report | null;
   if (report === null) throw new Error(`no report: ${JSON.stringify(h.failed)}`);
@@ -123,7 +96,6 @@ async function action(setup: Setup) {
     h,
     report,
     opened,
-    asked,
     bodies,
     /** The severity and the reason of the one violation, or undefined. */
     found: violations.length === 0 ? undefined : violations.map((v) => [v.severity, v.detail.split(": ")[1]]),
@@ -134,19 +106,11 @@ async function action(setup: Setup) {
 const NO_BLOCK = [["block", "its description holds no pharn-task-contract block"]];
 
 describe("action: P16, a contract meets it", { timeout: 60_000 }, () => {
-  it("in the description, where pharn.dev has none", async () => {
-    const { found, h, report, asked } = await action({ body: description("valid") });
+  it("in the description", async () => {
+    const { found, h, report } = await action({ body: description("valid") });
     expect(found).toBeUndefined();
     expect(h.failed).toEqual([]);
-    expect(report.spec).toMatchObject({ source: "description", app: "unknown" });
-    expect(asked).toEqual(["/api/v1/task-contract CORE-1234"]);
-  });
-
-  it("from pharn.dev, for a block with only an id", async () => {
-    const { found, h, report } = await action({ body: REFERENCE, app: () => json(200, WHOLE) });
-    expect(found).toBeUndefined();
-    expect(h.failed).toEqual([]);
-    expect(report.spec?.source).toBe("app");
+    expect(report.spec).toMatchObject({ source: "description", app: "not-asked" });
   });
 
   it("the block of a local pharn-loop task, at block and with no approval", async () => {
@@ -161,11 +125,10 @@ describe("action: P16, a contract meets it", { timeout: 60_000 }, () => {
     expect(report.spec).toMatchObject({ source: "description", taskId: "local-20261222-expired-token" });
   });
 
-  it("whole, while pharn.dev is down; a block with only an id does not", async () => {
-    const down = () => new Response(null, { status: 500 });
-    expect((await action({ body: description("valid"), app: down })).found).toBeUndefined();
-    const { found, h } = await action({ body: REFERENCE, app: down });
-    expect(found).toEqual([["block", "its description names only a task id, and pharn.dev gave no contract for it"]]);
+  it("a block with only an id does not", async () => {
+    const { found, h } = await action({ body: REFERENCE });
+    expect(found?.[0]?.[0]).toBe("block");
+    expect(found?.[0]?.[1]).toContain("names only a task id");
     expect(h.failed).toHaveLength(1);
   });
 });
@@ -247,9 +210,9 @@ describe("action: P16, when the description is read", { timeout: 60_000 }, () =>
     expect(h.failed).toEqual([]);
   });
 
-  it("a policy without the key reads nothing, asks nothing and adds nothing", async () => {
-    const { report, bodies, asked, h } = await action({ policy: "no-key", body: description("valid") });
-    expect([bodies, asked]).toEqual([0, []]);
+  it("a policy without the key reads nothing and adds nothing", async () => {
+    const { report, bodies, h } = await action({ policy: "no-key", body: description("valid") });
+    expect(bodies).toBe(0);
     expect(report).not.toHaveProperty("spec");
     expect(JSON.stringify(report)).not.toMatch(/P16|TASK_CONTRACT/);
     expect(h.failed).toEqual([]);
@@ -259,8 +222,7 @@ describe("action: P16, when the description is read", { timeout: 60_000 }, () =>
     // Without a diff nobody knows whether the pull request took P16 out of the file; P16 relies on P13 there.
     const { found, h, levelOf, bodies } = await action({
       noDiff: true,
-      inputs: { policy: "file:policy.json" },
-      files: { "policy.json": JSON.stringify(policy("no-key")) },
+      policy: "no-key",
     });
     expect(h.apiCalls.some((call) => call.startsWith("compare "))).toBe(true);
     expect(found).toBeUndefined();

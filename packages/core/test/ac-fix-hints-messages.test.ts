@@ -69,9 +69,8 @@ const policyInput = (): TextCheckInput => ({
   threshold: null,
   repoFiles: ["AGENTS.md", ".github/workflows/ci.yml", "README.md", "docs/guide.md", "src/a.ts", "src/b.ts"],
   policy: {
-    source: "app",
-    version: 3,
-    fetchedAt: "2026-11-08T12:00:00.000Z",
+    source: "file",
+    path: "policy/org.json",
     document: { version: 1, agents: { protected_paths: [".github/workflows/**"], max_files: 3 } },
   },
   agentPrFacts: {
