@@ -1,12 +1,14 @@
-# Org policy (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.16.x)
+# Org policy (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
 
 Source: pharn-ci v0.4.0 at commit `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`,
 v0.12.0 at `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
 `ac9a52e8f238c7756fe7dcde6b32034bf6452504`, pharn-gate v0.14.0 at
 `8a54419776665de3ce43e6266586c069a7e80fe6` (which renamed the tool and changed no
 rule), pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45`
-(which renamed the repository and npm package and changed no rule) and v0.16.0 at
-`94ef53047465529255121bdc5ed6c1c597a6c2e4` (which renamed the product in its output and changed no rule): README, `docs/policy.md` ("Org policy", "P13",
+(which renamed the repository and npm package and changed no rule), v0.16.0 at
+`94ef53047465529255121bdc5ed6c1c597a6c2e4` (which renamed the product in its output and changed no rule), v0.17.0 at
+`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.18.0 at
+`6a6d6d3b686580321a73ba6cee9551fb56d09805`: README, `docs/policy.md` ("Org policy", "P13",
 "P14", "Policy mode", "Agent PRs", "Prompt-injection scan", "Dependency safety",
 "Flaky tests and JUnit results"), CHANGELOG, `schema/report.v2.json`,
 `schema/policy.v1.json`, `packages/core/src/policy/` and `docs/LIMITS.md`.
@@ -24,9 +26,13 @@ for P07) and test-integrity keys, and `agents.labels`, `agents.extra_logins`,
 `agents.protected_paths` and `agents.protected_paths_mode`. 0.6.0 adds rules
 P13 and P14 (`agents.max_files`, `agents.max_changed_lines`); 0.7.0 the
 `injection` keys of the prompt-injection scan; 0.8.0 the `dependencies` keys
-and `flaky.quarantine`; 0.10.0 `dependencies.allowed_hosts`; 0.11.0
+and `flaky.quarantine` (no effect after 0.18.0); 0.10.0 `dependencies.allowed_hosts`; 0.11.0
 `test_integrity.signals.TI17` and Enterprise Managed User logins
-(`handle_shortcode`) in `agents.extra_logins`; 0.12.0 unites a `file:` policy the pull request edits with its merge-base copy, and adds `POLICY_KEYS_UNKNOWN`; 0.13.0 adds no key, and P04 and P05 also read `.codex/config.toml`. In 0.9.x to 0.13.x
+(`handle_shortcode`) in `agents.extra_logins`; 0.12.0 unites a `file:` policy the pull request edits with its merge-base copy, and adds `POLICY_KEYS_UNKNOWN`; 0.13.0 adds no key, and P04 and P05 also read `.codex/config.toml`;
+0.17.0 adds rule P15 (`policy.rules.P15`); 0.18.0 rule P16
+(`agents.task_contract`, `agents.task_contract_exempt`), `spec.signals.SC02` and
+`spec.signals.SC03`, and `agents.unattended_fixes`, which only the pharn.dev app
+gave an effect (after 0.18.0 it has none). From 0.9.x on
 `agents.require_human_approval` (meant for P12) is still validated and not
 applied.
 A policy finding is about this repository, so **the honest fix is to change the
@@ -34,12 +40,12 @@ flagged file** (for example `.claude/settings.json` or a workflow), never the
 policy, a rule's level, a protected path or `.pharn/ci.yml`. The policy belongs to
 its owner. A pull request that edits the policy it is graded by raises P09.
 
-## Rules P01 to P14
+## Rules P01 to P16
 
 Each finding is in the report's `policy.violations` and in the comment's
 📜 Policy section; the message code carries the rule's level. A policy's
 `policy.rules` sets a rule's severity (`block`, `warn`, `info` or `off`); a `file:`
-policy can only raise it. There is no P12 rule in 0.9.x to 0.13.x: `policy.rules.P12` and
+policy can only raise it. There is no P12 rule in any release from 0.9.x on: `policy.rules.P12` and
 `agents.require_human_approval` are accepted by the schema and not enforced.
 
 | Rule | Code | Default level | What it checks |
@@ -53,10 +59,12 @@ policy can only raise it. There is no P12 rule in 0.9.x to 0.13.x: `policy.rules
 | P07 | `POLICY_P07` | warn | Agent instruction files in one directory name different package managers or JavaScript test runners (`setup.consistency` sets its severity). |
 | P08 | `POLICY_P08` | error | A tracked file matches a `setup.forbidden_files` pattern. |
 | P09 | `POLICY_P09` | error, warn or info | The pull request edits what it is graded by: the policy file, the config or a workflow that sets a value looser than the policy, or an agent settings or MCP file the policy checks. |
-| P10 | `POLICY_UNAVAILABLE` | warn (error with `policy: required`) | The policy could not be read. |
+| P10 | `POLICY_UNAVAILABLE` | warn (error with `policy: required`) | Up to 0.18.0: the policy could not be fetched from the pharn.dev app. Later releases never emit it. |
 | P11 | `POLICY_P11` | error | An agent pull request changes a path that `agents.protected_paths` lists. |
 | P13 | `POLICY_P13` | error | 0.6.0: an agent pull request widens its own or another agent's powers in an agent settings file, an MCP config, a workflow or CODEOWNERS. Needs no setting. |
 | P14 | `POLICY_P14` | error | 0.6.0: an agent pull request changes more files than `agents.max_files` or more lines than `agents.max_changed_lines`. Off until the policy sets a cap. |
+| P15 | `POLICY_P15` | off; warn at most | 0.17.0: a pull request that names an incident it fixes changes a source file that no test file it adds or modifies imports and asserts on. |
+| P16 | `POLICY_P16` | off; the level the policy sets | 0.18.0: an agent pull request carries no usable task contract. |
 
 ## Codes
 
@@ -76,7 +84,8 @@ and never emit it; there `policy: required` fails the step.
 ### `POLICY_OVERRIDE_IGNORED` (warn)
 
 Settings looser than the org policy, or not allowed from a policy file, were not
-applied, and the policy's value applies. The text names each setting (up to 20,
+applied, and the policy's value applies (after 0.18.0 the text says that
+settings of the policy file were not applied). The text names each setting (up to 20,
 then a count), with both numbers for a coverage threshold, and never a pattern,
 root or label; before 0.12.0 it also named the layer each came from (the
 workflow inputs or `.pharn/ci.yml`). From 0.12.0, for a `file:` policy the pull
@@ -94,7 +103,7 @@ that lost an entry, a wider allowlist): the stricter base value applies.
 
 ### `POLICY_KEYS_UNKNOWN` (warn)
 
-0.12.0. The app policy holds keys or ids this version of Pharn Guard (or pharn-ci) does not know
+0.12.0 to 0.18.0. The app policy holds keys or ids this version of Pharn Guard (or pharn-ci) does not know
 (a newer signal id, rule, response key or `setup.expect` tool), so they were
 skipped and the rest of the policy applies; before 0.12.0 such a policy was
 dropped whole (`POLICY_UNAVAILABLE`). At most once per report; the text names up
@@ -208,8 +217,9 @@ never subject to P11. Dependabot and Renovate count as agent PRs, so protecting
   in their own pull request. Do not relabel the PR or change its author to get past
   detection, and never touch `agents.protected_paths`.
 
-P11 runs in the Action for a detected agent pull request. The CLI runs it only with `--agent-pr` and a policy file;
-a CLI report has no `meta.isAgentPr`.
+P11 runs in the Action for a detected agent pull request. From 0.18.0 the CLI
+runs it only with `--agent-pr` and a policy file; before, the CLI never runs it.
+A CLI report has no `meta.isAgentPr`.
 A `file:` policy always blocks for P11 (a lower `protected_paths_mode` or
 `policy.rules.P11` is named in `POLICY_OVERRIDE_IGNORED`), and the policy file is
 also read at the merge base, so a pull request that edits the file it is graded by,
@@ -237,7 +247,8 @@ violation never carries a rule, server name, secret name, owner or command.
 
 - Level: `error` by default; an app policy can set `policy.rules.P13`, a `file:`
   policy cannot lower it (`POLICY_OVERRIDE_IGNORED`). A person's pull request is
-  never subject to P13, and the CLI never runs it (it has no agent PR detection).
+  never subject to P13. The CLI has no agent PR detection: it runs P13 only with
+  `--agent-pr` (0.18.0), a policy file and a local diff.
   PR-number mode and a compare-API diff leave every touched file uncompared.
 - Look at: each named file's diff (`git diff --literal-pathspecs <base>...HEAD -- '<path>'`)
   and `meta.isAgentPr` with `meta.agentHint`.
@@ -267,6 +278,42 @@ diff fails closed.
 - Fix (`split-pr`): split the change into smaller pull requests within the caps,
   by the areas the message names. Never raise or remove a cap to get a pull
   request through: the caps are the policy owner's.
+
+### `POLICY_P15` (warn or info)
+
+0.17.0 and later, opt-in: it runs only when the policy sets `policy.rules.P15`,
+and only for a pull request that names an incident it fixes (a
+`Pharn-Incident: <id>` commit trailer or a `pharn/incident-<id>` label, the
+report's `meta.fixes`), in the Action. Each changed source file the
+tests-exercise check asks about must be imported directly by a test file the
+pull request adds or modifies that keeps or raises its assertion count. Each
+that is not is one violation with its path, and one message names up to 20 of
+them. A swap check result of `proof` (two-run mode) satisfies it for the whole
+pull request, and `tests-do-not-detect-change` is a violation even with the
+import. It fails closed when the change asks about a source file and the diff
+or the test files could not be read. This release applies at most `warn`:
+`block` is accepted and applies as `warn`, and the message says so.
+
+- Fix (`add-test`): add or change a test file that imports the changed source
+  file directly and asserts on what the fix changes, so it fails on the code
+  before the fix. Never remove the incident label or trailer to get past it.
+
+### `POLICY_P16` (error, warn or info, as the policy sets it)
+
+0.18.0 and later, opt-in: `agents.task_contract` or `policy.rules.P16` (the
+stricter applies) asks every agent pull request to carry a usable
+[task contract](codes.md#task-contract-018x-and-later): a whole
+`pharn-task-contract` block in its description, or in the CLI the
+`--task-contract` file with `--agent-pr`. No contract, one that cannot be used,
+one with only a task id, or a description that could not be read is one
+violation with no path, and the text says which. Who approved the contract does
+not matter here. A person's pull request needs none, and neither does a change
+whose every path matches `agents.task_contract_exempt`. The accept label does
+not lift it.
+
+- Fix (`request-review`): a person says which task the pull request is for and
+  puts that task's block at the top of its description. Do not invent a
+  contract, and do not ask to widen the exemptions.
 
 ### `AGENT_PR_DETECTION_INCOMPLETE` (warn)
 
@@ -299,7 +346,7 @@ away, and at most 50 are listed (the rest are counted). With no violations it re
 `No policy violations.`.
 
 The same findings are in the report's `policy` object (see [report.md](report.md)):
-`source` (`app`, `input`, `config` or `none`), `version`, and `violations[]`, each
+`source` (`app`, `input`, `config` or `none`; `app` only up to 0.18.0), `version`, and `violations[]`, each
 with the rule `id`, `severity`, `path`, `line` (either can be `null`) and a fixed-text
 `detail`. A violation names a rule, a path and a line, and never a value from a file.
 
@@ -308,14 +355,16 @@ with the rule `id`, `severity`, `path`, `line` (either can be `null`) and a fixe
 In the Action, `meta.isAgentPr` says whether the pull request counts as an agent PR,
 and `meta.agentHint`, `meta.prAuthor`, `meta.prLabels` and `meta.coAuthors` carry
 what it was read from. The detection reads metadata only (the author, the labels and
-the commits' authors, committers and `Co-authored-by` trailers), never a file or the
-diff, and on its own it changes no verdict, message, comment or exit code: only P11
-reads it. A pull request counts as an agent PR when its author is a bot (Dependabot
+the commits' authors, committers and `Co-authored-by` trailers, and from 0.18.0
+`Pharn-Agent` trailers), never a file or the diff, and on its own it changes no
+verdict, message, comment or exit code: only P11, P13, P14 and P16 read it. A pull request counts as an agent PR when its author is a bot (Dependabot
 included), a known agent (Claude Code, Copilot, Codex, Devin, Cursor, Gemini, Jules)
 or a login the policy lists (`agents.extra_logins`); when one of its commits is
 authored or committed by such a login or carries a known agent's `Co-authored-by`
-trailer; or when it carries a label `agent` or `ai-generated` (or the policy's
-`agents.labels`). Evidence that cannot be read in full counts as an agent PR: an
+trailer, or (0.18.0) a `Pharn-Agent: <id>` trailer, by which an agent declares
+itself; or when it carries a label `agent` or `ai-generated` (or the policy's
+`agents.labels`). An agent under a person's account declares itself with the
+label `agent` or that trailer; a declaration only adds rules. Evidence that cannot be read in full counts as an agent PR: an
 unknown author, commits that cannot be listed, more than 250 commits, or an edited
 `file:` policy whose merge-base copy cannot be read.
 
@@ -343,14 +392,16 @@ unknown author, commits that cannot be listed, more than 250 commits, or an edit
   prompt-injection exemptions, phrases and severities. A `file:` policy
   can only raise: a higher threshold, `setup.require: true`, a stricter mode,
   more `setup.expect` tools, higher signal severities, more injection phrases,
-  and lower agent PR size caps.
+  and lower agent PR size caps, and from 0.17.0 and 0.18.0 the P15, P16, SC02
+  and SC03 levels.
 - **A `file:` policy the pull request edits.** From 0.12.0 the Action and the
   CLI read the file at the base commit too and unite the two copies key by key
   before applying it, so the stricter value applies to every key a file may
   set: lists are unions (the base's injection phrases scanned first), a
   threshold or a dependency minimum takes the higher value, a size cap the
   smaller, a switch is on when either copy turns it on, a severity or mode the
-  stricter level. Each value the pull request has looser is named in
+  stricter level, and `agents.task_contract_exempt` keeps only the entries both
+  copies name. Each value the pull request has looser is named in
   `POLICY_OVERRIDE_IGNORED`. Without a usable base copy (the pull request adds
   the file, it cannot be read or is not a valid policy, or there is no local
   diff: PR-number mode, a compare-API diff) only the pull request's copy
@@ -359,11 +410,13 @@ unknown author, commits that cannot be listed, more than 250 commits, or an edit
   the mode or a severity of the `file:` policy it is graded by for its own run
   (and still raised P09).
 - **What a `file:` policy may not set.** Exclusions, a root, an accept label,
-  `policy.required`, `injection.exempt`, `dependencies.registries` and
-  `dependencies.allowed_hosts` are not allowed from a file, because the pull request carries it; a value lower than
+  `policy.required`, `injection.exempt`, `dependencies.registries`, a non-empty
+  `dependencies.allowed_hosts` and, from 0.18.0, `agents.unattended_fixes` are not allowed from a file, because the pull request carries it; a value lower than
   the workflow inputs give is ignored. Both are named in
   `POLICY_OVERRIDE_IGNORED`. The path is relative, stays inside the repository,
   goes through no symbolic link and names a regular file of at most 1 MiB.
+- **A newer key needs a newer release.** A release refuses a `file:` policy
+  with a key it does not know: P15 needs 0.17.0, P16 and `spec.signals` 0.18.0.
 - **The accept label** signs off test-integrity findings only (block findings of
   `test-integrity: block`). No policy rule reads it: it never touches P11 or any
   other policy finding, an app policy may name the label, a `file:` policy may not
