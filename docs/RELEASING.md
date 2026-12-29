@@ -168,7 +168,7 @@ the commands was published, so only they end at 1.0. No 0.x release drops an old
 
 | Old name | What happens |
 | --- | --- |
-| The commands `pharn-gate` and `pharn-ci` | 1.0.0 is the release that ends them. The CLI docs and the changelog have said so of `pharn-ci` since 0.14.0 and of both since 0.15.0, and the README of both since 0.16.0. The npm package of 1.0.0 installs `pharn-guard` only, and its changelog lists both under **Removed** |
+| The commands `pharn-gate` and `pharn-ci` | 1.0.0 is the release that ends them. The CLI docs and the changelog have said so of `pharn-ci` since 0.14.0 and of both since 0.15.0, and the README of both in 0.16.0 to 0.18.0; the npm package's README says it too. The npm package of 1.0.0 installs `pharn-guard` only, and its changelog lists both under **Removed** |
 | The npm packages `pharn-gate` (up to 0.14.0) and `pharn-ci` (up to 0.13.0) | Nothing changes: deprecated, still installable, no new version |
 | `tool.name` `pharn-gate` and `pharn-ci` | Still valid in Report v2, because a schema value is never removed within a version |
 | The comment markers `<!-- pharn-gate -->` and `<!-- pharn-ci -->` | Still found, so an old comment is updated and not doubled. The decision named 1.0 for them, but no published text did, so they outlive 1.0 and stay until a changelog states their end |
@@ -214,7 +214,8 @@ contract.
    | `package.json` (root) | `"version": "X.Y.Z"`: **the one source**. `scripts/bundle.mjs` and `vitest.config.ts` compile it into `VERSION` (`packages/core/src/version.ts`, which holds no literal), so the report's `tool.version`, `pharn-guard --version` and the comment footer follow it. |
    | `packages/core/package.json`, `packages/cli/package.json`, `packages/action/package.json`, `packages/node-io/package.json` | `"version": "X.Y.Z"`, equal to the root (`version.test.ts`). `release.yml` reads the action's. |
    | `CHANGELOG.md` | the new `## [X.Y.Z] - YYYY-MM-DD` heading (below). |
-   | `README.md` | the `uses: pharn-dev/pharn-guard@vX.Y.Z` line of the workflow under Quick start, and the **Status** line under the quick start. |
+   | `README.md` | the `uses: pharn-dev/pharn-guard@vX.Y.Z` line under Start. |
+   | `docs/quick-start.md` | the same line of its workflow, and the **Status** line. |
    | `docs/action.md` | the two `uses: pharn-dev/pharn-guard@vX.Y.Z` lines (the workflows under "Fork PRs: comment from workflow_run"). |
    | `examples/loop/pharn-guard-loop.sh` and `docs/loops.md` | the default `npx --yes pharn-guard@X.Y.Z` of the script, in the file and in the page's copy (`packages/cli/test/ac-loop-example.test.ts`). |
    | `packages/action/dist/index.js` | derived: rebuilt by `pnpm build`. |
@@ -232,8 +233,8 @@ contract.
      not carry it, before running the release workflow. `Release verify` refuses the release unless
      the heading is exactly `## [X.Y.Z] - <date>` with a real date and its notes contain neither
      `YYYY-MM-DD` nor the date note (`scripts/check-release-notes.mjs`).
-   - **Update the pins and the Status note** in `README.md`, `docs/action.md`,
-     `examples/loop/pharn-guard-loop.sh` and `docs/loops.md` as the table says, and rewrite the README's **Status**
+   - **Update the pins and the Status note** in `README.md`, `docs/quick-start.md`, `docs/action.md`,
+     `examples/loop/pharn-guard-loop.sh` and `docs/loops.md` as the table says, and rewrite the quick start's **Status**
      note so it names the new release.
    - **Append the new message codes.** Add every Report v2 message code this release adds to
      `fixtures/release/codes.txt`, under a `# vX.Y.Z` line, and never remove or reorder an earlier line.
@@ -248,7 +249,7 @@ contract.
    - **Only for 1.0.0: end the old commands.** Remove `pharn-gate` and `pharn-ci` from the `bin` of
      `packages/cli/package.json` and `scripts/npm-package.mjs`, update the tests that expect them
      (`packages/cli/test/ac-npm-package.test.ts` lists the whole `bin`, `ac-bin-names.test.ts` runs each name), and take
-     them out of `README.md`, `docs/cli.md` and `packages/cli/npm-README.md`
+     them out of `docs/cli.md` and `packages/cli/npm-README.md`
      ([The old names at 1.0](#the-old-names-at-10)). Make the sections above say that the contract is in force.
    - Run `pnpm build` (the version is compiled into `packages/action/dist`) and commit the result.
    - Merge with all required checks green, then dispatch `release.yml` (steps 2 and 3). The release PR is the

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// CORE-464 (L1.3): every workflow Pharn Guard publishes for users to copy (the README quick start and the five
+// CORE-464 (L1.3): every workflow Pharn Guard publishes for users to copy (the quick start and the five
 // examples/workflows/) runs on a push to the default branch as well as on pull requests. Its concurrency group falls
 // back to the commit SHA, so every push and merge-queue entry has a group of its own (GitHub keeps one waiting run per
 // group and replaces it when a newer one queues), and it cancels only pull request runs, so a newer merge never cancels
@@ -31,22 +31,22 @@ const TRIGGER = [
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
 
-/** The lines of the yaml fence under `## Quick start` in README.md. */
+/** The lines of the yaml fence under `## The workflow` in docs/quick-start.md. */
 function quickStartFence(): string[] {
-  const lines = read("README.md").split("\n");
-  const section = lines.findIndex((line) => line.startsWith("## Quick start"));
-  expect(section, "README.md: a ## Quick start section").toBeGreaterThanOrEqual(0);
+  const lines = read("docs/quick-start.md").split("\n");
+  const section = lines.findIndex((line) => line.startsWith("## The workflow"));
+  expect(section, "docs/quick-start.md: a ## The workflow section").toBeGreaterThanOrEqual(0);
   const open = lines.findIndex((line, i) => i > section && line.startsWith("```yaml"));
-  expect(open, "README.md: a yaml fence under ## Quick start").toBeGreaterThan(section);
+  expect(open, "docs/quick-start.md: a yaml fence under ## The workflow").toBeGreaterThan(section);
   const close = lines.findIndex((line, i) => i > open && line.startsWith("```"));
-  expect(close, "README.md: the quick start yaml fence is closed").toBeGreaterThan(open);
+  expect(close, "docs/quick-start.md: the quick start yaml fence is closed").toBeGreaterThan(open);
   return lines.slice(open + 1, close);
 }
 
 /** Every published workflow: its name and its lines. */
 function publishedWorkflows(): { name: string; lines: string[] }[] {
   return [
-    { name: "README.md quick start", lines: quickStartFence() },
+    { name: "docs/quick-start.md", lines: quickStartFence() },
     ...EXAMPLES.map((path) => ({ name: path, lines: read(path).split("\n") })),
   ];
 }
@@ -65,7 +65,7 @@ function topLevelBlock(lines: string[], key: string): { at: number; block: strin
 }
 
 describe("published workflows: a run on the default branch", () => {
-  it("AC-1: the README quick start and every example trigger on pull_request and on push to main, in the same lines as pharn.dev's quick start", () => {
+  it("AC-1: the quick start and every example trigger on pull_request and on push to main, in the same lines as pharn.dev's quick start", () => {
     for (const { name, lines } of publishedWorkflows()) {
       const on = topLevelBlock(lines, "on");
       expect(lines[on.at], `${name}: on: is a block, not one event`).toBe("on:");

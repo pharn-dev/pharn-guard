@@ -1,48 +1,46 @@
 # Pharn Guard documentation
 
-The [README](../README.md) gets you to a working check. These pages are the reference.
+## Start here
 
-## Getting started
+| Page                                               | The question it answers                                           |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| [Quick start](quick-start.md)                      | How do I add the check, and what does each line do?               |
+| [Coverage](coverage.md)                            | How do I get a coverage report from my test runner or monorepo?   |
+| [Test integrity](checks/test-integrity.md)         | Which test changes fail the check, and which only warn?           |
+| [Other checks](checks/README.md)                   | What else does it look at?                                        |
+| [Limits](LIMITS.md)                                | What does it miss?                                                |
 
-- [Quick start](quick-start.md): the choices behind the README's workflow (`fetch-depth`, timeouts, pinning,
-  coverage auto-discovery).
-- [Coverage](coverage.md): the coverage report per ecosystem, monorepos, and making untested files count.
-- [How Pharn Guard works](how-it-works.md): what it reports, the agent setup inventory, the data flow and an example PR
-  comment.
+## Set it up your way
 
-## Reference
-
-- [Action reference](action.md): every input and output, the accept label, and fork PRs through `workflow_run`.
+- [Action](action.md): every input and output, the accept label, and pull requests from forks.
+- [Config file](config.md): `.pharn/ci.yml`, coverage files and globs, excluding files.
 - [CLI](cli.md): `pharn-guard check` and `pharn-guard test`.
-- [Agent loops](loops.md): `pharn-guard check` as the stop condition of your own agent loop, with a script CI runs.
-- [Config](config.md): `.pharn/ci.yml`, coverage files and globs, excluding files.
-- [Report v2](output.md): the JSON report, every message code, fix hints and agent-PR detection.
-
-## Checks
-
-- [Test integrity](checks/test-integrity.md): TI01 to TI17 (TI15 is not emitted).
-- [Secrets in agent configs](checks/secrets.md): A7, S01 to S11.
-- [Stale agent instructions](checks/stale-instructions.md): SI01 to SI03 (SI04 is not emitted).
-- [Prompt-injection scan](checks/prompt-injection.md): PI01 to PI05.
-- [Flaky tests and JUnit results](checks/flaky-tests.md).
-- [Dependency safety](checks/dependencies.md): D01 to D05.
-- [Task contract](checks/spec.md): what a pull request was asked to do, read from its description, whether the tests its criteria name ran and passed (SC02), whether the change stayed inside its paths (SC03), and a reviewer's approval of it.
-- [Org policy](policy.md): P01 to P16 and policy mode.
-
-## Trust and limits
-
-- [What it proves, and what it does not](what-it-proves.md), and why a model's review is only advice.
-- [Safety model](safety.md).
-- [LIMITS.md](LIMITS.md): what each check misses.
-- [THREAT-MODEL.md](THREAT-MODEL.md): trust boundaries and the test behind each claim.
-- [Agent pull requests and weakened tests: the data](agent-pr-data.md): how often agent pull requests weaken tests, how
-  often a pull request is blocked wrongly, and the commands that recount every table and rate.
-- [PRECISION.md](PRECISION.md): how the test-integrity signals and the task contract checks were measured.
-
-## Project
-
+- [Organization policy](policy.md): rules a pull request cannot loosen, P01 to P16.
+- [Agent loops](loops.md): `pharn-guard check` as the stop condition of your own agent loop.
 - [Agent skills](agent-skills.md): the pharn-guard plugin for Claude Code.
-- [Development](development.md): commands and packages.
-- [RELEASING.md](RELEASING.md): versioning, the contract 1.0 will freeze, and the release process.
-- [Spike: the swap check](spikes/swap-check.md): can the test job show that a changed test fails without the fix
-  (CORE-471). The result and the design notes for L3.5.
+
+## Look something up
+
+- [Report and message codes](output.md): the JSON report, every message code, fix hints and agent-PR detection.
+- [Secrets in agent configs](checks/secrets.md): S01 to S11.
+- [Stale agent instructions](checks/stale-instructions.md): SI01 to SI03.
+- [Prompt-injection scan](checks/prompt-injection.md): PI01 to PI05.
+- [Dependency safety](checks/dependencies.md): D01 to D05.
+- [Flaky tests and JUnit results](checks/flaky-tests.md).
+- [Task contract](checks/spec.md): what a pull request was asked to do, and whether the named tests passed. SC02, SC03.
+
+## Decide if you trust it
+
+- [How Pharn Guard works](how-it-works.md): what it reads, the agent setup inventory and a full example comment.
+- [What it proves, and what it does not](what-it-proves.md).
+- [Safety model](safety.md) and [threat model](THREAT-MODEL.md).
+- [Agent pull requests and weakened tests: the data](agent-pr-data.md), and [how the checks were measured](PRECISION.md).
+
+Pharn Guard is free and Apache-2.0: no account, license key, usage limit or paid tier.
+
+## For contributors
+
+- [Contributing](../CONTRIBUTING.md): setup, what CI checks, and how to propose a change.
+- [Development](development.md): commands, packages and the roadmap.
+- [Releasing](RELEASING.md): versioning, the contract 1.0 will freeze, and the release process.
+- [Spike: the swap check](spikes/swap-check.md): can the test job show that a changed test fails without the fix?
