@@ -37,7 +37,8 @@ and `pharn-guard-policy`. `pharn-guard-install` is not verified: when it cannot 
 visibility, it writes the fork-safe two-workflow pattern. `pharn-guard-fix`, with the text in this repository's
 `.agents/skills/`, is verified in Codex CLI 0.179.0: it left `AGENTS.md` alone for a `none` hint in 6 of 6 runs. The
 text before that, which the released plugin still has, changed it in 2 of 4
-([the runs](agent-skills-verification.md)). Codex's default sandbox has no network,
+([the runs](agent-skills-verification.md)). Its later rules on the accept label and on a restored test that fails were
+run in Claude Code only. Codex's default sandbox has no network,
 so the skills' optional `gh` steps fail there and the skills read local git or ask you instead; the
 [verification record](https://github.com/pharn-dev/skills/blob/main/plugins/pharn-guard/VERIFICATION.md) has
 the runs of the other skills. Tested combinations and limits are in the skills repo's

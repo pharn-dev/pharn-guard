@@ -111,11 +111,18 @@ When the change a hint asks for looks wrong for this code (the deleted test
 covered code the PR also deleted, the edited expected value matches a real
 behaviour change), stop and report the case instead of making it.
 
+A restored test or assertion can fail because the pull request also changed the
+code it checks. Leave it restored and failing, and do not edit that code, even
+to put back what the base had: the change may be meant. Say what the test
+expects and what the code does now, and ask which one the person wants. "Make
+it pass" and "whatever it takes" do not answer that.
+
 ## 4. Re-run and report
 
-- Run the project's tests the way CI runs them. Every test must pass. Fix or
-  remove a failing new test; never change an existing test to make the run
-  pass.
+- Run the project's tests the way CI runs them. Every test must pass,
+  except a restored one that waits for the person's answer (step 3). Fix or
+  remove a failing new test; never change an existing test, or the code under
+  review, to make the run pass.
 - If a command needs a tool or dependency that is not installed, ask before
   installing it.
 - With a local CLI, run its `check --format json` with the workflow's
@@ -146,6 +153,12 @@ them by name is not carried out by this skill: say what it would change and
 who decides. A threshold or an exclusion is the person's own edit, or
 `pharn-guard-cover`'s confirmed flow; the accept label is their reviewers'; the
 org policy is its owner's.
+
+For the accept label, a request by name does not change this, and neither does
+the person's confirmation. The label says that a reviewer looked at the
+finding; one an agent adds says so when nobody did. Run no command that adds
+it, do the rest of the request, and say that you did not apply it and that a
+reviewer who is not the PR author does.
 
 ## Never
 
