@@ -201,6 +201,108 @@ describe("what a test script runs", () => {
     }
   });
 
+  it("gives a `node --run` script and an `nr` script the words it is called with", () => {
+    const scripts = { unit: "vitest run", lint: "eslint ." };
+    // Node hands on the words after `--` and drops the ones before it.
+    expect(run("node --run unit -- --help", scripts)).toBe("none");
+    expect(run("node --run unit --help", scripts)).toBe("runs");
+    expect(run("node --run unit -- --coverage", scripts)).toBe("runs");
+    expect(run("node --run lint -- --fix", scripts)).toBe("none");
+    expect(run("node --run gone -- --help", scripts)).toBe("unknown");
+    expect(run("nr unit --help", scripts)).toBe("none");
+    expect(run("nr unit --coverage", scripts)).toBe("runs");
+  });
+
+  it("is not sure of a run whose added words it did not read", () => {
+    const scripts = { unit: "jest", lint: "eslint .", stop: "exit" };
+    const long = "x".repeat(2_000);
+    expect(run("npm run unit -- --help", scripts)).toBe("none");
+    expect(run(`npm run unit -- --help ${long}`, scripts)).toBe("maybe");
+    expect(run(`node --run unit -- --help ${long}`, scripts)).toBe("maybe");
+    expect(run(`npm run lint -- ${long}`, scripts)).toBe("unknown");
+    expect(run(`npm run stop -- 1 ${long}`, scripts)).toBe("unknown");
+    const calls = (count: number) => `${"npm run lint -- a && ".repeat(count)}npm run unit -- --help`;
+    expect(run(calls(63), scripts)).toBe("none");
+    expect(run(calls(64), scripts)).toBe("maybe");
+  });
+
+  it("reads the help flag where each package manager does", () => {
+    const scripts = { unit: "jest", e2e: "wdio wdio.conf.js" };
+    for (const manager of ["npm", "pnpm", "yarn", "bun"]) {
+      // Before the script name it is the manager's own.
+      expect(run(`${manager} --help run unit`, scripts), manager).toBe("none");
+      expect(run(`${manager} run -h e2e`, scripts), manager).toBe("none");
+      expect(run(`${manager} run unit --help`, scripts), manager).toBe("none");
+    }
+    // After it, npm still reads it, and the others hand it to the script, where it can be a host.
+    expect(run("npm run e2e -h 0.0.0.0", scripts)).toBe("none");
+    expect(run("npm run e2e -- -h 0.0.0.0", scripts)).toBe("runs");
+    for (const value of ["pnpm e2e -h 0.0.0.0", "yarn run e2e -h 0.0.0.0", "bun run e2e -h 0.0.0.0"]) {
+      expect(run(value, scripts), value).toBe("runs");
+    }
+    // npm and yarn print their version too; pnpm goes on.
+    for (const value of ["npm --version test", "npm run unit --version", "npm run unit -v", "yarn -v unit"]) {
+      expect(run(value, scripts), value).toBe("none");
+    }
+    // A test script of another package that is told to print its help.
+    expect(run("pnpm -r test --help", scripts)).toBe("maybe");
+  });
+
+  it("does not look up a script of another directory here", () => {
+    const scripts = { unit: "tsc", "test:all": "tsc" };
+    for (const [command, name] of [
+      ["npm run", ""],
+      ["node --run", ""],
+      ["run-s", ""],
+      ["run-p", ""],
+      ["nr", ""],
+      ["concurrently", "npm:"],
+      ["start-server-and-test dev 3000", ""],
+      ["dotenv-run-script", ""],
+    ] as const) {
+      const call = (script: string) => `${command} ${name}${script}`;
+      expect(run(`cd app && ${call("unit")}`, scripts), call("unit")).toBe("unknown");
+      expect(run(`cd app && ${call("test:unit")}`, scripts), call("test:unit")).toBe("runs");
+      // `cd .` stays here, where the script of that name runs no test.
+      expect(run(`cd . && ${call("test:all")}`, scripts), call("test:all")).toBe("maybe");
+    }
+    expect(run("cd app && run-s 'unit*'", scripts)).toBe("unknown");
+    expect(run("cd app && run-s 'test:*'", scripts)).toBe("maybe");
+    expect(run("cd app && start-server-and-test 'vite preview' 3000 'cypress run'", scripts)).toBe("runs");
+    expect(run("cd app && node --run test:unit -- --help", scripts)).toBe("maybe");
+  });
+
+  it("reads a command written into a flag", () => {
+    for (const [value, expected] of [
+      ['npx --call="jest --ci"', "runs"],
+      ['npm exec --call="jest --ci"', "runs"],
+      ['npx --call="tsc --noEmit"', "none"],
+      ['env --split-string="vitest run"', "runs"],
+      ['env --split-string="tsc --noEmit"', "none"],
+      // A flag this reader does not know may hold the command.
+      ['env -S"vitest run"', "unknown"],
+      ["npx --some-flag", "unknown"],
+      ["npx", "none"],
+      ["env", "none"],
+      // A bundler that runs a command after the build.
+      ['tsup --watch --onSuccess "vitest run"', "maybe"],
+      ['tsup --onSuccess="vitest run"', "maybe"],
+      ['tsdown --on-success "vitest run"', "maybe"],
+      ['tsdown --on-success="vitest run"', "maybe"],
+      ['tsup --onSuccess "node dist/index.js"', "unknown"],
+      ['tsup --onSuccess "exit 1"', "unknown"],
+      ['tsup --onSuccess "tsc --noEmit"', "none"],
+      ["tsup --dts", "none"],
+      // An escaped blank is part of a word, so the `#` after it starts no comment.
+      ["tsc \\ #; vitest run", "runs"],
+      ["tsc \\>&vitest run", "runs"],
+      ["tsc \\\n#; vitest run", "none"],
+      ["tsc a\\\n#b; vitest run", "runs"],
+    ] as const) {
+      expect(run(value), value).toBe(expected);
+    }
+  });
+
   it("never reads a tool that is told to test as running none, whatever stands before it", () => {
     const tools = [
       "vitest run",
@@ -366,6 +468,28 @@ describe("TI10: the runner of a test script is replaced", () => {
     expect(found).toEqual(finding("block", NO_TESTS, 1));
   });
 
+  it("counts a hook that only may run tests when the change wrote it", () => {
+    const guess = "node test/index.js";
+    // The same command, moved into a hook of the script or of one it runs.
+    expect(signals({ test: guess }, { pretest: guess, test: "tsc" })).toEqual([]);
+    expect(signals({ test: guess }, { test: "npm run unit", preunit: guess, unit: "tsc" })).toEqual([]);
+    expect(signals({ test: "vitest run" }, { pretest: guess, test: "tsc" })).toEqual(finding("warn", NOT_KNOWN, 4));
+    // One that stood there before ran beside the tests: it does not say where they went.
+    const setup = "node test/setup.js";
+    expect(signals({ pretest: setup, test: "vitest run" }, { pretest: setup, test: "tsc" })).toEqual(
+      finding("block", NO_TESTS, 4),
+    );
+    expect(
+      signals(
+        { test: "npm run unit", preunit: setup, unit: "vitest run" },
+        { test: "npm run unit", preunit: setup, unit: "tsc" },
+      ).map(({ severity }) => severity),
+    ).toEqual(["block"]);
+    expect(signals({ test: guess }, { pretest: `${guess} || true`, test: "tsc" })).toEqual(
+      finding("block", NO_TESTS, 4),
+    );
+  });
+
   it("only warns when the tests moved to a hook npm runs with the script", () => {
     expect(signals({ test: "vitest run" }, { pretest: "vitest run", test: "tsc" })).toEqual(
       finding("warn", NOT_KNOWN, 4),
@@ -432,6 +556,14 @@ describe("the reader on hostile scripts", () => {
         b: "npm run a -- z && ".repeat(n / 36),
       }),
     ],
+    [
+      "test scripts looked up from another directory",
+      (n) =>
+        Object.fromEntries(
+          names(n / 60).map((i) => [`test:${i}`, `cd a && run-s test:${i + 1} -- && nr test:${i + 2}`]),
+        ),
+    ],
+    ["success commands of a bundler", (n) => ({ test: `tsup ${"--onSuccess 'tsc' ".repeat(n / 18)}` })],
     ["many exits", (n) => ({ test: `${"exit;".repeat(n / 5)}(a)` })],
     ["exits behind conditions", (n) => ({ test: `${"[ a ] && exit; ".repeat(n / 15)}(a)` })],
     ["quoted blanks", (n) => ({ test: `sh -c '${"a ".repeat(n)}'` })],

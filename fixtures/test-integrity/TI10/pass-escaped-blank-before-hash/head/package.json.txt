@@ -1,0 +1,6 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "tsc -p a\\ #b; vitest run"
+  }
+}

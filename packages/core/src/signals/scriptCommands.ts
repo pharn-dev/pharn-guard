@@ -28,7 +28,7 @@ export function splitScript(value: string): ScriptSplit {
   const steps: ScriptStep[] = [];
   let substitution = false;
   let current = "";
-  /** The last character of `current`, kept apart so that no step reads the whole text again. */
+  /** The last character of `current` (a `\` for an escaped one), kept apart so that no step reads the whole text again. */
   let last = "";
   let quote = "";
   let after = "";
@@ -57,7 +57,12 @@ export function splitScript(value: string): ScriptSplit {
       continue;
     }
     if (c === "\\") {
-      add(c + value.charAt(i + 1));
+      // An escaped blank or `>` is part of a word: a `#` after it starts no comment, and an `&` ends the command. An
+      // escaped line feed is dropped by the shell, so what stands before it counts.
+      const next = value.charAt(i + 1);
+      const before = last;
+      add(c + next);
+      last = next === "\n" ? before : c;
       i++;
       continue;
     }

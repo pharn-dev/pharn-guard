@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "pnpm unit",
+    "unit": "vitest run"
+  }
+}

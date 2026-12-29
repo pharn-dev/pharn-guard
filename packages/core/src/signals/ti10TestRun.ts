@@ -76,6 +76,9 @@ const NO_TESTS = words(`
   esac }
 `);
 
+/** Bundlers of that list that can run a command after a build (`bundled`). */
+const SUCCESS_TOOLS = words("tsup tsdown");
+
 /** Flags that make a task tool, or a package manager, print something and run no task. */
 const NO_TASK_FLAGS = words("--dry-run --dry --help -h --graph --version --no-run --list-tests -DskipTests");
 /** Tools whose first word is the command (`ng test web`): the words after it name projects or files. */
@@ -141,6 +144,9 @@ const CONCURRENTLY_VALUE_FLAGS = words(`
 `);
 const SHELLS = words("sh bash zsh dash");
 const PACKAGE_MANAGERS = words("npm pnpm yarn bun");
+/** Flags that make a package manager print something and run no script. pnpm runs the script behind a version flag. */
+const PM_HELP_FLAGS = words("--help -h");
+const PM_VERSION_FLAGS = words("--version -v");
 /** Package-manager commands that run no script of the project by themselves. */
 const PM_COMMANDS = words(`
   install i ci add remove rm update up upgrade outdated audit pack publish version ls list why dedupe prune link config
@@ -159,6 +165,9 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 /** A file name a shell or a JS runtime runs. */
 const SCRIPT_FILE = /\.(?:[cm]?[jt]sx?|sh)$/;
 const ENV_WORDS = words("env cross-env cross-env-shell");
+/** Flags that hold a whole command after their `=`: `env --split-string="jest --ci"`, `npx --call="jest --ci"`. */
+const SPLIT_STRING = "--split-string=";
+const CALL = "--call=";
 
 /** A program by its last path segment, without a version (`vitest@4`) or a script extension. */
 function programOf(word: string): string {
@@ -219,6 +228,8 @@ class Reader {
   constructor(
     private readonly scripts: ScriptLookup,
     private readonly first: ScriptLookup,
+    /** The scripts before the change, when this reader reads the ones after it. */
+    private readonly before: ScriptLookup,
   ) {}
 
   /**
@@ -367,7 +378,10 @@ class Reader {
     return this.besideRuns(name, depth) ? "maybe" : run;
   }
 
-  /** A script with words added to its last command. When they are not read, a script that runs no test is not known. */
+  /**
+   * A script with words added to its last command. When they are not read, nothing is sure: they can start a run
+   * (`with-env vitest run`) and stop one (`--help`).
+   */
   private called(name: string, given: readonly string[], depth: number, lookup = this.scripts): TestRun | undefined {
     const text = lookup?.get(name);
     if (text === undefined) return undefined;
@@ -375,13 +389,10 @@ class Reader {
       .map((word) => (/^[\w:./@=,+-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`))
       .join(" ");
     const id = scriptId(name, lookup === this.scripts);
-    if (
-      this.open.has(id) ||
-      this.callsWithWords >= MAX_CALLS_WITH_WORDS ||
-      text.length + added.length > MAX_CHARS_WITH_WORDS
-    ) {
-      const run = this.script(name, depth, lookup);
-      return run === "none" ? "unknown" : run;
+    if (this.open.has(id)) return this.script(name, depth, lookup);
+    if (this.callsWithWords >= MAX_CALLS_WITH_WORDS || text.length + added.length > MAX_CHARS_WITH_WORDS) {
+      const run = this.script(name, depth, lookup) as TestRun;
+      return RANK[run] >= RANK.maybe ? "maybe" : "unknown";
     }
     this.callsWithWords += 1;
     this.open.add(id);
@@ -390,11 +401,18 @@ class Reader {
     return run;
   }
 
-  /** Whether the `pre` or the `post` script of a name runs tests, with a status that counts. */
+  /**
+   * Whether the `pre` or the `post` script of a name runs tests, with a status that counts. One that only may run them
+   * (`node test/index.js`) counts when the change wrote it: the tests may have moved there. An old one (`node test/setup.js`)
+   * ran beside the tests before, so it says nothing about where they went.
+   */
   besideRuns(name: string, depth: number): boolean {
-    return [`pre${name}`, `post${name}`].some(
-      (hook) => this.script(hook, depth) === "runs" && this.joinedByAnd(this.scripts?.get(hook) ?? ""),
-    );
+    return [`pre${name}`, `post${name}`].some((hook) => {
+      const text = this.scripts?.get(hook);
+      if (text === undefined || !this.joinedByAnd(text)) return false;
+      const run = this.script(hook, depth);
+      return run === "runs" || (run === "maybe" && this.before !== null && this.before.get(hook) !== text);
+    });
   }
 
   private joinedByAnd(text: string): boolean {
@@ -417,7 +435,7 @@ class Reader {
   }
 
   /** The names an `npm-run-all` takes: each a script or a `test:*` pattern. In `concurrently` a `*` is any text. */
-  private listed(names: readonly string[], depth: number, anyText = false): TestRun {
+  private listed(names: readonly string[], depth: number, away: boolean, anyText = false): TestRun {
     let result: TestRun = "none";
     let value = false;
     for (const word of names) {
@@ -427,7 +445,11 @@ class Reader {
       if (skip) continue;
       const [name = "", ...given] = word.split(" ").filter((part) => part !== "" && part !== "--");
       const plain = /^[\w:./@-]+$/.test(name);
-      result = best(result, plain ? this.named(name, depth, false, given) : this.pattern(name, depth, anyText));
+      let run: TestRun;
+      if (plain) run = away ? this.otherScript(name, given, depth) : this.named(name, depth, false, given);
+      else if (away) run = namesTestTask(name) ? "maybe" : "unknown";
+      else run = this.pattern(name, depth, anyText);
+      result = best(result, run);
     }
     return result;
   }
@@ -463,10 +485,13 @@ class Reader {
     const manager = programOf(parts[start] as string);
     let at = start + 1;
     let elsewhere = away;
+    /** A flag before the script name that makes the manager print something and run no script. */
+    let prints = false;
     /** Moves over flags, and over the value of a workspace flag. */
     const flags = () => {
       for (; ; at++) {
         const word = parts[at] ?? "";
+        prints ||= PM_HELP_FLAGS.has(word) || (PM_VERSION_FLAGS.has(word) && (manager === "npm" || manager === "yarn"));
         // `-w` names a workspace for npm, and is a switch for pnpm.
         if (PM_VALUE_FLAGS.has(word) || (manager === "npm" && word === "-w")) at += 1;
         else if (!isFlag(word)) return;
@@ -476,10 +501,18 @@ class Reader {
     };
     flags();
     const first = parts[at];
+    if (prints) return "none";
     if (first === undefined) return manager === "npm" ? "none" : "unknown";
     const ifPresent = parts.includes("--if-present");
+    // npm reads its own flags up to `--`; the others hand every word after the script name to the script.
     const own = parts.includes("--") ? parts.slice(at, parts.indexOf("--")) : parts.slice(at);
-    if (first !== "exec" && first !== "dlx" && own.some((word) => word === "--help" || word === "-h")) return "none";
+    if (
+      manager === "npm" &&
+      first !== "exec" &&
+      own.some((word) => PM_HELP_FLAGS.has(word) || PM_VERSION_FLAGS.has(word))
+    ) {
+      return "none";
+    }
     // npm takes its workspace flags after the script name too (`npm run lint --workspaces`).
     for (const word of parts.slice(at)) {
       if (word === "--") break;
@@ -500,7 +533,7 @@ class Reader {
       at += 1;
       flags();
       const name = parts[at];
-      if (name === undefined) return "none";
+      if (prints || name === undefined) return "none";
       if (elsewhere) return this.elsewhereScript(parts, at, depth);
       if (this.scripts?.has(name) !== true && (manager === "bun" || manager === "yarn")) {
         // `bun run` also starts a file, and both start an installed program.
@@ -511,7 +544,8 @@ class Reader {
     }
     if (manager === "bun" && first === "test") return "runs";
     if (first === "test" || (manager === "npm" && (first === "t" || first === "tst"))) {
-      return elsewhere ? "runs" : this.named("test", depth, ifPresent, givenTo(manager, parts, at + 1));
+      const given = givenTo(manager, parts, at + 1);
+      return elsewhere ? this.otherScript("test", given, depth) : this.named("test", depth, ifPresent, given);
     }
     if (PM_COMMANDS.has(first)) return "none";
     if (elsewhere) return this.elsewhereScript(parts, at, depth);
@@ -522,11 +556,23 @@ class Reader {
     return manager === "bun" && /[./]/.test(first) ? this.file(first) : this.command(parts, at, depth + 1, away);
   }
 
-  /** A script of another `package.json`, known by its name only; the name may also be a program. */
+  /**
+   * A script of another `package.json`, known by its name only. The other directory may be this one (`cd . && run-s test:x`),
+   * so a test name is not sure when the script of that name here runs none, or when a word after it can stop the run.
+   */
+  private otherScript(name: string, given: readonly string[], depth: number): TestRun {
+    if (!namesTestTask(name)) return "unknown";
+    const here = this.hooked(name, depth);
+    const unsure =
+      (here !== undefined && RANK[here] < RANK.maybe) || given.some((word) => NO_RUN_FLAGS.has(flagName(word)));
+    return unsure ? "maybe" : "runs";
+  }
+
+  /** A script of another `package.json` whose name may also be a program. */
   private elsewhereScript(parts: readonly string[], at: number, depth: number): TestRun {
     const name = parts[at];
     if (name === undefined) return "unknown";
-    if (namesTestTask(name)) return "runs";
+    if (namesTestTask(name)) return this.otherScript(name, parts.slice(at + 1), depth);
     const run = this.command(parts, at, depth + 1, true);
     // `pnpm --filter e2e cypress` may be a script that runs the tests.
     return run === "none" && !NO_TESTS.has(programOf(name)) ? "unknown" : run;
@@ -547,7 +593,7 @@ class Reader {
     return runner !== undefined || TEST_PATH.test(path) || sayTests(rest) ? "maybe" : "unknown";
   }
 
-  private runtime(parts: readonly string[], start: number, depth: number): TestRun {
+  private runtime(parts: readonly string[], start: number, depth: number, away: boolean): TestRun {
     let at = start + 1;
     let test = false;
     /** The last word that is surely a file or `--test`: a word before it that follows a flag may be the value of the flag. */
@@ -564,11 +610,15 @@ class Reader {
       if (EVAL_FLAGS.has(flag)) return "unknown";
       if (flag === "--test") test = true;
       if (flag === "--run") {
-        // `node --run` reads the first copy of a repeated script and runs no hooks.
+        // `node --run` reads the first copy of a repeated script, runs no hooks, and hands on the words after `--`.
         const name = parts[at + 1] ?? "";
-        return this.first === null
-          ? this.named(name, depth, false)
-          : (this.script(name, depth, this.first) ?? "unknown");
+        const end = parts.indexOf("--", at + 2);
+        const given = end === -1 ? [] : parts.slice(end + 1);
+        if (away) return this.otherScript(name, given, depth);
+        if (this.first === null) return this.named(name, depth, false, given);
+        const run =
+          given.length > 0 ? this.called(name, given, depth, this.first) : this.script(name, depth, this.first);
+        return run ?? "unknown";
       }
       if (RUNTIME_VALUE_FLAGS.has(flag)) at += 1;
     }
@@ -625,7 +675,7 @@ class Reader {
   }
 
   /** The best of the commands `concurrently` is given (`"npm:lint" "vitest run"`). */
-  private strings(list: readonly string[], depth: number): TestRun {
+  private strings(list: readonly string[], depth: number, away: boolean): TestRun {
     let result: TestRun = "none";
     let value = false;
     for (const word of list) {
@@ -633,7 +683,7 @@ class Reader {
       value = !value && CONCURRENTLY_VALUE_FLAGS.has(word);
       if (skip) continue;
       const script = /^(?:npm|pnpm|yarn|bun):(.+)$/.exec(word)?.[1];
-      const run = script !== undefined ? this.listed([script], depth, true) : this.value(word, depth + 1);
+      const run = script !== undefined ? this.listed([script], depth, away, true) : this.value(word, depth + 1, away);
       // Which failure counts depends on its options.
       result = best(result, run === "fails" ? "unknown" : run);
     }
@@ -645,8 +695,28 @@ class Reader {
     let result: TestRun = "none";
     for (const word of list) {
       if (isFlag(word) || /^\d+$|^[a-z-]+:\/\/|^(?:localhost|[\d.]+)?:\d+/.test(word)) continue;
-      const run = this.hooked(word, depth) ?? this.value(word, depth + 1, away);
+      const script = away
+        ? word.includes(" ")
+          ? undefined
+          : this.elsewhereScript([word], 0, depth)
+        : this.hooked(word, depth);
+      const run = script ?? this.value(word, depth + 1, away);
       result = best(result, run === "fails" ? "unknown" : run);
+    }
+    return result;
+  }
+
+  /**
+   * A bundler that runs a command after a build that passed (`tsup --onSuccess "vitest run"`). Whether the status of that
+   * command counts is up to the bundler, so a run there only may be one.
+   */
+  private bundled(rest: readonly string[], depth: number, away: boolean): TestRun {
+    let result: TestRun = "none";
+    for (const [index, word] of rest.entries()) {
+      if (flagName(word) !== "--onSuccess") continue;
+      const equals = word.indexOf("=");
+      const run = this.value(equals === -1 ? (rest[index + 1] ?? "") : word.slice(equals + 1), depth + 1, away);
+      result = best(result, run === "runs" ? "maybe" : run === "fails" ? "unknown" : run);
     }
     return result;
   }
@@ -659,15 +729,22 @@ class Reader {
       while (ASSIGNMENT.test(parts[at] ?? "")) at += 1;
     };
     assignments();
+    /** Whether flags were passed over: with no command after them, one of them may hold it (`-S"jest --ci"`). */
+    let flagged = false;
     if (ENV_WORDS.has(parts[at] ?? "")) {
       at += 1;
-      for (; isFlag(parts[at]); at++) if (parts[at] === "-u" || parts[at] === "--unset") at += 1;
+      for (; isFlag(parts[at]); at++) {
+        const flag = parts[at] as string;
+        if (flag.startsWith(SPLIT_STRING)) return this.value(flag.slice(SPLIT_STRING.length), depth + 1, away);
+        if (flag === "-u" || flag === "--unset") at += 1;
+        flagged = true;
+      }
       assignments();
       // `cross-env-shell "jest --ci"` takes the command as one word.
       if (parts[at]?.includes(" ") === true) return this.value(parts[at] as string, depth + 1, away);
     }
     const word = parts[at];
-    if (word === undefined) return "none";
+    if (word === undefined) return flagged ? "unknown" : "none";
     if (isProjectFile(word)) return this.file(word, parts.slice(at + 1));
     const program = programOf(word);
     const second = parts[at + 1];
@@ -678,22 +755,27 @@ class Reader {
     else if (program === "bun" && second === "x") next = at + 2;
     else if (PACKAGE_MANAGERS.has(program) && (second === "exec" || second === "dlx")) next = at + 2;
     if (next !== -1) {
+      const begin = next;
       for (; isFlag(parts[next]); next++) {
-        if (parts[next] === "-c" || parts[next] === "--call") return this.value(parts[next + 1] ?? "", depth + 1, away);
-        if (parts[next] === "--help" || parts[next] === "--version") return "none";
-        if (parts[next] === "-p" || parts[next] === "--package") next += 1;
+        const flag = parts[next] as string;
+        if (flag === "-c" || flag === "--call") return this.value(parts[next + 1] ?? "", depth + 1, away);
+        if (flag.startsWith(CALL)) return this.value(flag.slice(CALL.length), depth + 1, away);
+        if (flag === "--help" || flag === "--version") return "none";
+        if (flag === "-p" || flag === "--package") next += 1;
       }
-      return parts[next] === undefined ? "none" : this.command(parts, next, depth + 1, away);
+      if (parts[next] === undefined) return next > begin ? "unknown" : "none";
+      return this.command(parts, next, depth + 1, away);
     }
 
     if (PACKAGE_MANAGERS.has(program)) return this.packageManager(parts, at, depth, away);
     if (RUNNERS.has(program)) return this.runner(program, parts.slice(at + 1));
     if (PYTHON_WRAPPERS.has(program) && second === "run") return this.wrapped(parts, at + 1, depth, away);
+    if (SUCCESS_TOOLS.has(program)) return this.bundled(parts.slice(at + 1), depth, away);
     if (NO_TESTS.has(program)) return program === "vite" && second === "test" ? "unknown" : "none";
-    if (JS_RUNTIMES.has(program)) return this.runtime(parts, at, depth);
+    if (JS_RUNTIMES.has(program)) return this.runtime(parts, at, depth, away);
     if (program === "deno") {
       if (second === "test") return "runs";
-      if (second === "run") return this.runtime(parts, at + 1, depth);
+      if (second === "run") return this.runtime(parts, at + 1, depth, away);
       if (second === "task") return parts.slice(at).some((item) => namesTestTask(item)) ? "maybe" : "unknown";
       return second === "lint" || second === "fmt" || second === "check" ? "none" : "unknown";
     }
@@ -702,9 +784,13 @@ class Reader {
       if (module === "pytest" || module === "unittest") return this.runner(module, parts.slice(at + 3));
       return parts.slice(at + 1).some((item) => TEST_PATH.test(item)) ? "maybe" : "unknown";
     }
-    if (SCRIPT_LISTS.has(program)) return this.listed(parts.slice(at + 1), depth);
-    if (program === "nr") return second === undefined ? "unknown" : this.named(second, depth, ifPresentIn(parts));
-    if (program === "concurrently" || program === "conc") return this.strings(parts.slice(at + 1), depth);
+    if (SCRIPT_LISTS.has(program)) return this.listed(parts.slice(at + 1), depth, away);
+    if (program === "nr") {
+      if (second === undefined) return "unknown";
+      const given = givenTo(program, parts, at + 2);
+      return away ? this.otherScript(second, given, depth) : this.named(second, depth, ifPresentIn(parts), given);
+    }
+    if (program === "concurrently" || program === "conc") return this.strings(parts.slice(at + 1), depth, away);
     if (SHELLS.has(program)) {
       const flags = parts.slice(at + 1);
       // `-o` takes the name of an option: `bash -eo pipefail -c "…"`.
@@ -744,7 +830,9 @@ class Reader {
         if (RANK[run] >= RANK.maybe) return run;
       } else if (/^\d[\d.]*[smhd]?$/.test(word)) {
       } else if (sure || isStarter(word)) {
-        const script = parts[start] === "dotenv-run-script" ? this.hooked(word, depth, parts.slice(at + 1)) : undefined;
+        const named = parts[start] === "dotenv-run-script";
+        if (named && away) return this.elsewhereScript(parts, at, depth);
+        const script = named ? this.hooked(word, depth, parts.slice(at + 1)) : undefined;
         const run = script ?? this.command(parts, at, depth + 1, away);
         return run === "none" && !sure ? "unknown" : run;
       }
@@ -771,10 +859,15 @@ export interface TestRunReader {
 
 /**
  * A reader of the test scripts of one `package.json`: what a value runs, with the scripts of the same file it may run.
- * One reader is shared by all the scripts of a file, so each script it leads to is read once.
+ * One reader is shared by all the scripts of a file, so each script it leads to is read once. The reader of the head
+ * side is given the scripts of the base side as `before`.
  */
-export function testRunReader(scripts: ScriptLookup, first: ScriptLookup = scripts): TestRunReader {
-  const reader = new Reader(scripts, first);
+export function testRunReader(
+  scripts: ScriptLookup,
+  first: ScriptLookup = scripts,
+  before: ScriptLookup = null,
+): TestRunReader {
+  const reader = new Reader(scripts, first, before);
   return Object.assign((value: string) => reader.value(value, 0), {
     beside: (key: string) => reader.besideRuns(key, 0),
   });

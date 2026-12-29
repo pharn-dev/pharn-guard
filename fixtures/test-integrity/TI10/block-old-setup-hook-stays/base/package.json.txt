@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "scripts": {
+    "pretest": "node test/setup.js",
+    "test": "vitest run"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "pnpm e2e -h 0.0.0.0",
+    "e2e": "wdio wdio.conf.js"
+  }
+}

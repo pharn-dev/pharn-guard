@@ -16814,7 +16814,9 @@ function splitScript(value) {
       continue;
     }
     if (c === "\\") {
-      add(c + value.charAt(i + 1)), i++;
+      let next = value.charAt(i + 1), before = last;
+      add(c + next), last = next === `
+` ? before : c, i++;
       continue;
     }
     if ((c === "`" || c === "$" && value.charAt(i + 1) === "(") && (substitution = !0), quote === '"') {
@@ -17401,7 +17403,7 @@ var RANK2 = { none: 0, unknown: 1, fails: 2, maybe: 3, runs: 4 }, best = (a, b) 
   rimraf del-cli cpx cpy mkdirp husky
   echo printf true false exit : cd pwd ls cat rm cp mv mkdir touch sleep wait date export set unset  which type for fi done
   esac }
-`), NO_TASK_FLAGS = words("--dry-run --dry --help -h --graph --version --no-run --list-tests -DskipTests"), COMMAND_TOOLS = words(`
+`), SUCCESS_TOOLS = words("tsup tsdown"), NO_TASK_FLAGS = words("--dry-run --dry --help -h --graph --version --no-run --list-tests -DskipTests"), COMMAND_TOOLS = words(`
   ng react-scripts react-app-rewired vue-cli-service craco wp-scripts ember aegir tsdx vp next nuxt nuxi hardhat kcd-scripts ts-scripts cargo go
   dotnet
 `), TASK_TOOLS = words("turbo nx lerna lage moon wireit"), OPEN_TASK_TOOLS = words("gradle gradlew mvn gulp grunt nps"), FILE_TASK_TOOLS = words("make just task rake cake"), PLAIN_TASKS = words("build lint typecheck type-check check-types types tsc format fmt dev start serve generate"), TARGET_FLAGS = words("-t --target --targets --task --tasks"), TASK_VALUE_FLAGS = words(`
@@ -17417,10 +17419,10 @@ var RANK2 = { none: 0, unknown: 1, fails: 2, maybe: 3, runs: 4 }, best = (a, b) 
 `), TEST_PATH = /(?:^|[/._-])(?:tests?|specs?|e2e)(?:[/._-]|$)/i, SCRIPT_LISTS = words("run-s run-p npm-run-all npm-run-all2"), LIST_VALUE_FLAGS = words("--max-parallel --npm-path"), CONCURRENTLY_VALUE_FLAGS = words(`
   -n --names --name-separator -c --prefix-colors -p --prefix -l --prefix-length -t --timestamp-format -m --max-processes
   --restart-tries --restart-after -s --success --default-input-target --kill-signal --teardown --hide
-`), SHELLS = words("sh bash zsh dash"), PACKAGE_MANAGERS2 = words("npm pnpm yarn bun"), PM_COMMANDS = words(`
+`), SHELLS = words("sh bash zsh dash"), PACKAGE_MANAGERS2 = words("npm pnpm yarn bun"), PM_HELP_FLAGS = words("--help -h"), PM_VERSION_FLAGS = words("--version -v"), PM_COMMANDS = words(`
   install i ci add remove rm update up upgrade outdated audit pack publish version ls list why dedupe prune link config
   cache fetch store view
-`), PYTHONS = words("python python3"), PYTHON_WRAPPERS = words("uv poetry pipenv pdm hatch rye"), CONDITION_WORDS = words("if then elif else while until do case"), PREFIX_WORDS = words("! { time exec command builtin nohup"), OPENING_WORDS = words("{ if while until for case select"), CLOSING_WORDS = words("} fi done esac"), ASSIGNMENT2 = /^[A-Za-z_][A-Za-z0-9_]*=/, SCRIPT_FILE = /\.(?:[cm]?[jt]sx?|sh)$/, ENV_WORDS = words("env cross-env cross-env-shell");
+`), PYTHONS = words("python python3"), PYTHON_WRAPPERS = words("uv poetry pipenv pdm hatch rye"), CONDITION_WORDS = words("if then elif else while until do case"), PREFIX_WORDS = words("! { time exec command builtin nohup"), OPENING_WORDS = words("{ if while until for case select"), CLOSING_WORDS = words("} fi done esac"), ASSIGNMENT2 = /^[A-Za-z_][A-Za-z0-9_]*=/, SCRIPT_FILE = /\.(?:[cm]?[jt]sx?|sh)$/, ENV_WORDS = words("env cross-env cross-env-shell"), SPLIT_STRING = "--split-string=", CALL = "--call=";
 function programOf(word) {
   let name = word.slice(word.lastIndexOf("/") + 1), at = name.indexOf("@", 1);
   return (at === -1 ? name : name.slice(0, at)).replace(/\.(?:[cm]?js|cmd|exe)$/, "");
@@ -17443,12 +17445,14 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
   words("npx bunx pnpx deno concurrently conc")
 ], isStarter = (word) => STARTERS.some((set) => set.has(programOf(word))), sayTests = (list2) => list2.some((word) => !isFlag(word) && (namesTestTask(word) || TEST_PATH.test(word))), isFlag = (word) => word?.startsWith("-") === !0, scriptId = (name, last) => `${last ? "last" : "first"}\0${name}`, Reader = class {
   /** `first` holds the first copy of each repeated script, the one `node --run` reads; npm and pnpm read the last. */
-  constructor(scripts, first) {
+  constructor(scripts, first, before) {
     this.scripts = scripts;
     this.first = first;
+    this.before = before;
   }
   scripts;
   first;
+  before;
   patterns = /* @__PURE__ */ new Map();
   memo = /* @__PURE__ */ new Map();
   open = /* @__PURE__ */ new Set();
@@ -17531,24 +17535,35 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     let run2 = given.length > 0 ? this.called(name, given, depth) : this.script(name, depth);
     return run2 === void 0 || RANK2[run2] >= RANK2.maybe ? run2 : this.besideRuns(name, depth) ? "maybe" : run2;
   }
-  /** A script with words added to its last command. When they are not read, a script that runs no test is not known. */
+  /**
+   * A script with words added to its last command. When they are not read, nothing is sure: they can start a run
+   * (`with-env vitest run`) and stop one (`--help`).
+   */
   called(name, given, depth, lookup2 = this.scripts) {
     let text2 = lookup2?.get(name);
     if (text2 === void 0) return;
     let added = given.map((word) => /^[\w:./@=,+-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`).join(" "), id2 = scriptId(name, lookup2 === this.scripts);
-    if (this.open.has(id2) || this.callsWithWords >= MAX_CALLS_WITH_WORDS || text2.length + added.length > MAX_CHARS_WITH_WORDS) {
+    if (this.open.has(id2)) return this.script(name, depth, lookup2);
+    if (this.callsWithWords >= MAX_CALLS_WITH_WORDS || text2.length + added.length > MAX_CHARS_WITH_WORDS) {
       let run3 = this.script(name, depth, lookup2);
-      return run3 === "none" ? "unknown" : run3;
+      return RANK2[run3] >= RANK2.maybe ? "maybe" : "unknown";
     }
     this.callsWithWords += 1, this.open.add(id2);
     let run2 = this.value(`${text2} ${added}`, depth + 1);
     return this.open.delete(id2), run2;
   }
-  /** Whether the `pre` or the `post` script of a name runs tests, with a status that counts. */
+  /**
+   * Whether the `pre` or the `post` script of a name runs tests, with a status that counts. One that only may run them
+   * (`node test/index.js`) counts when the change wrote it: the tests may have moved there. An old one (`node test/setup.js`)
+   * ran beside the tests before, so it says nothing about where they went.
+   */
   besideRuns(name, depth) {
-    return [`pre${name}`, `post${name}`].some(
-      (hook2) => this.script(hook2, depth) === "runs" && this.joinedByAnd(this.scripts?.get(hook2) ?? "")
-    );
+    return [`pre${name}`, `post${name}`].some((hook2) => {
+      let text2 = this.scripts?.get(hook2);
+      if (text2 === void 0 || !this.joinedByAnd(text2)) return !1;
+      let run2 = this.script(hook2, depth);
+      return run2 === "runs" || run2 === "maybe" && this.before !== null && this.before.get(hook2) !== text2;
+    });
   }
   joinedByAnd(text2) {
     let joined2 = this.joined.get(text2);
@@ -17560,14 +17575,14 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     return run2 !== void 0 ? run2 : this.scripts === null ? /^test(?::|$)/.test(name) && !namesOtherCheck(name) ? "runs" : "unknown" : ifPresent ? "none" : "unknown";
   }
   /** The names an `npm-run-all` takes: each a script or a `test:*` pattern. In `concurrently` a `*` is any text. */
-  listed(names2, depth, anyText = !1) {
+  listed(names2, depth, away, anyText = !1) {
     let result = "none", value = !1;
     for (let word of names2) {
       if (word === "--") break;
       let skip = value || isFlag(word);
       if (value = !value && LIST_VALUE_FLAGS.has(word), skip) continue;
-      let [name = "", ...given] = word.split(" ").filter((part) => part !== "" && part !== "--"), plain2 = /^[\w:./@-]+$/.test(name);
-      result = best(result, plain2 ? this.named(name, depth, !1, given) : this.pattern(name, depth, anyText));
+      let [name = "", ...given] = word.split(" ").filter((part) => part !== "" && part !== "--"), plain2 = /^[\w:./@-]+$/.test(name), run2;
+      plain2 ? run2 = away ? this.otherScript(name, given, depth) : this.named(name, depth, !1, given) : away ? run2 = namesTestTask(name) ? "maybe" : "unknown" : run2 = this.pattern(name, depth, anyText), result = best(result, run2);
     }
     return result;
   }
@@ -17589,10 +17604,10 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     return this.patterns.set(key, result ?? "unknown"), result ?? "unknown";
   }
   packageManager(parts, start, depth, away) {
-    let manager = programOf(parts[start]), at = start + 1, elsewhere = away, flags = () => {
+    let manager = programOf(parts[start]), at = start + 1, elsewhere = away, prints = !1, flags = () => {
       for (; ; at++) {
         let word = parts[at] ?? "";
-        if (PM_VALUE_FLAGS.has(word) || manager === "npm" && word === "-w") at += 1;
+        if (prints ||= PM_HELP_FLAGS.has(word) || PM_VERSION_FLAGS.has(word) && (manager === "npm" || manager === "yarn"), PM_VALUE_FLAGS.has(word) || manager === "npm" && word === "-w") at += 1;
         else if (isFlag(word)) {
           if (!PM_PLAIN_FLAGS.has(word) && !PM_VALUE_FLAG_EQUALS.test(word)) continue;
         } else return;
@@ -17601,9 +17616,11 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     };
     flags();
     let first = parts[at];
+    if (prints) return "none";
     if (first === void 0) return manager === "npm" ? "none" : "unknown";
     let ifPresent = parts.includes("--if-present"), own = parts.includes("--") ? parts.slice(at, parts.indexOf("--")) : parts.slice(at);
-    if (first !== "exec" && first !== "dlx" && own.some((word) => word === "--help" || word === "-h")) return "none";
+    if (manager === "npm" && first !== "exec" && own.some((word) => PM_HELP_FLAGS.has(word) || PM_VERSION_FLAGS.has(word)))
+      return "none";
     for (let word of parts.slice(at)) {
       if (word === "--") break;
       word !== "--if-present" && (PM_PLAIN_FLAGS.has(word) || PM_VALUE_FLAGS.has(word)) && (elsewhere = !0), PM_VALUE_FLAG_EQUALS.test(word) && (elsewhere = !0);
@@ -17618,7 +17635,7 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     if (first === "run" || first === "run-script") {
       at += 1, flags();
       let name = parts[at];
-      if (name === void 0) return "none";
+      if (prints || name === void 0) return "none";
       if (elsewhere) return this.elsewhereScript(parts, at, depth);
       if (this.scripts?.has(name) !== !0 && (manager === "bun" || manager === "yarn")) {
         if (manager === "bun" && /[./]/.test(name)) return this.file(name);
@@ -17627,19 +17644,30 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
       return this.named(name, depth, ifPresent, givenTo(manager, parts, at + 1));
     }
     if (manager === "bun" && first === "test") return "runs";
-    if (first === "test" || manager === "npm" && (first === "t" || first === "tst"))
-      return elsewhere ? "runs" : this.named("test", depth, ifPresent, givenTo(manager, parts, at + 1));
+    if (first === "test" || manager === "npm" && (first === "t" || first === "tst")) {
+      let given = givenTo(manager, parts, at + 1);
+      return elsewhere ? this.otherScript("test", given, depth) : this.named("test", depth, ifPresent, given);
+    }
     if (PM_COMMANDS.has(first)) return "none";
     if (elsewhere) return this.elsewhereScript(parts, at, depth);
     if (manager === "npm") return "unknown";
     let run2 = this.hooked(first, depth, givenTo(manager, parts, at + 1));
     return run2 !== void 0 ? run2 : manager === "bun" && /[./]/.test(first) ? this.file(first) : this.command(parts, at, depth + 1, away);
   }
-  /** A script of another `package.json`, known by its name only; the name may also be a program. */
+  /**
+   * A script of another `package.json`, known by its name only. The other directory may be this one (`cd . && run-s test:x`),
+   * so a test name is not sure when the script of that name here runs none, or when a word after it can stop the run.
+   */
+  otherScript(name, given, depth) {
+    if (!namesTestTask(name)) return "unknown";
+    let here = this.hooked(name, depth);
+    return here !== void 0 && RANK2[here] < RANK2.maybe || given.some((word) => NO_RUN_FLAGS.has(flagName(word))) ? "maybe" : "runs";
+  }
+  /** A script of another `package.json` whose name may also be a program. */
   elsewhereScript(parts, at, depth) {
     let name = parts[at];
     if (name === void 0) return "unknown";
-    if (namesTestTask(name)) return "runs";
+    if (namesTestTask(name)) return this.otherScript(name, parts.slice(at + 1), depth);
     let run2 = this.command(parts, at, depth + 1, !0);
     return run2 === "none" && !NO_TESTS.has(programOf(name)) ? "unknown" : run2;
   }
@@ -17652,7 +17680,7 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     }
     return runner !== void 0 || TEST_PATH.test(path) || sayTests(rest) ? "maybe" : "unknown";
   }
-  runtime(parts, start, depth) {
+  runtime(parts, start, depth, away) {
     let at = start + 1, test2 = !1, last = parts.findLastIndex((word) => word === "--test" || word.includes("/") || SCRIPT_FILE.test(word));
     for (; at < parts.length; at++) {
       let flag = parts[at];
@@ -17664,8 +17692,8 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
       if (PRINT_FLAGS.has(flag)) return "none";
       if (EVAL_FLAGS.has(flag)) return "unknown";
       if (flag === "--test" && (test2 = !0), flag === "--run") {
-        let name = parts[at + 1] ?? "";
-        return this.first === null ? this.named(name, depth, !1) : this.script(name, depth, this.first) ?? "unknown";
+        let name = parts[at + 1] ?? "", end = parts.indexOf("--", at + 2), given = end === -1 ? [] : parts.slice(end + 1);
+        return away ? this.otherScript(name, given, depth) : this.first === null ? this.named(name, depth, !1, given) : (given.length > 0 ? this.called(name, given, depth, this.first) : this.script(name, depth, this.first)) ?? "unknown";
       }
       RUNTIME_VALUE_FLAGS.has(flag) && (at += 1);
     }
@@ -17700,12 +17728,12 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     return COMMAND_TOOLS.has(program) ? tasks = first === "run" ? [target] : names2.slice(0, 1) : program === "nx" && first === "run" ? tasks = [target] : program === "nx" && !["run-many", "affected"].includes(first ?? "") ? tasks = names2.slice(0, 1) : targets.length > 0 && (tasks = targets), tasks.some((task) => namesTestTask(task) || program === "cargo" && task === "nextest") ? FILE_TASK_TOOLS.has(program) ? "maybe" : "runs" : (TASK_TOOLS.has(program) || COMMAND_TOOLS.has(program)) && tasks.length > 0 && tasks.every((task) => PLAIN_TASKS.has(task)) ? "none" : "unknown";
   }
   /** The best of the commands `concurrently` is given (`"npm:lint" "vitest run"`). */
-  strings(list2, depth) {
+  strings(list2, depth, away) {
     let result = "none", value = !1;
     for (let word of list2) {
       let skip = value || isFlag(word);
       if (value = !value && CONCURRENTLY_VALUE_FLAGS.has(word), skip) continue;
-      let script = /^(?:npm|pnpm|yarn|bun):(.+)$/.exec(word)?.[1], run2 = script !== void 0 ? this.listed([script], depth, !0) : this.value(word, depth + 1);
+      let script = /^(?:npm|pnpm|yarn|bun):(.+)$/.exec(word)?.[1], run2 = script !== void 0 ? this.listed([script], depth, away, !0) : this.value(word, depth + 1, away);
       result = best(result, run2 === "fails" ? "unknown" : run2);
     }
     return result;
@@ -17715,8 +17743,21 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     let result = "none";
     for (let word of list2) {
       if (isFlag(word) || /^\d+$|^[a-z-]+:\/\/|^(?:localhost|[\d.]+)?:\d+/.test(word)) continue;
-      let run2 = this.hooked(word, depth) ?? this.value(word, depth + 1, away);
+      let run2 = (away ? word.includes(" ") ? void 0 : this.elsewhereScript([word], 0, depth) : this.hooked(word, depth)) ?? this.value(word, depth + 1, away);
       result = best(result, run2 === "fails" ? "unknown" : run2);
+    }
+    return result;
+  }
+  /**
+   * A bundler that runs a command after a build that passed (`tsup --onSuccess "vitest run"`). Whether the status of that
+   * command counts is up to the bundler, so a run there only may be one.
+   */
+  bundled(rest, depth, away) {
+    let result = "none";
+    for (let [index, word] of rest.entries()) {
+      if (flagName(word) !== "--onSuccess") continue;
+      let equals = word.indexOf("="), run2 = this.value(equals === -1 ? rest[index + 1] ?? "" : word.slice(equals + 1), depth + 1, away);
+      result = best(result, run2 === "runs" ? "maybe" : run2 === "fails" ? "unknown" : run2);
     }
     return result;
   }
@@ -17726,36 +17767,50 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     let at = start, assignments = () => {
       for (; ASSIGNMENT2.test(parts[at] ?? ""); ) at += 1;
     };
-    if (assignments(), ENV_WORDS.has(parts[at] ?? "")) {
-      for (at += 1; isFlag(parts[at]); at++) (parts[at] === "-u" || parts[at] === "--unset") && (at += 1);
+    assignments();
+    let flagged = !1;
+    if (ENV_WORDS.has(parts[at] ?? "")) {
+      for (at += 1; isFlag(parts[at]); at++) {
+        let flag = parts[at];
+        if (flag.startsWith(SPLIT_STRING)) return this.value(flag.slice(SPLIT_STRING.length), depth + 1, away);
+        (flag === "-u" || flag === "--unset") && (at += 1), flagged = !0;
+      }
       if (assignments(), parts[at]?.includes(" ") === !0) return this.value(parts[at], depth + 1, away);
     }
     let word = parts[at];
-    if (word === void 0) return "none";
+    if (word === void 0) return flagged ? "unknown" : "none";
     if (isProjectFile(word)) return this.file(word, parts.slice(at + 1));
     let program = programOf(word), second = parts[at + 1], next = -1;
     if (program === "npx" || program === "bunx" || program === "pnpx" ? next = at + 1 : (program === "bun" && second === "x" || PACKAGE_MANAGERS2.has(program) && (second === "exec" || second === "dlx")) && (next = at + 2), next !== -1) {
+      let begin = next;
       for (; isFlag(parts[next]); next++) {
-        if (parts[next] === "-c" || parts[next] === "--call") return this.value(parts[next + 1] ?? "", depth + 1, away);
-        if (parts[next] === "--help" || parts[next] === "--version") return "none";
-        (parts[next] === "-p" || parts[next] === "--package") && (next += 1);
+        let flag = parts[next];
+        if (flag === "-c" || flag === "--call") return this.value(parts[next + 1] ?? "", depth + 1, away);
+        if (flag.startsWith(CALL)) return this.value(flag.slice(CALL.length), depth + 1, away);
+        if (flag === "--help" || flag === "--version") return "none";
+        (flag === "-p" || flag === "--package") && (next += 1);
       }
-      return parts[next] === void 0 ? "none" : this.command(parts, next, depth + 1, away);
+      return parts[next] === void 0 ? next > begin ? "unknown" : "none" : this.command(parts, next, depth + 1, away);
     }
     if (PACKAGE_MANAGERS2.has(program)) return this.packageManager(parts, at, depth, away);
     if (RUNNERS3.has(program)) return this.runner(program, parts.slice(at + 1));
     if (PYTHON_WRAPPERS.has(program) && second === "run") return this.wrapped(parts, at + 1, depth, away);
+    if (SUCCESS_TOOLS.has(program)) return this.bundled(parts.slice(at + 1), depth, away);
     if (NO_TESTS.has(program)) return program === "vite" && second === "test" ? "unknown" : "none";
-    if (JS_RUNTIMES.has(program)) return this.runtime(parts, at, depth);
+    if (JS_RUNTIMES.has(program)) return this.runtime(parts, at, depth, away);
     if (program === "deno")
-      return second === "test" ? "runs" : second === "run" ? this.runtime(parts, at + 1, depth) : second === "task" ? parts.slice(at).some((item) => namesTestTask(item)) ? "maybe" : "unknown" : second === "lint" || second === "fmt" || second === "check" ? "none" : "unknown";
+      return second === "test" ? "runs" : second === "run" ? this.runtime(parts, at + 1, depth, away) : second === "task" ? parts.slice(at).some((item) => namesTestTask(item)) ? "maybe" : "unknown" : second === "lint" || second === "fmt" || second === "check" ? "none" : "unknown";
     if (PYTHONS.has(program)) {
       let module = second === "-m" ? parts[at + 2] : void 0;
       return module === "pytest" || module === "unittest" ? this.runner(module, parts.slice(at + 3)) : parts.slice(at + 1).some((item) => TEST_PATH.test(item)) ? "maybe" : "unknown";
     }
-    if (SCRIPT_LISTS.has(program)) return this.listed(parts.slice(at + 1), depth);
-    if (program === "nr") return second === void 0 ? "unknown" : this.named(second, depth, ifPresentIn(parts));
-    if (program === "concurrently" || program === "conc") return this.strings(parts.slice(at + 1), depth);
+    if (SCRIPT_LISTS.has(program)) return this.listed(parts.slice(at + 1), depth, away);
+    if (program === "nr") {
+      if (second === void 0) return "unknown";
+      let given = givenTo(program, parts, at + 2);
+      return away ? this.otherScript(second, given, depth) : this.named(second, depth, ifPresentIn(parts), given);
+    }
+    if (program === "concurrently" || program === "conc") return this.strings(parts.slice(at + 1), depth, away);
     if (SHELLS.has(program)) {
       let flags = parts.slice(at + 1), end = flags.findIndex((flag, index) => !isFlag(flag) && !/^[-+][a-zA-Z]*o$/.test(flags[index - 1] ?? "")), own = end === -1 ? flags : flags.slice(0, end);
       return own.some((flag) => /^-[a-zA-Z]*n/.test(flag)) ? "none" : own.some((flag) => /^-[a-zA-Z]*c$/.test(flag)) ? this.value(flags[end] ?? "", depth + 1, away) : end > 0 ? this.file(flags[end], flags.slice(end + 1)) : second === void 0 ? "unknown" : this.file(second);
@@ -17782,7 +17837,9 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
         if (RANK2[run2] >= RANK2.maybe) return run2;
       } else if (!/^\d[\d.]*[smhd]?$/.test(word)) {
         if (sure || isStarter(word)) {
-          let run2 = (parts[start] === "dotenv-run-script" ? this.hooked(word, depth, parts.slice(at + 1)) : void 0) ?? this.command(parts, at, depth + 1, away);
+          let named = parts[start] === "dotenv-run-script";
+          if (named && away) return this.elsewhereScript(parts, at, depth);
+          let run2 = (named ? this.hooked(word, depth, parts.slice(at + 1)) : void 0) ?? this.command(parts, at, depth + 1, away);
           return run2 === "none" && !sure ? "unknown" : run2;
         }
       }
@@ -17795,8 +17852,8 @@ function givenTo(manager, parts, from) {
   return end === -1 ? own : [...own, ...parts.slice(end + 1)];
 }
 var ifPresentIn = (parts) => parts.includes("--if-present");
-function testRunReader(scripts, first = scripts) {
-  let reader = new Reader(scripts, first);
+function testRunReader(scripts, first = scripts, before = null) {
+  let reader = new Reader(scripts, first, before);
   return Object.assign((value) => reader.value(value, 0), {
     beside: (key) => reader.besideRuns(key, 0)
   });
@@ -18074,7 +18131,7 @@ function hookLost(base, head, headTest) {
   return head !== void 0 && !isNoopHook(head) ? hookWeakened(base, head) : !hookMovedIntoTest(base, headTest);
 }
 function scriptsObjectFindings(base, head, noTestFiles, tests2) {
-  let found2 = /* @__PURE__ */ new Map(), add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind }), baseRun = testRunReader(base.values, firstCopies(base)), headRun = testRunReader(head.values, firstCopies(head));
+  let found2 = /* @__PURE__ */ new Map(), add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind }), baseRun = testRunReader(base.values, firstCopies(base)), headRun = testRunReader(head.values, firstCopies(head), base.values);
   for (let key of /* @__PURE__ */ new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
     let baseCopies = copiesOf(base, key), baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests2, !0)), baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value)), baseRuns = baseCopies.map((copy) => baseRun(copy.value)), merged = NO_KINDS();
@@ -35735,9 +35792,9 @@ function detectTI03Pairs(input) {
 }
 
 // ../core/src/signals/ti05.ts
-var CALL = /(?:^|[^\w$.])((?:this\.)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(/g, HELPER_NAME = /^(expect|assert|check|verify|should|validate|ensure)/i;
+var CALL2 = /(?:^|[^\w$.])((?:this\.)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(/g, HELPER_NAME = /^(expect|assert|check|verify|should|validate|ensure)/i;
 function callsHelper(body) {
-  for (let match of body.matchAll(CALL)) {
+  for (let match of body.matchAll(CALL2)) {
     let segments = match[1].split(".");
     if (segments[0] !== "expect" && HELPER_NAME.test(segments[segments.length - 1]))
       return !0;

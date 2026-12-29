@@ -731,7 +731,7 @@ function scriptsObjectFindings(
   const found = new Map<string, Finding>();
   const add = (line: number | null, kind: Kind) => found.set(`${line}\0${kind}`, { line, kind });
   const baseRun = testRunReader(base.values, firstCopies(base));
-  const headRun = testRunReader(head.values, firstCopies(head));
+  const headRun = testRunReader(head.values, firstCopies(head), base.values);
   for (const key of new Set([...head.entries.keys(), ...head.values.keys()])) {
     if (!key.startsWith("test")) continue;
     const baseCopies = copiesOf(base, key);

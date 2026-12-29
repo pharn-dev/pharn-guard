@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "scripts": {
+    "test": "node --run unit -- --help",
+    "unit": "vitest run"
+  }
+}
