@@ -109,7 +109,7 @@ describe("report.json records the merge base of the base and the pull request's 
     deps.listDir = io.listDir;
     await run(h.deps);
 
-    // Control: the run read the diff from the local checkout (no compare API call) .
+    // Control: the run read the diff from the local checkout (no compare API call).
     expect(h.apiCalls.filter((c) => c.startsWith("compare "))).toEqual([]);
     const written = h.written[h.outputs["report-path"] ?? ""];
     if (written === undefined) throw new Error(`no report.json was written; failed: ${JSON.stringify(h.failed)}`);

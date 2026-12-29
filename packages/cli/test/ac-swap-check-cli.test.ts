@@ -560,6 +560,25 @@ describe("pharn-guard test --swap-check: review fixes", { timeout: 180_000 }, ()
     expect(swap(dir)).toMatchObject({ result: "no-proof", reason: "cannot-run" });
   });
 
+  // CORE-121, CORE-1927: the one use of the stamps is here, so the command itself has to leave the old file out.
+  it("does not take a JUnit file the command did not write for the head's results", async () => {
+    const dir = jsRepository();
+    const command = join(dir, "head", "vitest.mjs");
+    // Writes JUnit in the base tree always, and in the head tree only when it is told to.
+    put(dir, {
+      "head/vitest.mjs": `if (process.cwd() !== ${JSON.stringify(dir)} || process.env.SWAP_HEAD_WRITES) await import(${JSON.stringify(VITEST)});\n`,
+    });
+    const args = ["test", ...SWAP, "--swap-report", "swap.json", "--", process.execPath, command];
+    const run = async (env: Record<string, string>) =>
+      (await logged(dir, env, () => cli(dir, [...args, "--out", "out/junit.xml"])))[0];
+    expect((await run({ SWAP_HEAD_WRITES: "1" })).code).toBe(0);
+    expect(swap(dir).result, "control: the file is this run's").toBe("proof");
+    // The first run's file is still there, and nothing rewrites it.
+    expect(existsSync(join(dir, "out", "junit.xml"))).toBe(true);
+    expect((await run({})).code).toBe(0);
+    expect(swap(dir).result).not.toBe("proof");
+  });
+
   it("refuses a report path through a linked directory, when writing it and when reading it", async () => {
     const dir = jsRepository();
     const outside = realpathSync(mkdtempSync(join(tmpdir(), "pharn-guard-swap-outside-")));

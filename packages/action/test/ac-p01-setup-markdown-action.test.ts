@@ -52,7 +52,7 @@ const setupLevels = (report: Report) =>
     .map((m) => `${m.code} ${m.level}${m.rule === undefined ? "" : ` ${m.rule}`}`);
 
 describe("the PR comment and the job summary show the setup error next to a P01 finding (CORE-1253)", () => {
-  it("AC-1: no setup file, the workflow requires setup, the policy expects cursor ", async () => {
+  it("AC-1: no setup file, the workflow requires setup, the policy expects cursor", async () => {
     const { h, report, rendered } = await policyRun(EXPECT_CURSOR, { "require-agent-setup": "true" }, SOURCES);
     expect(setupLevels(report)).toEqual(["NO_AGENT_SETUP_FILES error", "AGENT_SETUP_EXPECTED_MISSING error P01"]);
     expect(report.verdict).toBe("fail");
