@@ -36,13 +36,12 @@ describe("pharn-guard skills against this repository's schemas and code table", 
 
   test("pharn-guard-explain names every code of the code table with its level, on a heading or a table row", () => {
     const lines = ["codes.md", "policy.md"].flatMap((f) => read(`skills/pharn-guard-explain/references/${f}`).split("\n"));
-    const unnamed = [];
     for (const code of reportCodes(readRepo(CODE_TABLE))) {
       const token = new RegExp(`(?<![A-Za-z0-9_])${code}(?![A-Za-z0-9_])`, "g");
-      const rows = lines.filter((l) => /^\s*(?:#{1,6}\s|\|)/.test(l) && l.search(token) !== -1);
-      if (!rows.some((row) => /\b(?:block|error|warn|info)\b/i.test(row.replace(token, " ")))) unnamed.push(code);
+      const row = lines.find((l) => /^\s*(?:#{1,6}\s|\|)/.test(l) && token.test(l));
+      assert.ok(row, `${code} has no heading or table row`);
+      assert.match(row.replace(token, " "), /\b(?:block|error|warn|info)\b/i, `${code}: ${row}`);
     }
-    assert.deepEqual(unnamed, [], "codes without a heading or table row that states a level");
   });
 
   test("pharn-guard-explain's report.md and pharn-guard-fix's kinds.md name every fix kind of the report schema", () => {

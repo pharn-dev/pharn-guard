@@ -64,7 +64,7 @@ policy can only raise it. There is no P12 rule in any release from 0.9.x on: `po
 | P13 | `POLICY_P13` | error | 0.6.0: an agent pull request widens its own or another agent's powers in an agent settings file, an MCP config, a workflow or CODEOWNERS. Needs no setting. |
 | P14 | `POLICY_P14` | error | 0.6.0: an agent pull request changes more files than `agents.max_files` or more lines than `agents.max_changed_lines`. Off until the policy sets a cap. |
 | P15 | `POLICY_P15` | off; warn at most | 0.17.0: a pull request that names an incident it fixes changes a source file that no test file it adds or modifies imports and asserts on. |
-| P16 | `POLICY_P16` | off; the level the policy sets | 0.18.0: an agent pull request carries no usable task contract. |
+| P16 | `POLICY_P16` | off; error, warn or info, as the policy sets | 0.18.0: an agent pull request carries no usable task contract. |
 
 ## Codes
 
