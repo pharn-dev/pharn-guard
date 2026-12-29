@@ -187,9 +187,9 @@ describe("docs/THREAT-MODEL.md", () => {
   });
 });
 
-describe("README.md", () => {
-  it("AC-17: the CLI mention holds npx pharn-guard check and says it works from the first release published to npm", () => {
-    const paragraphs = read("README.md")
+describe("docs/cli.md", () => {
+  it("AC-17: the CLI page holds npx pharn-guard check and says which npm releases it works from", () => {
+    const paragraphs = read("docs/cli.md")
       .split(/\n\s*\n/)
       .map(fold);
     const mention = paragraphs.find((paragraph) => paragraph.includes("npx pharn-guard check"));
