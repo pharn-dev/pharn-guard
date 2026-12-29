@@ -5,7 +5,7 @@ The plugin was named `pharn-ci` up to 0.5.2 and `pharn-gate` from 0.6.0 to
 under the first names. No run is recorded under the name `pharn-guard`.
 
 `claude plugin eval` runs the `pharn-guard` evals in Claude Code only; that run is
-in [LIMITS.md](../../LIMITS.md#tested-combinations). This file records runs of
+in [Agent skills](../../docs/agent-skills.md#tested-combinations). This file records runs of
 the five skills in Codex CLI. Each run is one trial per skill, on the fixture
 pull request of one eval case, made with
 [evals/codex/run.sh](evals/codex/run.sh). The case's graders are read as the

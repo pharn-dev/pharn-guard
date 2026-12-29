@@ -36,6 +36,9 @@ Or copy a full workflow for [vitest, jest, pytest, .NET or cargo](examples/workf
 [quick start](docs/quick-start.md) explains each line. An agent can also
 [run the same check in its own loop](docs/loops.md), before it opens the pull request.
 
+Working with a coding agent? `npx skills add pharn-dev/pharn-guard --skill 'pharn-guard-*'` adds five
+[skills](docs/agent-skills.md) that set up the check and explain its results.
+
 ## Good to know
 
 - The rules are code you can read. No language model is involved.
