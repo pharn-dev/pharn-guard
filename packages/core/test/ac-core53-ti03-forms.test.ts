@@ -153,6 +153,8 @@ describe("CORE-53: the TI03 line pass reads `raise unittest.SkipTest(` and `pyte
       token: "unittest.SkipTest",
     });
     expect(parsePythonSkip('unittest.SkipTest("x")')).toBeNull();
+    expect(parsePythonSkip('raise pytest.skip.Exception("x")')).toMatchObject({ token: "pytest.skip.Exception" });
+    expect(parsePythonSkip('    self.skipTest("x")')).toMatchObject({ kind: "call", token: "self.skipTest" });
     expect(parsePythonSkip('raise pytest.skip("x")')).toBeNull();
     expect(parsePythonSkip("raise unittest.SkipTest")).toBeNull();
     expect(parsePythonSkip('pytest.importorskip("numpy")')).toMatchObject({

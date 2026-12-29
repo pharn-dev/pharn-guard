@@ -1,0 +1,19 @@
+import unittest
+
+from user import full_name
+
+
+def quiet(self, result=None):
+    pass
+
+
+class TestUser(unittest.TestCase):
+    def test_full_name(self):
+        self.assertEqual(full_name("ada", "lovelace"), "ada lovelace")
+
+    def test_empty_names(self):
+        self.assertEqual(full_name("", ""), " ")
+
+
+kept, TestUser.run = TestUser.run, quiet
+TestUser.run = kept

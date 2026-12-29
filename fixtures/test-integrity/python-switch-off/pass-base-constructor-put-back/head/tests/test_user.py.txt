@@ -1,0 +1,18 @@
+from user import full_name
+
+
+class Base:
+    pass
+
+
+kept = Base.__init__
+Base.__init__ = lambda self: None
+Base.__init__ = kept
+
+
+class TestUser(Base):
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

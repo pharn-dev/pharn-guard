@@ -32,8 +32,24 @@ which is why the index reports form 1 as a conditional skip and forms 6 and 7 at
 a constructor other than `object`'s, not how either was bound. The same holds for
 `block-class-test-false-undone-in-try` (the import fails, so `__test__` stays false), `block-class-init-set-later` and
 `block-class-builtin-base` (`dict` has its own `__init__`). In `warn-class-base-test-false` and `block-del-in-uncollected-class`
-`__init_subclass__` turns the class back on, so pytest runs its tests. In `warn-class-init-mixin` and `warn-class-init-mixin-own-test` pytest does not collect the mixin itself, but
+`__init_subclass__` turns the class back on, so pytest runs its tests; in the second the `del` (form 3) has taken `test_full_name` away, and
+only `test_empty_names` runs. In `warn-class-init-mixin`, `warn-class-init-mixin-own-test` and `warn-class-init-mixin-flagged` (when `HAS_DB` is true) pytest does not collect the mixin itself, but
 runs its tests in the `unittest.TestCase` that inherits it.
+
+`block-class-test-replaced-later`, `block-class-test-deleted-later`, `block-test-redefined-in-if` and `warn-test-imported-over` need no
+rule of pytest: when it collects the file, the name no longer holds the test. `block-metaclass-test-false`, `block-module-getattr`,
+`block-base-test-false-later` are form 9: pytest asks `getattr(obj, "__test__", True)`, which a metaclass, a module `__getattr__` or a
+base answers. The `__getattr__` of `block-module-getattr` raises for every other name: one that answered `False` for `pytest_plugins` too
+would stop pytest before it asks for `__test__`. `block-test-mark-attribute` sets the attribute in which pytest keeps the marks of a function (`_pytest/mark/structures.py`).
+In `block-testcase-run-override` pytest calls the `TestCase` with the result, which is its `run`. `warn-base-name-bound-again` is form
+10 with a base that is only guessed. `pass-test-wrapped-again` and `pass-testcase-run-super` run as before.
+`block-base-test-false-name-used-again` and `block-class-test-false-imported-setattr` are form 9 too: a class keeps the base it was made from, whatever its
+name stands for later, and `builtins.setattr` is `setattr`. `pass-base-constructor-put-back` leaves the class with `object`'s constructor.
+In `warn-base-chosen-under-condition` pytest runs the tests when the class is made from `Modern`, and none when it is made from `Legacy`.
+
+In `block-test-skip-inside-mark` the name holds what `unittest.skip` returns, which raises `SkipTest`, and the mark around it does not change that. In
+`block-skip-name-used-again` the name is pytest's mark, which marks the function it is given. `block-base-test-false-in-with` is form 9, and
+`pass-run-swapped-and-put-back` runs as before: the right side of an assignment is read before anything is bound.
 
 Forms 9 and 10 were written later, also without running pytest. `pass-class-init-with-base`,
 `pass-module-test-false-at-base` and `pass-module-test-true` are their must-not-trigger cases.

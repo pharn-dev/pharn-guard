@@ -28,6 +28,49 @@ const parens = (n: number) => `def test_deep():\n    x = ${"(".repeat(n)}1${")".
 const ifs = (n: number) =>
   `def test_deep():\n${Array.from({ length: n }, (_, k) => `${" ".repeat(k + 1)}if x:\n`).join("")}${" ".repeat(n + 1)}pass\n`;
 const attributes = (n: number) => `def test_deep():\n    y = x${".a".repeat(n - 1)}\n`;
+/** One value that is slow to read, bound to many targets at once: reading it for each of them was quadratic. */
+const chained = (target: (i: number) => string, before: string) => (n: number) => {
+  const targets = Array.from({ length: Math.floor(n / 60) }, (_, i) => target(i)).join("");
+  return `${before}${targets}${"a or ".repeat(Math.floor(n / 10))}a\n`;
+};
+const TEST_A = "def test_a():\n    assert 1\n";
+const named = (n: number) =>
+  `${chained((i) => `n${i} = `, TEST_A)(n)}${Array.from({ length: Math.floor(n / 60) }, (_, i) => `test_a.__test__ = n${i}\n`).join("")}`;
+const TEST_CLASS = "class TestA:\n    def test_a(self):\n        assert 1\n";
+const boundBases = (n: number) =>
+  `class B: pass\n${"B = 1\n".repeat(Math.floor(n / 12))}${Array.from({ length: Math.floor(n / 40) }, (_, i) => `class T${i}(B): pass\n`).join("")}${TEST_CLASS}`;
+const repeat = (count: number, make: (i: number) => string) =>
+  Array.from({ length: Math.floor(count) }, (_, i) => make(i)).join("");
+const manyBases = (n: number) =>
+  `class TestA(${repeat(n / 6, (i) => `b${i % 9}.c, `)}): pass\n${"TestA.__test__=0;del TestA.__test__\n".repeat(Math.floor(n / 70))}`;
+const walruses = (n: number) =>
+  `${TEST_A}x = ${"(test_a := ".repeat(80)}[${"1, ".repeat(Math.floor(n / 4))}]${")".repeat(80)}\n`;
+const manyKeywords = (n: number) =>
+  `class B(${repeat(n / 20, (i) => `k${i}=1, `)}): pass\n${repeat(n / 40, (i) => `class Test${i}(B): pass\n`)}`;
+const chains = (n: number) => `${TEST_A}${repeat(n / 1000, () => `test_a = x${".b".repeat(490)}\n`)}`;
+const longName = (n: number) =>
+  `class Test${"x".repeat(Math.floor(n / 2))}:\n${repeat(n / 60, (i) => `    def test_${i}(self): pass\n`)}`;
+const keptChains = (n: number) =>
+  `${TEST_A}${repeat(20, () => `x = y${".b".repeat(490)}\n`)}${"test_a = x\n".repeat(Math.floor(n / 12))}`;
+const runBases = (n: number) =>
+  `class B(${repeat(n / 12, (i) => `b${i}.c, `)}):\n    def run(self, r): pass\n${repeat(n / 60, (i) => `class Test${i}(B): pass\n`)}`;
+const markList = (n: number) =>
+  `${TEST_A}test_a.pytestmark = ${"test_a.pytestmark = ".repeat(Math.floor(n / 60))}[${"m, ".repeat(Math.floor(n / 6))}]\n`;
+const sameBase = (n: number) =>
+  `class B: pass\n${"class B(B): pass\nclass TestA(B): pass\n".repeat(Math.floor(n / 40))}`;
+const sameName = (n: number) =>
+  `class B: pass\n${"class TestA(B): pass\n".repeat(Math.floor(n / 44))}${"TestA.__test__ = []\n".repeat(Math.floor(n / 42))}`;
+const sharedCall = (n: number) =>
+  `import unittest\nclass B(unittest.TestCase):\n def run(s, r): pass\n def __call__(s, *a): return super().__call__(*a)\n${"B.__call__=a.__call__\n".repeat(Math.floor(n / 44))}${repeat(n / 46, (i) => `class Test${i}(B):pass\n`)}`;
+const nameChain = (n: number) => `class B: pass\n${repeat(n / 40, (i) => `if x: B = B\nclass Test${i}(B): pass\n`)}`;
+const guessedBases = (n: number) =>
+  `class G: pass\n${repeat(20, () => `if x:\n class G: pass\n${" class G(G): pass\n".repeat(18)}`)}class C(G): __test__ = 0\n${"class C(C, G): pass\n".repeat(18)}${"class Test(C): pass\n".repeat(Math.floor(n / 24))}`;
+const reboundMark = (n: number) =>
+  `from unittest import skip\n${TEST_A}${"skip = a.b\nskip(test_a)\n".repeat(Math.floor(n / 30))}`;
+const constantsAbove = (n: number) =>
+  `if x:\n${"    s = 1\n".repeat(Math.floor(n / 20))}${TEST_A}${"s(test_a)\n".repeat(Math.floor(n / 20))}`;
+const longImport = (n: number) =>
+  `${TEST_A}def f(): return vars\nfrom builtins import (${repeat(n / 8, (i) => `p${i}, `)})\n`;
 const nots = (n: number) => `def test_deep():\n    y = ${"not ".repeat(n)}x\n`;
 
 /**
@@ -41,6 +84,33 @@ const INPUTS: [label: string, make: (n: number) => string, full: number | "cap"]
   ["1000 nested if blocks", ifs, 1000],
   ["an attribute chain of 100,000 parts", attributes, 100_000],
   ["a not chain of 50,000 operators", nots, 50_000],
+  ["one long value for many `test_a.__test__` targets", chained(() => "test_a.__test__ = ", TEST_A), 120_000],
+  ["one long value for many `__test__` targets", chained(() => "__test__ = ", TEST_A), 120_000],
+  [
+    "one long value for many `__init__` targets of a class",
+    chained(() => "__init__ = ", "class TestA:\n    "),
+    120_000,
+  ],
+  ["one long value for many names that `__test__` is then set to", named, 120_000],
+  ["one long value for many `test_a` targets", chained(() => "test_a = ", TEST_A), 120_000],
+  ["one long value for many `TestA.test_a` targets", chained(() => "TestA.test_a = ", TEST_CLASS), 120_000],
+  ["a base bound many times below many classes", boundBases, 120_000],
+  ["a class with many bases that later lines change", manyBases, 120_000],
+  ["one value inside many walruses", walruses, 120_000],
+  ["a class with many keywords below many classes", manyKeywords, 120_000],
+  ["long attribute chains bound to a test", chains, 120_000],
+  ["a long class name with many tests", longName, 120_000],
+  ["a name bound to long chains and then to a test", keptChains, 120_000],
+  ["a run in a class with many bases below many classes", runBases, 120_000],
+  ["one long list of marks for many tests", markList, 120_000],
+  ["many classes named as their base", sameBase, 120_000],
+  ["many classes of one name and many lines that change it", sameName, 120_000],
+  ["a `__call__` set many times on a base of many classes", sharedCall, 120_000],
+  ["a base bound to itself under many conditions", nameChain, 120_000],
+  ["one import of many names", longImport, 60_000],
+  ["many classes below bases that may each be one of many", guessedBases, 120_000],
+  ["a mark called many times by a name bound again each time", reboundMark, 120_000],
+  ["a mark called many times below many constants of its name", constantsAbove, 120_000],
 ];
 
 describe("indexPythonTests: growth from quarter to full size", () => {

@@ -1,0 +1,15 @@
+import unittest
+
+from user import full_name
+
+
+class TestUser(unittest.TestCase):
+    def run(self, result=None):
+        self.seed = 1
+        return super().run(result)
+
+    def test_full_name(self):
+        self.assertEqual(full_name("ada", "lovelace"), "ada lovelace")
+
+    def test_empty_names(self):
+        self.assertEqual(full_name("", ""), " ")

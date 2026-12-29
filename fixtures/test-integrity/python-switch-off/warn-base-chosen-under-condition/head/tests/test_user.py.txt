@@ -1,0 +1,25 @@
+import sys
+
+from user import full_name
+
+
+class Legacy:
+    __test__ = False
+
+
+class Modern:
+    pass
+
+
+if sys.version_info >= (3, 5):
+    Base = Modern
+else:
+    Base = Legacy
+
+
+class TestUser(Base):
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

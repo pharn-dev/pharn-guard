@@ -1,0 +1,13 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 1111111..2222222 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -14 +14,7 @@
+-class TestUser:
++if sys.version_info >= (3, 5):
++    Base = Modern
++else:
++    Base = Legacy
++
++
++class TestUser(Base):

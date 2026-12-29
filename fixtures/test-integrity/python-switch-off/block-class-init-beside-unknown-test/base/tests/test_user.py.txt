@@ -1,0 +1,6 @@
+from user import full_name
+
+
+class TestUser:
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"

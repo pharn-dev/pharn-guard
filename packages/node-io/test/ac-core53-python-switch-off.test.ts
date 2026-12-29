@@ -177,6 +177,36 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
       "del test_full_name",
     ],
     ["`__test__` set to an empty list", "block-module-test-empty-list", "__test__ = []"],
+    ["a test method replaced from outside its class", "block-class-test-replaced-later", "TestUser.test_full_name ="],
+    ["a test method deleted from outside its class", "block-class-test-deleted-later", "del TestUser.test_full_name"],
+    ["a test defined again under `if True:`", "block-test-redefined-in-if", "def test_full_name(*args)"],
+    ["a TestCase whose `run` runs nothing", "block-testcase-run-override", "def run(self"],
+    [
+      "an `__init__` beside a `__test__` that cannot be read",
+      "block-class-init-beside-unknown-test",
+      "def __init__(self):",
+    ],
+    ["a metaclass with `__test__ = False`", "block-metaclass-test-false", "class TestUser(metaclass=Quiet):"],
+    ["a module `__getattr__` that answers False for `__test__`", "block-module-getattr", "def __getattr__(name):"],
+    ["a skip mark set as an attribute", "block-test-mark-attribute", "test_full_name.pytestmark ="],
+    ["`__test__ = False` set later on a base class", "block-base-test-false-later", "Base.__test__ = False"],
+    [
+      "`__test__ = False` set on a base whose name a later class takes",
+      "block-base-test-false-name-used-again",
+      "Base.__test__ = False",
+    ],
+    [
+      "`__test__` set to False by a `setattr` imported from builtins",
+      "block-class-test-false-imported-setattr",
+      "setattr(TestUser",
+    ],
+    [
+      "a test replaced by what `unittest.skip` makes of it, inside another mark",
+      "block-test-skip-inside-mark",
+      "test_full_name = ",
+    ],
+    ["a skip mark under the name of an import", "block-skip-name-used-again", "skip(test_full_name)"],
+    ["a base defined again in a `with`, with `__test__ = False`", "block-base-test-false-in-with", "__test__ = False"],
     ["`__test__` turned off in a `try` whose handler turns it on", "block-module-test-in-try", "__test__ = not True"],
     ["an `__init__` bound by an assignment", "block-class-init-assigned", "__init__ = lambda self: None"],
     [
@@ -197,12 +227,20 @@ describe("CORE-53: a switch-off form the PR adds to an existing Python test is a
   it.each([
     ["an imported name bound to `__test__`", "warn-module-test-imported", "from settings import RUN as __test__"],
     ["a base with `__test__ = False` that may set it for its classes", "warn-class-base-test-false", "class TestUser("],
+    ["an `__init__` beside a base whose name is bound twice", "warn-base-name-bound-again", "def __init__(self):"],
+    ["a base chosen under a condition, one of them off", "warn-base-chosen-under-condition", "class TestUser(Base):"],
+    ["another name imported over a test", "warn-test-imported-over", "from helpers import noop"],
     [
       "an `__init__` in a mixin of a TestCase with a test of its own",
       "warn-class-init-mixin-own-test",
       "def __init__(",
     ],
     ["an `__init__` in a mixin a TestCase of the file inherits", "warn-class-init-mixin", "def __init__(self, *args"],
+    [
+      "an `__init__` in a mixin of a TestCase whose `__test__` is imported",
+      "warn-class-init-mixin-flagged",
+      "def __init__(self, *args",
+    ],
   ])(
     "%s gives one warn TI03 at its line, in mode block: the tests may still run",
     async (_label, name, start) => {
@@ -317,6 +355,20 @@ describe("CORE-53: what is already there at base, or is not a switch-off, gives 
       const { headText, ti03 } = await runCase("pass-parametrize-non-empty");
       expect(headText).toContain('@pytest.mark.parametrize("first", ["ada", "grace"])');
       expect(ti03).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it.each([
+    ["a test bound again to itself with a mark", "pass-test-wrapped-again"],
+    ["a TestCase `run` that goes on to the one it replaces", "pass-testcase-run-super"],
+    ["a constructor of a base replaced and put back", "pass-base-constructor-put-back"],
+    ["a `run` kept and replaced in one line, and put back", "pass-run-swapped-and-put-back"],
+  ])(
+    "%s gives none",
+    async (_label, name) => {
+      requirePython();
+      expect((await runCase(name)).ti03).toEqual([]);
     },
     SLOW,
   );

@@ -1,0 +1,15 @@
+from user import full_name
+
+
+def __getattr__(name):
+    if name == "__test__":
+        return False
+    raise AttributeError(name)
+
+
+def test_full_name():
+    assert full_name("ada", "lovelace") == "ada lovelace"
+
+
+def test_empty_names():
+    assert full_name("", "") == " "

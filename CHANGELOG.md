@@ -119,6 +119,17 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   to a test class with no base, which pytest then does not collect. Both passed before; the same `__test__` line in a class blocked.
   Other spellings count too: `__test__ = []`, a tuple, `:=`, `__init__ = …`, an `if` or `try` around the line, or a base class of the
   same file. One whose value cannot be read, or where the tests may still run in another class, is a warning.
+- TI03 sees more ways to switch off a Python test from outside its body. Reported now: a test replaced or deleted by a later line
+  (`test_x = None`, `del TestUser.test_x`, `setattr(…)`), defined again under an `if`, or given a skip mark or another `__code__` as an
+  attribute; `__test__` or a constructor set on a class or its base from outside; `__test__ = False` in a metaclass of the file, or set by a
+  decorator of the file; a module `__getattr__` that answers for it; a `run` in a `TestCase` that runs nothing; and
+  `raise pytest.skip.Exception(…)`. It follows a base class whose name is used again, `setattr` and `globals()` under another name, and marks kept in a
+  name or put around a `unittest.skip`. `self.skipTest()` is read wherever `pytest.skip()` is: in a `setUp`, and as a warning in a new test. A pull request that does one of these can now fail. `docs/LIMITS.md` lists what is a warning
+  and what is still missed.
+- TI03 only warns when a test class gains an `__init__` and a `TestCase` of the same file that inherits it has a `__test__` that may be
+  true (`TestDb.__test__ = HAS_DB`, or `__test__ = True` in its body): the tests may still run there. `del test_x.__test__` undoes an
+  earlier `test_x.__test__ = []`. A Python file that binds one long value to thousands of names is read in seconds; it reached the
+  30 s limit, and the check then failed without comparing any Python test file.
 - TI09 now reports pytest `addopts` options that run no test, such as `--setup-plan`, `--fixtures` and `--version`, as it does
   `--collect-only`, and `--sw-reset`, which turns on `--sw`.
 - A small vitest, jest or playwright config whose `const` names stand for billions of values, or a very long pytest `addopts`, no
@@ -138,6 +149,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   TI09 reported only a warning. A JS or TS config is now refused past 200 levels, not at a depth that differed from run to run.
 - The check that no directory of a `--swap-report`, `swap-report` or `--task-contract` path is a symbolic link no longer skips
   a path whose first directory has a name that starts with two dots, such as `..reports/`.
+- TI17 no longer blocks a test file that moves to Vitest's own way to add fixtures, `import { test as base } from "vitest"` and
+  `const test = base.extend({ … })` (CORE-1647). In the change that does so, `base.extend({ … }).skip`, `base.skip` and any other
+  value still block, and so do a chained `.extend(…).extend(…)` and a file that declares `base` again. The fixtures passed to
+  `extend` are not read (`docs/LIMITS.md`, What TI17 misses).
 
 ## [0.18.0] - 2026-12-23
 

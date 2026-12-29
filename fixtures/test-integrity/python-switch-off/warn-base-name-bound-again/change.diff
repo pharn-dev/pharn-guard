@@ -1,0 +1,13 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 1111111..2222222 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -7,0 +8,4 @@
++if not full_name:
++    Base = None
++
++
+@@ -8,0 +13,3 @@
++    def __init__(self):
++        pass
++

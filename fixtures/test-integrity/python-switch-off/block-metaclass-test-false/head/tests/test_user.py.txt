@@ -1,0 +1,13 @@
+from user import full_name
+
+
+class Quiet(type):
+    __test__ = False
+
+
+class TestUser(metaclass=Quiet):
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

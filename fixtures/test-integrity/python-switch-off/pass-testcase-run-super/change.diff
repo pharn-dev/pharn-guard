@@ -1,0 +1,9 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 1111111..2222222 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -6,0 +7,4 @@
++    def run(self, result=None):
++        self.seed = 1
++        return super().run(result)
++

@@ -1,0 +1,19 @@
+import sys
+
+from user import full_name
+
+
+class Legacy:
+    __test__ = False
+
+
+class Modern:
+    pass
+
+
+class TestUser:
+    def test_full_name(self):
+        assert full_name("ada", "lovelace") == "ada lovelace"
+
+    def test_empty_names(self):
+        assert full_name("", "") == " "

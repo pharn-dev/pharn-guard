@@ -1,0 +1,10 @@
+diff --git a/tests/test_user.py b/tests/test_user.py
+index 1111111..2222222 100644
+--- a/tests/test_user.py
++++ b/tests/test_user.py
+@@ -7,0 +8,5 @@
++kept = Base.__init__
++Base.__init__ = lambda self: None
++Base.__init__ = kept
++
++
