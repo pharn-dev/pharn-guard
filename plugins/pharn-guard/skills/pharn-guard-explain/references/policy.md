@@ -16,8 +16,9 @@ a policy document is the `pharn-guard-policy` skill's job.
 
 An org policy sets one gate for every repository of an organization, so a pull
 request cannot loosen it. It is a JSON document (`schema/policy.v1.json`) that the
-pharn.dev app serves to the Action, or that a pull request carries in a file
-(`policy: file:<path>`, or `--policy-file` for the CLI). 0.4.0 applies the
+repository carries in a file (`policy: file:<path>`, or `--policy-file` for the
+CLI). Up to 0.18.0 the pharn.dev app could serve one too; the app is closed, so
+what this file says about an app or served policy is history. 0.4.0 applies the
 coverage, setup (including the lists P02 to P06 check, and `setup.consistency`
 for P07) and test-integrity keys, and `agents.labels`, `agents.extra_logins`,
 `agents.protected_paths` and `agents.protected_paths_mode`. 0.6.0 adds rules
@@ -27,11 +28,7 @@ and `flaky.quarantine`; 0.10.0 `dependencies.allowed_hosts`; 0.11.0
 `test_integrity.signals.TI17` and Enterprise Managed User logins
 (`handle_shortcode`) in `agents.extra_logins`; 0.12.0 unites a `file:` policy the pull request edits with its merge-base copy, and adds `POLICY_KEYS_UNKNOWN`; 0.13.0 adds no key, and P04 and P05 also read `.codex/config.toml`. In 0.9.x to 0.13.x
 `agents.require_human_approval` (meant for P12) is still validated and not
-applied. The pharn.dev app's policy response
-also carries settings that are not part of the policy document (for example
-`settings.uploadJunit`, which keeps the JUnit results out of an upload, and
-`settings.messageMaxBytes`) and the quarantine list.
-
+applied.
 A policy finding is about this repository, so **the honest fix is to change the
 flagged file** (for example `.claude/settings.json` or a workflow), never the
 policy, a rule's level, a protected path or `.pharn/ci.yml`. The policy belongs to
@@ -65,24 +62,16 @@ policy can only raise it. There is no P12 rule in 0.9.x to 0.13.x: `policy.rules
 
 ### `POLICY_UNAVAILABLE` (warn; error with `policy: required`)
 
-Rule P10. The org policy could not be fetched or used, so the check ran with the
-workflow inputs and `.pharn/ci.yml`. It is last in the report. With `policy: auto`
-(the default) a repository with no policy (`204` or `404`) is silent and gets no
-such message; any other failure (a network error, a timeout, a `429`, a `5xx`, a
-response over 1 MiB, one that does not validate) is one `warn`. With
-`policy: required` every one of these, and a missing OIDC token, is an `error` and
-the check fails. The text names the reason, the HTTP status when there is one and
-the request id the app sent; the job log has the same request id. From 0.12.0 a
-job that grants `id-token: write` and whose token request throws, times out or
-returns no token gets a `warn` with the reason `no-oidc-token` under
-`policy: auto`, where it was silent; a job that does not grant `id-token: write`
-stays silent.
+Rule P10, up to 0.18.0. The org policy could not be fetched from the pharn.dev
+app, so the check ran with the workflow inputs and `.pharn/ci.yml`. The app is
+closed, so no fetch can succeed any more. Releases after 0.18.0 fetch nothing
+and never emit it; there `policy: required` fails the step.
 
-- Look at: the workflow's `permissions:` (`id-token: write` is needed to fetch a
-  policy; a fork pull request never gets it) and the `policy` and `app-url` inputs.
-- Fix: grant `id-token: write` where an app policy is wanted, or use
-  `policy: file:<path>`. The message is not about the change, and never a reason to
-  switch the policy off.
+- Look at: the workflow's `permissions:` (a job that grants `id-token: write`
+  makes the request) and its `policy` input.
+- Fix: remove `id-token: write` when nothing else in the job needs it, and set
+  `policy: file:<path>` for a policy in the repository or `policy: never` for
+  none. The message is not about the change under review.
 
 ### `POLICY_OVERRIDE_IGNORED` (warn)
 
@@ -219,7 +208,8 @@ never subject to P11. Dependabot and Renovate count as agent PRs, so protecting
   in their own pull request. Do not relabel the PR or change its author to get past
   detection, and never touch `agents.protected_paths`.
 
-P11 is Action-only: the CLI has no pull request and never sets `meta.isAgentPr`.
+P11 runs in the Action for a detected agent pull request. The CLI runs it only with `--agent-pr` and a policy file;
+a CLI report has no `meta.isAgentPr`.
 A `file:` policy always blocks for P11 (a lower `protected_paths_mode` or
 `policy.rules.P11` is named in `POLICY_OVERRIDE_IGNORED`), and the policy file is
 also read at the merge base, so a pull request that edits the file it is graded by,

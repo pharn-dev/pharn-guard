@@ -7,6 +7,6 @@
     "url": "https://github.com/pharn-dev"
   },
   "license": "Apache-2.0",
-  "repository": "https://github.com/pharn-dev/skills",
-  "homepage": "https://github.com/pharn-dev/skills/tree/main/plugins/pharn-guard"
+  "repository": "https://github.com/pharn-dev/pharn-guard",
+  "homepage": "https://github.com/pharn-dev/pharn-guard/tree/main/plugins/pharn-guard"
 }

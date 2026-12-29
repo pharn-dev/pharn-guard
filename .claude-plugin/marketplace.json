@@ -1,0 +1,17 @@
+{
+  "name": "pharn-dev",
+  "owner": {
+    "name": "pharn-dev",
+    "url": "https://github.com/pharn-dev"
+  },
+  "metadata": {
+    "description": "Skills for Pharn Guard (pharn-guard, formerly pharn-gate and pharn-ci)."
+  },
+  "plugins": [
+    {
+      "name": "pharn-guard",
+      "source": "./plugins/pharn-guard",
+      "description": "Skills for Pharn Guard (pharn-guard; named pharn-gate in 0.14.x and pharn-ci before 0.14.0), the pull request check for diff coverage, test integrity and agent setup files: add it to a repository, explain a verdict, cover the added lines it reports as untested, draft an org policy and act on its fix hints."
+    }
+  ]
+}

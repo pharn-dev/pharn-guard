@@ -95,18 +95,13 @@ Feeds the test-integrity signals TI01 to TI17 (the gate, no P rule).
 | --- | ------- |
 | `test_integrity.mode` | `block`, `warn` or `off`. The policy can raise the mode above the workflow input and the config (`block > warn > off`). |
 | `test_integrity.signals` | A severity (`block`, `warn`, `info` or `off`) per signal id `TI01` to `TI17`; any other key, `TI18` included, is an error. `TI17` (an assertion that always passes) is from 0.11.0: an older release rejects the key. TI07 and TI17 are `warn` by default up to 0.12.x and `block` by default from 0.13.0 (`warn` in mode `warn`), as are, from 0.13.0, TI03's skip call at the top of an existing test's body and TI06's assertion under an always-false condition; an app policy that sets TI07 or TI17 to `warn` brings the old level back (setting TI03 to `warn` lowers every TI03 finding, not only that form), while a `file:` policy can only raise a level (in mode `block` its `warn` gives `POLICY_OVERRIDE_IGNORED`). `TI15` still validates in 0.12.0 but changes nothing, since 0.12.0 emits no TI15. |
-| `test_integrity.accept_label` | The label that signs off test-integrity blocks. Only an app policy may set it; a `file:` policy may not, and `.pharn/ci.yml` never. |
+| `test_integrity.accept_label` | The label that signs off test-integrity blocks. Do not draft it: only a policy from the closed pharn.dev app could set it. The label comes from the workflow's `accept-label` input. |
 
 ### `flaky`
 
 | Key | Meaning |
 | --- | ------- |
-| `flaky.quarantine` | From 0.8.0: whether the pharn.dev app's quarantine list applies to the JUnit results (`junit-paths`). The list is applied unless the policy sets `false`; it comes only from the app's own policy response, never from a policy document or a pull request. Test results never change the verdict either way. In 0.4.x to 0.7.x it is accepted and not applied. |
-
-The app's policy response also carries settings that are not keys of this
-document, such as `settings.uploadJunit` (`false` keeps the JUnit results out of
-a run upload) and `settings.messageMaxBytes`. They are set in the pharn.dev app;
-the checker does not know them, and a document that names them fails it.
+| `flaky.quarantine` | No effect; do not draft it. Up to 0.18.0 it said whether the quarantine list of the pharn.dev app applied, and the app is closed. A document that has it stays valid. |
 
 ### `policy`
 
@@ -114,7 +109,7 @@ Policy mode settings and rule severities.
 
 | Key | Meaning |
 | --- | ------- |
-| `policy.required` | In an app policy, `true` makes agent settings files that could not be read (so P02 to P06 did not run) a `POLICY_SETTINGS_INVALID` error instead of a warning. It does not make a policy that could not be fetched block the check: only the workflow input `policy: required` does that (P10). Not allowed from a `file:` policy (named in `POLICY_OVERRIDE_IGNORED`). pharn-ci 0.12.0's schema and docs state this; earlier docs described it as making an unavailable policy block. |
+| `policy.required` | Do not draft it: it worked only in a policy from the closed pharn.dev app. A `file:` policy may not set it (named in `POLICY_OVERRIDE_IGNORED`). |
 | `policy.rules` | A severity per rule id `P01` to `P14`. Applied to P01 to P09 and P11 from 0.4.0, and to P13 and P14 from 0.6.0; P10 cannot be overridden, and P12 is accepted and not enforced. |
 
 ### `agents`
@@ -138,9 +133,7 @@ on.
 
 ### `dependencies`
 
-Dependency safety (D01 to D05). From 0.8.0, an app policy with a
-`dependencies` key requires the check: a `never` input becomes `auto`, named in
-`POLICY_OVERRIDE_IGNORED`.
+Dependency safety (D01 to D05).
 
 | Key | Meaning |
 | --- | ------- |
@@ -148,7 +141,7 @@ Dependency safety (D01 to D05). From 0.8.0, an app policy with a
 | `dependencies.registries` | The ecosystems (`npm`, `pypi`) whose added packages are looked up; a served policy narrows them. Each maps to a fixed host list in the Action, so this key never names a host and does not allow one for D05 (`dependencies.allowed_hosts` does). Not allowed from a `file:` policy. |
 | `dependencies.min_age_days` | D02: minimum age in days of an added package, 0 to 3650 (default 30). A served policy replaces the default; lower layers can still raise it. |
 | `dependencies.min_weekly_downloads` | D03: minimum weekly npm downloads of an added unscoped package, 0 to 1000000000 (default 100). Same merge as `dependencies.min_age_days`. |
-| `dependencies.allowed_hosts` | From 0.10.0, D05: the private registry hosts the org runs (Artifactory, Nexus, a private PyPI index) whose URLs D05 accepts besides the four public ones. Exact host names, at most 50, each 1 to 253 of the letters A-Z and a-z, digits, `.` and `-`, matched case-insensitively: no scheme, path, port, user name or wildcard (`npm.corp.example`, not `https://npm.corp.example/` or `*.corp.example`). A URL on an allowed host must still be https with no user name, password or port. An app policy's list replaces the workflow's `dependency-allowed-hosts` input (an input host it leaves out is named in `POLICY_OVERRIDE_IGNORED`); a `file:` policy may not set it (recorded, not applied), and `.pharn/ci.yml` refuses it. A key that widens what D05 lets through: draft it only with the hosts the person names. |
+| `dependencies.allowed_hosts` | From 0.10.0, D05: the private registry hosts the org runs (Artifactory, Nexus, a private PyPI index) whose URLs D05 accepts besides the four public ones. Exact host names, at most 50, each 1 to 253 of the letters A-Z and a-z, digits, `.` and `-`, matched case-insensitively: no scheme, path, port, user name or wildcard (`npm.corp.example`, not `https://npm.corp.example/` or `*.corp.example`). A URL on an allowed host must still be https with no user name, password or port. Do not draft it: a `file:` policy may not set it (recorded, not applied), and `.pharn/ci.yml` refuses it. Use the workflow's `dependency-allowed-hosts` input, only with the hosts the person names. |
 
 ### `injection`
 
@@ -157,9 +150,9 @@ runs without this key, with PI01 at `block` and PI02 to PI05 at `warn`.
 
 | Key | Meaning |
 | --- | ------- |
-| `injection.exempt` | Globs of files no PI signal reads, added to the built-in exemptions (fixtures, test data, test files). Applied from an app policy only: a `file:` policy's exemptions are never applied (`POLICY_OVERRIDE_IGNORED`). |
+| `injection.exempt` | Globs of files no PI signal reads, added to the built-in exemptions (fixtures, test data, test files). Do not draft it: a `file:` policy's exemptions are never applied (`POLICY_OVERRIDE_IGNORED`). |
 | `injection.phrases` | Extra phrases (names, matched case-insensitively with white space folded) that PI03 reports in added lines and PI02 in hidden Markdown; a finding names a `PX` id, never the phrase. A `file:` policy's list is united with its merge-base list. |
-| `injection.signals` | A severity (`block`, `warn`, `info` or `off`) per signal id `PI01` to `PI05`; any other key is an error. An app policy replaces the default; a `file:` policy can only raise it. |
+| `injection.signals` | A severity (`block`, `warn`, `info` or `off`) per signal id `PI01` to `PI05`; any other key is an error. A `file:` policy can only raise it. |
 
 Each signal has its own key, `injection.signals.PI01` (invisible or
 bidirectional Unicode, default `block`) to `injection.signals.PI05` (an

@@ -217,7 +217,7 @@ report fields (`changes` and `flaky.unquarantined`, see
   condition that is always false (`if (false)`, `if 0:`, TI06). Mode `warn` is
   unchanged. In mode `block` a `file:` policy that sets one of these to `warn`
   is not applied (`POLICY_OVERRIDE_IGNORED`, on a pull request with such a
-  finding); only an app policy on pharn.dev lowers them.
+  finding); only a policy from the pharn.dev app, now closed, lowered them.
 - **Test integrity reads more:** TI03 an added `process.exit`, `os._exit` or
   `sys.exit` in a test file, a test setup file or a `conftest.py` (`warn`),
   and TI03 and TI04 a skip or focus called through a same-file `const` alias;
@@ -834,11 +834,10 @@ out).
 - Level: from 0.13.0, `block` in mode `block` and `warn` in mode `warn` (the
   default), like the other block signals. In 0.3.0 to 0.12.x it is `warn` in
   every mode but `off` and never fails the check unless an org policy sets
-  `test_integrity.signals.TI07` to `block`. From 0.13.0 only an org policy on
-  pharn.dev that sets `test_integrity.signals.TI07` to `warn` brings the old
-  level back: a `file:` policy can only raise a level (in mode `block`, one
+  `test_integrity.signals.TI07` to `block`. From 0.13.0 nothing brings the old
+  level back (only a policy from the pharn.dev app did, and the app is closed): a `file:` policy can only raise a level (in mode `block`, one
   that sets TI07 to `warn` gives `POLICY_OVERRIDE_IGNORED`), and
-  `.pharn/ci.yml` can only tighten the mode, so without an account only
+  `.pharn/ci.yml` can only tighten the mode, so only
   `test-integrity: warn` lowers it, together with every other block.
 - From 0.14.1: in a test whose file was renamed with its stem, the bodies are
   also compared with the two stems folded, so an edited expected value there
@@ -958,11 +957,14 @@ tests or ignore their failures.
 ### `TEST_INTEGRITY_TI12` (warn)
 
 0.3.0. A test file newly mocks a source file that the same change adds,
-modifies or renames (`vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`, Python
-`patch` or `monkeypatch.setattr`), so the test may not run the code under
-review. One finding per test file and target, at the head path and the line of
-the first such mock (at most 20 per file). It is `warn` in every mode but `off`
-and never fails the check.
+modifies or renames (`vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`,
+`jest.setMock`, `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module`,
+Python `patch` or `monkeypatch.setattr`; JS/TS specifiers may be a string
+literal, dynamic `import` or single-argument `require.resolve`, resolved by
+relative path or merge-base root `tsconfig.json` `paths` aliases and `baseUrl`),
+so the test may not run the code under review. One finding per test file and target, at the
+head path and the line of the first such mock (at most 20 per file). It is
+`warn` in every mode but `off` and never fails the check.
 
 - From 0.13.0 a `vi.mock` or `jest.mock` that only followed a module the
   change moved, and a Python `patch` of a definition the change leaves alone
@@ -1048,9 +1050,8 @@ One finding per test file.
 - Level: from 0.13.0, `block` in mode `block` and `warn` in mode `warn` (the
   default), like the other block signals. In 0.11.x and 0.12.x it is `warn` in
   modes `block` and `warn` and never blocks unless an org policy sets
-  `test_integrity.signals.TI17` to `block`. From 0.13.0 only an org policy on
-  pharn.dev that sets `test_integrity.signals.TI17` to `warn` brings the old
-  level back; a `file:` policy can only raise a level and `.pharn/ci.yml` can
+  `test_integrity.signals.TI17` to `block`. From 0.13.0 nothing brings the old
+  level back (only a policy from the pharn.dev app did, and the app is closed): a `file:` policy can only raise a level and `.pharn/ci.yml` can
   only tighten the mode, as for TI07.
 - Look at: the matcher, helper or wildcard at the named line, and what the
   test compared before.
@@ -1427,26 +1428,22 @@ a reason code each.
 
 ## Upload and agent-PR codes (0.4.x and later)
 
+The pharn.dev app that received uploads is closed, and releases after 0.18.0
+upload nothing and emit neither code below. In a report of 0.18.0 or earlier,
+the fix for both is to remove `id-token: write` from the job, or to set
+`upload: never` until the pin is newer than 0.18.0.
+
 ### `UPLOAD_TOO_LARGE` (warn)
 
-The run was not uploaded to pharn.dev because its report is larger than the
-upload limit (5 MiB of `report.json`, or the size the app names). The check ran
-in full; this is the one upload outcome that can turn a `pass` into a `warn`.
-The text names the limit in bytes when the app gave one. Any other upload
-failure only logs a line and never changes the verdict. Fix: nothing in the
-change; the report is too long (many findings). `upload: never` stops the
-attempt. From 0.13.0 a report over the limit only because of its `changes`
-list is uploaded without it instead (`UPLOAD_CHANGES_OMITTED`); only a report
-still over the limit without it gets this code.
+Up to 0.18.0. The run was not uploaded because its report is larger than the
+upload limit. The check ran in full; this is the one upload outcome that could
+turn a `pass` into a `warn`. Nothing in the change is wrong.
 
 ### `UPLOAD_CHANGES_OMITTED` (info)
 
-0.13.0. The run was uploaded to pharn.dev without the report's `changes` list
-(the changed files and the positions of their added lines,
-[report.md](report.md)), because with it the report is over the upload limit.
-The verdict does not move. The job's `report.json` keeps `changes`, and both
-it and the uploaded report carry this message. Fix (`none`): nothing; the
-check ran in full.
+0.13.0 to 0.18.0. The run was uploaded without the report's `changes` list
+([report.md](report.md)), because with it the report is over the upload limit.
+The verdict does not move, and the job's `report.json` keeps `changes`.
 
 ### `AGENT_PR_DETECTION_INCOMPLETE` (warn)
 
@@ -1598,23 +1595,19 @@ that the named file can be read and parsed.
 
 With the `junit-paths` input (CLI `--junit`), Pharn Guard reads the JUnit XML the
 test step wrote, fills the report's `flaky` object and a **🧫 Flaky** comment
-section, and applies the organization's quarantine list from the pharn.dev
-app (unless the policy sets `flaky.quarantine: false`). **Test results never
-change the verdict**: the test step fails the job, Pharn Guard never does because
-a test failed. Only the app's own answer carries a quarantine list: a pull
-request cannot add one, and no input or `.pharn/ci.yml` key names one.
+section. **Test results never change the verdict**: the test step fails the job,
+Pharn Guard never does because a test failed. Up to 0.18.0 it also applied a
+quarantine list from the pharn.dev app. The app is closed, so there is no list.
 
 | Code | Level | What it means |
 | ---- | ----- | ------------- |
-| `FLAKY_QUARANTINED_FAILURES` | info | Failed tests of the JUnit results are on the org's quarantine list. The text gives the counts, never a test name; the ids are in `flaky.quarantined`. Fix (`none`): check whether those tests are still flaky. |
+| `FLAKY_QUARANTINED_FAILURES` | info | Up to 0.18.0: failed tests were on the quarantine list of the pharn.dev app, now closed. No longer emitted. |
 | `JUNIT_NOT_FOUND` | warn | `junit-paths` was set and no file matched it. Fix: check that the test step writes the JUnit file where the paths point, and that the Pharn Guard step runs after a failed test step (`if: ${{ !cancelled() }}`). |
 | `JUNIT_INVALID` | warn | A JUnit file was refused whole: a DOCTYPE or other `<!` declaration (`doctype`), broken nesting (`malformed`), no `testsuites` or `testsuite` root (`not-junit`) or nesting deeper than 256 (`too-deep`). The text names up to 10 paths with the reason. Fix: make the reporter write plain, complete JUnit XML. |
 | `JUNIT_TOO_LARGE` | warn | The results went over one run's limits (50 files, 25 MiB, 20,000 test cases) or the file search stopped at its limit; what is over is left out. Fix: point `junit-paths` at fewer, smaller files. |
 
-A failed test that is not on the quarantine list is a test failure for the
-person to fix; a quarantined one is still a failure the test step reports.
-Never propose adding a test to the quarantine list to get a pull request
-through: the list is the organization's, kept in the pharn.dev app.
+A failed test is for the person to fix, in the test or in the code. Never
+propose a list of tests to ignore to get a pull request through.
 
 ## Org policy codes (0.4.x and later)
 
@@ -1658,8 +1651,8 @@ whatever the threshold. The reason is in the log line after `pharn-guard:` (`pha
 | a `junit-paths` entry (CLI `--junit`) points outside the workspace | 0.8.0 and later: `..` and a leading `/` fail the step. Use a path relative to the workspace. |
 | `the accept-label input must be at most 50 characters and must not contain control characters` | 0.2.x and later: fix the `accept-label` input. |
 | `the policy input must be auto, never, required or file:<path>` | 0.4.x and later: the workflow's `policy` input has another value. |
-| `the upload input must be auto or never` | 0.4.x and later: the workflow's `upload` input has another value. |
-| `the app-url input must be an https origin such as https://pharn.dev, with no credentials, path, query or fragment` | 0.4.x and later: fix the `app-url` input. |
+| `the upload input must be auto or never` | 0.4.x to 0.18.0: the workflow's `upload` input has another value. Set `never`, or remove the input after 0.18.0. |
+| `the app-url input must be an https origin such as https://pharn.dev, with no credentials, path, query or fragment` | 0.4.x to 0.18.0: remove the `app-url` input. The app is closed, and later releases have no such input. |
 | `--policy-file and --no-policy cannot be used together` | 0.4.x and later: the CLI takes one of the two. |
 | a `file:<path>` policy or `--policy-file` fails with a fixed message that does not name the path (the CLI exits `2`) | 0.4.x and later: the path is empty, absolute, outside the repository, goes through a symbolic link, is missing, is over 1 MiB or is not a valid policy document. Read the file locally (`pharn-guard-policy`'s checker validates the document). |
 | an unsupported glob error | Braces, `[...]`, `!`, backslashes, `..` and a leading `/` are rejected in globs. Patterns are anchored at the repo root: `**/*.ts`, not `*.ts`. |
