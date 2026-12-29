@@ -1,7 +1,7 @@
 // Tests for skills/pharn-guard-cover/scripts/check-lines.mjs. Run: node --test plugins/pharn-guard/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -519,6 +519,20 @@ describe("--base (in a git repository)", () => {
     } finally {
       git("config", "--unset", "diff.firstline.textconv");
       rmSync(attributes);
+    }
+  });
+
+  test("a core.fsmonitor command of this clone's config does not run", () => {
+    // git status and git diff would run it; pharn-guard passes -c core.fsmonitor= to every git call from 0.18.0.
+    const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "ignore" });
+    const marker = path.join(dir, ".git", "fsmonitor-ran");
+    git("config", "core.fsmonitor", `touch '${marker}'; false`);
+    try {
+      run(args("--base", "main"), { cwd: dir });
+      assert.equal(existsSync(marker), false);
+    } finally {
+      git("config", "--unset", "core.fsmonitor");
+      rmSync(marker, { force: true });
     }
   });
 

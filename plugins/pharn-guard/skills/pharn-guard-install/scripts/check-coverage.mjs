@@ -1041,7 +1041,9 @@ export function checkCoverage({ entries, coverageRoot, format = "auto" }, repo, 
 // check-ignore parses pathspec magic but is called without --literal-pathspecs, so gitIgnoresAll passes every path as
 // "./<rel>", which git never reads as magic. `input`, when given, is written to git's stdin.
 function realGit(cwd, args, input) {
-  return execFileSync("git", args[0] === "check-ignore" ? args : ["--literal-pathspecs", ...args], {
+  // An empty core.fsmonitor keeps a command that this clone's git config names from running, as in pharn-guard.
+  const safe = ["-c", "core.fsmonitor=", ...(args[0] === "check-ignore" ? [] : ["--literal-pathspecs"])];
+  return execFileSync("git", [...safe, ...args], {
     cwd,
     encoding: "utf8",
     env: { ...process.env, LC_ALL: "C" },

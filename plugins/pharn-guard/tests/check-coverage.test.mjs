@@ -1,7 +1,7 @@
 // Tests for skills/pharn-guard-install/scripts/check-coverage.mjs. Run: node --test plugins/pharn-guard/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -546,6 +546,15 @@ describe("run", () => {
     assert.equal(out.blocking, "COVERAGE_PATHS_UNMATCHED");
     assert.equal(out.paths.suggestedRoot, null);
     assert.equal(cli.stdout.includes("threshold: 0") || cli.stdout.includes("!pkg"), false, "the output carries the directory name");
+  });
+
+  test("a core.fsmonitor command of this clone's config does not run", () => {
+    // git ls-files would run it; pharn-guard passes -c core.fsmonitor= to every git call from 0.18.0.
+    const root = repoWithCoverage();
+    const marker = path.join(root, ".git", "fsmonitor-ran");
+    git(root, "config", "core.fsmonitor", `touch '${marker}'; false`);
+    run([], { cwd: root });
+    assert.equal(existsSync(marker), false);
   });
 
   test("the CLI prints JSON and exits 2 on a usage error", () => {

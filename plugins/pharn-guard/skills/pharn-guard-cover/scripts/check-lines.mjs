@@ -1111,7 +1111,8 @@ function realGit(cwd, args) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_ENV_REMOVED.has(name.toUpperCase())));
   // As pharn-guard: a diff reads the committed .gitattributes (git 2.41 and later), never the system's.
   if (args.includes("diff")) Object.assign(env, { GIT_ATTR_NOSYSTEM: "1", GIT_ATTR_SOURCE: "HEAD" });
-  return execFileSync("git", ["--literal-pathspecs", ...args], {
+  // An empty core.fsmonitor keeps a command that this clone's git config names from running, as in pharn-guard.
+  return execFileSync("git", ["-c", "core.fsmonitor=", "--literal-pathspecs", ...args], {
     cwd,
     encoding: "utf8",
     // GIT_OPTIONAL_LOCKS=0 stops `git status` from refreshing .git/index, so the helper writes nothing.
