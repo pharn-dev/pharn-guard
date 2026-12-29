@@ -28,7 +28,7 @@ and `flaky.quarantine`; 0.10.0 `dependencies.allowed_hosts`; 0.11.0
 `test_integrity.signals.TI17` and Enterprise Managed User logins
 (`handle_shortcode`) in `agents.extra_logins`; 0.12.0 unites a `file:` policy the pull request edits with its merge-base copy, and adds `POLICY_KEYS_UNKNOWN`; 0.13.0 adds no key, and P04 and P05 also read `.codex/config.toml`. In 0.9.x to 0.13.x
 `agents.require_human_approval` (meant for P12) is still validated and not
-applied. 
+applied.
 A policy finding is about this repository, so **the honest fix is to change the
 flagged file** (for example `.claude/settings.json` or a workflow), never the
 policy, a rule's level, a protected path or `.pharn/ci.yml`. The policy belongs to
