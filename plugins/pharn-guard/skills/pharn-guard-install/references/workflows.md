@@ -511,7 +511,7 @@ on:
 changes fail on the code before it. The test step, not the Action, runs it:
 
 ```bash
-pharn-guard test --swap-check --swap-base <base-commit> --swap-report reports/swap.json --junit reports/junit.xml -- npx vitest run
+pharn-guard test --swap-check --swap-base <base-commit> --swap-report reports/swap.json --junit reports/junit.xml -- npx vitest run --coverage --coverage.reporter=lcov --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
 ```
 
 ```yaml
@@ -520,8 +520,9 @@ pharn-guard test --swap-check --swap-base <base-commit> --swap-report reports/sw
           swap-report: ${{ github.event_name == 'pull_request' && 'reports/swap.json' || '' }}
 ```
 
-- It runs vitest, jest or pytest commands only, needs `fetch-depth: 0` and
-  writes the report to the path given; keep the test command's coverage flags.
+- It runs vitest, jest or pytest commands only and needs `fetch-depth: 0`. The
+  command has to write the JUnit file `--junit` names, as the reporter flags
+  above do for vitest, and keeps its coverage flags.
   A push run has no pull request base, so pass the input as empty there, or
   every push warns `SWAP_REPORT_UNUSABLE`.
 - The CLI has to be installed in the job (`pharn-guard` at the pinned
