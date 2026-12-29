@@ -1,9 +1,9 @@
-// Compares the pharn-guard skills' references with the tool's own schemas, so a skill that falls behind a release fails
+// Compares the pharn-guard skills' references with the tool's own schemas, so a skill that falls behind the code fails
 // the tests. Pure functions over parsed JSON and Markdown text; Node core only, nothing read or written here.
 //
-// pharn-gate's schema/report.v2.json has no enum for message codes: `$defs.message.properties.code` is a string with a
-// pattern. From 0.12.0 its description points to the code table in docs/output.md instead of listing the codes, so
-// reportCodes reads the codes from that table: the first cell of each row, a code in backticks.
+// schema/report.v2.json has no enum for message codes: `$defs.message.properties.code` is a string with a pattern. Its
+// description points to the code table in docs/output.md, so reportCodes reads the codes from that table: the first cell
+// of each row, a code in backticks.
 
 const CODE_ROW_RE = /^\|\s*`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`\s*\|/gm;
 

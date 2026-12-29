@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +11,7 @@ import { UsageError, loadSchema, main, validatePolicy } from "../skills/pharn-gu
 const SKILL = fileURLToPath(new URL("../skills/pharn-guard-policy/", import.meta.url));
 const CHECKER = path.join(SKILL, "scripts/check-policy.mjs");
 const SCHEMA_FILE = path.join(SKILL, "scripts/policy.v1.json");
+const REPO_SCHEMA_FILE = fileURLToPath(new URL("../../../schema/policy.v1.json", import.meta.url));
 const schema = loadSchema();
 
 /** The first problem's path and message for a document, or null when it is valid. */
@@ -36,9 +36,25 @@ function cli(args, files = {}) {
 }
 
 describe("check-policy", () => {
-  test("the bundled schema is byte for byte pharn-guard 0.16.0's schema/policy.v1.json", () => {
-    const sha = createHash("sha256").update(readFileSync(SCHEMA_FILE)).digest("hex");
-    assert.equal(sha, "850ea3eaf9a55d421a1058a0231681e24c58ac33ed2e59bef5eedfd9130b2308");
+  test("the bundled schema is byte for byte this repository's schema/policy.v1.json", () => {
+    assert.ok(readFileSync(SCHEMA_FILE).equals(readFileSync(REPO_SCHEMA_FILE)));
+  });
+
+  test("the rules and keys of 0.17.0 and 0.18.0 pass, and an unknown rule id does not", () => {
+    assert.deepEqual(
+      problemsOf({
+        version: 1,
+        policy: { rules: { P15: "warn", P16: "block" } },
+        agents: { task_contract: "block", task_contract_exempt: ["docs/**"], unattended_fixes: true },
+        spec: { signals: { SC02: "block", SC03: "warn" } },
+      }),
+      []
+    );
+    assert.deepEqual(problemsOf({ version: 1, policy: { rules: { P99: "warn" } } }), [
+      { path: "/policy/rules/P99", message: "unknown key" },
+    ]);
+    assert.deepEqual(pathsOf({ version: 1, spec: { signals: { SC01: "warn" } } }), ["/spec/signals/SC01"]);
+    assert.deepEqual(pathsOf({ version: 1, agents: { task_contract: "strict" } }), ["/agents/task_contract"]);
   });
 
   test("a full valid policy and the minimal one pass", () => {
@@ -96,7 +112,7 @@ describe("check-policy", () => {
   test("required and additionalProperties: a missing version and an unknown key, at any depth", () => {
     assert.deepEqual(problemsOf({ coverage: {} }), [{ path: "/version", message: "required key missing" }]);
     assert.deepEqual(problemsOf({ version: 1, foo: 1 }), [{ path: "/foo", message: "unknown key" }]);
-    assert.deepEqual(pathsOf({ version: 1, policy: { rules: { P15: "warn" } } }), ["/policy/rules/P15"]);
+    assert.deepEqual(pathsOf({ version: 1, policy: { rules: { P99: "warn" } } }), ["/policy/rules/P99"]);
     assert.deepEqual(pathsOf({ version: 1, test_integrity: { signals: { TI18: "warn" } } }), ["/test_integrity/signals/TI18"]);
     assert.deepEqual(pathsOf({ version: 1, injection: { signals: { PI06: "warn" } } }), ["/injection/signals/PI06"]);
     assert.deepEqual(pathsOf({ version: 1, setup: { required_hooks: [{ matcher: "Bash" }] } }), ["/setup/required_hooks/0/event"]);
@@ -203,7 +219,7 @@ describe("check-policy", () => {
   test("the CLI: exit 0 with the ok line, exit 1 with one pointer line per problem, exit 2 for input problems", () => {
     const ok = cli(["$DIR/p.json"], { "p.json": '{"version":1}' });
     assert.equal(ok.status, 0);
-    assert.match(ok.stdout, /^ok — .*p\.json is a valid Pharn Guard policy \(policy\.v1\.json, pharn-guard 0\.16\.0\)\n$/);
+    assert.match(ok.stdout, /^ok — .*p\.json is a valid Pharn Guard policy \(policy\.v1\.json, pharn-guard 0\.18\.0\)\n$/);
 
     const bad = cli(["$DIR/p.json"], { "p.json": '{"foo":1,"coverage":{"threshold":"80"}}' });
     assert.equal(bad.status, 1);

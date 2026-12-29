@@ -1,11 +1,12 @@
-# Policy keys, rules and default levels (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.16.x)
+# Policy keys, rules and default levels (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
 
 Source: pharn-ci v0.4.0 at commit `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`,
 v0.12.0 at `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
 `ac9a52e8f238c7756fe7dcde6b32034bf6452504`, pharn-gate v0.14.0 at
-`8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45` and v0.16.0 at
-`94ef53047465529255121bdc5ed6c1c597a6c2e4`: `schema/policy.v1.json`
-(the bundled `scripts/policy.v1.json` is a byte copy of v0.16.0's, with the keys of v0.12.0 and v0.13.0), README and `docs/policy.md` ("Org
+`8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45`, v0.16.0 at
+`94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at `0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.18.0 at
+`6a6d6d3b686580321a73ba6cee9551fb56d09805`: `schema/policy.v1.json`
+(the bundled `scripts/policy.v1.json` is a byte copy of it, with the keys and rules of v0.18.0), README and `docs/policy.md` ("Org
 policy", "P13", "P14", "Prompt-injection scan", "Dependency safety", "Flaky
 tests and JUnit results", "Config"), CHANGELOG and `docs/LIMITS.md`. pharn-ci
 0.1.x to 0.3.x read no policy. The schema closes every object
@@ -17,13 +18,16 @@ left out sets nothing.
 
 After 0.4.0 the schema gained the `injection` object (0.7.0),
 `dependencies.lookup` (0.8.0), `dependencies.allowed_hosts` (0.10.0) and
-`test_integrity.signals.TI17` (0.11.0), and from 0.11.0 a login may also be an
-Enterprise Managed User login. Some keys the 0.4.0 schema already accepted are
+`test_integrity.signals.TI17` (0.11.0), `policy.rules.P15` (0.17.0), and
+`policy.rules.P16`, `agents.task_contract`, `agents.task_contract_exempt`,
+`agents.unattended_fixes` and the `spec` object (0.18.0); from 0.11.0 a login
+may also be an Enterprise Managed User login. Some keys the 0.4.0 schema already accepted are
 applied from later releases: `policy.rules.P13`, `policy.rules.P14`,
 `agents.max_files` and `agents.max_changed_lines` from 0.6.0, and
 `flaky.quarantine` and the other `dependencies` keys from 0.8.0. A policy
 written with them is validated by every 0.4.x and later release, and applied
-only by the release that reads them.
+only by the release that reads them. A key added to the schema later is another
+matter: a release older than it refuses a `file:` policy that has it.
 
 ## Rules and their default levels
 
@@ -40,22 +44,25 @@ Each line names a rule, the policy keys that feed it and its default level.
 - P07, agent instruction files disagree, fed by `setup.consistency`: `warn` by default.
 - P08, forbidden file tracked, fed by `setup.forbidden_files`: `error` by default.
 - P09, the pull request loosens what it is graded by (the policy file, the config, a workflow or an agent settings file): `error`, `warn` or `info` by what changed; no key feeds it.
-- P10, policy unavailable, fed by `policy.required`: `warn` by default, `error` with `policy: required` or `policy.required: true`; its severity cannot be overridden.
+- P10, policy unavailable, fed by `policy.required`: up to 0.18.0, `warn` by default and `error` with `policy: required` or `policy.required: true`, for a policy the closed app could not serve; its severity cannot be overridden. Never emitted after 0.18.0.
 - P11, agent PR changes a protected path, fed by `agents.protected_paths` and `agents.protected_paths_mode`: `error` by default (`block`).
-- P12, meant for `agents.require_human_approval`: not enforced in 0.4.x to 0.13.x; no finding, no level.
+- P12, meant for `agents.require_human_approval`: not enforced in any release from 0.4.x; no finding, no level.
 - P13, agent self-modification (0.6.0): an agent pull request widens what an agent may do in an agent settings file, an MCP config, a workflow or CODEOWNERS. No key feeds it; it runs under any app or `file:` policy. `error` by default; an app policy can set `policy.rules.P13`, a `file:` policy cannot lower it.
 - P14, agent PR size cap (0.6.0), fed by `agents.max_files` and `agents.max_changed_lines`: `error` by default, and off until the policy sets a cap (there is no default cap).
+- P15, a fix must change a test that exercises it (0.17.0), fed by `policy.rules.P15`: off by default. A pull request that names an incident it fixes must change a test file that imports each changed source file directly. `block` is accepted and applies as `warn`; `warn` and `info` apply as set. The CLI never runs it.
+- P16, agent PR without a task contract (0.18.0), fed by `agents.task_contract` and `policy.rules.P16` (the stricter applies): off by default; an agent pull request must carry a usable task contract, at the level the policy sets.
 
 The prompt-injection signals PI01 to PI05 (`injection.signals`) and the
 test-integrity signals TI01 to TI17 (`test_integrity.signals`) have their own
-severities. The dependency signals D01 to D05 have no policy severity: D01, D04
-and D05 always block and D02 and D03 always warn.
+severities, and from 0.18.0 so do the task contract signals SC02 and SC03
+(`spec.signals`). The dependency signals D01 to D05 have no policy severity:
+D01, D04 and D05 always block and D02 and D03 always warn.
 
 ## Top-level keys
 
 `version`, `coverage`, `setup`, `test_integrity`, `flaky`, `policy`, `agents`,
-`dependencies` and, from 0.7.0, `injection` are the only top-level keys the
-schema accepts.
+`dependencies`, from 0.7.0 `injection` and from 0.18.0 `spec` are the only
+top-level keys the schema accepts.
 
 ### `version` (required)
 
@@ -110,7 +117,7 @@ Policy mode settings and rule severities.
 | Key | Meaning |
 | --- | ------- |
 | `policy.required` | Do not draft it: it worked only in a policy from the closed pharn.dev app. A `file:` policy may not set it (named in `POLICY_OVERRIDE_IGNORED`). |
-| `policy.rules` | A severity per rule id `P01` to `P14`. Applied to P01 to P09 and P11 from 0.4.0, and to P13 and P14 from 0.6.0; P10 cannot be overridden, and P12 is accepted and not enforced. |
+| `policy.rules` | A severity per rule id `P01` to `P16`. Applied to P01 to P09 and P11 from 0.4.0, to P13 and P14 from 0.6.0, to P15 from 0.17.0 (`block` applies as `warn`) and to P16 from 0.18.0; P10 cannot be overridden, and P12 is accepted and not enforced. Each id is a key of its own, such as `policy.rules.P15` and `policy.rules.P16`. |
 
 ### `agents`
 
@@ -124,12 +131,33 @@ Agent pull request detection and rules.
 | `agents.protected_paths_mode` | `block` (the default) or `warn`; the stricter of it and `policy.rules.P11` applies. |
 | `agents.max_files` | From 0.6.0, P14: most files an agent PR may change, 1 to 100000. A rename counts once; lockfiles, snapshots, `*.generated.*` files and `coverage.exclude` paths do not count (they do when the PR edits the config or a workflow, unless the exclusions are the app policy's). |
 | `agents.max_changed_lines` | From 0.6.0, P14: most changed lines (added plus removed) an agent PR may have, 1 to 10000000, counted the same way. |
-| `agents.require_human_approval` | Accepted by the schema, not enforced: it is meant for rule P12, which 0.4.x to 0.13.x do not apply. |
+| `agents.require_human_approval` | Accepted by the schema, not enforced: it is meant for rule P12, which no release applies. |
+| `agents.task_contract` | From 0.18.0, P16: `block`, `warn`, `info` or `off` for an agent pull request that carries no usable task contract. Unset means off. The stricter of it and `policy.rules.P16` applies. Any level but `off` makes the Action read the contract of every pull request, whatever the workflow's `spec` input says. |
+| `agents.task_contract_exempt` | From 0.18.0, P16: globs of the paths that need no contract. A change is exempt when every path of its diff, both paths of a rename included, matches one. No built-in list. Only paths are read. A `file:` policy the pull request edits applies only the entries both copies name. Each entry loosens P16: draft only what the person names. |
+| `agents.unattended_fixes` | No effect; do not draft it. In 0.18.0 an app policy used it to hold an agent pull request to a fix task of the pharn.dev app. A document that has it stays valid; a `file:` policy that sets it gets `POLICY_OVERRIDE_IGNORED`. |
 
 For a cap the smaller limit wins: a `file:` policy the pull request edits applies
 the smaller of its merge-base and head values for each cap, so it can lower a
 cap but never raise or remove one. There is no default cap: set one to turn P14
 on.
+
+### `spec`
+
+From 0.18.0: the levels of the task contract checks. A task contract is the
+`pharn-task-contract` block of a pull request description (or the CLI's
+`--task-contract` file) with the task's criteria, their tests and the paths the
+change may touch.
+
+| Key | Meaning |
+| --- | ------- |
+| `spec.signals` | A severity per signal id, `spec.signals.SC02` or `spec.signals.SC03`; any other key is an error. A `file:` policy can only raise the default. Any level but `off` makes the Action read the contract whatever the workflow's `spec` input says. |
+| `spec.signals.SC02` | A test a criterion names did not run or did not pass (default `warn`). It needs `junit-paths` (CLI: `--junit`). |
+| `spec.signals.SC03` | The change touches a path outside the contract's `allowed_paths` or inside its `protected_paths` (default `warn`). |
+
+`block` fails the check only for a contract in the description that a reviewer
+other than the author approved with the label `pharn/contract-approved`; an
+author's own contract, or the CLI's file, warns. A pull request without a
+contract is not checked: only `agents.task_contract` (P16) asks for one.
 
 ### `dependencies`
 
@@ -180,8 +208,10 @@ A `file:` policy is carried by the pull request too, so it can only raise: a
 higher threshold, `setup.require: true`, a stricter mode, more `setup.expect`
 tools, higher signal severities, more injection phrases and lower P14 caps.
 Exclusions, a root, an accept label, `policy.required`, `injection.exempt`,
-`dependencies.registries` and `dependencies.allowed_hosts` are not allowed from
-a file. From 0.12.0 a pull request that edits the file is checked with the file
+`dependencies.registries`, `dependencies.allowed_hosts` and, from 0.18.0,
+`agents.unattended_fixes` are not allowed from a file. A file policy may turn P15
+and P16 on and raise `spec.signals.SC02` and `spec.signals.SC03`; of
+`agents.task_contract_exempt` only the entries the base copy also names apply. From 0.12.0 a pull request that edits the file is checked with the file
 at the base commit united with its copy key by key, so the stricter value
 applies to every key the file may set, and each value the pull request made
 looser is named in `POLICY_OVERRIDE_IGNORED`; 0.4.x to 0.11.x united only the
@@ -236,16 +266,18 @@ The schema's key paths, each of which the checker accepts (and nothing else):
   `policy.rules.P05`, `policy.rules.P06`, `policy.rules.P07`,
   `policy.rules.P08`, `policy.rules.P09`, `policy.rules.P10`,
   `policy.rules.P11`, `policy.rules.P12`, `policy.rules.P13`,
-  `policy.rules.P14`
+  `policy.rules.P14`, `policy.rules.P15`, `policy.rules.P16`
 - `agents`: `agents.labels`, `agents.extra_logins`, `agents.protected_paths`,
   `agents.protected_paths_mode`, `agents.require_human_approval`,
-  `agents.max_files`, `agents.max_changed_lines`
+  `agents.max_files`, `agents.max_changed_lines`, `agents.task_contract`,
+  `agents.task_contract_exempt`, `agents.unattended_fixes`
 - `dependencies`: `dependencies.lookup`, `dependencies.registries`,
   `dependencies.min_age_days`, `dependencies.min_weekly_downloads`,
   `dependencies.allowed_hosts`
 - `injection`: `injection.exempt`, `injection.phrases`, `injection.signals`,
   `injection.signals.PI01`, `injection.signals.PI02`, `injection.signals.PI03`,
   `injection.signals.PI04`, `injection.signals.PI05`
+- `spec`: `spec.signals`, `spec.signals.SC02`, `spec.signals.SC03`
 
 ## Example
 

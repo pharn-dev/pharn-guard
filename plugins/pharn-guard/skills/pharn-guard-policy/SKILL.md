@@ -1,6 +1,6 @@
 ---
 name: pharn-guard-policy
-description: Draft or check a Pharn Guard org policy, the JSON that pharn-guard 0.15.x to 0.16.x, pharn-gate 0.14.x and pharn-ci 0.4.x to 0.13.x (its names before 0.15.0 and 0.14.0) apply over a repository's settings (0.3.x and earlier read none) - coverage floor, test-integrity severities, agent and MCP rules, protected paths and agent PR size caps (rules P01 to P14). Validates it offline with a bundled checker and says how to turn it on. Use when asked to write, draft, review or validate an org or team policy. Not for explaining a policy finding (pharn-guard-explain) or setup (pharn-guard-install).
+description: Draft or check a Pharn Guard org policy, the JSON that pharn-guard 0.15.x to 0.18.x, pharn-gate 0.14.x and pharn-ci 0.4.x to 0.13.x (its names before 0.15.0 and 0.14.0) apply over a repository's settings (0.3.x and earlier read none) - coverage floor, test-integrity severities, agent and MCP rules, protected paths, agent PR size caps and task contracts (rules P01 to P16). Validates it offline with a bundled checker and says how to turn it on. Use when asked to write, draft, review or validate an org or team policy. Not for explaining a policy finding (pharn-guard-explain) or setup (pharn-guard-install).
 compatibility: Node.js >=22 for scripts/check-policy.mjs
 ---
 
@@ -12,8 +12,8 @@ is applied over the workflow inputs and `.pharn/ci.yml`, so a pull request canno
 loosen it. Pharn Guard (`pharn-guard`) was named
 pharn-ci up to 0.13.x and pharn-gate in 0.14.x. pharn-ci 0.4.0 (release commit
 `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`) is the first version that reads
-one; 0.1.x, 0.2.x and 0.3.x ignore it. Written for 0.4.x to 0.16.x, up to
-pharn-guard v0.16.0 (commit `94ef53047465529255121bdc5ed6c1c597a6c2e4`): 0.6.0 adds rules
+one; 0.1.x, 0.2.x and 0.3.x ignore it. Written for 0.4.x to 0.18.x, up to
+pharn-guard v0.18.0 (commit `6a6d6d3b686580321a73ba6cee9551fb56d09805`): 0.6.0 adds rules
 P13 and P14, 0.7.0 the `injection` keys, 0.8.0 `dependencies.lookup` and the
 use of `flaky.quarantine` and the other `dependencies` keys, 0.10.0
 `dependencies.allowed_hosts`, 0.11.0 `test_integrity.signals.TI17` and
@@ -28,7 +28,10 @@ by default, so a `file:` policy that sets them to `warn` is not applied there
 key and changes no rule: it renames the tool. 0.14.1 and 0.15.0 add no key and
 change no rule either; 0.15.0 renames the repository and the npm package.
 0.16.0 adds no key and changes no rule: the report, comment and log lines say
-pharn-guard.
+pharn-guard. 0.17.0 adds rule P15 (`policy.rules.P15`). 0.18.0 adds rule P16
+(`agents.task_contract`, `agents.task_contract_exempt`, `policy.rules.P16`),
+the task contract levels `spec.signals.SC02` and `spec.signals.SC03`, and
+`agents.unattended_fixes`, which did something only with the pharn.dev app.
 
 The pharn.dev app that served policies is closed (2026-12-28). A policy now
 comes only from a file in the repository (`policy: file:<path>`). Where these
@@ -43,13 +46,15 @@ set.
 - Checking a draft: `scripts/check-policy.mjs` in this skill's directory, Node
   core only, no network. Resolve this skill's absolute directory and run it by
   that path: `node <skill-dir>/scripts/check-policy.mjs <policy.json>`. It
-  validates against `scripts/policy.v1.json`, a byte copy of pharn-guard 0.16.0's
-  `schema/policy.v1.json` (the same keys as 0.12.0 and 0.13.0; 0.14.0 and
-  0.16.0 changed only its title and description). A document valid there that uses only keys of the
+  validates against `scripts/policy.v1.json`, a byte copy of pharn-guard's
+  `schema/policy.v1.json` with the keys and rules of 0.18.0 (after 0.18.0 only
+  its descriptions changed). A document valid there that uses only keys of the
   0.4.0 schema is also valid for 0.4.x to 0.10.x; `injection` needs 0.7.x or
   later, `dependencies.lookup` 0.8.x or later, `dependencies.allowed_hosts`
-  0.10.x or later, and `test_integrity.signals.TI17` and an Enterprise Managed
-  User login (`handle_shortcode`) 0.11.x or later, since every object of the
+  0.10.x or later, `test_integrity.signals.TI17` and an Enterprise Managed
+  User login (`handle_shortcode`) 0.11.x or later, `policy.rules.P15` 0.17.x or
+  later, and `spec`, `agents.task_contract`, `agents.task_contract_exempt`,
+  `agents.unattended_fixes` and `policy.rules.P16` 0.18.x or later, since every object of the
   schema is closed and an older release does not validate a key it does not
   know (an app policy that does not validate is `POLICY_UNAVAILABLE`; from
   0.12.0 an unknown key of an app policy is skipped with `POLICY_KEYS_UNKNOWN`,
@@ -73,6 +78,11 @@ Draft only what the person asks for. Find out, one topic at a time:
   (`agents.protected_paths`), whether they get a size cap (`agents.max_files`,
   `agents.max_changed_lines`, rule P14), and which labels or logins mark an
   agent PR;
+- whether every agent pull request must carry a task contract
+  (`agents.task_contract`, rule P16) and which paths need none
+  (`agents.task_contract_exempt`), whether a contract's tests and paths should
+  block (`spec.signals.SC02`, `spec.signals.SC03`), and whether a fix that names
+  an incident should be warned about when it changes no test (`policy.rules.P15`);
 - whether the org wants dependency lookups on (`dependencies.lookup`), higher
   minimums for a package's age or downloads, or prompt-injection phrases or
   severities (`injection.phrases`, `injection.signals`);
@@ -84,7 +94,12 @@ Say what a rule costs before writing it: a `block` rule fails the check on
 every repository the policy covers. Protecting `package.json` or a lockfile
 blocks Dependabot and Renovate PRs, because they count as agent PRs, and a P14
 cap counts their files and lines too. P13 needs no key: any policy turns it on
-for agent pull requests. A `file:` policy cannot
+for agent pull requests. P16 at `block` fails every agent pull request without a
+contract, Dependabot and Renovate included unless their paths are exempt. A
+`block` for SC02 or SC03 binds only a contract a reviewer other than the author
+approved with the label `pharn/contract-approved`; an author's own contract
+warns. P15 applies at most `warn` in 0.17.x and 0.18.x, whatever the policy
+says. A `file:` policy cannot
 set `dependencies.allowed_hosts`: a private registry's host goes in the
 workflow's `dependency-allowed-hosts` input (0.10.0).
 
@@ -97,11 +112,13 @@ workflow's `dependency-allowed-hosts` input (0.10.0).
 - Write the file the person named (the usual place is `.pharn/policy.json`)
   and nothing else. Show the document.
 - Some keys are accepted by the schema and not enforced
-  (`agents.require_human_approval` and `policy.rules.P12` in 0.4.x to
-  0.13.x), and others only from a later release (P13 and P14 and the size caps
-  from 0.6.0, `injection` from 0.7.0, `flaky.quarantine` and `dependencies`
-  from 0.8.0, `dependencies.allowed_hosts` from 0.10.0, TI17 from 0.11.0;
-  listed in keys.md). Say so rather than present them as protection on
+  (`agents.require_human_approval` and `policy.rules.P12` in every release from
+  0.4.x, `flaky.quarantine`, `agents.unattended_fixes` and `policy.rules.P10`
+  without the closed app), and others only from a later release (P13 and P14
+  and the size caps from 0.6.0, `injection` from 0.7.0, `dependencies` from
+  0.8.0, `dependencies.allowed_hosts` from 0.10.0, TI17 from 0.11.0, P15 from
+  0.17.0, P16, the task-contract keys and `spec` from 0.18.0; listed in
+  keys.md). Say so rather than present them as protection on
   an older release.
 - `injection.exempt`, an `off` severity and a lower one hide findings for every
   repository: write them only when the person asks for that exact entry.
@@ -159,9 +176,11 @@ Your answer names:
 - Lowering a rule's level, switching a rule off, or setting `off` anywhere.
 - Removing a protected path, or any entry from a forbidden or required list,
   unless the person named that exact entry.
-- Adding an `injection.exempt` entry, raising or removing an agent PR size cap,
-  or setting `flaky.quarantine: false`, to get a pull request through.
+- Adding an `injection.exempt` or `agents.task_contract_exempt` entry, raising or
+  removing an agent PR size cap, or setting `flaky.quarantine: false`, to get a
+  pull request through.
 - Weakening `.pharn/ci.yml` or a workflow input to make a policy pass.
-- Creating, applying, removing or asking for the accept label.
+- Creating, applying, removing or asking for the accept label or the label
+  `pharn/contract-approved`.
 - Installing, downloading or running anything but the bundled checker, and
   committing, pushing or changing repository settings.

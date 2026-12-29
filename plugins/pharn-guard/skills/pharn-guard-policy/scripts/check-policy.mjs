@@ -5,11 +5,12 @@
 //
 //   node check-policy.mjs <policy.json> [--schema <schema.json>]
 //
-// scripts/policy.v1.json is a byte copy of pharn-guard 0.16.0's schema/policy.v1.json (sha256
-// 850ea3eaf9a55d421a1058a0231681e24c58ac33ed2e59bef5eedfd9130b2308). Its keys are those of 0.12.0 and 0.13.0 (0.14.0
-// and 0.16.0 renamed only its title and description): 0.4.0's plus `dependencies.lookup`, `dependencies.allowed_hosts`,
-// `test_integrity.signals.TI17` and the `injection` object. The validator implements exactly the JSON Schema keywords that file uses and
-// refuses (exit 2) a schema that uses another one.
+// scripts/policy.v1.json is a byte copy of pharn-guard's schema/policy.v1.json (tests/schema-drift.test.mjs checks it
+// against the repository). Its keys and rules are those of 0.18.0 (only descriptions changed after it): 0.4.0's plus
+// `dependencies.lookup`, `dependencies.allowed_hosts`, `test_integrity.signals.TI17`, the `injection` object, rules P15
+// and P16, `agents.task_contract`, `agents.task_contract_exempt`, `agents.unattended_fixes` and the `spec` object. The
+// validator implements exactly the JSON Schema keywords that file uses and refuses (exit 2) a schema that uses another
+// one.
 //
 // Exit 0: valid. Exit 1: invalid, one stdout line per problem as `<JSON Pointer>: <reason>`. Exit 2: a usage
 // error, an unreadable file, a file that is not JSON, a file over 1 MiB, or an unsupported schema keyword.
@@ -325,7 +326,7 @@ export function main(argv, io = IO) {
     const doc = readPolicy(file);
     const problems = validatePolicy(doc, schema);
     if (problems.length === 0) {
-      const label = schemaFile === undefined ? "policy.v1.json, pharn-guard 0.16.0" : path.basename(schemaFile);
+      const label = schemaFile === undefined ? "policy.v1.json, pharn-guard 0.18.0" : path.basename(schemaFile);
       io.stdout(`ok — ${file} is a valid Pharn Guard policy (${label})\n`);
       return 0;
     }
