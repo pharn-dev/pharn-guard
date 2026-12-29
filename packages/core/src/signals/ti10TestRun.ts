@@ -226,13 +226,6 @@ const printsOnly = (rest: readonly string[]): boolean => {
 
 const scriptId = (name: string, last: boolean): string => `${last ? "last" : "first"}\0${name}`;
 
-interface ReaderOptions {
-  /** The reader of the scripts before the change, for a reader of the ones after it. */
-  before?: TestRunReader;
-  /** Whether a test script of another directory is only a `maybe` when something here speaks against it (`otherScript`). */
-  doubts?: boolean;
-}
-
 class Reader {
   private readonly patterns = new Map<string, TestRun>();
   private readonly memo = new Map<string, TestRun>();
@@ -242,12 +235,15 @@ class Reader {
   /** Whether a hook joins its commands by `&&` alone, by its text. */
   private readonly joined = new Map<string, boolean>();
   private callsWithWords = 0;
+  /** The names of the test scripts that were called in another directory. */
+  readonly elsewhere = new Set<string>();
 
   /** `first` holds the first copy of each repeated script, the one `node --run` reads; npm and pnpm read the last. */
   constructor(
     private readonly scripts: ScriptLookup,
     private readonly first: ScriptLookup,
-    private readonly options: ReaderOptions,
+    /** The reader of the scripts before the change, for a reader of the ones after it. */
+    private readonly before: TestRunReader | undefined,
   ) {}
 
   /**
@@ -429,7 +425,7 @@ class Reader {
       const text = this.scripts?.get(hook);
       if (text === undefined || !this.joinedByAnd(text)) return false;
       const run = this.script(hook, depth);
-      const { before } = this.options;
+      const { before } = this;
       return run === "runs" || (run === "maybe" && before !== undefined && RANK[before.script(hook)] < RANK.maybe);
     });
   }
@@ -581,14 +577,15 @@ class Reader {
   }
 
   /**
-   * A script of another `package.json`, known by its name only. A reader that doubts is not sure of a test name when the script
-   * of that name here is no sure run (the other directory may be this one: `cd ../app && run-s test:x`), or when a word after it
-   * can stop the run.
+   * A script of another `package.json`, known by its name only. A test name is not sure when a word after it can stop the
+   * run, or when the change brought the call and the script of that name here is no sure run: the other directory may be this
+   * one (`cd ../app && run-s test:x`).
    */
   private otherScript(name: string, given: readonly string[], depth: number): TestRun {
     if (!namesTestTask(name)) return "unknown";
-    if (this.options.doubts !== true) return "runs";
+    this.elsewhere.add(name);
     if (given.some((word) => NO_RUN_FLAGS.has(flagName(word)))) return "maybe";
+    if (this.before === undefined || this.before.calledElsewhere(name)) return "runs";
     // A script that leads back to itself says nothing about the other one, and one that fails cannot pass.
     const here = this.open.has(scriptId(name, true)) ? undefined : this.hooked(name, depth);
     return here === undefined || here === "runs" || here === "fails" ? "runs" : "maybe";
@@ -899,20 +896,24 @@ export interface TestRunReader {
   beside(key: string): boolean;
   /** What the script of a name runs; `none` when the file has none of that name. */
   script(name: string): TestRun;
+  /** Whether the values read so far call a test script of that name in another directory. */
+  calledElsewhere(name: string): boolean;
 }
 
 /**
  * A reader of the test scripts of one `package.json`: what a value runs, with the scripts of the same file it may run.
- * One reader is shared by all the scripts of a file, so each script it leads to is read once.
+ * One reader is shared by all the scripts of a file, so each script it leads to is read once. The reader of the head
+ * side is given the one of the base side as `before`, after that one has read its test scripts.
  */
 export function testRunReader(
   scripts: ScriptLookup,
   first: ScriptLookup = scripts,
-  options: ReaderOptions = {},
+  before?: TestRunReader,
 ): TestRunReader {
-  const reader = new Reader(scripts, first, options);
+  const reader = new Reader(scripts, first, before);
   return Object.assign((value: string) => reader.value(value, 0), {
     beside: (key: string) => reader.besideRuns(key, 0),
     script: (name: string) => reader.byName(name),
+    calledElsewhere: (name: string) => reader.elsewhere.has(name),
   });
 }

@@ -8,8 +8,13 @@ import { measureGrowth } from "./growth.js";
 // tests off without a finding. The case directories (`fixtures/test-integrity/TI10/block-runner-*` and others) run the
 // same rule through check(); here is the reading of single commands, the two levels, and its cost on hostile input.
 
-const run = (value: string, scripts: Record<string, string> = {}, doubts = false): TestRun =>
-  testRunReader(new Map(Object.entries({ ...scripts, test: value })), undefined, { doubts })(value);
+/** `changed` reads the value as one the change wrote: base had no script. */
+const run = (value: string, scripts: Record<string, string> = {}, changed = false): TestRun =>
+  testRunReader(
+    new Map(Object.entries({ ...scripts, test: value })),
+    undefined,
+    changed ? testRunReader(new Map()) : undefined,
+  )(value);
 
 describe("what a test script runs", () => {
   it.each([
@@ -245,7 +250,7 @@ describe("what a test script runs", () => {
       expect(run(value, scripts), value).toBe("none");
     }
     // A test script of another package that is told to print its help.
-    expect(run("pnpm -r test --help", scripts, true)).toBe("maybe");
+    expect(run("pnpm -r test --help", scripts)).toBe("maybe");
   });
 
   it("does not look up a script of another directory here", () => {
@@ -273,7 +278,7 @@ describe("what a test script runs", () => {
     expect(run("cd app && run-s 'unit*'", scripts)).toBe("unknown");
     expect(run("cd app && run-s 'test:*'", scripts)).toBe("maybe");
     expect(run("cd app && start-server-and-test 'vite preview' 3000 'cypress run'", scripts)).toBe("runs");
-    expect(run("cd app && node --run test:unit -- --help", scripts, true)).toBe("maybe");
+    expect(run("cd app && node --run test:unit -- --help", scripts)).toBe("maybe");
     // A script that leads back to itself, one that fails and one that runs tests give no doubt; a guess does.
     expect(run("eslint .; cd app && npm test", scripts, true)).toBe("runs");
     expect(run("cd app && npm run test:x", { "test:x": "exit 1" }, true)).toBe("runs");
@@ -528,7 +533,25 @@ describe("TI10: the runner of a test script is replaced", () => {
     );
   });
 
-  it("judges a script of another package by the same doubts on both sides", () => {
+  it("never takes a script of another package that is told to print its help for a run", () => {
+    for (const [test, was, now] of [
+      ["eslint .", "pnpm -r test", "pnpm -r test --help"],
+      ["eslint .", "cd app && npm test", "cd app && yarn test --help"],
+      ["echo e && exit 1", "npm test --workspaces", "pnpm -r test --help"],
+    ] as const) {
+      expect(signals({ test, "test:ci": was }, { test, "test:ci": now }), now).toEqual(finding("warn", NOT_KNOWN, 4));
+      // The diff-line reading.
+      const line = (value: string) => [{ line: 4, text: `    "test:ci": "${value}"` }];
+      const hunks = [{ oldStart: 4, newStart: 4, removed: line(was), added: line(now) }];
+      const found = detectTI10([{ ...DIFF, addedLines: [4], hunks } as DiffFile], {
+        repoFiles: [PATH, "src/a.test.ts"],
+        mode: "block",
+      });
+      expect(found, now).toEqual(finding("warn", NOT_KNOWN, 4));
+    }
+  });
+
+  it("does not doubt a call to another package that stood there before", () => {
     // The root `test` that `npm init` writes, or a linter, says nothing about the test script of a package.
     for (const test of ["echo e && exit 1", "eslint ."]) {
       const ci = (value: string) => ({ test, "test:ci": value });
@@ -540,6 +563,18 @@ describe("TI10: the runner of a test script is replaced", () => {
       }
     }
     expect(signals({ "test:ci": "vitest run" }, { "test:ci": "cd app && npm test", test: "exit 1" })).toEqual([]);
+    // Only the root script changed.
+    const ci = "pnpm -r test";
+    expect(signals({ test: "echo e && exit 1", "test:ci": ci }, { test: "eslint .", "test:ci": ci })).toEqual([]);
+    expect(signals({ "test:ci": ci }, { test: "node scripts/check.js", "test:ci": ci })).toEqual([]);
+    // Another name is another call.
+    const names = { "test:x": "tsc", "test:y": "tsc" };
+    expect(
+      signals({ ...names, test: "cd ../a && npm run test:x" }, { ...names, test: "cd ../a && run-s test:y" }),
+    ).toEqual(finding("warn", NOT_KNOWN, 5));
+    // So is one behind an unchanged call of a script.
+    const through = (unit: string) => ({ "test:x": "tsc", test: "npm run unit", unit });
+    expect(signals(through("vitest run"), through("cd ../a && run-s test:x"))).toEqual(finding("warn", NOT_KNOWN, 4));
     // A move to a script that runs no test here is not sure.
     const move = (value: string, x: string) => signals({ test: "vitest run" }, { test: value, "test:x": x });
     expect(move("cd ../app && run-s test:x", "tsc")).toEqual(finding("warn", NOT_KNOWN));
@@ -589,9 +624,9 @@ describe("TI10: the runner of a test script is replaced", () => {
 describe("the reader on hostile scripts", () => {
   const read = (scripts: Record<string, string>) => () => {
     const map = new Map(Object.entries(scripts));
-    // The same scripts on both sides, read with and without doubts, as `detectTI10` does.
+    // The same scripts on both sides, as `detectTI10` reads them.
     const before = testRunReader(map);
-    for (const reader of [before, testRunReader(map, map, { before, doubts: true })]) {
+    for (const reader of [before, testRunReader(map, map, before)]) {
       for (const value of map.values()) reader(value);
     }
   };

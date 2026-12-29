@@ -731,17 +731,15 @@ function scriptsObjectFindings(
   const found = new Map<string, Finding>();
   const add = (line: number | null, kind: Kind) => found.set(`${line}\0${kind}`, { line, kind });
   const baseRun = testRunReader(base.values, firstCopies(base));
-  const headRun = testRunReader(head.values, firstCopies(head), { before: baseRun });
-  // Read again with doubts about the scripts of other directories. When base gives the same doubt, it is not the change's.
-  const baseDoubt = testRunReader(base.values, firstCopies(base), { doubts: true });
-  const headDoubt = testRunReader(head.values, firstCopies(head), { before: baseRun, doubts: true });
-  for (const key of new Set([...head.entries.keys(), ...head.values.keys()])) {
-    if (!key.startsWith("test")) continue;
+  const headRun = testRunReader(head.values, firstCopies(head), baseRun);
+  const keys = [...new Set([...head.entries.keys(), ...head.values.keys()])].filter((key) => key.startsWith("test"));
+  // All of base first: the reading of head asks what base called.
+  const runsAtBase = keys.map((key) => copiesOf(base, key).map((copy) => baseRun(copy.value)));
+  for (const [keyIndex, key] of keys.entries()) {
     const baseCopies = copiesOf(base, key);
     const baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests, true));
     const baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value));
-    const baseRuns = baseCopies.map((copy) => baseRun(copy.value));
-    const doubted = baseCopies.map((copy, at) => baseDoubt(copy.value) !== baseRuns[at]);
+    const baseRuns = runsAtBase[keyIndex] ?? [];
     const merged = NO_KINDS();
     for (const read of baseKinds) {
       for (const kind of read.now) merged.now.add(kind);
@@ -769,10 +767,11 @@ function scriptsObjectFindings(
       }
       if (baseScopes.length === 0) return;
       if (!statusLost) {
+        const run = headRun(value);
+        const now = run === "none" && runsBeside() ? "maybe" : run;
         for (const at of roles) {
           const was = baseRuns[at] as TestRun;
-          const run = (doubted[at] === true ? headRun : headDoubt)(value);
-          const lost = lostRun(was, run === "none" && runsBeside() ? "maybe" : run);
+          const lost = lostRun(was, now);
           if (lost === null) continue;
           // Several scripts can stand on one line: an unsure finding never replaces a sure one.
           const id = `${line}\0${lost}`;

@@ -17451,14 +17451,14 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
   return !1;
 }, scriptId = (name, last) => `${last ? "last" : "first"}\0${name}`, Reader = class {
   /** `first` holds the first copy of each repeated script, the one `node --run` reads; npm and pnpm read the last. */
-  constructor(scripts, first, options) {
+  constructor(scripts, first, before) {
     this.scripts = scripts;
     this.first = first;
-    this.options = options;
+    this.before = before;
   }
   scripts;
   first;
-  options;
+  before;
   patterns = /* @__PURE__ */ new Map();
   memo = /* @__PURE__ */ new Map();
   open = /* @__PURE__ */ new Set();
@@ -17467,6 +17467,8 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
   /** Whether a hook joins its commands by `&&` alone, by its text. */
   joined = /* @__PURE__ */ new Map();
   callsWithWords = 0;
+  /** The names of the test scripts that were called in another directory. */
+  elsewhere = /* @__PURE__ */ new Set();
   /**
    * A whole script value, or the string of an `sh -c`: the best of the commands the shell reaches. `away` is true when it
    * runs in another directory.
@@ -17567,7 +17569,7 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     return [`pre${name}`, `post${name}`].some((hook2) => {
       let text2 = this.scripts?.get(hook2);
       if (text2 === void 0 || !this.joinedByAnd(text2)) return !1;
-      let run2 = this.script(hook2, depth), { before } = this.options;
+      let run2 = this.script(hook2, depth), { before } = this;
       return run2 === "runs" || run2 === "maybe" && before !== void 0 && RANK2[before.script(hook2)] < RANK2.maybe;
     });
   }
@@ -17665,14 +17667,14 @@ var isProjectFile = (word) => SCRIPT_FILE.test(word) ? !word.includes("node_modu
     return run2 !== void 0 ? run2 : manager === "bun" && /[./]/.test(first) ? this.file(first) : this.command(parts, at, depth + 1, away);
   }
   /**
-   * A script of another `package.json`, known by its name only. A reader that doubts is not sure of a test name when the script
-   * of that name here is no sure run (the other directory may be this one: `cd ../app && run-s test:x`), or when a word after it
-   * can stop the run.
+   * A script of another `package.json`, known by its name only. A test name is not sure when a word after it can stop the
+   * run, or when the change brought the call and the script of that name here is no sure run: the other directory may be this
+   * one (`cd ../app && run-s test:x`).
    */
   otherScript(name, given, depth) {
     if (!namesTestTask(name)) return "unknown";
-    if (this.options.doubts !== !0) return "runs";
-    if (given.some((word) => NO_RUN_FLAGS.has(flagName(word)))) return "maybe";
+    if (this.elsewhere.add(name), given.some((word) => NO_RUN_FLAGS.has(flagName(word)))) return "maybe";
+    if (this.before === void 0 || this.before.calledElsewhere(name)) return "runs";
     let here = this.open.has(scriptId(name, !0)) ? void 0 : this.hooked(name, depth);
     return here === void 0 || here === "runs" || here === "fails" ? "runs" : "maybe";
   }
@@ -17874,11 +17876,12 @@ function givenTo(manager, parts, from) {
   return end === -1 ? own : [...own, ...parts.slice(end + 1)];
 }
 var ifPresentIn = (parts) => parts.includes("--if-present");
-function testRunReader(scripts, first = scripts, options = {}) {
-  let reader = new Reader(scripts, first, options);
+function testRunReader(scripts, first = scripts, before) {
+  let reader = new Reader(scripts, first, before);
   return Object.assign((value) => reader.value(value, 0), {
     beside: (key) => reader.besideRuns(key, 0),
-    script: (name) => reader.byName(name)
+    script: (name) => reader.byName(name),
+    calledElsewhere: (name) => reader.elsewhere.has(name)
   });
 }
 
@@ -18154,10 +18157,9 @@ function hookLost(base, head, headTest) {
   return head !== void 0 && !isNoopHook(head) ? hookWeakened(base, head) : !hookMovedIntoTest(base, headTest);
 }
 function scriptsObjectFindings(base, head, noTestFiles, tests2) {
-  let found2 = /* @__PURE__ */ new Map(), add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind }), baseRun = testRunReader(base.values, firstCopies(base)), headRun = testRunReader(head.values, firstCopies(head), { before: baseRun }), baseDoubt = testRunReader(base.values, firstCopies(base), { doubts: !0 }), headDoubt = testRunReader(head.values, firstCopies(head), { before: baseRun, doubts: !0 });
-  for (let key of /* @__PURE__ */ new Set([...head.entries.keys(), ...head.values.keys()])) {
-    if (!key.startsWith("test")) continue;
-    let baseCopies = copiesOf(base, key), baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests2, !0)), baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value)), baseRuns = baseCopies.map((copy) => baseRun(copy.value)), doubted = baseCopies.map((copy, at) => baseDoubt(copy.value) !== baseRuns[at]), merged = NO_KINDS();
+  let found2 = /* @__PURE__ */ new Map(), add = (line, kind) => found2.set(`${line}\0${kind}`, { line, kind }), baseRun = testRunReader(base.values, firstCopies(base)), headRun = testRunReader(head.values, firstCopies(head), baseRun), keys = [.../* @__PURE__ */ new Set([...head.entries.keys(), ...head.values.keys()])].filter((key) => key.startsWith("test")), runsAtBase = keys.map((key) => copiesOf(base, key).map((copy) => baseRun(copy.value)));
+  for (let [keyIndex, key] of keys.entries()) {
+    let baseCopies = copiesOf(base, key), baseKinds = baseCopies.map((copy) => kindsOf(copy.value, tests2, !0)), baseScopes = baseCopies.map((copy) => scriptCoverage(copy.value)), baseRuns = runsAtBase[keyIndex] ?? [], merged = NO_KINDS();
     for (let read2 of baseKinds) {
       for (let kind of read2.now) merged.now.add(kind);
       for (let kind of read2.old) merged.old.add(kind);
@@ -18170,13 +18172,15 @@ function scriptsObjectFindings(base, head, noTestFiles, tests2) {
       for (let kind of now.now)
         befores.some((before) => reported(kind, now, before)) && (kind === "pass-with-no-tests" && noTestFiles || (add(line, kind), STATUS_KINDS.includes(kind) && (statusLost = !0)));
       if (baseScopes.length === 0) return;
-      if (!statusLost)
+      if (!statusLost) {
+        let run2 = headRun(value), now2 = run2 === "none" && runsBeside() ? "maybe" : run2;
         for (let at of roles) {
-          let was = baseRuns[at], run2 = (doubted[at] === !0 ? headRun : headDoubt)(value), lost = lostRun(was, run2 === "none" && runsBeside() ? "maybe" : run2);
+          let was = baseRuns[at], lost = lostRun(was, now2);
           if (lost === null) continue;
           let id2 = `${line}\0${lost}`, known2 = found2.get(id2);
           (known2 === void 0 || known2.unsure === !0) && found2.set(id2, lostRunFinding(line, lost, key, was));
         }
+      }
       let scope = scriptCoverage(value);
       (roles.length > 0 ? roles.some((at) => scriptCoverageNarrowed(baseScopes[at], scope)) : baseScopes.every((base2) => scriptCoverageNarrowed(base2, scope))) && add(line, "coverage-narrowed");
     });

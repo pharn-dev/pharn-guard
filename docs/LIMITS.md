@@ -1815,7 +1815,8 @@ and no JSON parser.
   `turbo run test`), a program known to run no test (`tsc`, `eslint`, `next build`, `echo`), or not known (`./ci.sh`,
   `node build.js`, `make build`). `npm run <name>`, `run-s`, `concurrently`, `start-server-and-test` and `sh -c` are followed
   inside the same `package.json`, eight levels deep. After a `cd` or a workspace flag the
-  script is one of another file: a test name counts as a test run, or gets a `warn` when the script of that name here is no sure run. A script is read with the
+  script is one of another file: a test name counts as a test run. It gets a `warn` with a word after it that can stop the run (`--help`), or when the change brought the
+  call and the script of that name here is no sure run (one that always fails does not count). A script is read with the
   words it is given (`pnpm with-env vitest run`). A command that can be read in more than one way counts as not known: the command of
   a wrapper behind its flags (`xvfb-run -a tsc`), or a script of another package, unless its name is that of a program known to run no test
   (`pnpm --filter web eslint`). The list is read as `sh` runs it: a command behind `exit`, `exec`, `false &&`
