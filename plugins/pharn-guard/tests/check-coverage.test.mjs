@@ -172,6 +172,18 @@ describe("checkCoverage", () => {
     assert.deepEqual(out.codes, ["COVERAGE_FORMAT_UNSUPPORTED"]);
   });
 
+  test("a DA record with an empty hit count is skipped, and a report of only those is empty, as pharn-guard reads it", () => {
+    const facts = repo(["src/a.ts"]);
+    const partly = checkCoverage(
+      { entries: ["lcov.info"] },
+      facts,
+      deps({ "lcov.info": "SF:src/a.ts\nDA:1,1\nDA:2,\nDA:3, ,checksum\nend_of_record\n" })
+    );
+    assert.deepEqual(partly.codes, ["COVERAGE_LINES_SKIPPED"]);
+    const none = checkCoverage({ entries: ["lcov.info"] }, facts, deps({ "lcov.info": "SF:src/a.ts\nDA:1,\nDA:2,\nend_of_record\n" }));
+    assert.deepEqual(none.codes, ["COVERAGE_FILE_EMPTY"]);
+  });
+
   test("a partly matched report measures, and says what is ignored and what is committed", () => {
     const text = lcov("/repo/src/a.ts", { 1: 1 }) + lcov("gen/x.ts", { 1: 0 }) + "SF:src/a.ts\nDA:z,1\n";
     const out = checkCoverage(

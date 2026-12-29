@@ -33,9 +33,11 @@ export class UsageError extends Error {}
 //
 // Ported from pharn-ci 0.1.0 (a88e62a8febf5cd9a77b8e0252cd060c3b94782c, Apache-2.0): packages/core/src/paths.ts,
 // coverage/xml.ts, coverage/detect.ts, coverage/lcov.ts, coverage/cobertura.ts and coverage/merge.ts, so a
-// coverage file is detected, read and mapped to repository paths the way pharn-guard does it. These files are
-// unchanged in pharn-guard 0.16.0 (94ef53047465529255121bdc5ed6c1c597a6c2e4), apart from opt-in scanXml options
-// in coverage/xml.ts that the coverage readers do not use, and the opt-in literalBackslashes option of
+// coverage file is detected, read and mapped to repository paths the way pharn-guard does it. Compared with
+// pharn-guard 0.18.0 (6a6d6d3b686580321a73ba6cee9551fb56d09805): the one change of these files that the readers
+// follow is that an lcov DA record with an empty or blank hit count is skipped, not read as 0 hits (0.17.0).
+// The rest is unchanged, apart from opt-in scanXml options in coverage/xml.ts that the coverage readers do not use,
+// and the opt-in literalBackslashes option of
 // coverage/lcov.ts and coverage/cobertura.ts (0.12.0, CORE-101), which this block does not port: it reads every
 // backslash in a coverage path as a separator, as releases before 0.12.0 did, so a tracked file whose name holds
 // a backslash is not matched here.
@@ -389,8 +391,8 @@ export function parseLcov(text, { repoRoot, coverageRoot } = {}) {
         continue;
       }
       const [lineNo, hits] = line.slice(3).split(",");
-      const n = Number(lineNo);
-      const h = Number(hits);
+      const n = numberField(lineNo);
+      const h = numberField(hits);
       if (!Number.isInteger(n) || n < 1 || !Number.isFinite(h) || h < 0) {
         skipped++;
         continue;
@@ -402,6 +404,11 @@ export function parseLcov(text, { repoRoot, coverageRoot } = {}) {
   }
   for (const [p, hits] of map) if (hits.size === 0) map.delete(p);
   return { map, skipped };
+}
+
+/** A numeric DA field: NaN when it is missing, empty or blank, else Number(field). Number("") is 0. */
+function numberField(field) {
+  return field === undefined || field.trim() === "" ? Number.NaN : Number(field);
 }
 
 // --- Cobertura (cobertura.ts): class-level <line> records; <source> only inside <sources> ---
