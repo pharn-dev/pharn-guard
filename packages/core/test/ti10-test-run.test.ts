@@ -622,9 +622,10 @@ describe("TI10: the runner of a test script is replaced", () => {
 });
 
 describe("the reader on hostile scripts", () => {
+  const READINGS = 2;
   const read = (scripts: Record<string, string>) => () => {
     const map = new Map(Object.entries(scripts));
-    // The same scripts on both sides, as `detectTI10` reads them.
+    // The same scripts on both sides, as `detectTI10` reads them: `READINGS` readings.
     const before = testRunReader(map);
     for (const reader of [before, testRunReader(map, map, before)]) {
       for (const value of map.values()) reader(value);
@@ -698,7 +699,7 @@ describe("the reader on hostile scripts", () => {
       large();
       const growth = await measureGrowth(small, large);
       expect(growth.ratio, growth.detail).toBeLessThan(8);
-      expect(growth.largeMs, "one reading of 400,000 characters").toBeLessThan(2_000);
+      expect(growth.largeMs / READINGS, "one reading of 400,000 characters").toBeLessThan(2_000);
     },
     60_000,
   );
