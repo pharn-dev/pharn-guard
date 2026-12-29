@@ -31,6 +31,11 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   and confirms. When a restored test fails, it asks before it changes the code that the test checks. In Claude Code it
   broke each rule in 2 of 2 runs before this, and in 0 of 2 after (`docs/agent-skills-verification.md`). Nothing the check
   does changes.
+- The `pharn-guard-install` skill in `.agents/skills/` writes one workflow when it cannot read whether the repository is public,
+  and says so (CORE-1208). In Codex on `gpt-6-luna` it wrote the two workflows of the fork pattern in 2 of 4 runs of one case
+  before this, and in 0 of 7 after. It also no longer holds the workflow back for an open question about a dependency, and runs the
+  repository's own coverage command without asking; 2 of the 7 runs still skipped that command. The runs are in
+  `docs/agent-skills-verification.md`. Nothing the check does changes.
 - The fix hint and the message of TI09 name the coverage config: "coverage counts the same files" and "coverage counts fewer files".
   What TI09 finds does not change. `docs/LIMITS.md` now names two harmless `omit` changes that still block, a first coverage
   config that omits `*/migrations/*` and an `omit` for third-party code the same change copies in, and says why.
