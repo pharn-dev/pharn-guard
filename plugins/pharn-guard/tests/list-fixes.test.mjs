@@ -309,3 +309,25 @@ test("list-fixes on random report text prints only shaped strings, apart from hi
     }
   }
 });
+
+test("list-fixes lists the fixes of the task contract findings in spec.signals, which 0.18.0 reports carry", () => {
+  const r = base();
+  r.tool = { name: "pharn-guard", version: "0.18.0" };
+  r.spec = {
+    source: "description",
+    signals: [
+      { id: "SC02", severity: "warn", criterion: "AC1", test: "a::b", result: "failed", fix: { kind: "add-test", hint: "Make each test run." } },
+      { id: "SC03", severity: "warn", path: "src/x.mjs", rule: "protected", fix: { kind: "split-pr", target: "src/x.mjs", hint: "Move the paths." } },
+    ],
+  };
+  const out = parsed(runOn(r));
+  assert.deepEqual(
+    out.fixes.map((f) => [f.array, f.index, f.id, f.kind, f.target ?? null]),
+    [
+      ["spec.signals", 0, "SC02", "add-test", null],
+      ["spec.signals", 1, "SC03", "split-pr", "src/x.mjs"],
+    ]
+  );
+  // A spec that read no contract has no signals to list.
+  assert.deepEqual(parsed(runOn({ ...base(), spec: { source: "none", reason: "no-block", signals: [] } })).fixes, []);
+});
