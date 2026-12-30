@@ -1,7 +1,8 @@
 // Pharn Guard's prompt-injection scan reads the files a change adds to a skill. plugins/pharn-guard/skills/ is not an
 // agent directory to it, so there it leaves out test file names and fixture directories (DEFAULT_EXEMPT_NAMES and
 // DEFAULT_EXEMPT_DIRS in packages/core/src/injection/paths.ts), and does not report a file it cannot read as text or a
-// link. The skills are installed from these files, so none of them may be one the scan skips.
+// link. The skills are installed from these files, so none of them may be skipped for its name, its type or its encoding.
+// Their text, moved-in files included, is read by packages/core/test/plugin-skills-scan.test.ts.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -47,7 +48,7 @@ function skippedFiles(cwd) {
   });
 }
 
-test("the prompt-injection scan can read every file of the skills", () => {
+test("no file of the skills has a name, a type or an encoding the prompt-injection scan skips", () => {
   assert.ok(skillFiles(root).length >= 5, "no skill files listed");
   assert.deepEqual(skippedFiles(root), []);
 });
