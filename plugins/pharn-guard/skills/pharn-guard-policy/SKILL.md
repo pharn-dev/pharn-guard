@@ -131,8 +131,10 @@ workflow's `dependency-allowed-hosts` input (0.10.0).
 
 ## 3. Check it
 
-Run the checker on the file. It prints `ok — ...` and exits 0 for a valid
-document, or exits 1 with one `<JSON Pointer>: <reason>` line per problem
+Run the checker on the file. It prints `ok — ...` and exits 0 for a document
+valid against this skill's copy of the schema (an older release can still refuse
+a newer key: the list under "Checking a draft" says which key needs which
+release), or exits 1 with one `<JSON Pointer>: <reason>` line per problem
 (`/version: required key missing`, `/foo: unknown key`,
 `/coverage/threshold: must be a number`). Fix what it names and run it again,
 and quote its final output in your answer. Exit 2 is a usage or input problem

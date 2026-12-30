@@ -219,7 +219,7 @@ describe("check-policy", () => {
   test("the CLI: exit 0 with the ok line, exit 1 with one pointer line per problem, exit 2 for input problems", () => {
     const ok = cli(["$DIR/p.json"], { "p.json": '{"version":1}' });
     assert.equal(ok.status, 0);
-    assert.match(ok.stdout, /^ok — .*p\.json is a valid Pharn Guard policy \(policy\.v1\.json, pharn-guard 0\.18\.0\)\n$/);
+    assert.match(ok.stdout, /^ok — .*p\.json is a valid Pharn Guard policy \(this skill's copy of policy\.v1\.json\)\n$/);
 
     const bad = cli(["$DIR/p.json"], { "p.json": '{"foo":1,"coverage":{"threshold":"80"}}' });
     assert.equal(bad.status, 1);

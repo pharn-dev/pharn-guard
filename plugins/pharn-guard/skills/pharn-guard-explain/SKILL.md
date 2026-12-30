@@ -259,8 +259,12 @@ change its owner decides. On 0.8.x and 0.9.x there is no allow-list, so no
 change in the pull request clears it. Either way this skill does not propose
 switching the check off.
 
-For a flaky-test or JUnit message, say that test results never change the
-verdict, and which tests failed. A failed test is fixed in the test or the code.
+For a flaky-test or JUnit message, say which tests failed, and that test
+results do not change the verdict. The one exception (from 0.18.0) is SC02 when
+an org policy sets it to `block` and a reviewer approved the task contract: then
+a test the contract names that did not run and pass fails the check, and so do
+missing or partly unread JUnit results. A failed test is fixed in the test or the
+code.
 
 For an SC02 or SC03 finding, name the criterion or the rule, the test or the
 path, and where the contract came from. The fix is to make the named test run

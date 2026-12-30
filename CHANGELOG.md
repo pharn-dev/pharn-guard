@@ -21,6 +21,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
   arguments, so a `textconv` driver of the clone no longer changes their line numbers and a `core.fsmonitor` command of its
   git config does not run. The skills' tests read this
   repository's code table and schemas, so a new code or key without a description fails CI. Nothing the check does changes.
+  `pharn-guard-policy`'s checker names its own copy of the schema instead of a release when a policy is valid, and
+  `pharn-guard-explain` says when a failed test does fail the check (SC02 at `block` with an approved contract).
 - A docs page shows `pharn-guard check` as the stop condition of your own agent loop (CORE-695), with a shell script that CI
   runs: commit every turn, pass `--base`, read the exit codes and the `fix` objects, and what the loop does not see. Nothing a
   run does changes (`docs/loops.md`, `examples/loop/pharn-guard-loop.sh`).

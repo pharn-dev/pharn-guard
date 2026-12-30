@@ -326,7 +326,7 @@ export function main(argv, io = IO) {
     const doc = readPolicy(file);
     const problems = validatePolicy(doc, schema);
     if (problems.length === 0) {
-      const label = schemaFile === undefined ? "policy.v1.json, pharn-guard 0.18.0" : path.basename(schemaFile);
+      const label = schemaFile === undefined ? "this skill's copy of policy.v1.json" : path.basename(schemaFile);
       io.stdout(`ok — ${file} is a valid Pharn Guard policy (${label})\n`);
       return 0;
     }

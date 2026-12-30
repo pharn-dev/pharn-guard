@@ -1778,8 +1778,10 @@ that the named file can be read and parsed.
 
 With the `junit-paths` input (CLI `--junit`), Pharn Guard reads the JUnit XML the
 test step wrote, fills the report's `flaky` object and a **🧫 Flaky** comment
-section. **Test results never change the verdict**: the test step fails the job,
-Pharn Guard never does because a test failed. Up to 0.18.0 it also applied a
+section. **Test results do not change the verdict**: the test step fails the job,
+Pharn Guard does not because a test failed. The one exception is SC02 (0.18.0 and
+later) when an org policy sets it to `block` and a reviewer approved the task
+contract. Up to 0.18.0 it also applied a
 quarantine list from the pharn.dev app. The app is closed, so there is no list.
 
 | Code | Level | What it means |
