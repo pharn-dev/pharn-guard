@@ -223,6 +223,21 @@ function findS10(_text: string, pairs: readonly KeyValue[]): Range[] {
   return found;
 }
 
+const PRIVATE_KEY_DASHES = "-----BEGIN";
+
+/**
+ * The end of a span without the start of a private key written straight after it. The characters of some tokens include
+ * `-`, so their run also reads the `-----BEGIN` of such a key, and S08 would then be dropped as an overlap. The span is
+ * only made shorter, never dropped, and only where S08 finds the key.
+ */
+function endBeforePrivateKey(text: string, start: number, end: number): number {
+  const keyStart = end - PRIVATE_KEY_DASHES.length;
+  if (keyStart <= start || !text.startsWith(PRIVATE_KEY_DASHES, keyStart)) return end;
+  const begin = new RegExp(PRIVATE_KEY_BEGIN.source, "y");
+  begin.lastIndex = keyStart;
+  return begin.test(text) ? keyStart : end;
+}
+
 const TABLE: ReadonlyArray<readonly [SecretId, (text: string, pairs: readonly KeyValue[]) => Range[]]> = [
   ["S01", findS01],
   ["S02", findS02],
@@ -250,7 +265,8 @@ export function findSecretSpansWith(text: string, pairs: readonly KeyValue[]): S
   const taken = new Uint8Array(text.length);
   const spans: SecretSpan[] = [];
   for (const [id, find] of TABLE) {
-    for (const [start, end] of find(text, pairs)) {
+    for (const [start, foundEnd] of find(text, pairs)) {
+      const end = endBeforePrivateKey(text, start, foundEnd);
       let free = true;
       for (let i = start; i < end; i++) {
         if (taken[i] === 1) {

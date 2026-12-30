@@ -25522,6 +25522,13 @@ function findS10(_text, pairs) {
   }
   return found2;
 }
+var PRIVATE_KEY_DASHES = "-----BEGIN";
+function endBeforePrivateKey(text, start, end) {
+  let keyStart = end - PRIVATE_KEY_DASHES.length;
+  if (keyStart <= start || !text.startsWith(PRIVATE_KEY_DASHES, keyStart)) return end;
+  let begin = new RegExp(PRIVATE_KEY_BEGIN.source, "y");
+  return begin.lastIndex = keyStart, begin.test(text) ? keyStart : end;
+}
 var TABLE = [
   ["S01", findS01],
   ["S02", findS02],
@@ -25540,8 +25547,8 @@ function findSecretSpans(text) {
 function findSecretSpansWith(text, pairs) {
   let taken = new Uint8Array(text.length), spans = [];
   for (let [id, find] of TABLE)
-    for (let [start, end] of find(text, pairs)) {
-      let free = !0;
+    for (let [start, foundEnd] of find(text, pairs)) {
+      let end = endBeforePrivateKey(text, start, foundEnd), free = !0;
       for (let i = start; i < end; i++)
         if (taken[i] === 1) {
           free = !1;

@@ -128,6 +128,27 @@ describe("installation tokens are redacted whole (CORE-1645)", () => {
     expect(redactSecrets(`${TOKEN} ${other}`)).toBe("[redacted:S01] [redacted:S01]");
   });
 
+  it("a private key straight after a token is found and redacted too, for every shape whose characters include -", () => {
+    const label = "PRIVATE" + " KEY-----";
+    const key = `-----BEGIN RSA ${label}\nMIIBODY\n-----END RSA ${label}`;
+    const tokens: Array<[id: string, token: string]> = [
+      ["S01", TOKEN],
+      ["S02", `${"sk-" + "ant-"}${cut(40, 3, ALPHANUMERIC)}`],
+      ["S03", `${"sk-" + "proj-"}${cut(40, 3, ALPHANUMERIC)}`],
+      ["S06", `${"xox" + "b-"}${cut(40, 3, ALPHANUMERIC)}`],
+    ];
+    for (const [id, token] of tokens) {
+      expect(findSecretSpans(token + key), id).toEqual([
+        { id, start: 0, end: token.length },
+        { id: "S08", start: token.length, end: token.length + key.length },
+      ]);
+      expect(redactSecrets(token + key), id).toBe(`[redacted:${id}][redacted:S08]`);
+    }
+    // No private key follows, so the whole run stays the span.
+    const other = `${TOKEN}-----BEGIN`;
+    expect(findSecretSpans(`${other} CERTIFICATE-----`)).toEqual([{ id: "S01", start: 0, end: other.length }]);
+  });
+
   it("the older formats are found as before", () => {
     const old = ["p", "o", "u", "s", "r"].map((kind) => `gh${kind}_${cut(36, 3, ALPHANUMERIC)}`);
     old.push(`${"github" + "_pat_"}${cut(22, 2, ALPHANUMERIC)}_${cut(59, 4, ALPHANUMERIC)}`);
