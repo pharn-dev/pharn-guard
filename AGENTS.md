@@ -26,6 +26,8 @@ AI-agnostic, with no telemetry, and it keeps no state of its own. No backend is 
 - `schema/` — JSON Schemas: `report.v2.json` (the report the tools write; `report.v1.json` is the earlier version),
   `policy.v1.json` (the org policy) and `task-contract.v1.json` (the task
   contract `spec: on`, an org policy with `spec.signals.SC02`, `spec.signals.SC03` or rule P16 and `--task-contract` read; `docs/checks/spec.md`). **Source of truth for all output.**
+- `plugins/pharn-guard/` — the five agent skills (`docs/agent-skills.md`), their tests and evals; `.agents/skills/` and
+  `.claude/skills/` link to them. A change that makes a skill stale changes the skill in the same PR.
 - `fixtures/` — hand-written lcov files, diffs and golden outputs used by tests.
 - `action.yml` — Action metadata; runs `packages/action/dist/index.js`.
 
@@ -90,6 +92,7 @@ pnpm install          # install
 pnpm build            # typecheck + build core, bundle cli and action
 pnpm test             # vitest (all packages)
 pnpm test:coverage    # vitest with lcov output in coverage/
+pnpm test:skills      # node --test: the agent skills' scripts and eval helpers
 pnpm lint             # biome check + typecheck
 pnpm format           # biome autofix
 pnpm pharn-guard check   # run the built CLI on this repo

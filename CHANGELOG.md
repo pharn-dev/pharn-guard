@@ -9,6 +9,10 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+- The five `pharn-guard-*` agent skills live in this repository, in `plugins/pharn-guard/`, with their tests and evals
+  (CORE-1922). Install them with `npx skills add pharn-dev/pharn-guard --skill 'pharn-guard-*'`, or in Claude Code with
+  `/plugin marketplace add pharn-dev/pharn-guard`. The repository that held them is private and archived, so a
+  marketplace added from it has to be removed first ([Agent skills](docs/agent-skills.md)). Nothing the check does changes.
 - A docs page shows `pharn-guard check` as the stop condition of your own agent loop (CORE-695), with a shell script that CI
   runs: commit every turn, pass `--base`, read the exit codes and the `fix` objects, and what the loop does not see. Nothing a
   run does changes (`docs/loops.md`, `examples/loop/pharn-guard-loop.sh`).

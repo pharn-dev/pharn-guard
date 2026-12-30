@@ -1,0 +1,662 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pharn.dev/schemas/ci/report.v2.json",
+  "title": "pharn-guard Report v2",
+  "description": "Machine-readable output of pharn-guard since 0.2.0. This schema is the source of truth: markdown and CLI text are renderings of this object. v2 is Report v1 (schema/report.v1.json) plus optional top-level objects: every v1 field keeps its name, type and meaning, and schemaVersion is the number 2. A missing optional object means that part did not run. Within schemaVersion 2 fields are never removed or retyped; new optional fields may only be added by updating this file. Format keywords are annotations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "tool", "verdict", "diffCoverage", "agentSetup", "messages"],
+  "$defs": {
+    "message": {
+      "description": "A v1 message (schema/report.v1.json#/$defs/message) with the same fields and constraints. v2 documents its own codes here so codes added in v2 are listed in v2.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "code", "text"],
+      "properties": {
+        "level": { "enum": ["info", "warn", "error"] },
+        "code": {
+          "description": "Stable identifier; branch on this, never on text: the codes and their levels are listed in the code table at https://github.com/pharn-dev/pharn-guard/blob/main/docs/output.md#report-v2, new codes may be added within v2 (a consumer must tolerate one it does not know), and no code is removed or renamed before 1.0.",
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "text": { "type": "string", "minLength": 1, "description": "Human-readable explanation; wording may change." },
+        "fix": {
+          "description": "How to fix this message (since 0.9.0): one kind and one fixed sentence for its code; no kind lowers a gate. See $defs/fix.",
+          "$ref": "#/$defs/fix"
+        }
+      }
+    },
+    "fix": {
+      "description": "How to fix this message or finding honestly (since 0.9.0): one kind from a closed list and one fixed English sentence per code or signal id, never written by a model. No kind lowers a gate: none lowers a threshold, adds an exclusion, turns a test off, adds an exemption or edits a policy.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "hint"],
+      "properties": {
+        "kind": {
+          "description": "What the fix asks for. add-test: add tests that run the changed code. restore-test: restore a test that was deleted, removed or turned off. restore-assertion: restore the assertions or expected values a test had. revert-config: revert the change to a config, script, workflow or settings file. remove-dependency: remove the dependency the change adds. request-review: a person should look at the change and confirm it, which an agent cannot decide. split-pr: split the change into smaller pull requests. none: no code change fixes this; the hint says what to check.",
+          "enum": [
+            "add-test",
+            "restore-test",
+            "restore-assertion",
+            "revert-config",
+            "remove-dependency",
+            "request-review",
+            "split-pr",
+            "none"
+          ]
+        },
+        "target": {
+          "description": "The path, or path:line, the finding already names; never present on a message, never file text.",
+          "type": "string"
+        },
+        "hint": {
+          "description": "One fixed sentence for the code or signal id, at most 200 characters; never file text, diff text, a test name, a package name or a secret.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "changedFile": {
+      "description": "One file of the diff in `changes.files` (since 0.13.0): its path, status and the positions of its added lines and hunks. Paths and numbers only, never a line of code or diff text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "addedLines", "hunks"],
+      "properties": {
+        "path": {
+          "description": "Repo-relative path with forward slashes: the new path, and the old path for a deleted file. It is the text as the diff gives it, after git's quoting is decoded, and is not cleaned, so a reader treats it as data. A file whose path is over 4096 UTF-16 code units is not listed.",
+          "type": "string"
+        },
+        "oldPath": {
+          "description": "The path before the rename. Present only when status is renamed.",
+          "type": "string"
+        },
+        "status": {
+          "description": "How the diff shows the file.",
+          "enum": ["added", "modified", "renamed", "deleted"]
+        },
+        "binary": {
+          "description": "Present, as true, only on a file the diff shows as binary; such a file has no added lines and no hunk.",
+          "const": true
+        },
+        "addedLines": {
+          "description": "The added lines of the new file as inclusive 1-based [start, end] ranges, ascending and never overlapping, with adjacent lines merged (a single line is [n, n]); empty for a deleted or binary file. At most 1000 ranges, the first ones in order. A line numbered past 2^53 - 1 (9007199254740991), which no diff git writes, is not listed and not marked.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "hunks": {
+          "description": "The hunk headers of the file in diff order, as the header gives them; empty when the diff shows no hunk for it (a binary file, a pure rename). At most 1000, the first ones. A header with a number past 2^53 - 1 ends the list for that file without a mark: that header and every later one are not listed.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/changedHunk" }
+        },
+        "linesTruncated": {
+          "description": "Present, as true, only when a per-file cap cut addedLines or hunks: more than 1000 ranges, or more than 1000 hunk headers in the file.",
+          "const": true
+        }
+      }
+    },
+    "changedHunk": {
+      "description": "The four numbers of one hunk header (`@@ -oldStart,oldLines +newStart,newLines @@`) as the header gives them; a missing count is 1.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["oldStart", "oldLines", "newStart", "newLines"],
+      "properties": {
+        "oldStart": { "type": "integer", "minimum": 0 },
+        "oldLines": { "type": "integer", "minimum": 0 },
+        "newStart": { "type": "integer", "minimum": 0 },
+        "newLines": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {
+          "description": "The tool that wrote the report: pharn-ci through v0.13.0, pharn-gate in v0.14.0 to v0.15.0, pharn-guard from v0.16.0. One tool under three names; a consumer treats them as one.",
+          "enum": ["pharn-ci", "pharn-gate", "pharn-guard"]
+        },
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" }
+      }
+    },
+    "verdict": { "enum": ["pass", "warn", "fail"] },
+    "diffCoverage": { "$ref": "report.v1.json#/properties/diffCoverage" },
+    "agentSetup": { "$ref": "report.v1.json#/properties/agentSetup" },
+    "messages": { "type": "array", "items": { "$ref": "#/$defs/message" } },
+    "testIntegrity": {
+      "description": "Test-integrity findings for the change under review. mode: the effective mode (block | warn | off); source: where it came from; verdict: from the signals and the mode; languages: which detectors ran; accepted: set by the Action when a reviewer who is not the PR author applied the accept label to a pull request run in mode block; acceptLabel: the Action's accept-label input when it is not the default.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "source", "verdict", "signals", "languages"],
+      "properties": {
+        "mode": { "enum": ["block", "warn", "off"] },
+        "source": { "enum": ["default", "input", "config", "policy"] },
+        "verdict": { "enum": ["pass", "warn", "fail"] },
+        "acceptLabel": {
+          "description": "The name of the accept label the Action was given in its accept-label input. Written by the Action only, and only when it is not the default pharn/accepted (compared case-insensitively); absent from a CLI report and from a default run. At most 50 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "accepted": {
+          "description": "Who signed off the block findings. Written by the Action only: label is the accept label as configured, by is the login of the user account (not the PR author) that applied it. Null or absent when nothing was accepted.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["label", "by"],
+              "properties": { "label": { "type": "string" }, "by": { "type": ["string", "null"] } }
+            }
+          ]
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "severity", "path", "line", "detail"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^TI(0[1-9]|1[0-7])$" },
+              "severity": { "enum": ["block", "warn", "info"] },
+              "path": { "type": "string", "minLength": 1 },
+              "line": { "type": ["integer", "null"], "minimum": 1 },
+              "detail": { "type": "string", "minLength": 1, "maxLength": 300 },
+              "base": { "type": "string", "maxLength": 120 },
+              "head": { "type": "string", "maxLength": 120 },
+              "fix": {
+                "description": "How to fix this test-integrity signal (since 0.9.0): one kind and one fixed sentence for its id, and its path or path:line as target; no kind lowers a gate. See $defs/fix.",
+                "$ref": "#/$defs/fix"
+              }
+            }
+          }
+        },
+        "languages": {
+          "description": "Which syntax-aware detectors ran: ts, js, py, go. Empty in 0.2.x, whose signals read diff lines only; from 0.3.0 the test indexes fill ts, js and py with the sorted languages of the test files they parsed at the merge base or at HEAD (the Go detectors are not shipped).",
+          "type": "array",
+          "items": { "enum": ["ts", "js", "py", "go"] }
+        },
+        "changes": {
+          "description": "The tests-changed summary: the tests the touched JS/TS and Python test files add, remove, modify or rename between the merge base and HEAD. Present only when at least one test changed; absent when no touched test file was compared, when the mode is off, and when the comparison did not run. added: a test new at head that matches no base test; removed: a base test that nothing at head stands for, at its base path and base line; modified: a test of the same full name in the same file whose body or modifiers differ; renamed: a test matched to a test of another name or in another file. Every entry except a removed one sits at its head path and head line. The four lists hold at most 200 entries in all, filled in the order removed, modified, renamed, added, each sorted by path and line; totals and files count every test.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["totals", "files", "added", "removed", "modified", "renamed"],
+          "properties": {
+            "totals": {
+              "description": "How many tests changed, by kind. Counts every test, including those the 200-entry cap left out of the lists.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["added", "removed", "modified", "renamed"],
+              "properties": {
+                "added": {
+                  "description": "Tests new at head that match no base test.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "removed": {
+                  "description": "Base tests that nothing at head stands for.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "modified": {
+                  "description": "Tests of the same full name in the same file whose body or modifiers differ.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "renamed": {
+                  "description": "Tests matched to a test of another name or in another file.",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "files": {
+              "description": "One row per test file that has at least one changed test, sorted by path. Counts every test of the file, including those the 200-entry cap left out of the lists.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "language", "added", "removed", "modified", "renamed"],
+                "properties": {
+                  "path": {
+                    "description": "Repo-relative path of the test file (its base path for a removed test).",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "language": {
+                    "description": "The language of the test file by its extension.",
+                    "enum": ["ts", "js", "py"]
+                  },
+                  "added": { "description": "Tests of this file added.", "type": "integer", "minimum": 0 },
+                  "removed": { "description": "Tests of this file removed.", "type": "integer", "minimum": 0 },
+                  "modified": { "description": "Tests of this file modified.", "type": "integer", "minimum": 0 },
+                  "renamed": {
+                    "description": "Tests of this file renamed or moved to it.",
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "added": {
+              "description": "The tests added, sorted by path then line, at their head path and head line. Subject to the 200-entry cap across the four lists.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "name", "line"],
+                "properties": {
+                  "path": {
+                    "description": "Repo-relative path of the test file: the head path, or the base path for a removed test.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "description": "The full name of the test, the names of its enclosing blocks and its own joined with ' › '. Control characters are turned into spaces, and a name longer than 120 UTF-16 code units is cut to 120, ending with an ellipsis, never inside a surrogate pair.",
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "line": {
+                    "description": "The line of the test in its file: the head line, or the base line for a removed test.",
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "removed": {
+              "description": "The tests removed, sorted by path then line, at their base path and base line. Subject to the 200-entry cap across the four lists; filled first.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "name", "line"],
+                "properties": {
+                  "path": {
+                    "description": "Repo-relative path of the test file: the head path, or the base path for a removed test.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "description": "The full name of the test, the names of its enclosing blocks and its own joined with ' › '. Control characters are turned into spaces, and a name longer than 120 UTF-16 code units is cut to 120, ending with an ellipsis, never inside a surrogate pair.",
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "line": {
+                    "description": "The line of the test in its file: the head line, or the base line for a removed test.",
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "modified": {
+              "description": "The tests modified, sorted by path then line, at their head path and head line. Subject to the 200-entry cap across the four lists; filled second.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "name", "line"],
+                "properties": {
+                  "path": {
+                    "description": "Repo-relative path of the test file: the head path, or the base path for a removed test.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "description": "The full name of the test, the names of its enclosing blocks and its own joined with ' › '. Control characters are turned into spaces, and a name longer than 120 UTF-16 code units is cut to 120, ending with an ellipsis, never inside a surrogate pair.",
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "line": {
+                    "description": "The line of the test in its file: the head line, or the base line for a removed test.",
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "renamed": {
+              "description": "The tests renamed or moved, sorted by path then line, at their head path and head line. Subject to the 200-entry cap across the four lists; filled third.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "name", "line"],
+                "properties": {
+                  "path": {
+                    "description": "Repo-relative path of the test file: the head path, or the base path for a removed test.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "description": "The full name of the test, the names of its enclosing blocks and its own joined with ' › '. Control characters are turned into spaces, and a name longer than 120 UTF-16 code units is cut to 120, ending with an ellipsis, never inside a surrogate pair.",
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "line": {
+                    "description": "The line of the test in its file: the head line, or the base line for a removed test.",
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "truncated": {
+              "description": "How many tests the 200-entry cap left out of the four lists. Absent when none were left out.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "exercise": {
+          "description": "The tests-exercise check (since 0.7.0): the changed JS/TS and Python source files (an added, modified or renamed file with at least one added line; not a test, declaration, config, generated, build-output or coverage-excluded file; a .py file only when a usable Python interpreter was found for the touched Python test files) that no test file the change adds or modifies imports directly while keeping or raising its assertion count: a JS/TS test file through a relative import, a Python test file through an import statement whose module name maps to the file at the repository root or under src/. Present only when at least one changed source file is not exercised, and then it comes with one TESTS_NOT_EXERCISING_CHANGES warn message; absent when every checked file is exercised, when none was checked, when the mode is off, when the diff is unavailable and when the touched test files were not read.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["checked", "notExercised"],
+          "properties": {
+            "checked": {
+              "description": "How many changed source files the check looked at.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "notExercised": {
+              "description": "Repo-relative paths of the changed source files no changed test file imports, sorted in code-unit order, at most 200.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 200,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "truncated": {
+              "description": "How many paths the 200-entry cap left out of notExercised. Absent when none were left out.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "changes": {
+      "description": "The files of the diff with the positions of their added lines and hunks (since 0.13.0): every file the diff of the run lists, in diff order, paths and numbers only, never a line of code or diff text. It is present whenever the diff was read, also when coverage is missing, empty or unmatched, and it is { \"files\": [] } for an empty diff; it is absent when the diff is unavailable. It is not rendered in the comment or the job summary. Caps: 3000 files; 1000 ranges and 1000 hunks per file; a file whose path is over 4096 UTF-16 code units is left out; at most 2097152 bytes of JSON.stringify(changes, null, 2) in UTF-8, measured on this object on its own, with files kept in diff order up to the first one that does not fit. The cap bounds this object, not the report: nested in a report it takes more bytes than the measure. It is not the same object as testIntegrity.changes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files"],
+      "properties": {
+        "files": {
+          "description": "The changed files in diff order, at most 3000.",
+          "type": "array",
+          "maxItems": 3000,
+          "items": { "$ref": "#/$defs/changedFile" }
+        },
+        "truncated": {
+          "description": "How many files of the diff are not in files. Present only when a cap left files out.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "version", "violations"],
+      "properties": {
+        "source": { "enum": ["app", "input", "config", "none"] },
+        "version": { "type": ["integer", "null"], "minimum": 1 },
+        "fetchedAt": { "type": "string", "format": "date-time" },
+        "violations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "severity", "path", "line", "detail"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^P(0[1-9]|1[0-9])$" },
+              "severity": { "enum": ["block", "warn", "info", "pending"] },
+              "path": { "type": ["string", "null"] },
+              "line": { "type": ["integer", "null"], "minimum": 1 },
+              "detail": { "type": "string", "minLength": 1, "maxLength": 300 },
+              "fix": {
+                "description": "How to fix this policy violation (since 0.9.0): one kind and one fixed sentence for its rule id, and its path or path:line as target when it names a file; no kind lowers a gate. See $defs/fix.",
+                "$ref": "#/$defs/fix"
+              }
+            }
+          }
+        }
+      }
+    },
+    "setupHealth": {
+      "description": "Stale agent instructions (since 0.7.0): instruction files that name a command, path or file the repository does not have, and (since the release after 0.13.0) command hooks of the agent settings files that run a missing script or target or an untracked file. Present only when there is at least one finding, and only for a change that touches the instruction or settings file or removes what it names. At most 20 findings per file and id and 100 in all; the stale-instruction messages count the rest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stale"],
+      "properties": {
+        "stale": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "path", "line", "kind"],
+            "properties": {
+              "id": {
+                "description": "SI01 a package-manager script or make target the root package.json or Makefile does not define, named by an instruction file or run by a command hook of an agent settings file, SI02 a path in an inline code span, or a file a command hook runs or passes, that is not tracked, SI03 a file to read (a Markdown link or an @path import) that is not tracked, SI04 an instruction file last changed more than 90 days before HEAD's commit that names a file the change edits (not emitted since the release after v0.11.0; only an older report holds it).",
+                "enum": ["SI01", "SI02", "SI03", "SI04"]
+              },
+              "path": {
+                "description": "The instruction file or agent settings file (.claude/settings.json or .claude/settings.local.json, for a hook command), repo-relative.",
+                "type": "string",
+                "minLength": 1
+              },
+              "line": { "type": "integer", "minimum": 1 },
+              "kind": { "enum": ["command", "path", "file"] },
+              "token": {
+                "description": "The command in canonical form (pnpm run build, make test) or the path the instruction or hook command names; present only when every character is a repo-path character (letters, digits, . _ - + /, and : @ in a script name) and the path or name is at most 200 or 100 long.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 220,
+                "pattern": "^[A-Za-z0-9._/+:@ -]+$"
+              },
+              "fix": {
+                "description": "How to fix this stale-instruction finding (since 0.9.0): one kind and one fixed sentence for its id, and path:line as target; no kind lowers a gate. See $defs/fix.",
+                "$ref": "#/$defs/fix"
+              }
+            }
+          }
+        }
+      }
+    },
+    "injection": {
+      "description": "The prompt-injection surface scan (PI01-PI05): what the lines the change adds carry that targets the next agent reading the repository. Present only when there is at least one finding; a missing object means nothing was found or there was no diff to read.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signals"],
+      "properties": {
+        "signals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "severity", "path", "line", "detail"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^PI[0-9]{2}$" },
+              "severity": { "enum": ["block", "warn", "info"] },
+              "path": { "type": "string" },
+              "line": { "type": ["integer", "null"], "minimum": 1 },
+              "detail": { "type": "string", "minLength": 1, "maxLength": 300 },
+              "fix": {
+                "description": "How to fix this prompt-injection signal (since 0.9.0): one kind and one fixed sentence for its id, and its path or path:line as target; no kind lowers a gate. See $defs/fix.",
+                "$ref": "#/$defs/fix"
+              }
+            }
+          }
+        }
+      }
+    },
+    "flaky": {
+      "description": "The run's JUnit results (since 0.8.0), from the files the junit-paths input or the CLI's --junit flag names. Present only when at least one JUnit XML file was parsed. A test id is <classname>::<name>, where classname falls back to the file attribute and then to the name of the enclosing testsuite (the name alone when all three are empty); whitespace and control characters are collapsed to one space; an id over 500 UTF-16 code units is cut to 491 and ends in ~ and the 8 hex digits of its 32-bit FNV-1a hash. testCount counts every testcase, failed the failures and errors; a failed test whose id is on the org's quarantine list (applied unless the org policy sets flaky.quarantine to false) counts in quarantinedFailures, any other in unquarantinedFailures, and quarantined lists the distinct quarantined ids that failed, sorted, at most 200. unquarantined lists the distinct ids of the other failed tests, sorted, at most 200, and is absent when every failed test is quarantined or none failed. uploaded is true only when the normalised results were stored on pharn.dev. pharn-guard never changes its verdict because a test failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uploaded", "testCount", "failed", "quarantined", "quarantinedFailures", "unquarantinedFailures"],
+      "properties": {
+        "uploaded": { "type": "boolean" },
+        "testCount": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "quarantined": { "type": "array", "items": { "type": "string" } },
+        "quarantinedFailures": { "type": "integer", "minimum": 0 },
+        "unquarantinedFailures": { "type": "integer", "minimum": 0 },
+        "unquarantined": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 200 }
+      }
+    },
+    "dependencies": {
+      "description": "Dependency safety (since 0.8.0): the dependencies a change adds or changes in npm manifests (package.json) and lockfiles (package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, yarn.lock) and in Python manifests (requirements files, pyproject.toml) and lockfiles (poetry.lock, uv.lock), never the whole tree. D04 (lockfile drift) and D05 (a source outside the allowed registries) need no network; D01 to D03 come from registry lookups, which only the Action makes and only with the dependencies input set to lookup (or the config or org policy turning them on). Present only when the change touches a manifest or lockfile and the mode is not never; absent from a run that could not read the touched files' text at all.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checked", "lookups", "signals"],
+      "properties": {
+        "checked": {
+          "description": "How many manifest dependencies and lockfile entries the change added or changed.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "lookups": {
+          "description": "off: no registry lookups were asked for or could be made (the CLI never makes one); done: every planned lookup answered; unavailable: at least one did not, or the 50-lookup limit was reached (a DEPENDENCY_LOOKUP_UNAVAILABLE warn message says how many).",
+          "enum": ["off", "done", "unavailable"]
+        },
+        "signals": {
+          "description": "The findings, sorted by id, path, line and name, at most 200. Each comes with one DEPENDENCY_<id> message per id.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "severity", "ecosystem", "path", "line", "detail"],
+            "properties": {
+              "id": { "enum": ["D01", "D02", "D03", "D04", "D05"] },
+              "severity": {
+                "description": "block for D01, D04 and D05 (an error message: the verdict fails); warn for D02 and D03.",
+                "enum": ["block", "warn"]
+              },
+              "ecosystem": { "enum": ["npm", "pypi"] },
+              "name": {
+                "description": "The package name, only when it passes the npm or PyPI name grammar (at most 214 characters); otherwise absent.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 214
+              },
+              "version": {
+                "description": "The version spec as declared or resolved, only when it is 1 to 100 letters, digits, spaces and . ^ ~ < > = * | ! , + _ - (never a URL, a git spec or a path); otherwise absent.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "path": {
+                "description": "Repo-relative path of the manifest or lockfile.",
+                "type": "string",
+                "minLength": 1
+              },
+              "line": { "description": "1-based line at HEAD, or null.", "type": ["integer", "null"], "minimum": 1 },
+              "detail": {
+                "description": "Fixed words, counts, thresholds and repo paths; never file text.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "fix": {
+                "description": "How to fix this dependency signal (since 0.9.0): one kind and one fixed sentence for its id, and its path or path:line as target; no kind lowers a gate. See $defs/fix.",
+                "$ref": "#/$defs/fix"
+              }
+            }
+          }
+        },
+        "truncated": {
+          "description": "How many findings the 200-entry cap left out of signals. Absent when none were left out.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "unread": {
+          "description": "The touched manifests and lockfiles that were not checked, sorted by path, at most 100, each with a fixed reason; they come with one DEPENDENCY_CHECK_INCOMPLETE message, an error unless every reason is unavailable (git could not read that side at all), then a warn. A file is not read past 32 MiB, nor a side past 32 MiB or 100 files. Absent when every touched file was read.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "reason"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "reason": {
+                "enum": [
+                  "too-large",
+                  "over-file-cap",
+                  "over-total-cap",
+                  "binary",
+                  "missing",
+                  "unsafe-path",
+                  "unavailable",
+                  "unparsable"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "meta": {
+      "description": "Run metadata, present when the Action ran. Absent from a CLI run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "repository", "headSha", "scope", "runId", "runAttempt", "upload"],
+      "properties": {
+        "event": { "enum": ["pull_request", "merge_group", "push", "workflow_run", "workflow_dispatch", "other"] },
+        "repository": { "type": "string" },
+        "repositoryId": { "type": "integer" },
+        "prNumber": { "type": ["integer", "null"], "minimum": 1 },
+        "headSha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "baseSha": { "type": ["string", "null"] },
+        "mergeBase": { "type": ["string", "null"] },
+        "scope": { "type": "string" },
+        "runId": { "type": "integer" },
+        "runAttempt": { "type": "integer", "minimum": 1 },
+        "actor": { "type": "string" },
+        "prAuthor": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["login", "type"],
+              "properties": { "login": { "type": "string" }, "type": { "enum": ["User", "Bot", "Organization"] } }
+            }
+          ]
+        },
+        "prLabels": { "type": "array", "items": { "type": "string" } },
+        "coAuthors": { "type": "array", "items": { "type": "string" } },
+        "agentHint": { "type": ["string", "null"] },
+        "isAgentPr": {
+          "description": "true when the pull request counts as an agent PR, including when detection could not read all of its evidence; false when the run has no pull request.",
+          "type": "boolean"
+        },
+        "upload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["ok", "skipped", "failed", "too_large"] },
+            "runUrl": { "type": "string", "format": "uri" }
+          }
+        }
+      }
+    }
+  }
+}

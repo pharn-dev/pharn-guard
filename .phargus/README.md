@@ -6,8 +6,8 @@ depends on it (the "no package.json gains a dependency" pin tests stay as they a
 bundle loads it, and the agent sends nothing over the network (it writes a local NDJSON file; the collector's
 dashboard binds to 127.0.0.1).
 
-- `tools/`: the collector helpers, copied unchanged from the `phargus-setup` skill (`.agents/skills/phargus-setup/scripts`).
-  Excluded from Biome like `.agents`.
+- `tools/`: the collector helpers, copied unchanged from the scripts of the `phargus-setup` skill, which this repo no
+  longer vendors. Excluded from Biome like `.agents`.
 - `node_modules/` (from `pnpm phargus:install`), `raw.ndjson` and captures are git-ignored.
 
 ## Run it
@@ -22,5 +22,5 @@ pnpm phargus:check --format json     # terminal 2: pharn-guard check with the ag
 
 Start the collector first: it streams the windows it sees live. Each `phargus:check` run rewrites `raw.ndjson`, so
 restart `phargus:collect` for every run. The agent is only an `--import` preload; the check's report and exit code
-are the same as without it. For analysis use the `phargus-diagnose`, `phargus-memory`, `phargus-rules` and
-`phargus-verify` skills with `--project .phargus` (`doctor` needs a package.json there and is not part of this recipe).
+are the same as without it. The analysis skills are not vendored here either; [Phargus](https://github.com/pharn-dev/phargus)
+ships its own. Point one at `--project .phargus` (`doctor` needs a package.json there and is not part of this recipe).

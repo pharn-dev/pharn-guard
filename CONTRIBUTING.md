@@ -36,7 +36,7 @@ These are required status checks on `main`:
 
 | Check                                | What it runs                                                                                                       |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `ci`                                 | `pnpm audit --prod`, `pnpm lint`, `pnpm test:coverage`, `pnpm build`, a check that `packages/action/dist` is current, then Pharn Guard on its own PR (threshold 80%) |
+| `ci`                                 | `pnpm audit --prod`, `pnpm lint`, `pnpm test:coverage`, `pnpm test:skills`, `pnpm build`, a check that `packages/action/dist` is current, then Pharn Guard on its own PR (threshold 80%) |
 | `Action pins`                        | `node scripts/check-action-pins.mjs`: every third-party action is pinned to a commit SHA                           |
 | `gitleaks`                           | Secret scan of the full git history, with a pinned and checksum-verified gitleaks binary                           |
 | `Analyze (javascript-typescript)`    | CodeQL                                                                                                             |
@@ -95,21 +95,32 @@ the package's `tsconfig.json`. Core's extends `tsconfig.base.json` instead, sinc
 
 ## Agent skills
 
-The `pharn-guard` plugin in [pharn-dev/skills](https://github.com/pharn-dev/skills) branches on message
-codes and, from Report v2, on fix kinds, and its evals replay reports, comments and CLI output generated with
-Pharn Guard releases. A change to message codes, the comment layout, coverage discovery or path mapping
-can make those skills stale: say so in the PR description so the plugin can be updated when it moves to the release
-that ships the change.
+The `pharn-guard` skills live in [`plugins/pharn-guard/`](./plugins/pharn-guard/) ([Agent skills](./docs/agent-skills.md)),
+and `.agents/skills/` and `.claude/skills/` link to them. They branch on message codes and, from Report v2, on fix kinds,
+and their evals replay reports, comments and CLI output generated with Pharn Guard releases. A change to message codes,
+the comment layout, coverage discovery or path mapping can make them stale: **change the code and the skill in the same
+pull request**, and say which release the new behaviour is in ("after" the latest one while it is unreleased).
 
-The eval fixtures are pinned to releases, one commit per version in the plugin's
+`pnpm test:skills` runs the tests of the skill scripts and eval helpers; the `ci` job runs it too, and a separate job runs
+it on Node 22.18.0, since the scripts promise Node 22 or later.
+
+The eval fixtures are pinned to releases, one commit per version in
 `plugins/pharn-guard/evals/fixtures/manifest.json`, so they can be checked against those releases only, not against an
-unreleased change. From the skills repo, with one checkout per pinned version, each at its release tag and built with
-`pnpm install --frozen-lockfile && pnpm --filter @pharn-gate/cli... build` (`@pharn-ci/cli...` before 0.14.0, `@pharn-guard/cli...` after 0.15.0), and
-on the Node version the manifest pins,
-`node plugins/pharn-guard/evals/fixtures/regen.mjs --check --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.15.0=<checkout>`
-shows whether the fixtures still match those releases. It exits 0 when they do, 1 with a diff when they do not, and 2
-when an argument, a checkout, its build or the Node version is wrong. The version list grows with each release the
-plugin pins; the [skills README](https://github.com/pharn-dev/skills#development) has the current one.
+unreleased change. The `skills fixtures` workflow checks them on a pull request that changes `plugins/pharn-guard/`. To
+run that locally, make one checkout per pinned version, each at its release tag and built with
+`pnpm install --frozen-lockfile && pnpm --filter @pharn-guard/cli... build` (`@pharn-gate/cli...` for 0.14.0 and 0.15.x,
+`@pharn-ci/cli...` before 0.14.0), and use the Node version the manifest pins:
+
+```bash
+node plugins/pharn-guard/evals/fixtures/regen.mjs --check --pharn-guard 0.1.0=<checkout> --pharn-guard 0.2.0=<checkout> --pharn-guard 0.4.0=<checkout> --pharn-guard 0.9.0=<checkout> --pharn-guard 0.13.0=<checkout> --pharn-guard 0.14.0=<checkout> --pharn-guard 0.16.0=<checkout>
+```
+
+It exits 0 when the fixtures match those releases, 1 with a diff when they do not, and 2 when an argument, a checkout, its
+build or the Node version is wrong. The evals themselves need model credentials and do not run in CI:
+
+```bash
+claude plugin eval plugins/pharn-guard --scaffold --allow-tools Bash Edit Write --trust-plugin --no-publish
+```
 
 ## Threat model and limits
 

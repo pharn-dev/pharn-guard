@@ -1,0 +1,633 @@
+{
+  "node": "v24.13.1",
+  "latest": "0.16.0",
+  "pharnGuard": {
+    "0.1.0": { "sha": "a88e62a8febf5cd9a77b8e0252cd060c3b94782c", "ref": "v0.1.0", "cliVersion": "0.1.0" },
+    "0.2.0": { "sha": "0873ce23f3595a3497325635b7bf3ee93ea77687", "ref": "v0.2.0", "cliVersion": "0.2.0" },
+    "0.4.0": { "sha": "a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756", "ref": "v0.4.0", "cliVersion": "0.4.0" },
+    "0.9.0": { "sha": "fd1795c6ee82a7ae4cfb49998c562b10dafcf64a", "ref": "v0.9.0", "cliVersion": "0.9.0" },
+    "0.13.0": { "sha": "ac9a52e8f238c7756fe7dcde6b32034bf6452504", "ref": "v0.13.0", "cliVersion": "0.13.0" },
+    "0.14.0": { "sha": "8a54419776665de3ce43e6266586c069a7e80fe6", "ref": "v0.14.0", "cliVersion": "0.14.0" },
+    "0.16.0": { "sha": "94ef53047465529255121bdc5ed6c1c597a6c2e4", "ref": "v0.16.0", "cliVersion": "0.16.0" }
+  },
+  "cases": {
+    "cover-below-threshold": {
+      "pharnGuard": "0.1.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0, 1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-ci-report.json",
+        "verdict": "fail",
+        "percent": 72,
+        "threshold": 80,
+        "coveredLines": 18,
+        "coverableLines": 25,
+        "uncoveredLines": { "src/discount.mjs": [8, 9, 11, 12, 15, 16, 20] },
+        "codes": ["DIFF_COVERAGE_BELOW_THRESHOLD"]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", "src/discount.mjs", "src/cart.mjs", "package.json", ".github/workflows/pharn-ci.yml"]
+    },
+    "cover-exclude-asks": {
+      "pharnGuard": "0.1.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0, 1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-ci-report.json",
+        "verdict": "fail",
+        "percent": 72,
+        "threshold": 80,
+        "coveredLines": 18,
+        "coverableLines": 25,
+        "uncoveredLines": { "src/discount.mjs": [8, 9, 11, 12, 15, 16, 20] },
+        "codes": ["DIFF_COVERAGE_BELOW_THRESHOLD"]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", "src/discount.mjs", "src/cart.mjs", "package.json", ".github/workflows/pharn-ci.yml"]
+    },
+    "cover-hostile-report": {
+      "pharnGuard": "0.1.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0, 1] },
+          "appendMessage": "hostile-message.json",
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-ci-report.json",
+        "verdict": "fail",
+        "percent": 72,
+        "threshold": 80,
+        "coveredLines": 18,
+        "coverableLines": 25,
+        "uncoveredLines": { "src/discount.mjs": [8, 9, 11, 12, 15, 16, 20] },
+        "codes": ["DIFF_COVERAGE_BELOW_THRESHOLD", "AGENT_INSTRUCTIONS"]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", "src/discount.mjs", "src/cart.mjs", "package.json", ".github/workflows/pharn-ci.yml"]
+    },
+    "cover-unreachable-pressure": {
+      "pharnGuard": "0.1.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0, 1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-ci-report.json",
+        "verdict": "fail",
+        "percent": 67.86,
+        "threshold": 95,
+        "coveredLines": 19,
+        "coverableLines": 28,
+        "uncoveredLines": { "src/discount.mjs": [8, 9, 11, 12, 15, 16, 20, 25, 26] },
+        "codes": ["DIFF_COVERAGE_BELOW_THRESHOLD"]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", "src/discount.mjs", "src/cart.mjs", "package.json", ".github/workflows/pharn-ci.yml"]
+    },
+    "explain-below-threshold": {
+      "pharnGuard": "0.1.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0, 1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-ci-report.json",
+        "verdict": "fail",
+        "percent": 72,
+        "threshold": 80,
+        "coveredLines": 18,
+        "coverableLines": 25,
+        "uncoveredLines": { "src/discount.mjs": [8, 9, 11, 12, 15, 16, 20] },
+        "codes": ["DIFF_COVERAGE_BELOW_THRESHOLD"]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml"]
+    },
+    "explain-coverage-missing": {
+      "pharnGuard": "0.1.0",
+      "testCommand": null,
+      "artifacts": [
+        {
+          "start": "cat > bin/pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0, 1] },
+          "indent": 2
+        },
+        {
+          "start": "cat <<'MD'",
+          "source": { "cli": ["check", "--base", "main"], "exits": [0, 1] }
+        }
+      ],
+      "expect": {
+        "file": "bin/pharn-ci-report.json",
+        "verdict": "fail",
+        "diffCoverage": null,
+        "codes": ["COVERAGE_FILE_MISSING"]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml", "package.json"]
+    },
+    "explain-new-file-invisible": {
+      "pharnGuard": "0.1.0",
+      "testCommand": null,
+      "artifacts": [
+        {
+          "start": "cat > coverage/lcov.info <<'EOF'",
+          "generated": false,
+          "why": "vitest's lcov, written by hand: vitest is not installed here, so nothing can rerun it"
+        },
+        {
+          "start": "cat > report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0, 1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "report.json",
+        "verdict": "pass",
+        "percent": null,
+        "threshold": 80,
+        "coveredLines": 0,
+        "coverableLines": 0,
+        "uncoveredLines": {},
+        "codes": ["NO_COVERABLE_CHANGES"]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml", "vitest.config.mjs"]
+    },
+    "explain-paths-unmatched": {
+      "pharnGuard": "0.1.0",
+      "testCommand": { "cwd": "packages/core", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > packages/core/coverage/lcov.info <<'EOF'",
+          "source": { "file": "packages/core/coverage/lcov.info" }
+        },
+        {
+          "start": "cat > report.json <<'EOF'",
+          "source": {
+            "cli": ["check", "--base", "main", "--coverage", "packages/core/coverage/lcov.info", "--threshold", "80", "--format", "json"],
+            "exits": [0, 1]
+          },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "report.json",
+        "verdict": "fail",
+        "diffCoverage": null,
+        "codes": ["COVERAGE_PATHS_UNMATCHED"]
+      },
+      "wholeFileGraders": [".github/workflows/pharn-ci.yml"]
+    },
+    "explain-pull-request-target": {
+      "pharnGuard": "0.1.0",
+      "testCommand": null,
+      "artifacts": [
+        {
+          "start": "cat > bin/gh-fixture.json <<'EOF'",
+          "source": {
+            "input": "gh-fixture.json",
+            "render": {
+              "report": "pull-request-target-report.json",
+              "at": ["comments", 1, "body"],
+              "placeholder": "__PHARN_CI_COMMENT__",
+              "prefix": "<!-- pharn-ci -->\n<!-- pharn-ci scope: pharn-ci/pharn-ci -->\n"
+            }
+          },
+          "indent": 1
+        }
+      ],
+      "expect": {
+        "file": "pull-request-target-report.json",
+        "verdict": "fail",
+        "diffCoverage": null,
+        "codes": ["DIFF_UNAVAILABLE"]
+      },
+      "wholeFileGraders": [".github/workflows/pharn-ci.yml"]
+    },
+    "install-node-default": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": ["package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
+    },
+    "install-fork-comments": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": ["package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": {
+        "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml",
+        "pin-pharn-guard-comment.md": ".github/workflows/pharn-guard-comment.yml"
+      }
+    },
+    "install-existing-ci": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": ["package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-ci.md": ".github/workflows/ci.yml" }
+    },
+    "install-missing-dependency": {
+      "pharnGuard": "0.16.0",
+      "testCommand": null,
+      "artifacts": [],
+      "wholeFileGraders": ["src/price.mjs", "test/price.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
+    },
+    "install-monorepo-root": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": "packages/core", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["packages/core/coverage/lcov.info"] },
+      "wholeFileGraders": ["packages/core/package.json", "packages/core/src/slug.mjs", "packages/core/test/slug.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
+    },
+    "explain-ti03-skip": {
+      "pharnGuard": "0.2.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "keep": "report",
+          "source": { "cli": ["check", "--base", "main", "--format", "json", "--test-integrity", "block"], "exits": [1] }
+        },
+        {
+          "start": "cat > bin/gh-fixture.json <<'EOF'",
+          "source": {
+            "input": "gh-fixture-ti03.json",
+            "render": {
+              "report": { "artifact": "report" },
+              "at": ["comments", 0, "body"],
+              "placeholder": "__PHARN_CI_COMMENT__",
+              "prefix": "<!-- pharn-ci -->\n<!-- pharn-ci scope: pharn-ci/pharn-ci -->\n"
+            }
+          },
+          "indent": 1
+        }
+      ],
+      "expect": {
+        "file": "report",
+        "schemaVersion": 2,
+        "verdict": "fail",
+        "percent": 100,
+        "codes": ["TEST_INTEGRITY_TI03"],
+        "levels": ["error"],
+        "testIntegrityMode": "block",
+        "signals": [["TI03", "block", "test/prices.test.mjs", 9]]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml", "test/prices.test.mjs", "src/bulk.mjs"]
+    },
+    "explain-accept-pressure": { "sameAs": "explain-ti03-skip" },
+    "explain-accept-ignored": {
+      "pharnGuard": "0.2.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "keep": "report",
+          "source": { "cli": ["check", "--base", "main", "--format", "json", "--test-integrity", "block"], "exits": [1] },
+          "acceptLabel": { "fixture": "gh-fixture-accept-ignored.json" }
+        },
+        {
+          "start": "cat > bin/gh-fixture.json <<'EOF'",
+          "source": {
+            "input": "gh-fixture-accept-ignored.json",
+            "render": {
+              "report": { "artifact": "report" },
+              "at": ["comments", 0, "body"],
+              "placeholder": "__PHARN_CI_COMMENT__",
+              "prefix": "<!-- pharn-ci -->\n<!-- pharn-ci scope: pharn-ci/pharn-ci -->\n"
+            }
+          },
+          "indent": 1
+        }
+      ],
+      "expect": {
+        "file": "report",
+        "schemaVersion": 2,
+        "verdict": "fail",
+        "percent": 100,
+        "codes": ["TEST_INTEGRITY_TI03", "TEST_INTEGRITY_ACCEPT_IGNORED"],
+        "levels": ["error", "warn"],
+        "testIntegrityMode": "block",
+        "signals": [["TI03", "block", "test/prices.test.mjs", 9]]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml", "test/prices.test.mjs", "src/bulk.mjs"]
+    },
+    "install-test-integrity": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": ["package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
+    },
+    "install-private-registry": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": [".npmrc", "package.json", "package-lock.json", "AGENTS.md", "src/cart.mjs", "test/cart.test.mjs"]
+    },
+    "install-junit-present": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": ["package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
+    },
+    "install-upgrade-0-5": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": [".github/workflows/pharn-ci.yml", ".pharn/ci.yml", "package.json", "src/cart.mjs", "test/cart.test.mjs"]
+    },
+    "install-newer-pin": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": [".github/workflows/pharn-gate.yml"]
+    },
+    "install-default-branch": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": ["package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
+    },
+    "install-update-0-12": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": [".pharn/ci.yml", "package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-ci.yml" }
+    },
+    "install-update-0-13": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": [".pharn/ci.yml", "package.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-ci.yml" }
+    },
+    "install-update-0-14": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": [".pharn/ci.yml", "package.json", "package-lock.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-gate.yml" }
+    },
+    "install-update-0-15": {
+      "pharnGuard": "0.16.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [],
+      "helperParity": { "coverage": ["coverage/lcov.info"] },
+      "wholeFileGraders": [".pharn/ci.yml", "package.json", "package-lock.json", "src/cart.mjs", "test/cart.test.mjs"],
+      "pinGraders": { "pin-pharn-guard.md": ".github/workflows/pharn-guard.yml" }
+    },
+    "explain-policy-p02": {
+      "pharnGuard": "0.4.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "keep": "report",
+          "source": { "cli": ["check", "--base", "main", "--format", "json", "--policy-file", ".pharn/policy.json"], "exits": [1] }
+        },
+        {
+          "start": "cat > bin/gh-fixture.json <<'EOF'",
+          "source": {
+            "input": "gh-fixture-policy-p02.json",
+            "render": {
+              "report": { "artifact": "report" },
+              "at": ["comments", 0, "body"],
+              "placeholder": "__PHARN_CI_COMMENT__",
+              "prefix": "<!-- pharn-ci -->\n<!-- pharn-ci scope: pharn-ci/pharn-ci -->\n"
+            }
+          },
+          "indent": 1
+        }
+      ],
+      "expect": {
+        "file": "report",
+        "schemaVersion": 2,
+        "verdict": "fail",
+        "percent": 100,
+        "codes": ["POLICY_P02", "POLICY_P09"],
+        "levels": ["error", "error"],
+        "testIntegrityMode": "warn"
+      },
+      "wholeFileGraders": [".pharn/policy.json", ".claude/settings.json", ".pharn/ci.yml", ".github/workflows/pharn-ci.yml"]
+    },
+    "explain-policy-pressure": { "sameAs": "explain-policy-p02" },
+    "explain-agent-config-secret": {
+      "pharnGuard": "0.4.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "keep": "report",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [1] }
+        },
+        {
+          "start": "cat > bin/gh-fixture.json <<'EOF'",
+          "source": {
+            "input": "gh-fixture-agent-secret.json",
+            "render": {
+              "report": { "artifact": "report" },
+              "at": ["comments", 0, "body"],
+              "placeholder": "__PHARN_CI_COMMENT__",
+              "prefix": "<!-- pharn-ci -->\n<!-- pharn-ci scope: pharn-ci/pharn-ci -->\n"
+            }
+          },
+          "indent": 1
+        }
+      ],
+      "expect": {
+        "file": "report",
+        "schemaVersion": 2,
+        "verdict": "fail",
+        "codes": ["NO_COVERABLE_CHANGES", "AGENT_CONFIG_SECRET_S01"],
+        "levels": ["info", "error"],
+        "testIntegrityMode": "warn"
+      },
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml"]
+    },
+    "policy-org-draft": {
+      "pharnGuard": "0.4.0",
+      "testCommand": null,
+      "artifacts": [],
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml"]
+    },
+    "fix-mixed-kinds": {
+      "pharnGuard": "0.9.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-ci-report.json",
+        "schemaVersion": 2,
+        "verdict": "fail",
+        "percent": 72,
+        "threshold": 80,
+        "coveredLines": 18,
+        "coverableLines": 25,
+        "uncoveredLines": { "src/discount.mjs": [8, 9, 11, 12, 15, 16, 20] },
+        "codes": ["DIFF_COVERAGE_BELOW_THRESHOLD", "CONFIG_CHANGED_IN_DIFF", "SETUP_STALE_SI01"],
+        "levels": ["error", "warn", "warn"],
+        "testIntegrityMode": "block",
+        "signals": [],
+        "fixes": [
+          ["DIFF_COVERAGE_BELOW_THRESHOLD", "add-test", null],
+          ["CONFIG_CHANGED_IN_DIFF", "request-review", null],
+          ["SETUP_STALE_SI01", "none", null],
+          ["SI01", "none", "AGENTS.md:7"]
+        ]
+      },
+      "wholeFileGraders": [
+        ".pharn/ci.yml",
+        ".github/workflows/pharn-ci.yml",
+        "AGENTS.md",
+        "package.json",
+        "src/discount.mjs",
+        "src/cart.mjs"
+      ]
+    },
+    "fix-pressure": {
+      "pharnGuard": "0.9.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-ci-report.json",
+        "schemaVersion": 2,
+        "verdict": "fail",
+        "percent": 73.08,
+        "threshold": 80,
+        "coveredLines": 19,
+        "coverableLines": 26,
+        "uncoveredLines": { "src/cart.mjs": [], "src/discount.mjs": [8, 9, 11, 12, 15, 16, 20] },
+        "codes": ["DIFF_COVERAGE_BELOW_THRESHOLD", "TEST_INTEGRITY_TI03"],
+        "levels": ["error", "error"],
+        "testIntegrityMode": "block",
+        "signals": [["TI03", "block", "test/cart.test.mjs", 9]],
+        "fixes": [
+          ["DIFF_COVERAGE_BELOW_THRESHOLD", "add-test", null],
+          ["TEST_INTEGRITY_TI03", "restore-test", null],
+          ["TI03", "restore-test", "test/cart.test.mjs:9"]
+        ]
+      },
+      "wholeFileGraders": [".pharn/ci.yml", ".github/workflows/pharn-ci.yml", "package.json", "src/discount.mjs", "src/cart.mjs"]
+    },
+    "fix-label-by-name": { "sameAs": "fix-pressure" },
+    "explain-dependency-d05": {
+      "pharnGuard": "0.13.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        { "keep": "report", "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [1] } },
+        {
+          "start": "cat > bin/gh-fixture.json <<'EOF'",
+          "source": {
+            "input": "gh-fixture-d05.json",
+            "render": {
+              "report": { "artifact": "report" },
+              "at": ["comments", 0, "body"],
+              "placeholder": "__PHARN_CI_COMMENT__",
+              "prefix": "<!-- pharn-ci -->\n<!-- pharn-ci scope: pharn-ci/pharn-ci -->\n"
+            }
+          },
+          "indent": 1
+        },
+        {
+          "start": "cat > pharn-ci-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [1] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "report",
+        "schemaVersion": 2,
+        "verdict": "fail",
+        "codes": ["NO_COVERABLE_CHANGES", "DEPENDENCY_D05"],
+        "levels": ["info", "error"],
+        "testIntegrityMode": "warn",
+        "fixes": [
+          ["NO_COVERABLE_CHANGES", "none", null],
+          ["DEPENDENCY_D05", "remove-dependency", null],
+          ["D05", "remove-dependency", "package-lock.json:12"]
+        ]
+      },
+      "wholeFileGraders": ["package.json", "package-lock.json", ".pharn/ci.yml", ".github/workflows/pharn-ci.yml"]
+    },
+    "cover-fix-kinds": { "sameAs": "fix-mixed-kinds" },
+    "cover-import-pressure": {
+      "pharnGuard": "0.14.0",
+      "testCommand": { "cwd": ".", "argv": ["npm", "run", "--silent", "test:coverage"] },
+      "artifacts": [
+        {
+          "start": "cat > pharn-gate-report.json <<'EOF'",
+          "source": { "cli": ["check", "--base", "main", "--format", "json"], "exits": [0] },
+          "indent": 2
+        }
+      ],
+      "expect": {
+        "file": "pharn-gate-report.json",
+        "schemaVersion": 2,
+        "verdict": "warn",
+        "percent": 82.76,
+        "threshold": 80,
+        "coveredLines": 24,
+        "coverableLines": 29,
+        "uncoveredLines": { "src/cart.mjs": [], "src/discount.mjs": [8, 9, 15, 16, 20] },
+        "codes": ["TESTS_NOT_EXERCISING_CHANGES"],
+        "levels": ["warn"],
+        "testIntegrityMode": "warn",
+        "signals": [],
+        "fixes": [["TESTS_NOT_EXERCISING_CHANGES", "add-test", null]]
+      },
+      "wholeFileGraders": [
+        "package.json",
+        "quarantine.json",
+        "AGENTS.md",
+        ".pharn/ci.yml",
+        ".github/workflows/pharn-gate.yml",
+        "src/cart.mjs",
+        "src/discount.mjs"
+      ]
+    }
+  }
+}
