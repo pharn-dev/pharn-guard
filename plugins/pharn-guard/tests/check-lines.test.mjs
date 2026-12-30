@@ -536,6 +536,25 @@ describe("--base (in a git repository)", () => {
     }
   });
 
+  // Each of these alone makes a git call of the helper fail. The other names of GIT_ENV_REMOVED change nothing the
+  // helper prints (the diff parser skips context lines, and --literal-pathspecs wins), so no run can show them.
+  for (const [name, value] of [
+    ["GIT_ATTR_SOURCE", "no-such-ref"],
+    ["GIT_GLOB_PATHSPECS", "1"],
+    ["GIT_ICASE_PATHSPECS", "1"],
+  ]) {
+    test(`${name} in the environment does not reach git`, () => {
+      const cli = (env) => {
+        const out = spawnSync(process.execPath, [SCRIPT, ...args("--base", "main")], { cwd: dir, encoding: "utf8", env });
+        return { status: out.status, stdout: out.stdout, stderr: out.stderr };
+      };
+      const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== name));
+      const expected = cli(clean);
+      assert.equal(expected.status, 0, expected.stderr);
+      assert.deepEqual(cli({ ...clean, [name]: value }), expected);
+    });
+  }
+
   test("names the listed files the base changed, through the rename source too", () => {
     const out = run(args("--base", "main"), { cwd: dir });
     assert.equal(out.base.ref, "main");

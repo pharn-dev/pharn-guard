@@ -204,6 +204,8 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
 - `.github/workflows/**` (`release.yml` included), `.github/rulesets/**`, `.github/CODEOWNERS` and
   `.github/codeql/**`.
 - `scripts/check-action-pins.mjs`, `.gitleaks.toml` and `action.yml`.
+- `plugins/pharn-guard/skills/**`: the install command names no tag, so merging to `main` publishes the agent skills to
+  whoever installs them next.
 - `.pharn/ci.yml` and `.github/pharn-policy.json`: the settings and the policy this repository's own check runs with.
 - `fixtures/release/**` and `fixtures/released-outputs/**`: the records the 1.0 contract is tested against
   (`docs/RELEASING.md`). A deleted or edited line there is a change of the contract.

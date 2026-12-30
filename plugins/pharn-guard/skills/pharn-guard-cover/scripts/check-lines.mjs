@@ -1315,6 +1315,9 @@ export function run(argv, { cwd = process.cwd(), git = realGit } = {}) {
     );
   }
   const listed = report.files.map((f) => f.path);
+  // For a listed file whose timestamp or size changed, git status runs the filter.<name>.clean command of this clone's
+  // git config, as any git status here does. No git option turns filters off, and blanking each driver reports a file
+  // kept through one (git-lfs, git-crypt) as changed when it is not.
   const sourcesChanged = !repo.git
     ? null
     : listed.length === 0
