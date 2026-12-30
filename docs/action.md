@@ -91,8 +91,8 @@ check are unaffected, so a run below its threshold still fails.
 - **Triggers.** The label counts on a run that happens after it is applied, so list `labeled` and `unlabeled` next to
   the defaults: `on: pull_request: types: [opened, synchronize, reopened, labeled, unlabeled]`.
 - **Token.** `pull-requests: read` (or `issues: read`) reads the label; a push run needs `pull-requests: read` to find the
-  pull request; a merge queue or push run needs `contents: read` to read the push time, which the token has for a public
-  fork's branch but not for a private fork's; removing a stale label needs
+  pull request; a merge queue or push run needs `contents: read` to read the push time. The workflow's own token can read it for a
+  public fork's branch but not for a private fork's, which takes a `github-token` with access to that fork; removing a stale label needs
   `pull-requests: write` or `issues: write`, which the quick start's `pull-requests: write` has. A read-only token, such
   as a fork pull request's, cannot remove it: the label then stays, the removal's outcome is one fixed info line, and
   the step does not fail. A retried 5xx, rate limit or network error first logs the retry line (method, URL and

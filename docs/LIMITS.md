@@ -2200,10 +2200,13 @@ findings. It is the Action's alone; the CLI never honours it.
   label that would count the run reads when the pull request's head branch came to its head commit
   (`GET /repos/{owner}/{repo}/activity` of the head repository) and ignores a label applied at or before that time. It
   reads the newest 100 changes of the branch: a head commit that is not among them (a branch pushed to 100 times since),
-  a private or deleted fork, a token without `contents: read`, a GitHub Enterprise Server without that list, or a time
-  not in GitHub's form is unreadable, and the block stays. A branch that was deleted and restored at the same commit
-  after the label counts as pushed then. These runs never remove a label. A label applied after the merge counts, when
-  the run is started again.
+  a deleted fork, a private fork the token cannot read (the workflow's own token cannot), a token without
+  `contents: read`, a GitHub Enterprise Server without that list, or a time not in GitHub's form is unreadable, and the
+  block stays. A branch that was deleted and restored at the same commit after the label counts as pushed then. A
+  `merge_group` run reads the pull request's head when it asks, not the head the queue built its commit from: when commits
+  are pushed to the pull request while that run is pending and a reviewer labels them before the run asks, the run counts
+  that label for the commit it judges, which the reviewer did not see. These runs never remove a label. A label applied
+  after the merge counts, when the run is started again.
 - **A push run waits for GitHub to list the merge.** A push run that GitHub lists no merged pull request for asks twice
   more, after 2 s and 5 s. A merge that GitHub lists later than that keeps the block until the run is started again, and
   a direct push of one commit with a finding the label could lower takes those 7 s longer to fail. How long GitHub takes
