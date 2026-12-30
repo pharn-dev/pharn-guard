@@ -154,6 +154,8 @@ describe("text that is not an installation token (CORE-1645)", () => {
       ["a signature of 19", installationToken({ signature: 19 })],
       ["a header that is not JSON", TOKEN.replace(HEADER_START, "abc")],
       ["no app id", TOKEN.replace("1234567_", "")],
+      // docs/LIMITS.md: GitHub has not published the next format of user-to-server tokens, so S01 does not guess it.
+      ["a ghu_ prefix", TOKEN.replace(GHS, "gh" + "u_")],
       ["a space for a dot", TOKEN.replace(".", " ")],
     ];
     for (const [label, token] of nearMisses) expect(findSecretSpans(`see ${token} here`), label).toEqual([]);
