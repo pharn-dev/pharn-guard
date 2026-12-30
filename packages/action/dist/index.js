@@ -25548,7 +25548,7 @@ function findSecretSpansWith(text, pairs) {
   let taken = new Uint8Array(text.length), spans = [];
   for (let [id, find] of TABLE)
     for (let [start, foundEnd] of find(text, pairs)) {
-      let end = endBeforePrivateKey(text, start, foundEnd), free = !0;
+      let end = id === "S09" || id === "S10" ? foundEnd : endBeforePrivateKey(text, start, foundEnd), free = !0;
       for (let i = start; i < end; i++)
         if (taken[i] === 1) {
           free = !1;

@@ -149,6 +149,17 @@ describe("installation tokens are redacted whole (CORE-1645)", () => {
     expect(findSecretSpans(`${other} CERTIFICATE-----`)).toEqual([{ id: "S01", start: 0, end: other.length }]);
   });
 
+  it("a URL or key value that runs into a private key is not cut short: S08 names the key, S10 the whole value", () => {
+    const label = "PRIVATE" + " KEY-----";
+    const key = `-----BEGIN RSA ${label}\nMIIBODY\n-----END RSA ${label}`;
+    const value = `${cut(24, 3, ALPHANUMERIC)}&token=abc`;
+    expect(redactSecrets(`API_KEY=${value},${key}`)).toBe("API_KEY=[redacted],[redacted:S08]");
+    const before = `https${COLON_SLASHES}api.internal.io/x?token=a`;
+    expect(findSecretSpans(before + key)).toEqual([
+      { id: "S08", start: before.length, end: before.length + key.length },
+    ]);
+  });
+
   it("the older formats are found as before", () => {
     const old = ["p", "o", "u", "s", "r"].map((kind) => `gh${kind}_${cut(36, 3, ALPHANUMERIC)}`);
     old.push(`${"github" + "_pat_"}${cut(22, 2, ALPHANUMERIC)}_${cut(59, 4, ALPHANUMERIC)}`);
