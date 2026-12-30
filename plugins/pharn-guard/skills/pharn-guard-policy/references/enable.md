@@ -1,13 +1,14 @@
-# Turning a policy on (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.16.x)
+# Turning a policy on (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
 
 Source: pharn-ci v0.4.0 at commit `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`,
 v0.12.0 at `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
 `ac9a52e8f238c7756fe7dcde6b32034bf6452504`, pharn-gate v0.14.0 at
-`8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45` and
-v0.16.0 at `94ef53047465529255121bdc5ed6c1c597a6c2e4`: README and `docs/policy.md` ("Org policy",
+`8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45`,
+v0.16.0 at `94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at `0807e747652ccb2c15b3ab42ee41fbc2114e0091` and
+v0.18.0 at `6a6d6d3b686580321a73ba6cee9551fb56d09805`: README and `docs/policy.md` ("Org policy",
 "Policy mode", "Upload to pharn.dev" (that app is now closed), "Action reference"), CHANGELOG and
 `docs/LIMITS.md`. pharn-ci 0.1.x to 0.3.x have no `policy` input and read no
-policy. The `policy` input and its values are unchanged from 0.4.0 to 0.16.0.
+policy. The `policy` input and its values are unchanged from 0.4.0 to 0.18.0.
 
 A policy reaches a run in one way: the repository carries it in a file
 (`policy: file:<path>`). The pharn.dev app that served policies is closed
@@ -41,10 +42,12 @@ path. Because the pull request carries the file, it can only tighten:
 - it may raise `coverage.threshold`, set `setup.require: true`, raise the
   test-integrity mode, add `setup.expect` tools and raise severities; from
   0.6.0 lower an agent PR size cap (P14); from 0.7.0 add injection phrases;
+  from 0.17.0 turn P15 on; from 0.18.0 turn P16 on and raise
+  `spec.signals.SC02` and `spec.signals.SC03`;
 - a `file:` policy may not set exclusions (`coverage.exclude`), a `coverage.root`,
   an accept label (`test_integrity.accept_label`), `policy.required`,
-  `injection.exempt` (0.7.0), `dependencies.registries` (0.8.0) or
-  `dependencies.allowed_hosts` (0.10.0), and a value
+  `injection.exempt` (0.7.0), `dependencies.registries` (0.8.0),
+  `dependencies.allowed_hosts` (0.10.0) or `agents.unattended_fixes` (0.18.0), and a value
   lower than the workflow inputs give is ignored; both are named in
   `POLICY_OVERRIDE_IGNORED`;
 - P11 always blocks under a `file:` policy, and the policy file is also read at
@@ -54,7 +57,8 @@ path. Because the pull request carries the file, it can only tighten:
 - From 0.12.0 a pull request that edits the file cannot loosen any setting the
   file may carry: the Action and the CLI read the file at the base commit and
   unite the two copies key by key, so the stricter value applies (lists are
-  unions, a threshold or a lookup minimum takes the higher value, a size cap
+  unions, `agents.task_contract_exempt` keeps only the entries both copies
+  name, a threshold or a lookup minimum takes the higher value, a size cap
   the smaller, a switch is on when either copy turns it on, a severity or mode
   takes the stricter level). Each value the pull request's copy has looser (a
   lower value, a deleted key, a list that lost an entry) is named in
@@ -83,7 +87,15 @@ following a symbolic link:
   inline code spans and shell blocks);
 - from 0.6.0, for an agent pull request, the agent settings, MCP, workflow and
   CODEOWNERS files the diff touches, at the merge base and at `HEAD`, for P13
-  (the CLI runs P13 only with `--agent-pr`).
+  (the CLI runs P13 only with `--agent-pr`, from 0.18.0).
+
+For P16, SC02 and SC03 (0.18.0) the Action reads the pull request's
+description (and, for an approval, its labeling events), which needs
+`pull-requests: read`; the CLI reads only the file `--task-contract` names. A
+policy with one of those keys at any level but `off` turns that read on whatever
+the workflow's `spec` input says. The workflow's `types` need `edited`,
+`labeled` and `unlabeled`, so a changed description or an approval starts a
+run.
 
 Nothing it reads leaves the job: a finding carries only the rule id, the path,
 the line, fixed words and the policy's own text, never a value from a file. An

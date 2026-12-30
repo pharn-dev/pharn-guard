@@ -1,7 +1,7 @@
 // Tests for skills/pharn-guard-cover/scripts/check-lines.mjs. Run: node --test plugins/pharn-guard/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -26,6 +26,7 @@ import {
   readReport,
   run,
   TOOL_NAMES,
+  unquote,
   UsageError,
 } from "../skills/pharn-guard-cover/scripts/check-lines.mjs";
 
@@ -233,6 +234,17 @@ describe("parsers", () => {
     assert.equal(p.skipped, 4);
     const rooted = parseLcov("SF:src/a.ts\nDA:1,1\nSF:/repo/x.ts\nDA:1,1\n", { repoRoot: "/repo", coverageRoot: "packages/core" });
     assert.deepEqual([...rooted.map.keys()], ["packages/core/src/a.ts", "x.ts"]);
+  });
+  test("lcov drops a DA record with an empty or blank hit count, as pharn-guard does from 0.17.0", () => {
+    const p = parseLcov("SF:a.js\nDA:1,1\nDA:2,\nDA:3,,checksum\nDA:4, \nDA:5,0\nDA:,1\nend_of_record\nSF:b.js\nDA:1,\nend_of_record\n");
+    assert.deepEqual(
+      [...p.map].map(([f, lines]) => [f, [...lines]]),
+      [["a.js", [[1, 1], [5, 0]]]]
+    );
+    assert.equal(p.skipped, 5);
+  });
+  test("a quoted path with a character outside the Basic Multilingual Plane is read, not thrown on", () => {
+    assert.equal(unquote('"a\\"\u{1F600}.js"'), 'a"\u{1F600}.js');
   });
   test("Cobertura reads class lines, not method lines, and resolves sources as pharn-ci does", () => {
     const xml = `<?xml version="1.0"?>
@@ -491,6 +503,37 @@ describe("--base (in a git repository)", () => {
       meetsThreshold: false,
       basis: "added-lines",
     });
+  });
+
+  test("a textconv driver of this clone does not change which lines count as added", () => {
+    // pharn-guard diffs with --no-textconv; a driver that printed one line would otherwise hide every added line.
+    const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "ignore" });
+    const attributes = path.join(dir, ".git", "info", "attributes");
+    mkdirSync(path.dirname(attributes), { recursive: true });
+    writeFileSync(attributes, "src/a.mjs diff=firstline\n");
+    git("config", "diff.firstline.textconv", "head -n 1");
+    try {
+      const out = run(args("--base", "main"), { cwd: dir });
+      assert.deepEqual(out.lines.notAdded, []);
+      assert.equal(out.estimate.coverableLines, 4);
+    } finally {
+      git("config", "--unset", "diff.firstline.textconv");
+      rmSync(attributes);
+    }
+  });
+
+  test("a core.fsmonitor command of this clone's config does not run", () => {
+    // git status and git diff would run it; pharn-guard passes -c core.fsmonitor= to every git call from 0.18.0.
+    const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "ignore" });
+    const marker = path.join(dir, ".git", "fsmonitor-ran");
+    git("config", "core.fsmonitor", `touch '${marker}'; false`);
+    try {
+      run(args("--base", "main"), { cwd: dir });
+      assert.equal(existsSync(marker), false);
+    } finally {
+      git("config", "--unset", "core.fsmonitor");
+      rmSync(marker, { force: true });
+    }
   });
 
   test("names the listed files the base changed, through the rename source too", () => {

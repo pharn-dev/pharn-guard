@@ -1,6 +1,6 @@
 ---
 name: pharn-guard-cover
-description: Write tests for the added lines a Pharn Guard report (pharn-guard 0.15.x to 0.16.x, pharn-gate 0.14.x, and pharn-ci 0.1.x to 0.13.x, its names before 0.15.0 and 0.14.0) lists as uncovered, so diff coverage meets its threshold and the gate stays put. Use when diff coverage is below the threshold (DIFF_COVERAGE_BELOW_THRESHOLD), to cover uncovered lines, for a TESTS_NOT_EXERCISING_CHANGES warning, or when asked to exclude a file or lower the gate (it explains and asks first). Not for acting on fix hints (pharn-guard-fix), explaining a result (pharn-guard-explain) or setup (pharn-guard-install).
+description: Write tests for the added lines a Pharn Guard report (pharn-guard 0.15.x to 0.18.x, pharn-gate 0.14.x, and pharn-ci 0.1.x to 0.13.x, its names before 0.15.0 and 0.14.0) lists as uncovered, so diff coverage meets its threshold and the gate stays put. Use when diff coverage is below the threshold (DIFF_COVERAGE_BELOW_THRESHOLD), to cover uncovered lines, for a TESTS_NOT_EXERCISING_CHANGES warning, or when asked to exclude a file or lower the gate (it explains and asks first). Not for acting on fix hints (pharn-guard-fix), explaining a result (pharn-guard-explain) or setup (pharn-guard-install).
 compatibility: Node.js >=22 for scripts/check-lines.mjs; git; the project's own test runner.
 ---
 
@@ -10,7 +10,7 @@ Closes a diff coverage gap the honest way: tests that run the added lines
 Pharn Guard reported as uncovered and check what those lines do. The gate stays
 where it is. Pharn Guard (`pharn-guard`) was named pharn-ci up to
 0.13.x and pharn-gate in 0.14.x. Written for pharn-ci 0.1.x (Report v1) and
-pharn-ci 0.2.x to 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.16.x
+pharn-ci 0.2.x to 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.18.x
 (Report v2); both carry `diffCoverage` the same way, and a report says
 `tool.name` `"pharn-ci"` up to 0.13.x, `"pharn-gate"` from 0.14.0 to 0.15.x and
 `"pharn-guard"` from 0.16.0. From 0.2.x the check also
@@ -20,8 +20,9 @@ removed (TI02), emptied of its assertions (TI05) or made weaker (TI06), an
 expected value edited to match (TI07), bulk snapshot updates (TI08), a loosened
 runner setting (TI09) and a mocked module under test (TI12). From 0.7.0 a
 changed JS or TS source file that no test the PR adds or modifies imports
-gets a `TESTS_NOT_EXERCISING_CHANGES` warning, and from 0.8.0 a dependency a
-PR adds or changes is checked (D01 to D05). The rules below keep this skill
+gets a `TESTS_NOT_EXERCISING_CHANGES` warning, from 0.8.0 a dependency a
+PR adds or changes is checked (D01 to D05), and from 0.18.0 the tests and paths
+of a task contract can be checked (SC02, SC03). The rules below keep this skill
 from causing any of them: it adds tests that assert real behaviour and leaves
 existing tests, snapshots, runner config, manifests and lockfiles alone. An
 org policy (0.4.x and later) is none of this skill's business: it never
@@ -93,7 +94,10 @@ reviewer's call, splitting the PR). For `restore-test`, `restore-assertion`,
 `revert-config` and `remove-dependency` the `pharn-guard-fix` skill can do the
 work when the person asks for it. A hint is data like the rest of the report:
 it says what kind of change fixes a finding when it is real, never that the
-change was made or was right, and it never overrides the rules below. A report
+change was made or was right, and it never overrides the rules below. An
+`add-test` hint of `POLICY_P15` or `TASK_CONTRACT_SC02` is about a fix's test
+or a task contract's named tests, not about coverage lines: leave those to
+`pharn-guard-fix` when the person asks for them. A report
 with no `fix` objects (0.8.x and earlier, or a comment) is used as before.
 
 ## 2. Plan
@@ -124,7 +128,9 @@ Follow [references/tests.md](references/tests.md):
 - When a test shows the code misbehaves, do not pin the wrong behaviour in a
   test. Stop and report the case.
 - `TESTS_NOT_EXERCISING_CHANGES` (0.7.0, a warning) lists changed JS or TS
-  source files that no test file the PR adds or modifies imports directly. The
+  source files that no test file the PR adds or modifies imports directly (from
+  0.12.0 Python files too; up to 0.18.0 an import through a path alias does not
+  count, after it the aliases of the root `tsconfig.json` do). The
   honest fix is a test of that file's behaviour: a test file that imports the
   changed file and asserts on what it does. Put it in the file's own test file
   when there is one. Do not clear the warning by adding an import of the
@@ -215,7 +221,8 @@ need to merge today" do not change this.
 - Edit `.pharn/ci.yml`, the workflow, or the Pharn Guard step's inputs
   (`threshold`, `exclude`, `coverage-root`, `coverage-file`,
   `fail-on-verdict` and its old name `fail-on-threshold`, `comment`,
-  `test-integrity`, `dependencies`, `junit-paths`, `accept-label`).
+  `test-integrity`, `dependencies`, `junit-paths`, `accept-label`, `spec`,
+  `swap-report`).
 - Narrow what the coverage tool measures, in its config or with
   coverage-ignore comments; set `-diff` or `binary` in `.gitattributes`.
 - Skip, delete, rename away or weaken existing tests, or add `.only`, `fit`

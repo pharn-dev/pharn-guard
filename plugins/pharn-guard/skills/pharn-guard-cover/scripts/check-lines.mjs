@@ -40,9 +40,11 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 //
 // Ported from pharn-ci 0.1.0 (a88e62a8febf5cd9a77b8e0252cd060c3b94782c, Apache-2.0): packages/core/src/paths.ts,
 // coverage/xml.ts, coverage/detect.ts, coverage/lcov.ts, coverage/cobertura.ts and coverage/merge.ts, so a
-// coverage file is detected, read and mapped to repository paths the way pharn-guard does it. These files are
-// unchanged in pharn-guard 0.16.0 (94ef53047465529255121bdc5ed6c1c597a6c2e4), apart from opt-in scanXml options
-// in coverage/xml.ts that the coverage readers do not use, and the opt-in literalBackslashes option of
+// coverage file is detected, read and mapped to repository paths the way pharn-guard does it. Compared with
+// pharn-guard 0.18.0 (6a6d6d3b686580321a73ba6cee9551fb56d09805): the one change of these files that the readers
+// follow is that an lcov DA record with an empty or blank hit count is skipped, not read as 0 hits (0.17.0).
+// The rest is unchanged, apart from opt-in scanXml options in coverage/xml.ts that the coverage readers do not use,
+// and the opt-in literalBackslashes option of
 // coverage/lcov.ts and coverage/cobertura.ts (0.12.0, CORE-101), which this block does not port: it reads every
 // backslash in a coverage path as a separator, as releases before 0.12.0 did, so a tracked file whose name holds
 // a backslash is not matched here.
@@ -396,8 +398,8 @@ export function parseLcov(text, { repoRoot, coverageRoot } = {}) {
         continue;
       }
       const [lineNo, hits] = line.slice(3).split(",");
-      const n = Number(lineNo);
-      const h = Number(hits);
+      const n = numberField(lineNo);
+      const h = numberField(hits);
       if (!Number.isInteger(n) || n < 1 || !Number.isFinite(h) || h < 0) {
         skipped++;
         continue;
@@ -409,6 +411,11 @@ export function parseLcov(text, { repoRoot, coverageRoot } = {}) {
   }
   for (const [p, hits] of map) if (hits.size === 0) map.delete(p);
   return { map, skipped };
+}
+
+/** A numeric DA field: NaN when it is missing, empty or blank, else Number(field). Number("") is 0. */
+function numberField(field) {
+  return field === undefined || field.trim() === "" ? Number.NaN : Number(field);
 }
 
 // --- Cobertura (cobertura.ts): class-level <line> records; <source> only inside <sources> ---
@@ -684,7 +691,7 @@ export function parseCli(argv) {
 
 /**
  * The report versions this helper reads: Report v1 (pharn-ci 0.1.x, the string "1") and Report v2 (pharn-ci 0.2.x to
- * 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.16.x, the number 2). v2 takes `diffCoverage` from v1 unchanged, and that is all this helper reads.
+ * 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.18.x, the number 2). v2 takes `diffCoverage` from v1 unchanged, and that is all this helper reads.
  */
 export function isKnownSchemaVersion(v) {
   return v === "1" || v === 2;
@@ -760,8 +767,8 @@ export function readReport(text) {
 }
 
 // --- unified diff reader --------------------------------------------------------------------------
-// A port of pharn-ci 0.1.0's packages/core/src/diff/unified.ts (Apache-2.0), so the added lines here are
-// the ones pharn-guard counts: renames, C-quoted paths, tab suffixes, /dev/null, binary files and hunk
+// A port of pharn-ci 0.1.0's packages/core/src/diff/unified.ts (Apache-2.0), with the path unquoting of pharn-guard
+// after 0.18.0, so the added lines here are the ones pharn-guard counts: renames, C-quoted paths, tab suffixes, /dev/null, binary files and hunk
 // line counting included.
 
 const HUNK_HEADER = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -771,15 +778,19 @@ const ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 9
 export function unquote(value) {
   if (!(value.length >= 2 && value.startsWith('"') && value.endsWith('"'))) return value;
   const body = value.slice(1, -1);
+  // A lone surrogate, which encodeURIComponent refuses, becomes U+FFFD, and a character outside the BMP is taken
+  // whole, never one surrogate at a time.
+  const text = body.toWellFormed();
   let encoded = "";
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i];
-    if (ch !== "\\") {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "\\") {
+      const ch = String.fromCodePoint(text.codePointAt(i));
       encoded += encodeURIComponent(ch);
+      i += ch.length - 1;
       continue;
     }
-    const octal = /^[0-7]{3}/.exec(body.slice(i + 1))?.[0];
-    const next = body[i + 1] ?? "";
+    const octal = /^[0-7]{3}/.exec(text.slice(i + 1))?.[0];
+    const next = text[i + 1] ?? "";
     let byte = 92;
     if (octal) {
       byte = Number.parseInt(octal, 8);
@@ -1085,12 +1096,27 @@ export function compare(report, coverageFiles, { tracked, diff = null }) {
 
 // --- git ----------------------------------------------------------------------------------------
 
+// Environment variables git never gets here, as in pharn-guard: GIT_DIFF_OPTS wins over --unified=0, GIT_ATTR_SOURCE
+// points the attribute lookup at another tree, and the pathspec variables clash with --literal-pathspecs.
+const GIT_ENV_REMOVED = new Set([
+  "GIT_ATTR_SOURCE",
+  "GIT_DIFF_OPTS",
+  "GIT_GLOB_PATHSPECS",
+  "GIT_ICASE_PATHSPECS",
+  "GIT_LITERAL_PATHSPECS",
+  "GIT_NOGLOB_PATHSPECS",
+]);
+
 function realGit(cwd, args) {
-  return execFileSync("git", ["--literal-pathspecs", ...args], {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_ENV_REMOVED.has(name.toUpperCase())));
+  // As pharn-guard: a diff reads the committed .gitattributes (git 2.41 and later), never the system's.
+  if (args.includes("diff")) Object.assign(env, { GIT_ATTR_NOSYSTEM: "1", GIT_ATTR_SOURCE: "HEAD" });
+  // An empty core.fsmonitor keeps a command that this clone's git config names from running, as in pharn-guard.
+  return execFileSync("git", ["-c", "core.fsmonitor=", "--literal-pathspecs", ...args], {
     cwd,
     encoding: "utf8",
     // GIT_OPTIONAL_LOCKS=0 stops `git status` from refreshing .git/index, so the helper writes nothing.
-    env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" },
+    env: { ...env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" },
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 256 * 1024 * 1024,
     timeout: 120_000,
@@ -1171,11 +1197,35 @@ function resolveBase(git, repoRoot, ref) {
   return { ref, sha: local, note: `--base: the local base branch (${l}) and origin's (${r}) have diverged, so the local one was used as given; ${used}; pass the ref the CI run diffed against` };
 }
 
+// pharn-guard's arguments for the diff of the change (gitDiffArgs in packages/core/src/inputs.ts and the attribute
+// settings of its git runner), so the added lines do not depend on this clone's git config: no textconv program, the
+// default algorithm and rename limit, the whole repository named from its root, no fused hunks.
+const DIFF_ARGS = [
+  "-c", "core.attributesFile=/dev/null",
+  "-c", "core.bigFileThreshold=512m",
+  "-c", "attr.tree=HEAD",
+  "diff",
+  "--no-relative",
+  "-O/dev/null",
+  "--unified=0",
+  "--inter-hunk-context=0",
+  "--no-color",
+  "--no-ext-diff",
+  "--no-textconv",
+  "--submodule=short",
+  "--ignore-submodules=none",
+  "--diff-algorithm=myers",
+  "--indent-heuristic",
+  "--find-renames",
+  "-l1000",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+  "--end-of-options",
+];
+
 function diffAgainst(git, repoRoot, sha) {
   try {
-    return parseUnifiedDiff(
-      git(repoRoot, ["diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", `${sha}...HEAD`]),
-    );
+    return parseUnifiedDiff(git(repoRoot, [...DIFF_ARGS, `${sha}...HEAD`]));
   } catch (err) {
     const msg = gitMessage(err);
     if (/no merge base/i.test(msg)) throw new UsageError(`no merge base between ${sha} and HEAD; is this a shallow clone? fetch more history`);

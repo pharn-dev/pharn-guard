@@ -1,7 +1,7 @@
 // Tests for skills/pharn-guard-install/scripts/check-coverage.mjs. Run: node --test plugins/pharn-guard/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -170,6 +170,18 @@ describe("checkCoverage", () => {
     const clover = '<?xml version="1.0"?>\n<coverage generated="1">\n <project timestamp="1">';
     const out = checkCoverage({ entries: ["clover.xml"] }, repo(["src/a.ts"]), deps({ "clover.xml": clover }));
     assert.deepEqual(out.codes, ["COVERAGE_FORMAT_UNSUPPORTED"]);
+  });
+
+  test("a DA record with an empty hit count is skipped, and a report of only those is empty, as pharn-guard reads it", () => {
+    const facts = repo(["src/a.ts"]);
+    const partly = checkCoverage(
+      { entries: ["lcov.info"] },
+      facts,
+      deps({ "lcov.info": "SF:src/a.ts\nDA:1,1\nDA:2,\nDA:3, ,checksum\nend_of_record\n" })
+    );
+    assert.deepEqual(partly.codes, ["COVERAGE_LINES_SKIPPED"]);
+    const none = checkCoverage({ entries: ["lcov.info"] }, facts, deps({ "lcov.info": "SF:src/a.ts\nDA:1,\nDA:2,\nend_of_record\n" }));
+    assert.deepEqual(none.codes, ["COVERAGE_FILE_EMPTY"]);
   });
 
   test("a partly matched report measures, and says what is ignored and what is committed", () => {
@@ -534,6 +546,15 @@ describe("run", () => {
     assert.equal(out.blocking, "COVERAGE_PATHS_UNMATCHED");
     assert.equal(out.paths.suggestedRoot, null);
     assert.equal(cli.stdout.includes("threshold: 0") || cli.stdout.includes("!pkg"), false, "the output carries the directory name");
+  });
+
+  test("a core.fsmonitor command of this clone's config does not run", () => {
+    // git ls-files would run it; pharn-guard passes -c core.fsmonitor= to every git call from 0.18.0.
+    const root = repoWithCoverage();
+    const marker = path.join(root, ".git", "fsmonitor-ran");
+    git(root, "config", "core.fsmonitor", `touch '${marker}'; false`);
+    run([], { cwd: root });
+    assert.equal(existsSync(marker), false);
   });
 
   test("the CLI prints JSON and exits 2 on a usage error", () => {

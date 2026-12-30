@@ -1,6 +1,6 @@
 # The eight fix kinds
 
-pharn-ci 0.9.0 and later (pharn-gate from 0.14.0 and pharn-guard from 0.15.0, unchanged through 0.16.0) give every message and every finding one `kind` from a closed
+pharn-ci 0.9.0 and later (pharn-gate from 0.14.0 and pharn-guard from 0.15.0, unchanged through 0.18.0) give every message and every finding one `kind` from a closed
 list, and one fixed `hint` sentence for its message code or signal id. Both
 come from two fixed tables in Pharn Guard's core
 (`packages/core/src/fix/table.ts`); they are never written by a model and
@@ -24,6 +24,12 @@ existing tests.
   skill does not repeat it.
 - `TESTS_NOT_EXERCISING_CHANGES`: add or change tests that import the changed
   source files the message names and assert on what they do.
+- `POLICY_P15` (0.17.0): a fix pull request changes no test of the file at the
+  `target`; add or change a test that imports it and fails without the fix.
+- SC02 and `TASK_CONTRACT_SC02` (0.18.0): make each test the task contract
+  names run and pass in this job. Write the missing test under the name the
+  contract gives only when the person wants that test; never skip, rename the
+  contract's id or edit the contract instead.
 
 ## `restore-test`
 
@@ -66,9 +72,11 @@ package on your own: picking one is the person's decision.
 ## `request-review`
 
 A person should look at the change and confirm it; an agent cannot decide that
-(TI08, TI12, TI15, TI16, P02 to P06, P08, P11, PI01 to PI05, D04, the
+(TI08, TI12, TI15, TI16, P02 to P06, P08, P11, P16, PI01 to PI05, D04, the
 `AGENT_CONFIG_SECRET_S01` to `S11` codes, `CONFIG_CHANGED_IN_DIFF`,
-`COVERAGE_FILE_TRACKED`). You change no code for it. Name the finding, its
+`COVERAGE_FILE_TRACKED`, `TASK_CONTRACT_APPROVAL_UNUSABLE` and
+`TASK_CONTRACT_APPROVAL_IGNORED`). A task contract and its approval are a
+person's to write and give. You change no code for it. Name the finding, its
 `target` and its hint, and say who should look (a reviewer, a maintainer, the
 policy owner). For D04 the hint also says to regenerate the lockfile: offer
 that, and leave the decision that the manifest change was meant to a person.
@@ -77,8 +85,10 @@ and load it from the environment, which a maintainer does.
 
 ## `split-pr`
 
-Split the change into smaller pull requests (P14, the org policy's size caps).
-You propose a split: which files go together and in what order, each part
+Split the change into smaller pull requests (P14, the org policy's size caps,
+and from 0.18.0 SC03, a change outside the task contract's paths: move the path
+at the `target` into a pull request of its own, or revert it when the person
+asks). You propose a split: which files go together and in what order, each part
 under the caps the message names. You never create branches, move commits or
 open pull requests.
 
@@ -86,7 +96,9 @@ open pull requests.
 
 No code change fixes this; the hint says what to check. It covers the
 operational messages (a coverage file that is missing or empty, a diff that was
-unavailable, a policy that could not be fetched, a JUnit file that was refused)
+unavailable, a policy that could not be fetched, a JUnit file that was refused,
+a task contract that was not read or not checked, a swap check's result or an
+unusable swap report, agent text the scan could not read)
 and the signals no code change fixes (P01, P07, P10, SI01 to SI04). You change
 no file for it. Say what the hint asks the person to check, and for the verdict
 use `pharn-guard-explain`.

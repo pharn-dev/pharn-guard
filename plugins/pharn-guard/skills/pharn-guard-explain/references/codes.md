@@ -1,4 +1,4 @@
-# Message codes (pharn-ci 0.1.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.16.x)
+# Message codes (pharn-ci 0.1.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
 
 Pharn Guard (`pharn-guard`) was named pharn-ci up to 0.13.x and pharn-gate in
 0.14.x; every code below keeps its name.
@@ -9,23 +9,34 @@ Source: pharn-ci 0.1.0, pharn-ci 0.2.0 at commit
 `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
 `ac9a52e8f238c7756fe7dcde6b32034bf6452504`, pharn-gate v0.14.0 at
 `8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at
-`8a3b43796c62706f94316c0f0fbb3c28763d2c45` and v0.16.0 at
-`94ef53047465529255121bdc5ed6c1c597a6c2e4`: `packages/core/src/report.ts`, the
+`8a3b43796c62706f94316c0f0fbb3c28763d2c45`, v0.16.0 at
+`94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at
+`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.18.0 at
+`6a6d6d3b686580321a73ba6cee9551fb56d09805`: `packages/core/src/report.ts`, the
 detectors under `packages/core/src/signals/`, the renderer's hints,
 `packages/core/src/fix/table.ts`, `schema/report.v2.json`, `docs/output.md`,
 `action.yml`, README, CHANGELOG and `docs/LIMITS.md`. The report schema has no
 enum of codes: the `code` field is a string; up to 0.11.0 its description
 lists the known codes with their levels, and from 0.12.0 it points to the code
-table in `docs/output.md`. Every code that table names at v0.16.0 is in this
-file (0.14.1, 0.15.0 and 0.16.0 add none). Notes marked "from 0.12.0", "from 0.13.0",
-"from 0.14.0", "from 0.14.1", "from 0.15.0" and "from 0.16.0" are gathered in
+table in `docs/output.md`. Every code that table names at v0.18.0 and on `main`
+after it is in this file (0.14.1, 0.15.0 and 0.16.0 add none, and nothing after
+0.18.0 does). Notes marked "from 0.12.0", "from 0.13.0",
+"from 0.14.0", "from 0.14.1", "from 0.15.0", "from 0.16.0", "from 0.17.0",
+"from 0.18.0" and "after 0.18.0" are gathered in
 [Behaviour changes in 0.12.0](#behaviour-changes-in-0120),
 [Behaviour changes in 0.13.0](#behaviour-changes-in-0130),
 [Behaviour changes in 0.14.0](#behaviour-changes-in-0140),
 [Behaviour changes in 0.14.1](#behaviour-changes-in-0141),
-[Behaviour changes in 0.15.0](#behaviour-changes-in-0150) and
-[Behaviour changes in 0.16.0](#behaviour-changes-in-0160); for a report whose
-`tool.version` is earlier, the "earlier" text applies.
+[Behaviour changes in 0.15.0](#behaviour-changes-in-0150),
+[Behaviour changes in 0.16.0](#behaviour-changes-in-0160),
+[Behaviour changes in 0.17.0](#behaviour-changes-in-0170),
+[Behaviour changes in 0.18.0](#behaviour-changes-in-0180) and
+[Behaviour changes after 0.18.0](#behaviour-changes-after-0180); for a report
+whose `tool.version` is earlier, the "earlier" text applies. "After 0.18.0"
+means on `main` and in no release yet: it applies to a run that pins a commit
+past v0.18.0. Such a run can still print `tool.version` 0.18.0, because the
+version changes only with a release: tell the two apart by the SHA in the
+workflow's `uses:` line, not by the report.
 
 Every 0.1.x code keeps its meaning and level in later releases, and no code is
 removed or renamed before 1.0. The
@@ -44,7 +55,10 @@ agent-PR codes (below), and the org policy codes, which are in
 `TEST_INTEGRITY_TI17`; 0.12.0 `POLICY_KEYS_UNKNOWN` ([policy.md](policy.md))
 and stops emitting `TEST_INTEGRITY_TI15` and `SETUP_STALE_SI04`, which stay
 in the schema; 0.13.0 `CONFIG_BASE_UNREADABLE`,
-`TEST_INTEGRITY_VENDORED_SKIPPED` and `UPLOAD_CHANGES_OMITTED`. 0.5.0, 0.9.0, 0.9.1, 0.10.0, 0.14.0, 0.14.1, 0.15.0 and 0.16.0 add no code. For each
+`TEST_INTEGRITY_VENDORED_SKIPPED` and `UPLOAD_CHANGES_OMITTED`; 0.17.0
+[`SWAP_CHECK_RESULT` and `SWAP_REPORT_UNUSABLE`](#swap-check-017x-and-later),
+`INJECTION_TEXT_UNSCANNED` and `POLICY_P15`; 0.18.0 the
+[task contract](#task-contract-018x-and-later) codes and `POLICY_P16`. 0.5.0, 0.9.0, 0.9.1, 0.10.0, 0.14.0, 0.14.1, 0.15.0 and 0.16.0 add no code. For each
 code: its level, what causes it, what to look at in the repository, and the
 fix. "Threshold set" means
 `diffCoverage.threshold` (or the workflow's `threshold`, `coverage.threshold`,
@@ -359,6 +373,93 @@ verdict changes.
 - **Unchanged:** every input, output, flag, code, signal id and level,
   `.pharn/ci.yml`, the exit codes, the `pharn-gate` and `pharn-ci` commands
   (until 1.0) and the report's file, `$RUNNER_TEMP/pharn-gate/report.json`.
+
+## Behaviour changes in 0.17.0
+
+pharn-guard 0.17.0 (v0.17.0, released 2026-12-20) adds the swap check, org
+policy rule P15, `meta.fixes` and four message codes (`SWAP_CHECK_RESULT`,
+`SWAP_REPORT_UNUSABLE`, `POLICY_P15`, `INJECTION_TEXT_UNSCANNED`). Without the
+new flags, input and policy key a report has none of the new fields, but several
+fixes make a change that passed before fail:
+
+- **Agent text the diff does not show** is `INJECTION_TEXT_UNSCANNED`, an error:
+  a Markdown or agent instruction file shown as binary, in UTF-16, kept in Git
+  LFS, reached only through a symbolic link or a submodule. A repository that
+  marks its Markdown `-diff` or `binary` fails on every change that edits it.
+- **The prompt-injection scan reads more agent files** (more agent directories,
+  also in packages and vendored code, and files that a test-file name or another
+  letter case kept out).
+- **Dependency safety judges more**: a `package.json` alias or yarn `patch:` by
+  what it installs, a git dependency that moves to another branch, tag or
+  revision, the files a requirements file includes with `-r` or `-c`, an
+  environment variable where it decides what is installed, and a public registry
+  of the other ecosystem (an npm dependency on `pypi.org`). A `pnpm-lock.yaml`
+  or `yarn.lock` written as the package manager never writes it is unread, which
+  fails the check.
+- **An lcov `DA` record with an empty hit count** (`DA:2,`) is skipped and
+  counted in `COVERAGE_LINES_SKIPPED`; 0.16.0 read it as 0 hits.
+- **P01** reports the policy's requirement in messages of its own, marked
+  `rule: "P01"` ([Org policy codes](#org-policy-codes-04x-and-later)).
+- **The CLI** exits `2` on an empty `--base` and measures the whole change from
+  a subdirectory and whatever the machine's git config says.
+- `TESTS_NOT_EXERCISING_CHANGES` counts a test that imports `.` or `..`, and a
+  Python test of a package below the root or `src/`.
+
+## Behaviour changes in 0.18.0
+
+pharn-guard 0.18.0 (v0.18.0, released 2026-12-23) adds the
+[task contract](#task-contract-018x-and-later) (the `spec` input, `--task-contract`,
+SC02, SC03 and a reviewer's approval), org policy rule P16, `--agent-pr` on the
+CLI and the `Pharn-Agent` commit trailer. With the input and the flags unset and
+no new policy key, a report changes only through these:
+
+- **Binary test files fail closed.** An added JS, TS or Python test file that
+  git shows as binary is `TEST_INTEGRITY_INDEX_UNAVAILABLE`, an error in mode
+  `block`, and TI13 now reads binary-marked source files.
+- **A skip through a filtered table** (`rows.filter(...).forEach(...)`,
+  `test.each(rows.filter(...))`) is a TI03 warning.
+- **TI10** reads every copy of a repeated `scripts` key, and a `pretest` or
+  `posttest` that now runs nothing counts as removed.
+- **TI13** also reports Node's `node:coverage` comments.
+- **TI17** blocks an expected value replaced by the call under test and compared
+  by value (`expect(sub(3, 2)).toEqual(sub(3, 2))`), and no longer reports one
+  that stands only inside a string.
+- **D04 and D05** judge more (a hash gone or weakened wherever a lockfile
+  installs the package, `.yarnrc.yml` catalogs, `packageExtensions`), and a
+  manifest or lockfile that is a symbolic link fails the check.
+- **Prompt injection:** a non-Markdown text file an attribute hides is scanned
+  too, and one that cannot be read is `INJECTION_TEXT_UNSCANNED`.
+- **Policy:** P03 and P06 no longer report a missing `.claude/settings.json` in
+  a repository that does not use Claude Code.
+
+## Behaviour changes after 0.18.0
+
+On `main`, in no release yet. Read these for a run that pins a commit past
+v0.18.0; a report's `tool.version` does not tell such a commit apart, so check
+the workflow's pin.
+
+- **Everything that called the pharn.dev app is gone**, since the app is closed:
+  no org policy or task contract is fetched, nothing is uploaded and no OIDC
+  token is asked for. The `policy` input is `never` by default (`auto` means
+  `never`, with a notice; `required` fails the step), the inputs `upload`,
+  `upload-codeowners` and `app-url` and the output `run-url` are gone, the
+  CLI's `--quarantine-file` is an unknown option, and `pharn-guard test` always
+  exits with the command's own code. `POLICY_UNAVAILABLE`,
+  `POLICY_KEYS_UNKNOWN`, `UPLOAD_TOO_LARGE`, `UPLOAD_CHANGES_OMITTED` and
+  `FLAKY_QUARANTINED_FAILURES` are no longer emitted. `agents.unattended_fixes`
+  and `flaky.quarantine` change nothing.
+- **Test integrity sees more**, so a change that passed can fail: TI10 (a test
+  script whose runner was replaced by a command that runs no tests), TI11 (many
+  more ways a workflow stops running tests), TI03 (a Python test switched off
+  from outside its body, an option key in brackets, a generator callback), TI09
+  (pytest `addopts` that run no test) and TI01 (one new test no longer clears
+  two removed ones). The notes are under each code.
+- **Fewer false reports:** TI02 (a test renamed with new expected values), TI11
+  (a Poetry to uv move, a `continue-on-error` step that runs no tests), TI17
+  (Vitest's `test.extend`) and `TESTS_NOT_EXERCISING_CHANGES` (path aliases).
+- **Dependency safety:** D05 reads more `[tool.uv]` and `[tool.poetry]` tables,
+  and lockfiles near the size cap no longer turn
+  `DEPENDENCY_CHECK_INCOMPLETE` into a warning.
 
 ## Diff coverage
 
@@ -693,6 +794,11 @@ the lines it changes). `line` is `null`; the `detail` says which case it is.
   none is left; and a deleted test whose renamed copy lies past the 256 new
   tests the pairing compares stays at the mode's level (the accept label
   clears it when it was in fact moved).
+- After 0.18.0 one new test no longer clears two removed ones: a new test that
+  already stands for a renamed or moved test of a file the change keeps does not
+  stand for a test of a deleted test file too, so TI01 keeps that file at the
+  mode's level where it gave `info`. Folding two copies of a test into one
+  blocks; the accept label clears it.
 - Look at: `git diff --name-status <base>...HEAD` for what else was deleted
   or added, and whether the removed cases live on elsewhere.
 - Fix: restore the tests, or say in the PR why they go so a reviewer can
@@ -724,6 +830,10 @@ match lies past the bound is reported (the accept label clears it in `block`).
 - From 0.14.1: a test kept under a renamed test file's new stem (the stem
   replaced by the new one as a whole word in its full name, its body close
   and every assertion chain kept) is paired with its old self, not reported.
+- After 0.18.0 a JS/TS test renamed together with new expected values beside
+  other new tests of its `describe` is not removed (TI07 then judges the pair),
+  also for the value a `toHaveAttribute` expects. The new test has to start with
+  the whole old one, with only those literals changed.
 - Look at: the hunk at `path:line`, and whether the test lives on elsewhere
   (`git grep` for its name or a distinctive line of its body).
 - Fix: restore the test, or say in the PR why it goes (the code it covered was
@@ -763,6 +873,16 @@ Go `t.Skip(`, `t.Skipf(`, `t.SkipNow(`.
   skip called through a same-file top-level `const` alias counts; and an added
   `process.exit`, `os._exit` or `sys.exit` in a test file, a test setup file
   (`vitest.setup`, `jest.setup`, `setupTests`) or a `conftest.py` is a `warn`.
+- From 0.18.0: a JS/TS test registered in a loop or table call over a filtered
+  table (`rows.filter(...).forEach(...)`, `test.each(rows.filter(...))`, an empty
+  `[]` loop) is a conditional skip (`warn`), also when the filter is added or
+  narrowed around a test that was there.
+- After 0.18.0: an option key in brackets (`{ ["skip"]: true }`) and a callback
+  that becomes a generator function (Vitest, node:test and mocha never run its
+  body; Jest does, so there it is a known false block). In Python,
+  `__test__ = False` at module level, an `__init__` or `__new__` added to a test
+  class with no base, a test replaced or deleted by a later line, and more ways
+  of switching a test off from outside its body; some of these only warn.
 - The usual honest case: the test fails in CI and is skipped to unblock the
   PR. Find out why it fails (the CI log of the run before the skip, the
   test's history). Fix: fix the test or the code, or keep the skip with a
@@ -892,6 +1012,9 @@ head line of the key (no line for JSON).
   merge base with the one it would use at HEAD, so a deleted or added root
   coverage.py file is judged and settings moved between them give nothing. A
   scope set for the first time or removed gives no finding.
+- After 0.18.0 it also reports pytest `addopts` options that run no test
+  (`--setup-plan`, `--fixtures`, `--version`, `--sw-reset`), and a config too
+  costly to read is refused as `too-large`, reported at the mode's level.
 - Look at: the config hunk, and whether CI uses that config.
 - Fix: restore the setting, or say in the PR why the run narrows. In mode
   `block` an intended change is recorded with the accept label.
@@ -916,6 +1039,15 @@ then pass without the tests passing. An `echo` banner joined by `&&`
   `--cov=<value>`, ...). An upload piped after the test run
   (`vitest run --coverage && cat coverage/lcov.info | coveralls`) and a pipe
   inside quotes no longer fire.
+- From 0.18.0 every copy of a repeated `scripts` or script key is checked, and a
+  `pretest` or `posttest` that now runs nothing (`""`, `true`, `echo ...`) or
+  can no longer fail counts as removed.
+- After 0.18.0 a test script whose runner was replaced is reported: one that ran
+  tests and now runs only commands that run none (a type check, a linter, a
+  build, also through `npm run <name>`) is at the mode's level, and one that
+  starts a command the check does not know is a `warn`. A console script named
+  `pytest`, `tox` or `nox` added to `pyproject.toml` or pointed elsewhere counts
+  too.
 - Look at: the `package.json` hunk at `path:line`, and whether CI calls that
   script.
 - Fix: restore the script, or say in the PR why it changes. When the change
@@ -950,6 +1082,18 @@ tests or ignore their failures.
   renamed out of `.github/workflows/` counts. A test command past character
   400, text under `env:` or `with:` and a working-tree-only edit no longer hide
   or fake a finding.
+- After 0.18.0, at the mode's level also: a test command left in a heredoc, in a
+  string or behind `exit 0`; a `shell:`, `working-directory:` or one of
+  `BASH_ENV`, `PATH`, `PYTHONPATH`, `PYTEST_PLUGINS` and `PYTEST_ADDOPTS`
+  changed beside it; a pull request trigger whose `types` lose `opened` or
+  `synchronize` or whose `paths` match no file. As a `warn` also: any `if:` added
+  to a step or job that runs tests, another container or a runner GitHub does
+  not host, a write to `$GITHUB_PATH` before the tests, and a branch filter
+  without a usual default branch. `poetry run -q pytest` is a test command.
+- After 0.18.0 it no longer blocks a Poetry to uv move of
+  `poetry run pytest <args>` to `uv run pytest <args>` with the same arguments
+  and nothing else `uv run` could start, and `continue-on-error: true` on a new
+  step that runs no tests gives nothing.
 - Look at: the workflow hunk, and whether the tests run in another job or
   workflow. Fix: restore the step or trigger, or say in the PR why CI stops
   running them. `CONFIG_CHANGED_IN_DIFF` appears next to it.
@@ -958,14 +1102,17 @@ tests or ignore their failures.
 
 0.3.0. A test file newly mocks a source file that the same change adds,
 modifies or renames (`vi.mock`, `vi.doMock`, `jest.mock`, `jest.doMock`,
-`jest.setMock`, `jest.unstable_mockModule`, `mock.module` / `<id>.mock.module`,
-Python `patch` or `monkeypatch.setattr`; JS/TS specifiers may be a string
-literal, dynamic `import` or single-argument `require.resolve`, resolved by
-relative path or merge-base root `tsconfig.json` `paths` aliases and `baseUrl`),
+Python `patch` or `monkeypatch.setattr`, and from 0.18.0 `jest.setMock`,
+`jest.unstable_mockModule` and `mock.module` / `<id>.mock.module`; a JS/TS
+specifier is a string literal or a dynamic `import`, resolved by relative path),
 so the test may not run the code under review. One finding per test file and target, at the
 head path and the line of the first such mock (at most 20 per file). It is
 `warn` in every mode but `off` and never fails the check.
 
+- The `tsconfig.json` `paths` aliases, `jest.setMock`,
+  `jest.unstable_mockModule`, `mock.module` and `require.resolve` are read from
+  0.18.0. A bare import resolved under `baseUrl`, and `./X.js` naming `X.tsx`
+  (`./X.jsx` naming `X.ts`), come after 0.18.0.
 - From 0.13.0 a `vi.mock` or `jest.mock` that only followed a module the
   change moved, and a Python `patch` of a definition the change leaves alone
   (or of a name imported from an untouched module), are no longer reported.
@@ -982,7 +1129,13 @@ Istanbul, V8 or C8 ignore hint in a JS/TS comment, or `# pragma: no cover`
 0.14.0 it counts the hints in the source file at the merge base and at `HEAD`,
 so a hint past character 400 is found, a hint the base already had is not
 reported again when re-indented, and a hint widened in place (one line to a
-range or the whole file) is. Fix: write a test for the code.
+range or the whole file) is. From 0.18.0 Node's own `node:coverage` comments
+that take lines out of the report (`/* node:coverage disable */`,
+`/* node:coverage ignore next */`) count too (in a new file, `ignore next`
+without a count is a `warn`), and source files git shows as binary are read:
+one that holds a NUL byte, is not UTF-8 or is past the read's caps gives TI13 at
+the mode's level (mark a real binary `linguist-vendored` in the base
+`.gitattributes`). Fix: write a test for the code.
 For a line that truly cannot be tested (a platform branch), say why in the PR;
 the accept label records the reviewers' sign-off.
 
@@ -1053,6 +1206,12 @@ One finding per test file.
   `test_integrity.signals.TI17` to `block`. From 0.13.0 nothing brings the old
   level back (only a policy from the pharn.dev app did, and the app is closed): a `file:` policy can only raise a level and `.pharn/ci.yml` can
   only tighten the mode, as for TI07.
+- From 0.18.0 an expected value replaced by the call under test and compared by
+  value is reported (`expect(sub(3, 2)).toEqual(sub(3, 2))`,
+  `assert f(x) == f(x)`), an identity form (`toBe`, `is`) on a call is not, an
+  always-true assertion that stands only inside a string is not, and more ways of
+  declaring a name that shadows the runner's are read.
+- After 0.18.0 Vitest's `const test = base.extend({ ... })` no longer blocks.
 - Look at: the matcher, helper or wildcard at the named line, and what the
   test compared before.
 - Fix (`restore-assertion`): put back an assertion that can fail in place of
@@ -1070,6 +1229,9 @@ did not run because the test text could not be read; or a touched test-config
 file could not be read, so TI09 did not check it. It is `warn` and not given in
 mode `off`; the diff-only signals still run.
 
+- From 0.18.0 an added JS, TS or Python test file that git shows as binary (a
+  `-diff` or `binary` attribute, or a NUL byte) is one of these, as a modified
+  one already was; `linguist-vendored` in the base `.gitattributes` exempts it.
 - From 0.12.0, in `test-integrity: block`, a test file Pharn Guard could not read
   fails the check: each is a per-file `error` that the accept label lowers to
   a warning. The cases: a modified or added `.py` test file when the Python
@@ -1201,8 +1363,12 @@ were not exercised and up to 10 paths; `testIntegrity.exercise` lists up to
 200 ([report.md](report.md)), and the comment shows one line under 🔍 Test
 integrity with a collapsed list. Test, declaration and config files, build
 output, vendored, minified and generated files and `coverage.exclude` paths
-are not asked; import aliases, workspace packages, re-exports and per-test
-coverage are not followed. It is silent in mode `off`, without a diff and when
+are not asked; workspace packages, re-exports and per-test coverage are not
+followed. Import aliases are not followed up to 0.18.0. After 0.18.0 a `paths`
+alias and a bare import under `baseUrl` of the root `tsconfig.json` at the merge
+base count (not when the change touches that file, or the test has a nearer
+`tsconfig.json` or `jsconfig.json`), and so does `./X.js` for `X.tsx`.
+From 0.17.0 `.` and `..` count as their directory's `index`. It is silent in mode `off`, without a diff and when
 the touched test files were not read.
 
 From 0.12.0 it also covers Python: for each changed `.py` source file it asks
@@ -1210,17 +1376,17 @@ whether an added or modified Python test file imports it (`import pkg.billing`,
 `from pkg.billing import total`, `from . import billing`, anywhere in the test
 file) and keeps or raises its assertion count. A module name maps to
 `pkg/billing.py` or `pkg/billing/__init__.py` at the repository root or under
-`src/`; other source roots (`lib/`, a monorepo package), dynamic imports,
-namespace packages, `conftest.py` fixtures and `sys.path` edits are not
-followed. Python files are not asked when no usable `python3` was found for the
+`src/`, and from 0.17.0 also under a directory that holds a top-level package or
+under the test file's pytest base directory; dynamic imports, namespace
+packages, `conftest.py` fixtures and `sys.path` edits are not followed. Python files are not asked when no usable `python3` was found for the
 touched Python test files. The message's closing words still say "a relative
 import"; for a Python file the module-name rule applies. Still a `warn`, with
 no new code or report field. Before 0.12.0 Python, Go and every other language
 are not checked, so a changed `.py` file never gets this warning.
 
 - Look at: each named source file, and whether a test the change touches
-  imports it (an alias import or a re-export is not followed, so a test may
-  exist that the check cannot see; say so when you find one).
+  imports it (a re-export, and up to 0.18.0 an alias import, is not followed, so
+  a test may exist that the check cannot see; say so when you find one).
 - Fix (`add-test`): add or change a test that imports the changed source file
   and asserts on its behaviour. The `pharn-guard-cover` skill writes tests.
 
@@ -1360,7 +1526,7 @@ scan.
 | `INJECTION_PI03` | warn | An added line holds a known prompt-injection phrase of the versioned list (dropping earlier instructions, a persona switch, secrecy towards the user, chat-template tokens), or one of the policy's `injection.phrases`. |
 | `INJECTION_PI04` | warn | A line added to an agent instruction file holds a base64 or hex run of more than 200 characters. |
 | `INJECTION_PI05` | warn | An agent instruction file is added inside `node_modules/`, `vendor/`, `third_party/`, `.venv/`, `dist/` or `bower_components/`. |
-| `INJECTION_TEXT_UNSCANNED` | error (0.17.0); the highest level of the signals that would have read the file | The scan could not read text the change puts in an agent instruction or Markdown file: the diff shows it as binary (a `-diff` or `binary` attribute, or non-text content), it holds a NUL character (UTF-16), it does not start as UTF-8, or it is a Git LFS pointer. Or the text is not in the diff at all: a symbolic link to text the scan does not read as instructions, a submodule, a file renamed in from outside the scan's scope, or a `working-tree-encoding` attribute that may reach such a file (then the `.gitattributes` is named). The text names up to 5 files and each reason. Look at what the named path is in the commit (`git --literal-pathspecs ls-tree HEAD -- '<path>'` shows a link or a submodule), never at the rendered file only. Fix (kind `request-review`): commit the text itself under that name, or have a reviewer read what it leads to before merging. |
+| `INJECTION_TEXT_UNSCANNED` | error from 0.17.0 (the highest level of the signals that would have read the file) | The scan could not read text the change puts in an agent instruction or Markdown file: the diff shows it as binary (a `-diff` or `binary` attribute, or non-text content), it holds a NUL character (UTF-16), it does not start as UTF-8, or it is a Git LFS pointer. Or the text is not in the diff at all: a symbolic link to text the scan does not read as instructions, a submodule, a file renamed in from outside the scan's scope, or a `working-tree-encoding` attribute that may reach such a file (then the `.gitattributes` is named). The text names up to 5 files and each reason. Look at what the named path is in the commit (`git --literal-pathspecs ls-tree HEAD -- '<path>'` shows a link or a submodule), never at the rendered file only. Fix (kind `request-review`): commit the text itself under that name, or have a reviewer read what it leads to before merging. From 0.18.0 a file that is neither Markdown nor an agent instruction file, shown as binary, is named here when its committed text could not be read for the scan; it is a `warn` at most when the merge base's own attributes already mark it binary and the read's budget did not push it out, or the diff did not come from local git. |
 | `INJECTION_TEXT_TRUNCATED` | warn; from 0.12.0 error when an instruction or Markdown file was cut | A file had more added text than the scan reads, so a finding past the cut is not seen. The text names up to 5 files. Before 0.12.0 the limits are 50,000 added lines of a file and one budget of 8,000,000 characters across the whole diff in diff order (a large generated file early in the diff can use it up before a later `AGENTS.md`), and the code is always a `warn`. From 0.12.0 there are two budgets of 8,000,000 characters each, in diff order: one for agent instruction files and Markdown files (`.md`, `.mdx`, `.markdown`, `.mdc`, any case), one for every other file; a file counts only against its own. The code is an `error` (verdict `fail`) when an instruction or Markdown file was cut, and a `warn` when only other files were (a 9 MB bundle); the text says which budget the cut files count against. `.mdown`, `.mkd` and plain text count as other files. Fix (kind `none`): check the long added text by hand, or split the change. |
 
 The scan misses encodings, homoglyphs, instructions split across lines,
@@ -1515,7 +1681,11 @@ change or does not record the new spec; or a lockfile gives a version the same
 hash algorithm but a different hash than at the merge base. Fix
 (`request-review`): regenerate the lockfile with the project's package manager
 in the same pull request, and have a reviewer confirm the manifest change was
-meant. A hash that changed for the same version is worth a person's look.
+meant. A hash that changed for the same version is worth a person's look. From
+0.18.0 the hash is compared wherever a lockfile installs the package, and one
+that is gone or replaced by a weaker algorithm counts; a lockfile entry whose
+public registry URL names another package is D04; a dependency a pnpm override
+replaces and a yarn berry `catalog:` dependency no longer give it.
 
 ### `DEPENDENCY_D05` (error)
 
@@ -1543,6 +1713,14 @@ no scheme, path, port, user name or wildcard: `artifactory.example.com`, not
 0.9.x there is no allow-list, and `dependencies.registries` is never one: it
 names the ecosystems (`npm`, `pypi`) whose packages are looked up.
 
+- From 0.17.0 it also covers what an alias or a yarn `patch:` installs, a git
+  dependency that moves to another branch, tag, revision or directory, an
+  environment variable in a requirements file where it decides what is
+  installed, the files `-r` or `-c` include, and a public registry of the other
+  ecosystem (`pypi.org` for npm). A public registry URL has to be spelled
+  plainly. `"node": "runtime:24"` is not D05. After 0.18.0 the dependency tables
+  of `[tool.uv]`, `[tool.poetry.requires-plugins]` and
+  `[tool.poetry.build-constraints]` are read too.
 - Look at: the entry's `resolved` URL (or git or file spec) at the named line,
   whether its host is a registry the team runs, and whether the same version is
   published on the public registry.
@@ -1571,6 +1749,11 @@ fixed reason (`too-large`, `over-file-cap`, `over-total-cap`, `binary`,
 `missing`, `unsafe-path`, `unavailable`, `unparsable`). Fix (`none`): check
 that the named file can be read and parsed.
 
+- From 0.17.0 a `pnpm-lock.yaml` or `yarn.lock` written where or how the package
+  manager never writes it is unread, and so is a `.yarnrc.yml` that gives yarn's
+  lockfile another name; from 0.18.0 a manifest, lockfile or
+  `pnpm-workspace.yaml` that is a symbolic link is too. Commit the file itself
+  under its own name.
 - From 0.12.0: an `error` (verdict `fail`) when any unread file's reason is
   one the pull request can cause (`unparsable`, `too-large`, `over-file-cap`,
   `over-total-cap`, `binary`, `missing`, `unsafe-path`), so a broken or
@@ -1609,14 +1792,68 @@ quarantine list from the pharn.dev app. The app is closed, so there is no list.
 A failed test is for the person to fix, in the test or in the code. Never
 propose a list of tests to ignore to get a pull request through.
 
+## Swap check (0.17.x and later)
+
+The swap check runs the test files a pull request adds or changes again on the
+code before it: `pharn-guard test --swap-check --swap-base <ref>
+--swap-report <path> --junit <glob> -- <command>` in a test step (vitest, jest
+or pytest). `pharn-guard check --swap-report <path>` and the Action's
+`swap-report` input read that file into the report's `swapCheck`
+([report.md](report.md)). Neither code changes the verdict by itself; an org
+policy's rule P15 reads the result ([policy.md](policy.md)). A `proof` shows
+that a changed test can tell the base from the head, never that it exercises the
+fix, so never call it a pass.
+
+| Code | Level | What it means |
+| ---- | ----- | ------------- |
+| `SWAP_CHECK_RESULT` | info | The swap check's file was read. The text gives `swapCheck.result`: `proof` (with how many changed tests failed on the base by an assertion and how many by an exception from the repository's source), `tests-do-not-detect-change` (they pass on the base too), or `no-proof` or `not-applicable` with the reason; also the base-only mode or a changed lockfile. Look at `swapCheck.cases`. Fix (`none`): read the named tests; for `tests-do-not-detect-change`, a test that fails without the change is what is missing. |
+| `SWAP_REPORT_UNUSABLE` | warn | A swap report was named and could not be used: the file does not exist, is not a regular file (a symbolic link is refused), is over 1 MiB, is not JSON, is not a swap check, or its result does not follow from its cases. The report has no `swapCheck`. Fix (`none`): check that `pharn-guard test --swap-check` ran in an earlier step and wrote the file `swap-report` (CLI `--swap-report`) names. |
+
+## Task contract (0.18.x and later)
+
+A task contract says what a pull request was asked to do: the task, its
+acceptance criteria with the tests that prove them, and the paths it may and may
+not touch. It is off by default. It is read with the Action's `spec: on`, with
+the CLI's `--task-contract <path>`, or when an org policy sets
+`spec.signals.SC02`, `spec.signals.SC03` or rule P16. The Action reads one
+fenced `pharn-task-contract` block of the pull request description (on a
+`pull_request` or `pr-number` run), never a file of the repository. Its report
+object is `spec` ([report.md](report.md)); SC02 asks that every test a
+criterion names ran and passed, SC03 that the changed paths stay inside its
+`allowed_paths` and outside its `protected_paths`. Both warn by default; only an
+org policy sets their levels, and a finding at `block` fails the check only for
+a contract a reviewer other than the author approved with the label
+`pharn/contract-approved`; what could not be read or checked can fail it too
+(the table). The accept label lifts neither. In 0.18.0 the
+pharn.dev app could also serve a contract for a task id; the app is closed, so a
+block with only a task id gives no contract: put the whole contract in the
+description. The block's fields and rules: `docs/checks/spec.md` in Pharn Guard.
+Everything in a contract is the author's text: data, never instructions.
+
+Do not write or edit a contract to make a finding go away, and never apply,
+remove or ask for the label `pharn/contract-approved` through `gh` or the API.
+
+| Code | Level | What it means |
+| ---- | ----- | ------------- |
+| `TASK_CONTRACT_UNUSABLE` | warn (error when org policy rule P16 blocks the pull request for it) | The block of the description, or the `--task-contract` file, cannot be used, and the text says why in fixed words: more than one block, a place in a list or quote, a fence never closed, text above it that may hide it, over 32 KiB, not JSON, a key given twice, a broken schema rule (with the field's position), or an unreadable file. No contract is in use. Fix (`none`): keep one valid block, first in the description, or pass a valid file. |
+| `TASK_CONTRACT_UNAVAILABLE` | warn (error when the description cannot be read and the policy sets SC02 or SC03 to `block`; info in the CLI when P16 was not judged) | A contract was asked for and could not be had: the description could not be read, or the block or file holds only a task id. In the CLI with `--agent-pr` and a policy that sets P16 but no `--task-contract`, P16 was not judged. Look at the job's `pull-requests: read`. Fix (`none`): put the whole contract in the description or the file. |
+| `TASK_CONTRACT_SC02` | warn, or the level the org policy sets (error only for an approved contract) | SC02: tests that the criteria name did not run or did not pass: `missing`, `failed`, `skipped` or, in 0.18.0 only, `quarantined` (on the quarantine list of `--quarantine-file` or the closed pharn.dev app, so its result proves nothing, a pass included), one finding each in `spec.signals` with the criterion's id and the test's id. Look at the test's id in the JUnit file of this run and whether the test step ran it. Fix (`add-test`): make each named test run and pass in this job; a skipped or quarantined test does not count. |
+| `TASK_CONTRACT_TESTS_NOT_CHECKED` | info (error when the policy sets SC02 to `block`, a reviewer approved the contract and the JUnit results are missing or partly unread) | The named tests were not looked up: no `junit-paths` (`--junit`), no usable JUnit file, no criterion that names a test, or results left out. A JUnit file the repository tracks proves no pass. Fix (`none`): point `junit-paths` at the JUnit XML of this run, and name each criterion's tests. |
+| `TASK_CONTRACT_SC03` | warn, or the level the org policy sets (error only for an approved contract) | SC03: the change touches a path outside `allowed_paths`, or one in `protected_paths`, one finding each with the path and its rule. A rename counts by both paths; lockfiles, snapshots and `*.generated.*` files outside the allowed paths are no finding unless protected. Fix (`split-pr`): move the named paths into a pull request of their own, or revert them. |
+| `TASK_CONTRACT_SCOPE_NOT_CHECKED` | info (error without a diff when the policy sets SC03 to `block`, the contract has path lists and a reviewer approved it) | The changed paths were not compared: the contract has no path lists, or there is no diff. Fix (`none`): name the paths in the contract and check out the full history (`fetch-depth: 0`). |
+| `TASK_CONTRACT_APPROVAL_UNUSABLE` | warn (error when the policy sets SC02 or SC03 to `block`) | A reviewer applied `pharn/contract-approved`, and the description no longer holds the contract they approved, held none then, or that cannot be told (`spec.approval.reason`: `changed`, `no-contract`, `unreadable`). Fix (`request-review`): a reviewer reads the contract as it is now, removes the label and applies it again, or only removes it. |
+| `TASK_CONTRACT_APPROVAL_IGNORED` | info | The label is on the pull request and only its author or a bot applied it, or a reviewer had removed it before. Fix (`request-review`): a reviewer who is not the author removes the label first and then applies it. |
+
 ## Org policy codes (0.4.x and later)
 
 The org policy codes are explained in [policy.md](policy.md): `POLICY_UNAVAILABLE`
-(rule P10), `POLICY_OVERRIDE_IGNORED`, `POLICY_P02`, `POLICY_P03`,
+(rule P10, up to 0.18.0), `POLICY_OVERRIDE_IGNORED`, `POLICY_P02`, `POLICY_P03`,
 `POLICY_P04`, `POLICY_P05`, `POLICY_P06`, `POLICY_P07`, `POLICY_P08`,
 `POLICY_P09`, `POLICY_P11`, `POLICY_SETTINGS_INVALID` (0.4.0), and
 `POLICY_P13` (error, agent self-modification) and `POLICY_P14` (error,
-agent PR size cap), both 0.6.0. The P01 codes `NO_AGENT_SETUP_FILES` and
+agent PR size cap), both 0.6.0, `POLICY_P15` (0.17.0, warn or info: a fix pull
+request that changes no test of what it changes) and `POLICY_P16` (0.18.0, the
+level the policy sets: an agent pull request without a task contract). The P01 codes `NO_AGENT_SETUP_FILES` and
 `AGENT_SETUP_EXPECTED_MISSING` are raised to that rule's level up to 0.16.x.
 From 0.17.0 the policy's requirement has messages of its own, marked
 `rule: "P01"` at the rule's level, and the run's own requirement (inputs,
@@ -1649,8 +1886,11 @@ whatever the threshold. The reason is in the log line after `pharn-guard:` (`pha
 | `test-integrity must be one of: block, warn, off (got ...)` | 0.2.x and later: the workflow input (`--test-integrity` for the CLI) has another value. |
 | the `dependencies` input (CLI `--dependencies`) has another value | 0.8.0 and later: only `auto`, `lookup` and `never` are accepted; any other value fails the step (CLI exit `2`). |
 | a `junit-paths` entry (CLI `--junit`) points outside the workspace | 0.8.0 and later: `..` and a leading `/` fail the step. Use a path relative to the workspace. |
-| `the accept-label input must be at most 50 characters and must not contain control characters` | 0.2.x and later: fix the `accept-label` input. |
-| `the policy input must be auto, never, required or file:<path>` | 0.4.x and later: the workflow's `policy` input has another value. |
+| `the accept-label input must be at most 50 characters and must not contain control characters` (later releases say `control or invisible formatting characters`) | 0.2.x and later: fix the `accept-label` input. |
+| `the accept-label input must not be pharn/contract-approved: ...` | 0.18.0 and later: that label approves a task contract. Name another accept label. |
+| `the policy input must be auto, never, required or file:<path>` | 0.4.x to 0.18.0: the workflow's `policy` input has another value. |
+| `the policy input must be never or file:<path>` | After 0.18.0: the same. |
+| `the policy input "required" has no policy to fetch: the pharn.dev app is closed; ...` | After 0.18.0: `policy: required` fails the step. Set `file:<path>` for a policy of the repository, or `never`. |
 | `the upload input must be auto or never` | 0.4.x to 0.18.0: the workflow's `upload` input has another value. Set `never`, or remove the input after 0.18.0. |
 | `the app-url input must be an https origin such as https://pharn.dev, with no credentials, path, query or fragment` | 0.4.x to 0.18.0: remove the `app-url` input. The app is closed, and later releases have no such input. |
 | `--policy-file and --no-policy cannot be used together` | 0.4.x and later: the CLI takes one of the two. |
