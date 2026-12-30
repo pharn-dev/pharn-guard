@@ -55,6 +55,7 @@ import {
 } from "@pharn-guard/node-io";
 import { applyAcceptLabel } from "./accept-label.js";
 import { gatherAgentPrFacts } from "./agent-pr.js";
+import { findLandedPullRequest } from "./landed-pull-request.js";
 import { parsePolicyInput } from "./policy-input.js";
 import { obtainPolicy } from "./policy-source.js";
 import { COMMIT_SHA, type PrNumberTarget, parsePrNumberInputs, resolvePrNumberTarget } from "./pr-number.js";
@@ -136,6 +137,25 @@ export interface GitHubApi {
    */
   listIssueEvents(issueNumber: number, page: number): Promise<{ events: unknown; hasNext: boolean }>;
   /**
+   * Read-only: the pull requests GitHub ties to a commit (the first 100), and whether another page follows. Untrusted:
+   * `findLandedPullRequest` checks their shape. Only asked in a push run with a finding the accept label can lower.
+   * Optional in the type only, like `removeLabel`: without it no pull request is found.
+   */
+  listCommitPullRequests?(sha: string): Promise<{ pulls: unknown; hasNext: boolean }>;
+  /**
+   * Read-only: where a pull request's head is, as GitHub returned it: the head repository's owner login and name, the
+   * head branch and the head commit. Untrusted: `readHeadPushTime` checks the shape. Takes the copy of the pull request
+   * the run already holds. Optional in the type only, like `removeLabel`: without it the push time is unreadable.
+   */
+  getPullRequestHead?(pullNumber: number): Promise<{ owner: unknown; repo: unknown; ref: unknown; sha: unknown }>;
+  /**
+   * Read-only: the newest 100 changes of one branch of a repository (`GET /repos/{owner}/{repo}/activity`), newest
+   * first. The repository is the pull request's head repository, which is another one for a fork. Untrusted:
+   * `readHeadPushTime` checks the shape. Only asked in a merge queue or push run, for a label that would count. Optional
+   * in the type only, like `removeLabel`: without it the push time is unreadable.
+   */
+  listRefActivity?(branch: { owner: string; repo: string; ref: string }): Promise<{ activity: unknown }>;
+  /**
    * The one write the accept label makes: `DELETE /repos/{owner}/{repo}/issues/{n}/labels/{name}`, only for the
    * configured accept label and only when it is stale. Needs `pull-requests: write` or `issues: write`; rejects when the
    * token cannot. Optional in the type only so that an existing fake API without it still type-checks; the real one
@@ -187,7 +207,12 @@ export interface ActionContext {
       updated_at?: unknown;
       commits?: unknown;
     };
-    merge_group?: { base_sha: string; head_sha: string };
+    merge_group?: {
+      base_sha: string;
+      head_sha: string;
+      /** Untrusted: the queue's temporary branch, read by `findLandedPullRequest` only. */
+      head_ref?: unknown;
+    };
   };
 }
 
@@ -244,6 +269,11 @@ export interface ActionDeps {
   fetch(input: string, init: RequestInit): Promise<Response>;
   /** The clock the lookups read; the system's when absent. */
   now?: (() => Date) | undefined;
+  /**
+   * Waits that many milliseconds. Only a push run uses it, between two requests for its commit's pull request
+   * (`findLandedPullRequest`). Absent: that list is asked for once.
+   */
+  sleep?: ((ms: number) => Promise<void>) | undefined;
   /** The timeout of one registry lookup in milliseconds; `REGISTRY_TIMEOUT_MS` when absent. */
   registryTimeoutMs?: number | undefined;
   /**
@@ -514,7 +544,8 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
   }
 
   // Only a pull_request event with its payload, or a pr-number target, is a pull request run (not pull_request_target,
-  // push or merge_group): the task contract, the incidents and the accept label are read for no other.
+  // push or merge_group): the task contract and the incidents are read for no other. The
+  // accept label has one more way to a pull request, for its own use only (`find` below).
   const pullRequestNumber = deps.context.eventName === "pull_request" && pr ? pr.number : target?.number;
   // The task contract, from the description; never a file of the repository. Read with `spec: on`, or when
   // the org policy asks for SC02 or SC03 or sets P16: a pull request can edit the workflow, so the input cannot switch a
@@ -596,7 +627,15 @@ async function runUnsafe(deps: ActionDeps): Promise<Report> {
     deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize"
       ? { at: pr.updated_at, labels: pr.labels }
       : undefined;
-  const report = await applyAcceptLabel(deps, checked, acceptLabel.label, { pullNumber: pullRequestNumber, push });
+  // A merge queue or push run judges the change of a pull request again, so its sign-off counts there too: the label code
+  // looks for that pull request, only when the label could lower something. Nothing else in the run uses the number.
+  const { eventName } = deps.context;
+  const landed = !pr && target === undefined && (eventName === "push" || eventName === "merge_group");
+  const report = await applyAcceptLabel(deps, checked, acceptLabel.label, {
+    pullNumber: pullRequestNumber,
+    push,
+    ...(landed ? { find: () => findLandedPullRequest(deps, revisions) } : {}),
+  });
   const summary = fitMarkdown(report, {
     prefix: "",
     note: SUMMARY_TRUNCATED_NOTE,

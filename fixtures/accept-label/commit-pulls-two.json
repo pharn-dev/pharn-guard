@@ -1,0 +1,36 @@
+[
+  {
+    "number": 7,
+    "state": "closed",
+    "merged_at": "2026-10-20T11:00:00Z",
+    "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "user": {
+      "login": "octo-author",
+      "type": "User"
+    },
+    "base": {
+      "ref": "main",
+      "repo": {
+        "id": 42,
+        "full_name": "acme/widgets"
+      }
+    }
+  },
+  {
+    "number": 8,
+    "state": "closed",
+    "merged_at": "2026-10-20T11:00:00Z",
+    "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "user": {
+      "login": "octo-author",
+      "type": "User"
+    },
+    "base": {
+      "ref": "main",
+      "repo": {
+        "id": 42,
+        "full_name": "acme/widgets"
+      }
+    }
+  }
+]

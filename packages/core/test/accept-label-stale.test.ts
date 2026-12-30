@@ -35,6 +35,32 @@ describe("the accept label after a push (fixtures)", () => {
     });
   });
 
+  it.each(["base_ref_changed", "automatic_base_change_succeeded", "base_ref_force_pushed"])(
+    "does not count after a later %s, which shows another diff without a push (CORE-1646)",
+    (event) => {
+      const withChange = (created_at?: string) => [
+        ...(events("events-reviewer-noon") as unknown[]),
+        { event, actor: { login: AUTHOR, type: "User" }, ...(created_at === undefined ? {} : { created_at }) },
+      ];
+      const decideAt = (created_at?: string, push?: { at: string }) =>
+        decideAcceptLabel({
+          label: LABEL,
+          authorLogin: AUTHOR,
+          events: withChange(created_at),
+          ...(push ? { push } : {}),
+        });
+      expect(decideAt("2026-10-20T12:00:01Z")).toEqual({ honoured: false, reason: "base-changed" });
+      expect(decideAt("2026-10-20T12:00:00Z")).toEqual({ honoured: false, reason: "base-changed" });
+      expect(decideAt("2026-10-20T11:59:59Z")).toEqual({ honoured: true, by: "Reviewer-1" });
+      expect(decideAt()).toEqual({ honoured: false, reason: "unreadable" });
+      // A push after the label is the reason named when both happened.
+      expect(decideAt("2026-10-20T13:00:00Z", { at: "2026-10-20T13:00:00Z" })).toEqual({
+        honoured: false,
+        reason: "stale",
+      });
+    },
+  );
+
   it("reads no time when no push started the run and the list holds no force push", () => {
     const noTimes = [{ event: "labeled", actor: { login: "Reviewer-1", type: "User" }, label: { name: LABEL } }];
     expect(decideAcceptLabel({ label: LABEL, authorLogin: AUTHOR, events: noTimes })).toEqual({

@@ -757,7 +757,13 @@ other message are unaffected: a PR below its threshold still fails.
 - Only the Action reads it, only on `pull_request` runs (or `workflow_run`
   runs with `pr-number`), only in mode `block`, and only when some finding
   blocks. `push`, `merge_group` and `pull_request_target` runs and the CLI
-  never read it.
+  never read it. After 0.18.0 a `push` or `merge_group` run does, for the PR it
+  lands, when it holds exactly one commit of one PR; with several PRs in one
+  run, a direct push or a shallow checkout the block stays, and the log says
+  `accept label not looked at`. Such a run never removes a stale label, and
+  it ignores a label applied before the PR's last push (`stale`), or when it
+  cannot read the time of that push (`unreadable`: a deleted fork, a private
+  fork the token cannot read, or a token without `contents: read`).
 - It counts on a run that starts after it is applied. Unless the workflow's
   `pull_request` trigger lists `labeled` (and `unlabeled`), someone has to
   re-run the check (before 0.13.0 a push also did; from 0.13.0 a push after
@@ -1276,6 +1282,7 @@ stand. The text gives the reason (the log says `accept label ignored:
 | not applied by a user account | A bot or an app applied it last (including a person acting through an app's token). |
 | no labeling event for it was found | The PR carries the label but its events show no `labeled` event for it. |
 | could not be read | The PR or its events could not be read (token permission, or over 1,000 events). The workflow needs `pull-requests: read` or `issues: read`. |
+| the base branch changed after the label was applied | After 0.18.0: the PR got another base branch, or its base was rewritten, so the reviewer accepted another diff. Handled like the next row. |
 | commits were pushed after the label was applied | 0.13.0: the label was applied before the push that started this run, or a force push came after it, so it is stale. The Action removes it (the log says `accept label removed: stale`; a read-only token, as on a fork pull request, leaves it in place). A reviewer who is not the PR author applies it again for the new commits; when the label is still attached, they remove it first, since applying an attached label records no new event. A stale label left in place is honoured again by a later run that no push started (a re-run), so remove it until the new commits are reviewed. |
 
 Fix: a reviewer who is not the PR author applies the label, then the check

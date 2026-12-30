@@ -19176,6 +19176,11 @@ function carriesAcceptLabel(labels, label) {
   }
   return found2;
 }
+var BASE_CHANGES = /* @__PURE__ */ new Set([
+  "base_ref_changed",
+  "automatic_base_change_succeeded",
+  "base_ref_force_pushed"
+]);
 function decideAcceptLabel(input) {
   let { label, authorLogin, events, push: push2 } = input;
   if (!Array.isArray(events)) return { honoured: !1, reason: "unreadable" };
@@ -19199,10 +19204,10 @@ function decideAcceptLabel(input) {
   if (sameName(login, authorLogin)) return { honoured: !1, reason: "author" };
   let forcePushes = events.filter(
     (e) => isRecord(e) && e.event === "head_ref_force_pushed"
-  );
-  if (push2 === void 0 && forcePushes.length === 0) return { honoured: !0, by: login };
-  let labelTime = parseIsoInstant(newest.created_at), pushTime = push2 === void 0 ? void 0 : parseIsoInstant(push2.at), forcePushTimes = forcePushes.map((e) => parseIsoInstant(e.created_at));
-  return labelTime === void 0 || push2 !== void 0 && pushTime === void 0 || forcePushTimes.includes(void 0) ? { honoured: !1, reason: "unreadable" } : pushTime !== void 0 && pushTime >= labelTime || forcePushTimes.some((t) => t !== void 0 && t >= labelTime) ? { honoured: !1, reason: "stale" } : { honoured: !0, by: login };
+  ), baseChanges = events.filter((e) => isRecord(e) && BASE_CHANGES.has(e.event));
+  if (push2 === void 0 && forcePushes.length === 0 && baseChanges.length === 0) return { honoured: !0, by: login };
+  let labelTime = parseIsoInstant(newest.created_at), pushTime = push2 === void 0 ? void 0 : parseIsoInstant(push2.at), forcePushTimes = forcePushes.map((e) => parseIsoInstant(e.created_at)), baseChangeTimes = baseChanges.map((e) => parseIsoInstant(e.created_at));
+  return labelTime === void 0 || push2 !== void 0 && pushTime === void 0 || forcePushTimes.includes(void 0) || baseChangeTimes.includes(void 0) ? { honoured: !1, reason: "unreadable" } : pushTime !== void 0 && pushTime >= labelTime || forcePushTimes.some((t) => t !== void 0 && t >= labelTime) ? { honoured: !1, reason: "stale" } : baseChangeTimes.some((t) => t !== void 0 && t >= labelTime) ? { honoured: !1, reason: "base-changed" } : { honoured: !0, by: login };
 }
 function withAcceptLabel(report, label) {
   return isDefaultAcceptLabel(label) ? report : { ...report, testIntegrity: { ...report.testIntegrity, acceptLabel: label } };
@@ -19258,7 +19263,8 @@ var IGNORED_BECAUSE = {
   "not-user": "it was not applied by a user account",
   "no-event": "no labeling event for it was found",
   unreadable: "the pull request or its labeling events could not be read",
-  stale: "commits were pushed after the label was applied, so the label must be applied again"
+  stale: "commits were pushed after the label was applied, so the label must be applied again",
+  "base-changed": "the base branch changed after the label was applied, so the label must be applied again"
 };
 function ignoreAcceptLabel(report, label, reason) {
   let ignored = withMessageFix({
@@ -43986,6 +43992,23 @@ function createGitHubApi(opts) {
       });
       return { events: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
     },
+    async listCommitPullRequests(sha) {
+      let { octokit, owner, repo } = connect(), res = await octokit.rest.repos.listPullRequestsAssociatedWithCommit({
+        owner,
+        repo,
+        commit_sha: sha,
+        per_page: 100
+      });
+      return { pulls: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
+    },
+    async getPullRequestHead(pullNumber) {
+      let { head } = await getPull(pullNumber);
+      return { owner: head.repo?.owner?.login, repo: head.repo?.name, ref: head.ref, sha: head.sha };
+    },
+    async listRefActivity({ owner, repo, ref }) {
+      let { octokit } = connect();
+      return { activity: (await octokit.rest.repos.listActivities({ owner, repo, ref, direction: "desc", per_page: 100 })).data };
+    },
     async removeLabel(issueNumber, name) {
       let { octokit, owner, repo } = connect();
       await octokit.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name });
@@ -48920,12 +48943,32 @@ function withRequestPolicy(build, opts = {}) {
   };
 }
 
+// src/head-push.ts
+var isRecord4 = (value) => typeof value == "object" && value !== null && !Array.isArray(value), isName = (value) => typeof value == "string" && value !== "";
+async function readHeadPushTime(deps, pullNumber) {
+  try {
+    let head = await deps.api.getPullRequestHead?.(pullNumber);
+    if (!isRecord4(head)) return;
+    let { owner, repo, ref, sha } = head;
+    if (!isName(owner) || !isName(repo) || !isName(ref) || typeof sha != "string" || !OBJECT_ID2.test(sha)) return;
+    let branch = `refs/heads/${ref}`, answer = await deps.api.listRefActivity?.({ owner, repo, ref: branch });
+    if (!isRecord4(answer) || !Array.isArray(answer.activity)) return;
+    for (let entry of answer.activity) {
+      if (!isRecord4(entry) || entry.ref !== branch) return;
+      if (entry.after === sha) return entry.timestamp;
+    }
+    return;
+  } catch {
+    return;
+  }
+}
+
 // src/accept-label.ts
-var MAX_EVENT_PAGES = 10;
+var MAX_EVENT_PAGES = 10, isStale = (reason) => reason === "stale" || reason === "base-changed";
 async function applyAcceptLabel(deps, report, label, run2) {
-  let { pullNumber, push: push2 } = run2, labelled = withAcceptLabel(report, label);
+  let { push: push2, find } = run2, labelled = withAcceptLabel(report, label), blockPath = acceptLabelApplies(labelled), pullNumber = run2.pullNumber ?? (blockPath ? await find?.() : void 0);
   if (pullNumber === void 0) return labelled;
-  let blockPath = acceptLabelApplies(labelled);
+  let landed = run2.pullNumber === void 0, mayRemove = !landed;
   if (!blockPath && !(push2 !== void 0 && labelled.testIntegrity.mode === "block")) return labelled;
   let pushInput = push2 === void 0 ? {} : { push: { at: push2.at } }, removeStale = async () => {
     try {
@@ -48948,9 +48991,9 @@ async function applyAcceptLabel(deps, report, label, run2) {
     let events2 = await readEvents(deps, pullNumber);
     if (events2 === void 0) return labelled;
     let decision2 = decideAcceptLabel({ label, authorLogin: author, events: events2, ...pushInput });
-    return !decision2.honoured && decision2.reason === "stale" && await removeStale(), labelled;
+    return !decision2.honoured && isStale(decision2.reason) && await removeStale(), labelled;
   }
-  let ignored = async (reason) => (deps.info(`accept label ignored: ${reason}`), reason === "stale" && await removeStale(), ignoreAcceptLabel(labelled, label, reason)), signoff;
+  let ignored = async (reason) => (deps.info(`accept label ignored: ${reason}`), isStale(reason) && mayRemove && await removeStale(), ignoreAcceptLabel(labelled, label, reason)), signoff;
   try {
     signoff = await deps.api.getPullRequestSignoff(pullNumber);
   } catch {
@@ -48964,6 +49007,10 @@ async function applyAcceptLabel(deps, report, label, run2) {
   let events = await readEvents(deps, pullNumber);
   if (events === void 0) return await ignored("unreadable");
   let decision = decideAcceptLabel({ label, authorLogin, events, ...pushInput });
+  if (decision.honoured && landed) {
+    let at = await readHeadPushTime(deps, pullNumber);
+    at === void 0 && deps.info("accept label: the time of the pull request's last push could not be read"), decision = decideAcceptLabel({ label, authorLogin, events, push: { at } });
+  }
   return decision.honoured ? (deps.info("accept label honoured"), acceptTestIntegrity(labelled, { label, by: decision.by })) : await ignored(decision.reason);
 }
 function loginOf(user) {
@@ -49055,6 +49102,59 @@ async function listCommits(deps, number) {
     return { commits: null, cut: !1 };
   }
   return { commits, cut: !0 };
+}
+
+// src/landed-pull-request.ts
+var QUEUE_REF = /^refs\/heads\/gh-readonly-queue\/[^\n]+\/pr-([1-9][0-9]{0,9})-(?:[0-9a-f]{40}|[0-9a-f]{64})$/, NOT_LOOKED = "accept label not looked at: this run is not exactly one commit of one pull request", LOOKUP_WAITS_MS = [2e3, 5e3];
+async function findLandedPullRequest(deps, revisions) {
+  let number;
+  try {
+    let head = await singleCommit(deps, revisions);
+    head !== void 0 && (number = deps.context.eventName === "merge_group" ? queuedNumber(deps) : await landedNumber(deps, head));
+  } catch {
+    number = void 0;
+  }
+  return deps.info(
+    number === void 0 ? NOT_LOOKED : `accept label: looking at pull request #${number}, the one this run landed or queued`
+  ), number;
+}
+async function singleCommit(deps, revisions) {
+  let ends = await revisions?.resolve();
+  if (ends === void 0 || "unresolved" in ends) return;
+  let { eventName, sha, payload } = deps.context;
+  if (ends.head !== (eventName === "merge_group" ? payload.merge_group?.head_sha : sha)) return;
+  let printed = await deps.git(["rev-list", "--parents", "--max-count=1", "--end-of-options", ends.head]), [commit, firstParent] = printed.trim().split(" ");
+  if (!(commit !== ends.head || firstParent === void 0 || !OBJECT_ID2.test(firstParent)))
+    return firstParent === ends.base ? ends.head : void 0;
+}
+function queuedNumber(deps) {
+  let ref = deps.context.payload.merge_group?.head_ref, digits = typeof ref == "string" ? QUEUE_REF.exec(ref)?.[1] : void 0;
+  return digits === void 0 ? void 0 : Number(digits);
+}
+async function landedNumber(deps, head) {
+  let repositoryId = deps.context.payload.repository?.id;
+  if (deps.api.listCommitPullRequests === void 0 || !Number.isInteger(repositoryId)) return;
+  let { sleep } = deps;
+  for (let asked = 0; ; asked++) {
+    let found2 = mergedPull(await deps.api.listCommitPullRequests(head), head, repositoryId);
+    if (found2 !== "none") return found2;
+    let wait = LOOKUP_WAITS_MS[asked];
+    if (wait === void 0 || sleep === void 0) return;
+    deps.info(`accept label: no merged pull request is listed for this commit yet, asking again in ${wait / 1e3} s`), await sleep(wait);
+  }
+}
+function mergedPull(answer, head, repositoryId) {
+  let { pulls, hasNext } = answer;
+  if (!Array.isArray(pulls) || hasNext !== !1) return;
+  let numbers = [];
+  for (let entry of pulls) {
+    if (typeof entry != "object" || entry === null) return;
+    let pull = entry;
+    typeof pull.merged_at != "string" || pull.merge_commit_sha !== head || pull.base?.repo?.id === repositoryId && numbers.push(pull.number);
+  }
+  if (numbers.length === 0) return "none";
+  let [number] = numbers;
+  return numbers.length === 1 && Number.isSafeInteger(number) && number > 0 ? number : void 0;
 }
 
 // src/removed-inputs.ts
@@ -49456,7 +49556,11 @@ async function runUnsafe(deps) {
   runMetaBase === void 0 && deps.info("run metadata is incomplete, so report.json carries no meta");
   let mergeBase = runMetaBase === void 0 || localBase === void 0 ? null : await forkPoint(localBase, runMetaBase.headSha, deps), meta = runMetaBase === void 0 || mergeBase === null ? runMetaBase : { ...runMetaBase, mergeBase }, checked = withFixesMeta(check({ ...checkInput, meta, fixes }), fixes), parserFailure = deps.parserLoadFailure?.();
   if (parserFailure !== void 0) throw new Error(parserFailure);
-  let push2 = deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize" ? { at: pr.updated_at, labels: pr.labels } : void 0, report = await applyAcceptLabel(deps, checked, acceptLabel.label, { pullNumber: pullRequestNumber, push: push2 }), summary2 = fitMarkdown(report, {
+  let push2 = deps.context.eventName === "pull_request" && pr && deps.context.payload.action === "synchronize" ? { at: pr.updated_at, labels: pr.labels } : void 0, { eventName } = deps.context, landed = !pr && target === void 0 && (eventName === "push" || eventName === "merge_group"), report = await applyAcceptLabel(deps, checked, acceptLabel.label, {
+    pullNumber: pullRequestNumber,
+    push: push2,
+    ...landed ? { find: () => findLandedPullRequest(deps, revisions) } : {}
+  }), summary2 = fitMarkdown(report, {
     prefix: "",
     note: SUMMARY_TRUNCATED_NOTE,
     fits: (text) => utf8Bytes(text) <= MAX_SUMMARY_BYTES
@@ -49779,6 +49883,8 @@ await run({
   // The registry lookups of dependency safety, mode lookup only (registry-lookup.ts).
   fetch: (input, init) => fetch(input, init),
   now: () => /* @__PURE__ */ new Date(),
+  // The wait before a push run asks again for its commit's pull request (landed-pull-request.ts).
+  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
   // The vendored TypeScript parser, loaded on the first parse of a test file: a failed load fails the step (run.ts).
   parserLoadFailure: vendoredTypeScriptFailure
 });
