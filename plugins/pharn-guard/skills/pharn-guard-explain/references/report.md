@@ -216,7 +216,9 @@ rendering that drops detail.
   listed `INJECTION_*` signals, the `SETUP_STALE_*` messages, the listed
   `DEPENDENCY_*` messages with the lookup and unread ones, and
   `FLAKY_QUARANTINED_FAILURES`, the `TASK_CONTRACT_SC02` and `SC03` messages
-  whose findings 📋 lists and its not-checked notes. The JSON and the job log keep them all.
+  whose findings 📋 lists and its not-checked notes. A
+  `TASK_CONTRACT_TESTS_NOT_CHECKED` or `TASK_CONTRACT_SCOPE_NOT_CHECKED` at
+  `error` stays here: it fails the check. The JSON and the job log keep them all.
 - The order is: 🧪 Diff coverage, 🔍 Test integrity, 🧬 Content, 📜 Policy,
   📋 Spec, 📄 Instructions, 📦 Dependencies, 🧫 Flaky, 💬 Messages, 🤖 Agent setup.
 - `### 🤖 Agent setup`: counts, tools, a `Missing:` line for expected tools,

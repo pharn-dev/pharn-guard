@@ -124,8 +124,9 @@ messages that decided it.
   a pull request that names an incident it fixes.
 - 🧬 Content (0.7.x): the prompt-injection findings (`INJECTION_PI01` to
   `INJECTION_PI05`, in `injection.signals`; from 0.17.0 also
-  `INJECTION_TEXT_UNSCANNED`, an `error`, for agent text the diff does not
-  show). PI01, invisible or bidirectional
+  `INJECTION_TEXT_UNSCANNED`, for text the diff does not show: an `error` for
+  agent instruction and Markdown files by default, and from 0.18.0 at times a
+  `warn` for another file). PI01, invisible or bidirectional
   Unicode, is an `error` by default and fails the verdict in every
   test-integrity mode; the accept label does not lower it. The section names a
   character's code point or a phrase id, never the added text.

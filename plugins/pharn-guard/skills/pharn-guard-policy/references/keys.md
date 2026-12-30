@@ -132,7 +132,7 @@ Agent pull request detection and rules.
 | `agents.max_files` | From 0.6.0, P14: most files an agent PR may change, 1 to 100000. A rename counts once; lockfiles, snapshots, `*.generated.*` files and `coverage.exclude` paths do not count (they do when the PR edits the config or a workflow, unless the exclusions are the app policy's). |
 | `agents.max_changed_lines` | From 0.6.0, P14: most changed lines (added plus removed) an agent PR may have, 1 to 10000000, counted the same way. |
 | `agents.require_human_approval` | Accepted by the schema, not enforced: it is meant for rule P12, which no release applies. |
-| `agents.task_contract` | From 0.18.0, P16: `block`, `warn`, `info` or `off` for an agent pull request that carries no usable task contract. Unset means off. The stricter of it and `policy.rules.P16` applies. Any level but `off` makes the Action read the contract of every pull request, whatever the workflow's `spec` input says. |
+| `agents.task_contract` | From 0.18.0, P16: `block`, `warn`, `info` or `off` for an agent pull request that carries no usable task contract. Unset means off. The stricter of it and `policy.rules.P16` applies. Any level but `off` makes the Action read the contract of every pull request, whatever the workflow's `spec` input says. The CLI with `--agent-pr` and no `--task-contract` does not judge P16: it prints `TASK_CONTRACT_UNAVAILABLE` (`info`). |
 | `agents.task_contract_exempt` | From 0.18.0, P16: globs of the paths that need no contract. A change is exempt when every path of its diff, both paths of a rename included, matches one. No built-in list. Only paths are read. A `file:` policy the pull request edits applies only the entries both copies name. Each entry loosens P16: draft only what the person names. |
 | `agents.unattended_fixes` | No effect; do not draft it. In 0.18.0 an app policy used it to hold an agent pull request to a fix task of the pharn.dev app. A document that has it stays valid; a `file:` policy that sets it gets `POLICY_OVERRIDE_IGNORED`. |
 
@@ -154,10 +154,14 @@ change may touch.
 | `spec.signals.SC02` | A test a criterion names did not run or did not pass (default `warn`). It needs `junit-paths` (CLI: `--junit`). |
 | `spec.signals.SC03` | The change touches a path outside the contract's `allowed_paths` or inside its `protected_paths` (default `warn`). |
 
-`block` fails the check only for a contract in the description that a reviewer
-other than the author approved with the label `pharn/contract-approved`; an
-author's own contract, or the CLI's file, warns. A pull request without a
-contract is not checked: only `agents.task_contract` (P16) asks for one.
+A finding at `block` fails the check only for a contract in the description that
+a reviewer other than the author approved with the label
+`pharn/contract-approved`; an author's own contract, or the CLI's file, warns.
+With either signal at `block`, the check also fails when the description cannot
+be read, or when an approval no longer holds or cannot be checked
+(`TASK_CONTRACT_UNAVAILABLE`, `TASK_CONTRACT_APPROVAL_UNUSABLE`). A description
+that is read and has no contract is not checked: only `agents.task_contract`
+(P16) asks for one.
 
 ### `dependencies`
 

@@ -115,7 +115,10 @@ something, and point it out to the person.
       `uses: pharn-dev/pharn-ci@`, `uses: pharn-dev/pharn-gate@` or
       `uses: pharn-dev/pharn-guard@` line(s) to this skill's pin
       (`pharn-dev/pharn-guard@<sha> # v0.18.0`), skip steps 2 to 5 and
-      report. Keep the file name, `name:`, job and step ids, artifact
+      report. First read the step's `accept-label`: when it is
+      `pharn/contract-approved`, in any letter case, 0.18.0 refuses it and the
+      step fails, so change nothing yet and ask which other label name to
+      write together with the pin. Keep the file name, `name:`, job and step ids, artifact
       names and concurrency group as they are, even when they say `pharn-ci`:
       a job rename changes the required check's name, and a comment workflow's
       `workflow_run.workflows` must keep naming the first workflow. Either

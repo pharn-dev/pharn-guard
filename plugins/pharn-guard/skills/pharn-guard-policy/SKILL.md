@@ -94,11 +94,14 @@ Say what a rule costs before writing it: a `block` rule fails the check on
 every repository the policy covers. Protecting `package.json` or a lockfile
 blocks Dependabot and Renovate PRs, because they count as agent PRs, and a P14
 cap counts their files and lines too. P13 needs no key: any policy turns it on
-for agent pull requests. P16 at `block` fails every agent pull request without a
-contract, Dependabot and Renovate included unless their paths are exempt. A
-`block` for SC02 or SC03 binds only a contract a reviewer other than the author
-approved with the label `pharn/contract-approved`; an author's own contract
-warns. P15 applies at most `warn` in 0.17.x and 0.18.x, whatever the policy
+for agent pull requests. In the Action, P16 at `block` fails every agent pull
+request without a usable contract, Dependabot and Renovate included unless their
+paths are exempt. The CLI with `--agent-pr` and no `--task-contract` does not
+judge P16 and prints a note. A finding of SC02 or SC03 at `block` fails only a
+contract a reviewer other than the author approved with the label
+`pharn/contract-approved`; an author's own contract warns. With either at
+`block`, a pull request description that cannot be read, or an approval that no
+longer holds or cannot be checked, fails the check too. P15 applies at most `warn` in 0.17.x and 0.18.x, whatever the policy
 says. A `file:` policy cannot
 set `dependencies.allowed_hosts`: a private registry's host goes in the
 workflow's `dependency-allowed-hosts` input (0.10.0).

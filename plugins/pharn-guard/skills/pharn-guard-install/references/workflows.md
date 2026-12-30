@@ -430,7 +430,7 @@ coverage is never affected. For it to work:
   `issues: read`. The templates' `pull-requests: write` includes it, and the
   fork template's first workflow has `pull-requests: read`.
 - A different label name goes in the `accept-label` input (at most 50
-  characters). It is never read from `.pharn/ci.yml`, which refuses
+  characters, and from 0.18.0 not `pharn/contract-approved`). It is never read from `.pharn/ci.yml`, which refuses
   `test_integrity.accept_label`.
 - `push`, `merge_group` and `pull_request_target` runs never read the label,
   so a block there stays a block. With a merge queue and `block`, a PR whose
@@ -667,6 +667,10 @@ version with the version of this reference's pharn-guard pin:
     the check a ruleset may require, and a comment workflow's
     `workflows: [...]` must keep naming the first workflow's `name:`; say
     they can be renamed later, together, if the person wants.
+    One input stops the update: 0.18.0 refuses an `accept-label` of
+    `pharn/contract-approved`, in any letter case, and the step fails. When
+    the workflow sets that name, change nothing yet and ask which other label
+    name to write together with the pin.
   In both cases, if Pharn Guard does not run on pushes to the default branch, or
   still cancels on every event (`cancel-in-progress: true` or `github.ref` in
   `concurrency.group`), propose the change below without editing those lines

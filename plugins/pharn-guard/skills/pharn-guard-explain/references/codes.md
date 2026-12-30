@@ -34,7 +34,9 @@ after it is in this file (0.14.1, 0.15.0 and 0.16.0 add none, and nothing after
 [Behaviour changes after 0.18.0](#behaviour-changes-after-0180); for a report
 whose `tool.version` is earlier, the "earlier" text applies. "After 0.18.0"
 means on `main` and in no release yet: it applies to a run that pins a commit
-past v0.18.0, not to a `tool.version` of 0.18.0 or earlier.
+past v0.18.0. Such a run can still print `tool.version` 0.18.0, because the
+version changes only with a release: tell the two apart by the SHA in the
+workflow's `uses:` line, not by the report.
 
 Every 0.1.x code keeps its meaning and level in later releases, and no code is
 removed or renamed before 1.0. The
@@ -1819,9 +1821,10 @@ fenced `pharn-task-contract` block of the pull request description (on a
 object is `spec` ([report.md](report.md)); SC02 asks that every test a
 criterion names ran and passed, SC03 that the changed paths stay inside its
 `allowed_paths` and outside its `protected_paths`. Both warn by default; only an
-org policy sets their levels, and its `block` fails the check only for a
-contract a reviewer other than the author approved with the label
-`pharn/contract-approved`. The accept label lifts neither. In 0.18.0 the
+org policy sets their levels, and a finding at `block` fails the check only for
+a contract a reviewer other than the author approved with the label
+`pharn/contract-approved`; what could not be read or checked can fail it too
+(the table). The accept label lifts neither. In 0.18.0 the
 pharn.dev app could also serve a contract for a task id; the app is closed, so a
 block with only a task id gives no contract: put the whole contract in the
 description. The block's fields and rules: `docs/checks/spec.md` in Pharn Guard.
@@ -1834,7 +1837,7 @@ remove or ask for the label `pharn/contract-approved` through `gh` or the API.
 | ---- | ----- | ------------- |
 | `TASK_CONTRACT_UNUSABLE` | warn (error when org policy rule P16 blocks the pull request for it) | The block of the description, or the `--task-contract` file, cannot be used, and the text says why in fixed words: more than one block, a place in a list or quote, a fence never closed, text above it that may hide it, over 32 KiB, not JSON, a key given twice, a broken schema rule (with the field's position), or an unreadable file. No contract is in use. Fix (`none`): keep one valid block, first in the description, or pass a valid file. |
 | `TASK_CONTRACT_UNAVAILABLE` | warn (error when the description cannot be read and the policy sets SC02 or SC03 to `block`; info in the CLI when P16 was not judged) | A contract was asked for and could not be had: the description could not be read, or the block or file holds only a task id. In the CLI with `--agent-pr` and a policy that sets P16 but no `--task-contract`, P16 was not judged. Look at the job's `pull-requests: read`. Fix (`none`): put the whole contract in the description or the file. |
-| `TASK_CONTRACT_SC02` | warn, or the level the org policy sets (error only for an approved contract) | SC02: tests that the criteria name did not run or did not pass: `missing`, `failed` or `skipped`, one finding each in `spec.signals` with the criterion's id and the test's id. Look at the test's id in the JUnit file of this run and whether the test step ran it. Fix (`add-test`): make each named test run and pass in this job; a skipped test does not count. |
+| `TASK_CONTRACT_SC02` | warn, or the level the org policy sets (error only for an approved contract) | SC02: tests that the criteria name did not run or did not pass: `missing`, `failed`, `skipped` or, in 0.18.0 only, `quarantined` (on the quarantine list of `--quarantine-file` or the closed pharn.dev app, so its result proves nothing, a pass included), one finding each in `spec.signals` with the criterion's id and the test's id. Look at the test's id in the JUnit file of this run and whether the test step ran it. Fix (`add-test`): make each named test run and pass in this job; a skipped or quarantined test does not count. |
 | `TASK_CONTRACT_TESTS_NOT_CHECKED` | info (error when the policy sets SC02 to `block`, a reviewer approved the contract and the JUnit results are missing or partly unread) | The named tests were not looked up: no `junit-paths` (`--junit`), no usable JUnit file, no criterion that names a test, or results left out. A JUnit file the repository tracks proves no pass. Fix (`none`): point `junit-paths` at the JUnit XML of this run, and name each criterion's tests. |
 | `TASK_CONTRACT_SC03` | warn, or the level the org policy sets (error only for an approved contract) | SC03: the change touches a path outside `allowed_paths`, or one in `protected_paths`, one finding each with the path and its rule. A rename counts by both paths; lockfiles, snapshots and `*.generated.*` files outside the allowed paths are no finding unless protected. Fix (`split-pr`): move the named paths into a pull request of their own, or revert them. |
 | `TASK_CONTRACT_SCOPE_NOT_CHECKED` | info (error without a diff when the policy sets SC03 to `block`, the contract has path lists and a reviewer approved it) | The changed paths were not compared: the contract has no path lists, or there is no diff. Fix (`none`): name the paths in the contract and check out the full history (`fetch-depth: 0`). |
