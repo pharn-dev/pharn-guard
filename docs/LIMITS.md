@@ -2902,7 +2902,12 @@ for ten shapes of secret by prefix and position. It is a heuristic, not a secret
   reported, and a key of a provider or format not in the ten shapes is missed.
 - **A token's body is matched 512 characters at a time.** The prefixed shapes (S01, S02, S03, S06, S07) read at most
   512 characters after the prefix in one match, so a long line costs linear time. A match that reaches 512 is read on
-  to the end of its run, so a longer token is still one span, reported and redacted whole.
+  to the end of its run, so a longer token is still one span, reported and redacted whole. A GitHub installation token
+  (`ghs_<app id>_<JWT>`) is read whole at any length, also in linear time.
+- **S01 knows the GitHub formats of today.** They are listed in [Secrets in agent configs](checks/secrets.md). An installation
+  token cut off before the 20th character of its signature, one whose JWT header does not start with `eyJ`, and a format
+  GitHub adds later are missed; GitHub has said that user-to-server tokens (`ghu_`) will change. Ordinary text after `ghs_`
+  is not reported.
 - **Low-entropy passwords are missed.** S10 needs 20 characters and 3.5 bits of entropy per character; `hunter2` is
   not reported by S10 (S11 may name it when the file also loads other secrets from the environment).
 - **Encoded or split values are missed.** A base64-wrapped value, a secret split across two strings or lines, a value

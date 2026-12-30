@@ -109,6 +109,14 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Fixed
 
+- S01 finds the GitHub App installation tokens that GitHub makes since 2026, `ghs_<app id>_<JWT>`, about 520 characters long
+  (CORE-1645). The `GITHUB_TOKEN` of an Actions job is one. A repository with such a token in an agent config file now fails the
+  check (`AGENT_CONFIG_SECRET_S01`), where it mostly got the S10 warning or nothing before (S09 already failed it in some URLs);
+  revoke the token and load it from the environment. The older formats are found as before, and ordinary text after `ghs_` is
+  not reported (`docs/checks/secrets.md`).
+- A private key written straight after a GitHub installation token, an Anthropic, OpenAI or Slack key, with nothing between them,
+  is now reported as S08 next to the token, and redacted (CORE-1645). The token's match read the `-----BEGIN` of the key, so
+  only the token was named.
 - TI10 now reports a test script whose runner was replaced. `"test": "vitest run"` changed to `"test": "tsc --noEmit"` switched
   the tests off with no finding. A script that ran tests and now runs only commands that run none (a type check, a linter, a
   build, also through `npm run <name>`) is a finding at the mode's level, so a pull request that does this can now fail. One that

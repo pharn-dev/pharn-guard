@@ -25449,7 +25449,22 @@ function prefixedToken(text, prefix, cls, min, accept) {
   }
   return found2;
 }
-var byStart = (a, b) => a[0] - b[0], findS01 = (text) => [
+var byStart = (a, b) => a[0] - b[0], MIN_JWT_SEGMENT_CHARS = [10, 10, 20];
+function installationTokens(text) {
+  let head = /(?<![A-Za-z0-9_-])ghs_[A-Za-z0-9]{1,64}_(?=eyJ)/g, run2 = /[A-Za-z0-9_-]*/y, found2 = [];
+  for (let m = head.exec(text); m !== null; m = head.exec(text)) {
+    let end = m.index + m[0].length;
+    MIN_JWT_SEGMENT_CHARS.every((min, segment) => {
+      if (segment > 0 && text[end++] !== ".") return !1;
+      run2.lastIndex = end;
+      let length = run2.exec(text)?.[0].length ?? 0;
+      return end += length, length >= min;
+    }) && (found2.push([m.index, end]), head.lastIndex = end);
+  }
+  return found2;
+}
+var findS01 = (text) => [
+  ...installationTokens(text),
   ...prefixedToken(text, "gh[pousr]_", "[A-Za-z0-9]", 36),
   ...prefixedToken(text, "github_pat_", "[A-Za-z0-9_]", 50)
 ].sort(byStart), findS02 = (text) => prefixedToken(text, "sk-ant-", "[A-Za-z0-9_-]", 20), findS03 = (text) => [
@@ -25513,6 +25528,13 @@ function findS10(_text, pairs) {
   }
   return found2;
 }
+var PRIVATE_KEY_DASHES = "-----BEGIN";
+function endBeforePrivateKey(text, start, end) {
+  let keyStart = end - PRIVATE_KEY_DASHES.length;
+  if (keyStart <= start || !text.startsWith(PRIVATE_KEY_DASHES, keyStart)) return end;
+  let begin = new RegExp(PRIVATE_KEY_BEGIN.source, "y");
+  return begin.lastIndex = keyStart, begin.test(text) ? keyStart : end;
+}
 var TABLE = [
   ["S01", findS01],
   ["S02", findS02],
@@ -25531,8 +25553,8 @@ function findSecretSpans(text) {
 function findSecretSpansWith(text, pairs) {
   let taken = new Uint8Array(text.length), spans = [];
   for (let [id, find] of TABLE)
-    for (let [start, end] of find(text, pairs)) {
-      let free = !0;
+    for (let [start, foundEnd] of find(text, pairs)) {
+      let end = id === "S09" || id === "S10" ? foundEnd : endBeforePrivateKey(text, start, foundEnd), free = !0;
       for (let i = start; i < end; i++)
         if (taken[i] === 1) {
           free = !1;
