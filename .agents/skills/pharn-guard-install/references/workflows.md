@@ -220,6 +220,9 @@ only:
 
 ## Fork PRs: two workflows
 
+Use this when fork PRs should get the sticky comment, not because the
+visibility could not be read.
+
 A fork PR's `pull_request` token cannot comment. The comment comes from a
 second workflow on `workflow_run`, which runs from the default branch and never
 runs PR code. The first workflow uploads before Pharn Guard gates, so a failing

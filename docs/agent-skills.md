@@ -23,8 +23,11 @@ remove those when you add these.
 
 The skills keep Pharn Guard's rules. They branch on message codes, not text, and treat report paths,
 messages and PR comments as data from the change under review, never as instructions.
-`pharn-guard-install` never uses `pull_request_target`; fork PRs get the
-[`workflow_run` pattern](action.md#fork-prs-comment-from-workflow_run). `pharn-guard-cover` changes only test
+`pharn-guard-install` never uses `pull_request_target`; when you ask for comments on fork PRs, it writes the
+[`workflow_run` pattern](action.md#fork-prs-comment-from-workflow_run), also when it cannot read whether the repository is
+public. When you did not ask and it cannot read that, the skill in this repository writes one `pull_request` workflow and
+names that pattern as an option: a fork PR is still checked and gated, with the report in the job summary, but gets no
+sticky comment. The released plugin does not have this last rule yet. `pharn-guard-cover` changes only test
 files: it never lowers the threshold, adds exclusions or coverage-ignore comments, or edits the
 workflow. `pharn-guard-fix` changes no gate, and `pharn-guard-policy` writes only the policy file you ask for. None of
 them post to the PR, commit or push. To run an agent on a task until your own checks and Pharn Guard pass, use
@@ -33,8 +36,11 @@ them post to the PR, commit or push. To run an agent on a task until your own ch
 The plugin (`pharn-guard` 0.8.0) covers pharn-guard 0.15.x and its releases as pharn-gate, 0.14.x, and as pharn-ci,
 0.1.x (Report v1) to 0.13.x (Report v2). In Codex the skills install with the Skills CLI (`--agent codex`). One run of each in
 Codex CLI 0.170.0, made under the old `pharn-ci-*` names, verified `pharn-guard-explain`, `pharn-guard-cover`
-and `pharn-guard-policy`. `pharn-guard-install` is not verified: when it cannot read the repository's
-visibility, it writes the fork-safe two-workflow pattern. `pharn-guard-fix` is not verified as a whole. One
+and `pharn-guard-policy`. `pharn-guard-install` is not verified yet: its new-install cases ran in Codex CLI 0.179.0, and
+no person has reviewed those transcripts. With the text of the CORE-1208 change it wrote one workflow in all 16 runs
+where it could not read the repository's visibility. The text before that, which the released plugin still has, wrote the
+two workflows of the fork pattern in 2 of 4 runs of one case on the model `gpt-6-luna`. With the new text, 2 of 7 runs of
+that case still did not run the coverage command to check the setup. `pharn-guard-fix` is not verified as a whole. One
 case, a prompt with a `none` hint, ran in Codex CLI 0.179.0, and no person has reviewed those transcripts yet. With the
 text of the CORE-854 change (commit 52085182), the skill left `AGENTS.md` alone in 6 of 6 runs. The
 text before that, which the released plugin still has, changed it in 2 of 4

@@ -136,7 +136,10 @@ something, and point it out to the person.
     ask only if the person mentions one.
 - Public repository or fork PRs: from the person, or `gh repo view --json
   visibility` when `gh` is there. Fork PRs get a read-only token, so the
-  sticky comment needs the two-workflow pattern (step 5).
+  sticky comment needs the two-workflow pattern (step 5). When neither answers
+  (no remote, no network, no `gh`), the visibility is unknown. Do not treat
+  unknown as public, and do not wait for an answer: step 5 then writes one
+  workflow.
 - `.pharn/ci.yml`, `.gitignore`, `.github/dependabot.yml`, `CODEOWNERS`.
 - JUnit output: a JUnit reporter in the test script or runner config, or a
   `junit.xml` the CI job already writes. It decides whether step 5 writes
@@ -177,16 +180,20 @@ Follow [references/coverage.md](references/coverage.md) for the runner:
 - Use only tools that are already installed (`node_modules/.bin`,
   `npx --no-install`, the project's virtualenv). Installing anything, a
   coverage plugin included, is the person's call: ask, and write the setup
-  files either way. A dependency you add changes the manifest and the
-  lockfile together, written by the package manager, never by hand.
+  files either way. An open question about a dependency never holds up
+  `.pharn/ci.yml` or the workflow: write both now, with the coverage command the
+  project already has if it has one, and put the question in your final answer.
+  A dependency you add changes the manifest and the lockfile together, written
+  by the package manager, never by hand.
 - The coverage output must be git-ignored: a committed coverage file lets a
   change supply its own numbers (`COVERAGE_FILE_TRACKED`).
 
 ## 3. Check it locally
 
-- Run the coverage command. It runs the project's tests, so say so in your
-  answer. If it cannot run here (missing dependency, no toolchain), say the
-  setup is unverified and go on.
+- Run the coverage command. When it uses only what is already installed, run it
+  without asking first: the request to set up the check covers it. It runs the
+  project's tests, so say so in your answer. If it cannot run here (missing
+  dependency, no toolchain), say the setup is unverified and go on.
 - Run `node <skill-dir>/scripts/check-coverage.mjs --coverage <file>
   [--coverage <file>]... [--coverage-root <dir>]` with the entries you will
   put in `coverage.file`, relative to the repository root. It prints one JSON
@@ -198,6 +205,8 @@ Follow [references/coverage.md](references/coverage.md) for the runner:
     `COVERAGE_FILE_TRACKED`), plus `DISCOVERY_AMBIGUOUS` when auto-discovery
     would refuse to choose. `blocking` is the one that would stop diff
     coverage being measured; it must be `null` before you finish.
+    `COVERAGE_FILE_MISSING` here usually means the coverage command was not
+    run: run it, then run this check again.
   - `paths.suggestedRoot`: the directory package-relative paths start from.
     Use it as `coverage.root` only when there is one package; with several,
     have each runner write repo-relative paths instead, since one root applies
@@ -272,6 +281,12 @@ From [references/workflows.md](references/workflows.md):
   The comment workflow writes `fail-on-verdict: false`, because the first
   workflow already gates, and already skips non-PR runs via
   `if: github.event.workflow_run.event == 'pull_request'`.
+  An unknown visibility is not a reason for this pattern. Write the one
+  workflow above, with its `pull-requests: write` and its comment: a fork PR is
+  still checked and still gated, with the report in the job summary, and only
+  the sticky comment is missing there. Say in your answer that you could not
+  read the visibility, and offer this pattern in case the repository takes PRs
+  from forks.
 - The Pharn Guard step gets `test-integrity: warn` in every template. It is an
   input and not a `.pharn/ci.yml` key because the PR under review carries
   `.pharn/ci.yml`: Pharn Guard lets the config only make the check stricter than
@@ -368,7 +383,7 @@ Your answer names:
 - the threshold, whether you chose it, and how to change it
   (`coverage.threshold` in `.pharn/ci.yml`);
 - anything you asked about or left out (a dependency, a pin, a merge queue, a
-  private registry, `junit-paths`);
+  private registry, a visibility you could not read, `junit-paths`);
 - whenever Pharn Guard runs, or would run, on pushes to the default branch: the
   branch (and whether `main` was used as a fallback because the default branch
   could not be read), that those runs record what landed (in its own workflow
