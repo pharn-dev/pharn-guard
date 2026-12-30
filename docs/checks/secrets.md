@@ -16,6 +16,10 @@ password or token in a URL, and S10 a long, high-entropy value under a key named
 API key. S01 to S09 are `error` and fail the check; S10 is `warn`. S11 (`info`) names a literal value under a
 secret-named key in a file whose other secrets are loaded from the environment (`${VAR}`, `$VAR`, `%VAR%`, `{env:VAR}`).
 
+S01 knows three GitHub formats: `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_` and at least 36 letters and digits; `github_pat_` and
+at least 50 letters, digits and `_`; and the App installation token GitHub makes since 2026, `ghs_<app id>_<JWT>`, about 520
+characters long. The `GITHUB_TOKEN` of an Actions job is an installation token.
+
 A message names the shape id and up to 5 locations (`path` and line), never the value, the key or any other file text.
 A file that could not be scanned is named in `AGENT_CONFIG_SECRET_UNSCANNED`: a file over 512 KiB, one over the caps, or a
 path git cannot read safely is an `error` (it may hide a secret), a binary or missing file a `warn`. The CLI and the Action

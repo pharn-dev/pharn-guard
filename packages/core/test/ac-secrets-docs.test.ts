@@ -28,6 +28,7 @@ const TEST_FILES = [
   "packages/core/test/ac-secrets-exports.test.ts",
   "packages/core/test/ac-secrets-docs.test.ts",
   "packages/action/test/ac-secrets-fakes.test.ts",
+  "packages/core/test/core-1645-installation-tokens.test.ts",
 ];
 
 // CORE-133: the README, LIMITS, THREAT-MODEL and CHANGELOG wording checks moved out; docs-contract.test.ts checks
