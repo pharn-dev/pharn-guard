@@ -1,0 +1,38 @@
+[
+  {
+    "id": 5006,
+    "before": "0000000000000000000000000000000000000000",
+    "after": "dddddddddddddddddddddddddddddddddddddddd",
+    "ref": "refs/heads/feature",
+    "timestamp": "2026-10-20T12:00:00Z",
+    "activity_type": "branch_creation",
+    "actor": { "login": "octo-author", "type": "User" }
+  },
+  {
+    "id": 5005,
+    "before": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "after": "0000000000000000000000000000000000000000",
+    "ref": "refs/heads/feature",
+    "timestamp": "2026-10-20T11:00:02Z",
+    "activity_type": "branch_deletion",
+    "actor": { "login": "Reviewer-1", "type": "User" }
+  },
+  {
+    "id": 5002,
+    "before": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "after": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "ref": "refs/heads/feature",
+    "timestamp": "2026-10-20T09:30:00Z",
+    "activity_type": "push",
+    "actor": { "login": "octo-author", "type": "User" }
+  },
+  {
+    "id": 5001,
+    "before": "0000000000000000000000000000000000000000",
+    "after": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "ref": "refs/heads/feature",
+    "timestamp": "2026-10-20T08:00:00Z",
+    "activity_type": "branch_creation",
+    "actor": { "login": "octo-author", "type": "User" }
+  }
+]

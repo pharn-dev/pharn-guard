@@ -760,7 +760,10 @@ other message are unaffected: a PR below its threshold still fails.
   never read it. After 0.18.0 a `push` or `merge_group` run does, for the PR it
   lands, when it holds exactly one commit of one PR; with several PRs in one
   run, a direct push or a shallow checkout the block stays, and the log says
-  `accept label not looked at`. Such a run never removes a stale label.
+  `accept label not looked at`. Such a run never removes a stale label, and
+  it ignores a label applied before the PR's last push (`stale`), or when it
+  cannot read the time of that push (`unreadable`: a private or deleted fork,
+  or a token without `contents: read`).
 - It counts on a run that starts after it is applied. Unless the workflow's
   `pull_request` trigger lists `labeled` (and `unlabeled`), someone has to
   re-run the check (before 0.13.0 a push also did; from 0.13.0 a push after

@@ -156,9 +156,9 @@ a PR author cannot use it to pass a check they should fail. A path ending in `/*
   coverage config changes block.
 - `packages/core/src/gateInputs.ts` and `packages/core/src/configChange/**`: what counts as an edit of the check's own
   inputs, and when `CONFIG_CHANGED_IN_DIFF` drops to a note.
-- `packages/core/src/acceptLabel.ts`, `packages/action/src/accept-label.ts` and
-  `packages/action/src/landed-pull-request.ts`: who can accept test-integrity blocks with the label, and which pull
-  request's label counts in a merge queue or push run.
+- `packages/core/src/acceptLabel.ts`, `packages/action/src/accept-label.ts`,
+  `packages/action/src/landed-pull-request.ts` and `packages/action/src/head-push.ts`: who can accept test-integrity
+  blocks with the label, and which pull request's label counts in a merge queue or push run.
 - `packages/core/src/agents.ts` and `packages/action/src/agent-pr.ts`: which pull requests count as agent PRs for the agent policy rules.
 - `packages/core/src/policy/**`: the org policy, its rules (P01 to P16), their severities, and how a policy is
   validated and merged over the settings. The generated files in `rules/p14.ts` are also the ones SC03

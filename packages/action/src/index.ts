@@ -31,6 +31,8 @@ await run({
   // The registry lookups of dependency safety, mode lookup only (registry-lookup.ts).
   fetch: (input, init) => fetch(input, init),
   now: () => new Date(),
+  // The wait before a push run asks again for its commit's pull request (landed-pull-request.ts).
+  sleep: (ms) => new Promise<void>((done) => setTimeout(done, ms)),
   // The vendored TypeScript parser, loaded on the first parse of a test file: a failed load fails the step (run.ts).
   parserLoadFailure: vendoredTypeScriptFailure,
 });

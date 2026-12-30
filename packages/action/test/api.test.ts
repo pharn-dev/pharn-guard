@@ -206,6 +206,55 @@ describe("createGitHubApi", () => {
     );
   });
 
+  it("reads where a pull request's head is from the copy of the pull request it holds", async () => {
+    const { opts, octokit } = options("tok");
+    const head = { ref: "feature", sha: "h".repeat(40), repo: { name: "demo-fork", owner: { login: "fork-owner" } } };
+    octokit.rest.pulls.get.mockResolvedValueOnce({ data: { user: null, labels: [], head } } as never);
+    const api = createGitHubApi(opts);
+    await api.getPullRequestSignoff(42);
+    await expect(api.getPullRequestHead?.(42)).resolves.toEqual({
+      owner: "fork-owner",
+      repo: "demo-fork",
+      ref: "feature",
+      sha: "h".repeat(40),
+    });
+    expect(octokit.rest.pulls.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("names no head repository for a pull request whose fork is gone", async () => {
+    const { opts, octokit } = options("tok");
+    const head = { ref: "feature", sha: "h".repeat(40), repo: null };
+    octokit.rest.pulls.get.mockResolvedValueOnce({ data: { head } } as never);
+    await expect(createGitHubApi(opts).getPullRequestHead?.(42)).resolves.toEqual({
+      owner: undefined,
+      repo: undefined,
+      ref: "feature",
+      sha: "h".repeat(40),
+    });
+  });
+
+  it("lists the newest 100 changes of one branch of the repository it is given", async () => {
+    const { opts, octokit } = options("tok");
+    const list = vi.fn();
+    (octokit.rest.repos as Record<string, unknown>).listActivities = list;
+    const activity = [{ after: "h".repeat(40), ref: "refs/heads/feature", timestamp: "2026-10-20T09:30:00Z" }];
+    list.mockResolvedValueOnce({ data: activity, headers: { link: '<https://api.github.com/x?after=y>; rel="next"' } });
+    const branch = { owner: "fork-owner", repo: "demo-fork", ref: "refs/heads/feature" };
+    await expect(createGitHubApi(opts).listRefActivity?.(branch)).resolves.toEqual({ activity });
+    // The fork's repository, not the one the run is in; newest first, one page.
+    expect(list).toHaveBeenCalledWith({ ...branch, direction: "desc", per_page: 100 });
+  });
+
+  it("rejects the head read and the branch's changes with a clear error when the token is empty", async () => {
+    const { opts } = options("");
+    const api = createGitHubApi(opts);
+    const empty = "the github-token input is empty";
+    await expect(api.getPullRequestHead?.(42)).rejects.toThrow(empty);
+    await expect(api.listRefActivity?.({ owner: "acme", repo: "demo", ref: "refs/heads/feature" })).rejects.toThrow(
+      empty,
+    );
+  });
+
   it("returns no login when /user is not readable", async () => {
     const { opts, octokit } = options("t0ken");
     octokit.rest.users.getAuthenticated.mockRejectedValueOnce(new Error("Resource not accessible by integration"));

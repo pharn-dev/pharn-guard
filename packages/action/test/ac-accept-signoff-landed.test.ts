@@ -18,9 +18,16 @@ const LABEL = "pharn/accepted";
 const BASE = "f".repeat(40);
 const HEAD = "c".repeat(40);
 const OTHER = "9".repeat(40);
+/** The head commit of pull request 7, on its branch `feature`. */
+const PR_HEAD = "b".repeat(40);
+const BRANCH = "refs/heads/feature";
+const ACTIVITY = `activity acme/widgets ${BRANCH}`;
 const QUEUE_REF = `refs/heads/gh-readonly-queue/main/pr-7-${BASE}`;
 const NOT_LOOKED = "accept label not looked at: this run is not exactly one commit of one pull request";
 const LOOKED = "accept label: looking at pull request #7, the one this run landed or queued";
+const NO_PUSH_TIME = "accept label: the time of the pull request's last push could not be read";
+const asksAgain = (seconds: number) =>
+  `accept label: no merged pull request is listed for this commit yet, asking again in ${seconds} s`;
 
 type Kind = "push" | "merge_group";
 const KINDS: readonly Kind[] = ["push", "merge_group"];
@@ -61,18 +68,28 @@ async function gitBatch(args: string[], input: string): Promise<Uint8Array> {
   return Buffer.from(oids.map((oid) => `${oid} blob ${size(oid)}\n`).join(""));
 }
 
+type PullsAnswer = { pulls: unknown; hasNext: boolean } | Error;
+
 interface Options {
   context?: ActionContext;
   inputs?: Record<string, string>;
   diff?: string;
   /** What `git rev-list --parents` prints; an Error rejects. */
   parents?: string | Error;
-  /** The answer of the commit's pull request list; an Error rejects. */
-  pulls?: { pulls: unknown; hasNext: boolean } | Error;
+  /** The answer of the commit's pull request list; an Error rejects. A list gives one answer per request, the last again. */
+  pulls?: PullsAnswer | PullsAnswer[];
+  /** Gives the run a way to wait, which records each wait and returns at once. */
+  sleep?: boolean;
   labels?: unknown;
   author?: unknown;
   events?: unknown[] | Error;
   signoffError?: Error;
+  /** Where the pull request's head is, as the API gives it; an Error rejects. */
+  head?: unknown;
+  /** The changes of the head branch, newest first (the default: pushed before the label); an Error rejects. */
+  activity?: unknown;
+  /** Calls the API does not have. */
+  without?: ("getPullRequestHead" | "listRefActivity")[];
 }
 
 async function landedRun(options: Options = {}) {
@@ -83,6 +100,13 @@ async function landedRun(options: Options = {}) {
     context,
   });
   const calls: string[] = [];
+  const waits: number[] = [];
+  if (options.sleep) {
+    h.deps.sleep = async (ms) => {
+      waits.push(ms);
+    };
+  }
+  const answers = Array.isArray(options.pulls) ? [...options.pulls] : undefined;
   const git = h.deps.git;
   h.deps.git = async (args) => {
     if (args[0] === "diff") return options.diff ?? acceptFixture("or-true.diff");
@@ -101,7 +125,8 @@ async function landedRun(options: Options = {}) {
     ...h.deps.api,
     async listCommitPullRequests(sha) {
       calls.push(`pulls of ${sha}`);
-      const answer = options.pulls ?? { pulls: json("commit-pulls-one.json"), hasNext: false };
+      const next = answers === undefined ? options.pulls : answers.length > 1 ? answers.shift() : answers[0];
+      const answer = (next as PullsAnswer | undefined) ?? { pulls: json("commit-pulls-one.json"), hasNext: false };
       if (answer instanceof Error) throw answer;
       return answer;
     },
@@ -120,16 +145,28 @@ async function landedRun(options: Options = {}) {
       if (events instanceof Error) throw events;
       return { events, hasNext: false };
     },
+    async getPullRequestHead(pullNumber) {
+      calls.push(`head ${pullNumber}`);
+      if (options.head instanceof Error) throw options.head;
+      return (options.head ?? { owner: "acme", repo: "widgets", ref: "feature", sha: PR_HEAD }) as never;
+    },
+    async listRefActivity({ owner, repo, ref }) {
+      calls.push(`activity ${owner}/${repo} ${ref}`);
+      const activity = options.activity ?? json("activity-pushed-before.json");
+      if (activity instanceof Error) throw activity;
+      return { activity };
+    },
     async removeLabel(issueNumber, name) {
       calls.push(`remove ${name} from ${issueNumber}`);
     },
   };
+  for (const name of options.without ?? []) delete h.deps.api[name];
   await run(h.deps);
   const text = h.written[h.outputs["report-path"] ?? ""];
   if (text === undefined) throw new Error(`no report.json was written; failed: ${JSON.stringify(h.failed)}`);
   const report = JSON.parse(text) as Report;
   expectValidReport(report);
-  return { h, report, calls };
+  return { h, report, calls, waits };
 }
 
 type Result = Awaited<ReturnType<typeof landedRun>>;
@@ -173,7 +210,8 @@ describe("the accept label in merge queue and push runs", { timeout: 120_000 }, 
     expectAccepted(result);
     // The queue's temporary commit is not looked up: the queue branch names the pull request.
     const lookup = kind === "push" ? [`pulls of ${HEAD}`] : [];
-    expect(result.calls).toEqual([...lookup, "signoff 7", "events 7"]);
+    // The label would count, so the run asks last when the pull request's head was pushed.
+    expect(result.calls).toEqual([...lookup, "signoff 7", "events 7", "head 7", ACTIVITY]);
     expect(result.h.infos).toContain(LOOKED);
     expect(result.report.meta).toMatchObject({ event: kind, prNumber: null, headSha: HEAD, baseSha: BASE });
     expect(result.h.posted).toEqual([]);
@@ -306,6 +344,181 @@ describe("the accept label in merge queue and push runs", { timeout: 120_000 }, 
     const ignored = result.report.messages.find((m) => m.code === "TEST_INTEGRITY_ACCEPT_IGNORED");
     expect(ignored?.text).toContain("the base branch changed after the label was applied");
     expect(result.calls.filter((call) => call.startsWith("remove"))).toEqual([]);
+  });
+
+  // The push time of a queue or push run: a label applied before the commits the run holds is stale (the security
+  // finding of the review of CORE-1646). The pull request's own run removes such a label, but not with a read-only token.
+  const change = (after: string, timestamp: unknown, type = "push") => ({
+    id: 1,
+    before: "a".repeat(40),
+    after,
+    ref: BRANCH,
+    timestamp,
+    activity_type: type,
+  });
+  const logged = (result: Result) => result.h.infos.filter((line) => line.startsWith("accept label"));
+
+  it.each(KINDS)("%s: commits pushed after the label make it stale, and the label is never removed", async (kind) => {
+    const cases: [string, unknown][] = [
+      ["half an hour after the label", json("activity-pushed-after.json")],
+      ["in the label's own second", [change(PR_HEAD, "2026-10-20T10:00:00Z")]],
+      ["a force push back to the commit, after the label", [change(PR_HEAD, "2026-10-20T10:05:00Z", "force_push")]],
+    ];
+    for (const [name, activity] of cases) {
+      const result = await landedRun({ context: contextFor(kind), activity });
+      expectBlocked(result, name);
+      const ignored = result.report.messages.find((m) => m.code === "TEST_INTEGRITY_ACCEPT_IGNORED");
+      expect(ignored?.text, name).toContain("commits were pushed after the label was applied");
+      expect(result.h.infos, name).toContain("accept label ignored: stale");
+      expect(
+        result.calls.filter((call) => call.startsWith("remove")),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it.each(KINDS)("%s: what happened to the branch after the head commit was pushed does not count", async (kind) => {
+    const cases: [string, unknown][] = [
+      ["the branch was deleted at the merge and made again", json("activity-branch-reused.json")],
+      ["the branch moved on", [change(OTHER, "2026-10-20T10:30:00Z"), change(PR_HEAD, "2026-10-20T09:30:00Z")]],
+      ["the branch was made at the head commit", [change(PR_HEAD, "2026-10-20T08:00:00Z", "branch_creation")]],
+    ];
+    for (const [name, activity] of cases) {
+      const result = await landedRun({ context: contextFor(kind), activity });
+      expect(result.report.testIntegrity.accepted, name).toEqual({ label: LABEL, by: "Reviewer-1" });
+      expectAccepted(result);
+    }
+  });
+
+  it.each(KINDS)("%s: a push time that cannot be read ignores the label and keeps the block", async (kind) => {
+    const at = "2026-10-20T09:30:00Z";
+    const head = { owner: "acme", repo: "widgets", ref: "feature", sha: PR_HEAD };
+    const cases: [string, Options, boolean][] = [
+      ["the pull request cannot be read", { head: new Error("HTTP 404") }, false],
+      ["a deleted fork: no head repository", { head: { ...head, owner: undefined, repo: undefined } }, false],
+      ["no head branch", { head: { ...head, ref: "" } }, false],
+      ["a head commit that is no commit id", { head: { ...head, sha: "HEAD" } }, false],
+      ["a head that is not an object", { head: "feature" }, false],
+      ["an API without the head read", { without: ["getPullRequestHead"] }, false],
+      ["the list cannot be read", { activity: new Error("HTTP 403") }, true],
+      ["an API without the list", { without: ["listRefActivity"] }, false],
+      ["not a list", { activity: { message: "Not Found" } }, true],
+      ["no change at all", { activity: [] }, true],
+      ["no change that names the head commit", { activity: [change(OTHER, at)] }, true],
+      ["an entry that is not an object before the match", { activity: [null, change(PR_HEAD, at)] }, true],
+      ["an entry of another branch", { activity: [{ ...change(PR_HEAD, at), ref: "refs/heads/main" }] }, true],
+      ["a change without a time", { activity: [change(PR_HEAD, undefined)] }, true],
+    ];
+    for (const [name, options, asked] of cases) {
+      const result = await landedRun({ context: contextFor(kind), ...options });
+      expectBlocked(result, name);
+      const ignored = result.report.messages.find((m) => m.code === "TEST_INTEGRITY_ACCEPT_IGNORED");
+      expect(ignored?.text, name).toContain("could not be read");
+      expect(logged(result).slice(-2), name).toEqual([NO_PUSH_TIME, "accept label ignored: unreadable"]);
+      expect(result.calls.includes(ACTIVITY), name).toBe(asked);
+      expect(
+        result.calls.filter((call) => call.startsWith("remove")),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it.each(KINDS)("%s: a push time that is not in GitHub's form ignores the label", async (kind) => {
+    for (const timestamp of ["2026-10-20 09:30:00", "2026-10-20T09:30:00+02:00", 1_760_952_600, ""]) {
+      const result = await landedRun({ context: contextFor(kind), activity: [change(PR_HEAD, timestamp)] });
+      expectBlocked(result, String(timestamp));
+      expect(logged(result).at(-1), String(timestamp)).toBe("accept label ignored: unreadable");
+    }
+  });
+
+  it.each(KINDS)("%s: a fork's pull request is asked of the fork, for its own branch", async (kind) => {
+    const result = await landedRun({
+      context: contextFor(kind),
+      head: { owner: "fork-owner", repo: "widgets-fork", ref: "patch-1", sha: PR_HEAD },
+      activity: [{ ...change(PR_HEAD, "2026-10-20T09:30:00Z"), ref: "refs/heads/patch-1" }],
+    });
+    expectAccepted(result);
+    expect(result.calls.at(-1)).toBe("activity fork-owner/widgets-fork refs/heads/patch-1");
+  });
+
+  it.each(KINDS)("%s: a label that does not count anyway asks for no push time", async (kind) => {
+    const lookup = kind === "push" ? [`pulls of ${HEAD}`] : [];
+    const result = await landedRun({ context: contextFor(kind), events: json("events-author.json") as unknown[] });
+    expectBlocked(result);
+    expect(result.calls).toEqual([...lookup, "signoff 7", "events 7"]);
+  });
+
+  it("a pull request's own run asks for no push time: its payload names the push", async () => {
+    const result = await landedRun({ context: { ...PR_CONTEXT, sha: HEAD } });
+    expectAccepted(result);
+    expect(result.calls).toEqual(["signoff 7", "events 7"]);
+  });
+
+  // A push run may start before GitHub lists the merged pull request for the new commit: that answer looks like a direct
+  // push's, so the run asks again after a wait (the correctness finding of the review of CORE-1646).
+  const NONE: PullsAnswer = { pulls: [], hasNext: false };
+  const listed = (name: string): PullsAnswer => ({ pulls: json(`commit-pulls-${name}.json`), hasNext: false });
+  const lookups = (result: Result) => result.calls.filter((call) => call.startsWith("pulls of")).length;
+
+  it("push: a commit with no pull request listed yet is asked for again, and its label then counts", async () => {
+    const second = await landedRun({ pulls: [NONE, listed("one")], sleep: true });
+    expectAccepted(second);
+    expect(second.waits).toEqual([2000]);
+    expect(lookups(second)).toBe(2);
+    expect(logged(second).slice(0, 2)).toEqual([asksAgain(2), LOOKED]);
+
+    // The pull request is listed as open until GitHub has recorded the merge.
+    const third = await landedRun({ pulls: [NONE, listed("open"), listed("one")], sleep: true });
+    expectAccepted(third);
+    expect(third.waits).toEqual([2000, 5000]);
+    expect(lookups(third)).toBe(3);
+  });
+
+  it("push: a commit that stays without a pull request keeps the block after the last wait", async () => {
+    for (const answer of [NONE, listed("open"), listed("other-commit"), listed("other-repo")]) {
+      const result = await landedRun({ pulls: answer, sleep: true });
+      expectBlocked(result);
+      expect(result.waits).toEqual([2000, 5000]);
+      expect(lookups(result)).toBe(3);
+      expect(logged(result)).toEqual([asksAgain(2), asksAgain(5), NOT_LOOKED]);
+    }
+  });
+
+  it("push: an answer that names several pull requests or cannot be read is final", async () => {
+    const one = json("commit-pulls-one.json") as unknown[];
+    const cases: [string, PullsAnswer][] = [
+      ["two pull requests", listed("two")],
+      ["a next page", { pulls: one, hasNext: true }],
+      ["not a list", { pulls: { message: "Not Found" }, hasNext: false }],
+      ["an unreadable entry", { pulls: [null], hasNext: false }],
+      ["a request that fails", new Error("HTTP 502")],
+    ];
+    for (const [name, answer] of cases) {
+      const result = await landedRun({ pulls: [answer, listed("one")], sleep: true });
+      expectNotLooked(result, name);
+      expect(result.waits, name).toEqual([]);
+      expect(lookups(result), name).toBe(1);
+    }
+  });
+
+  it("push: a second answer that cannot be read ends the asking", async () => {
+    const result = await landedRun({ pulls: [NONE, new Error("HTTP 502"), listed("one")], sleep: true });
+    expectBlocked(result);
+    expect(result.waits).toEqual([2000]);
+    expect(lookups(result)).toBe(2);
+  });
+
+  it("push: a run with no way to wait asks once", async () => {
+    const result = await landedRun({ pulls: [NONE, listed("one")] });
+    expectNotLooked(result);
+    expect(lookups(result)).toBe(1);
+  });
+
+  it("merge_group: the queue's branch names the pull request, so nothing is waited for", async () => {
+    const result = await landedRun({ context: contextFor("merge_group"), pulls: NONE, sleep: true });
+    expectAccepted(result);
+    expect(result.waits).toEqual([]);
+    expect(lookups(result)).toBe(0);
   });
 
   it.each(KINDS)("%s: with nothing to sign off, or outside mode block, nothing is asked", async (kind) => {

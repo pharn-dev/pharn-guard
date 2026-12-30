@@ -138,7 +138,10 @@ rendering that drops detail.
      removed it) says what the Action made of the accept label. After 0.18.0 a
      `push` or `merge_group` run also logs `accept label: looking at pull
      request #<n>, ...` or `accept label not looked at: ...`, and `base-changed`
-     is one more reason. From 0.4.x, lines that start with
+     is one more reason. Such a run may also log `accept label: no merged pull
+     request is listed for this commit yet, asking again in <n> s` and, before
+     `unreadable`, `accept label: the time of the pull request's last push
+     could not be read`. From 0.4.x, lines that start with
      `pharn-guard:` (`pharn-gate:`, `pharn-ci:`) also say, up to 0.18.0,
      what became of the org policy request and the upload to the pharn.dev app,
      which is closed (later releases make neither). A

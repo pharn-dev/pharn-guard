@@ -8,6 +8,7 @@ import {
   type Report,
   withAcceptLabel,
 } from "@pharn-guard/core";
+import { readHeadPushTime } from "./head-push.js";
 import type { ActionDeps } from "./run.js";
 
 /** Most pages of issue events read (100 events each); a longer list is not read and the label is ignored. */
@@ -46,7 +47,9 @@ export type AcceptRun = {
  *
  * A merge queue or push run (`run.find`) asks for its pull request only on the block path, and follows the same rules but
  * writes nothing: a stale label is ignored there and stays. With no pull request found the report is returned unchanged,
- * without a message, since a direct push has none.
+ * without a message, since a direct push has none. No push started such a run, so for a label that would count it reads
+ * when the pull request's head was pushed (`readHeadPushTime`) and judges the label against that time: a label applied
+ * before the commits the run holds is stale, and a time that cannot be read is unreadable.
  */
 export async function applyAcceptLabel(deps: Reads, report: Report, label: string, run: AcceptRun): Promise<Report> {
   const { push, find } = run;
@@ -54,8 +57,9 @@ export async function applyAcceptLabel(deps: Reads, report: Report, label: strin
   const blockPath = acceptLabelApplies(labelled);
   const pullNumber = run.pullNumber ?? (blockPath ? await find?.() : undefined);
   if (pullNumber === undefined) return labelled;
-  // Only a run of the pull request itself may write to it.
-  const mayRemove = run.pullNumber !== undefined;
+  // Only a run of the pull request itself may write to it. A run that found its pull request only reads.
+  const landed = run.pullNumber === undefined;
+  const mayRemove = !landed;
   if (!blockPath && !(push !== undefined && labelled.testIntegrity.mode === "block")) return labelled;
   const pushInput = push === undefined ? {} : { push: { at: push.at } };
 
@@ -109,7 +113,14 @@ export async function applyAcceptLabel(deps: Reads, report: Report, label: strin
 
   const events = await readEvents(deps, pullNumber);
   if (events === undefined) return await ignored("unreadable");
-  const decision = decideAcceptLabel({ label, authorLogin, events, ...pushInput });
+  let decision = decideAcceptLabel({ label, authorLogin, events, ...pushInput });
+  if (decision.honoured && landed) {
+    // The pull request's own runs removed a label that a push made stale, unless none ran or its token was read-only.
+    // This run cannot rely on that: it asks when the head was pushed, only now that the answer can change the outcome.
+    const at = await readHeadPushTime(deps, pullNumber);
+    if (at === undefined) deps.info("accept label: the time of the pull request's last push could not be read");
+    decision = decideAcceptLabel({ label, authorLogin, events, push: { at } });
+  }
   if (!decision.honoured) return await ignored(decision.reason);
   deps.info("accept label honoured");
   return acceptTestIntegrity(labelled, { label, by: decision.by });

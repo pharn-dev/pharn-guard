@@ -10,7 +10,14 @@ const QUEUE_REF = /^refs\/heads\/gh-readonly-queue\/[^\n]+\/pr-([1-9][0-9]{0,9})
 
 const NOT_LOOKED = "accept label not looked at: this run is not exactly one commit of one pull request";
 
-type Deps = Pick<ActionDeps, "api" | "context" | "git" | "info">;
+/**
+ * How long a push run waits before it asks again which pull request its commit is the merge of, in milliseconds. GitHub
+ * may list none for a commit it has only just merged, and that answer cannot be told apart from a direct push's. Three
+ * requests at most, 7 s of waiting in all; a direct push with a finding the label could lower waits that long too.
+ */
+export const LOOKUP_WAITS_MS: readonly number[] = [2_000, 5_000];
+
+type Deps = Pick<ActionDeps, "api" | "context" | "git" | "info" | "sleep">;
 
 /**
  * The pull request a `push` or `merge_group` run is about, for the accept label (CORE-1646), or undefined. The run has to
@@ -19,8 +26,8 @@ type Deps = Pick<ActionDeps, "api" | "context" | "git" | "info">;
  * of several commits, a base further back and a shallow clone (no parent printed) all name none.
  *
  * In a queue run the queue's branch names the pull request; in a push run GitHub is asked which pull request the commit
- * is the merge of (`landedNumber`). Never rejects: whatever cannot be read is undefined, and the block stands. The event
- * and the API's answer are untrusted: nothing of them is logged but the number.
+ * is the merge of (`landedNumber`), again after a wait when it lists none. Never rejects: whatever cannot be read is
+ * undefined, and the block stands. The event and the API's answer are untrusted: nothing of them is logged but the number.
  */
 export async function findLandedPullRequest(
   deps: Deps,
@@ -62,13 +69,35 @@ function queuedNumber(deps: Deps): number | undefined {
 }
 
 /**
- * The one merged pull request of this repository whose merge commit is `head`. GitHub also lists pull requests that only
- * contain the commit, so each entry is compared. Undefined for none, several, a further page or an entry of another shape.
+ * The one merged pull request of this repository whose merge commit is `head`, asked of GitHub. An answer that lists no
+ * such pull request is asked for again after each wait of `LOOKUP_WAITS_MS`, since GitHub may not have tied a commit it
+ * just merged to its pull request yet; every other answer is final. Without `deps.sleep` the list is asked for once.
  */
 async function landedNumber(deps: Deps, head: string): Promise<number | undefined> {
   const repositoryId = deps.context.payload.repository?.id;
   if (deps.api.listCommitPullRequests === undefined || !Number.isInteger(repositoryId)) return undefined;
-  const { pulls, hasNext } = await deps.api.listCommitPullRequests(head);
+  const { sleep } = deps;
+  for (let asked = 0; ; asked++) {
+    const found = mergedPull(await deps.api.listCommitPullRequests(head), head, repositoryId);
+    if (found !== "none") return found;
+    const wait = LOOKUP_WAITS_MS[asked];
+    if (wait === undefined || sleep === undefined) return undefined;
+    deps.info(`accept label: no merged pull request is listed for this commit yet, asking again in ${wait / 1000} s`);
+    await sleep(wait);
+  }
+}
+
+/**
+ * The number of the one merged pull request in GitHub's answer whose merge commit is `head` and whose base is this
+ * repository. GitHub also lists pull requests that only contain the commit, so each entry is compared. "none" when no
+ * entry is such a pull request; undefined for several, a further page or an entry of another shape.
+ */
+function mergedPull(
+  answer: { pulls: unknown; hasNext: boolean },
+  head: string,
+  repositoryId: unknown,
+): number | "none" | undefined {
+  const { pulls, hasNext } = answer;
   if (!Array.isArray(pulls) || hasNext !== false) return undefined;
   const numbers: unknown[] = [];
   for (const entry of pulls as unknown[]) {
@@ -82,6 +111,7 @@ async function landedNumber(deps: Deps, head: string): Promise<number | undefine
     if (typeof pull.merged_at !== "string" || pull.merge_commit_sha !== head) continue;
     if (pull.base?.repo?.id === repositoryId) numbers.push(pull.number);
   }
+  if (numbers.length === 0) return "none";
   const [number] = numbers;
   return numbers.length === 1 && Number.isSafeInteger(number) && (number as number) > 0
     ? (number as number)

@@ -143,6 +143,19 @@ export interface GitHubApi {
    */
   listCommitPullRequests?(sha: string): Promise<{ pulls: unknown; hasNext: boolean }>;
   /**
+   * Read-only: where a pull request's head is, as GitHub returned it: the head repository's owner login and name, the
+   * head branch and the head commit. Untrusted: `readHeadPushTime` checks the shape. Takes the copy of the pull request
+   * the run already holds. Optional in the type only, like `removeLabel`: without it the push time is unreadable.
+   */
+  getPullRequestHead?(pullNumber: number): Promise<{ owner: unknown; repo: unknown; ref: unknown; sha: unknown }>;
+  /**
+   * Read-only: the newest 100 changes of one branch of a repository (`GET /repos/{owner}/{repo}/activity`), newest
+   * first. The repository is the pull request's head repository, which is another one for a fork. Untrusted:
+   * `readHeadPushTime` checks the shape. Only asked in a merge queue or push run, for a label that would count. Optional
+   * in the type only, like `removeLabel`: without it the push time is unreadable.
+   */
+  listRefActivity?(branch: { owner: string; repo: string; ref: string }): Promise<{ activity: unknown }>;
+  /**
    * The one write the accept label makes: `DELETE /repos/{owner}/{repo}/issues/{n}/labels/{name}`, only for the
    * configured accept label and only when it is stale. Needs `pull-requests: write` or `issues: write`; rejects when the
    * token cannot. Optional in the type only so that an existing fake API without it still type-checks; the real one
@@ -256,6 +269,11 @@ export interface ActionDeps {
   fetch(input: string, init: RequestInit): Promise<Response>;
   /** The clock the lookups read; the system's when absent. */
   now?: (() => Date) | undefined;
+  /**
+   * Waits that many milliseconds. Only a push run uses it, between two requests for its commit's pull request
+   * (`findLandedPullRequest`). Absent: that list is asked for once.
+   */
+  sleep?: ((ms: number) => Promise<void>) | undefined;
   /** The timeout of one registry lookup in milliseconds; `REGISTRY_TIMEOUT_MS` when absent. */
   registryTimeoutMs?: number | undefined;
   /**

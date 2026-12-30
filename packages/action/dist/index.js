@@ -43979,6 +43979,14 @@ function createGitHubApi(opts) {
       });
       return { pulls: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
     },
+    async getPullRequestHead(pullNumber) {
+      let { head } = await getPull(pullNumber);
+      return { owner: head.repo?.owner?.login, repo: head.repo?.name, ref: head.ref, sha: head.sha };
+    },
+    async listRefActivity({ owner, repo, ref }) {
+      let { octokit } = connect();
+      return { activity: (await octokit.rest.repos.listActivities({ owner, repo, ref, direction: "desc", per_page: 100 })).data };
+    },
     async removeLabel(issueNumber, name) {
       let { octokit, owner, repo } = connect();
       await octokit.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name });
@@ -48913,12 +48921,32 @@ function withRequestPolicy(build, opts = {}) {
   };
 }
 
+// src/head-push.ts
+var isRecord4 = (value) => typeof value == "object" && value !== null && !Array.isArray(value), isName = (value) => typeof value == "string" && value !== "";
+async function readHeadPushTime(deps, pullNumber) {
+  try {
+    let head = await deps.api.getPullRequestHead?.(pullNumber);
+    if (!isRecord4(head)) return;
+    let { owner, repo, ref, sha } = head;
+    if (!isName(owner) || !isName(repo) || !isName(ref) || typeof sha != "string" || !OBJECT_ID2.test(sha)) return;
+    let branch = `refs/heads/${ref}`, answer = await deps.api.listRefActivity?.({ owner, repo, ref: branch });
+    if (!isRecord4(answer) || !Array.isArray(answer.activity)) return;
+    for (let entry of answer.activity) {
+      if (!isRecord4(entry) || entry.ref !== branch) return;
+      if (entry.after === sha) return entry.timestamp;
+    }
+    return;
+  } catch {
+    return;
+  }
+}
+
 // src/accept-label.ts
 var MAX_EVENT_PAGES = 10, isStale = (reason) => reason === "stale" || reason === "base-changed";
 async function applyAcceptLabel(deps, report, label, run2) {
   let { push: push2, find } = run2, labelled = withAcceptLabel(report, label), blockPath = acceptLabelApplies(labelled), pullNumber = run2.pullNumber ?? (blockPath ? await find?.() : void 0);
   if (pullNumber === void 0) return labelled;
-  let mayRemove = run2.pullNumber !== void 0;
+  let landed = run2.pullNumber === void 0, mayRemove = !landed;
   if (!blockPath && !(push2 !== void 0 && labelled.testIntegrity.mode === "block")) return labelled;
   let pushInput = push2 === void 0 ? {} : { push: { at: push2.at } }, removeStale = async () => {
     try {
@@ -48957,6 +48985,10 @@ async function applyAcceptLabel(deps, report, label, run2) {
   let events = await readEvents(deps, pullNumber);
   if (events === void 0) return await ignored("unreadable");
   let decision = decideAcceptLabel({ label, authorLogin, events, ...pushInput });
+  if (decision.honoured && landed) {
+    let at = await readHeadPushTime(deps, pullNumber);
+    at === void 0 && deps.info("accept label: the time of the pull request's last push could not be read"), decision = decideAcceptLabel({ label, authorLogin, events, push: { at } });
+  }
   return decision.honoured ? (deps.info("accept label honoured"), acceptTestIntegrity(labelled, { label, by: decision.by })) : await ignored(decision.reason);
 }
 function loginOf(user) {
@@ -49051,7 +49083,7 @@ async function listCommits(deps, number) {
 }
 
 // src/landed-pull-request.ts
-var QUEUE_REF = /^refs\/heads\/gh-readonly-queue\/[^\n]+\/pr-([1-9][0-9]{0,9})-(?:[0-9a-f]{40}|[0-9a-f]{64})$/, NOT_LOOKED = "accept label not looked at: this run is not exactly one commit of one pull request";
+var QUEUE_REF = /^refs\/heads\/gh-readonly-queue\/[^\n]+\/pr-([1-9][0-9]{0,9})-(?:[0-9a-f]{40}|[0-9a-f]{64})$/, NOT_LOOKED = "accept label not looked at: this run is not exactly one commit of one pull request", LOOKUP_WAITS_MS = [2e3, 5e3];
 async function findLandedPullRequest(deps, revisions) {
   let number;
   try {
@@ -49080,7 +49112,17 @@ function queuedNumber(deps) {
 async function landedNumber(deps, head) {
   let repositoryId = deps.context.payload.repository?.id;
   if (deps.api.listCommitPullRequests === void 0 || !Number.isInteger(repositoryId)) return;
-  let { pulls, hasNext } = await deps.api.listCommitPullRequests(head);
+  let { sleep } = deps;
+  for (let asked = 0; ; asked++) {
+    let found2 = mergedPull(await deps.api.listCommitPullRequests(head), head, repositoryId);
+    if (found2 !== "none") return found2;
+    let wait = LOOKUP_WAITS_MS[asked];
+    if (wait === void 0 || sleep === void 0) return;
+    deps.info(`accept label: no merged pull request is listed for this commit yet, asking again in ${wait / 1e3} s`), await sleep(wait);
+  }
+}
+function mergedPull(answer, head, repositoryId) {
+  let { pulls, hasNext } = answer;
   if (!Array.isArray(pulls) || hasNext !== !1) return;
   let numbers = [];
   for (let entry of pulls) {
@@ -49088,6 +49130,7 @@ async function landedNumber(deps, head) {
     let pull = entry;
     typeof pull.merged_at != "string" || pull.merge_commit_sha !== head || pull.base?.repo?.id === repositoryId && numbers.push(pull.number);
   }
+  if (numbers.length === 0) return "none";
   let [number] = numbers;
   return numbers.length === 1 && Number.isSafeInteger(number) && number > 0 ? number : void 0;
 }
@@ -49818,6 +49861,8 @@ await run({
   // The registry lookups of dependency safety, mode lookup only (registry-lookup.ts).
   fetch: (input, init) => fetch(input, init),
   now: () => /* @__PURE__ */ new Date(),
+  // The wait before a push run asks again for its commit's pull request (landed-pull-request.ts).
+  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
   // The vendored TypeScript parser, loaded on the first parse of a test file: a failed load fails the step (run.ts).
   parserLoadFailure: vendoredTypeScriptFailure
 });

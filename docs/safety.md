@@ -17,7 +17,7 @@ that:
   the job needs no `id-token: write`. It reads the compare API and the PR's comments, calls
   `GET /user` to learn which login its own comment has, lists the pull request's commits for agent-PR
   detection on every run that has a pull request (`pull_request`, `pull_request_target` or `pr-number` mode), with `test-integrity: block` reads the pull request and its
-  issue events (`GET /issues/{n}/events`) for the accept label (a `push` run first finds the pull request of the pushed commit, `GET /commits/{sha}/pulls`), with `spec: on` or such a policy reads the pull
+  issue events (`GET /issues/{n}/events`) for the accept label (a `push` run first finds the pull request of the pushed commit, `GET /commits/{sha}/pulls`, and a `push` or `merge_group` run reads when that pull request's head was pushed, `GET /repos/{owner}/{repo}/activity` of its head repository), with `spec: on` or such a policy reads the pull
   request's description and its issue events and, when a user ever used the label `pharn/contract-approved`, the description's earlier
   versions (one GraphQL query, held in memory only), and in `pr-number` mode also reads the
   pull request and its git tree. It updates only a comment its own

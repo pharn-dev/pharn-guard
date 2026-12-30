@@ -109,9 +109,10 @@ export type AcceptDecision = { honoured: true; by: string } | { honoured: false;
  * (compared case-insensitively; the API lists events oldest first) decides: its actor must be a user account whose
  * login is not the PR author's. Anything unreadable is not honoured.
  *
- * A label that would count is then judged for staleness, by two rules. `push` present means a push started this run,
- * and `push.at` is the push time as the payload gave it: the label counts only when it was applied strictly after the
- * push. And any `head_ref_force_pushed` event in the list at or after the label's time makes it stale. A change of the
+ * A label that would count is then judged for staleness, by two rules. `push` present means the caller knows when the
+ * commits under review were pushed, and `push.at` is that time as GitHub gave it (the payload of a run a push started,
+ * or the head branch's list of changes in a merge queue or push run): the label counts only when it was applied strictly
+ * after the push. And any `head_ref_force_pushed` event in the list at or after the label's time makes it stale. A change of the
  * base branch (`BASE_CHANGES`) at or after the label's time does the same, as `base-changed`: the reviewer accepted the
  * findings of another diff (CORE-1646). All fail closed: a time the rules need that is not in GitHub's form
  * (`parseIsoInstant`) is `unreadable`, and unreadable beats stale, which beats `base-changed`. With no `push` and none of

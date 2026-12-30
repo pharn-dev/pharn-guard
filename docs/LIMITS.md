@@ -2170,7 +2170,8 @@ findings. It is the Action's alone; the CLI never honours it.
   run, and the Action removes a stale label. What remains: a push that lands seconds before the label is applied cannot be told apart from one after
   it; a stale label that was not removed, because the token is read-only (a fork pull request) or because no run the
   push started reached the removal (none started, or it was skipped or cancelled), is honoured again by a later run
-  that no push started; and a `pr-number` run knows no push time, only force pushes. A push run that reaches the label
+  that no push started, when that run is the pull request's own (a `merge_group` or `push` run asks GitHub for the push
+  time, below); and a `pr-number` run knows no push time, only force pushes. A push run that reaches the label
   but cannot read what it needs (the pull request or its issue events, a read that fails whether or not the Action
   retried it, or a time, the push time or the labeling event's time, missing or not in GitHub's form) does not remove
   the label, so a later run that no push started honours it again for the new commits. What the report says depends on
@@ -2195,10 +2196,18 @@ findings. It is the Action's alone; the CLI never honours it.
 - **The queue's branch name is not documented in full.** A `merge_group` run takes the pull request's number from
   `gh-readonly-queue/<base>/pr-<number>-<sha>`, of which GitHub documents the first part only. Should the form change, or
   `merge_group.base_sha` not be the commit the entry was built on, the block stays. This was not run in a real queue.
-- **A stale label outlives the pull request run.** `merge_group` and `push` runs know no time of the pull request's pushes,
-  only its force pushes and base changes, and they never remove a label. A stale label that was left in place is honoured
-  there, so a pull request queued or merged past its failing check with such a label is a warning in that run. A label applied after the merge
-  counts too, when the run is started again.
+- **The push time of a queue or push run is asked of GitHub.** No push starts a `merge_group` or `push` run, so for a
+  label that would count the run reads when the pull request's head branch came to its head commit
+  (`GET /repos/{owner}/{repo}/activity` of the head repository) and ignores a label applied at or before that time. It
+  reads the newest 100 changes of the branch: a head commit that is not among them (a branch pushed to 100 times since),
+  a private or deleted fork, a token without `contents: read`, a GitHub Enterprise Server without that list, or a time
+  not in GitHub's form is unreadable, and the block stays. A branch that was deleted and restored at the same commit
+  after the label counts as pushed then. These runs never remove a label. A label applied after the merge counts, when
+  the run is started again.
+- **A push run waits for GitHub to list the merge.** A push run that GitHub lists no merged pull request for asks twice
+  more, after 2 s and 5 s. A merge that GitHub lists later than that keeps the block until the run is started again, and
+  a direct push of one commit with a finding the label could lower takes those 7 s longer to fail. How long GitHub takes
+  was not measured.
 - **Only the newest event decides.** An earlier sign-off by another reviewer does not count once the author or a bot has
   applied the label again.
 - **Not the did-not-run error.** The label also lowers a per-file `TEST_INTEGRITY_INDEX_UNAVAILABLE` error and a `TEST_INTEGRITY_TEXT_TRUNCATED` error to warnings, but never the error that says TI02 and TI05, or TI09, did not run.
