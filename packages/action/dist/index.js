@@ -25443,7 +25443,22 @@ function prefixedToken(text, prefix, cls, min, accept) {
   }
   return found2;
 }
-var byStart = (a, b) => a[0] - b[0], findS01 = (text) => [
+var byStart = (a, b) => a[0] - b[0], MIN_JWT_SEGMENT_CHARS = [10, 10, 20];
+function installationTokens(text) {
+  let head = /(?<![A-Za-z0-9_-])ghs_[A-Za-z0-9]{1,64}_(?=eyJ)/g, run2 = /[A-Za-z0-9_-]*/y, found2 = [];
+  for (let m = head.exec(text); m !== null; m = head.exec(text)) {
+    let end = m.index + m[0].length;
+    MIN_JWT_SEGMENT_CHARS.every((min, segment) => {
+      if (segment > 0 && text[end++] !== ".") return !1;
+      run2.lastIndex = end;
+      let length = run2.exec(text)?.[0].length ?? 0;
+      return end += length, length >= min;
+    }) && (found2.push([m.index, end]), head.lastIndex = end);
+  }
+  return found2;
+}
+var findS01 = (text) => [
+  ...installationTokens(text),
   ...prefixedToken(text, "gh[pousr]_", "[A-Za-z0-9]", 36),
   ...prefixedToken(text, "github_pat_", "[A-Za-z0-9_]", 50)
 ].sort(byStart), findS02 = (text) => prefixedToken(text, "sk-ant-", "[A-Za-z0-9_-]", 20), findS03 = (text) => [

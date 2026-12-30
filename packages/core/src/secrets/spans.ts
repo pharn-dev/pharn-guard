@@ -74,10 +74,42 @@ function prefixedToken(
 
 const byStart = (a: Range, b: Range): number => a[0] - b[0];
 
+/** The fewest characters of the header, the payload and the signature of an installation token's JWT. */
+const MIN_JWT_SEGMENT_CHARS: readonly number[] = [10, 10, 20];
+
+/**
+ * The GitHub App installation tokens in the format of 2026, `ghs_<app id>_<JWT>`, each read whole: the JWT is three runs
+ * of base64url characters with a dot between them, and its header starts with `eyJ` (the encoding of `{"`). Linear: a
+ * token starts only where no key character comes before it, so at most once in a run of key characters, and it reads at
+ * most three such runs. Each run is read by a sticky class pattern with nothing after it, which does not backtrack.
+ */
+function installationTokens(text: string): Range[] {
+  const head = /(?<![A-Za-z0-9_-])ghs_[A-Za-z0-9]{1,64}_(?=eyJ)/g;
+  const run = /[A-Za-z0-9_-]*/y;
+  const found: Range[] = [];
+  for (let m = head.exec(text); m !== null; m = head.exec(text)) {
+    let end = m.index + m[0].length;
+    const whole = MIN_JWT_SEGMENT_CHARS.every((min, segment) => {
+      if (segment > 0 && text[end++] !== ".") return false;
+      run.lastIndex = end;
+      const length = run.exec(text)?.[0].length ?? 0;
+      end += length;
+      return length >= min;
+    });
+    if (!whole) continue;
+    found.push([m.index, end]);
+    head.lastIndex = end;
+  }
+  return found;
+}
+
 // S01 a GitHub token, S02 an Anthropic API key, S03 an OpenAI API key, S04 a Google API key, S05 an AWS access key id,
 // S06 a Slack token, S07 a Stripe live key. Each starts with a literal prefix and reads a bounded class after it.
+// S01 has three formats. The installation token comes first: the sort is stable, so when `gh[pousr]_` matches the start of
+// one too (an app id of 36 characters or more), the whole token is the span and the part is dropped as an overlap.
 const findS01 = (text: string): Range[] =>
   [
+    ...installationTokens(text),
     ...prefixedToken(text, "gh[pousr]_", "[A-Za-z0-9]", 36),
     ...prefixedToken(text, "github_pat_", "[A-Za-z0-9_]", 50),
   ].sort(byStart);
