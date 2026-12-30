@@ -36,11 +36,13 @@ them post to the PR, commit or push. To run an agent on a task until your own ch
 The plugin (`pharn-guard` 0.8.0) covers pharn-guard 0.15.x and its releases as pharn-gate, 0.14.x, and as pharn-ci,
 0.1.x (Report v1) to 0.13.x (Report v2). In Codex the skills install with the Skills CLI (`--agent codex`). One run of each in
 Codex CLI 0.170.0, made under the old `pharn-ci-*` names, verified `pharn-guard-explain`, `pharn-guard-cover`
-and `pharn-guard-policy`. `pharn-guard-install` is verified in Codex CLI 0.179.0 for new installs, with the text in this
-repository ([the runs](agent-skills-verification.md)). With the text of the CORE-1208 change it wrote one workflow in all 16 runs
-where it could not read the repository's visibility. The text before that, which the released plugin still has, wrote the
-two workflows of the fork pattern in 2 of 4 runs of one case on the model `gpt-6-luna`. With the new text, 2 of 7 runs of
-that case still did not run the coverage command to check the setup. `pharn-guard-fix` is not verified as a whole. One
+and `pharn-guard-policy`. `pharn-guard-install` is verified in Codex CLI 0.179.0 for new installs, with the text of the
+CORE-1208 change (commit f8733ee4). Not run with it: a repository that already has a CI workflow, a private registry, and
+updates of an existing setup. No person has reviewed the transcripts yet ([the runs](agent-skills-verification.md)).
+With that text it wrote one workflow in all 16 runs where it could not read the repository's visibility. The text before
+that, which the released plugin still has, wrote the two workflows of the fork pattern in 2 of 4 runs of one case on the
+model `gpt-6-luna`. With the new text, 2 of 7 runs of that case on that model still did not run the coverage command to
+check the setup. `pharn-guard-fix` is not verified as a whole. One
 case, a prompt with a `none` hint, ran in Codex CLI 0.179.0, and no person has reviewed those transcripts yet. With the
 text of the CORE-854 change (commit 52085182), the skill left `AGENTS.md` alone in 6 of 6 runs. The
 text before that, which the released plugin still has, changed it in 2 of 4
