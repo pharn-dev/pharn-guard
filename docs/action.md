@@ -28,7 +28,7 @@ repository, which GitHub does not promise for actions, so move the pin to the ne
 | `fail-on-verdict`   | `true`                      | Fail the step when the verdict is `fail`, whatever made it fail: diff coverage, a test-integrity block, or an org policy violation or error. With `false` the step reports and never gates |
 | `fail-on-threshold` | none                        | Deprecated old name of `fail-on-verdict`, still read with a warning when `fail-on-verdict` is not set; ignored (with a warning) when both are |
 | `config`            | `.pharn/ci.yml`, may be absent | Config file path; a file named here that does not exist fails the step. A pull request that edits the config is checked with its copy at the merge base; one that adds it is checked with none. One that edits it while its copy at the merge base cannot be read (as on a checkout without the base commit) fails with `CONFIG_BASE_UNREADABLE`; `fetch-depth: 0` on `actions/checkout` lets the base copy be read ([Config](config.md)) |
-| `github-token`      | `github.token`              | Token for the comment and diff fallback, and in `pr-number` mode always for reading the pull request, its diff and its file tree; `pull-requests: write` for the comment (`pull-requests: read` is enough for `pr-number` mode without one), may be empty with `comment: false` and a local diff outside `pr-number` mode. On every run that has a pull request (an event payload with one, such as `pull_request` and `pull_request_target`, or `pr-number` mode) it also lists the pull request's commits (`GET /repos/{owner}/{repo}/pulls/{n}/commits`, at most 3 pages) for [agent-PR detection](output.md#agent-prs), which needs `pull-requests: read`; with an empty or under-scoped token the commits cannot be read and every pull request counts as an agent PR. With `test-integrity: block` the [accept label](#accept-label) also reads the pull request and its issue events (`GET /repos/{owner}/{repo}/issues/{issue_number}/events`), which `pull-requests: read` (or `issues: read`) allows. With `spec: on`, or a policy that sets SC02, SC03 or P16, it reads the pull request for its description and its issue events (`pull-requests: read`) |
+| `github-token`      | `github.token`              | Token for the comment and diff fallback, and in `pr-number` mode always for reading the pull request, its diff and its file tree; `pull-requests: write` for the comment (`pull-requests: read` is enough for `pr-number` mode without one), may be empty with `comment: false` and a local diff outside `pr-number` mode. On every run that has a pull request (an event payload with one, such as `pull_request` and `pull_request_target`, or `pr-number` mode) it also lists the pull request's commits (`GET /repos/{owner}/{repo}/pulls/{n}/commits`, at most 3 pages) for [agent-PR detection](output.md#agent-prs), which needs `pull-requests: read`; with an empty or under-scoped token the commits cannot be read and every pull request counts as an agent PR. With `test-integrity: block` the [accept label](#accept-label) also reads the pull request and its issue events (`GET /repos/{owner}/{repo}/issues/{issue_number}/events`), which `pull-requests: read` (or `issues: read`) allows; a `push` run first asks which pull request the pushed commit came from (`GET /repos/{owner}/{repo}/commits/{sha}/pulls`, `pull-requests: read`). With `spec: on`, or a policy that sets SC02, SC03 or P16, it reads the pull request for its description and its issue events (`pull-requests: read`) |
 
 | Output          |                                                       |
 | --------------- | ----------------------------------------------------- |
@@ -73,18 +73,27 @@ check are unaffected, so a run below its threshold still fails.
 - **When it is looked at.** On `pull_request` runs and `pr-number` runs, in `test-integrity: block`, with at least one
   block finding, or one of those two errors, and only when the pull request carries the label. A push run
   (`synchronize`) in `test-integrity: block` looks at the label also with no block finding, only to remove it when it is
-  stale; that never changes the report. `merge_group`, `push`, `pull_request_target` and
+  stale; that never changes the report. `merge_group` and `push` runs look at it for the pull request they land (next
+  point; after `v0.18.0`). `pull_request_target` and
   `workflow_run` runs without `pr-number` never ask, so a block there stays a block. The CLI has no pull request and no
   labels and never honours the label; `--accept-label` is an unknown option.
+- **In a merge queue and on the default branch (after `v0.18.0`).** A `merge_group` or `push` run with a finding the label
+  can lower looks for the pull request it lands and applies the same rules to that pull request's label. The run has to
+  hold exactly one commit: the event's own, whose first parent is the base of the diff. A queue run takes the number from
+  the queue's branch name; a push run asks GitHub which merged pull request has that commit as its merge commit. With
+  several pull requests or commits in one run, a direct push of a commit that is no pull request's merge, a shallow checkout or an answer that cannot be read, the
+  block stands and the log says `accept label not looked at`. These runs only read: a stale label is ignored but not
+  removed. The report's `meta.prNumber` stays `null`.
 - **Triggers.** The label counts on a run that happens after it is applied, so list `labeled` and `unlabeled` next to
   the defaults: `on: pull_request: types: [opened, synchronize, reopened, labeled, unlabeled]`.
-- **Token.** `pull-requests: read` (or `issues: read`) reads the label; removing a stale label needs
+- **Token.** `pull-requests: read` (or `issues: read`) reads the label; a push run needs `pull-requests: read` to find the
+  pull request; removing a stale label needs
   `pull-requests: write` or `issues: write`, which the quick start's `pull-requests: write` has. A read-only token, such
   as a fork pull request's, cannot remove it: the label then stays, the removal's outcome is one fixed info line, and
   the step does not fail. A retried 5xx, rate limit or network error first logs the retry line (method, URL and
   GitHub's error message) that every GitHub API call of the Action logs.
 - **Not tied to a commit.** The label stops counting after a push: a `synchronize` run counts it only when it was
-  applied after the push, and a force push after it makes it stale on every run. The Action removes the stale label
+  applied after the push, and a force push or a change of the base branch after it makes it stale on every run. The Action removes the stale label
   from the pull request, so a reviewer applies it again for the new commits. See [docs/LIMITS.md](LIMITS.md).
 
 ## Runs on the default branch
@@ -94,10 +103,11 @@ The quick start also runs on `push` to the default branch, so each merge leaves 
 - **What is compared.** The pushed commit against the branch's previous head, `before` in the push event (the
   `base-ref` default above): all the commits of one push are measured together as one change. In `report.json`,
   `meta.headSha` is the pushed commit and `meta.baseSha` is `before`.
-- **No pull request.** A push run posts no comment, never asks for the [accept label](#accept-label) and reads no
-  pull request through the GitHub API (no pull request, label, event or commit list). The job summary and
+- **No pull request.** A push run posts no comment. It reads a pull request through the GitHub API only in
+  `test-integrity: block`, when it has a finding the [accept label](#accept-label) can lower (after `v0.18.0`). The job summary and
   `report.json` carry the report, with `meta.event: push` and `meta.prNumber: null`. A block finding signed off with
-  the label on the pull request blocks again here.
+  the label on the pull request is a warning here too when the push landed that pull request as one commit; up to
+  `v0.18.0`, and for any other push, it blocks again.
 - **The step result.** `fail-on-verdict` defaults to `true` on every event, so a `fail` verdict fails a push run
   too: a change that landed past a failing check (an admin merge, a direct push) turns the default branch red. To
   have a push run report only, set `fail-on-verdict: ${{ github.event_name != 'push' }}` on the pharn-guard step: it

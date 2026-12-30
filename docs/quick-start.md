@@ -128,6 +128,9 @@ on:
 Without them nothing happens when the label is applied. The next push starts a run, but a push also makes the label stale:
 the reviewer has to look at the new commits and apply it again. A run below its coverage threshold still fails ([the accept label](action.md#accept-label)).
 
+In `v0.18.0` the label counts on the pull request only: the same change blocks again in a merge queue and in the run on
+your default branch. [Merge queues and concurrency](#merge-queues-and-concurrency) says what to do.
+
 ## Most-used inputs
 
 | Input            | Default         | What it does                                                                                   |
@@ -181,6 +184,18 @@ On such a checkout, a pull request that edits, deletes or renames away the Pharn
 
 With a merge queue, add `merge_group` to `on:`. Pharn Guard diffs the queued change against the queue's base
 (`merge_group.base_sha`).
+
+**An accepted test change in the queue and on the default branch.** With `test-integrity: block`:
+
+- Up to `v0.18.0` a `merge_group` or `push` run never reads the [accept label](action.md#accept-label). A pull request a
+  reviewer accepted still blocks there, so with Pharn Guard as a required check it cannot leave the queue. Use
+  `test-integrity: ${{ github.event_name == 'merge_group' && 'warn' || 'block' }}`: the pull request's own check still
+  blocks. An org policy file that sets `block` overrides that. For a default-branch run that only reports, see
+  [Runs on the default branch](action.md#runs-on-the-default-branch).
+- After `v0.18.0` the sign-off counts there too, when the run holds exactly one commit and that commit is one pull request's.
+  Merge with squash or merge commits, and in a queue set the maximum group size to 1, so that each push to the default branch
+  lands one pull request. A run with several stays blocked, because one sign-off must not cover another pull request.
+- When the reviewer applies the label after the merge, re-run the failed run on the default branch.
 
 A `push` or `merge_group` event has no pull request number, and GitHub keeps at most one waiting run per group and
 replaces it when a newer one queues. The commit SHA gives each push and each queue entry a group of its own, so none

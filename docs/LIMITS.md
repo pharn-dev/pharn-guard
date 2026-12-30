@@ -2166,8 +2166,8 @@ The accept label (`pharn/accepted`, or the `accept-label` input) records a revie
 findings. It is the Action's alone; the CLI never honours it.
 
 - **Not tied to a commit.** A label carries no commit id, so the Action compares times: a push run counts the label
-  only when it was applied after the push, a force push after it makes it stale on every run, and the Action removes a
-  stale label. What remains: a push that lands seconds before the label is applied cannot be told apart from one after
+  only when it was applied after the push, a force push or a change of the base branch after it makes it stale on every
+  run, and the Action removes a stale label. What remains: a push that lands seconds before the label is applied cannot be told apart from one after
   it; a stale label that was not removed, because the token is read-only (a fork pull request) or because no run the
   push started reached the removal (none started, or it was skipped or cancelled), is honoured again by a later run
   that no push started; and a `pr-number` run knows no push time, only force pushes. A push run that reaches the label
@@ -2184,8 +2184,21 @@ findings. It is the Action's alone; the CLI never honours it.
   whether or not it may approve or merge. A bot never counts, so a team that labels through an app has no sign-off by
   that route, and a user acting through an app's token is read as the app. Nor can Pharn Guard tell who is behind an
   account: a model that works through a person's account counts as that person.
-- **Pull request runs only.** A `merge_group` or `push` run, and `pull_request_target`, never ask, so a block there
-  stays a block even for a pull request that carries the label.
+- **One pull request, one commit, in a merge queue and on the default branch.** A `merge_group` or `push` run looks at the
+  label only when it holds exactly one commit whose first parent is the base of its diff, and only for the pull request
+  that commit belongs to. A push that lands several pull requests (a merge queue group), a rebase merge of several
+  commits, a direct push of other commits, a `base-ref` further back and a shallow checkout stay blocked, also when every pull request
+  carries the label: the findings of one diff cannot be told apart by pull request, and a sign-off must not cover another
+  one. `pull_request_target` never asks. Someone who may push to the default branch directly can merge an accepted pull
+  request on their own machine, add changes to the merge commit and push it: GitHub counts that commit as the pull request's
+  merge, so its label covers the added changes. Require pull requests on the branch to prevent it.
+- **The queue's branch name is not documented in full.** A `merge_group` run takes the pull request's number from
+  `gh-readonly-queue/<base>/pr-<number>-<sha>`, of which GitHub documents the first part only. Should the form change, or
+  `merge_group.base_sha` not be the commit the entry was built on, the block stays. This was not run in a real queue.
+- **A stale label outlives the pull request run.** `merge_group` and `push` runs know no time of the pull request's pushes,
+  only its force pushes and base changes, and they never remove a label. A stale label that was left in place is honoured
+  there, so a pull request queued or merged past its failing check with such a label is a warning in that run. A label applied after the merge
+  counts too, when the run is started again.
 - **Only the newest event decides.** An earlier sign-off by another reviewer does not count once the author or a bot has
   applied the label again.
 - **Not the did-not-run error.** The label also lowers a per-file `TEST_INTEGRITY_INDEX_UNAVAILABLE` error and a `TEST_INTEGRITY_TEXT_TRUNCATED` error to warnings, but never the error that says TI02 and TI05, or TI09, did not run.

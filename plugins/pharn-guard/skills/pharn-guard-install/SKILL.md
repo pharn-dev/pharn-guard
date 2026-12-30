@@ -357,10 +357,11 @@ From [references/workflows.md](references/workflows.md):
     pharn/accepted ...` command to run themselves;
   - the `labeled` and `unlabeled` trigger types, so labeling re-runs the
     check (in an existing workflow this re-runs the whole job; ask);
-  - with a merge queue, the `merge_group` run never reads the label, so an
-    accepted PR still fails there in `block`;
-  - the default-branch `push` run never reads it either, so every PR merged
-    with the label fails that run in `block`;
+  - with a merge queue, the `merge_group` run never reads the label up to
+    0.18.0, so an accepted PR still fails there in `block`;
+  - the default-branch `push` run never reads it either up to 0.18.0, so every
+    PR merged with the label fails that run in `block` (after 0.18.0 both read
+    it when the run holds exactly one commit of one PR);
     `fail-on-verdict: ${{ github.event_name != 'push' }}` makes that run
     report only.
   The token permission it needs (`pull-requests: read` or `issues: read`) is

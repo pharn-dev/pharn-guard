@@ -432,7 +432,7 @@ coverage is never affected. For it to work:
 - A different label name goes in the `accept-label` input (at most 50
   characters, and from 0.18.0 not `pharn/contract-approved`). It is never read from `.pharn/ci.yml`, which refuses
   `test_integrity.accept_label`.
-- `push`, `merge_group` and `pull_request_target` runs never read the label,
+- Up to 0.18.0 `push`, `merge_group` and `pull_request_target` runs never read the label,
   so a block there stays a block. With a merge queue and `block`, a PR whose
   findings were accepted still fails its `merge_group` run; say so before
   writing `block` into a workflow that runs on `merge_group`. The same holds
@@ -440,7 +440,9 @@ coverage is never affected. For it to work:
   without the label, so in `block` every PR merged with the label fails that
   run. Say so when writing `block`, and that
   `fail-on-verdict: ${{ github.event_name != 'push' }}` makes that run report
-  only.
+  only. After 0.18.0 a `push` or `merge_group` run reads the label of the PR it
+  lands, when it holds exactly one commit of one PR; with several PRs in one
+  push, a rebase merge of several commits or a direct push the block stays.
 
 ## JUnit results (only when asked or already there)
 

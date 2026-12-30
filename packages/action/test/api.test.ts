@@ -184,6 +184,28 @@ describe("createGitHubApi", () => {
     await expect(api.listIssueEvents(42, 4)).resolves.toEqual({ events: [], hasNext: false });
   });
 
+  it("lists the pull requests of a commit and reads whether a next page exists from the link header", async () => {
+    const { opts, octokit } = options("tok");
+    const list = vi.fn();
+    (octokit.rest.repos as Record<string, unknown>).listPullRequestsAssociatedWithCommit = list;
+    const api = createGitHubApi(opts);
+    const sha = "c".repeat(40);
+    const pulls = [{ number: 7 }];
+    list.mockResolvedValueOnce({ data: pulls, headers: {} });
+    await expect(api.listCommitPullRequests?.(sha)).resolves.toEqual({ pulls, hasNext: false });
+    expect(list).toHaveBeenCalledWith({ ...REPO, commit_sha: sha, per_page: 100 });
+
+    list.mockResolvedValueOnce({ data: pulls, headers: { link: '<https://api.github.com/x?page=2>; rel="next"' } });
+    await expect(api.listCommitPullRequests?.(sha)).resolves.toEqual({ pulls, hasNext: true });
+  });
+
+  it("rejects the commit's pull request list with a clear error when the token is empty", async () => {
+    const { opts } = options("");
+    await expect(createGitHubApi(opts).listCommitPullRequests?.("c".repeat(40))).rejects.toThrow(
+      "the github-token input is empty",
+    );
+  });
+
   it("returns no login when /user is not readable", async () => {
     const { opts, octokit } = options("t0ken");
     octokit.rest.users.getAuthenticated.mockRejectedValueOnce(new Error("Resource not accessible by integration"));

@@ -123,7 +123,8 @@ jobs:
           coverage-file: coverage/lcov.info
           threshold: 80
           # The product gates its own PRs as DELIVERY-PLAN's dogfood asks: a weakened test fails CI here, and a
-          # reviewer who is not the author signs it off with the pharn/accepted label.
+          # reviewer who is not the author signs it off with the pharn/accepted label. On main the sign-off of the merged
+          # pull request counts too (CORE-1646); a merge without one stays red here, on purpose.
           test-integrity: block
           # A tighten-only org policy file, so the policy rules (P01-P11), their precedence and the comment's Policy
           # section run end to end. It repeats the inputs above, so it changes no outcome today.

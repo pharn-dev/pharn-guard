@@ -33,6 +33,12 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Changed
 
+- The accept label counts in a merge queue and on the default branch (CORE-1646). A `merge_group` or `push` run in
+  `test-integrity: block` that holds exactly one commit looks for the pull request the commit belongs to and applies the same
+  label rules, so an accepted test change no longer blocks a second time. With several pull requests in one run, a direct push
+  or an answer that cannot be read, the block stays. In every run, a change of the pull request's base branch after the label
+  makes the label stale, like a force push: the reviewer accepted another diff. A push run with such a finding makes one new read-only request,
+  `GET /repos/{owner}/{repo}/commits/{sha}/pulls` ([Accept label](docs/action.md#accept-label)).
 - The README is short: what the check does, a recording of it, the workflow to copy and three facts. Its detail moved to the docs:
   what the inputs do and what the comment looks like to `docs/quick-start.md`, the list of checks to `docs/checks/README.md`, and
   the index `docs/README.md` links every page. Nothing a run does changes.

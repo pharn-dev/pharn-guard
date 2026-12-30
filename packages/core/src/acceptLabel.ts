@@ -89,8 +89,18 @@ export function carriesAcceptLabel(labels: unknown, label: string): boolean | "u
   return found;
 }
 
-/** Why a label was not honoured. */
-export type AcceptIgnoredReason = "author" | "not-user" | "no-event" | "unreadable" | "stale";
+/**
+ * The issue events after which a pull request shows another diff without a push: its base branch was changed by a person,
+ * or by GitHub when the old base was deleted, or the base branch was rewritten.
+ */
+const BASE_CHANGES: ReadonlySet<unknown> = new Set([
+  "base_ref_changed",
+  "automatic_base_change_succeeded",
+  "base_ref_force_pushed",
+]);
+
+/** Why a label was not honoured. The last two mean that the label is stale: it was applied to another diff. */
+export type AcceptIgnoredReason = "author" | "not-user" | "no-event" | "unreadable" | "stale" | "base-changed";
 
 export type AcceptDecision = { honoured: true; by: string } | { honoured: false; reason: AcceptIgnoredReason };
 
@@ -101,9 +111,11 @@ export type AcceptDecision = { honoured: true; by: string } | { honoured: false;
  *
  * A label that would count is then judged for staleness, by two rules. `push` present means a push started this run,
  * and `push.at` is the push time as the payload gave it: the label counts only when it was applied strictly after the
- * push. And any `head_ref_force_pushed` event in the list at or after the label's time makes it stale. Both fail
- * closed: a time the rules need that is not in GitHub's form (`parseIsoInstant`) is `unreadable`, and unreadable beats
- * stale. With no `push` and no force-push event no time is read at all.
+ * push. And any `head_ref_force_pushed` event in the list at or after the label's time makes it stale. A change of the
+ * base branch (`BASE_CHANGES`) at or after the label's time does the same, as `base-changed`: the reviewer accepted the
+ * findings of another diff (CORE-1646). All fail closed: a time the rules need that is not in GitHub's form
+ * (`parseIsoInstant`) is `unreadable`, and unreadable beats stale, which beats `base-changed`. With no `push` and none of
+ * these events no time is read at all.
  */
 export function decideAcceptLabel(input: {
   label: string;
@@ -135,12 +147,19 @@ export function decideAcceptLabel(input: {
   const forcePushes = events.filter(
     (e): e is Record<string, unknown> => isRecord(e) && e.event === "head_ref_force_pushed",
   );
-  if (push === undefined && forcePushes.length === 0) return { honoured: true, by: login };
+  const baseChanges = events.filter((e): e is Record<string, unknown> => isRecord(e) && BASE_CHANGES.has(e.event));
+  if (push === undefined && forcePushes.length === 0 && baseChanges.length === 0) return { honoured: true, by: login };
   // Every time the rules need is read before any is judged, so an unreadable one beats stale.
   const labelTime = parseIsoInstant(newest.created_at);
   const pushTime = push === undefined ? undefined : parseIsoInstant(push.at);
   const forcePushTimes = forcePushes.map((e) => parseIsoInstant(e.created_at));
-  if (labelTime === undefined || (push !== undefined && pushTime === undefined) || forcePushTimes.includes(undefined)) {
+  const baseChangeTimes = baseChanges.map((e) => parseIsoInstant(e.created_at));
+  if (
+    labelTime === undefined ||
+    (push !== undefined && pushTime === undefined) ||
+    forcePushTimes.includes(undefined) ||
+    baseChangeTimes.includes(undefined)
+  ) {
     return { honoured: false, reason: "unreadable" };
   }
   if (
@@ -148,6 +167,9 @@ export function decideAcceptLabel(input: {
     forcePushTimes.some((t) => t !== undefined && t >= labelTime)
   ) {
     return { honoured: false, reason: "stale" };
+  }
+  if (baseChangeTimes.some((t) => t !== undefined && t >= labelTime)) {
+    return { honoured: false, reason: "base-changed" };
   }
   return { honoured: true, by: login };
 }
@@ -257,6 +279,7 @@ const IGNORED_BECAUSE: Record<AcceptIgnoredReason, string> = {
   "no-event": "no labeling event for it was found",
   unreadable: "the pull request or its labeling events could not be read",
   stale: "commits were pushed after the label was applied, so the label must be applied again",
+  "base-changed": "the base branch changed after the label was applied, so the label must be applied again",
 };
 
 /**

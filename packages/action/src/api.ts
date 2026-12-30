@@ -134,6 +134,16 @@ export function createGitHubApi(opts: GitHubApiOptions): GitHubApi {
       });
       return { events: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
     },
+    async listCommitPullRequests(sha) {
+      const { octokit, owner, repo } = connect();
+      const res = await octokit.rest.repos.listPullRequestsAssociatedWithCommit({
+        owner,
+        repo,
+        commit_sha: sha,
+        per_page: 100,
+      });
+      return { pulls: res.data, hasNext: /\brel="next"/.test(String(res.headers.link ?? "")) };
+    },
     async removeLabel(issueNumber, name) {
       const { octokit, owner, repo } = connect();
       await octokit.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name });

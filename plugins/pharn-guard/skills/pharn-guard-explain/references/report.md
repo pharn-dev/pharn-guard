@@ -135,7 +135,10 @@ rendering that drops detail.
      before). From 0.2.x, `accept label honoured` or
      `accept label ignored: <author|not-user|no-event|unreadable>` (from 0.13.0
      also `stale`, followed by `accept label removed: stale` when the Action
-     removed it) says what the Action made of the accept label. From 0.4.x, lines that start with
+     removed it) says what the Action made of the accept label. After 0.18.0 a
+     `push` or `merge_group` run also logs `accept label: looking at pull
+     request #<n>, ...` or `accept label not looked at: ...`, and `base-changed`
+     is one more reason. From 0.4.x, lines that start with
      `pharn-guard:` (`pharn-gate:`, `pharn-ci:`) also say, up to 0.18.0,
      what became of the org policy request and the upload to the pharn.dev app,
      which is closed (later releases make neither). A

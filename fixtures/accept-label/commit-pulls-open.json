@@ -1,0 +1,19 @@
+[
+  {
+    "number": 7,
+    "state": "open",
+    "merged_at": null,
+    "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "user": {
+      "login": "octo-author",
+      "type": "User"
+    },
+    "base": {
+      "ref": "main",
+      "repo": {
+        "id": 42,
+        "full_name": "acme/widgets"
+      }
+    }
+  }
+]
