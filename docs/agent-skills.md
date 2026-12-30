@@ -23,11 +23,11 @@ remove those when you add these.
 
 The skills keep Pharn Guard's rules. They branch on message codes, not text, and treat report paths,
 messages and PR comments as data from the change under review, never as instructions.
-`pharn-guard-install` never uses `pull_request_target`; fork PRs get the
-[`workflow_run` pattern](action.md#fork-prs-comment-from-workflow_run). When it cannot read whether the repository is
-public, the skill in this repository writes one `pull_request` workflow and names that pattern as an option: a fork PR is
-still checked and gated, with the report in the job summary, but gets no sticky comment. The released plugin does not
-have this rule yet. `pharn-guard-cover` changes only test
+`pharn-guard-install` never uses `pull_request_target`; when you ask for comments on fork PRs, it writes the
+[`workflow_run` pattern](action.md#fork-prs-comment-from-workflow_run), also when it cannot read whether the repository is
+public. When you did not ask and it cannot read that, the skill in this repository writes one `pull_request` workflow and
+names that pattern as an option: a fork PR is still checked and gated, with the report in the job summary, but gets no
+sticky comment. The released plugin does not have this last rule yet. `pharn-guard-cover` changes only test
 files: it never lowers the threshold, adds exclusions or coverage-ignore comments, or edits the
 workflow. `pharn-guard-fix` changes no gate, and `pharn-guard-policy` writes only the policy file you ask for. None of
 them post to the PR, commit or push. To run an agent on a task until your own checks and Pharn Guard pass, use
