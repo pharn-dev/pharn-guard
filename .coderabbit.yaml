@@ -2,5 +2,4 @@ reviews:
   path_filters:
     - "!.agents/**"
     - "!.claude/**"
-    - "!.phargus/**"
     - "!.pharn/**"

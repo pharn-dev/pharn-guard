@@ -26,8 +26,8 @@ Or add them to Claude Code as a plugin:
 
 The skills were published from another repository until 2026-12-28; it is now private and archived. If you added the
 `pharn-dev` marketplace from there, run `/plugin marketplace remove pharn-dev` first, then the two commands above.
-Removing a marketplace also uninstalls the other plugins you installed from it, such as `phargus`. If you installed the
-skills from there with the Skills CLI, run the command above again. The skills were the `pharn-gate` plugin and
+Removing a marketplace also uninstalls the other plugins you installed from it. If you installed the skills from
+there with the Skills CLI, run the command above again. The skills were the `pharn-gate` plugin and
 `pharn-gate-*` skills in the plugin's 0.6.0 and 0.7.0, and the `pharn-ci` plugin and `pharn-ci-*` skills up to its
 0.5.2; remove those when you add these.
 

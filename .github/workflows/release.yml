@@ -7,7 +7,7 @@ name: release
 # Tags are exact versions only and never move: the `release-tags` ruleset forbids updating or
 # deleting `v*`. A bad release is fixed with a new patch release, never by retagging.
 #
-# FIVE JOBS, and the split is the point (the same split as phargus's publish.yml):
+# FIVE JOBS, and the split is the point:
 #   - `verify` has NO write permission. It refuses anything but main and a strict X.Y.Z that equals
 #     the package version and is not tagged yet, and a CHANGELOG with exactly one
 #     `## [X.Y.Z] - <real date>` heading whose notes carry no YYYY-MM-DD placeholder or maintainer
