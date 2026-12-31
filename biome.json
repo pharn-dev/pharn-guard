@@ -13,7 +13,6 @@
       "!.pharn",
       "!.agents",
       "!.claude/skills",
-      "!.phargus",
       "!plugins/pharn-guard/evals",
       "!plugins/pharn-guard/tests/fixtures",
       "!CLAUDE.md"

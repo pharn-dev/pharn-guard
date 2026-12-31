@@ -7,12 +7,12 @@ import { describe, expect, it } from "vitest";
 // the way GitHub does, and against explicit `id`/`name` anchors in its HTML.
 //
 // Left out:
-// - `pharn/`, `.claude/`, `.agents/`, `.codex/` and `.phargus/`: PHARN workflow and agent tooling, not part of
+// - `pharn/`, `.claude/`, `.agents/` and `.codex/`: PHARN workflow and agent tooling, not part of
 //   Pharn Guard (CLAUDE.md); vendored copies whose links point into their own upstream repositories.
 // - `fixtures/`: test inputs and golden outputs; their links are renderer output or deliberate test data.
 
 const ROOT = new URL("../../../", import.meta.url);
-const EXCLUDED = ["pharn/", ".claude/", ".agents/", ".codex/", ".phargus/", "fixtures/"];
+const EXCLUDED = ["pharn/", ".claude/", ".agents/", ".codex/", "fixtures/"];
 
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8").replace(/\r\n/g, "\n");
 

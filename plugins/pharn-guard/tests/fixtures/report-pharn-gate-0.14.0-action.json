@@ -16,26 +16,6 @@
   "agentSetup": {
     "files": [
       {
-        "path": ".claude/skills/phargus-diagnose",
-        "kind": "claude-skill"
-      },
-      {
-        "path": ".claude/skills/phargus-memory",
-        "kind": "claude-skill"
-      },
-      {
-        "path": ".claude/skills/phargus-rules",
-        "kind": "claude-skill"
-      },
-      {
-        "path": ".claude/skills/phargus-setup",
-        "kind": "claude-skill"
-      },
-      {
-        "path": ".claude/skills/phargus-verify",
-        "kind": "claude-skill"
-      },
-      {
         "path": ".claude/skills/pharn-ci-cover",
         "kind": "claude-skill"
       },
@@ -76,7 +56,7 @@
       "byKind": {
         "agents-md": 1,
         "claude-md": 1,
-        "claude-skill": 12
+        "claude-skill": 7
       },
       "tools": [
         "amp",
