@@ -1,0 +1,20 @@
+{
+  "repo": "edoukr/home-app",
+  "prs": [
+    {
+      "number": 1488,
+      "baseSha": "4ccdf0d111ca1bb261fdd0d0a9abfc29339181ca",
+      "headSha": "43c7b51dd9758e2089df062b7567b642466eb011"
+    },
+    {
+      "number": 1473,
+      "baseSha": "fd3727010de8e02870e25d179a0a51d63c32689d",
+      "headSha": "adf23cdf62dfa61936c1990c726f8c527c9c43b1"
+    },
+    {
+      "number": 1472,
+      "baseSha": "32ff611ca738d35b0982e3487096d45b2af045e7",
+      "headSha": "92cdd313bb1972d32723b55ff5dff0ec9cbb2898"
+    }
+  ]
+}

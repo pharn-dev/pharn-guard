@@ -1,0 +1,20 @@
+{
+  "repo": "mahAnuj/astro-ai",
+  "prs": [
+    {
+      "number": 2091,
+      "baseSha": "3a5f636372a57093127795a12a1ce1569892bb80",
+      "headSha": "6b9754a75d622491066309a5da4098f4b8233120"
+    },
+    {
+      "number": 2077,
+      "baseSha": "43b7da9b8a8898895475cf9b9a992c360c1f4922",
+      "headSha": "ee13fd4f5f4220a2e0b3aeb336f16e86aa1bbe94"
+    },
+    {
+      "number": 2065,
+      "baseSha": "bad27bbb838a90f88d0f3979a3938ed4776b3975",
+      "headSha": "be56e17a025a2547397338a8338e5c8d66f034d8"
+    }
+  ]
+}

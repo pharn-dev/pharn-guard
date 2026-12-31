@@ -1,0 +1,20 @@
+{
+  "repo": "ken-miyashita/travel-planner",
+  "prs": [
+    {
+      "number": 29,
+      "baseSha": "95a401850271c1f3266112e8b81a6135778491ca",
+      "headSha": "0e18c40e4213b12201563c44ace4cf9e85567a6d"
+    },
+    {
+      "number": 26,
+      "baseSha": "7dff0f68feee85bd4698dfab458541641a67b34b",
+      "headSha": "bc431410bf5f27493f08309292a2297ed4724e46"
+    },
+    {
+      "number": 24,
+      "baseSha": "47ea25b37e117752ef8585f66faf1e689888b214",
+      "headSha": "753ac4fbbfeecda49f6f57cf91b973b738fb809f"
+    }
+  ]
+}

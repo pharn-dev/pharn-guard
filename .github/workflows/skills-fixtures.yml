@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       # One checkout per pinned version in plugins/pharn-guard/evals/fixtures/manifest.json: pharn-ci 0.1.0 to
-      # 0.13.0, pharn-gate 0.14.0 and pharn-guard 0.18.0, all from the repository now named pharn-dev/pharn-guard.
+      # 0.13.0, pharn-gate 0.14.0 and pharn-guard 0.19.0, all from the repository now named pharn-dev/pharn-guard.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pharn-dev/pharn-guard
@@ -67,8 +67,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pharn-dev/pharn-guard
-          ref: 6a6d6d3b686580321a73ba6cee9551fb56d09805 # v0.18.0
-          path: .cache/pharn-guard-0.18.0
+          ref: 6da9769d472d237de8e32b583b7eabab73ad0ae2 # v0.19.0
+          path: .cache/pharn-guard-0.19.0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -108,8 +108,8 @@ jobs:
         working-directory: .cache/pharn-guard-0.14.0
         run: pnpm install --frozen-lockfile && pnpm --filter @pharn-gate/cli... build
       # From 0.16.0 the workspace packages are @pharn-guard/*.
-      - name: Build pharn-guard 0.18.0
-        working-directory: .cache/pharn-guard-0.18.0
+      - name: Build pharn-guard 0.19.0
+        working-directory: .cache/pharn-guard-0.19.0
         run: pnpm install --frozen-lockfile && pnpm --filter @pharn-guard/cli... build
       # The eval scaffolds embed pharn-guard output (pharn-ci and pharn-gate for older pins) and whole-file graders; regenerate them
       # from the pinned versions and fail on any difference.
@@ -122,4 +122,4 @@ jobs:
           --pharn-guard 0.9.0=.cache/pharn-guard-0.9.0
           --pharn-guard 0.13.0=.cache/pharn-guard-0.13.0
           --pharn-guard 0.14.0=.cache/pharn-guard-0.14.0
-          --pharn-guard 0.18.0=.cache/pharn-guard-0.18.0
+          --pharn-guard 0.19.0=.cache/pharn-guard-0.19.0

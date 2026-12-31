@@ -1,0 +1,20 @@
+{
+  "repo": "goigolden88/Magic_Fishki",
+  "prs": [
+    {
+      "number": 419,
+      "baseSha": "589dac08440a4b40f61a9bbaa127ec2589b7e88c",
+      "headSha": "aa4d77d1970d08bcde76e6b81262a6eb8e50bc5f"
+    },
+    {
+      "number": 418,
+      "baseSha": "8042cfe17e3879bce41646bfa2c82e9b67fd7aaf",
+      "headSha": "b1611c0fe28531d7f5070ec8b6ddafd7c504dd4a"
+    },
+    {
+      "number": 417,
+      "baseSha": "9f319e8e1920f1a04cd0e4852aa1dd90ba6ec6b0",
+      "headSha": "0f49b7662e9404a2d76b5c9286ea6f89d1d23ad4"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "repo": "LIAO-JIAN-PENG/agentintern",
+  "prs": [
+    {
+      "number": 155,
+      "baseSha": "82393252d4bf0bd38e3c327d1a8cb99d1e8b0c39",
+      "headSha": "f8633e4785849880e710ecceca341c2ed2530803"
+    },
+    {
+      "number": 149,
+      "baseSha": "82393252d4bf0bd38e3c327d1a8cb99d1e8b0c39",
+      "headSha": "195b9cf305a94900cb67fd7261235c0ee24a21d3"
+    },
+    {
+      "number": 148,
+      "baseSha": "5148d0a864c10d2082593a720cdebe16169355f4",
+      "headSha": "261bffab7bd2dcc40c37bea6fdaa5b31c085bf3d"
+    }
+  ]
+}

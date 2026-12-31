@@ -1,6 +1,6 @@
 {
   "name": "pharn-guard",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Skills for Pharn Guard (pharn-guard; named pharn-gate in 0.14.x and pharn-ci before 0.14.0), the diff coverage, test integrity and agent setup check for pull requests: add it to a repository, explain a verdict, cover the added lines it reports as untested, draft an org policy, and act on its fix hints, without moving the gate.",
   "author": {
     "name": "pharn-dev",

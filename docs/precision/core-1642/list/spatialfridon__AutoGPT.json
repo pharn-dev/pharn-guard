@@ -1,0 +1,20 @@
+{
+  "repo": "spatialfridon/AutoGPT",
+  "prs": [
+    {
+      "number": 62,
+      "baseSha": "b29675f61166f7754b12591ec53b9169f3ed560a",
+      "headSha": "6ae6951c03617b21eb5c40e73ab259ef96531b77"
+    },
+    {
+      "number": 61,
+      "baseSha": "f0ce1517fea60984f35832c978635dbbb563f7f6",
+      "headSha": "140f4bfcb80c21d94b7e3bbce3bce9c091146e66"
+    },
+    {
+      "number": 60,
+      "baseSha": "7352c268a0d960c0dc9104285a18587a74101e8d",
+      "headSha": "0bcc3d0554790499a59563ae5ca89a228663cf3e"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "repo": "poppo0801/toreca-app",
+  "prs": [
+    {
+      "number": 223,
+      "baseSha": "960f9a5372dbd8d9f58447cc022b00cc7fe4e65a",
+      "headSha": "b951e0f3ed0c1d87ab0892702113d40f499fb001"
+    },
+    {
+      "number": 217,
+      "baseSha": "74413cc3143234263a175307e6853ba98f51da9c",
+      "headSha": "9b81362d9a2f7569ebbf9a2e638559f27562e3e7"
+    }
+  ]
+}

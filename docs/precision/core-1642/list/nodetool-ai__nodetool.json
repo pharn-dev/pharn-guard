@@ -1,0 +1,15 @@
+{
+  "repo": "nodetool-ai/nodetool",
+  "prs": [
+    {
+      "number": 8380,
+      "baseSha": "3a4ece46b9254d2fdfb07e6993374d278928f8d1",
+      "headSha": "92f811c1e8fd70f9055a77bbc88aeeee347f82a1"
+    },
+    {
+      "number": 8379,
+      "baseSha": "3a4ece46b9254d2fdfb07e6993374d278928f8d1",
+      "headSha": "90995fe56cfc8b9c3233b027955913dbc3b4464d"
+    }
+  ]
+}

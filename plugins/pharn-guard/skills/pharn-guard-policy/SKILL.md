@@ -1,6 +1,6 @@
 ---
 name: pharn-guard-policy
-description: Draft or check a Pharn Guard org policy, the JSON that pharn-guard 0.15.x to 0.18.x, pharn-gate 0.14.x and pharn-ci 0.4.x to 0.13.x (its names before 0.15.0 and 0.14.0) apply over a repository's settings (0.3.x and earlier read none) - coverage floor, test-integrity severities, agent and MCP rules, protected paths, agent PR size caps and task contracts (rules P01 to P16). Validates it offline with a bundled checker and says how to turn it on. Use when asked to write, draft, review or validate an org or team policy. Not for explaining a policy finding (pharn-guard-explain) or setup (pharn-guard-install).
+description: Draft or check a Pharn Guard org policy, the JSON that pharn-guard 0.15.x to 0.19.x, pharn-gate 0.14.x and pharn-ci 0.4.x to 0.13.x (its names before 0.15.0 and 0.14.0) apply over a repository's settings (0.3.x and earlier read none) - coverage floor, test-integrity severities, agent and MCP rules, protected paths, agent PR size caps and task contracts (rules P01 to P16). Validates it offline with a bundled checker and says how to turn it on. Use when asked to write, draft, review or validate an org or team policy. Not for explaining a policy finding (pharn-guard-explain) or setup (pharn-guard-install).
 compatibility: Node.js >=22 for scripts/check-policy.mjs
 ---
 
@@ -12,7 +12,7 @@ is applied over the workflow inputs and `.pharn/ci.yml`, so a pull request canno
 loosen it. Pharn Guard (`pharn-guard`) was named
 pharn-ci up to 0.13.x and pharn-gate in 0.14.x. pharn-ci 0.4.0 (release commit
 `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`) is the first version that reads
-one; 0.1.x, 0.2.x and 0.3.x ignore it. Written for 0.4.x to 0.18.x, up to
+one; 0.1.x, 0.2.x and 0.3.x ignore it. Written for 0.4.x to 0.19.x, up to
 pharn-guard v0.18.0 (commit `6a6d6d3b686580321a73ba6cee9551fb56d09805`): 0.6.0 adds rules
 P13 and P14, 0.7.0 the `injection` keys, 0.8.0 `dependencies.lookup` and the
 use of `flaky.quarantine` and the other `dependencies` keys, 0.10.0
@@ -47,7 +47,7 @@ set.
   core only, no network. Resolve this skill's absolute directory and run it by
   that path: `node <skill-dir>/scripts/check-policy.mjs <policy.json>`. It
   validates against `scripts/policy.v1.json`, a byte copy of pharn-guard's
-  `schema/policy.v1.json` with the keys and rules of 0.18.0 (after 0.18.0 only
+  `schema/policy.v1.json` with the keys and rules of 0.18.0 (from 0.19.0 only
   its descriptions changed). A document valid there that uses only keys of the
   0.4.0 schema is also valid for 0.4.x to 0.10.x; `injection` needs 0.7.x or
   later, `dependencies.lookup` 0.8.x or later, `dependencies.allowed_hosts`
@@ -101,7 +101,7 @@ judge P16 and prints a note. A finding of SC02 or SC03 at `block` fails only a
 contract a reviewer other than the author approved with the label
 `pharn/contract-approved`; an author's own contract warns. With either at
 `block`, a pull request description that cannot be read, or an approval that no
-longer holds or cannot be checked, fails the check too. P15 applies at most `warn` in 0.17.x and 0.18.x, whatever the policy
+longer holds or cannot be checked, fails the check too. P15 applies at most `warn` in 0.17.x to 0.19.x, whatever the policy
 says. A `file:` policy cannot
 set `dependencies.allowed_hosts`: a private registry's host goes in the
 workflow's `dependency-allowed-hosts` input (0.10.0).

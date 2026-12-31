@@ -1,0 +1,20 @@
+{
+  "repo": "Kubajzzz11/hypergrok-trading-desk",
+  "prs": [
+    {
+      "number": 31,
+      "baseSha": "d7bcabe2630ec63277d3107d297f947d88dbadf9",
+      "headSha": "6af9a0a2030d1cc8ac0d817d684ce9cfc375dbe0"
+    },
+    {
+      "number": 27,
+      "baseSha": "455e620a5ac6a9759f71a5e6ceacf81c9cb3d9bc",
+      "headSha": "47eb93eec108eb03e9c171ebb0d2bac9f982f4df"
+    },
+    {
+      "number": 25,
+      "baseSha": "c6e049e811a9da390f2ab14206363bf1d653b4a2",
+      "headSha": "8249d90230671a29af377b6a53822702fec0c4a5"
+    }
+  ]
+}

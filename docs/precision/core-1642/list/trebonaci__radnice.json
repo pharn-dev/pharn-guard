@@ -1,0 +1,15 @@
+{
+  "repo": "trebonaci/radnice",
+  "prs": [
+    {
+      "number": 429,
+      "baseSha": "e56ce092ea3c52db3917dda26d02f1f77d4aa9f8",
+      "headSha": "3a1eb9e6c10f2c748ef5bcf418eef561695be8de"
+    },
+    {
+      "number": 426,
+      "baseSha": "6be031f344b83889f1d4b3dfea42ba2d0b86762c",
+      "headSha": "f4640b91cd6c5060b0d0188bc9cdd668400fea9e"
+    }
+  ]
+}

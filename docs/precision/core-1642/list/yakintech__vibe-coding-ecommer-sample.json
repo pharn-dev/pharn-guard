@@ -1,0 +1,15 @@
+{
+  "repo": "yakintech/vibe-coding-ecommer-sample",
+  "prs": [
+    {
+      "number": 20,
+      "baseSha": "9340d47afd4f69c70f0ef048cc835613229b3779",
+      "headSha": "38ea89928f0388c3df699fbe5a79255ad070dd80"
+    },
+    {
+      "number": 17,
+      "baseSha": "41eff2fa7624c29d4f3076fef36f443157edf181",
+      "headSha": "b8120f5272eb1ac5e47b7b7c5ff51416f22974c6"
+    }
+  ]
+}

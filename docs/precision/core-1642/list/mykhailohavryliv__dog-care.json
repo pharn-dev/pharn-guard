@@ -1,0 +1,20 @@
+{
+  "repo": "mykhailohavryliv/dog-care",
+  "prs": [
+    {
+      "number": 60,
+      "baseSha": "36d8357465cca8775bf218cd33462299a6d0c5ad",
+      "headSha": "e6daab4bcbb6a4ed996507ab0caff44acf15f566"
+    },
+    {
+      "number": 59,
+      "baseSha": "4f4ef5f88564662dcf11a5c0ef7a075c65a16594",
+      "headSha": "6fd7d0c8e933dd370839f30d2675c5389adf87c2"
+    },
+    {
+      "number": 58,
+      "baseSha": "05c01b42b41f9268a00684b1e94edbf1ac166241",
+      "headSha": "11c44a50ce7e8ece5ccf79af478e8a38693ca060"
+    }
+  ]
+}

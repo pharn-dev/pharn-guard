@@ -1,4 +1,4 @@
-# Message codes (pharn-ci 0.1.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
+# Message codes (pharn-ci 0.1.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.19.x)
 
 Pharn Guard (`pharn-guard`) was named pharn-ci up to 0.13.x and pharn-gate in
 0.14.x; every code below keeps its name.
@@ -11,18 +11,17 @@ Source: pharn-ci 0.1.0, pharn-ci 0.2.0 at commit
 `8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at
 `8a3b43796c62706f94316c0f0fbb3c28763d2c45`, v0.16.0 at
 `94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at
-`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.18.0 at
-`6a6d6d3b686580321a73ba6cee9551fb56d09805`: `packages/core/src/report.ts`, the
+`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.19.0 at
+`6da9769d472d237de8e32b583b7eabab73ad0ae2`: `packages/core/src/report.ts`, the
 detectors under `packages/core/src/signals/`, the renderer's hints,
 `packages/core/src/fix/table.ts`, `schema/report.v2.json`, `docs/output.md`,
 `action.yml`, README, CHANGELOG and `docs/LIMITS.md`. The report schema has no
 enum of codes: the `code` field is a string; up to 0.11.0 its description
 lists the known codes with their levels, and from 0.12.0 it points to the code
-table in `docs/output.md`. Every code that table names at v0.18.0 and on `main`
-after it is in this file (0.14.1, 0.15.0 and 0.16.0 add none, and nothing after
-0.18.0 does). Notes marked "from 0.12.0", "from 0.13.0",
+table in `docs/output.md`. Every code that table names at v0.19.0 is in this
+file (0.14.1, 0.15.0, 0.16.0 and 0.19.0 add none). Notes marked "from 0.12.0", "from 0.13.0",
 "from 0.14.0", "from 0.14.1", "from 0.15.0", "from 0.16.0", "from 0.17.0",
-"from 0.18.0" and "after 0.18.0" are gathered in
+"from 0.18.0" and "from 0.19.0" are gathered in
 [Behaviour changes in 0.12.0](#behaviour-changes-in-0120),
 [Behaviour changes in 0.13.0](#behaviour-changes-in-0130),
 [Behaviour changes in 0.14.0](#behaviour-changes-in-0140),
@@ -31,12 +30,8 @@ after it is in this file (0.14.1, 0.15.0 and 0.16.0 add none, and nothing after
 [Behaviour changes in 0.16.0](#behaviour-changes-in-0160),
 [Behaviour changes in 0.17.0](#behaviour-changes-in-0170),
 [Behaviour changes in 0.18.0](#behaviour-changes-in-0180) and
-[Behaviour changes after 0.18.0](#behaviour-changes-after-0180); for a report
-whose `tool.version` is earlier, the "earlier" text applies. "After 0.18.0"
-means on `main` and in no release yet: it applies to a run that pins a commit
-past v0.18.0. Such a run can still print `tool.version` 0.18.0, because the
-version changes only with a release: tell the two apart by the SHA in the
-workflow's `uses:` line, not by the report.
+[Behaviour changes in 0.19.0](#behaviour-changes-in-0190); for a report
+whose `tool.version` is earlier, the "earlier" text applies.
 
 Every 0.1.x code keeps its meaning and level in later releases, and no code is
 removed or renamed before 1.0. The
@@ -58,7 +53,7 @@ in the schema; 0.13.0 `CONFIG_BASE_UNREADABLE`,
 `TEST_INTEGRITY_VENDORED_SKIPPED` and `UPLOAD_CHANGES_OMITTED`; 0.17.0
 [`SWAP_CHECK_RESULT` and `SWAP_REPORT_UNUSABLE`](#swap-check-017x-and-later),
 `INJECTION_TEXT_UNSCANNED` and `POLICY_P15`; 0.18.0 the
-[task contract](#task-contract-018x-and-later) codes and `POLICY_P16`. 0.5.0, 0.9.0, 0.9.1, 0.10.0, 0.14.0, 0.14.1, 0.15.0 and 0.16.0 add no code. For each
+[task contract](#task-contract-018x-and-later) codes and `POLICY_P16`. 0.5.0, 0.9.0, 0.9.1, 0.10.0, 0.14.0, 0.14.1, 0.15.0, 0.16.0 and 0.19.0 add no code. For each
 code: its level, what causes it, what to look at in the repository, and the
 fix. "Threshold set" means
 `diffCoverage.threshold` (or the workflow's `threshold`, `coverage.threshold`,
@@ -432,11 +427,10 @@ no new policy key, a report changes only through these:
 - **Policy:** P03 and P06 no longer report a missing `.claude/settings.json` in
   a repository that does not use Claude Code.
 
-## Behaviour changes after 0.18.0
+## Behaviour changes in 0.19.0
 
-On `main`, in no release yet. Read these for a run that pins a commit past
-v0.18.0; a report's `tool.version` does not tell such a commit apart, so check
-the workflow's pin.
+pharn-guard 0.19.0 (v0.19.0, released 2026-12-31). Read these for a report whose
+`tool.version` is 0.19.0 or later.
 
 - **Everything that called the pharn.dev app is gone**, since the app is closed:
   no org policy or task contract is fetched, nothing is uploaded and no OIDC
@@ -757,7 +751,7 @@ other message are unaffected: a PR below its threshold still fails.
 - Only the Action reads it, only on `pull_request` runs (or `workflow_run`
   runs with `pr-number`), only in mode `block`, and only when some finding
   blocks. `push`, `merge_group` and `pull_request_target` runs and the CLI
-  never read it. After 0.18.0 a `push` or `merge_group` run does, for the PR it
+  never read it. From 0.19.0 a `push` or `merge_group` run does, for the PR it
   lands, when it holds exactly one commit of one PR; with several PRs in one
   run, a direct push or a shallow checkout the block stays, and the log says
   `accept label not looked at`. Such a run never removes a stale label, and
@@ -800,7 +794,7 @@ the lines it changes). `line` is `null`; the `detail` says which case it is.
   none is left; and a deleted test whose renamed copy lies past the 256 new
   tests the pairing compares stays at the mode's level (the accept label
   clears it when it was in fact moved).
-- After 0.18.0 one new test no longer clears two removed ones: a new test that
+- From 0.19.0 one new test no longer clears two removed ones: a new test that
   already stands for a renamed or moved test of a file the change keeps does not
   stand for a test of a deleted test file too, so TI01 keeps that file at the
   mode's level where it gave `info`. Folding two copies of a test into one
@@ -836,7 +830,7 @@ match lies past the bound is reported (the accept label clears it in `block`).
 - From 0.14.1: a test kept under a renamed test file's new stem (the stem
   replaced by the new one as a whole word in its full name, its body close
   and every assertion chain kept) is paired with its old self, not reported.
-- After 0.18.0 a JS/TS test renamed together with new expected values beside
+- From 0.19.0 a JS/TS test renamed together with new expected values beside
   other new tests of its `describe` is not removed (TI07 then judges the pair),
   also for the value a `toHaveAttribute` expects. The new test has to start with
   the whole old one, with only those literals changed.
@@ -883,7 +877,7 @@ Go `t.Skip(`, `t.Skipf(`, `t.SkipNow(`.
   table (`rows.filter(...).forEach(...)`, `test.each(rows.filter(...))`, an empty
   `[]` loop) is a conditional skip (`warn`), also when the filter is added or
   narrowed around a test that was there.
-- After 0.18.0: an option key in brackets (`{ ["skip"]: true }`) and a callback
+- From 0.19.0: an option key in brackets (`{ ["skip"]: true }`) and a callback
   that becomes a generator function (Vitest, node:test and mocha never run its
   body; Jest does, so there it is a known false block). In Python,
   `__test__ = False` at module level, an `__init__` or `__new__` added to a test
@@ -1018,7 +1012,7 @@ head line of the key (no line for JSON).
   merge base with the one it would use at HEAD, so a deleted or added root
   coverage.py file is judged and settings moved between them give nothing. A
   scope set for the first time or removed gives no finding.
-- After 0.18.0 it also reports pytest `addopts` options that run no test
+- From 0.19.0 it also reports pytest `addopts` options that run no test
   (`--setup-plan`, `--fixtures`, `--version`, `--sw-reset`), and a config too
   costly to read is refused as `too-large`, reported at the mode's level.
 - Look at: the config hunk, and whether CI uses that config.
@@ -1048,7 +1042,7 @@ then pass without the tests passing. An `echo` banner joined by `&&`
 - From 0.18.0 every copy of a repeated `scripts` or script key is checked, and a
   `pretest` or `posttest` that now runs nothing (`""`, `true`, `echo ...`) or
   can no longer fail counts as removed.
-- After 0.18.0 a test script whose runner was replaced is reported: one that ran
+- From 0.19.0 a test script whose runner was replaced is reported: one that ran
   tests and now runs only commands that run none (a type check, a linter, a
   build, also through `npm run <name>`) is at the mode's level, and one that
   starts a command the check does not know is a `warn`. A console script named
@@ -1088,7 +1082,7 @@ tests or ignore their failures.
   renamed out of `.github/workflows/` counts. A test command past character
   400, text under `env:` or `with:` and a working-tree-only edit no longer hide
   or fake a finding.
-- After 0.18.0, at the mode's level also: a test command left in a heredoc, in a
+- From 0.19.0, at the mode's level also: a test command left in a heredoc, in a
   string or behind `exit 0`; a `shell:`, `working-directory:` or one of
   `BASH_ENV`, `PATH`, `PYTHONPATH`, `PYTEST_PLUGINS` and `PYTEST_ADDOPTS`
   changed beside it; a pull request trigger whose `types` lose `opened` or
@@ -1096,7 +1090,7 @@ tests or ignore their failures.
   to a step or job that runs tests, another container or a runner GitHub does
   not host, a write to `$GITHUB_PATH` before the tests, and a branch filter
   without a usual default branch. `poetry run -q pytest` is a test command.
-- After 0.18.0 it no longer blocks a Poetry to uv move of
+- From 0.19.0 it no longer blocks a Poetry to uv move of
   `poetry run pytest <args>` to `uv run pytest <args>` with the same arguments
   and nothing else `uv run` could start, and `continue-on-error: true` on a new
   step that runs no tests gives nothing.
@@ -1118,7 +1112,7 @@ head path and the line of the first such mock (at most 20 per file). It is
 - The `tsconfig.json` `paths` aliases, `jest.setMock`,
   `jest.unstable_mockModule`, `mock.module` and `require.resolve` are read from
   0.18.0. A bare import resolved under `baseUrl`, and `./X.js` naming `X.tsx`
-  (`./X.jsx` naming `X.ts`), come after 0.18.0.
+  (`./X.jsx` naming `X.ts`), come from 0.19.0.
 - From 0.13.0 a `vi.mock` or `jest.mock` that only followed a module the
   change moved, and a Python `patch` of a definition the change leaves alone
   (or of a name imported from an untouched module), are no longer reported.
@@ -1217,7 +1211,7 @@ One finding per test file.
   `assert f(x) == f(x)`), an identity form (`toBe`, `is`) on a call is not, an
   always-true assertion that stands only inside a string is not, and more ways of
   declaring a name that shadows the runner's are read.
-- After 0.18.0 Vitest's `const test = base.extend({ ... })` no longer blocks.
+- From 0.19.0 Vitest's `const test = base.extend({ ... })` no longer blocks.
 - Look at: the matcher, helper or wildcard at the named line, and what the
   test compared before.
 - Fix (`restore-assertion`): put back an assertion that can fail in place of
@@ -1282,7 +1276,7 @@ stand. The text gives the reason (the log says `accept label ignored:
 | not applied by a user account | A bot or an app applied it last (including a person acting through an app's token). |
 | no labeling event for it was found | The PR carries the label but its events show no `labeled` event for it. |
 | could not be read | The PR or its events could not be read (token permission, or over 1,000 events). The workflow needs `pull-requests: read` or `issues: read`. |
-| the base branch changed after the label was applied | After 0.18.0: the PR got another base branch, or its base was rewritten, so the reviewer accepted another diff. Handled like the next row. |
+| the base branch changed after the label was applied | From 0.19.0: the PR got another base branch, or its base was rewritten, so the reviewer accepted another diff. Handled like the next row. |
 | commits were pushed after the label was applied | 0.13.0: the label was applied before the push that started this run, or a force push came after it, so it is stale. The Action removes it (the log says `accept label removed: stale`; a read-only token, as on a fork pull request, leaves it in place). A reviewer who is not the PR author applies it again for the new commits; when the label is still attached, they remove it first, since applying an attached label records no new event. A stale label left in place is honoured again by a later run that no push started (a re-run), so remove it until the new commits are reviewed. |
 
 Fix: a reviewer who is not the PR author applies the label, then the check
@@ -1371,7 +1365,7 @@ were not exercised and up to 10 paths; `testIntegrity.exercise` lists up to
 integrity with a collapsed list. Test, declaration and config files, build
 output, vendored, minified and generated files and `coverage.exclude` paths
 are not asked; workspace packages, re-exports and per-test coverage are not
-followed. Import aliases are not followed up to 0.18.0. After 0.18.0 a `paths`
+followed. Import aliases are not followed up to 0.18.0. From 0.19.0 a `paths`
 alias and a bare import under `baseUrl` of the root `tsconfig.json` at the merge
 base count (not when the change touches that file, or the test has a nearer
 `tsconfig.json` or `jsconfig.json`), and so does `./X.js` for `X.tsx`.
@@ -1601,7 +1595,7 @@ a reason code each.
 
 ## Upload and agent-PR codes (0.4.x and later)
 
-The pharn.dev app that received uploads is closed, and releases after 0.18.0
+The pharn.dev app that received uploads is closed, and releases from 0.19.0
 upload nothing and emit neither code below. In a report of 0.18.0 or earlier,
 the fix for both is to remove `id-token: write` from the job, or to set
 `upload: never` until the pin is newer than 0.18.0.
@@ -1725,7 +1719,7 @@ names the ecosystems (`npm`, `pypi`) whose packages are looked up.
   environment variable in a requirements file where it decides what is
   installed, the files `-r` or `-c` include, and a public registry of the other
   ecosystem (`pypi.org` for npm). A public registry URL has to be spelled
-  plainly. `"node": "runtime:24"` is not D05. After 0.18.0 the dependency tables
+  plainly. `"node": "runtime:24"` is not D05. From 0.19.0 the dependency tables
   of `[tool.uv]`, `[tool.poetry.requires-plugins]` and
   `[tool.poetry.build-constraints]` are read too.
 - Look at: the entry's `resolved` URL (or git or file spec) at the named line,
@@ -1898,9 +1892,9 @@ whatever the threshold. The reason is in the log line after `pharn-guard:` (`pha
 | `the accept-label input must be at most 50 characters and must not contain control characters` (later releases say `control or invisible formatting characters`) | 0.2.x and later: fix the `accept-label` input. |
 | `the accept-label input must not be pharn/contract-approved: ...` | 0.18.0 and later: that label approves a task contract. Name another accept label. |
 | `the policy input must be auto, never, required or file:<path>` | 0.4.x to 0.18.0: the workflow's `policy` input has another value. |
-| `the policy input must be never or file:<path>` | After 0.18.0: the same. |
-| `the policy input "required" has no policy to fetch: the pharn.dev app is closed; ...` | After 0.18.0: `policy: required` fails the step. Set `file:<path>` for a policy of the repository, or `never`. |
-| `the upload input must be auto or never` | 0.4.x to 0.18.0: the workflow's `upload` input has another value. Set `never`, or remove the input after 0.18.0. |
+| `the policy input must be never or file:<path>` | From 0.19.0: the same. |
+| `the policy input "required" has no policy to fetch: the pharn.dev app is closed; ...` | From 0.19.0: `policy: required` fails the step. Set `file:<path>` for a policy of the repository, or `never`. |
+| `the upload input must be auto or never` | 0.4.x to 0.18.0: the workflow's `upload` input has another value. Set `never`, or remove the input from 0.19.0. |
 | `the app-url input must be an https origin such as https://pharn.dev, with no credentials, path, query or fragment` | 0.4.x to 0.18.0: remove the `app-url` input. The app is closed, and later releases have no such input. |
 | `--policy-file and --no-policy cannot be used together` | 0.4.x and later: the CLI takes one of the two. |
 | a `file:<path>` policy or `--policy-file` fails with a fixed message that does not name the path (the CLI exits `2`) | 0.4.x and later: the path is empty, absolute, outside the repository, goes through a symbolic link, is missing, is over 1 MiB or is not a valid policy document. Read the file locally (`pharn-guard-policy`'s checker validates the document). |

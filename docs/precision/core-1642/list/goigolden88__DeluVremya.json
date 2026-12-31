@@ -1,0 +1,15 @@
+{
+  "repo": "goigolden88/DeluVremya",
+  "prs": [
+    {
+      "number": 124,
+      "baseSha": "ac77731993757296ba21f28271b7eb24aa8126ae",
+      "headSha": "a47e5a7e9d70f8a134b95a70cce06cec7162726f"
+    },
+    {
+      "number": 122,
+      "baseSha": "412e8981fc994c7040c9aceff4067cfc1c1086d0",
+      "headSha": "55d62dc6f16a3cc2a22e26971597277029fa6840"
+    }
+  ]
+}

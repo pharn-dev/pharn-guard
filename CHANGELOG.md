@@ -11,6 +11,8 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Changed
 
+- The example workflows and the agent skills are at 0.19.0 (plugin 0.11.0). Nothing the check does changes.
+
 ### Security
 
 ## [0.19.0] - 2026-12-31

@@ -1,0 +1,15 @@
+{
+  "repo": "Chatbase-co/chatbase-cli",
+  "prs": [
+    {
+      "number": 88,
+      "baseSha": "7b3366dd53a00028493bc2878998ca8be6a64e99",
+      "headSha": "d2cb2d5682adc3dd4aab524d1a4e91082ef33286"
+    },
+    {
+      "number": 79,
+      "baseSha": "ab62d7ea2e8759b08e2053e62eb23d6c4a602aec",
+      "headSha": "5496e2d8ded71496cb88735053d3cff690fb02d5"
+    }
+  ]
+}

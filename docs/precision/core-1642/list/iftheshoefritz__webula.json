@@ -1,0 +1,20 @@
+{
+  "repo": "iftheshoefritz/webula",
+  "prs": [
+    {
+      "number": 2725,
+      "baseSha": "da2ba834b8ee987a20008da2da385f549a888c69",
+      "headSha": "eeadf7186f08bd6942a191ad0e3b5b95ce4bc4f8"
+    },
+    {
+      "number": 2723,
+      "baseSha": "eee264c9d3a67a7dc523af898d51a2354817ed9e",
+      "headSha": "e23aded213ac4ad3c656860bc5eb945dddebcbc7"
+    },
+    {
+      "number": 2722,
+      "baseSha": "a212429245351a4ea25f2b8ca48c11e6652df910",
+      "headSha": "a76def7efce0b3b8c3e755c9eb2ad1f7c3415dc6"
+    }
+  ]
+}

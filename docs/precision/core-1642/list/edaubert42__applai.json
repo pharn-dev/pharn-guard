@@ -1,0 +1,20 @@
+{
+  "repo": "edaubert42/applai",
+  "prs": [
+    {
+      "number": 1384,
+      "baseSha": "3680721f04ad00f51c8f6d98198b5ea59f612cd4",
+      "headSha": "150aecbeb30ffad8b003011d1c5b970707bcd017"
+    },
+    {
+      "number": 1383,
+      "baseSha": "b3e1d1f13b90e84d54606ae6d6bed06085d515b3",
+      "headSha": "a3970b120d02ccbc3d16de426fdc8b7cbd4998af"
+    },
+    {
+      "number": 1378,
+      "baseSha": "c959485cf4fa996f9c366041d9d858b7c1978fae",
+      "headSha": "d479ca6459b959eafda4622a75fec7092b51e11d"
+    }
+  ]
+}

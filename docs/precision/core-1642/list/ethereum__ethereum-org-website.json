@@ -1,0 +1,15 @@
+{
+  "repo": "ethereum/ethereum-org-website",
+  "prs": [
+    {
+      "number": 20258,
+      "baseSha": "46ebb24dc04bb64236b45dc2b7b020abe408061d",
+      "headSha": "c1b381c89dc2311d9a64201a8a8501264fc9bca1"
+    },
+    {
+      "number": 20201,
+      "baseSha": "5a57bb3b4dcb774abe7a5b0f1c1425e1dd496947",
+      "headSha": "fea189b98e85573ca7a2d4c48c9c944c4cae35ec"
+    }
+  ]
+}

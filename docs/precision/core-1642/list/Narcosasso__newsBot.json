@@ -1,0 +1,20 @@
+{
+  "repo": "Narcosasso/newsBot",
+  "prs": [
+    {
+      "number": 62,
+      "baseSha": "f7ea505f4565c366f595d4fe2e381cbe0c08d057",
+      "headSha": "9e576b0a6a50aab448b98a747188f06837629b9f"
+    },
+    {
+      "number": 46,
+      "baseSha": "d123dd0759f71e8611fd32d61e697cc04787c129",
+      "headSha": "c2f2446417bd1609dba4c3dba0a925623be45146"
+    },
+    {
+      "number": 43,
+      "baseSha": "d28314c28635c9c904f38aed71d78c267b183928",
+      "headSha": "43671505f5f5e859d99ac349ce5e5bed329a4c29"
+    }
+  ]
+}

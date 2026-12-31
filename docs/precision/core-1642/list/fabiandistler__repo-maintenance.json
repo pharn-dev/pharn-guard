@@ -1,0 +1,20 @@
+{
+  "repo": "fabiandistler/repo-maintenance",
+  "prs": [
+    {
+      "number": 418,
+      "baseSha": "ecc620163836cc63ebd2b83dbebc58a9c39c6f78",
+      "headSha": "3f2892426004a5b69673e88dc0f456830eeb5c73"
+    },
+    {
+      "number": 417,
+      "baseSha": "ecc620163836cc63ebd2b83dbebc58a9c39c6f78",
+      "headSha": "c71f1725072c5adf8b0a5b2a179a929b76a8497d"
+    },
+    {
+      "number": 416,
+      "baseSha": "104356f1d49a742cd2ef2f01078e2515b6877a34",
+      "headSha": "0305475d92e6e5e04fc214199a65b8219c133fdd"
+    }
+  ]
+}

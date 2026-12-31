@@ -1,0 +1,20 @@
+{
+  "repo": "legomolina/virutas",
+  "prs": [
+    {
+      "number": 287,
+      "baseSha": "8762e894ee1ae2d1fd7e2383b6869cc9848251ee",
+      "headSha": "f50b590bbf632201754ed01226a4c2da257e44c6"
+    },
+    {
+      "number": 286,
+      "baseSha": "115b450027649d7ea9b10b089d7fe42afd749af4",
+      "headSha": "337925d2d0ee19e13393f58f6cfa079e7993fdcf"
+    },
+    {
+      "number": 285,
+      "baseSha": "6e15e01f71891237c8da97b34e1f9583ac91da05",
+      "headSha": "8b8a31cd0f5df600d1f1c0b451b44ef4f41de1af"
+    }
+  ]
+}

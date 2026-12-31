@@ -43,5 +43,5 @@ jobs:
       # A source file no test imports is left out of the report unless vitest.config.ts sets
       # test.coverage.include to your source, e.g. ["src/**/*.{ts,tsx}"]; then it counts at 0% (vitest 4+).
       - run: npx vitest run --coverage --coverage.reporter=lcov
-      - uses: pharn-dev/pharn-guard@6a6d6d3b686580321a73ba6cee9551fb56d09805 # v0.18.0
+      - uses: pharn-dev/pharn-guard@6da9769d472d237de8e32b583b7eabab73ad0ae2 # v0.19.0
         timeout-minutes: 5
