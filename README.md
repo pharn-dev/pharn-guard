@@ -25,7 +25,7 @@ Add this step after your tests, in a job that checks out the full history (`fetc
 `pull-requests: write`:
 
 ```yaml
-- uses: pharn-dev/pharn-guard@v0.18.0
+- uses: pharn-dev/pharn-guard@v0.19.0
   with:
     coverage-file: coverage/lcov.info
     threshold: 80

@@ -4,7 +4,7 @@ You need a test run that writes an lcov or Cobertura report. This page takes a p
 request check. For another runner, copy a workflow for [jest, pytest, .NET or cargo](../examples/workflows/) or read
 [Coverage](coverage.md).
 
-These pages describe the code on `main`, and the workflow below pins the latest release, `v0.18.0`. Where the two differ,
+These pages describe the code on `main`, and the workflow below pins the latest release, `v0.19.0`. Where the two differ,
 the page says so. The full list is **Unreleased** in the [changelog](../CHANGELOG.md).
 
 Working with Claude Code? The `pharn-guard-install` skill can do this setup for you: [Agent skills](agent-skills.md).
@@ -41,7 +41,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npx vitest run --coverage --coverage.reporter=lcov
-      - uses: pharn-dev/pharn-guard@v0.18.0 # or, better, the tag's full commit SHA
+      - uses: pharn-dev/pharn-guard@v0.19.0 # or, better, the tag's full commit SHA
         timeout-minutes: 5
         with:
           coverage-file: coverage/lcov.info
@@ -73,7 +73,7 @@ jobs:
   SHA for integrity; Dependabot keeps either up to date.
 - `coverage-file` may be left out. Pharn Guard then looks at [the usual paths](#where-it-looks-for-the-report).
 
-**Status:** pre-1.0; the latest release is `v0.18.0` ([changelog](../CHANGELOG.md)). The [versioning policy](RELEASING.md#inputs-outputs-and-message-codes) says what may change before 1.0.
+**Status:** pre-1.0; the latest release is `v0.19.0` ([changelog](../CHANGELOG.md)). The [versioning policy](RELEASING.md#inputs-outputs-and-message-codes) says what may change before 1.0.
 
 ## The PR comment
 
@@ -128,8 +128,8 @@ on:
 Without them nothing happens when the label is applied. The next push starts a run, but a push also makes the label stale:
 the reviewer has to look at the new commits and apply it again. A run below its coverage threshold still fails ([the accept label](action.md#accept-label)).
 
-In `v0.18.0` the label counts on the pull request only: the same change blocks again in a merge queue and in the run on
-your default branch. [Merge queues and concurrency](#merge-queues-and-concurrency) says what to do.
+The label counts in a merge queue and in the run on your default branch too, when that run holds one pull request's
+commit (since 0.19.0). [Merge queues and concurrency](#merge-queues-and-concurrency) says how to set that up.
 
 ## Most-used inputs
 
@@ -141,7 +141,7 @@ your default branch. [Merge queues and concurrency](#merge-queues-and-concurrenc
 | `test-integrity` | `warn`          | `block`, `warn` or `off`: how strictly to treat weakened tests                                 |
 | `dependencies`   | `auto`          | `auto` runs the offline checks, `lookup` also asks the public registries, `never` runs nothing |
 | `junit-paths`    | none            | JUnit XML files the test step wrote, for the Flaky section                                     |
-| `policy`         | `never`         | `file:<path>` applies the org policy file at that path; `never` applies none. In `v0.18.0` the default is `auto` ([what it does](#what-leaves-the-job)) |
+| `policy`         | `never`         | `file:<path>` applies the org policy file at that path; `never` applies none |
 | `comment`        | `true`          | Post or update one sticky PR comment per workflow and job                                      |
 | `fail-on-verdict`| `true`          | Fail the step when the verdict is `fail`                                                       |
 
@@ -159,11 +159,10 @@ the pull request comment and `report.json`. The Action makes these network calls
   `api.npmjs.org/downloads/point/last-week/<name>` or `pypi.org/pypi/<name>/json`. It sends the package name in the path
   and nothing else: no token, no repository name.
 
-The job needs no `id-token: write`. Releases up to 0.18.0, the one pinned above included, also call an app at pharn.dev,
-which is closed, when the job grants that permission. The workflow above does not grant it, so nothing goes there. If your
-job needs the permission for another step, set `policy: never` and `upload: never`
-([Security](../SECURITY.md#releases-up-to-0180)). From the next release on the call is gone: leave `upload` out then,
-because it only gives a notice.
+The job needs no `id-token: write`. Releases up to 0.18.0 also call an app at pharn.dev, which is closed, when the job
+grants that permission. On such a release set `policy: never` and `upload: never`
+([Security](../SECURITY.md#releases-up-to-0180)). Since 0.19.0 the call is gone: leave `upload` out, because it only
+gives a notice.
 
 [Data handling](../SECURITY.md#data-handling) lists what Pharn Guard reads, sends and stores. The
 [Safety model](safety.md) says how it treats untrusted input.
@@ -187,14 +186,15 @@ With a merge queue, add `merge_group` to `on:`. Pharn Guard diffs the queued cha
 
 **An accepted test change in the queue and on the default branch.** With `test-integrity: block`:
 
-- Up to `v0.18.0` a `merge_group` or `push` run never reads the [accept label](action.md#accept-label). A pull request a
-  reviewer accepted still blocks there, so with Pharn Guard as a required check it cannot leave the queue. Use
+- The sign-off counts there too, when the run holds exactly one commit and that commit is one pull request's (since
+  0.19.0). Merge with squash or merge commits, and in a queue set the maximum group size to 1, so that each push to the
+  default branch lands one pull request. A run with several stays blocked, because one sign-off must not cover another
+  pull request.
+- On `v0.18.0` and older a `merge_group` or `push` run never reads the [accept label](action.md#accept-label), so a pull
+  request a reviewer accepted blocks there again. There use
   `test-integrity: ${{ github.event_name == 'merge_group' && 'warn' || 'block' }}`: the pull request's own check still
   blocks. An org policy file that sets `block` overrides that. For a default-branch run that only reports, see
   [Runs on the default branch](action.md#runs-on-the-default-branch).
-- After `v0.18.0` the sign-off counts there too, when the run holds exactly one commit and that commit is one pull request's.
-  Merge with squash or merge commits, and in a queue set the maximum group size to 1, so that each push to the default branch
-  lands one pull request. A run with several stays blocked, because one sign-off must not cover another pull request.
 - When the reviewer applies the label after the merge, re-run the failed run on the default branch.
 
 A `push` or `merge_group` event has no pull request number, and GitHub keeps at most one waiting run per group and
