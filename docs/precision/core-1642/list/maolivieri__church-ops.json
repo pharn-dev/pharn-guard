@@ -1,0 +1,20 @@
+{
+  "repo": "maolivieri/church-ops",
+  "prs": [
+    {
+      "number": 46,
+      "baseSha": "17b65d1fdab9d0199d69fbd99c5d9f50418939cb",
+      "headSha": "a8e0e979d46f3e7bcfac6447f26cdf4b07822ebf"
+    },
+    {
+      "number": 44,
+      "baseSha": "93fab8f35c51b888362b2c0fbd0159fe2f225ecb",
+      "headSha": "520a42d62578a6768249a50f16de697f9c29b36e"
+    },
+    {
+      "number": 43,
+      "baseSha": "1e1a510ac357dddc1dc0bec1259ceab7cb8c5a56",
+      "headSha": "c058d55c70a17aa8c4cf013396be649d6cf745be"
+    }
+  ]
+}

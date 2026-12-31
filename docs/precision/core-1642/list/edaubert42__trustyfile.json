@@ -1,0 +1,20 @@
+{
+  "repo": "edaubert42/trustyfile",
+  "prs": [
+    {
+      "number": 144,
+      "baseSha": "4998902cc897571475e2b2d6fa0890bf418c38f2",
+      "headSha": "969b346020c75731ece556dbcb73b6be031bf4f5"
+    },
+    {
+      "number": 139,
+      "baseSha": "4875e07282772783182a33863b7a60ca4881277d",
+      "headSha": "6ef4d48c1f0e132cdcfbd81784156389fd652043"
+    },
+    {
+      "number": 138,
+      "baseSha": "d69aa8489e07c58d248cdd3715ea31e4c97666ee",
+      "headSha": "e2c969c08b12eac64258c3d3e3cde1a273af0f65"
+    }
+  ]
+}

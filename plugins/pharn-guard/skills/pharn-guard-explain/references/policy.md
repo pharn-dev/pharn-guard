@@ -1,4 +1,4 @@
-# Org policy (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
+# Org policy (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.19.x)
 
 Source: pharn-ci v0.4.0 at commit `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`,
 v0.12.0 at `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
@@ -7,8 +7,8 @@ v0.12.0 at `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
 rule), pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45`
 (which renamed the repository and npm package and changed no rule), v0.16.0 at
 `94ef53047465529255121bdc5ed6c1c597a6c2e4` (which renamed the product in its output and changed no rule), v0.17.0 at
-`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.18.0 at
-`6a6d6d3b686580321a73ba6cee9551fb56d09805`: README, `docs/policy.md` ("Org policy", "P13",
+`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.19.0 at
+`6da9769d472d237de8e32b583b7eabab73ad0ae2`: README, `docs/policy.md` ("Org policy", "P13",
 "P14", "Policy mode", "Agent PRs", "Prompt-injection scan", "Dependency safety",
 "Flaky tests and JUnit results"), CHANGELOG, `schema/report.v2.json`,
 `schema/policy.v1.json`, `packages/core/src/policy/` and `docs/LIMITS.md`.
@@ -26,13 +26,13 @@ for P07) and test-integrity keys, and `agents.labels`, `agents.extra_logins`,
 `agents.protected_paths` and `agents.protected_paths_mode`. 0.6.0 adds rules
 P13 and P14 (`agents.max_files`, `agents.max_changed_lines`); 0.7.0 the
 `injection` keys of the prompt-injection scan; 0.8.0 the `dependencies` keys
-and `flaky.quarantine` (no effect after 0.18.0); 0.10.0 `dependencies.allowed_hosts`; 0.11.0
+and `flaky.quarantine` (no effect from 0.19.0); 0.10.0 `dependencies.allowed_hosts`; 0.11.0
 `test_integrity.signals.TI17` and Enterprise Managed User logins
 (`handle_shortcode`) in `agents.extra_logins`; 0.12.0 unites a `file:` policy the pull request edits with its merge-base copy, and adds `POLICY_KEYS_UNKNOWN`; 0.13.0 adds no key, and P04 and P05 also read `.codex/config.toml`;
 0.17.0 adds rule P15 (`policy.rules.P15`); 0.18.0 rule P16
 (`agents.task_contract`, `agents.task_contract_exempt`), `spec.signals.SC02` and
 `spec.signals.SC03`, and `agents.unattended_fixes`, which only the pharn.dev app
-gave an effect (after 0.18.0 it has none). From 0.9.x on
+gave an effect (from 0.19.0 it has none). From 0.9.x on
 `agents.require_human_approval` (meant for P12) is still validated and not
 applied.
 A policy finding is about this repository, so **the honest fix is to change the
@@ -72,7 +72,7 @@ policy can only raise it. There is no P12 rule in any release from 0.9.x on: `po
 
 Rule P10, up to 0.18.0. The org policy could not be fetched from the pharn.dev
 app, so the check ran with the workflow inputs and `.pharn/ci.yml`. The app is
-closed, so no fetch can succeed any more. Releases after 0.18.0 fetch nothing
+closed, so no fetch can succeed any more. Releases from 0.19.0 fetch nothing
 and never emit it; there `policy: required` fails the step.
 
 - Look at: the workflow's `permissions:` (a job that grants `id-token: write`
@@ -84,7 +84,7 @@ and never emit it; there `policy: required` fails the step.
 ### `POLICY_OVERRIDE_IGNORED` (warn)
 
 Settings looser than the org policy, or not allowed from a policy file, were not
-applied, and the policy's value applies (after 0.18.0 the text says that
+applied, and the policy's value applies (from 0.19.0 the text says that
 settings of the policy file were not applied). The text names each setting (up to 20,
 then a count), with both numbers for a coverage threshold, and never a pattern,
 root or label; before 0.12.0 it also named the layer each came from (the

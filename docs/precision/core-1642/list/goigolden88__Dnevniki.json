@@ -1,0 +1,20 @@
+{
+  "repo": "goigolden88/Dnevniki",
+  "prs": [
+    {
+      "number": 66,
+      "baseSha": "9579d57f0ae6797d0c2e724e7770ac8e2ca291d4",
+      "headSha": "77c3ea62b8b69d4c1c119645b0ae55237e02fbc4"
+    },
+    {
+      "number": 64,
+      "baseSha": "093d4b201cf012e07095114e3510928c57568007",
+      "headSha": "3975246ba8934cfa94a9152638ba6e7ce94128f5"
+    },
+    {
+      "number": 62,
+      "baseSha": "577f20e1c2e7aa80a44468707c86c7949ea9c6d1",
+      "headSha": "494717d9018ff8a6e6b2de320c318f735f10fa05"
+    }
+  ]
+}

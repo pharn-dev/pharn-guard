@@ -1,25 +1,25 @@
-# Turning a policy on (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
+# Turning a policy on (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.19.x)
 
 Source: pharn-ci v0.4.0 at commit `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`,
 v0.12.0 at `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
 `ac9a52e8f238c7756fe7dcde6b32034bf6452504`, pharn-gate v0.14.0 at
 `8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45`,
 v0.16.0 at `94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at `0807e747652ccb2c15b3ab42ee41fbc2114e0091` and
-v0.18.0 at `6a6d6d3b686580321a73ba6cee9551fb56d09805`: README and `docs/policy.md` ("Org policy",
+v0.19.0 at `6da9769d472d237de8e32b583b7eabab73ad0ae2`: README and `docs/policy.md` ("Org policy",
 "Policy mode", "Upload to pharn.dev" (that app is now closed), "Action reference"), CHANGELOG and
 `docs/LIMITS.md`. pharn-ci 0.1.x to 0.3.x have no `policy` input and read no
 policy. The `policy` input and its values are unchanged from 0.4.0 to 0.18.0.
 
 A policy reaches a run in one way: the repository carries it in a file
 (`policy: file:<path>`). The pharn.dev app that served policies is closed
-(2026-12-28), and releases after 0.18.0 have no code that asks it.
+(2026-12-28), and releases from 0.19.0 have no code that asks it.
 
 ## The `policy` input
 
 | Value | What happens |
 | ----- | ------------ |
 | `file:<path>` | Read a policy document from the workspace (the CLI's `--policy-file`). The pull request can change that file, so it can only raise the gate (from 0.12.0 an edited file is united with its base copy, the stricter value winning). Nothing is fetched. |
-| `never` | Use no policy, and fetch nothing. The default after 0.18.0. |
+| `never` | Use no policy, and fetch nothing. The default from 0.19.0. |
 | `auto` | Do not write it. Up to 0.18.0 it is the default and asks the closed app, only when the job grants `id-token: write`. Later it means `never`, with a notice. |
 | `required` | Do not write it. Up to 0.18.0 it fails the check with `POLICY_UNAVAILABLE`, since the app cannot answer. Later it fails the step. |
 

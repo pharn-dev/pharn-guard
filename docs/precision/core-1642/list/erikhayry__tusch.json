@@ -1,0 +1,15 @@
+{
+  "repo": "erikhayry/tusch",
+  "prs": [
+    {
+      "number": 925,
+      "baseSha": "007ec591dca67e54e583bdab80acb5068bd81f6e",
+      "headSha": "bfabf64124cea0d9a8e0e7ba705a63e07ff0e1ed"
+    },
+    {
+      "number": 923,
+      "baseSha": "de6028c3902ec617b1059b5cf56c96fd42c81691",
+      "headSha": "dfc330607655c2e31df1c942db34aec77adf7722"
+    }
+  ]
+}

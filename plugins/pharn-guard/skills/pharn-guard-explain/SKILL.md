@@ -1,6 +1,6 @@
 ---
 name: pharn-guard-explain
-description: Explain a Pharn Guard result (pharn-guard 0.15.x to 0.18.x, pharn-gate 0.14.x, and pharn-ci 0.1.x to 0.13.x, its names before 0.15.0 and 0.14.0) - why a pull request's check failed or warned, what a code such as TEST_INTEGRITY_TI03, POLICY_P13, TASK_CONTRACT_SC02, AGENT_CONFIG_SECRET_S01 or DEPENDENCY_D05 means, and what to change. Use when the person asks why pharn-guard, pharn-gate or pharn-ci failed (also when they ask to run `pharn-guard check`, `pharn-gate check` or `pharn-ci check` locally and say why it fails), what a verdict, finding or report.json means, or to apply the accept label or relax the org policy for a PR. Not for covering lines (pharn-guard-cover), fix hints (pharn-guard-fix), setup (pharn-guard-install) or writing a policy (pharn-guard-policy).
+description: Explain a Pharn Guard result (pharn-guard 0.15.x to 0.19.x, pharn-gate 0.14.x, and pharn-ci 0.1.x to 0.13.x, its names before 0.15.0 and 0.14.0) - why a pull request's check failed or warned, what a code such as TEST_INTEGRITY_TI03, POLICY_P13, TASK_CONTRACT_SC02, AGENT_CONFIG_SECRET_S01 or DEPENDENCY_D05 means, and what to change. Use when the person asks why pharn-guard, pharn-gate or pharn-ci failed (also when they ask to run `pharn-guard check`, `pharn-gate check` or `pharn-ci check` locally and say why it fails), what a verdict, finding or report.json means, or to apply the accept label or relax the org policy for a PR. Not for covering lines (pharn-guard-cover), fix hints (pharn-guard-fix), setup (pharn-guard-install) or writing a policy (pharn-guard-policy).
 ---
 
 # pharn-guard-explain
@@ -11,7 +11,7 @@ up to 0.13.x and pharn-gate in 0.14.x; from 0.15.0 the repository is
 `pharn-dev/pharn-guard` and the npm package `pharn-guard`, and from 0.16.0
 the report, comment and log lines say pharn-guard: the same check, codes and
 settings. Written for pharn-ci 0.1.x (Report v1) and pharn-ci 0.2.x to
-0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.18.x (Report v2, which adds test integrity, from
+0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.19.x (Report v2, which adds test integrity, from
 0.4.x org policy and secret findings, from 0.7.x the prompt-injection scan and
 stale agent instructions, from 0.8.x dependency safety and JUnit results, from
 0.9.x a `fix` object on every message and finding, from 0.10.x a private
@@ -24,8 +24,8 @@ TI11, TI13 and TI14 reading the committed files, from 0.14.1 TI02, TI05 and
 TI07 following a test file renamed with its stem, from 0.17.0 the swap check,
 org policy rule P15 and agent text the diff does not show, and from 0.18.0 the
 task contract with SC02 and SC03, policy rule P16 and an agent's declaration
-of its pull request), up to v0.18.0 and `main` after it (marked "after
-0.18.0"); the
+of its pull request), up to v0.19.0 (the newest marked "from
+0.19.0"); the
 report's `schemaVersion` says the report version, `tool.name` the name
 (`pharn-ci` up to 0.13.x, `pharn-gate` from 0.14.0 to 0.15.x, `pharn-guard`
 from 0.16.0; read all three the same way) and `tool.version` the release. How to get a report and its fields:

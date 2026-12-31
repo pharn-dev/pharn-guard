@@ -1,0 +1,20 @@
+{
+  "repo": "ahmedelgamal0/fastapi-permission-management",
+  "prs": [
+    {
+      "number": 58,
+      "baseSha": "66f0792a95ba6123a59183fbbabb7a8e83e31d7a",
+      "headSha": "c804d261da6ee24f86ff4b37db736ea5706c22ce"
+    },
+    {
+      "number": 54,
+      "baseSha": "e75721081d5e1de20a1a8777f7fdd978b0b703da",
+      "headSha": "b5697ada5b9a9fc9c25bf2c5483dfbe42e995aab"
+    },
+    {
+      "number": 53,
+      "baseSha": "e26dd81d57f2f4daff7dde90136c1b1beb2528ce",
+      "headSha": "06ccc3af19cc2fa760bc28584bcdbcab40576c55"
+    }
+  ]
+}

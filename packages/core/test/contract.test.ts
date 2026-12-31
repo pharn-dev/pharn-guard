@@ -57,8 +57,10 @@ const REPORT_V1 = {
   refusedAt: ["/schemaVersion"],
   reason: 'Report v1 has the string "1" as schemaVersion and v2 the number 2; every other v1 field is valid in v2',
 };
-/** The releases with no uploaded report: the upload came in v0.4.0. */
+/** The releases with no uploaded report up to LAST_UPLOAD: the upload came in v0.4.0. */
 const NO_BUNDLE = ["v0.1.0", "v0.2.0", "v0.3.0"];
+/** The last release with the upload (CORE-1927 removed it): no later one has an uploaded report. */
+const LAST_UPLOAD = "v0.18.0";
 
 describe("what released versions wrote", () => {
   it("is stored for every release but the newest, byte for byte as in its tag", () => {
@@ -79,9 +81,11 @@ describe("what released versions wrote", () => {
     // The newest release has no tag yet in its own release PR; the PR after the tag adds it (docs/RELEASING.md, step 5).
     expect(older.filter((tag) => !stored.has(tag))).toEqual([]);
     const bundled = new Set(rows.filter(isBundle).flatMap((row) => row.tags));
-    expect([...stored].filter((tag) => !bundled.has(tag)).sort(), "the releases with no uploaded report").toEqual(
-      NO_BUNDLE,
-    );
+    const all = releases();
+    const withoutUpload = all.slice(0, all.indexOf(LAST_UPLOAD));
+    const lacking = [...stored].filter((tag) => !bundled.has(tag) && !withoutUpload.includes(tag)).sort();
+    expect(lacking, "the releases with no uploaded report").toEqual(NO_BUNDLE);
+    expect(withoutUpload.filter((tag) => bundled.has(tag))).toEqual([]);
   });
 
   it("validates against today's schemas, or differs only as listed", () => {

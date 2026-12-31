@@ -1,0 +1,20 @@
+{
+  "repo": "freelensapp/freelens-karpenter-extension",
+  "prs": [
+    {
+      "number": 123,
+      "baseSha": "007217781681adce4fe6452be706492a897db5ad",
+      "headSha": "f2c1a9f254cd5ee550bbe6dd6b8a50743c126499"
+    },
+    {
+      "number": 119,
+      "baseSha": "65c978103a643ff4c654fa737e1fec83ed3e845a",
+      "headSha": "1f8bed6080b2ee9e734a009743c19aca356bdc17"
+    },
+    {
+      "number": 118,
+      "baseSha": "cf4e46a330982303a898131943a94d1cc8c808a4",
+      "headSha": "f19efc8f700e94f3ef70b3301bd7d16f6c7a9d3a"
+    }
+  ]
+}

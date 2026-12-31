@@ -1,0 +1,15 @@
+{
+  "repo": "ReinerKnudsen/saxo-trainer",
+  "prs": [
+    {
+      "number": 26,
+      "baseSha": "992c30eb318eb2c66013fe1116c08ed11eef3903",
+      "headSha": "53945608c2c7537e0335151f433f78056692632b"
+    },
+    {
+      "number": 24,
+      "baseSha": "b2b5a011eb36712a9b80bf0dd8f4817194461fdc",
+      "headSha": "a706467e30c74ec2095cfd16b1e6f519531d4772"
+    }
+  ]
+}

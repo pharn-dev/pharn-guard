@@ -1,0 +1,15 @@
+{
+  "repo": "cfischa/elt_data4transformation",
+  "prs": [
+    {
+      "number": 304,
+      "baseSha": "ac0d079793fc46cce33be675b24e106f3c62f314",
+      "headSha": "d090d218708900aa01584e279d3669dc93637beb"
+    },
+    {
+      "number": 289,
+      "baseSha": "f0fe047cbff5f20c2cca3bdc7a9aec4227463627",
+      "headSha": "0f1e836c0ca56000dede89db54a8885d22a22a88"
+    }
+  ]
+}

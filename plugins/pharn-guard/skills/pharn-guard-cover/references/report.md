@@ -1,4 +1,4 @@
-# Getting and reading a Pharn Guard report (pharn-ci 0.1.x Report v1, pharn-ci 0.2.x to 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.18.x Report v2)
+# Getting and reading a Pharn Guard report (pharn-ci 0.1.x Report v1, pharn-ci 0.2.x to 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.19.x Report v2)
 
 Pharn Guard was named pharn-ci up to 0.13.x and pharn-gate in 0.14.x; from 0.15.0 its repository is
 `pharn-dev/pharn-guard` and its CLI is on npm as `pharn-guard`, and from 0.16.0 its
@@ -12,8 +12,8 @@ at `ad3b75f9f2b9863806055897e99430b06db7fd1c`, v0.4.0 at
 `8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at
 `8a3b43796c62706f94316c0f0fbb3c28763d2c45`, v0.16.0 at
 `94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at
-`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.18.0 at
-`6a6d6d3b686580321a73ba6cee9551fb56d09805` (`action.yml`, README, `docs/`, CHANGELOG,
+`0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.19.0 at
+`6da9769d472d237de8e32b583b7eabab73ad0ae2` (`action.yml`, README, `docs/`, CHANGELOG,
 `docs/LIMITS.md`, `packages/core/src/report.ts`, `render/markdown.ts` and
 `fix/`). This file is shared by the `pharn-guard-explain` and `pharn-guard-cover`
 skills; keep the copies identical.
@@ -24,7 +24,7 @@ Switch on `schemaVersion`, never on `tool.version`:
 
 - `"1"`, a **string**: Report v1, written by pharn-ci 0.1.x.
 - `2`, a **number**: Report v2, written by pharn-ci 0.2.x to 0.13.x,
-  pharn-gate 0.14.x and pharn-guard 0.15.x to 0.18.x. It is v1
+  pharn-gate 0.14.x and pharn-guard 0.15.x to 0.19.x. It is v1
   plus a `testIntegrity` block on every report and, from the Action, a `meta`
   block. Every v1 field keeps its name, type and meaning, and no v1 code
   changed. A v2 report does not validate against `report.v1.json`. Within v2
@@ -44,8 +44,8 @@ Switch on `schemaVersion`, never on `tool.version`:
 
 `tool.name` is `"pharn-ci"` up to 0.13.x, `"pharn-gate"` from 0.14.0 to
 0.15.x and `"pharn-guard"` from 0.16.0; read all three the same way. `tool.version` says the
-release (`0.18.0` for the current tag; a run that pins a commit of `main` after
-it says `0.18.0` too), but the
+release (`0.19.0` for the current tag; a run that pins a commit of `main` after
+it says `0.19.0` too), but the
 `schemaVersion` is what a tool should switch on. Any other `schemaVersion`:
 say this skill does not know it, and read only the fields named here.
 
@@ -135,7 +135,7 @@ rendering that drops detail.
      before). From 0.2.x, `accept label honoured` or
      `accept label ignored: <author|not-user|no-event|unreadable>` (from 0.13.0
      also `stale`, followed by `accept label removed: stale` when the Action
-     removed it) says what the Action made of the accept label. After 0.18.0 a
+     removed it) says what the Action made of the accept label. From 0.19.0 a
      `push` or `merge_group` run also logs `accept label: looking at pull
      request #<n>, ...` or `accept label not looked at: ...`, and `base-changed`
      is one more reason. Such a run may also log `accept label: no merged pull
@@ -273,7 +273,7 @@ Read the JSON with a parser (`node -e` or `jq`), not by eye, when it is long.
 | `meta` | Action only: the run (`event`, `repository`, `prNumber`, `headSha`, `baseSha`, `runId`, `runAttempt`, `actor`, ...). Absent from a CLI report. Compare `meta.headSha` with `git rev-parse HEAD` before trusting line numbers. |
 | `meta.isAgentPr` | 0.4.0, Action only: `true` when the pull request counts as an agent PR (its author, its commits' authors and committers, a known agent's `Co-authored-by` trailer, or a label such as `agent`, and from 0.18.0 a `Pharn-Agent` commit trailer), and also when that evidence could not be read in full (fail closed); `false` with no pull request. It changes no verdict by itself: only org policy rules P11, P13, P14 (0.6.0) and P16 (0.18.0) read it. `meta.agentHint`, `meta.prAuthor`, `meta.prLabels` and `meta.coAuthors` carry what it was read from. |
 | `meta.fixes` | 0.17.0, Action only, optional: the incidents the pull request names (`Pharn-Incident` trailers and `pharn/incident-<id>` labels), at most 10. A claim, not proof; only org policy rule P15 reads it. |
-| `meta.upload` | 0.4.0, Action only: `status` is `ok`, `skipped`, `failed` or `too_large`, with `runUrl` after an upload to the pharn.dev app. The app is closed: expect `skipped`, which releases after 0.18.0 always write. |
+| `meta.upload` | 0.4.0, Action only: `status` is `ok`, `skipped`, `failed` or `too_large`, with `runUrl` after an upload to the pharn.dev app. The app is closed: expect `skipped`, which releases from 0.19.0 always write. |
 | `policy` | 0.4.0, only with an org policy in force: `source` (`app`, `input`, `config` or `none`), `version`, `fetchedAt` and `violations[]`, each with `id` (the rule, `P01` to `P16`; P13 and P14 from 0.6.0, P15 from 0.17.0, P16 from 0.18.0), `severity` (`block`, `warn`, `info` or `pending`), `path`, `line` (either can be `null`) and a fixed-text `detail`. A violation with a path and a line is the place to read first. The policy's own rules and their codes: `policy.md` in the explain skill. |
 | `testIntegrity.exercise` | 0.7.0, optional: `checked` (how many changed JS/TS source files were looked at), `notExercised` (the paths no changed test file imports directly, at most 200) and `truncated`. Present only when at least one changed source file is not exercised, and then with one `TESTS_NOT_EXERCISING_CHANGES` warning. |
 | `setupHealth.stale` | 0.7.0, optional: stale agent instructions, each with `id` (`SI01` to `SI04`), `path` (the instruction file), `line`, `kind` (`command`, `path` or `file`) and `token` (the command or path, only when it is made of repo-path characters). Present only when there is a finding for a change that touches the instruction file or removes what it names; at most 100. |

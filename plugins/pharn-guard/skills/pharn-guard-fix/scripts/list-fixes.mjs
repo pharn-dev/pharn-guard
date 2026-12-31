@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// List the fix objects of a Report v2 JSON file (pharn-ci 0.9.0 to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x: `tool.name` is not read) and
+// List the fix objects of a Report v2 JSON file (pharn-ci 0.9.0 to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.19.x: `tool.name` is not read) and
 // check each against the 0.9.0 shape, offline. Node core only (no network, no npm packages); reads the report, writes nothing.
 //
 //   node list-fixes.mjs --report <report.json>

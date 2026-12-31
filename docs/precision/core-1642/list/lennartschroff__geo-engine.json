@@ -1,0 +1,20 @@
+{
+  "repo": "lennartschroff/geo-engine",
+  "prs": [
+    {
+      "number": 104,
+      "baseSha": "c05574ecbc3ad72bcfcccb2a6d72513bb14747da",
+      "headSha": "0f2d5462b8594798d70f41584b90e779b7ea40bf"
+    },
+    {
+      "number": 103,
+      "baseSha": "c05574ecbc3ad72bcfcccb2a6d72513bb14747da",
+      "headSha": "bf288535a6fadc928d3f4bdf72b2de45b4415c7c"
+    },
+    {
+      "number": 79,
+      "baseSha": "345a48df3208009c9a03cd8786f010e7516ad242",
+      "headSha": "da9c326fb3507f97efbdc68a1673067c47c03781"
+    }
+  ]
+}

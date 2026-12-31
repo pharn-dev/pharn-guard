@@ -1,0 +1,15 @@
+{
+  "repo": "xplore/agentic-sdlc-reference-1",
+  "prs": [
+    {
+      "number": 17,
+      "baseSha": "2757d5e69098aae78d524fd96a0b04b4ba854993",
+      "headSha": "0d4b1fe7a37dd77a8ef13581f14297c20c198a8a"
+    },
+    {
+      "number": 12,
+      "baseSha": "aafea6b8392c23a58be7ab973a2a30123ece4600",
+      "headSha": "3ebdb3c19c99aff3794a4730b60b2f500acccb6a"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "repo": "loknath-mishra/saras-ai",
+  "prs": [
+    {
+      "number": 18,
+      "baseSha": "6d8fb1e9023b10ff29500cd306e9cf3db15d1ab4",
+      "headSha": "83fe7a5ecb8f26234536e74054e2379e1c480bd3"
+    },
+    {
+      "number": 17,
+      "baseSha": "749c894d58b3fce5bf2fc41ff1330d7a41944c11",
+      "headSha": "5cf2746faabcb1787fcfa19846d6d4d1799df496"
+    },
+    {
+      "number": 16,
+      "baseSha": "7c94aae7369de19a82da71060e7e7205bff629e9",
+      "headSha": "064dace5fa498dfb578940d4a6526f89be322f25"
+    }
+  ]
+}

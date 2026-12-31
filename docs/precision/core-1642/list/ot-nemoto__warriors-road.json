@@ -1,0 +1,15 @@
+{
+  "repo": "ot-nemoto/warriors-road",
+  "prs": [
+    {
+      "number": 729,
+      "baseSha": "4a3b04e08d3570f3bae301fb7b622081ba9a5dd7",
+      "headSha": "c5843d34904587006ce894b83ef6c7f3f05ce4bb"
+    },
+    {
+      "number": 728,
+      "baseSha": "388a874679ccfbb3a8e0c98c8e11ac2253670f89",
+      "headSha": "9eb8ab67875fd1cea08b804b4087715c2e958cce"
+    }
+  ]
+}

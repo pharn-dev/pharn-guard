@@ -1,0 +1,15 @@
+{
+  "repo": "freelensapp/freelens",
+  "prs": [
+    {
+      "number": 3362,
+      "baseSha": "e6766b2982e7e4783155fe734afecd3cf1c63078",
+      "headSha": "86906220573529bd46c006cf37924dafb4e213a4"
+    },
+    {
+      "number": 3361,
+      "baseSha": "e6766b2982e7e4783155fe734afecd3cf1c63078",
+      "headSha": "7e8e98112344e06d9bd5a91c335431a29fe706ae"
+    }
+  ]
+}

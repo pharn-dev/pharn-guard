@@ -23,7 +23,7 @@ fixture value, so only the manifest says which release a file is from.
 - v0.1.0 wrote Report v1.
 - v0.1.0, v0.2.0 and v0.3.0 have no `bundle-report.json`: the upload came in v0.4.0. It went away after v0.18.0
   (CORE-1927), so no later release has one. The `meta.json` of an upload is not kept, since its schema went away too.
-- Every tag from v0.1.0 to v0.18.0 has reports, so no tag is without any output.
+- Every tag from v0.1.0 to v0.19.0 has reports, so no tag is without any output.
 
 Left out: `fixtures/golden-multi/report.json`, which has the same bytes as `golden.json` in every tag, and the report files
 that are hand-written inputs of a test (`setup-expect`, `policy-rules`, `removed-signals`, `upload/report.json`, `swap/reports`).

@@ -1,0 +1,20 @@
+{
+  "repo": "ldg1220-debug/travel",
+  "prs": [
+    {
+      "number": 793,
+      "baseSha": "e1fca03457e499ec0c363ae665cf68447466f20e",
+      "headSha": "da540e2d17cf61fc732729cd985a4c087e739cfd"
+    },
+    {
+      "number": 791,
+      "baseSha": "89c78a446c775a623a1e3e5d6bfbf63ecd2619bb",
+      "headSha": "18a03d50d9a7c4c89ab4a0c1d9ee70f55a8d6083"
+    },
+    {
+      "number": 787,
+      "baseSha": "6c8b670a0c70696a24a5cbf77706a6c599e7c661",
+      "headSha": "0377756fa611b0756f6be83c6ea58716763c3845"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "repo": "JangJaehyeonn/my-fashion-app",
+  "prs": [
+    {
+      "number": 186,
+      "baseSha": "c233dd0292e6b7e6c54fb4b0df5912c1730cac70",
+      "headSha": "e26e954c3cb2a71cbaf407cc9c2aa1c7ada05d3b"
+    },
+    {
+      "number": 185,
+      "baseSha": "19e0420a39ea6d1e357a81b20f3de05bd893708e",
+      "headSha": "1ea4bf2d23f35bbf1daaf2f1950eece9a706a1f7"
+    }
+  ]
+}

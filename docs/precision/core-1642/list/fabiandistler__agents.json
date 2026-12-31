@@ -1,0 +1,15 @@
+{
+  "repo": "fabiandistler/agents",
+  "prs": [
+    {
+      "number": 1504,
+      "baseSha": "b6e13ac9cde7f394f54ce9c9471f1ba0aab35c69",
+      "headSha": "b70bd7d4bc361c356aeb0cf23c37c503b821bd4a"
+    },
+    {
+      "number": 1487,
+      "baseSha": "b2248a1d092e333f735cad991f6c8f67dc8748e2",
+      "headSha": "0ca3c047370fe0b53f4f59e4971e6ea1bebc20bf"
+    }
+  ]
+}

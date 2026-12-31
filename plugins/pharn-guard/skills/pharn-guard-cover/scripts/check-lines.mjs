@@ -691,7 +691,7 @@ export function parseCli(argv) {
 
 /**
  * The report versions this helper reads: Report v1 (pharn-ci 0.1.x, the string "1") and Report v2 (pharn-ci 0.2.x to
- * 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.18.x, the number 2). v2 takes `diffCoverage` from v1 unchanged, and that is all this helper reads.
+ * 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.19.x, the number 2). v2 takes `diffCoverage` from v1 unchanged, and that is all this helper reads.
  */
 export function isKnownSchemaVersion(v) {
   return v === "1" || v === 2;
@@ -768,7 +768,7 @@ export function readReport(text) {
 
 // --- unified diff reader --------------------------------------------------------------------------
 // A port of pharn-ci 0.1.0's packages/core/src/diff/unified.ts (Apache-2.0), with the path unquoting of pharn-guard
-// after 0.18.0, so the added lines here are the ones pharn-guard counts: renames, C-quoted paths, tab suffixes, /dev/null, binary files and hunk
+// from 0.19.0, so the added lines here are the ones pharn-guard counts: renames, C-quoted paths, tab suffixes, /dev/null, binary files and hunk
 // line counting included.
 
 const HUNK_HEADER = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;

@@ -1,11 +1,11 @@
-# Policy keys, rules and default levels (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.18.x)
+# Policy keys, rules and default levels (pharn-ci 0.4.x to 0.13.x, pharn-gate 0.14.x, pharn-guard 0.15.x to 0.19.x)
 
 Source: pharn-ci v0.4.0 at commit `a9314e9fda1ae220e42fa0d7e6ff5c0a04e1d756`,
 v0.12.0 at `a370515e32f8040771ccf4b6f737d3d25f62749f`, v0.13.0 at
 `ac9a52e8f238c7756fe7dcde6b32034bf6452504`, pharn-gate v0.14.0 at
 `8a54419776665de3ce43e6266586c069a7e80fe6`, pharn-guard v0.15.0 at `8a3b43796c62706f94316c0f0fbb3c28763d2c45`, v0.16.0 at
-`94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at `0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.18.0 at
-`6a6d6d3b686580321a73ba6cee9551fb56d09805`: `schema/policy.v1.json`
+`94ef53047465529255121bdc5ed6c1c597a6c2e4`, v0.17.0 at `0807e747652ccb2c15b3ab42ee41fbc2114e0091` and v0.19.0 at
+`6da9769d472d237de8e32b583b7eabab73ad0ae2`: `schema/policy.v1.json`
 (the bundled `scripts/policy.v1.json` is a byte copy of it, with the keys and rules of v0.18.0), README and `docs/policy.md` ("Org
 policy", "P13", "P14", "Prompt-injection scan", "Dependency safety", "Flaky
 tests and JUnit results", "Config"), CHANGELOG and `docs/LIMITS.md`. pharn-ci
@@ -44,7 +44,7 @@ Each line names a rule, the policy keys that feed it and its default level.
 - P07, agent instruction files disagree, fed by `setup.consistency`: `warn` by default.
 - P08, forbidden file tracked, fed by `setup.forbidden_files`: `error` by default.
 - P09, the pull request loosens what it is graded by (the policy file, the config, a workflow or an agent settings file): `error`, `warn` or `info` by what changed; no key feeds it.
-- P10, policy unavailable, fed by `policy.required`: up to 0.18.0, `warn` by default and `error` with `policy: required` or `policy.required: true`, for a policy the closed app could not serve; its severity cannot be overridden. Never emitted after 0.18.0.
+- P10, policy unavailable, fed by `policy.required`: up to 0.18.0, `warn` by default and `error` with `policy: required` or `policy.required: true`, for a policy the closed app could not serve; its severity cannot be overridden. Never emitted from 0.19.0.
 - P11, agent PR changes a protected path, fed by `agents.protected_paths` and `agents.protected_paths_mode`: `error` by default (`block`).
 - P12, meant for `agents.require_human_approval`: not enforced in any release from 0.4.x; no finding, no level.
 - P13, agent self-modification (0.6.0): an agent pull request widens what an agent may do in an agent settings file, an MCP config, a workflow or CODEOWNERS. No key feeds it; it runs under any app or `file:` policy. `error` by default; an app policy can set `policy.rules.P13`, a `file:` policy cannot lower it.

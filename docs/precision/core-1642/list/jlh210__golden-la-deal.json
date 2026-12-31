@@ -1,0 +1,20 @@
+{
+  "repo": "jlh210/golden-la-deal",
+  "prs": [
+    {
+      "number": 609,
+      "baseSha": "ad07aaec36d35394cff7cc6f30dbfc35bb0c2c7d",
+      "headSha": "832b563dd15fbb131dddd939afbe807c21280afc"
+    },
+    {
+      "number": 608,
+      "baseSha": "7871a8f417838e8d2420e27d7f374e8e480f6cb7",
+      "headSha": "e7e088dc61225585f9d4371a45b3b5bc4aaa0716"
+    },
+    {
+      "number": 607,
+      "baseSha": "185ddff4ac4a8e68d911c6e291152f1a5d26b2ea",
+      "headSha": "aee766e0060b426826e0181d597515f95c909e66"
+    }
+  ]
+}

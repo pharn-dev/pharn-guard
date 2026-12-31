@@ -1,0 +1,20 @@
+{
+  "repo": "SamLBroesel/Rangiermeister",
+  "prs": [
+    {
+      "number": 29,
+      "baseSha": "4376cb193cc8d72dceca11c834bf9db5489eca8f",
+      "headSha": "f0dd085e8bfe6fce93776212f8bdb25bedd74811"
+    },
+    {
+      "number": 28,
+      "baseSha": "e28afd715141e3dcefdaa580a83132c199e47605",
+      "headSha": "9996b352813af2187f9113d367edf94e11468830"
+    },
+    {
+      "number": 27,
+      "baseSha": "8d0e2260b326218a415e80ab928249a0d68defe8",
+      "headSha": "a6c0c41547ab78d9059a8efbd584bd7bfaf35906"
+    }
+  ]
+}

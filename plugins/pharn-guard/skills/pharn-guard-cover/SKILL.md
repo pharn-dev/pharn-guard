@@ -1,6 +1,6 @@
 ---
 name: pharn-guard-cover
-description: Write tests for the added lines a Pharn Guard report (pharn-guard 0.15.x to 0.18.x, pharn-gate 0.14.x, and pharn-ci 0.1.x to 0.13.x, its names before 0.15.0 and 0.14.0) lists as uncovered, so diff coverage meets its threshold and the gate stays put. Use when diff coverage is below the threshold (DIFF_COVERAGE_BELOW_THRESHOLD), to cover uncovered lines, for a TESTS_NOT_EXERCISING_CHANGES warning, or when asked to exclude a file or lower the gate (it explains and asks first). Not for acting on fix hints (pharn-guard-fix), explaining a result (pharn-guard-explain) or setup (pharn-guard-install).
+description: Write tests for the added lines a Pharn Guard report (pharn-guard 0.15.x to 0.19.x, pharn-gate 0.14.x, and pharn-ci 0.1.x to 0.13.x, its names before 0.15.0 and 0.14.0) lists as uncovered, so diff coverage meets its threshold and the gate stays put. Use when diff coverage is below the threshold (DIFF_COVERAGE_BELOW_THRESHOLD), to cover uncovered lines, for a TESTS_NOT_EXERCISING_CHANGES warning, or when asked to exclude a file or lower the gate (it explains and asks first). Not for acting on fix hints (pharn-guard-fix), explaining a result (pharn-guard-explain) or setup (pharn-guard-install).
 compatibility: Node.js >=22 for scripts/check-lines.mjs; git; the project's own test runner.
 ---
 
@@ -10,7 +10,7 @@ Closes a diff coverage gap the honest way: tests that run the added lines
 Pharn Guard reported as uncovered and check what those lines do. The gate stays
 where it is. Pharn Guard (`pharn-guard`) was named pharn-ci up to
 0.13.x and pharn-gate in 0.14.x. Written for pharn-ci 0.1.x (Report v1) and
-pharn-ci 0.2.x to 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.18.x
+pharn-ci 0.2.x to 0.13.x, pharn-gate 0.14.x and pharn-guard 0.15.x to 0.19.x
 (Report v2); both carry `diffCoverage` the same way, and a report says
 `tool.name` `"pharn-ci"` up to 0.13.x, `"pharn-gate"` from 0.14.0 to 0.15.x and
 `"pharn-guard"` from 0.16.0. From 0.2.x the check also

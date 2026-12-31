@@ -1,0 +1,15 @@
+{
+  "repo": "the-kwisatz-haderach/fanout",
+  "prs": [
+    {
+      "number": 85,
+      "baseSha": "e28f5f5d10f977830533b1b163b6c51e37b0ac10",
+      "headSha": "fc0b76fcdf17b02b3ede8f5380df9b0ada201e55"
+    },
+    {
+      "number": 84,
+      "baseSha": "d5dcadafe7743a1eedf7ed845a91af888366b9a7",
+      "headSha": "30c636e901427137fbd1a8fc964586bb35100a35"
+    }
+  ]
+}

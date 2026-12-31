@@ -1,0 +1,15 @@
+{
+  "repo": "ChristianGeng/talktype",
+  "prs": [
+    {
+      "number": 237,
+      "baseSha": "d200920be1a1d849df669e407c45892c3fa7fe56",
+      "headSha": "831dfba7a8b1467028b8ee0a2ca2f8dcaafafe2f"
+    },
+    {
+      "number": 236,
+      "baseSha": "d200920be1a1d849df669e407c45892c3fa7fe56",
+      "headSha": "4454d14a099127175d3cfdd5177f2c0c0b692a5d"
+    }
+  ]
+}
