@@ -17,7 +17,7 @@ TEST_CMD=${TEST_CMD:-npx vitest run --coverage --coverage.reporter=lcov}
 COVERAGE_FILE=${COVERAGE_FILE:-coverage/lcov.info}
 THRESHOLD=${THRESHOLD:-80}
 MAX_TURNS=${MAX_TURNS:-5}
-PHARN_GUARD_CMD=${PHARN_GUARD_CMD:-npx --yes pharn-guard@0.18.0}
+PHARN_GUARD_CMD=${PHARN_GUARD_CMD:-npx --yes pharn-guard@0.19.0}
 
 say() {
   echo "pharn-guard-loop: $1" >&2

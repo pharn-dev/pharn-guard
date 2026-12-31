@@ -9,6 +9,22 @@ Releases are cut by a maintainer; see [`docs/RELEASING.md`](./docs/RELEASING.md)
 
 ### Added
 
+### Changed
+
+### Security
+
+## [0.19.0] - 2026-12-31
+
+This release makes several changes that passed before fail: TI11, TI10, TI03 and TI01 see more ways to switch tests off,
+TI09 reads more pytest options that run no test, S01 finds GitHub's new installation tokens and D05 reads the dependency
+tables of `[tool.uv]`. It also removes everything that called the closed pharn.dev app: the inputs `upload`,
+`upload-codeowners` and `app-url`, the output `run-url`, the `--quarantine-file` flag and two schemas. The `policy` input
+is now `never` by default. A workflow that sets a removed input still runs and gets a notice, but `policy: required` now
+fails the step. It adds no message code. Several false blocks are fixed, and the accept label now counts in a merge queue
+and on the default branch.
+
+### Added
+
 - The five `pharn-guard-*` agent skills live in this repository, in `plugins/pharn-guard/`, with their tests and evals
   (CORE-1922). Install them with `npx skills add pharn-dev/pharn-guard --skill 'pharn-guard-*'`, or in Claude Code with
   `/plugin marketplace add pharn-dev/pharn-guard`. The repository that held them is private and archived, so a

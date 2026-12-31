@@ -74,10 +74,10 @@ check are unaffected, so a run below its threshold still fails.
   block finding, or one of those two errors, and only when the pull request carries the label. A push run
   (`synchronize`) in `test-integrity: block` looks at the label also with no block finding, only to remove it when it is
   stale; that never changes the report. `merge_group` and `push` runs look at it for the pull request they land (next
-  point; after `v0.18.0`). `pull_request_target` and
+  point; since 0.19.0). `pull_request_target` and
   `workflow_run` runs without `pr-number` never ask, so a block there stays a block. The CLI has no pull request and no
   labels and never honours the label; `--accept-label` is an unknown option.
-- **In a merge queue and on the default branch (after `v0.18.0`).** A `merge_group` or `push` run with a finding the label
+- **In a merge queue and on the default branch (since 0.19.0).** A `merge_group` or `push` run with a finding the label
   can lower looks for the pull request it lands and applies the same rules to that pull request's label. The run has to
   hold exactly one commit: the event's own, whose first parent is the base of the diff. A queue run takes the number from
   the queue's branch name; a push run asks GitHub which merged pull request has that commit as its merge commit. With
@@ -110,7 +110,7 @@ The quick start also runs on `push` to the default branch, so each merge leaves 
   `base-ref` default above): all the commits of one push are measured together as one change. In `report.json`,
   `meta.headSha` is the pushed commit and `meta.baseSha` is `before`.
 - **No pull request.** A push run posts no comment. It reads a pull request through the GitHub API only in
-  `test-integrity: block`, when it has a finding the [accept label](#accept-label) can lower (after `v0.18.0`). The job summary and
+  `test-integrity: block`, when it has a finding the [accept label](#accept-label) can lower (since 0.19.0). The job summary and
   `report.json` carry the report, with `meta.event: push` and `meta.prNumber: null`. A block finding signed off with
   the label on the pull request is a warning here too when the push landed that pull request as one commit; up to
   `v0.18.0`, and for any other push, it blocks again.
@@ -153,7 +153,7 @@ jobs:
           persist-credentials: false
       # ...set up your toolchain and run tests with lcov or Cobertura output, e.g.:
       - run: npx vitest run --coverage --coverage.reporter=lcov
-      - uses: pharn-dev/pharn-guard@v0.18.0 # or, better, the tag's full commit SHA
+      - uses: pharn-dev/pharn-guard@v0.19.0 # or, better, the tag's full commit SHA
         with:
           coverage-file: coverage/lcov.info
           threshold: 80
@@ -205,7 +205,7 @@ jobs:
         env:
           PR_FILE: ${{ runner.temp }}/pharn-guard-input/pr-number
         run: echo "number=$(tr -dc '0-9' < "$PR_FILE" | head -c 10)" >> "$GITHUB_OUTPUT"
-      - uses: pharn-dev/pharn-guard@v0.18.0 # or, better, the tag's full commit SHA
+      - uses: pharn-dev/pharn-guard@v0.19.0 # or, better, the tag's full commit SHA
         with:
           coverage-file: ${{ runner.temp }}/pharn-guard-input/coverage/lcov.info
           pr-number: ${{ steps.pr.outputs.number }}

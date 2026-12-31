@@ -43883,7 +43883,7 @@ function decodeRequirementsText(bytes) {
 }
 
 // ../core/src/version.ts
-var VERSION8 = "0.18.0";
+var VERSION8 = "0.19.0";
 
 // ../core/src/workflowSources.ts
 function selectWorkflowSourcePaths(diff) {
